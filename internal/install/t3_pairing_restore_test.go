@@ -1,0 +1,20 @@
+package install
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/api"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
+)
+
+func TestT3PairingRestoreRetainsUnsafeDirectory(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newRestoreFixture(t)
+	leaf := filepath.Join(f.root, t3PairingFile)
+	maintenanceOK(t, os.MkdirAll(filepath.Join(leaf, "retained"), 0700))
+	_, err := ControllerRestore(migrate.Families(), api.Reset)(t.Context(), f.opts(expectedConfirmation(f, snapshot(t, f.live()).data)), nil)
+	maintenanceOK(t, err)
+	assertOperatorEpoch(t, f.root, 2)
+}

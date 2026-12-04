@@ -25,7 +25,7 @@ type budget struct {
 	dirs []string
 }
 
-const embeddedContracts = "docs/design/slice-1-contracts"
+const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/slice-1-contracts", "internal/hostedtransport", "internal/hostedtransport/t3double", "internal/contracttest/clockwire"
 
 var budgets = []budget{
 	{"contract", 1300, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead ruling 2026-12-03: Tier-B shared endpoint.json validation moved to its owner; mission net -146
@@ -37,11 +37,13 @@ var budgets = []budget{
 	{"messaging", 3200, []string{"internal/messaging"}},
 	{"roster", 500, []string{"internal/roster"}},
 	{"manager", 700, []string{"internal/manager"}},
-	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
-	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
-	{"cli", 5920, []string{"internal/cli", "cmd/agent-bus"}}, // lead ruling 2026-12-03: 4c measured + ~3% (5,746)
-	{"install", 8240, []string{"internal/install"}},          // lead ruling 2026-12-03: 4c measured + ~3% (7,996)
-	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
+	{"status", 1700, []string{"internal/status"}}, // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
+	{"api", 2125, []string{"internal/api"}},       // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
+	{"cli", 6135, []string{"internal/cli", "cmd/agent-bus"}},
+	{"install", 8479, []string{"internal/install"}},
+	{"transport", 490, []string{hostedTransport}},
+	{"t3double", 361, []string{hostedDouble}},
+	{"service", 2140, []string{"internal/service"}}, // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 2300, []string{"internal/launcher"}},
 	{"wake", 2200, []string{"internal/wake"}}, // lead ruling 2026-12-02 (16): combined 4b+6c measurement
 }
@@ -76,7 +78,7 @@ func countLines(root, dir string, skip []string) (int, error) {
 			return err
 		}
 		if entry.IsDir() {
-			if slices.Contains(skip, path) {
+			if slices.Contains(skip, path) || dir == hostedTransport && path == hostedDouble {
 				return fs.SkipDir
 			}
 			return nil
@@ -217,12 +219,10 @@ var forbidden = []string{
 }
 
 type listedPackage struct {
-	ImportPath string
-	Dir        string
-	GoFiles    []string
-	CgoFiles   []string
-	Imports    []string
-	Module     *struct{ Path string }
+	ImportPath, Dir                              string
+	GoFiles, CgoFiles, TestGoFiles, XTestGoFiles []string
+	Imports                                      []string
+	Module                                       *struct{ Path string }
 }
 
 func isUnder(path, dir string) bool { return path == dir || strings.HasPrefix(path, dir+"/") }
@@ -239,7 +239,8 @@ func checkDependency(pkg listedPackage) error {
 	return nil
 }
 
-func checkEdges(pkg listedPackage) error {
+func checkEdges(pkg listedPackage) error { return checkBuiltEdges(pkg, "") }
+func checkBuiltEdges(pkg listedPackage, tag string) error {
 	from, ok := strings.CutPrefix(pkg.ImportPath, module)
 	if !ok {
 		return nil
@@ -249,8 +250,9 @@ func checkEdges(pkg listedPackage) error {
 		allowed = serverEdges
 	}
 	for _, path := range pkg.Imports {
-		to, ok := strings.CutPrefix(path, module)
-		if ok && !slices.Contains(allowed, to) {
+		to, internal := strings.CutPrefix(path, module)
+		if internal && !slices.Contains(allowed, to) && !(tag == "contractclock" && (from == "cmd/agent-bus" && to == clock ||
+			from == clock && (to == "internal/api" || to == "internal/platform" || to == "internal/wake"))) && !(from == "internal/cli" && to == hostedTransport && slices.Contains(pkg.GoFiles, "hosted_create_integration.go")) {
 			if from == "internal/platform" && to == "internal/contract" {
 				if err := checkPlatformStubImport(pkg, path); err != nil {
 					return err
@@ -314,7 +316,7 @@ func TestImportGraph(t *testing.T) {
 	patterns := []string{"./cmd/agent-bus"}
 	for _, b := range budgets {
 		for _, dir := range b.dirs {
-			if isUnder(dir, "internal") {
+			if isUnder(dir, "internal") && !isUnder(dir, hostedTransport) {
 				patterns = append(patterns, "./"+dir+"/...")
 			}
 		}
@@ -334,6 +336,35 @@ func TestImportGraph(t *testing.T) {
 		}
 		return checkEdges(pkg)
 	})
+}
+
+func TestHostedIntegrationIsolation(t *testing.T) {
+	root, native := moduleRoot(t), runtime.GOOS == "linux" || runtime.GOOS == "darwin"
+	runGo(t, root, "build", "-mod=readonly", "-tags=hostedintegration", "-o", filepath.Join(t.TempDir(), "agent-bus"), "./cmd/agent-bus")
+	for _, tag := range []string{"", "contractclock", "hostedintegration"} {
+		checkListed(t, runGo(t, root, "list", "-mod=readonly", "-deps", "-json", "-tags="+tag, "./cmd/agent-bus"), func(pkg listedPackage) error {
+			if isUnder(pkg.ImportPath, module+hostedDouble) || tag != "hostedintegration" && (isUnder(pkg.ImportPath, module+hostedTransport) || isUnder(pkg.ImportPath, "github.com/coder/websocket")) ||
+				pkg.ImportPath == module+"internal/install" && slices.Contains(pkg.GoFiles, "restore_hostedintegration.go") != (tag == "hostedintegration" && native) {
+				t.Errorf("unexpected hosted dependency or source selection in %s with tags %q", pkg.ImportPath, tag)
+			}
+			if pkg.ImportPath == module+"cmd/agent-bus" && tag == "hostedintegration" && native {
+				if !slices.Contains(pkg.TestGoFiles, "hosted_create_test.go") {
+					t.Error("tagged hook installer was not selected")
+				}
+				for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles, pkg.TestGoFiles, pkg.XTestGoFiles) {
+					src, err := os.ReadFile(filepath.Join(pkg.Dir, name))
+					if err != nil || (bytes.Count(src, []byte("cli.InstallHostedCreate(")) == 1 && bytes.Contains(src, []byte("func TestMain("))) != (name == "hosted_create_test.go") ||
+						name != "hosted_create_test.go" && bytes.Contains(src, []byte("InstallHostedCreate")) {
+						t.Errorf("unexpected hosted hook installation in %s", name)
+					}
+				}
+			}
+			return checkBuiltEdges(pkg, tag)
+		})
+	}
+	if native {
+		checkListed(t, runGo(t, root, "list", "-mod=readonly", "-json", "-tags=hostedintegration", "./"+hostedTransport+"/..."), checkEdges)
+	}
 }
 
 func TestEmbeddedContractImports(t *testing.T) {

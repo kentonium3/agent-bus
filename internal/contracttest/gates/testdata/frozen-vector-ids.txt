@@ -591,3 +591,9 @@ hc-status-reopen
 hc-switch-disabled
 hc-switch-refused
 hc-switch-unsafe
+# slice 4d
+hc-hosted-create-closed-control
+hc-hosted-pairing-restore
+hc-hosted-transport-pairing
+hc-launch-lookup-reopen
+hc-launch-lost-reply

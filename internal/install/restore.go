@@ -33,10 +33,11 @@ type ResetResult = struct {
 }
 
 const (
-	maintenanceDB    = "store.db"
-	restoreCandidate = "store.db.candidate"
-	operatorBearer   = "operator.bearer"
-	pendingBearer    = "operator.bearer.next"
+	maintenanceDB             = "store.db"
+	restoreCandidate          = "store.db.candidate"
+	operatorBearer            = "operator.bearer"
+	pendingBearer             = "operator.bearer.next"
+	restorePairingInvalidated = 9
 )
 
 var restoreCheckpoint = func(step int) error { return nil }
@@ -194,7 +195,7 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 		if err != nil || verifySnapshot(st, manifest) != nil {
 			return contract.Result{}, contract.Refuse(contract.CodeInternalError)
 		}
-		logSkippedJoinIntent(log, clock)
+		logMaintenanceWarning(log, clock, "damaged_join_intent_skipped", string(contract.CodeRecordCorrupt))
 		input.Previous = nil
 		resetResult, resetErr = reset(st, input)
 	}
@@ -221,7 +222,7 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 	if err := discardIssuanceAttempts(ep.Origin); err != nil {
 		return contract.Result{}, err
 	}
-	if err := publishRestore(live, candidate, resetHash, next, resetResult.OperatorSecret); err != nil {
+	if err := publishRestore(live, candidate, resetHash, next, resetResult.OperatorSecret, log); err != nil {
 		return contract.Result{}, err
 	}
 	data := map[string]any{
@@ -236,9 +237,8 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 	return contract.Result{Code: contract.CodeOK, Data: data}, nil
 }
 
-func logSkippedJoinIntent(w io.Writer, clock platform.Clock) {
-	const component, event = "maintenance", "damaged_join_intent_skipped"
-	code := string(contract.CodeRecordCorrupt)
+func logMaintenanceWarning(w io.Writer, clock platform.Clock, event, code string) {
+	const component = "maintenance"
 	logger := platform.NewLogger(w, clock, platform.Registry{
 		Components: []string{component}, Events: []string{event}, Codes: []string{code},
 	})
@@ -273,7 +273,7 @@ func snapshotMismatch(member string) error {
 	return contract.Refuse(contract.CodeRecordCorrupt).WithData(map[string]string{"role": "snapshot", "member": member})
 }
 
-func publishRestore(live, candidate, hash, next, secret string) error {
+func publishRestore(live, candidate, hash, next, secret string, log io.Writer) error {
 	if err := platform.WriteAtomic(next, []byte(secret+"\n"), 0600); err != nil {
 		return err
 	}
@@ -287,6 +287,21 @@ func publishRestore(live, candidate, hash, next, secret string) error {
 	}
 	if string(bearer) != secret+"\n" {
 		return contract.Refuse(contract.CodeInternalError)
+	}
+	root := filepath.Dir(live)
+	if _, err := os.Lstat(filepath.Join(root, t3PairingFile)); !errors.Is(err, os.ErrNotExist) {
+		suite, err := openHostedSuite(root, "", "")
+		if err != nil {
+			return err
+		}
+		release, _, err := suite.lock(false)
+		if err != nil {
+			return err
+		}
+		defer release()
+		if err := suite.invalidateT3Pairing(log); err != nil {
+			return err
+		}
 	}
 	if _, err := replaceMaintenanceDB(live, candidate, hash, platform.WriteAtomicStrict); err != nil {
 		return err

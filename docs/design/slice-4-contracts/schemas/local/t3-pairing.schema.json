@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.t3-pairing:1",
+  "title": "Suite-local T3 pairing record, version 1",
+  "description": "Owner-only pairing material scoped to the provisioned suite root.",
+  "type": "object",
+  "properties": {
+    "schema_version": { "const": 1 },
+    "environment_id": { "type": "string", "minLength": 1 },
+    "access_token": { "type": "string", "minLength": 1 },
+    "scopes": { "const": ["orchestration:read", "orchestration:operate"] },
+    "expires_at": { "$ref": "urn:agent-bus:contract:common:1#/$defs/time" }
+  },
+  "required": ["schema_version", "environment_id", "access_token", "scopes", "expires_at"],
+  "additionalProperties": false
+}

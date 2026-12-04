@@ -509,7 +509,8 @@
                 "hosted_fixture",
                 "hosted_lock",
                 "hosted_status_assert",
-                "hosted_store"
+                "hosted_store",
+                "hosted_create_check"
               ]
             },
             "args": {
@@ -525,6 +526,17 @@
         },
         "note": {
           "type": "string"
+        }
+      },
+      "if": {
+        "properties": {
+          "harness": { "properties": { "action": { "const": "hosted_create_check" } } }
+        }
+      },
+      "then": {
+        "properties": {
+          "harness": { "properties": { "args": { "maxProperties": 0 } } },
+          "subst": false
         }
       }
     },

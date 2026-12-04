@@ -1,27 +1,24 @@
 //go:build unix
 
-package run
+package fixture
 
 import (
+	"os/exec"
 	"syscall"
 	"time"
 )
 
-// Tests can restore direct-child shutdown and disable Linux parent-death signaling.
-var disableManagedServerGroup string
-
-func startManagedServer(server *serverProcess) error {
-	if disableManagedServerGroup != "" {
-		return server.start()
+func startManagedServer(child *exec.Cmd, done chan struct{}, direct bool) error {
+	if direct {
+		return startChild(child, done)
 	}
-	server.child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	return startServerProcess(server)
+	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return startServerProcess(child, done)
 }
 
-func stopManagedServer(server *serverProcess) error {
-	child := server.child
+func StopServer(child *exec.Cmd, done chan struct{}) error {
 	if child.SysProcAttr == nil || !child.SysProcAttr.Setpgid {
-		server.killChild()
+		killChild(child, done)
 		return nil
 	}
 
@@ -42,12 +39,12 @@ func stopManagedServer(server *serverProcess) error {
 				if syscall.Kill(group, 0) != syscall.ESRCH {
 					_ = syscall.Kill(group, syscall.SIGKILL)
 				}
-				<-server.done
+				<-done
 				return nil
 			case <-poll.C:
 			}
 		}
 	}
-	<-server.done
+	<-done
 	return nil
 }

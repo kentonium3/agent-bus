@@ -43,6 +43,23 @@ type dispatchEnd struct {
 	ObservedAt string `json:"observed_at"`
 }
 
+type hostedCreate struct {
+	Command     string `json:"command_id"`
+	Thread      string `json:"thread_id"`
+	Environment string `json:"environment_id"`
+	Target      string `json:"target_fingerprint"`
+	Request     string `json:"request_sha256"`
+}
+
+var hostedID = &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1}
+var launchJournalShape = versioned(object(
+	required("launch_id", str), required("attempt", attemptRef), required("hold_epoch", integer),
+	required("dispatch_end", nullable(object(required("outcome", str), required("observed_at", str)))),
+	optional("target", object(required("account", str), required("switch_program", str), required("endpoint", hostedID))),
+	optional("hosted_create", object(required("command_id", hostedID), required("thread_id", hostedID),
+		required("environment_id", hostedID), required("target_fingerprint", hexDigest), required("request_sha256", hexDigest))),
+))
+
 type launchJournal struct {
 	Version int           `json:"schema_version"`
 	ID      string        `json:"launch_id"`
@@ -50,6 +67,7 @@ type launchJournal struct {
 	Epoch   int           `json:"hold_epoch"`
 	End     *dispatchEnd  `json:"dispatch_end"`
 	Target  *launchTarget `json:"target,omitempty"`
+	Hosted  *hostedCreate `json:"hosted_create,omitempty"`
 }
 
 func readDispatchJournal(path, id string) (launchJournal, error) {
@@ -58,9 +76,9 @@ func readDispatchJournal(path, id string) (launchJournal, error) {
 	if err != nil {
 		return journal, err
 	}
-	if json.Unmarshal(raw, &journal) != nil || journal.Version != 1 || journal.ID != id ||
-		!attemptRef.Pattern.MatchString(journal.Attempt) || journal.Epoch < 0 {
-		return launchJournal{}, contract.Refuse(contract.CodeRecordCorrupt)
+	if bad := contract.Refuse(contract.CodeRecordCorrupt); decodeMachine(raw, launchJournalShape, &journal, bad) != nil || journal.ID != id || journal.Epoch < 0 ||
+		journal.Hosted != nil && (journal.Target != nil || journal.End != nil) {
+		return launchJournal{}, bad
 	}
 	if journal.End != nil {
 		if _, err := contract.ParseTime(journal.End.ObservedAt); err != nil ||

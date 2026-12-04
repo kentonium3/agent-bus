@@ -639,9 +639,11 @@ func TestHostedSchemaClosure(t *testing.T) {
 	}
 	const prefix = "urn:agent-bus:contract:"
 	const projection = prefix + "envelope:1#/$defs/hosted_backend"
-	const journal = prefix + "local.launch-dispatch-journal:1"
+	const journal, pairing = prefix + "local.launch-dispatch-journal:1", prefix + "local.t3-pairing:1"
 	const original = `"schema_version":1,"attempt":"exampleattempt","launch_id":"l-example0000000000000000032","hold_epoch":0,"dispatch_end":null`
 	const target = `"target":{"account":"fixture","switch_program":"","endpoint":"fixture-terminal"}`
+	hostedCreate := `"hosted_create":{"command_id":"example-command","thread_id":"example-thread","environment_id":"example-environment","target_fingerprint":"` + strings.Repeat("a", 64) + `","request_sha256":"` + strings.Repeat("b", 64) + `"}`
+	pairingRecord := `{"schema_version":1,"environment_id":"example-environment","access_token":"` + strings.Repeat("x", 32) + `","scopes":["orchestration:read","orchestration:operate"],"expires_at":"2026-01-01T00:00:00.000Z"}`
 	pkg, findings := load.Load(filepath.Join(root, "docs", "design", "slice-4-contracts"))
 	if len(findings) != 0 {
 		t.Fatal(findings)
@@ -659,6 +661,28 @@ func TestHostedSchemaClosure(t *testing.T) {
 		{"redaction", projection, `{"setting":"on","source":"feature_record","health":"ok","visibility":true}`, false},
 		{"original without target", journal, "{" + original + "}", true},
 		{"original with target", journal, "{" + original + "," + target + "}", true},
+		{"hosted create", journal, "{" + original + "," + hostedCreate + "}", true},
+		{"hosted create missing command", journal, "{" + original + "," + strings.Replace(hostedCreate, `"command_id":"example-command",`, "", 1) + "}", false},
+		{"hosted create extra member", journal, "{" + original + "," + strings.TrimSuffix(hostedCreate, "}") + `,"extra":true}}`, false},
+		{"null hosted create", journal, "{" + original + `,"hosted_create":null}`, false},
+		{"hosted create malformed digest", journal, "{" + original + "," + strings.Replace(hostedCreate, strings.Repeat("b", 64), strings.Repeat("B", 64), 1) + "}", false},
+		{"hosted create with terminal target", journal, "{" + original + "," + target + "," + hostedCreate + "}", false},
+		{"empty command", journal, "{" + original + "," + strings.Replace(hostedCreate, `"example-command"`, `""`, 1) + "}", false},
+		{"malformed command", journal, "{" + original + "," + strings.Replace(hostedCreate, `"example-command"`, `42`, 1) + "}", false},
+		{"empty thread", journal, "{" + original + "," + strings.Replace(hostedCreate, `"example-thread"`, `""`, 1) + "}", false},
+		{"malformed thread", journal, "{" + original + "," + strings.Replace(hostedCreate, `"example-thread"`, `42`, 1) + "}", false},
+		{"empty environment", journal, "{" + original + "," + strings.Replace(hostedCreate, `"example-environment"`, `""`, 1) + "}", false},
+		{"malformed environment", journal, "{" + original + "," + strings.Replace(hostedCreate, `"example-environment"`, `42`, 1) + "}", false},
+		{"pairing record", pairing, pairingRecord, true},
+		{"pairing extra field", pairing, strings.TrimSuffix(pairingRecord, "}") + `,"extra":true}`, false},
+		{"pairing extra scope", pairing, strings.Replace(pairingRecord, `"orchestration:operate"`, `"orchestration:operate","orchestration:extra"`, 1), false},
+		{"pairing wrong version", pairing, strings.Replace(pairingRecord, `"schema_version":1`, `"schema_version":2`, 1), false},
+		{"pairing empty bearer", pairing, strings.Replace(pairingRecord, strings.Repeat("x", 32), "", 1), false},
+		{"pairing malformed expiry", pairing, strings.Replace(pairingRecord, "2026-01-01T00:00:00.000Z", "bad", 1), false},
+		{"pairing missing scope", pairing, strings.Replace(pairingRecord, `,"orchestration:operate"`, "", 1), false},
+		{"pairing repeated scope", pairing, strings.Replace(pairingRecord, "orchestration:operate", "orchestration:read", 1), false},
+		{"pairing reordered scopes", pairing, strings.Replace(pairingRecord, `"orchestration:read","orchestration:operate"`, `"orchestration:operate","orchestration:read"`, 1), false},
+		{"hosted action rejects args", prefix + "vector:1#/$defs/harness_step", `{"harness":{"action":"hosted_create_check","args":{"extra":true}}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			schema, err := compiler.Compile(tc.schema)
@@ -670,7 +694,7 @@ func TestHostedSchemaClosure(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := schema.Validate(value); (err == nil) != tc.valid {
-				t.Fatalf("unexpected schema verdict: %v", err)
+				t.Fatalf("schema acceptance differs from expected %t", tc.valid)
 			}
 		})
 	}

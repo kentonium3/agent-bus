@@ -1,0 +1,209 @@
+work_packages:
+- id: WP01
+  title: "Frozen contracts and early gate"
+  dependencies: []
+  owned_files:
+  - "docs/design/slice-1-contracts/freeze.md"
+  - "docs/design/slice-4-contracts/README.md"
+  - "docs/design/slice-4-contracts/contract-tests.md"
+  - "docs/design/slice-4-contracts/surfaces.md"
+  - "docs/design/slice-4-contracts/vectors/hosted.json"
+  - "docs/design/slice-4-contracts/schemas/vector.schema.json"
+  - "docs/design/slice-4-contracts/schemas/local/launch-dispatch-journal.schema.json"
+  - "docs/design/slice-4-contracts/schemas/local/t3-pairing.schema.json"
+  - "internal/contracttest/gates/move_test.go"
+  - "internal/contracttest/gates/slice4b_pins_test.go"
+  - "internal/contracttest/gates/testdata/freeze-rows.txt"
+  - "internal/contracttest/gates/testdata/slice4b-contract-pins.txt"
+  - "internal/contracttest/validate/hosted_create_test.go"
+  - "internal/contracttest/validate/vars.go"
+  - ".github/workflows/ci.yml"
+  requirement_refs:
+  - "FR-002"
+  - "FR-006"
+  - "FR-008"
+  - "FR-009"
+  - "NFR-001"
+  - "NFR-002"
+  - "C-001"
+  - "C-003"
+  - "C-004"
+  - "C-005"
+  plan_concern_refs:
+  - "IC-01"
+  subtasks:
+  - "T001"
+  - "T002"
+  - "T003"
+  - "T004"
+  - "T005"
+  prompt_file: tasks/WP01-frozen-contracts-early-gate.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP02
+  title: "Discovery, pairing exchange and pinned WS RPC"
+  dependencies:
+  - "WP01"
+  owned_files:
+  - "internal/hostedtransport/discovery.go"
+  - "internal/hostedtransport/exchange.go"
+  - "internal/hostedtransport/rpc.go"
+  - "internal/hostedtransport/create.go"
+  - "internal/hostedtransport/hostedtransport_test.go"
+  - "internal/hostedtransport/t3double/double.go"
+  - "go.mod"
+  - "go.sum"
+  requirement_refs:
+  - "FR-001"
+  - "FR-002"
+  - "FR-003"
+  - "FR-004"
+  - "FR-005"
+  - "FR-007"
+  - "FR-008"
+  - "FR-009"
+  - "NFR-001"
+  - "NFR-002"
+  - "C-001"
+  - "C-002"
+  - "C-003"
+  - "C-004"
+  - "C-005"
+  plan_concern_refs:
+  - "IC-02"
+  subtasks:
+  - "T006"
+  - "T007"
+  - "T008"
+  - "T009"
+  - "T010"
+  - "T011"
+  prompt_file: tasks/WP02-discovery-pairing-pinned-ws.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP03
+  title: "Owner-only pairing and restore"
+  dependencies:
+  - "WP01"
+  owned_files:
+  - "internal/install/hosted_feature.go"
+  - "internal/install/t3_pairing_integration.go"
+  - "internal/install/t3_pairing_integration_test.go"
+  - "internal/install/t3_pairing_secret.go"
+  - "internal/install/restore.go"
+  - "internal/install/t3_pairing_restore_test.go"
+  requirement_refs:
+  - "FR-002"
+  - "FR-006"
+  - "FR-008"
+  - "FR-009"
+  - "NFR-001"
+  - "NFR-002"
+  - "C-001"
+  - "C-003"
+  - "C-004"
+  - "C-005"
+  plan_concern_refs:
+  - "IC-02"
+  subtasks:
+  - "T012"
+  - "T013"
+  - "T014"
+  - "T015"
+  - "T016"
+  prompt_file: tasks/WP03-owner-only-pairing-restore.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP04
+  title: "Durable create and exact recovery"
+  dependencies:
+  - "WP01"
+  - "WP02"
+  - "WP03"
+  owned_files:
+  - "internal/cli/seat_attempt.go"
+  - "internal/cli/seat_evidence.go"
+  - "internal/cli/hosted_create_integration.go"
+  - "internal/cli/hosted_create_integration_test.go"
+  requirement_refs:
+  - "FR-004"
+  - "FR-005"
+  - "FR-006"
+  - "FR-007"
+  - "FR-008"
+  - "FR-009"
+  - "NFR-001"
+  - "NFR-002"
+  - "C-001"
+  - "C-003"
+  - "C-004"
+  - "C-005"
+  plan_concern_refs:
+  - "IC-03"
+  subtasks:
+  - "T017"
+  - "T018"
+  - "T019"
+  - "T020"
+  - "T021"
+  - "T022"
+  prompt_file: tasks/WP04-durable-create-exact-recovery.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP05
+  title: "Managed and live harness, release and size gates"
+  dependencies:
+  - "WP01"
+  - "WP02"
+  - "WP03"
+  - "WP04"
+  owned_files:
+  - "internal/contracttest/run/registry.go"
+  - "internal/contracttest/run/hosted.go"
+  - "internal/contracttest/run/hosted_create.go"
+  - "internal/contracttest/run/hosted_create_test.go"
+  - "cmd/agent-bus/hosted_create_test.go"
+  - "cmd/agent-bus/hosted_live_test.go"
+  - "cmd/agent-bus/hosted_tty_linux_test.go"
+  - "cmd/agent-bus/hosted_tty_darwin_test.go"
+  - "internal/buildgate/gates_test.go"
+  requirement_refs:
+  - "FR-001"
+  - "FR-002"
+  - "FR-003"
+  - "FR-004"
+  - "FR-005"
+  - "FR-006"
+  - "FR-007"
+  - "FR-008"
+  - "FR-009"
+  - "NFR-001"
+  - "NFR-002"
+  - "C-001"
+  - "C-002"
+  - "C-003"
+  - "C-004"
+  - "C-005"
+  plan_concern_refs:
+  - "IC-04"
+  subtasks:
+  - "T023"
+  - "T024"
+  - "T025"
+  - "T026"
+  - "T027"
+  - "T028"
+  - "T029"
+  prompt_file: tasks/WP05-managed-live-harness-release-gates.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
