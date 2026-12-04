@@ -159,15 +159,20 @@ func Scan(paths []string, options Options) (result Result, err error) {
 		result.Files++
 		for index, line := range strings.Split(string(raw), "\n") {
 			line = strings.TrimSuffix(line, "\r")
-			hits := detectors(line, patterns)
-			if strings.Contains(line, allowMarker) {
-				// Inline exceptions never apply to private patterns.
-				hits = slices.DeleteFunc(hits, func(hit string) bool { return !strings.HasPrefix(hit, "pattern:") })
-			}
-			result.addHits(label, "", index+1, relative, allowances, hits)
+			result.addHits(label, "", index+1, relative, allowances, lineHits(line, patterns))
 		}
 	}
 	return result, nil
+}
+
+// lineHits runs the detectors on one line. Inline exceptions never apply to
+// private patterns or secret values.
+func lineHits(line string, patterns []pattern) []string {
+	hits := detectors(line, patterns)
+	if strings.Contains(line, allowMarker) {
+		hits = slices.DeleteFunc(hits, markerClears)
+	}
+	return hits
 }
 
 func (result *Result) addHits(label, commit string, line int, relative string, allowances []allowance, hits []string) {

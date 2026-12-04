@@ -99,7 +99,7 @@ func scanPatch(result *Result, commit, patch string, patterns []pattern, allowan
 			}
 		case line > 0 && strings.HasPrefix(entry, "+"):
 			content := strings.TrimSuffix(entry[1:], "\r")
-			result.addHits(label, commit, line, path, allowances, detectors(content, patterns))
+			result.addHits(label, commit, line, path, allowances, lineHits(content, patterns))
 			line++
 		}
 	}
