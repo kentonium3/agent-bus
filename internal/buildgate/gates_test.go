@@ -28,7 +28,7 @@ type budget struct {
 const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/slice-1-contracts", "internal/hostedtransport", "internal/hostedtransport/t3double", "internal/contracttest/clockwire"
 
 var budgets = []budget{
-	{"contract", 1321, []string{"internal/contract", "internal/core", embeddedContracts}}, // pending lead ruling 2026-12-04 (4d+4f.1 combined)
+	{"contract", 1321, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead ruling 2026-12-04 11:25Z: exact measured 4d+4f.1 combined (main 1,315 + 4f.1 +6)
 	{"platform", 1910, []string{"internal/platform"}},                                     // #125 Windows eager identity primitive
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 979, []string{"internal/identity"}},
