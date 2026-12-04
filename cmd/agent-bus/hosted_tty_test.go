@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -80,12 +81,24 @@ func readHostedTTY(ctx context.Context, stdin *os.File, prompt string) (line str
 
 func TestHostedTTY(t *testing.T) {
 	const canary, prompt = "synthetic-terminal-input", "private input: "
+	const doneFD, releaseFD, slaveFD = 3, 4, 5 // cmd.ExtraFiles order
 	if mode := os.Getenv("AGENT_BUS_4E1_TTY_FIXTURE"); mode != "" {
+		done := os.NewFile(doneFD, "terminal-done")
+		defer done.Close()
+		must(t, unix.SetNonblock(releaseFD, true) == nil, "set terminal release nonblocking")
+		release := os.NewFile(releaseFD, "terminal-release")
+		defer release.Close()
 		ctx, stop := signal.NotifyContext(t.Context(), syscall.SIGUSR1)
 		defer stop()
 		input, err := readHostedTTY(ctx, os.Stdin, prompt)
 		must(t, (mode == "success") == (err == nil) && (err == nil || err == errHostedTTY) &&
 			input == map[bool]string{true: canary}[err == nil], "terminal read outcome")
+		must(t, release.SetReadDeadline(time.Now().Add(6*time.Second)) == nil, "set terminal release deadline")
+		n, err := done.Write([]byte{1})
+		must(t, n == 1 && err == nil, "report terminal read outcome")
+		var unused [1]byte
+		_, err = release.Read(unused[:])
+		must(t, err == io.EOF, "wait for terminal release")
 		return
 	}
 	for _, row := range []struct {
@@ -101,23 +114,38 @@ func TestHostedTTY(t *testing.T) {
 			defer cancel()
 			master := hostedValue(os.OpenFile("/dev/ptmx", os.O_RDWR|unix.O_NOCTTY|unix.O_NONBLOCK, 0))(t)
 			defer master.Close()
-			slave := hostedValue(os.OpenFile(hostedValue(hostedPTYName(int(master.Fd())))(t), os.O_RDWR|unix.O_NOCTTY, 0))(t)
+			masterFD := int(master.Fd())
+			must(t, unix.SetNonblock(masterFD, true) == nil, "set terminal master nonblocking")
+			slave := hostedValue(os.OpenFile(hostedValue(hostedPTYName(masterFD))(t), os.O_RDWR|unix.O_NOCTTY, 0))(t)
 			defer slave.Close()
 			must(t, hostedValue(hostedStty(ctx, slave, "-echo", "-echonl", "icanon", "eof", "^D"))(t) == "", "fixture terminal mode")
 			mode := hostedValue(hostedStty(ctx, slave, "-g"))(t)
+			doneR, doneW, err := os.Pipe()
+			must(t, err == nil, "open terminal done pipe")
+			defer doneR.Close()
+			defer doneW.Close()
+			releaseR, releaseW, err := os.Pipe()
+			must(t, err == nil, "open terminal release pipe")
+			defer releaseR.Close()
+			defer releaseW.Close()
 			var stdout, stderr bytes.Buffer
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHostedTTY$")
 			cmd.Env, cmd.Stdin, cmd.Stdout, cmd.Stderr = []string{"AGENT_BUS_4E1_TTY_FIXTURE=" + row.name}, slave, &stdout, &stderr
 			cmd.WaitDelay, cmd.SysProcAttr = time.Second, &syscall.SysProcAttr{Setsid: true, Setctty: true}
+			cmd.ExtraFiles = []*os.File{doneW, releaseR}
 			if row.name == "non-tty" {
-				cmd.Stdin, cmd.ExtraFiles, cmd.SysProcAttr.Ctty = nil, []*os.File{slave}, 3
+				cmd.Stdin, cmd.SysProcAttr.Ctty = nil, slaveFD
+				cmd.ExtraFiles = append(cmd.ExtraFiles, slave)
 			}
 			must(t, cmd.Start() == nil, "start terminal child")
+			_ = doneW.Close()
+			_ = releaseR.Close()
 			// One Wait owner; every exit path cancels, then reaps within a bound.
 			exited, exit := context.WithCancelCause(context.Background())
 			go func() { exit(cmd.Wait()) }()
 			defer func() {
 				cancel()
+				_ = master.Close() // discard pending output if the fixture failed before draining it
 				select {
 				case <-exited.Done():
 				case <-time.After(2 * time.Second):
@@ -125,38 +153,81 @@ func TestHostedTTY(t *testing.T) {
 				}
 			}()
 			if row.name != "non-tty" {
-				n := hostedValue(unix.Poll([]unix.PollFd{{Fd: int32(master.Fd()), Events: unix.POLLIN}}, 3000))(t)
+				n := hostedValue(unix.Poll([]unix.PollFd{{Fd: int32(masterFD), Events: unix.POLLIN}}, 3000))(t)
 				state := hostedValue(unix.IoctlGetTermios(int(slave.Fd()), hostedGetTermios))(t)
 				must(t, n == 1 && state.Lflag&unix.ECHO != 0, "echo enabled before terminal input")
 			}
-			n, err := master.WriteString(row.input)
+			n, err := unix.Write(masterFD, []byte(row.input))
 			must(t, err == nil && n == len(row.input), "inject synthetic input")
 			time.Sleep(100 * time.Millisecond) // let injected bytes reach the line discipline before any interruption
 			must(t, row.signal == 0 || cmd.Process.Signal(row.signal) == nil, "interrupt terminal child")
+			done := make(chan error, 1)
+			go func() {
+				var status [1]byte
+				_, err := io.ReadFull(doneR, status[:])
+				done <- err
+			}()
+			var doneErr error
 			select {
+			case doneErr = <-done:
 			case <-exited.Done():
-				must(t, cmd.ProcessState.Success(), "terminal child completed")
+				t.Fatalf("terminal child exited before reporting its outcome: %v", context.Cause(exited))
 			case <-ctx.Done():
-				t.Fatal("terminal child timed out")
+				t.Fatal("terminal child timed out reporting its outcome")
 			}
-			var terminal [1024]byte
-			n, _ = unix.Read(int(master.Fd()), terminal[:])
+			// Darwin drains and revokes the controlling tty when the session leader exits.
+			var terminal bytes.Buffer
+			var chunk [1024]byte
+			polls := []unix.PollFd{{Fd: int32(masterFD), Events: unix.POLLIN}}
+			for ctx.Err() == nil {
+				ready, err := unix.Poll(polls, 0)
+				if err == unix.EINTR {
+					continue
+				}
+				must(t, err == nil, "poll terminal output")
+				if ready == 0 || polls[0].Revents&unix.POLLIN == 0 {
+					break
+				}
+				n, err := unix.Read(masterFD, chunk[:])
+				if err == unix.EINTR {
+					continue
+				}
+				if err == unix.EAGAIN {
+					break
+				}
+				must(t, err == nil, "read terminal output")
+				if n == 0 {
+					break
+				}
+				terminal.Write(chunk[:n])
+			}
+			if doneErr != nil {
+				t.Fatalf("read terminal child outcome: %v", doneErr)
+			}
+			must(t, ctx.Err() == nil, "drain terminal output before deadline")
 			want := prompt + strings.TrimRight(row.input, "\n\x04") + "\n"
 			if row.name == "non-tty" {
 				want = ""
 			}
-			must(t, strings.ReplaceAll(string(terminal[:max(n, 0)]), "\r\n", "\n") == want, "terminal holds the prompt, echoed input and newline")
+			must(t, strings.ReplaceAll(terminal.String(), "\r\n", "\n") == want, "terminal holds the prompt, echoed input and newline")
+			must(t, hostedValue(hostedStty(ctx, slave, "-g"))(t) == mode, "complete terminal mode restored")
+			_, err = unix.Write(masterFD, []byte("\n")) // unflushed input would precede this newline
+			fd := int(slave.Fd())                       // cached: a later Fd() call would restore blocking mode
+			polls[0] = unix.PollFd{Fd: int32(fd), Events: unix.POLLIN}
+			ready := hostedValue(unix.Poll(polls, 1000))(t)
+			must(t, err == nil && ready == 1 && polls[0].Revents&unix.POLLIN != 0 && unix.SetNonblock(fd, true) == nil, "newline readable")
+			n, _ = unix.Read(fd, chunk[:])
+			must(t, string(chunk[:max(n, 0)]) == "\n", "partial input discarded")
+			must(t, releaseW.Close() == nil, "release terminal child")
+			select {
+			case <-exited.Done():
+				must(t, cmd.ProcessState.Success(), "terminal child completed")
+			case <-ctx.Done():
+				t.Fatal("terminal child timed out after release")
+			}
 			for _, capture := range []string{stdout.String(), stderr.String()} {
 				must(t, hostedCaptureFailure("terminal", capture, true, canary[:9], prompt) == "", "captured output excludes the prompt and input")
 			}
-			must(t, hostedValue(hostedStty(ctx, slave, "-g"))(t) == mode, "complete terminal mode restored")
-			_, err = master.WriteString("\n") // partial input left unflushed would precede this newline
-			fd := int(slave.Fd())             // cached: a later Fd() call would restore blocking mode
-			polls := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
-			ready := hostedValue(unix.Poll(polls, 1000))(t)
-			must(t, err == nil && ready == 1 && polls[0].Revents&unix.POLLIN != 0 && unix.SetNonblock(fd, true) == nil, "newline readable")
-			n, _ = unix.Read(fd, terminal[:])
-			must(t, string(terminal[:max(n, 0)]) == "\n", "partial input discarded")
 		})
 	}
 }
