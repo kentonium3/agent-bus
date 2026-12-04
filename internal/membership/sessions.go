@@ -236,7 +236,7 @@ var (
 	presenceShape = strEnum("idle", "working")
 	refreshShape  = versioned(contract.Member{Name: "presence", Shape: presenceShape})
 	leaveShape    = versioned()
-	statusShape   = object(required("project", slugShape), contract.Member{Name: "session", Shape: sessionIDShape},
+	statusShape   = object(contract.RequiredMember("project", slugShape), contract.Member{Name: "session", Shape: sessionIDShape},
 		contract.Member{Name: "include_departed", Shape: strEnum("true", "false")})
 )
 

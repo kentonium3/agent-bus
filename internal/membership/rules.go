@@ -64,12 +64,6 @@ var (
 	boolShape      = &contract.Shape{Kind: contract.Boolean}
 )
 
-// These bindings serve the seat and session shapes until their callers move.
-var (
-	pattern  = contract.PatternedString
-	required = contract.RequiredMember
-)
-
 func strEnum(values ...string) *contract.Shape {
 	return &contract.Shape{Kind: contract.String, Enum: values}
 }

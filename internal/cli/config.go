@@ -10,13 +10,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
-// Retain the bindings used by the bearer store.
-var (
-	readOwnerFile = platform.ReadOwnerFile
-	pattern       = contract.PatternedString
-	required      = contract.RequiredMember
-)
-
 var (
 	str               = &contract.Shape{Kind: contract.String}
 	integer           = &contract.Shape{Kind: contract.Integer}
