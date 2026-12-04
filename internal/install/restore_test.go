@@ -33,6 +33,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/keylayout"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 	"go.etcd.io/bbolt"
 )
@@ -1483,25 +1484,31 @@ func TestRestoreCorruptLiveFallbackHashFailure(t *testing.T) {
 	corrupt := []byte("corrupt database")
 	maintenanceOK(t, platform.WriteAtomic(f.live(), corrupt, 0600))
 	maintenanceOK(t, os.Chmod(f.live(), 0644))
-	state, inspectErr := inspectLiveMaintenanceDB(f.live(), migrate.Families())
-	if inspectErr == nil || state.hash != "" {
-		t.Fatalf("fixture did not reach the corrupt-live fallback: %+v, %v", state, inspectErr)
+	if _, err := rollbackFileHash(f.root, maintenanceDB); err == nil || errors.Is(err, keylayout.ErrUnknownFamily) {
+		t.Fatalf("fallback hash error = %v, want an error distinct from the inspection error", err)
 	}
-	if source, err := openMaintenanceSource(f.root, maintenanceDB); err == nil {
-		source.Close()
-		t.Fatal("fixture did not fail the fallback hash open")
+	families := migrate.Families()
+	checkpoint := restoreCheckpoint
+	t.Cleanup(func() { restoreCheckpoint = checkpoint })
+	restoreCheckpoint = func(step int) error {
+		if step == 2 {
+			// The snapshot has been verified. Fail live inspection before it opens the file.
+			owner, _, _ := strings.Cut(families[0].Name, "/")
+			families[0].Name = owner + "/unknown-test-family"
+		}
+		return nil
 	}
 	before, err := os.ReadDir(f.root)
 	maintenanceOK(t, err)
 	operatorBefore, err := os.ReadFile(filepath.Join(f.root, operatorBearer))
 	maintenanceOK(t, err)
-	handler := ControllerRestore(migrate.Families(), func(*storage.Store, ResetInput) (ResetResult, error) {
+	handler := ControllerRestore(families, func(*storage.Store, ResetInput) (ResetResult, error) {
 		t.Fatal("failed fallback reached reset")
 		return ResetResult{}, nil
 	})
 	_, err = handler(t.Context(), f.opts(expectedConfirmation(f, corrupt)), nil)
-	if err == nil || err.Error() != inspectErr.Error() {
-		t.Fatalf("restore error = %v, want inspection error %v", err, inspectErr)
+	if !errors.Is(err, keylayout.ErrUnknownFamily) {
+		t.Fatalf("restore error = %v, want inspection error wrapping %v", err, keylayout.ErrUnknownFamily)
 	}
 	requireNoMaintenanceTemps(t, f.root)
 	after, err := os.ReadDir(f.root)

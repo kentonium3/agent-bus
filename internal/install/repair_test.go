@@ -460,7 +460,7 @@ func TestRepairPhysicalReleaseAsSoleEvidence(t *testing.T) {
 	for _, tc := range []string{"valid", "release ID mismatch", "altered bytes"} {
 		t.Run(tc, func(t *testing.T) {
 			root := repairRoot(t)
-			_, _, release, _ := stageTestRelease(t)
+			_, _, release, binary := stageTestRelease(t)
 			staged, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
 			maintenanceOK(t, err)
 			id := release.ID()
@@ -471,7 +471,8 @@ func TestRepairPhysicalReleaseAsSoleEvidence(t *testing.T) {
 				maintenanceOK(t, os.Rename(staged, alternate))
 				staged = alternate
 			case "altered bytes":
-				maintenanceOK(t, os.WriteFile(filepath.Join(staged, installedBinaryName()), []byte("changed"), 0700))
+				binary[0] ^= 1
+				maintenanceOK(t, os.WriteFile(filepath.Join(staged, installedBinaryName()), binary, 0700))
 			}
 			maintenanceOK(t, platform.SwapPointer(root, currentPointer, filepath.Join("releases", id)))
 			assertApplyPointer(t, root, id)

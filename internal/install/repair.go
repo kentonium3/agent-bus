@@ -253,7 +253,8 @@ func hasInstallEvidence(root string) bool {
 			return true
 		}
 	}
-	if current, err := readCurrentRelease(root); err == nil && pruneReleaseID(current) && hasCurrentReleaseEvidence(root, current) {
+	if current, err := readCurrentRelease(root); err == nil && pruneReleaseID(current) &&
+		hasCurrentReleaseEvidence(root, current, directoryReleaseSource.open) {
 		return true
 	}
 	dir := filepath.Join(root, journalDir)
@@ -300,7 +301,7 @@ func readRepairEvidence(path string) ([]byte, error) {
 	return io.ReadAll(file)
 }
 
-func hasCurrentReleaseEvidence(root, id string) bool {
+func hasCurrentReleaseEvidence(root, id string, open func(directoryReleaseSource, context.Context, string) (io.ReadCloser, error)) bool {
 	dir := filepath.Join(root, "releases", id)
 	// Go's EvalSymlinks does not follow Windows junctions. Read the target
 	// explicitly before resolving it against the expected release directory.
@@ -316,7 +317,7 @@ func hasCurrentReleaseEvidence(root, id string) bool {
 	if err != nil || !service.SameRecordPath(physical, dir) {
 		return false
 	}
-	file, err := directoryReleaseSource(dir).open(context.Background(), releaseManifestName)
+	file, err := open(directoryReleaseSource(dir), context.Background(), releaseManifestName)
 	if err != nil {
 		return false
 	}
