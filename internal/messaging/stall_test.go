@@ -189,6 +189,13 @@ func TestDeleteNotBegunUsesAllStoredDeadlinesAfterPolicyChange(t *testing.T) {
 	seconds = 60
 	readsBeforeDelete := policyReads
 	f.update(func(tx *storage.Tx) error {
+		bucket := f.service.owned.In(tx)
+		for _, deadline := range []time.Time{firstDeadline, secondDeadline} {
+			_, found, err := bucket.Get("deadlines", []any{uint64(deadline.UnixMilli()), "not_begun", delivery})
+			if err != nil || !found {
+				t.Fatalf("target deadline %v missing before delete: found=%v, error=%v", deadline, found, err)
+			}
+		}
 		return f.service.deleteNotBegun(tx, delivery)
 	})
 	if policyReads == 0 || policyReads != readsBeforeDelete {

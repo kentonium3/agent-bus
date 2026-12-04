@@ -119,12 +119,19 @@ func (s *hostedSuite) providerSequence(ctx context.Context, p hostedProvider, pr
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	client := cli.NewClient(cli.NewLocal(s.state, s.state), commandClock)
-	var create *t3.CreateResult
+	// Match the private transport decoder by its structural type.
+	type launchReply = struct {
+		ThreadID   string
+		Projection t3.Projection
+		Resumed    *bool
+		Sequence   json.RawMessage
+	}
+	var create *launchReply
 	var thread string
 	trips, armed := 0, false
 	previous := t3.BeforeLaunchWrite
 	defer func() { t3.BeforeLaunchWrite = previous }()
-	t3.BeforeLaunchWrite = func(payload []byte, reply *t3.CreateResult) error {
+	t3.BeforeLaunchWrite = func(payload []byte, reply *launchReply) error {
 		if armed {
 			trips++
 			return t3.RPCError{Kind: t3.Unavailable, MayHaveWritten: false}
@@ -154,7 +161,7 @@ func (s *hostedSuite) providerSequence(ctx context.Context, p hostedProvider, pr
 	// Match the double's projection and first launch result using this row's thread ID.
 	empty := t3.Projection{Thread: struct{ ID string }{thread}, Messages: []struct{}{}, Runs: []struct{}{}}
 	must(t, err == nil && thread != "" && reflect.DeepEqual(projection, empty) && create != nil &&
-		reflect.DeepEqual(*create, t3.CreateResult{ThreadID: thread, Projection: empty, Resumed: new(bool)}), "create or exact lookup shape")
+		reflect.DeepEqual(*create, launchReply{ThreadID: thread, Projection: empty, Resumed: new(bool)}), "create or exact lookup shape")
 	armed = true
 	replay(project+"-changed", contract.CodeRetryKeyReused)
 	must(t, trips == 0, "changed payload reached the write")

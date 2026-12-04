@@ -118,13 +118,11 @@ func EncodeCreate(input CreateInput) ([]byte, error) {
 	}{input, "approval-required", "default", json.RawMessage(`{"type":"root"}`)})
 }
 
-const launchMethod = "orchestration.launchThread"
-
 type Projection struct {
 	Thread         struct{ ID string }
 	Messages, Runs []struct{}
 }
-type CreateResult struct {
+type createResult = struct {
 	ThreadID   string
 	Projection Projection
 	Resumed    *bool
@@ -136,8 +134,8 @@ func (e Environment) Launch(ctx context.Context, c Credential, threadID string, 
 	if threadID == "" || prepare == nil {
 		return ResponseInvalid
 	}
-	var reply CreateResult
-	if err := e.rpc(ctx, c, launchMethod, nil, &reply, "", prepare); err != nil {
+	var reply createResult
+	if err := e.rpc(ctx, c, "orchestration.launchThread", nil, &reply, "", prepare); err != nil {
 		return err
 	}
 	if reply.ThreadID != threadID || !reply.Projection.matches(threadID) || reply.Resumed == nil || reply.Sequence != nil {

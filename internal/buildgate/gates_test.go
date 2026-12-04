@@ -41,7 +41,7 @@ var budgets = []budget{
 	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
 	{"cli", 6118, []string{"internal/cli", "cmd/agent-bus"}}, // 4d: min(main cap 5,889 + 4d 230, floor(5,940 x 1.03)) after merging main
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
-	{"transport", 538, []string{hostedTransport}},            // #143 + 4e.1: min(538, 538 * 103 / 100)
+	{"transport", 538, []string{hostedTransport}},            // #143 + 4e.1: min(538, 536 * 103 / 100)
 	{"t3double", 360, []string{hostedDouble}},                // #143 + 4e.1: min(360, 351 * 103 / 100)
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 797, []string{"internal/launcher"}},         // #143: exact receiver cap
