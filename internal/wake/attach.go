@@ -31,6 +31,7 @@ type AttachTiming struct {
 	ContinuityPollFloor time.Duration
 	OnContinuityPoll    func(final bool)
 	OnRefresh           func(time.Time)
+	Dispatch            ProviderDispatch
 }
 
 func MainWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, timing AttachTiming) int {
@@ -85,7 +86,7 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		local: local, client: client, conversation: conversation,
 		second: second, now: timing.Now, peer: peer, log: &log, launch: launch,
 		continuityPollFloor: timing.ContinuityPollFloor, onContinuityPoll: timing.OnContinuityPoll, onRefresh: timing.OnRefresh,
-		hinted: make(map[string]bool),
+		hinted: make(map[string]bool), dispatch: timing.Dispatch,
 	}
 	workers.Go(func() {
 		select {

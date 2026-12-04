@@ -3,10 +3,16 @@
 package clockwire
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"time"
 
@@ -24,14 +30,27 @@ func Candidate(config func(string) api.Config, attach func([]string, io.Reader, 
 		return config, nil, attach
 	}
 	config = func(root string) api.Config {
-		return api.Config{Root: root, Clock: wire, PollClock: contractPollClock(wire), RunSweeper: contractSweeper(wire)}
+		return api.Config{Root: root, Clock: wire, PollClock: contractPollClock(wire), RunSweeper: contractSweeper(wire),
+			ProviderProof: func(reference, kind, key string, epoch uint64) bool {
+				if !proofReference.MatchString(reference) {
+					return false
+				}
+				switch kind {
+				case "provider_received", "provider_rejected", "provider_idempotent":
+				default:
+					return false
+				}
+				raw, err := platform.ReadOwnerFile(filepath.Join(string(wire), reference+"."+kind))
+				return err == nil && string(raw) == fmt.Sprintf("%s %d", key, epoch)
+			},
+		}
 	}
 	var clock platform.Clock = wire
 	if os.Getenv(ElapsedEnv) == "1" {
 		clock = elapsedClock{wire.Now(), time.Now()}
 	}
 	attach = func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-		timing := wake.AttachTiming{Now: wire.Now}
+		timing := wake.AttachTiming{Now: wire.Now, Dispatch: fixtureDispatch(os.Getenv("AGENT_BUS_CONTRACT_HANDOVER"))}
 		if pulse := os.Getenv(RefreshEnv); pulse != "" && markerName.MatchString(pulse) {
 			timing.OnRefresh = func(at time.Time) { _ = wire.Mark(pulse, at) }
 		}
@@ -45,6 +64,34 @@ func Candidate(config func(string) api.Config, attach func([]string, io.Reader, 
 type elapsedClock struct{ at, start time.Time }
 
 func (c elapsedClock) Now() time.Time { return c.at.Add(time.Since(c.start)) }
+
+func fixtureDispatch(endpoint string) wake.ProviderDispatch {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" || u.User != nil {
+		return nil
+	}
+	client := &http.Client{Transport: &http.Transport{
+		DialContext: (&net.Dialer{Timeout: time.Second}).DialContext,
+	}, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return func(ctx context.Context, delivery, key string, epoch uint64) bool {
+		raw, _ := json.Marshal(struct {
+			Delivery, Key string
+			Epoch         uint64
+		}{delivery, key, epoch})
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(raw))
+		if err != nil {
+			return false
+		}
+		reply, err := client.Do(request)
+		if err != nil {
+			return false
+		}
+		_ = reply.Body.Close()
+		return reply.StatusCode == http.StatusNoContent
+	}
+}
+
+var proofReference = regexp.MustCompile(`^example-(job|receipt)-[0-9]+$`)
 
 var markerName = regexp.MustCompile(`^[a-z]+-[0-9]+$`)
 

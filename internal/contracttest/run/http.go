@@ -150,6 +150,8 @@ func requestBody(step *model.HTTPStep) ([]byte, error) {
 	return step.Body, nil
 }
 
+type relayHTTPKey struct{}
+
 func (x *executor) sendHTTP(ctx context.Context, step *model.HTTPStep, query string, omitContentType bool) (match.HTTPResponse, error) {
 	var result match.HTTPResponse
 	client, err := x.client()
@@ -201,6 +203,16 @@ func (x *executor) sendHTTP(ctx context.Context, step *model.HTTPStep, query str
 		} else {
 			req.Header.Set("Authorization", "Bearer "+*auth.Literal)
 		}
+	}
+	if _, viaRelay := ctx.Value(relayHTTPKey{}).(bool); viaRelay {
+		transport := client.Transport.(*http.Transport).Clone()
+		transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, x.vars.storedString("relay.connect"))
+		}
+		defer transport.CloseIdleConnections()
+		relayClient := *client
+		relayClient.Transport = transport
+		client = &relayClient
 	}
 	start := time.Now()
 	resp, err := client.Do(req)

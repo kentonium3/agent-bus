@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "mission_slug": "handover-01M8ZN3Y",
+  "mission_id": "01M8ZN3YH9JN9SDKXRXCTQ2FC7",
+  "mission_branch": "kitty/mission-handover-01M8ZN3Y",
+  "target_branch": "feat/4f1-handover",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/schemas/cli/message.reconcile.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.reconcile.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/message.reconcile.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/messaging-deliveries.schema.json",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-4-contracts/schemas/http/wake.handover_claim.request.schema.json",
+        "docs/design/slice-4-contracts/schemas/http/wake.handover_claim.response.schema.json",
+        "docs/design/slice-4-contracts/schemas/http/wake.handover_confirm.request.schema.json",
+        "docs/design/slice-4-contracts/schemas/http/wake.handover_confirm.response.schema.json",
+        "docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json",
+        "docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json",
+        "docs/design/slice-5-contracts/schemas/local/log-line.schema.json",
+        "internal/buildgate/gates_test.go",
+        "internal/contracttest/gates/freeze_rows_test.go",
+        "internal/contracttest/gates/testdata/freeze-rows.txt",
+        "internal/contracttest/gates/testdata/slice4b-contract-pins.txt",
+        "internal/messaging/api.go",
+        "internal/messaging/deliveries.go",
+        "internal/messaging/pending.go",
+        "internal/messaging/pending_test.go",
+        "internal/messaging/reconcile.go",
+        "internal/storage/migrate/frozen.go",
+        "internal/storage/migrate/frozen_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        ".github/workflows/ci.yml",
+        "docs/design/slice-1-contracts/catalogue.json",
+        "docs/design/slice-1-contracts/coverage-delegation.json",
+        "docs/design/slice-1-contracts/schemas/envelope.schema.json",
+        "docs/design/slice-4-contracts/catalogue.json",
+        "docs/design/slice-4-contracts/contract-tests.md",
+        "docs/design/slice-4-contracts/vectors/handover.json",
+        "internal/api/handover_clock_test.go",
+        "internal/api/handover_test.go",
+        "internal/api/logops_test.go",
+        "internal/api/observe.go",
+        "internal/contract/catalogue.go",
+        "internal/contract/codes.go",
+        "internal/contracttest/gates/move_test.go",
+        "internal/membership/seat_evidence.go",
+        "internal/messaging/handover.go",
+        "internal/schemacheck/check_test.go",
+        "internal/status/counters.go",
+        "internal/wake/testdata/tool-schema-bundles.json",
+        "internal/wake/tools.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/api/handover_reconcile_test.go",
+        "internal/api/handover_sweep_clock_test.go",
+        "internal/api/run.go",
+        "internal/api/wire.go",
+        "internal/cli/attempts.go",
+        "internal/cli/attempts_test.go",
+        "internal/cli/commands.go",
+        "internal/cli/grammar.go",
+        "internal/cli/grammar_test.go",
+        "internal/cli/help.go",
+        "internal/cli/recovery.go",
+        "internal/cli/recovery_test.go",
+        "internal/core/due.go",
+        "internal/core/types.go",
+        "internal/core/types_test.go",
+        "internal/manager/alerts.go",
+        "internal/manager/alerts_test.go",
+        "internal/manager/catchup_test.go",
+        "internal/manager/sweeper.go",
+        "internal/manager/sweeper_test.go",
+        "internal/messaging/handover_reconcile.go",
+        "internal/messaging/messages.go",
+        "internal/messaging/reconcile_test.go",
+        "internal/messaging/stall.go",
+        "internal/messaging/stall_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "docs/design/slice-4-contracts/surfaces.md",
+        "docs/design/slice-4-contracts/vectors/seat-pipeline.json",
+        "docs/design/slice-4-contracts/vectors/seat-ready.json",
+        "docs/design/slice-4-contracts/vectors/store.json",
+        "internal/cli/client.go",
+        "internal/cli/client_test.go",
+        "internal/cli/shapes.go",
+        "internal/contracttest/clockwire/candidate.go",
+        "internal/contracttest/clockwire/candidate_test.go",
+        "internal/contracttest/run/double.go",
+        "internal/contracttest/run/double_test.go",
+        "internal/contracttest/run/handover_ledger.go",
+        "internal/contracttest/run/http.go",
+        "internal/contracttest/run/provider.go",
+        "internal/contracttest/run/provider_test.go",
+        "internal/contracttest/run/relay.go",
+        "internal/contracttest/run/relay_test.go",
+        "internal/contracttest/run/terminal.go",
+        "internal/contracttest/run/timing.go",
+        "internal/wake/attach.go",
+        "internal/wake/attach_test.go",
+        "internal/wake/handover.go",
+        "internal/wake/notify.go",
+        "internal/wake/poller.go",
+        "internal/wake/poller_test.go",
+        "internal/wake/supervisor.go",
+        "internal/wake/supervisor_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b",
+        "lane-c"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2026-12-04T05:06:50.627291+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "927d09168154077a8fcfdcda51c934efa5e753c4"
+}

@@ -62,6 +62,13 @@ func (c *Client) replay(
 			cmd, _ := commandFor(binding.operation)
 			return Reply{}, usage(cmd)
 		}
+		if a.Operation == "message.reconcile" {
+			var intent struct{ Facet string }
+			if json.Unmarshal(a.Intent.Body, &intent) != nil || intent.Facet != "consumption" {
+				cmd, _ := commandFor(a.Operation)
+				return Reply{}, usage(cmd)
+			}
+		}
 		session, bound := ctx.Value(sessionBindingKey{}).(sessionBinding)
 		if !bound || session.entry.ConversationRef != binding.conversation ||
 			!sameString(a.Scope.Conversation, &binding.conversation) ||

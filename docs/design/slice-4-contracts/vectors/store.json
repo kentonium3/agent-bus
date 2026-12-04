@@ -491,12 +491,12 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/message/sequence",
-              "/data/message/created_at"
+              "/data/message/sequence"
             ],
             "bind": {
               "/data/message/id": "m.q",
-              "/data/deliveries/0/id": "d.q"
+              "/data/deliveries/0/id": "d.q",
+              "/data/message/created_at": "sent.q"
             },
             "vars": {
               "/data/message/sender/agent": "lead.agent",
@@ -574,9 +574,32 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "schedule",
             "args": {
-              "seconds": 6
+              "inline": true,
+              "steps": [
+                {
+                  "harness": {
+                    "action": "provider_handover",
+                    "args": {
+                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d",
+                      "expect": "accepted",
+                      "into": "proof.q"
+                    }
+                  },
+                  "subst": {
+                    "/harness/args/effect_key": "eff.q"
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 6
+                    }
+                  }
+                }
+              ]
             }
           }
         },
@@ -639,14 +662,16 @@
               "outcome": "safe_to_retry",
               "evidence": {
                 "kind": "provider_idempotent",
-                "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+                "effect_key": "000000000000000000000000000000000000000000000000000000000000006d",
+                "reference": "example-job-1"
               }
             }
           },
           "request_schema": "urn:agent-bus:contract:parked.4c.message.reconcile.request:1",
           "subst": {
             "/http/body/delivery": "d.q",
-            "/http/body/evidence/effect_key": "eff.q"
+            "/http/body/evidence/effect_key": "eff.q",
+            "/http/body/evidence/reference": "proof.q"
           },
           "expect": {
             "status": 200,
@@ -670,7 +695,8 @@
                   "evidence": [
                     {
                       "kind": "provider_idempotent",
-                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d",
+                      "reference": "example-job-1"
                     }
                   ],
                   "external_effect": null,
@@ -689,7 +715,8 @@
               "/data/delivery/message": "m.q",
               "/data/delivery/recipient": "worker.session",
               "/data/delivery/effect_key": "eff.q",
-              "/data/delivery/evidence/0/effect_key": "eff.q"
+              "/data/delivery/evidence/0/effect_key": "eff.q",
+              "/data/delivery/evidence/0/reference": "proof.q"
             }
           }
         },
@@ -733,7 +760,8 @@
                   "evidence": [
                     {
                       "kind": "provider_idempotent",
-                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d",
+                      "reference": "example-job-1"
                     }
                   ],
                   "external_effect": null,
@@ -759,7 +787,8 @@
               "/data/delivery/recipient": "worker.session",
               "/data/delivery/effect_key": "eff.q",
               "/data/effect_key": "eff.q",
-              "/data/delivery/evidence/0/effect_key": "eff.q"
+              "/data/delivery/evidence/0/effect_key": "eff.q",
+              "/data/delivery/evidence/0/reference": "proof.q"
             }
           },
           "note": "The accepted evidence keeps its effect key through claim and confirm (XV-20)."
@@ -805,7 +834,8 @@
                   "evidence": [
                     {
                       "kind": "provider_idempotent",
-                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d",
+                      "reference": "example-job-1"
                     }
                   ],
                   "external_effect": null,
@@ -824,7 +854,8 @@
               "/data/delivery/message": "m.q",
               "/data/delivery/recipient": "worker.session",
               "/data/delivery/effect_key": "eff.q",
-              "/data/delivery/evidence/0/effect_key": "eff.q"
+              "/data/delivery/evidence/0/effect_key": "eff.q",
+              "/data/delivery/evidence/0/reference": "proof.q"
             }
           },
           "note": "The accepted evidence keeps its effect key through claim and confirm (XV-20)."
@@ -911,10 +942,12 @@
                   "evidence": [
                     {
                       "kind": "provider_idempotent",
-                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d"
+                      "effect_key": "000000000000000000000000000000000000000000000000000000000000006d",
+                      "reference": "example-job-1"
                     }
                   ],
-                  "external_effect": null
+                  "external_effect": null,
+                  "pending_since": "2000-01-01T00:00:00.000Z"
                 },
                 "ignore": [
                   "/revision",
@@ -929,7 +962,9 @@
                   "/message/id": "m.q",
                   "/recipient": "worker.session",
                   "/effect_key": "eff.q",
-                  "/evidence/0/effect_key": "eff.q"
+                  "/evidence/0/effect_key": "eff.q",
+                  "/evidence/0/reference": "proof.q",
+                  "/pending_since": "sent.q"
                 }
               }
             ]
@@ -939,7 +974,7 @@
           }
         }
       ],
-      "ci": false
+      "ci": true
     }
   ]
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -374,5 +375,65 @@ func TestReplayToolOperationBindingSendsNothing(t *testing.T) {
 	exit, _, _ = wpMain(t, "", "session", "refresh", "--attempt", attempt.Ref)
 	if exit != 3 || requests != 2 {
 		t.Fatal("the named CLI replay did not dispatch the retained write")
+	}
+}
+
+func TestHandoverReconcileAttempt(t *testing.T) {
+	for _, facet := range []string{"consumption", "handover"} {
+		t.Run(facet, func(t *testing.T) {
+			requests := 0
+			var wire []byte
+			var key string
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				requests++
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if requests == 1 {
+					wire, key = body, r.Header.Get("Idempotency-Key")
+					return 0, nil
+				}
+				if string(wire) != string(body) || key != r.Header.Get("Idempotency-Key") {
+					t.Fatal("attempt did not recover the original body and key")
+				}
+				return 200, contract.Envelope("message.reconcile", contract.Result{
+					Code: contract.CodeOK, Replayed: true, Data: map[string]any{"delivery": map[string]any{
+						"id": "d-" + strings.Repeat("1", 26), "message": "m-" + strings.Repeat("1", 26),
+						"recipient": wpSession, "consumption": "pending", "handover": "not_handed", "claim_epoch": 0,
+						"handover_epoch": 1, "effect_key": strings.Repeat("0", 64), "evidence": []any{},
+						"external_effect": nil, "updated_at": "2026-01-01T00:00:00.000Z",
+					}},
+				})
+			})
+			args := []string{"message", "reconcile", "--conversation", wpConversation, "--delivery", "d-" + strings.Repeat("1", 26),
+				"--facet", facet, "--outcome", "safe_to_retry"}
+			if exit, raw, _ := wpMain(t, "", args...); exit != 2 || !strings.Contains(string(raw), "usage_invalid") || requests != 0 {
+				t.Fatal("omitted evidence should fail locally")
+			}
+			exit, raw, _ := wpMain(t, "", append(args, "--evidence", "provider_rejected")...)
+			if exit != 3 || requests != 1 {
+				t.Fatalf("expected a retained attempt, exit %d", exit)
+			}
+			a := wpAttempt(t, f.local, raw)
+			client := NewClient(f.local, nil)
+			ctx, err := client.BindSession(t.Context(), wpConversation, *a.Scope.Session)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reply, err := client.ReplayToolAttempt(ctx, a.Ref, "message.reconcile", wpConversation)
+			if facet == "consumption" {
+				if err != nil || !reply.Replayed || requests != 2 {
+					t.Fatalf("consumption replay: %+v, %v, calls=%d", reply, err, requests)
+				}
+				return
+			}
+			if refusal, _ := err.(*contract.Refusal); refusal == nil || refusal.Code != contract.CodeUsageInvalid || requests != 1 {
+				t.Errorf("stored handover intent reached the tool transport, calls=%d, err=%v", requests, err)
+			}
+			if exit, raw, _ := wpMain(t, "", "message", "reconcile", "--attempt", a.Ref); exit != 0 || requests != 2 {
+				t.Fatalf("CLI did not recover by attempt alone: exit %d, calls=%d, %s", exit, requests, raw)
+			}
+		})
 	}
 }

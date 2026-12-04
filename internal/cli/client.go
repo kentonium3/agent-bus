@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
+	"errors"
 	"io"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -59,6 +62,43 @@ func (c *Client) Call(ctx context.Context, input Request) (Reply, error) {
 		return c.executeWrite(ctx, writeCommand{Request: input})
 	}
 	return c.callUnkeyed(ctx, cmd, input, input.Root != "", input.Conversation != "")
+}
+
+// RecoverHandoverConfirms replays only the bound receiver's retained H2 intents.
+func (c *Client) RecoverHandoverConfirms(ctx context.Context) error {
+	binding, bound := ctx.Value(sessionBindingKey{}).(sessionBinding)
+	if !bound {
+		return contract.Refuse(contract.CodeNotMember)
+	}
+	path, err := c.local.stateFile("attempts", "candidate", ".json", false)
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		ref, ok := strings.CutSuffix(entry.Name(), ".json")
+		if !ok || !attemptRef.Pattern.MatchString(ref) {
+			continue
+		}
+		a, err := c.local.readAttempt(ref)
+		s := binding.entry
+		if err != nil || a.Operation != "wake.handover_confirm" || a.State == "settled" || a.State == "discarded" ||
+			a.Scope.Origin != binding.tuple.Origin || !sameString(a.Scope.Conversation, &s.ConversationRef) ||
+			!sameString(a.Scope.Project, &s.Project) || !sameString(a.Scope.Session, &s.Session) {
+			continue
+		}
+		cmd, _ := commandFor(a.Operation)
+		if _, err := c.replay(ctx, ref, cmd, false, nil, sessionEntry{}); err != nil && ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return nil
 }
 
 func (c *Client) callUnkeyed(
@@ -117,7 +157,7 @@ var responseCodes = strings.Fields(
 		"session_expired forbidden not_member root_not_found not_found state_conflict retry_key_reused busy " +
 		"recipient_unknown role_vacant reply_target_invalid approval_stale acknowledgement_required prerequisite_missing " +
 		"disabled unsafe_location record_corrupt migration_required choice_required outcome_unknown bus_unreachable response_invalid " +
-		"redirect_refused response_too_large could_not_check operator_stopped channel_not_ready internal_error")
+		"redirect_refused response_too_large could_not_check operator_stopped channel_not_ready lease_not_held internal_error")
 var envelopeText = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 300}
 var envelopeShape = versioned(object(
 	contract.RequiredMember("operation", str), contract.RequiredMember("status", str),
@@ -261,6 +301,10 @@ func (cmd command) validResult(data []byte) bool {
 // A result may have distinct wire forms. Each form validates its required
 // members recursively and leaves additions available to callers.
 func validResult(operation string, data []byte) bool {
+	if shape := handoverResultShapes[operation]; shape != nil {
+		_, invalid := contract.Decode(data, shape)
+		return invalid == nil
+	}
 	for _, shape := range resultShapes[operation] {
 		if _, invalid := contract.Decode(data, shape); invalid == nil {
 			return true

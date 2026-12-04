@@ -355,7 +355,8 @@ registration counter even if a fresh registration is refused.
 
 - **Application.** The server applies each rule within 1 s after its deadline.
   Rules due at the same instant apply in the order `session_lease`,
-  `retirement`, `not_begun`, `delivery_stalled`, then by subject id (OI-36).
+  `retirement`, `not_begun`, `delivery_stalled`, then `handover_uncertain`
+  under D75. Within each rule, order by subject ID.
   The order is independent of the deadline keys' byte order, which sorts rule
   names alphabetically. At authorization, including a held read's final check
   and a write's renewal, the server compares its time with the session's
@@ -1096,24 +1097,31 @@ carries this key as its idempotency key, and `work finish` accepts it
 withdrew the delivery without knowing whether its effect happened. The
 delivery's `handover` member is a named seam: in slice 1 it is always
 `not_handed` and `handover_epoch` stays 0. The handover facet is specified in
-the deferred slice-4 package.
+the [Slice 4 handover contracts](../slice-4-contracts/surfaces.md#handover).
 
 **`message.reconcile`.** Checks: grant `reconcile` (else `forbidden`,
 capability `reconcile`); the delivery exists (else `not_found`); the caller is
 the delivery's recipient or a [current lead](#transport) of the message's
 project (else `forbidden`, `data` null). Accepted evidence is recorded on the
-delivery.
-`facet` is `consumption` in slice 1. Any other value is a decoding error
-(pointer `/facet`, reason `format`).
+delivery. D75 stages the `handover` facet for HTTP and CLI. The recipient or
+a live current lead of the delivery's own project needs `reconcile` and
+matching provider proof on execution and receipt replay. Operators and
+runners have no independent delivery authority. Nonparty results omit
+evidence and its notes, including on replay (R-36).
 
 | Facet and outcome | Required state | Accepted evidence | Result |
 |---|---|---|---|
+| `handover`, `done` | `handover_uncertain` | Verified `provider_received` for the delivery's effect key | `handed` |
+| `handover`, `safe_to_retry` | `handover_uncertain` | Verified `provider_rejected` for the key and disputed epoch, proving the dispatch can no longer take effect, or `provider_idempotent` proving enforcement under the key | `not_handed`, same effect key |
 | `consumption`, `safe_to_retry` | `stalled`, obligation `open` | `holder_no_effect` only from the holder's conversation (its current session); `destination_absent` with the delivery's `effect_key`, or `destination_idempotent` with the `effect_key` **and** the destination's `reference` (its own record that it deduplicates under that key; a matching key alone is not enough, WP17 XV-16), from either caller | `pending`, same delivery id |
 
 Evidence without the effect key where one is required (bare
 `destination_idempotent` is never enough), with another key, or of the wrong
 kind is `state_conflict` and changes nothing. Process exit and a missing
-history entry are never evidence.
+history entry are never evidence. Handover references resolve to trusted
+provider records. Keyed handover replay returns the saved decision after
+rechecking current authority and proof for the saved epoch. CLI recovery
+may use only `--attempt`.
 
 ## Work
 
@@ -1340,7 +1348,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus message ack` | `message.ack` | `--conversation C [--delivery D]... [--cursor N]` |
 | `agent-bus message plan` | `message.plan` | `--conversation C --intent I` |
 | `agent-bus message delivery` | `message.delivery` | `[--conversation C] --message M` |
-| `agent-bus message reconcile` | `message.reconcile` | `--conversation C --delivery D --facet consumption --outcome O --evidence K [--effect-key E] [--reference R] [--note-file F]` |
+| `agent-bus message reconcile` | `message.reconcile` | `--conversation C --delivery D --facet (consumption\|handover) --outcome O --evidence K [--effect-key E] [--reference R] [--note-file F]` |
 | `agent-bus work assign` | `work.assign` | `--conversation C --assignee S --subject T --body-file F\|- [--work-ref R] [--allow-not-wake-ready]` |
 | `agent-bus work begin` | `work.begin` | `--conversation C --delivery D [--evidence K [--effect-key E] [--reference R] [--note-file F]]` |
 | `agent-bus work finish` | `work.finish` | `--conversation C --request M --outcome O --body-file F\|- [--evidence K [--effect-key E] [--reference R] [--note-file F]]` |

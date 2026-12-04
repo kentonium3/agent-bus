@@ -1,0 +1,152 @@
+{
+  "event_count": 31,
+  "last_event_id": "01M90CE3NTN00AKGW28VQY8H8A",
+  "materialized_at": "2026-12-04T11:18:36.986147+00:00",
+  "mission_number": "17",
+  "mission_slug": "handover-01M8ZN3Y",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 4,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M90CDVRAP65MK5WSTCHQ12Q8",
+      "last_transition_at": "2026-12-04T11:18:28.874639+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex sol: 963218a, bd2b60c, ffd5532; fix round 7211cd4, 7022cb1"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://handover-01M8ZN3Y/WP01-contract-and-storage-foundations/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2640683,
+      "shell_pid_created_at": "1796361730.71",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M90CDYCYQ10EBM2NM37R4NXM",
+      "last_transition_at": "2026-12-04T11:18:31.582709+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex sol: 5ad4664, 0233d10, fix 4ce2f5e"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://handover-01M8ZN3Y/WP02-claim-confirm-and-replay/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3772262,
+      "shell_pid_created_at": "1796366664.57",
+      "subtasks": {
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M90CE11Y08T4XG4RNDC6PP99",
+      "last_transition_at": "2026-12-04T11:18:34.302942+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex sol: cda5c2d, ab6048f"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://handover-01M8ZN3Y/WP03-expiry-alert-and-scoped-reconciliation/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1516461,
+      "shell_pid_created_at": "1796371553.41",
+      "subtasks": {
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done",
+        "T017": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "claude:sonnet:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M90CE3NTN00AKGW28VQY8H8A",
+      "last_transition_at": "2026-12-04T11:18:36.986147+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex sol: dabdba2, 53133ef, bda6aef, 3798e89, afb82c8, 48b49f0, fix 8605558",
+        "Acceptance fix 63c1e37 (FR-004 test, FR-012 surfaces doc) after approval",
+        "Re-approved after acceptance fix 63c1e37: astra re-verified FR-004/011/012 pass; gates green"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "auto-approval:WP04:20261204",
+        "reviewer": "Kent Gale",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3210091,
+      "shell_pid_created_at": "1796374409.36",
+      "subtasks": {
+        "T018": "done",
+        "T019": "done",
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T024": "done"
+      }
+    }
+  }
+}

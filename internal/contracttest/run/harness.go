@@ -15,6 +15,8 @@ type groupArgs struct {
 	Name         string
 	Steps        []model.Step
 	AfterSeconds float64 `json:"after_seconds"`
+	Inline       bool
+	At           time.Time
 }
 
 func (x *executor) bind(name string, value any) error {
@@ -54,6 +56,29 @@ func handleGroup(ctx context.Context, x *executor, step model.Step, original []b
 		Harness struct{ Args groupArgs }
 	}
 	_ = json.Unmarshal(original, &before)
+	if step.Harness.Action == "schedule" && args.Inline {
+		// Inline schedules keep all assertions at the same logical instant.
+		if !args.At.IsZero() {
+			delay := args.At.Sub(x.clock.now())
+			if x.clock.wire == "" || delay < 0 {
+				return errors.New("inline deadline requires tagged logical time and cannot be past")
+			}
+			if err := x.advance(ctx, delay); err != nil {
+				return err
+			}
+		}
+		for i, sub := range args.Steps {
+			p := fmt.Sprintf("%s/harness/args/steps/%d", pointer, i)
+			raw := sub.Raw
+			if i < len(before.Harness.Args.Steps) {
+				raw = before.Harness.Args.Steps[i].Raw
+			}
+			if err := x.runStep(ctx, sub, raw, p); err != nil {
+				return fmt.Errorf("%s: %w", p, err)
+			}
+		}
+		return nil
+	}
 	run := func(ctx context.Context) error {
 		return x.runSteps(ctx, args.Steps, before.Harness.Args.Steps, pointer+"/harness/args")
 	}

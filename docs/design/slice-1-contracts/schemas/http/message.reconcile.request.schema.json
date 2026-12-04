@@ -12,7 +12,8 @@
     },
     "facet": {
       "enum": [
-        "consumption"
+        "consumption",
+        "handover"
       ]
     },
     "outcome": {

@@ -40,6 +40,7 @@ type relay struct {
 	drops            []relayDrop
 	held             *relayReply
 	requestBarrier   *relayRequestBarrier
+	beforeTLS        func() error
 }
 
 // Closing ready publishes the connection and the next event in order.
@@ -60,11 +61,13 @@ type relayRule struct {
 	Match   struct {
 		Method, Path   string
 		IdempotencyKey string `json:"idempotency_key"`
+		Request        *model.HTTPStep
 	}
 	Times        int
 	AfterBytes   *int64   `json:"after_bytes"`
 	ReleaseAfter *float64 `json:"release_after_seconds"`
 	Response     relayResponse
+	inspect      func(*http.Request, *http.Response)
 	delay        time.Duration
 }
 
@@ -103,7 +106,7 @@ func (x *executor) relayState() *relay {
 	}).(*relay)
 }
 
-func handleRelayRule(_ context.Context, x *executor, step model.Step, _ []byte, _ string) error {
+func handleRelayRule(ctx context.Context, x *executor, step model.Step, _ []byte, _ string) error {
 	rule := relayRule{}
 	if json.Unmarshal(step.Harness.Args, &rule) != nil || rule.Match.Method == "" || rule.Match.Path == "" ||
 		rule.Times < 1 || (rule.Match.IdempotencyKey != "" && rule.Match.IdempotencyKey != "present") {
@@ -139,17 +142,33 @@ func handleRelayRule(_ context.Context, x *executor, step model.Step, _ []byte, 
 	default:
 		return errors.New("relay: unknown mode")
 	}
+	request := rule.Match.Request
+	rule.Match.Request = nil
+	if request != nil && (rule.Mode != "drop_reply" || rule.Times != 1) {
+		return errors.New("relay: inline request requires a single dropped reply")
+	}
 	r := x.relayState()
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	if rule.Barrier != nil {
 		if r.requestBarrier != nil {
+			r.mu.Unlock()
 			return errors.New("relay: a request barrier is already armed")
 		}
 		r.requestBarrier = rule.Barrier
 	}
 	r.rules = append(r.rules, rule)
 	r.armed += rule.Times
+	r.mu.Unlock()
+	if request != nil {
+		request.Method, request.Path = rule.Match.Method, rule.Match.Path
+		before := len(r.droppedReplies())
+		_, err := x.sendHTTP(context.WithValue(ctx, relayHTTPKey{}, true), request, "", false)
+		if err == nil || !slices.ContainsFunc(r.droppedReplies()[before:], func(drop relayDrop) bool {
+			return drop.Path == request.Path && drop.Method == request.Method
+		}) {
+			return errors.New("relay: reply was not dropped")
+		}
+	}
 	return nil
 }
 
@@ -303,6 +322,12 @@ func (x *executor) startManagedRelay(listener net.Listener) {
 	listener = tls.NewListener(listener, &tls.Config{
 		NextProtos: []string{"http/1.1"},
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+			r.mu.Lock()
+			beforeTLS := r.beforeTLS
+			r.mu.Unlock()
+			if beforeTLS != nil {
+				return nil, beforeTLS()
+			}
 			return r.certificate(x)
 		},
 	})
@@ -443,6 +468,9 @@ func (r *relay) serve(ctx context.Context, x *executor, client net.Conn) {
 		reply, err := http.ReadResponse(upstreamReader, req)
 		if err != nil {
 			return
+		}
+		if rule.inspect != nil {
+			rule.inspect(req, reply)
 		}
 		if rule.Mode == "" {
 			if reply.Write(client) != nil || reply.Body.Close() != nil {

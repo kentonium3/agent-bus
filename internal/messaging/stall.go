@@ -145,18 +145,30 @@ func (s *Service) Due(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {
 		return due, nil
 	}
 	err := s.owned.In(tx).ScanTo("deadlines", []any{uint64(upTo.UnixMilli())}, func(key []any, _ []byte) error {
-		if key[1] == core.RuleNotBegun {
-			due = append(due, core.Due{
-				Deadline: time.UnixMilli(int64(key[0].(uint64))).UTC(),
-				Rule:     core.RuleNotBegun, Subject: key[2].(string), Owner: "messaging",
-			})
+		rule := key[1].(string)
+		if rule != core.RuleNotBegun && rule != core.RuleHandoverUncertain {
+			return nil
 		}
+		entry := core.Due{Deadline: time.UnixMilli(int64(key[0].(uint64))).UTC(), Rule: rule, Subject: key[2].(string), Owner: "messaging"}
+		if rule == core.RuleHandoverUncertain {
+			d, found, err := s.loadDelivery(tx, entry.Subject)
+			if err != nil {
+				return err
+			}
+			if found && currentHandoverDeadline(d, entry) {
+				entry.HandoverEpoch = d.HandoverEpoch
+			}
+		}
+		due = append(due, entry)
 		return nil
 	})
 	return due, err
 }
 
 func (s *Service) Apply(tx *storage.Tx, due core.Due) error {
+	if due.Rule == core.RuleHandoverUncertain {
+		return s.expireHandover(tx, due)
+	}
 	if due.Rule != core.RuleNotBegun {
 		return errors.New("unsupported messaging deadline rule")
 	}
@@ -188,4 +200,44 @@ func (s *Service) Apply(tx *storage.Tx, due core.Due) error {
 		return err
 	}
 	return s.deps.StallHook.Stalled(tx, ref, core.RuleNotBegun, due.Deadline)
+}
+
+func currentHandoverDeadline(d deliveryRecord, due core.Due) bool {
+	lease := d.HandoverLease
+	return d.ID == due.Subject && d.Handover == "handing" && lease != nil &&
+		d.HandoverEpoch > 0 && lease.HandoverEpoch == d.HandoverEpoch &&
+		lease.Holder == d.Recipient && lease.Deadline == contract.FormatTime(due.Deadline)
+}
+
+func (s *Service) expireHandover(tx *storage.Tx, due core.Due) error {
+	bucket, key := s.owned.In(tx), handoverDeadlineKey(due.Subject, due.Deadline)
+	_, found, err := bucket.Get("deadlines", key)
+	if err != nil || !found {
+		return err
+	}
+	d, found, err := s.loadDelivery(tx, due.Subject)
+	if err != nil {
+		return err
+	}
+	if !found || !currentHandoverDeadline(d, due) {
+		return bucket.Delete("deadlines", key)
+	}
+	if due.HandoverEpoch != d.HandoverEpoch {
+		return nil
+	}
+	defer tx.Change(tx.CurrentChange())
+	tx.Change(storage.Change{By: "rule", Name: core.RuleHandoverUncertain})
+	d.Handover, d.HandoverLease = handoverUncertain, nil
+	if err := s.saveDelivery(tx, &d); err != nil {
+		return err
+	}
+	if err := bucket.Delete("deadlines", key); err != nil {
+		return err
+	}
+	ref, err := s.deliveryRef(tx, d)
+	if err != nil {
+		return err
+	}
+	ref.HandoverEpoch = d.HandoverEpoch
+	return s.deps.StallHook.Stalled(tx, ref, core.RuleHandoverUncertain, due.Deadline)
 }

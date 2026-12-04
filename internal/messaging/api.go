@@ -48,13 +48,19 @@ type StallHook interface {
 	Stalled(tx *storage.Tx, ref core.DeliveryRef, rule string, at time.Time) error
 }
 
+// ProviderProof checks a trusted, local record. Epoch is nonzero for a conclusive
+// rejection, and zero for a receipt or provider-enforced key deduplication.
+// Return false when verification is unavailable or inconclusive.
+type ProviderProof func(reference, kind, effectKey string, epoch uint64) bool
+
 type Deps struct {
-	Members     Members
-	Policy      Policy
-	Eligibility Eligibility
-	Standing    Standing
-	StallHook   StallHook
-	Notifier    *Notifier
+	ProviderProof ProviderProof
+	Members       Members
+	Policy        Policy
+	Eligibility   Eligibility
+	Standing      Standing
+	StallHook     StallHook
+	Notifier      *Notifier
 }
 
 type Service struct {
@@ -66,7 +72,7 @@ type Service struct {
 func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	return &Service{owned: owned, clock: clock, deps: deps}
 }
-func (s *Service) Ops() []op.Op               { return slices.Concat(s.messageOps(), s.workOps()) }
+func (s *Service) Ops() []op.Op               { return slices.Concat(s.messageOps(), s.workOps(), s.handoverOps()) }
 func Families() []storage.Family              { return messagingFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }
 
@@ -119,6 +125,7 @@ type deliveryRecord struct {
 	Message        messagePointer    `json:"message"`
 	Recipient      string            `json:"recipient"`
 	Consumption    string            `json:"consumption"`
+	PendingSince   string            `json:"pending_since,omitempty"`
 	Handover       string            `json:"handover"`
 	EffectKey      string            `json:"effect_key"`
 	Claim          *claimRecord      `json:"claim"`

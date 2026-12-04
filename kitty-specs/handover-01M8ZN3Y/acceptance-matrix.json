@@ -1,0 +1,129 @@
+{
+  "mission_slug": "handover-01M8ZN3Y",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging/handover.go:54,76,83,110 commits H1 under the seat-hold transaction. TestHandoverClaimHTTP (internal/api/handover_test.go:172,218,223,229,257) checks durable lease/key, hold and release, visibility, grant, busy and state refusals.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:17:31.884784+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging/handover.go:39,128,135,141 fences H2. TestHandoverConfirmFence (internal/api/handover_test.go:332-357) checks holder, epoch, visibility, equality and success. Readback at :299-305 and ho-case-f steps 4,6-7 verify completion and work.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:17:34.783203+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/api/retry.go:69,82,115-123 checks operation/intent and replays the session receipt. TestHandoverKeyedHTTPReopen (internal/api/handover_test.go:284-305,316-321) requires original bytes plus replay marker, stable revision, changed-intent/operation refusals and post-expiry reopen.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:17:37.643844+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "internal/api/handover_reconcile_test.go:64,77-87 requires a worker-held claim and leased consumption before the deadline sweep. After H3 it compares claim, epoch, consumption and session. Clearing the claim fails line 85.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:17:40.415196+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging/stall.go:242 calls internal/manager/alerts.go:58-62 to resolve the current lead and publish. TestHandoverExpiryAlertsCurrentLead (internal/api/handover_sweep_clock_test.go:106,117,125,138-145) replaces the lead and requires both expired delivery IDs in the successor inbox.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:17:43.280492+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging/handover_reconcile.go:28,41-75,90-124 checks standing/proof, H4/H5 and replay redaction. internal/api/handover_reconcile_test.go:66-151 asserts evidence, grants and saved state. ho-reconcile-scope steps 18-19 test project scope. ho-uncertain step 9 recovers by CLI attempt.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:17:45.981722+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging/deliveries.go:27,34-54 and reconcile.go:74 preserve/reset age. TestPendingSinceHandoverReopen (internal/messaging/pending_test.go:165-189) checks legacy age and re-entry across reopen. Defer fixture at :117-129, H1/H2 at internal/api/handover_test.go:307, st-i step 10.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:17:48.679430+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake/poller.go:83 and handover.go:25-50 gate dispatch and confirm. TestReceiverHandoverGates (internal/wake/poller_test.go:215-246) asserts independent call counts. TestReceiverHandoverTrace (internal/contracttest/run/provider_test.go:1545,1596-1601) checks restart replay and one effect.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:17:51.333707+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging/handover.go:129,136 emits lease_not_held. docs/design/slice-1-contracts/catalogue.json:624 maps refused/409/2/null. ho-guards step 4 checks invalid epoch, ho-case-f step 4 valid confirm. internal/wake/tools_test.go:91,100 checks golden and mirror.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:17:54.056777+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/api/observe.go:18-21,52-53 and internal/status/counters.go:70 register D52 values. internal/api/logops_test.go:50,98 checks route names and schema. internal/api/handover_test.go:183,304 checks H1/H2 stamps. internal/api/handover_sweep_clock_test.go:65-81 checks H3 log, status and count.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:17:56.781412+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "Coordinator spec.md:94,186 sets ho-reconcile-scope step 19. handover.json:3855-3857,3876,3881,3895 checks own-project lead POST /v1/message/reconcile returns 200 and handed. .github/workflows/ci.yml:372-373 requires index 18 to pass.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:17:59.461684+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "freeze.md:321 (D75) and surfaces.md:186-188 require confirm strictly before deadline. internal/messaging/handover.go:135-136 rejects at or after it. ho-uncertain step 3 binds time to deadline.q and expects 409 lease_not_held (handover.json:1361,1367,1384).",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T11:18:02.155854+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04 at 8605558; FR-004/011/012 re-verified at 63c1e37 after the acceptance fix"
+    }
+  ],
+  "negative_invariants": []
+}

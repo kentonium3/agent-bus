@@ -356,6 +356,26 @@ func TestFreezeRows(t *testing.T) {
 		}
 	}
 	assertFreezeFailures(t, root, freezePinPath, nil)
+	for path, required := range map[string][]string{
+		freezeMD: {"| D75 |"},
+		sliceOne + "/schemas/http/message.reconcile.request.schema.json":       {`"handover"`, `"consumption"`},
+		sliceOne + "/schemas/http/message.reconcile.response.schema.json":      {`#/$defs/delivery_detail"`},
+		sliceOne + "/schemas/cli/message.reconcile.response.schema.json":       {`#/$defs/delivery_detail"`},
+		sliceOne + "/schemas/store/messaging-deliveries.schema.json":           {`"pending_since":`},
+		sliceFour + "/schemas/http/wake.handover_claim.request.schema.json":    {"Idempotency-Key"},
+		sliceFour + "/schemas/http/wake.handover_claim.response.schema.json":   {`"operator_stopped"`, `"busy"`},
+		sliceFour + "/schemas/http/wake.handover_confirm.request.schema.json":  {"Idempotency-Key", `"handover_epoch"`},
+		sliceFour + "/schemas/http/wake.handover_confirm.response.schema.json": {`"lease_not_held"`, `"data": {"type": "null"}`},
+		sliceFive + "/schemas/local/log-line.schema.json":                      {`"wake.handover_claim"`, `"wake.handover_confirm"`, `"handover_uncertain"`, `"lease_not_held"`},
+		sliceFive + "/schemas/http/controller.status.response.schema.json":     {`"wake.handover_claim"`, `"wake.handover_confirm"`, `"handover_uncertain"`, `"codes.lease_not_held"`},
+	} {
+		raw := readFreezeFile(t, filepath.Join(root, path))
+		for _, member := range required {
+			if !bytes.Contains(raw, []byte(member)) {
+				t.Errorf("%s is missing %s", path, member)
+			}
+		}
+	}
 }
 
 func assertFreezeFailures(t *testing.T, root, pinPath string, want []string) {

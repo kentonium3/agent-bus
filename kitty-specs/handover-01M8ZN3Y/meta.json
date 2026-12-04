@@ -1,0 +1,50 @@
+{
+  "accept_commit": "7328f06b9beea0b50fe35b3bc245ea257c3de674",
+  "acceptance_history": [
+    {
+      "accept_commit": "7328f06b9beea0b50fe35b3bc245ea257c3de674",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-04T11:18:05.885569+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "1defadba8d2cc5db8dffc865602d796d37f7a47f",
+      "path_conventions_waived": {
+        "reason": "Go repository (cmd/, internal/, colocated _test.go); known spec-kitty#2330, registry workaround"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-04T11:18:05.885569+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "1defadba8d2cc5db8dffc865602d796d37f7a47f",
+  "coordination_branch": "kitty/mission-handover-01M8ZN3Y",
+  "create_return_branch": "feat/4f1-handover",
+  "created_at": "2026-12-04T04:31:06.811328+00:00",
+  "flattened": false,
+  "friendly_name": "4f.1 wake handover claim, confirm and reconcile",
+  "mid8": "01M8ZN3Y",
+  "mission_base_sha": "927d09168154077a8fcfdcda51c934efa5e753c4",
+  "mission_branch": "kitty/mission-handover-01M8ZN3Y",
+  "mission_id": "01M8ZN3YH9JN9SDKXRXCTQ2FC7",
+  "mission_number": 17,
+  "mission_slug": "handover-01M8ZN3Y",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "FR-005 of slice 4f: the wake receiver claims a delivery's handover lease before provider dispatch and confirms provider acceptance as the current lease holder at the matching epoch. Expired leases become handover_uncertain via the rule sweep with a lead alert, and the recipient or a live own-project lead reconciles them with provider evidence through message.reconcile facet=handover. Acceptance uses provider doubles with the hosted-launch seam closed. Lean cap: product 700, tests 1,300, overall 2,000 Go lines.",
+  "purpose_tldr": "Add keyed wake handover claim and confirm with an epoch fence, sweep expiry to handover_uncertain, and handover reconcile over HTTP and the CLI.",
+  "slug": "handover-01M8ZN3Y",
+  "status_phase": "1",
+  "target_branch": "feat/4f1-handover",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 4,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 4
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-04T05:22:14.371468+00:00"
+}

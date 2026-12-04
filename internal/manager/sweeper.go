@@ -93,7 +93,7 @@ func (s *Sweeper) Sweep(upTo time.Time) (err error) {
 			}
 			tx.SetNow(s.manager.clock.Now())
 			defer beginExplicitPublication(tx)()
-			return s.applyInstant(tx, deadline, false)
+			return s.applyInstant(tx, deadline, false, due...)
 		})
 		if err != nil {
 			return err
@@ -115,13 +115,16 @@ func (s *Sweeper) collectDue(tx *storage.Tx, upTo time.Time) ([]core.Due, error)
 	return due, nil
 }
 
-func (s *Sweeper) applyInstant(tx *storage.Tx, at time.Time, startup bool) error {
+func (s *Sweeper) applyInstant(tx *storage.Tx, at time.Time, startup bool, sampled ...core.Due) error {
 	due, err := s.collectDue(tx, at)
 	if err != nil {
 		return err
 	}
 	for _, entry := range due {
 		if !entry.Deadline.Equal(at) || startup && entry.Rule == core.RuleSessionLease {
+			continue
+		}
+		if !startup && entry.Rule == core.RuleHandoverUncertain && !slices.Contains(sampled, entry) {
 			continue
 		}
 		source, err := s.ruleOwner(entry.Owner)
@@ -134,7 +137,7 @@ func (s *Sweeper) applyInstant(tx *storage.Tx, at time.Time, startup bool) error
 		}
 		if slices.ContainsFunc(current, func(candidate core.Due) bool {
 			return candidate.Owner == entry.Owner && candidate.Rule == entry.Rule &&
-				candidate.Subject == entry.Subject && candidate.Deadline.Equal(at)
+				candidate.Subject == entry.Subject && candidate.Deadline.Equal(at) && candidate.HandoverEpoch == entry.HandoverEpoch
 		}) {
 			if err := source.Apply(tx, entry); err != nil {
 				return err

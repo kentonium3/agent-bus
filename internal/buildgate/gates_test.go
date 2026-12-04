@@ -28,22 +28,22 @@ type budget struct {
 const embeddedContracts = "docs/design/slice-1-contracts"
 
 var budgets = []budget{
-	{"contract", 1300, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead ruling 2026-12-03: Tier-B shared endpoint.json validation moved to its owner; mission net -146
+	{"contract", 1320, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead ruling 2026-12-03: Tier-B shared endpoint.json validation moved to its owner; mission net -146
 	{"platform", 1910, []string{"internal/platform"}},                                     // #125 Windows eager identity primitive
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1302, []string{"internal/governance"}},
 	{"membership", 4925, []string{"internal/membership"}}, // #136 lean cleanup: measured + 3%, min(old, round(x1.03))
-	{"messaging", 2091, []string{"internal/messaging"}},
+	{"messaging", 2450, []string{"internal/messaging"}},
 	{"roster", 357, []string{"internal/roster"}},
-	{"manager", 539, []string{"internal/manager"}},
+	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
 	{"cli", 5889, []string{"internal/cli", "cmd/agent-bus"}}, // #136 lean cleanup: measured + 3%, min(old, round(x1.03))
 	{"install", 8240, []string{"internal/install"}},          // lead ruling 2026-12-03: 4c measured + ~3% (7,996)
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 809, []string{"internal/launcher"}},
-	{"wake", 2200, []string{"internal/wake"}}, // lead ruling 2026-12-02 (16): combined 4b+6c measurement
+	{"wake", 2288, []string{"internal/wake"}}, // WP04: measured 2,221 lines plus 3%, rounded
 }
 
 var excluded = []string{

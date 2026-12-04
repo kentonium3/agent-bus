@@ -37,7 +37,7 @@ var sliceFourVectors = map[string]string{
 	"store.json":      "st-c2 st-i",
 }
 
-var parkedSliceFourVectors = strings.Fields("ho-case-f ho-guards ho-uncertain ho-retry-same-key ho-reconcile-scope st-i sr-claim-paused")
+var parkedSliceFourVectors []string
 
 type vectorLocation struct {
 	path string
