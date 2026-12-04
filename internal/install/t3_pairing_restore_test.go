@@ -16,5 +16,9 @@ func TestT3PairingRestoreRetainsUnsafeDirectory(t *testing.T) {
 	maintenanceOK(t, os.MkdirAll(filepath.Join(leaf, "retained"), 0700))
 	_, err := ControllerRestore(migrate.Families(), api.Reset)(t.Context(), f.opts(expectedConfirmation(f, snapshot(t, f.live()).data)), nil)
 	maintenanceOK(t, err)
+	_, err = os.Lstat(filepath.Join(f.root, hostedFeatureLock))
+	maintenanceOK(t, err)
+	_, err = os.Stat(filepath.Join(leaf, "retained"))
+	maintenanceOK(t, err)
 	assertOperatorEpoch(t, f.root, 2)
 }

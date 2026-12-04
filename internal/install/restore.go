@@ -220,15 +220,19 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 	if err := restoreCheckpoint(5); err != nil {
 		return contract.Result{}, err
 	}
-	suite, err := openHostedSuite(root, ep.Hat, ep.Origin)
-	if err != nil {
-		return contract.Result{}, err
+	var suite hostedSuite
+	if !sameHostedDestination(filepath.Join(root, hostedFeatureFile), nil) ||
+		!sameHostedDestination(filepath.Join(root, t3PairingFile), nil) {
+		suite, err = openHostedSuite(root, ep.Hat, ep.Origin)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		release, _, err := suite.lock(false)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		defer release()
 	}
-	release, _, err := suite.lock(false)
-	if err != nil {
-		return contract.Result{}, err
-	}
-	defer release()
 	if err := discardIssuanceAttempts(ep.Origin); err != nil {
 		return contract.Result{}, err
 	}
@@ -298,7 +302,7 @@ func (suite hostedSuite) publishRestore(live, candidate, hash, next, secret stri
 	if string(bearer) != secret+"\n" {
 		return contract.Refuse(contract.CodeInternalError)
 	}
-	if _, err := os.Lstat(filepath.Join(suite.root, t3PairingFile)); !errors.Is(err, os.ErrNotExist) {
+	if suite.root != "" && !sameHostedDestination(filepath.Join(suite.root, t3PairingFile), nil) {
 		if err := suite.invalidateT3Pairing(log); err != nil {
 			return err
 		}
