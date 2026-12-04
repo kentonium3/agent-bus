@@ -3,6 +3,7 @@ package install
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/api"
@@ -18,7 +19,13 @@ func TestT3PairingRestoreRetainsUnsafeDirectory(t *testing.T) {
 	maintenanceOK(t, err)
 	_, err = os.Lstat(filepath.Join(f.root, hostedFeatureLock))
 	maintenanceOK(t, err)
-	_, err = os.Stat(filepath.Join(leaf, "retained"))
-	maintenanceOK(t, err)
+	if runtime.GOOS == "windows" {
+		if _, err = os.Lstat(leaf); !os.IsNotExist(err) {
+			t.Fatalf("expected pairing path to be absent, got %v", err)
+		}
+	} else {
+		_, err = os.Stat(filepath.Join(leaf, "retained"))
+		maintenanceOK(t, err)
+	}
 	assertOperatorEpoch(t, f.root, 2)
 }
