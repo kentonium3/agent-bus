@@ -3,8 +3,6 @@ package run
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -22,7 +20,6 @@ import (
 
 const (
 	origin         = "https://bus.example.test:8443"
-	maxHTTPBody    = fixture.MaxHTTPBody
 	maxLongPoll    = 60 * time.Second
 	responseMargin = 30 * time.Second // Default response_timeout_seconds.
 	httpTimeout    = maxLongPoll + responseMargin
@@ -39,24 +36,22 @@ func (x *executor) client() (*http.Client, error) {
 		return nil, errors.New("no trust root")
 	}
 	pem, err := x.workspaceRead(trust)
-	roots := x509.NewCertPool()
-	if err != nil || !roots.AppendCertsFromPEM(pem) {
+	client, clientErr := fixture.HostedClient(pem)
+	if err != nil || clientErr != nil {
 		return nil, errors.New("invalid trust root")
 	}
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
 	addr := x.vars.storedString("server.listen")
-	x.httpClient = &http.Client{
-		Timeout: httpTimeout,
-		Transport: &http.Transport{
-			DisableKeepAlives: true,
-			TLSClientConfig:   &tls.Config{ServerName: "bus.example.test", RootCAs: roots},
-			DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-				return dialer.DialContext(ctx, network, addr)
-			},
-		},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	transport := client.Transport.(*http.Transport)
+	transport.DisableKeepAlives = true
+	transport.TLSClientConfig.ServerName = "bus.example.test"
+	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return dialer.DialContext(ctx, network, addr)
 	}
-	return x.httpClient, nil
+	client.Timeout = httpTimeout
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	x.httpClient = client
+	return client, nil
 }
 
 func (x *executor) closeHTTP() {
@@ -125,8 +120,6 @@ func encodeQuery(original []byte, query map[string]json.RawMessage) (string, err
 	}
 	return strings.Join(parts, "&"), nil
 }
-
-var requestBody = fixture.RequestBody
 
 type relayHTTPKey struct{}
 

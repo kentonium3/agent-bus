@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/fixture"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
@@ -510,8 +511,8 @@ func drainCommittedJoin(reply *http.Response) bool {
 		_ = drainRelayBody(reply.Body)
 		return false
 	}
-	data, err := io.ReadAll(io.LimitReader(reply.Body, maxHTTPBody+1))
-	if !drainRelayBody(reply.Body) || err != nil || len(data) > maxHTTPBody {
+	data, err := io.ReadAll(io.LimitReader(reply.Body, fixture.MaxHTTPBody+1))
+	if !drainRelayBody(reply.Body) || err != nil || len(data) > fixture.MaxHTTPBody {
 		return false
 	}
 	var result struct {
