@@ -99,14 +99,15 @@ Expect `base: 1 evidence: 1`.
 
 **Step 6. Terminal 2.** Paste:
 ```bash
-t3 serve --base-dir "$B" --host 127.0.0.1 --port 3799 >"$E/t3_stdout" 2>"$E/t3_stderr" &
+t3 serve --base-dir "$B" --host 127.0.0.1 --port 3799 >"$E/t3_stdout" 2>"$E/t3_stderr" & T3PID=$!; print -r -- "t3 pid $T3PID"
 ```
+It prints the dedicated T3's PID. The cleanup steps stop exactly that process, and remove the base only after it has exited. Without a valid PID they stop and remove nothing.
 
 **Step 7. Terminal 2.** Paste:
 ```bash
 ln "$L/run-stdout" "$E/stdout" && ln "$L/run-stderr" "$E/stderr" && print -r -- linked
 ```
-Expect `linked`. Hard links are regular 0600 files, which the evidence check accepts.
+Expect `linked`. Hard links are regular 0600 files, which the evidence check accepts. The harness also checks that the linked files are its own stdout and stderr, so a link to an earlier run's output reads as unavailable.
 
 **Step 8. Terminal 1.** Type:
 ```
@@ -159,7 +160,7 @@ The harness re-checks the instance, then confirms that the same lookup with the 
 
 **Step 16. Terminal 2.** Paste:
 ```bash
-kill %1; sleep 5; rm -rf "$B"; ls -A $P
+if [[ $T3PID == <-> ]] && kill $T3PID; then for i in {1..20}; do kill -0 $T3PID 2>/dev/null || break; sleep 1; done; if kill -0 $T3PID 2>/dev/null; then print -r -- "T3 still running: stop"; else rm -rf "$B"; fi; else print -r -- "no running T3 PID: stop and tell the driver"; fi; ls -A $P
 ```
 
 **Step 17. Terminal 1.** Type:
@@ -173,7 +174,13 @@ The harness reads the controller logs from `hosted-private-*`, so that directory
 rm -rf $P/hosted-private-*(/N); ls -A $P
 ```
 
-**Step 19.** Tell the driver the run is done. The driver reads `run-stdout` and `evidence.json` itself, then tells Kent when the evidence directory can be removed.
+**Step 19.** Tell the driver the run is done. The driver reads only the symbol lines of `run-stdout`, never the whole file, because after a `*_canary` failure that file may hold the secret:
+
+```bash
+grep -E '^(=== RUN   TestHostedLive|--- (PASS|FAIL): TestHostedLive \([0-9.]+s\)|PASS|FAIL)$|^    hosted_[a-z_]+\.go:[0-9]+: [a-z0-9_ ,]+$' "$work/run-stdout"
+```
+
+Every pattern is anchored at both ends, so no other text on a matching line can come through. The driver reads `evidence.json` only when it exists, because the harness writes it only after a clean scan. If it is missing, the symbol lines are all the driver reads. Then the driver tells Kent when the evidence directory can be removed.
 
 ## Result
 
@@ -197,7 +204,7 @@ t3 auth pairing list --base-dir "$B"
 for s in $(t3 auth session list --base-dir "$B" | grep -oE '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'); do t3 auth session revoke --base-dir "$B" "$s"; done; t3 auth session list --base-dir "$B"
 ```
 ```bash
-kill %1; sleep 5; rm -rf "$B" $P/hosted-private-*(/N); ls -A $P
+if [[ $T3PID == <-> ]] && kill $T3PID; then for i in {1..20}; do kill -0 $T3PID 2>/dev/null || break; sleep 1; done; if kill -0 $T3PID 2>/dev/null; then print -r -- "T3 still running: stop"; else rm -rf "$B" $P/hosted-private-*(/N); fi; else print -r -- "no running T3 PID: stop and tell the driver"; fi; ls -A $P
 ```
 
 If the pairing list is not empty, the driver checks `t3 auth pairing revoke --help` and gives Kent the exact command.

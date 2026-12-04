@@ -5,6 +5,8 @@ package main
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,16 +29,19 @@ func TestHostedLive(t *testing.T) {
 			return
 		}
 		// HTTP 400/401/403 share one refusal, so rejection is proven by contrast with the same Lookup and bearer.
-		before := error(t3.ProjectionMissing)
-		if thread != "" {
-			_, before = environment.Lookup(verify, credential, thread)
+		// Before any thread exists (an early failure), an absent ID still proves an authenticated read: a typed miss.
+		probe, before := cmp.Or(thread, "4e1-teardown-probe-"+rand.Text()), error(t3.AuthRefused)
+		if credential.AccessToken() != "" {
+			if _, before = environment.Lookup(verify, credential, probe); before == t3.ProjectionMissing && thread == "" {
+				before = nil
+			}
 		}
 		revoked, _ := readHostedTTY(verify, os.Stdin, "Revoke any unused grant and the session in the dedicated T3, leaving it running. Type revoked: ")
 		pinned, err := base.witness(verify)
 		evidence.GrantResolved = revoked == "revoked"
 		matched, result := evidence.GrantResolved && err == nil && pinned == environment, "teardown_pending_operator_readback"
 		if matched && before == nil {
-			_, err = environment.Lookup(verify, credential, thread)
+			_, err = environment.Lookup(verify, credential, probe)
 			evidence.BearerRejected = err == t3.AuthRefused
 		}
 		if matched && (credential.AccessToken() == "" || evidence.BearerRejected) {
@@ -50,9 +55,15 @@ func TestHostedLive(t *testing.T) {
 		captures := map[string]string{"argv": strings.Join(os.Args, "\x00"), "env": strings.Join(os.Environ(), "\x00")}
 		for _, channel := range hostedCaptureChannels[2:] {
 			paths, err := filepath.Glob(cmp.Or(map[string]string{"controller_log": filepath.Join(private, "suite-*", "controller-log-*")}[channel], filepath.Join(dir, channel)))
+			own := map[string]*os.File{"stdout": os.Stdout, "stderr": os.Stderr}[channel]
 			for i := 0; i < len(paths) && err == nil; i++ {
-				data, readErr := platform.ReadOwnerFile(paths[i])
-				paths[i], err = string(data), readErr
+				var data []byte
+				if own == nil {
+					data, err = platform.ReadOwnerFile(paths[i])
+				} else {
+					data, err = hostedReadOwnStream(paths[i], own) // the linked file must be this run's own stream
+				}
+				paths[i] = string(data)
 			}
 			if err == nil && len(paths) > 0 {
 				captures[channel] = strings.Join(paths, "\x00")
@@ -66,7 +77,7 @@ func TestHostedLive(t *testing.T) {
 	}
 	controller := os.Getenv("AGENT_BUS_4E1_CONTROLLER")
 	parent, err := filepath.EvalSymlinks(os.Getenv("AGENT_BUS_4E1_EVIDENCE_PARENT"))
-	must(t, err == nil && hostedSymbol.MatchString(evidence.Machine) && filepath.IsAbs(controller) && hostedSafeParent(parent) &&
+	must(t, err == nil && hostedSymbol.MatchString(evidence.Machine) && filepath.IsAbs(controller) && hostedSafeParent(parent) && !hostedProtected(parent) &&
 		!strings.HasPrefix(parent+"/", hostedModuleRoot()+"/"), "live_parameters_refused")
 	selection := os.Getenv("AGENT_BUS_4E1_PROVIDERS")
 	selected, providers := strings.Split(selection, ","), []hostedProvider{}
@@ -110,4 +121,26 @@ func TestHostedLive(t *testing.T) {
 		s.stop()
 	}
 	must(t, len(providers) == len(hostedProviders) && len(evidence.Rows) == 4*len(hostedProviders), "both_providers_required") // select, create, lookup, changed_payload per provider
+}
+
+// hostedReadOwnStream reads path through one descriptor, and only if that descriptor is this process's own stream.
+func hostedReadOwnStream(path string, own *os.File) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	linked, err := f.Stat()
+	mine, ownErr := own.Stat()
+	if err = cmp.Or(err, ownErr); err == nil && !os.SameFile(linked, mine) {
+		err = os.ErrInvalid
+	}
+	if err != nil {
+		return nil, err
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 64<<20+1))
+	if err == nil && len(data) > 64<<20 {
+		err = os.ErrInvalid // too large to scan whole: unavailable, never a partial scan
+	}
+	return data, err
 }
