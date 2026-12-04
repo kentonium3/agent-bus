@@ -108,8 +108,14 @@ func (f *Fixture) CleanCapture(values ...any) bool {
 	return f.CleanText(fmt.Sprintf("%#v", values) + f.RequestLog())
 }
 
-func (f *Fixture) CleanText(capture string) bool {
-	for _, secret := range []string{f.code, f.bearer} {
+func (f *Fixture) CleanText(capture string) bool { return CleanText(capture, f.code, f.bearer) }
+
+// CleanText reports whether capture is free of every non-empty secret in each scanned form.
+func CleanText(capture string, secrets ...string) bool {
+	for _, secret := range secrets {
+		if secret == "" {
+			continue
+		}
 		for _, encoded := range []string{secret, fmt.Sprintf(`\u%04x%s`, secret[0], secret[1:]),
 			url.QueryEscape(secret), fmt.Sprintf("%%%02X%s", secret[0], secret[1:]),
 			base64.StdEncoding.EncodeToString([]byte(secret))} {

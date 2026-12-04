@@ -1,0 +1,52 @@
+{
+  "accept_commit": "17c5c2726a329935acd27db5a2a8dc8e0bfa1c59",
+  "acceptance_history": [
+    {
+      "accept_commit": "17c5c2726a329935acd27db5a2a8dc8e0bfa1c59",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-04T18:23:57.844299+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "70b5c86cfb5439cf49ae53b7550351fcd3dbd7ba",
+      "path_conventions_waived": {
+        "reason": "Known fault spec-kitty/spec-kitty#2330: software-dev expects src/ and tests/; this is a Go repo (cmd/, internal/, colocated _test.go). Registry workaround."
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-04T18:23:57.844299+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "70b5c86cfb5439cf49ae53b7550351fcd3dbd7ba",
+  "baseline_merge_commit": "327f5588013b2a5a70422178c1ba58e080c27e20",
+  "contracts": "none",
+  "contracts_rationale": "Slice 4e.1 adds test code only (an operator-gated live harness, TTY input, guard, evidence and an offline barrier rehearsal). It defines no new CLI, HTTP or file interface; the only contract change is a title text fix to an existing frozen Slice 4 vector, owned by WP01.",
+  "create_return_branch": "feat/slice-4e1-live-harness",
+  "created_at": "2026-12-04T10:55:48.609754+00:00",
+  "flattened": true,
+  "friendly_name": "Slice 4e.1: live hosted-create harness and Kent's live run",
+  "merged_at": "2026-12-04T18:29:51.713273+00:00",
+  "merged_commit": "1c07da8fe87bde63a82f94e5a69f76a26e2af6cc",
+  "mid8": "01M90B4B",
+  "mission_base_sha": "327f5588013b2a5a70422178c1ba58e080c27e20",
+  "mission_branch": "kitty/mission-slice-4e1-live-harness-01M90B4B",
+  "mission_id": "01M90B4BBD8XBFANGDWEA4XVMR",
+  "mission_number": 17,
+  "mission_slug": "slice-4e1-live-harness-01M90B4B",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice 4d proved the hosted path offline. 4e.1 adds the no-echo TTY pairing input, the live provider loop over Claude Code and Codex at three checkpoints with exact reopen, an optional live restore and re-pair, an offline barrier rehearsal, symbolic evidence, and the operator-gated live run that satisfies 4d's amended SC-004. Machine, accounts and the restore step are run parameters.",
+  "purpose_tldr": "Build the operator-gated live harness for hosted create and run Kent's live pairing acceptance on T3.",
+  "slug": "slice-4e1-live-harness-01M90B4B",
+  "status_phase": "1",
+  "target_branch": "feat/slice-4e1-live-harness",
+  "topology_decision": {
+    "code_lane_count": 4,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 4
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git"
+}

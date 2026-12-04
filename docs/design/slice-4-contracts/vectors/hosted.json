@@ -5971,7 +5971,7 @@
     },
     {
       "id": "hc-launch-lost-reply",
-      "title": "Recover the original hosted create across interruption and hook return",
+      "title": "Recover the original hosted create across interruption and reopen",
       "cites": ["D74"],
       "ci": true,
       "setup": "",

@@ -1,0 +1,88 @@
+{
+  "event_count": 42,
+  "last_event_id": "01M9153PDDNZ9QVZVHWKNJ0F3J",
+  "materialized_at": "2026-12-04T18:29:50.125071+00:00",
+  "mission_number": "",
+  "mission_slug": "slice-4e1-live-harness-01M90B4B",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 4,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01M9153JVT1ND3PTCB7A2T8TC5",
+      "last_transition_at": "2026-12-04T18:29:46.490440+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4e1-live-harness-01M90B4B-coord/kitty-specs/slice-4e1-live-harness-01M90B4B/tasks/WP01-slice-4d-record-fixes/review-cycle-1.md",
+        "reference": "review-cycle://slice-4e1-live-harness-01M90B4B/WP01-slice-4d-record-fixes/review-cycle-1.md",
+        "reviewer": "claude:sonnet-5.5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 759635,
+      "shell_pid_created_at": "1796383903.3"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:opus-5.5:implementer-ivan:implementer",
+      "force_count": 1,
+      "implementer_of_record": "claude:opus-5.5:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01M9153M45E27WT555ECQWHW25",
+      "last_transition_at": "2026-12-04T18:29:47.781689+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4e1-live-harness-01M90B4B-coord/kitty-specs/slice-4e1-live-harness-01M90B4B/tasks/WP02-private-input-scanner-guard-evidence/review-cycle-2.md",
+        "reference": "review-cycle://slice-4e1-live-harness-01M90B4B/WP02-private-input-scanner-guard-evidence/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 935541,
+      "shell_pid_created_at": "1796385800.15"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01M9153N96JF01GDB9PYYGFWDR",
+      "last_transition_at": "2026-12-04T18:29:48.966029+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4e1-live-harness-01M90B4B-coord/kitty-specs/slice-4e1-live-harness-01M90B4B/tasks/WP03-worker-suite-tripwire-rehearsal/review-cycle-1.md",
+        "reference": "review-cycle://slice-4e1-live-harness-01M90B4B/WP03-worker-suite-tripwire-rehearsal/review-cycle-1.md",
+        "reviewer": "claude:sonnet-5.5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 964934,
+      "shell_pid_created_at": "1796386121.38"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "claude:opus-5.5:implementer-ivan:implementer",
+      "force_count": 2,
+      "implementer_of_record": "claude:opus-5.5:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01M9153PDDNZ9QVZVHWKNJ0F3J",
+      "last_transition_at": "2026-12-04T18:29:50.125071+00:00",
+      "review_result": {
+        "reference": "auto-approval:WP04:20261204",
+        "reviewer": "Kent Gale",
+        "verdict": "approved"
+      },
+      "shell_pid": 1625046,
+      "shell_pid_created_at": "1796391121.44"
+    }
+  }
+}

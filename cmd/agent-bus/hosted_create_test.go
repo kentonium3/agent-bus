@@ -19,10 +19,14 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -41,28 +45,19 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-// TestMain is the sole hook installer. Workers run the CLI, or explicit attempt recovery, with it installed.
+// Workers run the CLI, or explicit attempt recovery, with the hosted hook installed.
 func TestMain(m *testing.M) {
 	args := os.Args
 	if len(args) < 8 || args[1] != "--hosted-worker" {
 		os.Exit(m.Run())
 	}
-	cli.InstallHostedCreate(args[2], args[3], "", args[4], strings.TrimSuffix(args[4], "_code")+"-model", args[5], func(stage string) {
+	installHostedWorker(context.Background(), args[2], args[3], args[4], strings.TrimSuffix(args[4], "_code")+"-model", args[5], func(stage string) {
 		if stage == args[6] {
 			_, _ = os.Stdout.WriteString(stage)
 			time.Sleep(15 * time.Second)
 			os.Exit(125)
 		}
-	}, func(root, hat, origin string) (func() error, contract.Code) {
-		_, _, release, err := install.AcquireHostedFeature(root, hat, origin)
-		if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
-			return nil, refusal.Code
-		}
-		if err != nil {
-			return nil, contract.CodeCouldNotCheck
-		}
-		return release, contract.CodeOK
-	}, install.LoadT3Pairing)
+	})
 	if args[7] != "replay" {
 		os.Exit(run(args[7:], nil, os.Stdout, os.Stderr, commandMain, attachMain))
 	}
@@ -75,7 +70,135 @@ func TestMain(m *testing.M) {
 	os.Exit(125)
 }
 
+func installHostedWorker(ctx context.Context, root, base, driver, model, project string, checkpoint func(string)) {
+	cli.InstallHostedCreate(root, base, "", driver, model, project, checkpoint, func(root, hat, origin string) (func() error, contract.Code) {
+		if ctx.Err() != nil {
+			return nil, contract.CodeCouldNotCheck
+		}
+		_, _, release, err := install.AcquireHostedFeature(root, hat, origin)
+		if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
+			return nil, refusal.Code
+		}
+		if err != nil {
+			return nil, contract.CodeCouldNotCheck
+		}
+		return release, contract.CodeOK
+	}, hostedLoad)
+}
+
 type hostedProvider struct{ driver, model, instance string }
+
+var hostedProviders = [...]hostedProvider{{"claude_code", "claude-model", "claude-instance"}, {"codex", "codex-model", "codex-instance"}}
+var hostedLoad = install.LoadT3Pairing
+
+// hostedRun reserves the last two minutes for verification, even after a signal.
+func hostedRun(t *testing.T, verify func(context.Context)) (context.Context, context.CancelFunc) {
+	signals, stop := signal.NotifyContext(t.Context(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+	deadline := time.Now().Add(15 * time.Minute)
+	if outer, ok := t.Deadline(); ok && outer.Add(-time.Second).Before(deadline) {
+		deadline = outer.Add(-time.Second)
+	}
+	ctx, cancel := context.WithDeadline(signals, deadline.Add(-2*time.Minute))
+	t.Cleanup(func() {
+		cancel()
+		defer stop()
+		verifyCtx, end := context.WithDeadline(context.Background(), deadline)
+		defer end()
+		verify(verifyCtx)
+	})
+	return ctx, cancel
+}
+
+// providerSequence replays one primed, owned attempt in a paired suite. Its
+// callers run serially because the tagged CLI and transport hooks are global.
+func (s *hostedSuite) providerSequence(ctx context.Context, p hostedProvider, project string) []hostedEvidenceRow {
+	t := s.t
+	instance, err := s.environment.SelectProvider(ctx, s.credential, p.driver, p.model)
+	must(t, err == nil && instance != "" && instance == p.instance && project != "", "select refused")
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	client := cli.NewClient(cli.NewLocal(s.state, s.state), commandClock)
+	var create *t3.CreateResult
+	var thread string
+	trips, armed := 0, false
+	previous := t3.BeforeLaunchWrite
+	defer func() { t3.BeforeLaunchWrite = previous }()
+	t3.BeforeLaunchWrite = func(payload []byte, reply *t3.CreateResult) error {
+		if armed {
+			trips++
+			return t3.RPCError{Kind: t3.Unavailable, MayHaveWritten: false}
+		}
+		var input t3.CreateInput
+		if json.Unmarshal(payload, &input) != nil || input.ModelSelection != (t3.ModelSelection{InstanceID: instance, Model: p.model}) ||
+			input.ProjectID != project || input.ThreadID == "" {
+			return contract.Refuse(contract.CodeStateConflict)
+		}
+		thread, create = input.ThreadID, reply
+		return nil
+	}
+	replay := func(project string, want contract.Code) {
+		installHostedWorker(ctx, s.root, s.base, p.driver, p.model, project, nil)
+		reply, err := client.ReplayAttempt(ctx, s.attemptRef)
+		must(t, err == nil && reply.Code == want && string(reply.Attempt) == strconv.Quote(s.attemptRef), "provider attempt outcome: "+string(want))
+		must(t, s.double == nil || s.double.CleanText(string(reply.Raw)+s.double.RequestLog()), "provider reply and request log canary")
+	}
+	if f := s.double; f != nil {
+		armed = true
+		replay(project, contract.CodeCouldNotCheck)
+		must(t, trips == 1 && f.Counts().Launch == 0 && f.Counts().Threads == 0, "tripwire positive control")
+		trips, armed = 0, false
+	}
+	replay(project, contract.CodeOK)
+	projection, err := s.environment.Lookup(ctx, s.credential, thread)
+	// Match the double's projection and first launch result using this row's thread ID.
+	empty := t3.Projection{Thread: struct{ ID string }{thread}, Messages: []struct{}{}, Runs: []struct{}{}}
+	must(t, err == nil && thread != "" && reflect.DeepEqual(projection, empty) && create != nil &&
+		reflect.DeepEqual(*create, t3.CreateResult{ThreadID: thread, Projection: empty, Resumed: new(bool)}), "create or exact lookup shape")
+	armed = true
+	replay(project+"-changed", contract.CodeRetryKeyReused)
+	must(t, trips == 0, "changed payload reached the write")
+	return []hostedEvidenceRow{
+		{Provider: p.driver, Checkpoint: "select", Outcome: contract.CodeOK, Match: true},
+		{Provider: p.driver, Checkpoint: "create", Outcome: contract.CodeOK, Match: true, Threads: 1},
+		{Provider: p.driver, Checkpoint: "lookup", Outcome: contract.CodeOK, Match: true, Threads: 1},
+		{Provider: p.driver, Checkpoint: "changed_payload", Outcome: contract.CodeRetryKeyReused, Dedup: true},
+	}
+}
+
+func TestHostedProviderSequence(t *testing.T) {
+	var work context.Context
+	ctx, cancel := hostedRun(t, func(verify context.Context) {
+		outer, outerOK := t.Deadline()
+		end, endOK := verify.Deadline()
+		cutoff, workOK := work.Deadline()
+		must(t, work.Err() != nil && verify.Err() == nil && endOK && workOK &&
+			end.Sub(cutoff) == 2*time.Minute && (!outerOK || end.Before(outer)), "teardown has a fresh deadline before test timeout")
+	})
+	work = ctx
+	for _, p := range hostedProviders {
+		t.Run(p.driver, func(t *testing.T) {
+			f := t3double.New(nil)
+			s := newHostedSuiteContext(t, ctx, p, f)
+			s.reserveFixture(nil)
+			processLog := hostedValue(os.CreateTemp(s.dir, "provider-log-"))(t)
+			previous := log.Writer()
+			log.SetOutput(processLog)
+			defer func() { log.SetOutput(previous); _ = processLog.Close() }()
+			s.providerSequence(ctx, p, managedProject)
+			_, payload := s.launchPayload()
+			s.effects(1, 1, 2, payload)
+			s.stop()
+			must(t, f.CleanText(string(s.read(processLog.Name()))+string(s.read(s.requestLog))+f.RequestLog()), "process, controller and request log canaries")
+		})
+	}
+	cmd := exec.CommandContext(ctx, "/bin/sleep", "60")
+	cmd.WaitDelay = 2 * time.Second
+	wait := startHostedChild(t, cmd, cancel)
+	cancel()
+	_, killed := errors.AsType[*exec.ExitError](wait())
+	must(t, killed && cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == -1, "canceled child reaped")
+}
 
 func TestHostedCreateVector(t *testing.T) {
 	for _, vector := range []struct {
@@ -99,7 +222,7 @@ func TestHostedCreateVector(t *testing.T) {
 				must(t, cmd.Run() == nil, "ordinary tagged helper build")
 				t.Setenv("AGENT_BUS_4D_ORDINARY_BIN", ordinary)
 			}
-			for _, p := range []hostedProvider{{"claude_code", "claude-model", "claude-instance"}, {"codex", "codex-model", "codex-instance"}} {
+			for _, p := range hostedProviders {
 				t.Run(strings.TrimSuffix(p.driver, "_code"), func(t *testing.T) { vector.test(t, p) })
 			}
 		})
@@ -319,17 +442,34 @@ type hostedSuite struct {
 	running                                                                                                             bool
 	environment                                                                                                         t3.Environment
 	credential                                                                                                          t3.Credential
+	ctx                                                                                                                 context.Context
 }
 
 func newHostedSuite(t *testing.T, p hostedProvider, double *t3double.Fixture) *hostedSuite {
+	return newHostedSuiteContext(t, t.Context(), p, double)
+}
+
+func newHostedSuiteContext(t *testing.T, ctx context.Context, p hostedProvider, double *t3double.Fixture) *hostedSuite {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
-	must(t, err == nil && os.Chmod(dir, 0700) == nil, "private fixture directory")
-	s := &hostedSuite{t: t, dir: dir, hostedProvider: p, double: double, base: double.Base(t), stop: func() {}, root: filepath.Join(dir, "root"),
-		candidate: os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN"), release: os.Getenv("AGENT_BUS_4D_PRODUCT_BIN"), worker: hostedValue(os.Executable())(t),
-		key: filepath.Join(dir, "key"), childLog: filepath.Join(dir, "children"), state: filepath.Join(dir, "agent-bus"), clock: clockwire.Wire(t.TempDir())}
-	s.env = []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "XDG_STATE_HOME=" + dir, "PATH=" + os.Getenv("PATH"), clockwire.Env + "=" + string(s.clock)}
-	s.now = time.Now().UTC().Truncate(time.Millisecond)
+	must(t, err == nil, "private fixture directory")
+	s := newHostedSuiteIn(t, ctx, p, dir, os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN"), os.Getenv("AGENT_BUS_4D_PRODUCT_BIN"))
+	s.double, s.base, s.worker = double, double.Base(t), hostedValue(os.Executable())(t)
+	s.clock = clockwire.Wire(t.TempDir())
+	s.env = append(s.env, clockwire.Env+"="+string(s.clock))
 	host, _, err := net.SplitHostPort(strings.TrimPrefix(double.Origin(), "http://"))
+	return s.provision(host, err)
+}
+
+func newHostedSuiteIn(t *testing.T, ctx context.Context, p hostedProvider, dir, candidate, release string) *hostedSuite {
+	must(t, os.Chmod(dir, 0700) == nil, "private fixture directory")
+	return &hostedSuite{t: t, ctx: ctx, dir: dir, hostedProvider: p, stop: func() {}, root: filepath.Join(dir, "root"),
+		candidate: candidate, release: release, key: filepath.Join(dir, "key"), childLog: filepath.Join(dir, "children"),
+		state: filepath.Join(dir, "agent-bus"), clock: clockwire.Wire(dir), now: time.Now().UTC().Truncate(time.Millisecond),
+		env: []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "XDG_STATE_HOME=" + dir, "PATH=" + os.Getenv("PATH")}}
+}
+
+func (s *hostedSuite) provision(host string, err error) *hostedSuite {
+	t, dir, p := s.t, s.dir, s.hostedProvider
 	l, lErr := net.Listen("tcp", net.JoinHostPort(host, "0"))
 	must(t, filepath.IsAbs(s.candidate) && filepath.IsAbs(s.release) && s.clock.Mark(clockwire.Time, s.now) == nil && err == nil && lErr == nil, "executables, logical time or socket")
 	listen := l.Addr().String()
@@ -372,29 +512,52 @@ func (s *hostedSuite) read(path string) []byte {
 	return hostedValue(os.ReadFile(path))(s.t)
 }
 
-// cliOutcome scans both CLI streams for the canaries before decoding, then requires the exit status and
-// code. A failure names only the case and the expected code, never candidate output.
+// cliOutcome scans both streams for fixture canaries when supplied, then checks the exit status and code.
+// Failure diagnostics use only the case, expected code, and any recognized controller refusal code.
 func cliOutcome(f *t3double.Fixture, name string, out, stderr []byte, err error, want contract.Code) (map[string]any, string) {
 	var got map[string]any
 	exit, failed := errors.AsType[*exec.ExitError](err)
-	if f.CleanText(string(out)+string(stderr)) && json.Unmarshal(out, &got) == nil && got["code"] == string(want) &&
-		(err == nil && contract.ExitCode(want) == 0 || failed && exit.ExitCode() == contract.ExitCode(want)) {
-		return got, ""
+	if (f == nil || f.CleanText(string(out)+string(stderr))) && json.Unmarshal(out, &got) == nil {
+		if got["code"] == string(want) && (err == nil && contract.ExitCode(want) == 0 || failed && exit.ExitCode() == contract.ExitCode(want)) {
+			return got, ""
+		}
+		if code, _ := got["code"].(string); name == "controller" && hostedRefusalCode(contract.Code(code)) {
+			name += " " + code
+		}
 	}
 	return nil, fmt.Sprintf("CLI %s outcome or capture, want %s", name, want)
+}
+
+func hostedRefusalCode(code contract.Code) (refused bool) {
+	defer func() {
+		if recover() != nil { // Status panics for codes outside the catalogue.
+			refused = false
+		}
+	}()
+	return contract.Status(code) == "refused"
+}
+
+func TestHostedLiveGuardRefusalSymbol(t *testing.T) {
+	for _, row := range [][2]string{{"unsafe_location", "controller unsafe_location"}, {"synthetic-secret", "controller"}, {"ok", "controller"}} {
+		out := fmt.Appendf(nil, `{"code":%q,"message":"synthetic-private-stdout"}`, row[0])
+		_, failure := cliOutcome(nil, "controller", out, []byte("synthetic-private-stderr"), errors.New("synthetic failure"), contract.CodeOK)
+		must(t, failure == "CLI "+row[1]+" outcome or capture, want ok", "controller failure contains only a recognized refusal code")
+	}
 }
 
 // spawn starts a command and registers its reap. Its checker requires cliOutcome and, for a successful
 // hosted worker, the exact success envelope.
 func (s *hostedSuite) spawn(binary string, args ...string) func(contract.Code) []byte {
-	cmd, t := s.command(s.t.Context(), binary, args...), s.t
+	t := s.t
+	ctx, cancel := context.WithTimeout(s.ctx, 30*time.Second)
+	t.Cleanup(cancel)
+	cmd := s.command(ctx, binary, args...)
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
-	must(t, cmd.Start() == nil, "start command")
-	t.Cleanup(func() { _, _ = cmd.Process.Kill(), cmd.Wait() })
+	wait := startHostedChild(t, cmd, cancel)
 	return func(want contract.Code) []byte {
 		t.Helper()
-		err := cmd.Wait()
+		err := wait()
 		got, failure := cliOutcome(s.double, args[0], out.Bytes(), stderr.Bytes(), err, want)
 		must(t, failure == "", failure)
 		if want == contract.CodeOK && args[0] == "--hosted-worker" {
@@ -404,6 +567,13 @@ func (s *hostedSuite) spawn(binary string, args ...string) func(contract.Code) [
 		}
 		return out.Bytes()
 	}
+}
+
+func startHostedChild(t *testing.T, cmd *exec.Cmd, cancel context.CancelFunc) func() error {
+	must(t, cmd.Start() == nil, "start command")
+	wait := sync.OnceValue(cmd.Wait)
+	t.Cleanup(func() { cancel(); _ = wait() })
+	return wait
 }
 
 func (s *hostedSuite) call(binary string, want contract.Code, args ...string) []byte {
@@ -420,15 +590,25 @@ func (s *hostedSuite) start(binary string) {
 	s.running, s.stop = true, func() {
 		if !stopped {
 			stopped, s.running = true, false
-			must(t, fixture.StopServer(cmd, done) == nil && cmd.ProcessState.Success() && file.Close() == nil, "controller reap")
+			reaped := make(chan error, 1)
+			go func() { reaped <- fixture.StopServer(cmd, done) }()
+			select {
+			case err := <-reaped:
+				closeErr := file.Close()
+				must(t, err == nil && cmd.ProcessState.Success() && closeErr == nil, "controller reap")
+			case <-time.After(5 * time.Second):
+				_ = cmd.Process.Kill()
+				_ = file.Close()
+				t.Fatal("controller reap timed out")
+			}
 		}
 	}
 	t.Cleanup(s.stop)
-	must(t, fixture.WaitReady(t.Context(), s.client, s.origin, done) == nil, "controller readiness")
+	must(t, fixture.WaitReady(s.ctx, s.client, s.origin, done) == nil, "controller readiness")
 }
 
 func (s *hostedSuite) http(method, path, key, body string, want contract.Code, plant string) []byte {
-	reply, err := fixture.SendBearer(s.t.Context(), s.client, s.origin, method, path, key, s.bearer, []byte(body), plant)
+	reply, err := fixture.SendBearer(s.ctx, s.client, s.origin, method, path, key, s.bearer, []byte(body), plant)
 	must(s.t, err == nil && reply.Status == contract.HTTPStatus(want, 200) &&
 		(plant != "" || hostedDecode[struct{ Code contract.Code }](s.t, reply.Body).Code == want), "HTTP outcome")
 	return reply.Body
@@ -441,11 +621,11 @@ func (s *hostedSuite) post(path, key string, body map[string]any) []byte {
 
 func (s *hostedSuite) pair(double *t3double.Fixture, base string) (env t3.Environment, credential t3.Credential) {
 	code := install.PublishT3Pairing(s.root, "", "", func() (string, string, time.Time, contract.Code) {
-		env = hostedValue(t3.Discover(s.t.Context(), base, ""))(s.t)
-		credential = hostedValue(env.Exchange(s.t.Context(), double.Code()))(s.t)
+		env = hostedValue(t3.Discover(s.ctx, base, ""))(s.t)
+		credential = hostedValue(env.Exchange(s.ctx, double.Code()))(s.t)
 		return env.ID(), credential.AccessToken(), credential.ExpiresAt, contract.CodeOK
 	}, func() (string, contract.Code) {
-		return hostedValue(t3.Discover(s.t.Context(), base, ""))(s.t).ID(), contract.CodeOK
+		return hostedValue(t3.Discover(s.ctx, base, ""))(s.t).ID(), contract.CodeOK
 	})
 	must(s.t, code == contract.CodeOK, "pairing publication")
 	return env, credential
@@ -492,6 +672,10 @@ func (s *hostedSuite) receipt(rows hostedStore) *storage.Reservation {
 // genuine owned hosted reservation and pending keyed receipt and restarts the controller.
 func (s *hostedSuite) reserveFixture(seedMore func(hostedStore) error) {
 	s.environment, s.credential = s.pair(s.double, s.base)
+	s.reserveHostedAttempt(seedMore)
+}
+
+func (s *hostedSuite) reserveHostedAttempt(seedMore func(hostedStore) error) {
 	s.start(s.candidate)
 	s.call(s.candidate, contract.CodeCouldNotCheck, s.startArgs(s.key)...)
 	epoch := hostedDecode[int](s.t, s.read(filepath.Join(s.state, platform.AttemptLocksDir, s.attemptRef+".base")))
@@ -891,12 +1075,30 @@ func hostedRestoreRows(t *testing.T, p hostedProvider) {
 
 // scan requires every canary form planted through a channel's real reader to be detected, then a clean capture.
 func (s *hostedSuite) scan(channel string, plants bool, read func(plant string) string) {
-	for _, secret := range []string{s.double.Code(), s.double.Bearer()}[:map[bool]int{true: 2}[plants]] {
-		for i, form := range []string{secret, fmt.Sprintf(`\u%04x%s`, secret[0], secret[1:]), fmt.Sprintf("%%%02X%s", secret[0], secret[1:]), base64.StdEncoding.EncodeToString([]byte(secret))} {
-			must(s.t, !s.double.CleanText(read(form)), fmt.Sprintf("collector %s missed form %d", channel, i))
-		}
+	secrets := []string{s.double.Code(), s.double.Bearer()}
+	for i, form := range hostedCanaryForms(secrets[:map[bool]int{true: 2}[plants]]...) {
+		must(s.t, hostedCaptureFailure(channel, read(form), true, secrets...) == channel+"_canary", fmt.Sprintf("collector %s missed form %d", channel, i))
 	}
-	must(s.t, s.double.CleanText(read("")), "clean collector "+channel)
+	failure := hostedCaptureFailure(channel, read(""), true, secrets...)
+	must(s.t, failure == "", failure)
+}
+
+func hostedCanaryForms(secrets ...string) []string {
+	var forms []string
+	for _, secret := range secrets {
+		forms = append(forms, secret, fmt.Sprintf(`\u%04x%s`, secret[0], secret[1:]), fmt.Sprintf("%%%02X%s", secret[0], secret[1:]), base64.StdEncoding.EncodeToString([]byte(secret)))
+	}
+	return forms
+}
+
+func hostedCaptureFailure(channel, capture string, available bool, secrets ...string) string {
+	if !available {
+		return channel + "_unavailable"
+	}
+	if !t3double.CleanText(capture, secrets...) {
+		return channel + "_canary"
+	}
+	return ""
 }
 
 func (s *hostedSuite) collectStatus(plants bool) {
