@@ -64,7 +64,7 @@ func TestCreateCloseReopen(t *testing.T) {
 func TestReopenTypedIndexes(t *testing.T) {
 	const credID = "c-0123456789abcdefghijklmnop"
 	examples := []shapeExample{
-		{"identity.credential_by_hash", indexShape(pattern(`^c-[0-9a-z]{26}$`)), `{"schema_version":1,"target":"` + credID + `"}`},
+		{"identity.credential_by_hash", indexShape(contract.PatternedString(`^c-[0-9a-z]{26}$`)), `{"schema_version":1,"target":"` + credID + `"}`},
 		{"governance.policy_current", indexShape(&contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}), `{"schema_version":1,"target":1}`},
 		{"messaging.message_ids", indexShape(&contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}), `{"schema_version":1,"target":41}`},
 	}

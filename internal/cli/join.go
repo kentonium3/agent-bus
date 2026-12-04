@@ -13,6 +13,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func (c *Client) Join(ctx context.Context, conversation string, scope *JoinScope) (Reply, error) {
@@ -72,7 +73,7 @@ func (l *Local) launchProof(id string) ([]byte, error) {
 	if !contract.ValidLaunchID(id) {
 		return nil, contract.Refuse(contract.CodeRequestInvalid)
 	}
-	proof, err := readOwnerFile(filepath.Join(launchMaterial(l, id), "proof"))
+	proof, err := platform.ReadOwnerFile(filepath.Join(launchMaterial(l, id), "proof"))
 	if err != nil || !retryKey.Pattern.Match(proof) {
 		return nil, contract.Refuse(contract.CodeCredentialMissing)
 	}

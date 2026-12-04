@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -258,5 +259,19 @@ func migrateReportMust(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestControllerMigrateMissingRelativeRootDigest(t *testing.T) {
+	t.Chdir(t.TempDir())
+	sep := string(filepath.Separator)
+	given := "." + sep + "uncreated" + sep + ".." + sep + "missing"
+	want := fmt.Sprintf("%x", sha256.Sum256([]byte(given)))
+	for _, mode := range []string{"plan", "journal"} {
+		_, err := ControllerMigrate(nil)(t.Context(), map[string]string{"root": given, mode: "true"}, nil)
+		refusal := assertReleaseRefusal(t, err, contract.CodeRootNotFound)
+		if refusal.Scope == nil || refusal.Scope.RootSHA256 != want {
+			t.Fatalf("%s scope = %+v, want literal operand digest %s", mode, refusal.Scope, want)
+		}
 	}
 }

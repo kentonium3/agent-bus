@@ -54,7 +54,7 @@ type launchJournal struct {
 
 func readDispatchJournal(path, id string) (launchJournal, error) {
 	var journal launchJournal
-	raw, err := readOwnerFile(path)
+	raw, err := platform.ReadOwnerFile(path)
 	if err != nil {
 		return journal, err
 	}

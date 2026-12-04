@@ -53,7 +53,7 @@ func TestInstallJournalSerializesOpenOperation(t *testing.T) {
 		*open.Steps[1].To != target || open.Effects == nil || len(open.Effects) != 0 {
 		t.Fatalf("journal intent = %+v, %v", open, err)
 	}
-	raw, err := readOwnerFile(filepath.Join(root, journalDir, entry.OperationID+".json"))
+	raw, err := platform.ReadOwnerFile(filepath.Join(root, journalDir, entry.OperationID+".json"))
 	if err != nil || !bytes.Contains(raw, []byte(`"from":null`)) {
 		t.Fatalf("first-install switching record = %s, %v", raw, err)
 	}
@@ -166,7 +166,7 @@ func TestJournalScopedRemoval(t *testing.T) {
 		t.Fatal("removal replay lost the typed target")
 	}
 	path := filepath.Join(root, journalDir, entry.OperationID+".json")
-	raw, err = readOwnerFile(path)
+	raw, err = platform.ReadOwnerFile(path)
 	maintenanceOK(t, err)
 	if bytes.Contains(raw, []byte(`"resume":null`)) {
 		t.Fatal("incorrect on-disk resume for scoped removal")

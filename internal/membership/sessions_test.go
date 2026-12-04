@@ -126,6 +126,40 @@ func requireRefusal(t *testing.T, err error, code contract.Code, committing bool
 	return r
 }
 
+func TestLoadSessionPartialDecode(t *testing.T) {
+	s, store := sessionStore(t)
+	id := exampleID('s', 1)
+	raw := []byte(`{"project":"example-project","incarnation":"invalid"}`)
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		return s.owned.In(tx).Put("sessions", []any{id}, raw)
+	})
+	mustView(t, store, func(tx *storage.Tx) error {
+		record, found, err := s.loadSession(tx, id)
+		var typeErr *json.UnmarshalTypeError
+		if record.Project != exampleProject || record.Incarnation != 0 || !found ||
+			!errors.As(err, &typeErr) || typeErr.Field != "incarnation" {
+			t.Fatalf("loadSession = %+v, %t, %v; want partial project %q, found, and an incarnation type error",
+				record, found, err, exampleProject)
+		}
+		return nil
+	})
+}
+
+func seedPartialRecord(t *testing.T, s *Service, store *storage.Store, family string, key []any, raw string) {
+	t.Helper()
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		return s.owned.In(tx).Put(family, key, []byte(raw))
+	})
+}
+
+func requireDecodeTypeError(t *testing.T, err error, field string) {
+	t.Helper()
+	var typeErr *json.UnmarshalTypeError
+	if !errors.As(err, &typeErr) || typeErr.Field != field {
+		t.Fatalf("decode error = %v, want JSON type error for %q", err, field)
+	}
+}
+
 func TestAuthorizeExpiredLeaseCommits(t *testing.T) {
 	s, store := sessionStore(t)
 	deadline := exampleTime.Add(time.Minute)

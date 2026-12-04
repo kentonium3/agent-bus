@@ -206,7 +206,7 @@ func TestMigrationChangesMetaShapeOnlyAtFormatStamp(t *testing.T) {
 		}
 		must(t, store.StrictReopen(3, nil))
 		var copy bytes.Buffer
-		meta, _, err := store.WriteSnapshot(&copy)
+		meta, _, err := writeSnapshot(store, &copy)
 		must(t, err)
 		if meta.FormatVersion != 3 || meta.IdentityEpoch != 1 {
 			t.Fatalf("target meta = %+v", meta)

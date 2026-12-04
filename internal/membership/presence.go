@@ -28,42 +28,11 @@ func (s *Service) leaseWindow(tx *storage.Tx, r sessionRecord, at time.Time) (ol
 }
 
 func (s *Service) writeLease(tx *storage.Tx, r *sessionRecord, old, next time.Time) error {
-	r.LeaseDeadline = contract.FormatTime(next)
-	if err := s.saveSession(tx, r); err != nil {
-		return err
-	}
-	return s.replaceLeaseDeadline(tx, r.ID, &old, next)
+	return s.writeRenewalLease(tx, r, old, next, activityRenewal)
 }
 
 func (s *Service) Activity(tx *storage.Tx, id string, presence *string, at time.Time) (core.SessionView, error) {
-	r, err := s.requireLive(tx, id)
-	if err != nil {
-		return core.SessionView{}, err
-	}
-	old, next, err := s.leaseWindow(tx, r, at)
-	if err != nil {
-		return core.SessionView{}, err
-	}
-	wasIdle := r.State == "idle"
-	if presence != nil {
-		r.State, r.Presence = *presence, *presence
-	}
-	var idle time.Time
-	if r.State == "idle" {
-		idle = at
-		if wasIdle {
-			// Preserve the mint time even if nobody read the session before renewal.
-			idle, err = contract.ParseTime(r.UpdatedAt)
-			if err != nil {
-				return core.SessionView{}, err
-			}
-		}
-	}
-	if err := s.writeLease(tx, &r, old, next); err != nil {
-		return core.SessionView{}, err
-	}
-	s.recordIdle(tx, id, idle, wasIdle && r.State == "idle")
-	return s.sessionView(tx, &r)
+	return s.renew(tx, id, presence, at, activityRenewal)
 }
 
 func (s *Service) recordIdle(tx *storage.Tx, id string, at time.Time, keepExisting bool) {
@@ -200,16 +169,12 @@ func (s *Service) RetireAgentSessions(tx *storage.Tx, agentID string, at time.Ti
 }
 
 func (s *Service) Agent(tx *storage.Tx, agentID string) (core.AgentView, error) {
-	raw, ok, err := s.owned.In(tx).Get("agents", []any{agentID})
+	r, ok, err := loadMembershipRecord[agentRecord](s, tx, "agents", agentID)
 	if err != nil {
 		return core.AgentView{}, err
 	}
 	if !ok {
 		return core.AgentView{}, fmt.Errorf("agent %q missing", agentID)
-	}
-	var r agentRecord
-	if err := json.Unmarshal(raw, &r); err != nil {
-		return core.AgentView{}, err
 	}
 	return core.AgentView{ID: r.ID, Machine: r.Machine, Model: r.Model, Provider: r.Provider,
 		CapabilitiesDeclared: r.CapabilitiesDeclared, RegisteredAt: r.CreatedAt}, nil

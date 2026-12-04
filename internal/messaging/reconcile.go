@@ -10,12 +10,12 @@ import (
 
 var (
 	evidenceShape = object(
-		required("kind", enum("provider_received", "provider_rejected", "provider_idempotent",
+		contract.RequiredMember("kind", enum("provider_received", "provider_rejected", "provider_idempotent",
 			"holder_no_effect", "destination_absent", "destination_idempotent", "recovered_result")),
 		optional("effect_key", hashShape), optional("note", boundedText(0, 2000)), optional("reference", subjectShape),
 	)
-	reconcileShape = versioned(required("delivery", deliveryIDShape), required("facet", enum("consumption")),
-		required("outcome", enum("done", "safe_to_retry")), required("evidence", evidenceShape))
+	reconcileShape = versioned(contract.RequiredMember("delivery", deliveryIDShape), contract.RequiredMember("facet", enum("consumption")),
+		contract.RequiredMember("outcome", enum("done", "safe_to_retry")), contract.RequiredMember("evidence", evidenceShape))
 )
 
 // Keep the wire type anonymous so reconciliation returns the original decode errors.

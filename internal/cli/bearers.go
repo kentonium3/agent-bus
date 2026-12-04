@@ -147,10 +147,6 @@ func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), after
 	return nil
 }
 
-func (l *Local) updateBearers(mutate func(*bearerStore) error) error {
-	return l.withBearersLocked(func(st *bearerStore) (bool, error) { return true, mutate(st) })
-}
-
 func (st *bearerStore) sessionFor(conversation string) (sessionEntry, bool) {
 	for _, entry := range st.Sessions {
 		if entry.ConversationRef == conversation {

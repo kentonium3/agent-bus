@@ -15,23 +15,23 @@ var (
 	textShape      = &contract.Shape{Kind: contract.String}
 	intShape       = &contract.Shape{Kind: contract.Integer}
 	positive       = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}
-	timestamp      = pattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+	timestamp      = contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
 	nullableTime   = &contract.Shape{Kind: contract.String, Pattern: timestamp.Pattern, Nullable: true}
 	changeName     = regexp.MustCompile(`^[a-z][a-z0-9_.]{0,63}$`)
 	metaShape      = formatMetaShape(0)
 	migrationShape = RecordShape(nil,
-		member("from_version", intShape), member("to_version", intShape), member("snapshot", textShape),
-		member("generation_before", intShape), member("generation_after", intShape),
-		member("started_at", timestamp), member("finished_at", nullableTime), member("result", enum("applied", "failed")),
+		contract.RequiredMember("from_version", intShape), contract.RequiredMember("to_version", intShape), contract.RequiredMember("snapshot", textShape),
+		contract.RequiredMember("generation_before", intShape), contract.RequiredMember("generation_after", intShape),
+		contract.RequiredMember("started_at", timestamp), contract.RequiredMember("finished_at", nullableTime), contract.RequiredMember("result", enum("applied", "failed")),
 	)
 	retryShape = RecordShape(nil,
-		member("operation", textShape), member("intent_sha256", pattern(`^[0-9a-f]{64}$`)),
-		member("owner", enum("identity", "governance", "membership", "messaging", "status")),
-		member("state", enum("committed", "in_progress")), member("committed_at", timestamp),
-		member("replays", &contract.Shape{Kind: contract.Integer, HasMin: true}),
-		member("result", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-			member("status", enum("ok", "refused", "uncertain")), member("code", textShape), member("http_status", intShape),
-			member("data", &contract.Shape{Kind: contract.ObjectKind, Open: true, Nullable: true}),
+		contract.RequiredMember("operation", textShape), contract.RequiredMember("intent_sha256", contract.PatternedString(`^[0-9a-f]{64}$`)),
+		contract.RequiredMember("owner", enum("identity", "governance", "membership", "messaging", "status")),
+		contract.RequiredMember("state", enum("committed", "in_progress")), contract.RequiredMember("committed_at", timestamp),
+		contract.RequiredMember("replays", &contract.Shape{Kind: contract.Integer, HasMin: true}),
+		contract.RequiredMember("result", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
+			contract.RequiredMember("status", enum("ok", "refused", "uncertain")), contract.RequiredMember("code", textShape), contract.RequiredMember("http_status", intShape),
+			contract.RequiredMember("data", &contract.Shape{Kind: contract.ObjectKind, Open: true, Nullable: true}),
 		}}),
 	)
 )
@@ -43,30 +43,22 @@ func formatMetaShape(format int) *contract.Shape {
 	if format != 0 {
 		version = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: int64(format), HasMax: true, Max: int64(format)}
 	}
-	fields := []contract.Member{member("format_version", version),
-		member("hat", pattern(`^[a-z][a-z0-9-]{0,47}$`)),
-		member("bus_origin", pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`))}
+	fields := []contract.Member{contract.RequiredMember("format_version", version),
+		contract.RequiredMember("hat", contract.PatternedString(`^[a-z][a-z0-9-]{0,47}$`)),
+		contract.RequiredMember("bus_origin", contract.PatternedString(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`))}
 	if format != 1 {
 		fields = append(fields, contract.Member{Name: "last_restore_generation", Shape: positive})
 	}
 	if format == 3 || format == 0 && CurrentFormat >= 3 {
-		fields = append(fields, member("identity_epoch", &contract.Shape{
+		fields = append(fields, contract.RequiredMember("identity_epoch", &contract.Shape{
 			Kind: contract.Integer, HasMin: true, Min: 1, HasMax: true, Max: MaxIdentityEpoch,
 		}))
 	}
 	return RecordShape(nil, fields...)
 }
 
-func pattern(expr string) *contract.Shape {
-	return &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(expr)}
-}
-
 func enum(values ...string) *contract.Shape {
 	return &contract.Shape{Kind: contract.String, Enum: values}
-}
-
-func member(name string, shape *contract.Shape) contract.Member {
-	return contract.Member{Name: name, Shape: shape, Required: true}
 }
 
 // RecordShape builds a versioned record envelope. A nil id accepts strings of length 1–300.
@@ -77,13 +69,13 @@ func RecordShape(id *contract.Shape, fields ...contract.Member) *contract.Shape 
 	revision, generation := *positive, *positive
 	createdAt, updatedAt := *timestamp, *timestamp
 	common := []contract.Member{
-		member("id", id),
-		member("revision", &revision), member("generation", &generation),
-		member("created_at", &createdAt), member("updated_at", &updatedAt),
-		member("last_change", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-			member("by", enum("command", "rule")),
-			member("name", &contract.Shape{Kind: contract.String, Pattern: changeName}),
-			member("actor", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 64}),
+		contract.RequiredMember("id", id),
+		contract.RequiredMember("revision", &revision), contract.RequiredMember("generation", &generation),
+		contract.RequiredMember("created_at", &createdAt), contract.RequiredMember("updated_at", &updatedAt),
+		contract.RequiredMember("last_change", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
+			contract.RequiredMember("by", enum("command", "rule")),
+			contract.RequiredMember("name", &contract.Shape{Kind: contract.String, Pattern: changeName}),
+			contract.RequiredMember("actor", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 64}),
 		}}),
 	}
 	return &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: append(common, fields...)}

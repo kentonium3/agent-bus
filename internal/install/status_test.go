@@ -3,6 +3,7 @@ package install
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -350,5 +352,82 @@ func TestRemoveStatusResumesScopedRemoval(t *testing.T) {
 	}
 	for path, content := range before {
 		assertRemoveFile(t, path, content)
+	}
+}
+
+// A baseline removal plan in writer field order. Replay consumes the raw JSON.
+const baselineRemovalPlan = `{"operation":"install.remove","install_root":"/baseline/install","scope":{"kind":"suite","bus_root":"/baseline/bus"},"suites":[{"registration":{"schema_version":1,"unit":"agent-bus-controller-123456789abc","manager":"systemd","bus_root":"/baseline/bus","install_root":"/baseline/install","exec":"/baseline/install/current/agent-bus","registered_at":"2026-12-02T12:00:00.000Z","file":"/baseline/install/example.service","content_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"state":"stopped"}],"remove":[{"kind":"unit","path":"/baseline/install/example.service"},{"kind":"registration","path":"/baseline/install/units/agent-bus-controller-123456789abc.json"}],"keep":[{"kind":"install_root","path":"/baseline/install"},{"kind":"bus_root","path":"/baseline/bus"}]}`
+
+func TestRemovalBaselinePlanDigest(t *testing.T) {
+	const want = "45613b46de7e8b50a06451c5e7c07921d8a3843d7d9b363d23b258f1426e6146"
+	raw, err := contract.Canonical(json.RawMessage(baselineRemovalPlan))
+	maintenanceOK(t, err)
+	if got := releaseDigest(raw); got != want {
+		t.Fatalf("removal digest = %s, want %s", got, want)
+	}
+}
+
+func TestRemovalReplaysBaselineJournal(t *testing.T) {
+	root, bus := tempInstallRoot(t), applyStore(t, 3)
+	bus, err := canonicalServiceRoot(bus)
+	maintenanceOK(t, err)
+	// Render both stored roots in the baseline plan; the quoting accounts for
+	// native path spelling when a temporary directory contains JSON escapes.
+	jsonString := func(s string) string {
+		raw, err := json.Marshal(s)
+		maintenanceOK(t, err)
+		return string(raw[1 : len(raw)-1])
+	}
+	unit := "agent-bus-controller-" + service.Sha12(platform.ToContractPath(bus))
+	raw := json.RawMessage(strings.NewReplacer(
+		"/baseline/install", jsonString(platform.ToContractPath(root)),
+		"/baseline/bus", jsonString(platform.ToContractPath(bus)),
+		"agent-bus-controller-123456789abc", unit,
+		"current/agent-bus", "current/"+installedBinaryName(),
+	).Replace(baselineRemovalPlan))
+
+	// All keys in this fixture are ASCII and its only number is 1. JSON's
+	// sorted map keys and compact encoding give an independent digest.
+	var plan map[string]any
+	maintenanceOK(t, json.Unmarshal(raw, &plan))
+	var canonical bytes.Buffer
+	encoder := json.NewEncoder(&canonical)
+	encoder.SetEscapeHTML(false)
+	maintenanceOK(t, encoder.Encode(plan))
+	digest := fmt.Sprintf("%x", sha256.Sum256(bytes.TrimSuffix(canonical.Bytes(), []byte("\n"))))
+
+	id := "o-aaaaaaaaaaaaaaaaaaaaaaaaaa"
+	at := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	args := []string{"install", "remove", "--install-root", root, "--root", bus, "--approve", digest, "--yes"}
+	unitFile := removalTarget{Kind: "unit", Path: platform.ToContractPath(filepath.Join(root, "example.service"))}
+	target := removalTarget{Kind: "registration", Path: platform.ToContractPath(filepath.Join(root, "units", unit+".json"))}
+	entry := updateJournal{
+		SchemaVersion: 1, OperationID: id, Operation: "install.remove", State: "open",
+		Plan: raw, Approval: journalApproval{digest, at, "operator"},
+		Resume: newResumeCommand(filepath.Join(root, "installer", installedBinaryName()), args),
+		Steps: []journalStep{
+			{Name: "approved", At: at, Outcome: "ok"},
+			{Name: "unit_removing", At: at, Outcome: "pending", BusRoot: platform.ToContractPath(bus), Target: &unitFile},
+			{Name: "unit_removed", At: at, Outcome: "ok", BusRoot: platform.ToContractPath(bus), Target: &unitFile},
+			{Name: "registration_removing", At: at, Outcome: "pending", BusRoot: platform.ToContractPath(bus), Target: &target},
+		},
+		Effects: []string{"unit"},
+	}
+	dir := filepath.Join(root, journalDir)
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(dir))
+	journal, err := json.Marshal(entry)
+	maintenanceOK(t, err)
+	maintenanceOK(t, platform.WriteAtomicStrict(filepath.Join(dir, id+".json"), journal, 0600))
+
+	var out bytes.Buffer
+	if exit := cli.MainWithHandlers(args, nil, &out, io.Discard, Handlers()); exit != 0 {
+		t.Fatalf("baseline replay exit %d: %s", exit, &out)
+	}
+
+	closed, err := readJournal(root, id)
+	maintenanceOK(t, err)
+	if closed.State != "closed" || closed.Result == nil || *closed.Result != contract.CodeOK ||
+		closed.Steps[len(closed.Steps)-1].Name != "registration_removed" {
+		t.Fatalf("baseline journal did not close successfully: %+v", closed)
 	}
 }

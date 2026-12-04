@@ -2,8 +2,6 @@ package install
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"io/fs"
@@ -35,9 +33,7 @@ func ControllerMigrate(run func(context.Context, string) (contract.Result, error
 		result, err := migrationReport(root, plan)
 		var refusal *contract.Refusal
 		if errors.Is(err, fs.ErrNotExist) && !errors.As(err, &refusal) {
-			digest := sha256.Sum256([]byte(givenRoot))
-			return contract.Result{}, contract.Refuse(contract.CodeRootNotFound).
-				WithScope(&contract.Scope{RootSHA256: hex.EncodeToString(digest[:])})
+			return contract.Result{}, serviceRootNotFound(givenRoot)
 		}
 		return result, err
 	}

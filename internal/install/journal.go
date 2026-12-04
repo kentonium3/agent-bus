@@ -92,6 +92,10 @@ func decodeJournal(raw []byte, j *updateJournal) error {
 	return jsonv2.Unmarshal(raw, j, jsonv2.RejectUnknownMembers(true))
 }
 
+func (j updateJournal) matchesFile(id string) bool {
+	return j.OperationID == id && j.valid()
+}
+
 func (j updateJournal) valid() bool {
 	if !(j.SchemaVersion == 1 && stageOperationID.MatchString(j.OperationID) &&
 		(j.State == "open" && j.Result == nil || j.State == "closed" && j.Result != nil) &&
@@ -277,7 +281,7 @@ func readJournal(root, operation string) (*updateJournal, error) {
 	if err := platform.CheckOwnerOnly(dir); err != nil {
 		return nil, err
 	}
-	raw, err := readOwnerFile(filepath.Join(dir, operation+".json"))
+	raw, err := platform.ReadOwnerFile(filepath.Join(dir, operation+".json"))
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +289,7 @@ func readJournal(root, operation string) (*updateJournal, error) {
 	if err := decodeJournal(raw, &entry); err != nil {
 		return nil, err
 	}
-	if entry.OperationID != operation || !entry.valid() {
+	if !entry.matchesFile(operation) {
 		return nil, os.ErrInvalid
 	}
 	return &entry, nil

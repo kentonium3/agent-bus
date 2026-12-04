@@ -61,7 +61,7 @@ func TestReadLiveStamp(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setLiveReply(t, bus, tc.reply, tc.err)
-			got, err := readLiveStamp(t.Context(), bus)
+			got, _, _, err := readLiveStatus(t.Context(), bus)
 			if tc.name == "ok" {
 				maintenanceOK(t, err)
 				if got != stamp {

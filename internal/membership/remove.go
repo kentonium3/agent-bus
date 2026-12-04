@@ -13,7 +13,7 @@ import (
 )
 
 var removeShape = func() *contract.Shape {
-	shape := versioned(required("session", sessionIDShape), required("dry_run", boolShape),
+	shape := versioned(contract.RequiredMember("session", sessionIDShape), contract.RequiredMember("dry_run", boolShape),
 		contract.Member{Name: "expected_effects_sha256", Shape: shaShape})
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		dryRun, _ := obj.Get("dry_run")

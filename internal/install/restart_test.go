@@ -192,3 +192,11 @@ func TestInstallRestartUsesRetainedInstaller(t *testing.T) {
 		t.Fatal("unexpected restart entry")
 	}
 }
+
+func unitRestartEntry(rec service.Record, windows bool) map[string]string {
+	root, _ := platform.FromContractPath(rec.InstallRoot)
+	bus, _ := platform.FromContractPath(rec.BusRoot)
+	return map[string]string{
+		"unit": rec.Unit, "bus_root": rec.BusRoot, "command": restartCommand(root, bus, windows) + " --restart",
+	}
+}

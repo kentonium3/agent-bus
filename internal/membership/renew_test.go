@@ -113,6 +113,87 @@ func TestRenewReadRefusesUnknownSessionWithoutWriting(t *testing.T) {
 	}
 }
 
+func TestRenewalDeadlineIndex(t *testing.T) {
+	id := exampleID('s', 1)
+	joined := storage.Change{By: "command", Name: "session.join", Actor: &id}
+	activity := storage.Change{By: "command", Name: "session.heartbeat", Actor: &id}
+	read := storage.Change{By: "command", Name: "session.status", Actor: &id}
+	at := exampleTime.Add(2*time.Second + 990*time.Microsecond)
+	next := exampleTime.Add(92 * time.Second)
+	for _, path := range []struct {
+		name       string
+		renew      func(*Service, *storage.Tx, string, time.Time) (core.SessionView, error)
+		change     storage.Change
+		wantChange storage.Change
+	}{
+		// Catch Activity retaining last_change or resetting the idle origin from the prior UpdatedAt.
+		{"activity", func(s *Service, tx *storage.Tx, id string, at time.Time) (core.SessionView, error) {
+			idle := "idle"
+			return s.Activity(tx, id, &idle, at)
+		}, activity, activity},
+		// Catch read renewal stamping the command over the original last_change.
+		{"read", (*Service).RenewRead, read, joined},
+	} {
+		t.Run(path.name, func(t *testing.T) {
+			for _, deadline := range []struct {
+				name string
+				old  time.Time
+			}{
+				// Catch a stale old index row or a missing replacement when the deadline moves.
+				{"changed", exampleTime.Add(time.Minute)},
+				// Catch losing the index row when the deadline rounds to the existing millisecond.
+				{"same_millisecond", next},
+			} {
+				t.Run(deadline.name, func(t *testing.T) {
+					s, store := sessionStore(t)
+					seedRenewalSession(t, s, store, id, deadline.old, joined)
+					mustView(t, store, func(tx *storage.Tx) error {
+						return checkLeaseIndex(t, s, tx, id, deadline.old)
+					})
+					mustUpdate(t, store, at, func(tx *storage.Tx) error {
+						tx.Change(path.change)
+						view, err := path.renew(s, tx, id, at)
+						if err == nil && (view.State != "idle" || view.Presence != "idle" || view.LeaseDeadline != contract.FormatTime(next)) {
+							t.Fatalf("renewal view = %+v, want idle with deadline %s", view, next)
+						}
+						return err
+					})
+					mustView(t, store, func(tx *storage.Tx) error {
+						r := readSession(t, s, tx, id)
+						if !reflect.DeepEqual(r.LastChange, path.wantChange) {
+							t.Errorf("last_change = %+v, want %+v", r.LastChange, path.wantChange)
+						}
+						// Catch changing the persisted idle state or leaving UpdatedAt at the idle origin.
+						if r.State != "idle" || r.Presence != "idle" || r.UpdatedAt != contract.FormatTime(at) ||
+							r.LeaseDeadline != contract.FormatTime(next) {
+							t.Errorf("renewed record = %+v, want idle with updated_at %s and deadline %s", r, contract.FormatTime(at), next)
+						}
+						idle, err := s.IdleSince(tx, id)
+						if err != nil || idle == nil || !idle.Equal(exampleTime) {
+							t.Errorf("idle since = %v, %v, want %v", idle, err, exampleTime)
+						}
+						return checkLeaseIndex(t, s, tx, id, next)
+					})
+				})
+			}
+		})
+	}
+}
+
+func checkLeaseIndex(t *testing.T, s *Service, tx *storage.Tx, id string, deadline time.Time) error {
+	t.Helper()
+	var keys [][]any
+	err := s.owned.In(tx).Scan("deadlines", nil, func(key []any, _ []byte) error {
+		keys = append(keys, key)
+		return nil
+	})
+	want := [][]any{{uint64(deadline.UnixMilli()), core.RuleSessionLease, id}}
+	if err == nil && !reflect.DeepEqual(keys, want) {
+		t.Errorf("deadline index keys = %v, want %v", keys, want)
+	}
+	return err
+}
+
 func testLeaseWindows(t *testing.T, renew func(*testing.T, *Service, *storage.Tx, string, time.Time) error, changeName string) {
 	t.Helper()
 	for _, policy := range []struct {

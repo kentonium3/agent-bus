@@ -18,7 +18,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
-var launchAccountShape = pattern(`^[a-z_][a-z0-9_-]{0,31}$`)
+var launchAccountShape = contract.PatternedString(`^[a-z_][a-z0-9_-]{0,31}$`)
 
 var bearerPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 
@@ -89,7 +89,7 @@ func Configure(_ context.Context, options map[string]string, _ io.Reader) (contr
 	}
 	var bearer string
 	if path := options["operator-bearer-file"]; path != "" {
-		raw, err := readOwnerFile(path)
+		raw, err := platform.ReadOwnerFile(path)
 		if err != nil {
 			return contract.Result{}, unsafeLocation("bearer_store")
 		}

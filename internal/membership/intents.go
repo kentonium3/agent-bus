@@ -53,12 +53,7 @@ func (r intentRecord) inProject(project string) bool {
 }
 
 func (s *Service) loadIntent(tx *storage.Tx, id string) (intentRecord, bool, error) {
-	var r intentRecord
-	raw, ok, err := s.owned.In(tx).Get("join_intents", []any{id})
-	if err == nil && ok {
-		err = json.Unmarshal(raw, &r)
-	}
-	return r, ok, err
+	return loadMembershipRecord[intentRecord](s, tx, "join_intents", id)
 }
 
 func (s *Service) saveIntent(tx *storage.Tx, r *intentRecord) error {
@@ -108,16 +103,12 @@ func (s *Service) newIntent(c *op.Call, body joinBody) (intentRecord, error) {
 	}
 	base := c.Principal.CredentialID
 	if c.Principal.Kind == op.Session {
-		raw, ok, err := s.owned.In(c.Tx).Get("agents", []any{c.Principal.AgentID})
+		agent, ok, err := loadMembershipRecord[agentRecord](s, c.Tx, "agents", c.Principal.AgentID)
 		if err != nil {
 			return intentRecord{}, err
 		}
 		if !ok {
 			return intentRecord{}, fmt.Errorf("intent agent %q missing", c.Principal.AgentID)
-		}
-		var agent agentRecord
-		if err := json.Unmarshal(raw, &agent); err != nil {
-			return intentRecord{}, err
 		}
 		base = agent.Base
 	}

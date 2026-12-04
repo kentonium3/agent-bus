@@ -106,7 +106,7 @@ func newServiceApply(t *testing.T, format int, state service.State, manager stri
 	stamp := stampOf(readApplyEvidence(t, f.bus))
 	if state == service.Active {
 		var ep endpoint
-		raw, err := readOwnerFile(filepath.Join(f.bus, "endpoint.json"))
+		raw, err := platform.ReadOwnerFile(filepath.Join(f.bus, "endpoint.json"))
 		maintenanceOK(t, err)
 		maintenanceOK(t, decodeMachine(raw, endpointShape, &ep))
 		stamp.BusOrigin = ep.Origin

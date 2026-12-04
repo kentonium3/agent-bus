@@ -11,7 +11,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -118,7 +120,7 @@ func TestPreviousReleaseDamageClosesAndPermitsForwardApply(t *testing.T) {
 			u := applySession{journal: entry}
 			after, err := rollbackFileHash(bus, maintenanceDB)
 			maintenanceOK(t, err)
-			carry, err := readOwnerFile(filepath.Join(bus, rollbackCarry))
+			carry, err := platform.ReadOwnerFile(filepath.Join(bus, rollbackCarry))
 			maintenanceOK(t, err)
 			if u.step("rollback_verified") != nil || u.step("rollback_switched") != nil ||
 				before != after || !bytes.Equal(carry, rollbackTestCarry) {
@@ -276,7 +278,7 @@ func TestMachineRollbackRestoresScopedPredecessor(t *testing.T) {
 	maintenanceOK(t, err)
 	after, err := rollbackFileHash(bus, maintenanceDB)
 	maintenanceOK(t, err)
-	carry, err := readOwnerFile(filepath.Join(bus, rollbackCarry))
+	carry, err := platform.ReadOwnerFile(filepath.Join(bus, rollbackCarry))
 	maintenanceOK(t, err)
 	if !reflect.DeepEqual(restored.Current, prior.Current) || before != after || !bytes.Equal(carry, rollbackTestCarry) ||
 		u.step("rollback_verified") == nil || verified < 2 {
@@ -324,7 +326,7 @@ func TestRollbackFlipKeepsStoreAndQuarantinesCarry(t *testing.T) {
 	}
 	base := rollbackCarry + ".rolled-back-" + entry.OperationID
 	for name, want := range map[string][]byte{base: rollbackTestCarry, base + ".1": newCarry} {
-		got, err := readOwnerFile(filepath.Join(bus, name))
+		got, err := platform.ReadOwnerFile(filepath.Join(bus, name))
 		maintenanceOK(t, err)
 		if string(got) != string(want) {
 			t.Fatalf("incorrect quarantined carry in %s", name)
@@ -423,5 +425,47 @@ func TestRollbackPinnedFormat2RejectsMixedCarryUntilQuarantined(t *testing.T) {
 	assertApplyPointer(t, root, plan.Release.ID)
 	if log := probe(); !bytes.Contains(log, []byte(`"event":"shutdown"`)) {
 		t.Fatal("pinned binary did not finish startup after carry quarantine")
+	}
+}
+
+func TestRollbackPointerReadFailuresAreInterrupted(t *testing.T) {
+	for _, failPointer := range []bool{true, false} {
+		name := "record read"
+		if failPointer {
+			name = "pointer read"
+		}
+		t.Run(name, func(t *testing.T) {
+			root := tempInstallRoot(t)
+			record := filepath.Join(root, pointerRecordFile)
+			maintenanceOK(t, platform.WriteAtomic(record, []byte("bad record"), 0600))
+			old := time.Unix(946684800, 0)
+			maintenanceOK(t, os.Chtimes(record, old, old))
+			if failPointer {
+				maintenanceOK(t, platform.WriteAtomic(filepath.Join(root, currentPointer), []byte("not a pointer"), 0600))
+				if _, err := readCurrentRelease(root); err == nil {
+					t.Fatal("fixture did not fail the current pointer read")
+				}
+			} else {
+				if _, err := readCurrentRelease(root); err != nil {
+					t.Fatalf("fixture failed before reaching the pointer record: %v", err)
+				}
+			}
+			u := applySession{root: root, journal: &updateJournal{OperationID: stageTestOperation(t)}}
+			_, _, _, err := u.rollbackFiles(releaseRef{}, nil)
+			refusal := assertReleaseRefusal(t, err, contract.CodeRollbackUnverified)
+			if refusal.Data.(map[string]any)["reason"] != "interrupted" {
+				t.Fatalf("rollback reason = %v", refusal.Data)
+			}
+			if runtime.GOOS == "linux" {
+				// A record read updates atime on the test filesystem. The record
+				// failure subtest is the positive control for this observation.
+				info, err := os.Stat(record)
+				maintenanceOK(t, err)
+				atime := reflect.ValueOf(info.Sys()).Elem().FieldByName("Atim").FieldByName("Sec").Int()
+				if (atime == old.Unix()) != failPointer {
+					t.Fatalf("record atime = %d after %s", atime, name)
+				}
+			}
+		})
 	}
 }

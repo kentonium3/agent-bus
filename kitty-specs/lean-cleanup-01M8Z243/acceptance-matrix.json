@@ -1,0 +1,239 @@
+{
+  "mission_slug": "lean-cleanup-01M8Z243",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/api.go:5 removes ControllerConfig and ClientConfig and retains cli.Handler conformance. cmd/agent-bus/dispatch.go:21 binds LocalHandlers. TestControllerConfigure, TestInstallProvisioningTuple, TestHostedConfigureDispatch, TestClientConfigShape.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:02.304312+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli/recovery.go:252 retains replayRotation after removing Client.Recover. internal/cli/join.go:303 retains attach recovery. TestRotationRecoveryBeforeKeyedRetry, TestRestartedAttachRecoversCancelledJoin.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:05.025705+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/storage/migration.go:168 retains WithSnapshot. internal/storage/migrate/migrate_test.go:285 moves the WriteSnapshot adapter to tests. TestSnapshotWriterFailureReturnsMetadataAndSequence checks metadata, nonzero sequence and writer error.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:07.813367+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/restart.go:21 retains restartCommand. The unitRestartEntry builder moves to internal/install/restart_test.go:196. TestInstallRestartUsesRetainedInstaller and TestInstallRestartResult check command and emitted result.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:10.565953+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "7b623ec:internal/membership/api.go:183 and 7b623ec:internal/messaging/api.go:149 declared deadlineRecord and inboxRecord. Both declarations are absent at HEAD. TestLeaseAndRetirementTransitionsMatch and TestStoreShapes exercise active writers and shapes.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:13.338427+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli/bearers_test.go:15 moves updateBearers to tests with its withBearersLocked publish decision intact. TestAbortedBearerUpdatePreservesFile checks the error and unchanged bytes. TestConcurrentBearerUpdates, TestLockFileOwnerOnly.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:16.118884+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/contract/api.go:36,40 defines the two fresh constructors used at all nine sites, including internal/install/controller.go:24 and internal/cli/config.go:16. TestShapeConstructors, both TestShapeConformance suites, TestClientConfigShape.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:18.906376+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake/tools.go:57,120 resolves common refs from the embedded schema via internal/cli/shapes.go:80 and bundles reachable definitions per descriptor. TestToolSchemaBundles, TestToolSchemaDefinitionsMatchContracts, TestToolDescriptors, TestToolArguments.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:21.706251+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/membership/renew.go:21,55 and internal/membership/presence.go:35 share deadline and idle updates, preserving read last_change and indexed activity writes. TestRenewReadKeepsLastChange, TestRenewKeepsWriteChange, TestActivityAndIdleSince, TestRenewalDeadlineIndex.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:24.462490+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/membership/sessions.go:24 decodes found rows for all seven sites and retains the partial record on decode error. TestLoadSessionPartialDecode asserts the field, found flag and type error. TestLoadIntentPartialDecode and TestGovernanceScope cover other readers.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:27.213826+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/controller_service.go:175 shares journal, pointer and release checks with verify.go:31 and register.go:39. verify.go:72,77 rereads journal and pointer before reporting busy. TestVerifyPostProbeRefusalsWinOverBusy, TestRegisterSuiteRefusals.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:29.877511+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/source.go:39,57,62 and repair.go:324 share bounded read, decode and host selection. Pin precedes fetch and raw digest precedes decode. TestSourcePinBeforeFetch, TestSourceDirectoryAndManifestCap, TestRepairPhysicalReleaseAsSoleEvidence.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:32.595490+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/platform/lock.go:8,13 defines both wrappers for Unix and Windows, retaining timeouts and OS lock implementations. TestLockContention, TestExistingSharedLockOpensReadOnly, TestLockWithinSharedPreservesExistingBytes.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:35.217891+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/platform/owner_read.go:8 opens owner-only, reads all bytes and defers close. internal/install/controller.go:126 and internal/cli/config.go:155 use it. TestControllerConfigure, TestPolicyCacheReadAndWrite, TestConfigLocations, TestReconfigureEndpointRefusals.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:37.866634+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/storage/lock.go:30 shares the nonwaiting probe and returns release errors. internal/install/controller_service.go:204 and internal/service/wait.go:142,150 retain caller-specific handling. TestProbeRootLockReturnsReleaseError, TestWaitStoppedQuiescence, TestControllerStopRefusals.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:40.731697+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/handlers.go:18,19 binds both controller keys directly. Lines 42,43 retain replaceable remove and repair handlers. TestControllerStartAndStopDispatch and TestControllerStartAndStop check results and effects.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:43.547931+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Verify FR-017 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/health.go:228 uses cmp.Compare on unsigned GenerationBefore, including equality. TestApplyCaptureSingleChainInGenerationOrder exercises reversed rows and duplicate generation.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:46.221200+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "Verify FR-018 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/approval.go:68 shares canonical hashing with rollback_cmd.go:51 and remove.go:82,145, preserving install_root and raw removal JSON. TestRequestedRollbackBaselineApprovalDigests, TestRemovalBaselinePlanDigest, TestRemovalReplaysBaselineJournal.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:48.878422+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-019",
+      "description": "Verify FR-019 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/plan.go:165 reads stamp and error directly from readLiveStatus. TestReadLiveStamp covers the surviving path. TestLivePlanApprovalBindsController and TestLivePlanApprovalAcceptsWriteBeforeApply cover planning.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:51.561544+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-020",
+      "description": "Verify FR-020 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/migratereport.go:36 passes the original givenRoot to serviceRootNotFound in controller_service.go:170. TestControllerMigrateMissingRelativeRootDigest and TestControllerMigrateReportRefusals check the literal spelling's scope digest and refusal.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:54.247505+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-021",
+      "description": "Verify FR-021 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/restore.go:148 reuses rollback_store.go:134 for maintenance open, streamed hash and close errors. It returns the inspection error on failure. TestRestoreCorruptLiveFallbackHashFailure checks cleanup and unchanged files. TestRestoreCorruptLiveDatabase covers success.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:56.835507+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-022",
+      "description": "Verify FR-022 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/rollback.go:98 calls readInstallPointer in status.go:76, preserving pointer-first order and interrupted mapping. TestRollbackPointerReadFailuresAreInterrupted checks both errors and record access. TestRollbackReconcilesPublishedPointerOnStrictError covers replay.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:49:59.460015+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    },
+    {
+      "criterion_id": "FR-023",
+      "description": "Verify FR-023 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/journal.go:95,292, journal_history.go:51 and repair.go:276 share matchesFile after decode. TestJournalHistoryRejectsDecodedInvalidEntries, TestRepairSkipsDecodedInvalidJournals and TestJournalCorruptClosedHistoryAllowsStatusAndReplay cover rejection, skipping and recovery.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T02:50:02.147307+00:00",
+      "notes": "astra gpt-6.2 (medium) independent verification 2026-12-03 at 3463a9c"
+    }
+  ],
+  "negative_invariants": []
+}

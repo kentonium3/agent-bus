@@ -1,0 +1,195 @@
+{
+  "version": 1,
+  "mission_slug": "lean-cleanup-01M8Z243",
+  "mission_id": "01M8Z243JS2Y8QEBY138RGVQJQ",
+  "mission_branch": "kitty/mission-lean-cleanup-01M8Z243",
+  "target_branch": "feat/136-lean-cleanup",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "internal/cli/bearers.go",
+        "internal/cli/bearers_test.go",
+        "internal/cli/recovery.go",
+        "internal/install/api.go",
+        "internal/install/restart.go",
+        "internal/install/restart_test.go",
+        "internal/membership/api.go",
+        "internal/messaging/api.go",
+        "internal/storage/migrate/frozen_test.go",
+        "internal/storage/migrate/migrate_test.go",
+        "internal/storage/migration.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/cli/client.go",
+        "internal/cli/commands.go",
+        "internal/cli/remove.go",
+        "internal/cli/seat.go",
+        "internal/cli/shapes.go",
+        "internal/contract/api.go",
+        "internal/contract/shape_test.go",
+        "internal/governance/shapes.go",
+        "internal/identity/shapes.go",
+        "internal/manager/alerts.go",
+        "internal/membership/join.go",
+        "internal/membership/remove.go",
+        "internal/membership/rules.go",
+        "internal/membership/seat_evidence.go",
+        "internal/membership/seat_start.go",
+        "internal/membership/shapes.go",
+        "internal/messaging/ack.go",
+        "internal/messaging/deliveries.go",
+        "internal/messaging/messages.go",
+        "internal/messaging/plan.go",
+        "internal/messaging/read.go",
+        "internal/messaging/reconcile.go",
+        "internal/messaging/work.go",
+        "internal/status/observations.go",
+        "internal/status/wake.go",
+        "internal/storage/families.go",
+        "internal/storage/families_test.go",
+        "internal/storage/inspect_test.go",
+        "internal/storage/reopen_test.go",
+        "internal/storage/snapshotfile_test.go",
+        "internal/wake/testdata/tool-schema-bundles.json",
+        "internal/wake/tools.go",
+        "internal/wake/tools_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/membership/intents.go",
+        "internal/membership/presence.go",
+        "internal/membership/renew.go",
+        "internal/membership/seat_join.go",
+        "internal/membership/seats.go",
+        "internal/membership/sessions.go",
+        "internal/membership/sessions_test.go",
+        "internal/membership/standing.go",
+        "internal/membership/wiring.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/buildgate/gates_test.go",
+        "internal/cli/attempts.go",
+        "internal/cli/config.go",
+        "internal/cli/connect.go",
+        "internal/cli/join.go",
+        "internal/cli/join_test.go",
+        "internal/cli/policycache.go",
+        "internal/cli/policycache_test.go",
+        "internal/cli/renew.go",
+        "internal/cli/root_status.go",
+        "internal/cli/seat_attempt.go",
+        "internal/cli/seat_evidence.go",
+        "internal/cli/secrets.go",
+        "internal/cli/secrets_test.go",
+        "internal/install/approval.go",
+        "internal/install/configure.go",
+        "internal/install/controller.go",
+        "internal/install/controller_service.go",
+        "internal/install/controller_service_test.go",
+        "internal/install/handlers.go",
+        "internal/install/health.go",
+        "internal/install/hosted_feature.go",
+        "internal/install/issuance_cleanup.go",
+        "internal/install/journal.go",
+        "internal/install/journal_history.go",
+        "internal/install/journal_history_test.go",
+        "internal/install/journal_test.go",
+        "internal/install/live.go",
+        "internal/install/live_test.go",
+        "internal/install/machine_apply_test.go",
+        "internal/install/migratereport.go",
+        "internal/install/migratereport_test.go",
+        "internal/install/plan.go",
+        "internal/install/plan_test.go",
+        "internal/install/prune_test.go",
+        "internal/install/records.go",
+        "internal/install/register.go",
+        "internal/install/register_test.go",
+        "internal/install/release.go",
+        "internal/install/remove.go",
+        "internal/install/repair.go",
+        "internal/install/repair_test.go",
+        "internal/install/restore.go",
+        "internal/install/restore_test.go",
+        "internal/install/rollback.go",
+        "internal/install/rollback_cmd.go",
+        "internal/install/rollback_cmd_test.go",
+        "internal/install/rollback_test.go",
+        "internal/install/service_steps.go",
+        "internal/install/service_steps_test.go",
+        "internal/install/source.go",
+        "internal/install/status_test.go",
+        "internal/install/verify.go",
+        "internal/install/verify_test.go",
+        "internal/install/wakeconfig.go",
+        "internal/install/wakeconfig_test.go",
+        "internal/platform/lock.go",
+        "internal/platform/lock_test.go",
+        "internal/platform/lock_unix.go",
+        "internal/platform/lock_windows.go",
+        "internal/platform/owner_read.go",
+        "internal/service/wait.go",
+        "internal/storage/lock.go",
+        "internal/storage/lock_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b",
+        "lane-c"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-12-03T23:30:35.685224+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "7b623ecceb15d8dba92f37f7fec06bd5b6d2a196"
+}

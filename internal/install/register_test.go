@@ -20,7 +20,7 @@ import (
 func newRegistrationFixture(t *testing.T) *controllerFixture {
 	t.Helper()
 	f := newControllerFixture(t, true)
-	raw, err := readOwnerFile(filepath.Join(f.bus, "endpoint.json"))
+	raw, err := platform.ReadOwnerFile(filepath.Join(f.bus, "endpoint.json"))
 	maintenanceOK(t, err)
 	var ep endpoint
 	maintenanceOK(t, decodeMachine(raw, endpointShape, &ep))

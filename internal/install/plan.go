@@ -162,7 +162,7 @@ func probePlanStore(ctx context.Context, root, bus string) (storeStamp, *planCon
 		m, _, state := recordedUnit(managerCtx, root, bus, rec)
 		if m != nil && (serviceRunning(state) || state == service.Unknown) {
 			if held {
-				live, err := readLiveStamp(ctx, bus)
+				live, _, _, err := readLiveStatus(ctx, bus)
 				return live, &planController{rec.Unit, rec.Manager}, err
 			}
 			return storeStamp(stamp), &planController{rec.Unit, rec.Manager}, nil

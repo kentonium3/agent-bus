@@ -37,7 +37,7 @@ func TestPolicyCacheReadAndWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := readOwnerFile(path)
+	raw, err := platform.ReadOwnerFile(path)
 	want, _ := contract.Canonical(expiry)
 	if err != nil || !bytes.Equal(raw, want) {
 		t.Fatal("cache did not hold canonical expiry")
@@ -129,13 +129,13 @@ func TestJoinAndAcknowledgeCachePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, err := readOwnerFile(path)
+	before, err := platform.ReadOwnerFile(path)
 	var cached core.Expiry
 	if err != nil || json.Unmarshal(before, &cached) != nil || cached != expiry {
 		t.Fatal("acknowledge policy did not refresh the cache")
 	}
 	reply, err = c.Join(context.Background(), wpConversation, scope)
-	after, readErr := readOwnerFile(path)
+	after, readErr := platform.ReadOwnerFile(path)
 	if err != nil || reply.Code != contract.CodeOK || readErr != nil || !bytes.Equal(before, after) {
 		t.Fatal("continuity rejoin changed the cached policy")
 	}

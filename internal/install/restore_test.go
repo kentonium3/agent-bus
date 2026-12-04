@@ -1474,3 +1474,44 @@ func TestMaintenanceBackupMidCopyInterruption(t *testing.T) {
 		t.Fatal("backup did not stop on the injected interruption")
 	}
 }
+
+func TestRestoreCorruptLiveFallbackHashFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture requires POSIX permission bits")
+	}
+	f := newRestoreFixture(t)
+	corrupt := []byte("corrupt database")
+	maintenanceOK(t, platform.WriteAtomic(f.live(), corrupt, 0600))
+	maintenanceOK(t, os.Chmod(f.live(), 0644))
+	state, inspectErr := inspectLiveMaintenanceDB(f.live(), migrate.Families())
+	if inspectErr == nil || state.hash != "" {
+		t.Fatalf("fixture did not reach the corrupt-live fallback: %+v, %v", state, inspectErr)
+	}
+	if source, err := openMaintenanceSource(f.root, maintenanceDB); err == nil {
+		source.Close()
+		t.Fatal("fixture did not fail the fallback hash open")
+	}
+	before, err := os.ReadDir(f.root)
+	maintenanceOK(t, err)
+	operatorBefore, err := os.ReadFile(filepath.Join(f.root, operatorBearer))
+	maintenanceOK(t, err)
+	handler := ControllerRestore(migrate.Families(), func(*storage.Store, ResetInput) (ResetResult, error) {
+		t.Fatal("failed fallback reached reset")
+		return ResetResult{}, nil
+	})
+	_, err = handler(t.Context(), f.opts(expectedConfirmation(f, corrupt)), nil)
+	if err == nil || err.Error() != inspectErr.Error() {
+		t.Fatalf("restore error = %v, want inspection error %v", err, inspectErr)
+	}
+	requireNoMaintenanceTemps(t, f.root)
+	after, err := os.ReadDir(f.root)
+	maintenanceOK(t, err)
+	liveAfter, err := os.ReadFile(f.live())
+	maintenanceOK(t, err)
+	operatorAfter, err := os.ReadFile(filepath.Join(f.root, operatorBearer))
+	maintenanceOK(t, err)
+	if !bytes.Equal(liveAfter, corrupt) || !bytes.Equal(operatorAfter, operatorBefore) ||
+		!slices.EqualFunc(before, after, func(a, b os.DirEntry) bool { return a.Name() == b.Name() }) {
+		t.Fatal("failed fallback changed live bytes or published a backup")
+	}
+}

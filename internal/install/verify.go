@@ -28,17 +28,11 @@ func verifyInstall(ctx context.Context, options map[string]string, _ io.Reader) 
 	if err != nil {
 		return result, err
 	}
-	if entry, err := findOpenJournal(root); err != nil {
+	current, record, err := serviceStartInstall(ctx, root, contract.CodeReleaseInvalid)
+	if err != nil {
 		return result, err
-	} else if entry != nil {
-		return result, pendingInstall(root, entry)
 	}
-	current, record, err := readInstallPointer(root)
 	invalid := contract.Refuse(contract.CodeReleaseInvalid)
-	u := applySession{root: root}
-	if err != nil || record == nil || !pointerAgrees(current, record) || !u.verifyPrevious(ctx, record.Current) {
-		return result, invalid
-	}
 
 	var bus string
 	if record.Current.Root != nil {
@@ -49,7 +43,7 @@ func verifyInstall(ctx context.Context, options map[string]string, _ io.Reader) 
 		if _, err := os.Lstat(filepath.Join(bus, platform.StoreLockFile)); err != nil {
 			return result, invalid
 		}
-		err = probeServiceStoreLock(bus)
+		err = storage.ProbeRootLock(bus)
 	}
 	executable := filepath.Join(root, "releases", current, installedBinaryName())
 	if err == nil {

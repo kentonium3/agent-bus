@@ -11,6 +11,21 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+func TestLoadIntentPartialDecode(t *testing.T) {
+	s, store := sessionStore(t)
+	id := exampleID('j', 1)
+	seedPartialRecord(t, s, store, "join_intents", []any{id}, `{"state":"available","choices":true}`)
+	mustView(t, store, func(tx *storage.Tx) error {
+		// Catch decode errors that discard the partial intent, clear found, or hide the bad field.
+		record, found, err := s.loadIntent(tx, id)
+		if record.State != "available" || record.Choices != nil || !found {
+			t.Fatalf("loadIntent = %+v, %t, %v; want a found partial intent", record, found, err)
+		}
+		requireDecodeTypeError(t, err, "choices")
+		return nil
+	})
+}
+
 func readIntent(t *testing.T, s *Service, tx *storage.Tx, id string) intentRecord {
 	t.Helper()
 	r, ok, err := s.loadIntent(tx, id)

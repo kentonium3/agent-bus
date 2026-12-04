@@ -3,27 +3,32 @@ package cli
 import (
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+)
+
+// Retain the bindings used by the bearer store.
+var (
+	readOwnerFile = platform.ReadOwnerFile
+	pattern       = contract.PatternedString
+	required      = contract.RequiredMember
 )
 
 var (
 	str               = &contract.Shape{Kind: contract.String}
 	integer           = &contract.Shape{Kind: contract.Integer}
 	boolean           = &contract.Shape{Kind: contract.Boolean}
-	originShape       = pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
-	slugShape         = pattern(`^[a-z][a-z0-9-]{0,47}$`)
-	addressShape      = pattern(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
+	originShape       = contract.PatternedString(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+	slugShape         = contract.PatternedString(`^[a-z][a-z0-9-]{0,47}$`)
+	addressShape      = contract.PatternedString(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
 	clientConfigShape = versioned(object(
-		required("origin", originShape), required("hat", slugShape), required("machine", slugShape),
-		required("connect", nullable(addressShape)), required("trust_root_file", str),
-		optional("terminal_program", str), required("provider_program", str),
-		optional("launch_account", nullable(pattern(`^[a-z_][a-z0-9_-]{0,31}$`))),
+		contract.RequiredMember("origin", originShape), contract.RequiredMember("hat", slugShape), contract.RequiredMember("machine", slugShape),
+		contract.RequiredMember("connect", nullable(addressShape)), contract.RequiredMember("trust_root_file", str),
+		optional("terminal_program", str), contract.RequiredMember("provider_program", str),
+		optional("launch_account", nullable(contract.PatternedString(`^[a-z_][a-z0-9_-]{0,31}$`))),
 		optional("account_switch_program", &contract.Shape{
 			Kind:      contract.String,
 			HasMinLen: true,
@@ -41,9 +46,6 @@ var (
 	))
 )
 
-func pattern(expr string) *contract.Shape {
-	return &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(expr)}
-}
 func versioned(s *contract.Shape) *contract.Shape { s.Version = true; return s }
 func nullable(s *contract.Shape) *contract.Shape  { copy := *s; copy.Nullable = true; return &copy }
 func object(members ...contract.Member) *contract.Shape {
@@ -51,9 +53,6 @@ func object(members ...contract.Member) *contract.Shape {
 }
 func array(item *contract.Shape) *contract.Shape {
 	return &contract.Shape{Kind: contract.Array, Items: item}
-}
-func required(name string, shape *contract.Shape) contract.Member {
-	return contract.Member{Name: name, Shape: shape, Required: true}
 }
 func optional(name string, shape *contract.Shape) contract.Member {
 	return contract.Member{Name: name, Shape: shape}
@@ -114,15 +113,6 @@ func createDirectories(path string) error {
 	return durableMkdir(path)
 }
 
-func readOwnerFile(path string) ([]byte, error) {
-	f, err := platform.OpenOwnerOnly(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	return io.ReadAll(f)
-}
-
 func decodeMachine(data []byte, shape *contract.Shape, dest any, failure *contract.Refusal) error {
 	if _, refusal := contract.DecodeWithReport(
 		data,
@@ -162,7 +152,7 @@ func (l *Local) ReadConfig() (Config, error) {
 	if err := checkProvisioningPath(l.configDir, "config", true); err != nil {
 		return cfg, err
 	}
-	data, err := readOwnerFile(l.ConfigFile())
+	data, err := platform.ReadOwnerFile(l.ConfigFile())
 	if errors.Is(err, os.ErrNotExist) {
 		return cfg, contract.Refuse(contract.CodeCredentialMissing)
 	}

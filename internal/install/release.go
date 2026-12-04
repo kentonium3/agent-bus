@@ -48,22 +48,22 @@ func (r trustedRelease) ID() string { return releaseID(r.Manifest.Version, r.Man
 func releaseID(version, manifestSHA256 string) string { return version + "-" + manifestSHA256[:12] }
 
 var (
-	releaseVersionShape  = pattern(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[0-9A-Za-z.]{1,32})?$`)
-	releaseFileShape     = pattern(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-	releaseDigestShape   = pattern(`^[0-9a-f]{64}$`)
+	releaseVersionShape  = contract.PatternedString(`^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[0-9A-Za-z.]{1,32})?$`)
+	releaseFileShape     = contract.PatternedString(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	releaseDigestShape   = contract.PatternedString(`^[0-9a-f]{64}$`)
 	releaseDeviceName    = regexp.MustCompile(`(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)`)
 	releaseManifestShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
-		required("version", releaseVersionShape),
-		required("store_format", &contract.Shape{Kind: contract.Integer, Min: 1, HasMin: true}),
-		{Name: "commit", Shape: pattern(`^[0-9a-f]{40}$`)},
-		required("artefacts", &contract.Shape{
+		contract.RequiredMember("version", releaseVersionShape),
+		contract.RequiredMember("store_format", &contract.Shape{Kind: contract.Integer, Min: 1, HasMin: true}),
+		{Name: "commit", Shape: contract.PatternedString(`^[0-9a-f]{40}$`)},
+		contract.RequiredMember("artefacts", &contract.Shape{
 			Kind: contract.Array, MinLen: 1, MaxLen: 6, HasMinLen: true, HasMaxLen: true,
 			Items: &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-				required("os", &contract.Shape{Kind: contract.String, Enum: []string{"linux", "darwin", "windows"}}),
-				required("arch", &contract.Shape{Kind: contract.String, Enum: []string{"amd64", "arm64"}}),
-				required("file", releaseFileShape),
-				required("sha256", releaseDigestShape),
-				required("size", &contract.Shape{Kind: contract.Integer, Min: 1, Max: maxArtefactSize, HasMin: true, HasMax: true}),
+				contract.RequiredMember("os", &contract.Shape{Kind: contract.String, Enum: []string{"linux", "darwin", "windows"}}),
+				contract.RequiredMember("arch", &contract.Shape{Kind: contract.String, Enum: []string{"amd64", "arm64"}}),
+				contract.RequiredMember("file", releaseFileShape),
+				contract.RequiredMember("sha256", releaseDigestShape),
+				contract.RequiredMember("size", &contract.Shape{Kind: contract.Integer, Min: 1, Max: maxArtefactSize, HasMin: true, HasMax: true}),
 			}},
 		}),
 	}}

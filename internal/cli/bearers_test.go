@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"runtime"
 	"strings"
@@ -9,6 +11,10 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
+
+func (l *Local) updateBearers(mutate func(*bearerStore) error) error {
+	return l.withBearersLocked(func(st *bearerStore) (bool, error) { return true, mutate(st) })
+}
 
 func TestBearerStoreShape(t *testing.T) {
 	conversation := "example-conversation"
@@ -58,6 +64,37 @@ func TestLockFileOwnerOnly(t *testing.T) {
 	got, err := l.loadBearers()
 	if err != nil || got.Hat != "example" {
 		t.Fatalf("existing store failed to load: %v", err)
+	}
+}
+
+func TestAbortedBearerUpdatePreservesFile(t *testing.T) {
+	l := localFixture(t)
+	if err := l.updateBearers(func(st *bearerStore) error {
+		st.Origin, st.Hat, st.TrustRootSHA256 = "https://bus.example.test", "example", strings.Repeat("0", 64)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	path := l.bearerFile()
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	aborted := errors.New("abort bearer update")
+	err = l.updateBearers(func(st *bearerStore) error {
+		st.Hat = "changed"
+		return aborted
+	})
+	if !errors.Is(err, aborted) {
+		t.Fatalf("bearer update = %v, want %v", err, aborted)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("aborted update changed the persisted bearer store")
 	}
 }
 

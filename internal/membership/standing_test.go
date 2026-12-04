@@ -13,6 +13,21 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+func TestLoadAcknowledgementPartialDecode(t *testing.T) {
+	s, store := sessionStore(t)
+	id := exampleID('s', 1)
+	seedPartialRecord(t, s, store, "acknowledgements", []any{id, projectScope}, `{"scope":"project","digest":false}`)
+	mustView(t, store, func(tx *storage.Tx) error {
+		// Catch decode errors that discard the partial acknowledgement, clear found, or hide the bad field.
+		record, found, err := s.loadAcknowledgement(tx, id, projectScope)
+		if record.Scope != projectScope || record.Digest != "" || !found {
+			t.Fatalf("loadAcknowledgement = %+v, %t, %v; want a found partial acknowledgement", record, found, err)
+		}
+		requireDecodeTypeError(t, err, "digest")
+		return nil
+	})
+}
+
 func digestsByRole(digests map[string]string) func(string, string) (string, error) {
 	return func(_ string, role string) (string, error) { return digests[role], nil }
 }

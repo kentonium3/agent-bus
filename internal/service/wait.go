@@ -139,7 +139,7 @@ func waitService(ctx context.Context, m Manager, unit, bus, action string, basel
 func readyRun(ctx context.Context, bus string, baseline *string) (*RunRecord, uint64) {
 	run, _ := ReadRun(bus)
 	if run != nil && (baseline == nil || *baseline != run.RunID) {
-		if ready, err := cli.RootReady(ctx, bus); err == nil && errors.Is(probeLock(bus), storage.ErrServerRunning) {
+		if ready, err := cli.RootReady(ctx, bus); err == nil && errors.Is(storage.ProbeRootLock(bus), storage.ErrServerRunning) {
 			return run, ready.Generation
 		}
 	}
@@ -147,15 +147,7 @@ func readyRun(ctx context.Context, bus string, baseline *string) (*RunRecord, ui
 }
 
 func quiescent(ctx context.Context, state State, bus string) bool {
-	return (state == Absent || state == Inactive || state == Failed) && probeLock(bus) == nil && ctx.Err() == nil
-}
-
-func probeLock(bus string) error {
-	if unlock, err := storage.LockRoot(bus); err != nil {
-		return err
-	} else {
-		return unlock()
-	}
+	return (state == Absent || state == Inactive || state == Failed) && storage.ProbeRootLock(bus) == nil && ctx.Err() == nil
 }
 
 func observed(state State, start time.Time) Observed {

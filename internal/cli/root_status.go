@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 // ProbeRootStatus uses a matching client credential or the suite's private bearer.
@@ -26,7 +27,7 @@ func ProbeRootStatus(ctx context.Context, root string) (format int, hat, origin 
 		}
 	}
 	if reply.Code != contract.CodeOK {
-		raw, err := readOwnerFile(filepath.Join(root, "operator.bearer"))
+		raw, err := platform.ReadOwnerFile(filepath.Join(root, "operator.bearer"))
 		bearer := strings.TrimSuffix(string(raw), "\n")
 		if err != nil || !retryKey.Pattern.MatchString(bearer) {
 			return 0, "", "", failure

@@ -273,7 +273,7 @@ func hasInstallEvidence(root string) bool {
 		}
 		raw, err := readRepairEvidence(filepath.Join(dir, entry.Name()))
 		var journal updateJournal
-		if err == nil && decodeJournal(raw, &journal) == nil && journal.OperationID == id && journal.valid() {
+		if err == nil && decodeJournal(raw, &journal) == nil && journal.matchesFile(id) {
 			return true
 		}
 	}
@@ -321,17 +321,16 @@ func hasCurrentReleaseEvidence(root, id string) bool {
 		return false
 	}
 	defer file.Close()
-	raw, err := io.ReadAll(io.LimitReader(file, maxManifestSize+1))
-	if err != nil || len(raw) > maxManifestSize {
+	raw, overflow, err := readBoundedManifest(file)
+	if err != nil || overflow {
 		return false
 	}
-	manifest, err := decodeReleaseManifest(raw)
+	release, err := decodeHostRelease(raw)
 	if err != nil {
 		return false
 	}
-	artefact, err := manifest.artefactFor(runtime.GOOS, runtime.GOARCH)
-	release := trustedRelease{Manifest: manifest, ManifestSHA256: releaseDigest(raw), Artefact: artefact, raw: raw}
-	return err == nil && release.ID() == id && verifyStagedRelease(dir, release)
+	release.ManifestSHA256 = releaseDigest(raw)
+	return release.ID() == id && verifyStagedRelease(dir, release)
 }
 
 func repairWithin(parent, path string) bool {

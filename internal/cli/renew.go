@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func (run *writeRun) renewalKind() string {
@@ -43,7 +44,7 @@ func (run *writeRun) replayRenewal(ctx context.Context) (Reply, bool) {
 		return run.transmit(ctx, run.bearer)
 	}
 	// Keep a stale attempt from falling back to a replacement credential.
-	proof, err := readOwnerFile(run.client.local.predecessor(a.Ref))
+	proof, err := platform.ReadOwnerFile(run.client.local.predecessor(a.Ref))
 	if err != nil || string(proof) != run.renewalPredecessor(run.store) ||
 		p.Kind != run.renewalKind() || sha256Hex([]byte(p.Bearer)) != hash {
 		return invalid, false

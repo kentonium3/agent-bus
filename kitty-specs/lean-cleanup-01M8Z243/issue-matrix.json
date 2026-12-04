@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#136": {
+      "evidence_ref": "Mission scope: #136 likely items, FR-001..FR-023, WP01-WP04",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "in-mission",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

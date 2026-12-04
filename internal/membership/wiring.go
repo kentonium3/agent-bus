@@ -2,7 +2,6 @@ package membership
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -15,16 +14,12 @@ func (s *Service) GovernanceScope(tx *storage.Tx, id string) (project, role, bas
 	if err != nil || !ok {
 		return "", "", "", false, err
 	}
-	raw, ok, err := s.owned.In(tx).Get("agents", []any{r.Agent})
+	agent, ok, err := loadMembershipRecord[agentRecord](s, tx, "agents", r.Agent)
 	if err != nil {
 		return "", "", "", false, err
 	}
 	if !ok {
 		return "", "", "", false, fmt.Errorf("agent %q missing", r.Agent)
-	}
-	var agent agentRecord
-	if err := json.Unmarshal(raw, &agent); err != nil {
-		return "", "", "", false, err
 	}
 	return r.Project, r.Role, agent.Base, true, nil
 }

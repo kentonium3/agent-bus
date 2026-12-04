@@ -65,7 +65,7 @@ type planData struct {
 	Choices []planChoice `json:"choices"`
 }
 
-func digestPlan(plan approvalPlan) (string, error) {
+func digestPlan(plan any) (string, error) {
 	raw, err := contract.Canonical(plan)
 	if err != nil {
 		return "", err

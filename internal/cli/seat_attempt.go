@@ -242,7 +242,7 @@ func (c *Client) readStartProof(ref, digest string) (startProof, error) {
 	if err != nil {
 		return startProof{}, err
 	}
-	raw, err := readOwnerFile(proofFile)
+	raw, err := platform.ReadOwnerFile(proofFile)
 	var proof startProof
 	if err != nil || json.Unmarshal(raw, &proof) != nil || sha256Hex([]byte(proof.Proof)) != digest {
 		return startProof{}, contract.Refuse(contract.CodeRecordCorrupt)
@@ -281,7 +281,7 @@ func (run *writeRun) dispatchSeat(ctx context.Context, root string, child launch
 		// Resolve the original receipt before deciding what a replacement means.
 		return Reply{}, nil
 	}
-	if _, err := readOwnerFile(path); !errors.Is(err, os.ErrNotExist) {
+	if _, err := platform.ReadOwnerFile(path); !errors.Is(err, os.ErrNotExist) {
 		// Any existing journal is a dispatch fence, including an interrupted write path.
 		return Reply{}, nil
 	}

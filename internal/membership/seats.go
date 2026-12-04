@@ -81,11 +81,8 @@ type seatView struct {
 	Readiness *core.ReadinessView `json:"readiness"`
 }
 
-func (s *Service) seat(tx *storage.Tx, id string) (r seatRecord, err error) {
-	raw, ok, err := s.owned.In(tx).Get("seats", []any{id})
-	if err == nil && ok {
-		err = json.Unmarshal(raw, &r)
-	}
+func (s *Service) seat(tx *storage.Tx, id string) (seatRecord, error) {
+	r, _, err := loadMembershipRecord[seatRecord](s, tx, "seats", id)
 	return r, err
 }
 

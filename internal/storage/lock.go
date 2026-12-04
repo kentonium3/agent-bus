@@ -26,6 +26,19 @@ var ErrServerRunning error = serverRunning{}
 // LockRoot acquires the stable root lock exclusively without waiting.
 func LockRoot(root string) (func() error, error) { return lockRoot(root, false) }
 
+// ProbeRootLock acquires and releases the stable root lock without waiting.
+func ProbeRootLock(root string) error {
+	return probeRootLock(root, LockRoot)
+}
+
+func probeRootLock(root string, acquire func(string) (func() error, error)) error {
+	unlock, err := acquire(root)
+	if err != nil {
+		return err
+	}
+	return unlock()
+}
+
 func lockRoot(root string, shared bool) (func() error, error) {
 	unlock, err := platform.LockWithin(filepath.Join(root, platform.StoreLockFile), shared, 0)
 	if errors.Is(err, platform.ErrLockTimeout) {

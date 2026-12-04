@@ -50,22 +50,22 @@ type attemptInputs struct {
 }
 
 var (
-	attemptRef  = pattern(`^[a-z0-9]{6,16}$`)
-	retryKey    = pattern(`^[A-Za-z0-9_-]{16,128}$`)
-	hexDigest   = pattern(`^[0-9a-f]{64}$`)
-	attemptTime = pattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+	attemptRef  = contract.PatternedString(`^[a-z0-9]{6,16}$`)
+	retryKey    = contract.PatternedString(`^[A-Za-z0-9_-]{16,128}$`)
+	hexDigest   = contract.PatternedString(`^[0-9a-f]{64}$`)
+	attemptTime = contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
 
 	attemptShape = versioned(object(
-		required("attempt", attemptRef), required("operation", str), required("retry_key", retryKey),
-		required("state", pattern(`^(recorded|sent|settled|unknown|pending_reconciliation|discarded)$`)),
-		required("scope", object(required("origin", originShape), required("conversation_ref", nullable(conversationRef)),
-			required("project", nullable(slugShape)), required("session", nullable(sessionID)))),
-		required("intent", object(required("method", pattern(`^POST$`)), required("path", str), required("body", open()))),
-		required("intent_sha256", hexDigest), required("created_at", attemptTime), required("updated_at", attemptTime),
-		required("local", object(required("channel_nonce", nullable(retryKey)), required("secret_out", nullable(str)),
-			required("registration_secret_file", nullable(str)), required("registration_secret_sha256", nullable(hexDigest)))),
-		optional("dispatch", object(required("launch_id", pattern(`^l-[0-9a-z]{26}$`)),
-			required("state", pattern(`^(dispatching|dispatched)$`)))),
+		contract.RequiredMember("attempt", attemptRef), contract.RequiredMember("operation", str), contract.RequiredMember("retry_key", retryKey),
+		contract.RequiredMember("state", contract.PatternedString(`^(recorded|sent|settled|unknown|pending_reconciliation|discarded)$`)),
+		contract.RequiredMember("scope", object(contract.RequiredMember("origin", originShape), contract.RequiredMember("conversation_ref", nullable(conversationRef)),
+			contract.RequiredMember("project", nullable(slugShape)), contract.RequiredMember("session", nullable(sessionID)))),
+		contract.RequiredMember("intent", object(contract.RequiredMember("method", contract.PatternedString(`^POST$`)), contract.RequiredMember("path", str), contract.RequiredMember("body", open()))),
+		contract.RequiredMember("intent_sha256", hexDigest), contract.RequiredMember("created_at", attemptTime), contract.RequiredMember("updated_at", attemptTime),
+		contract.RequiredMember("local", object(contract.RequiredMember("channel_nonce", nullable(retryKey)), contract.RequiredMember("secret_out", nullable(str)),
+			contract.RequiredMember("registration_secret_file", nullable(str)), contract.RequiredMember("registration_secret_sha256", nullable(hexDigest)))),
+		optional("dispatch", object(contract.RequiredMember("launch_id", contract.PatternedString(`^l-[0-9a-z]{26}$`)),
+			contract.RequiredMember("state", contract.PatternedString(`^(dispatching|dispatched)$`)))),
 	))
 
 	crashPoint func(string)
@@ -91,7 +91,7 @@ func (l *Local) readAttempt(ref string) (attemptRecord, error) {
 	if err != nil {
 		return a, err
 	}
-	raw, err := readOwnerFile(path)
+	raw, err := platform.ReadOwnerFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return a, err
 	}
@@ -199,7 +199,7 @@ func (w writeCommand) key(cmd command) (string, error) {
 		if path == "-" && w.Stdin != nil {
 			raw, err = io.ReadAll(io.LimitReader(w.Stdin, 130))
 		} else {
-			raw, err = readOwnerFile(path)
+			raw, err = platform.ReadOwnerFile(path)
 		}
 		if err != nil {
 			return "", unsafeLocation("retry_key_file")

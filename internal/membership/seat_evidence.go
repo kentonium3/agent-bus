@@ -18,7 +18,7 @@ func seatEvidenceShape(stop bool) *contract.Shape {
 	if stop {
 		dispatch.Shape, dispatch.Required = strEnum("completed", "abandoned", "unknown"), true
 	}
-	shape := versioned(seatMember, required("launch_id", launchIDShape), required("hold_epoch", epochShape), dispatch, process)
+	shape := versioned(seatMember, contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape), dispatch, process)
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		if !obj.Has("dispatch") && !obj.Has("process") {
 			return invalidSeatField("/dispatch", "missing")

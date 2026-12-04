@@ -13,23 +13,15 @@ import (
 
 const alertsFamily = "alerts"
 
-func required(name string, shape *contract.Shape) contract.Member {
-	return contract.Member{Name: name, Shape: shape, Required: true}
-}
-
-func textPattern(pattern string) *contract.Shape {
-	return &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(pattern)}
-}
-
 var (
-	alertTime  = textPattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+	alertTime  = contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
 	positive   = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}
 	alertShape = storage.RecordShape(nil,
-		required("rule", &contract.Shape{Kind: contract.String, Enum: []string{core.RuleDeliveryStalled, "handover_uncertain", core.RuleNotBegun}}),
-		required("subject", textPattern(`^d-[0-9a-z]{26}$`)),
-		required("episode", positive),
-		required("raised_at", alertTime),
-		required("message", &contract.Shape{Kind: contract.String, Nullable: true, Pattern: regexp.MustCompile(`^m-[0-9a-z]{26}$`)}),
+		contract.RequiredMember("rule", &contract.Shape{Kind: contract.String, Enum: []string{core.RuleDeliveryStalled, "handover_uncertain", core.RuleNotBegun}}),
+		contract.RequiredMember("subject", contract.PatternedString(`^d-[0-9a-z]{26}$`)),
+		contract.RequiredMember("episode", positive),
+		contract.RequiredMember("raised_at", alertTime),
+		contract.RequiredMember("message", &contract.Shape{Kind: contract.String, Nullable: true, Pattern: regexp.MustCompile(`^m-[0-9a-z]{26}$`)}),
 	)
 )
 

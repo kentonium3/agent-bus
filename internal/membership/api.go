@@ -180,9 +180,6 @@ type seatRecord struct {
 	BoundSession    *string     `json:"bound_session"`
 	ConversationRef *string     `json:"conversation_ref"`
 }
-type deadlineRecord struct {
-	SchemaVersion int `json:"schema_version"`
-}
 type sessionByConversationRecord struct {
 	SchemaVersion int    `json:"schema_version"`
 	Target        string `json:"target"`

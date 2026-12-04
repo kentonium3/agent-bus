@@ -34,8 +34,8 @@ type HostedFeature struct {
 }
 
 var hostedFeatureShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
-	required("hat", slugShape), required("origin", originShape), required("enabled", &contract.Shape{Kind: contract.Boolean}),
-	required("program", pathShape), required("home", pathShape),
+	contract.RequiredMember("hat", slugShape), contract.RequiredMember("origin", originShape), contract.RequiredMember("enabled", &contract.Shape{Kind: contract.Boolean}),
+	contract.RequiredMember("program", pathShape), contract.RequiredMember("home", pathShape),
 }}
 
 // HostedSeat carries membership's blocker facts. Live includes paused seats.

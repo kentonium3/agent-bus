@@ -59,6 +59,44 @@ func TestToolDescriptors(t *testing.T) {
 	}
 }
 
+func TestToolSchemaBundles(t *testing.T) {
+	raw, err := os.ReadFile("testdata/tool-schema-bundles.json")
+	must(t, err)
+	var baseline map[string]map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	must(t, decoder.Decode(&baseline))
+
+	if len(advertisedTools) != len(baseline) {
+		t.Fatalf("advertised %d tool descriptors, want %d", len(advertisedTools), len(baseline))
+	}
+	for _, tool := range advertisedTools {
+		t.Run(tool.Name, func(t *testing.T) {
+			want, ok := baseline[tool.Name]
+			if !ok {
+				t.Fatal("no baseline for advertised tool")
+			}
+			delete(baseline, tool.Name)
+			if len(want) != 2 {
+				t.Fatal("baseline must have both schema directions")
+			}
+			for direction, raw := range map[string]json.RawMessage{
+				"input": tool.InputSchema, "output": tool.OutputSchema,
+			} {
+				t.Run(direction, func(t *testing.T) {
+					decoder := json.NewDecoder(bytes.NewReader(raw))
+					decoder.UseNumber()
+					var got any
+					must(t, decoder.Decode(&got))
+					if expected, ok := want[direction]; !ok || !reflect.DeepEqual(got, expected) {
+						t.Fatal("advertised bundle differs from baseline")
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 	type sourceSchema struct {
 		path string
@@ -93,7 +131,23 @@ func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 		}))
 	}
 
-	for key, raw := range toolSchemaDefinitions {
+	common := sources[strings.TrimSuffix(commonToolRef, "#/$defs/")]
+	frozenDefs, _ := common.doc["$defs"].(map[string]any)
+	if len(frozenDefs) != 63 || len(commonToolDefinitions) != len(frozenDefs) {
+		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 63 each",
+			len(commonToolDefinitions), len(frozenDefs))
+	}
+	keys := make([]string, 0, len(frozenDefs)+len(toolSchemaDefinitions))
+	for name := range frozenDefs {
+		keys = append(keys, commonToolRef+name)
+	}
+	for key := range toolSchemaDefinitions {
+		if strings.HasPrefix(key, commonToolRef) {
+			t.Fatalf("common schema %s is duplicated in wake", key)
+		}
+		keys = append(keys, key)
+	}
+	for _, key := range keys {
 		t.Run(key, func(t *testing.T) {
 			id, name, isDefinition := strings.Cut(key, "#/$defs/")
 			source, ok := sources[id]
@@ -115,7 +169,7 @@ func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 				delete(doc, "$schema")
 				want = doc
 			}
-			got, err := jsonschema.UnmarshalJSON(strings.NewReader(raw))
+			got, err := jsonschema.UnmarshalJSON(bytes.NewReader(toolSchemaDefinition(key)))
 			must(t, err)
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("embedded schema differs from %s (%s)", source.path, projection)
