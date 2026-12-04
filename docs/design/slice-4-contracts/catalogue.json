@@ -1,20 +1,7 @@
 {
   "schema_version": 1,
-  "title": "Slice 4 contract catalogue extension (4c parked codes)",
-  "source": "contract-standard refusal catalogue (59 codes), slice-1 subset",
-  "codes": [
-    {
-      "code": "lease_not_held",
-      "status": "refused",
-      "exit": 2,
-      "http": [
-        409
-      ],
-      "retry": false,
-      "message": "The caller does not hold the current lease on this delivery.",
-      "next_step": "Claim again; reconcile any external effect before repeating it.",
-      "owner": "store"
-    }
-  ],
+  "title": "Slice 4 contract catalogue extension",
+  "source": "contract-standard refusal catalogue, slice-1 subset",
+  "codes": [],
   "warnings": []
 }

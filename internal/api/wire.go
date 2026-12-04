@@ -97,7 +97,7 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	identityService := identity.New(store.Owner("identity"), clock, identity.Deps{Agents: memberService})
 	notifier := &messaging.Notifier{}
 	messageService = messaging.New(store.Owner("messaging"), clock, messaging.Deps{
-		Members: memberService, Policy: governanceService, Notifier: notifier,
+		Members: memberService, Policy: governanceService, Notifier: notifier, ProviderProof: cfg.ProviderProof,
 	})
 	// Roster derives its state from other owners and has no store bucket.
 	rosterService := roster.New(nil, clock, roster.Deps{

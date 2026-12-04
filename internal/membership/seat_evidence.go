@@ -178,18 +178,29 @@ func (s *Service) seatLeaseCurrent(c *op.Call, r seatRecord) bool {
 }
 
 func (s *Service) SeatHold(tx *storage.Tx, sessionID string) (string, bool, error) {
+	r, err := s.boundSeatForHold(tx, sessionID)
+	return r.State, r.Hold, err
+}
+
+// HandoverSeatHold returns the bound seat ID and hold in the caller’s transaction.
+func (s *Service) HandoverSeatHold(tx *storage.Tx, sessionID string) (string, bool, error) {
+	r, err := s.boundSeatForHold(tx, sessionID)
+	return r.ID, r.Hold, err
+}
+
+func (s *Service) boundSeatForHold(tx *storage.Tx, sessionID string) (seatRecord, error) {
 	session, err := s.requireLive(tx, sessionID)
 	if err != nil || session.Seat == nil {
-		return "", false, err
+		return seatRecord{}, err
 	}
 	r, err := s.seat(tx, *session.Seat)
 	if err != nil {
-		return "", false, err
+		return seatRecord{}, err
 	}
 	if r.BoundSession == nil || *r.BoundSession != sessionID {
-		return "", false, contract.Refuse(contract.CodeStateConflict)
+		return seatRecord{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	return r.State, r.Hold, nil
+	return r, nil
 }
 
 // ReadinessAllowed authenticates positive readiness from the current launch.

@@ -2,8 +2,8 @@
 
 The package inherits the live Slice 4a → Slice 1 chain. The local vector schema
 extends the inherited vector ID for launch-only actions. Shared schemas,
-fixtures and the catalogue resolve from their owning package. The local 4c
-fixtures and schema IDs preserve handover cases pending Slice 4c.
+fixtures and the catalogue resolve from their owning package. The local fixtures and
+schema IDs support the handover cases.
 
 Run strict static validation from the repository root.
 
@@ -12,14 +12,13 @@ go run ./cmd/contract-test validate docs/design/slice-4-contracts
 ```
 
 [Surface contracts](surfaces.md) define the wire and lifecycle behavior.
-The [test index](contract-tests.md) identifies 71 active cases and seven parked
-cases. The existing pin generator covers the D74 journal, suite-local pairing
-schema, managed action and five hosted create vector objects. The 66 existing
-active vector objects carry forward.
+The [test index](contract-tests.md) identifies 78 active cases. The pin generator
+covers the D74 journal, suite-local pairing schema, managed action and five
+hosted create vectors, together with the seven D75 handover cases.
 
 The contract-first checkpoint runs strict validation, then expects exactly five
 `harness:hosted_create_check` gaps and 66 passes from the logical-time candidate.
-The completed train requires 71 passes with zero gaps, failures and OS exclusions
+The combined candidate requires 78 passes with zero gaps, failures and OS exclusions
 on Linux and macOS. The managed gate takes the untagged release helper from
 `AGENT_BUS_4D_PRODUCT_BIN` and the tagged command-test executable from
 `AGENT_BUS_4D_TEST_BIN`. The live test requires a separate operator run.

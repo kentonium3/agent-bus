@@ -115,7 +115,7 @@ func (s *Service) messageOps() []op.Op {
 		{Name: "message.ack", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, OK: 200, Shape: ackShape, Handle: s.ack},
 		{Name: "message.plan", Method: "GET", Bearers: op.Session, Owner: "messaging", Policy: readPolicy, OK: 200, Shape: planShape, Handle: s.plan},
 		{Name: "message.delivery", Method: "GET", Bearers: op.Session | op.Operator, Owner: "messaging", Policy: readPolicy, OK: 200, Shape: deliveryShape, Handle: s.delivery},
-		{Name: "message.reconcile", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "reconcile", OK: 200, Shape: reconcileShape, Handle: s.reconcile},
+		{Name: "message.reconcile", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "reconcile", OK: 200, Shape: reconcileShape, Handle: s.reconcile, Replay: s.replayReconcile},
 	}
 }
 
@@ -191,6 +191,8 @@ func (s *Service) PublishAlert(tx *storage.Tx, project, to string, event core.Al
 	switch event.Rule {
 	case core.RuleNotBegun:
 		subject, body = "Work not begun", "Assigned work has not been begun within the stall window."
+	case core.RuleHandoverUncertain:
+		subject, body = "Handover uncertain", "The delivery handover lease expired. Verify the provider outcome before retrying."
 	case core.RuleDeliveryStalled:
 		subject, body = "Stalled delivery", "A work delivery stalled because its holder lost live authority. Let the assignee resume or finish it, reconcile it, or cancel the work."
 	default:

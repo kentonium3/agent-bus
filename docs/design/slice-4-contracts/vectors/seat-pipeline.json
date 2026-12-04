@@ -1535,6 +1535,462 @@
               "/retry_after_seconds"
             ]
           }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/handover-claim",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 405,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "refused",
+              "code": "method_not_allowed",
+              "message": "The route does not accept this method.",
+              "data": null,
+              "next_step": {
+                "text": "Use a method listed in the Allow header.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "Allow": "POST"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "wp04-claim-guard-1",
+            "body": {
+              "schema_version": 2,
+              "delivery": "d-example0000000000000000058"
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "refused",
+              "code": "version_unsupported",
+              "message": "The contract or record version is not supported here.",
+              "data": null,
+              "next_step": {
+                "text": "Update the older of client and server to the same release.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "wp04-claim-guard-2",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058"
+            },
+            "pad_to_bytes": 262145
+          },
+          "expect": {
+            "status": 413,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "refused",
+              "code": "request_too_large",
+              "message": "The request exceeds the size limit.",
+              "data": {
+                "limit_bytes": 262144
+              },
+              "next_step": {
+                "text": "Reduce the request below data.limit_bytes.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/handover-confirm",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 405,
+            "schema": "urn:agent-bus:contract:op.wake.handover_confirm.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_confirm",
+              "status": "refused",
+              "code": "method_not_allowed",
+              "message": "The route does not accept this method.",
+              "data": null,
+              "next_step": {
+                "text": "Use a method listed in the Allow header.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "Allow": "POST"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-confirm",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "wp04-confirm-guard-1",
+            "body": {
+              "schema_version": 2,
+              "delivery": "d-example0000000000000000058",
+              "handover_epoch": 1
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.wake.handover_confirm.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_confirm",
+              "status": "refused",
+              "code": "version_unsupported",
+              "message": "The contract or record version is not supported here.",
+              "data": null,
+              "next_step": {
+                "text": "Update the older of client and server to the same release.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-confirm",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "wp04-confirm-guard-2",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058",
+              "handover_epoch": 1
+            },
+            "pad_to_bytes": 262145
+          },
+          "expect": {
+            "status": 413,
+            "schema": "urn:agent-bus:contract:op.wake.handover_confirm.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_confirm",
+              "status": "refused",
+              "code": "request_too_large",
+              "message": "The request exceeds the size limit.",
+              "data": {
+                "limit_bytes": 262144
+              },
+              "next_step": {
+                "text": "Reduce the request below data.limit_bytes.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": null,
+            "idempotency_key": "wp04-claim-guard-3",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-confirm",
+            "auth": null,
+            "idempotency_key": "wp04-confirm-guard-3",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058",
+              "handover_epoch": 1
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.wake.handover_confirm.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_confirm",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": null,
+            "idempotency_key": "wp04-agent-lockout-seed-0",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": null,
+            "idempotency_key": "wp04-agent-lockout-seed-1",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": null,
+            "idempotency_key": "wp04-agent-lockout-seed-2",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "wp04-claim-lockout",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058"
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-confirm",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "wp04-confirm-lockout",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000058",
+              "handover_epoch": 1
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wake.handover_confirm.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_confirm",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
         }
       ],
       "ci": true
@@ -2254,7 +2710,7 @@
               "project": "example-other"
             }
           },
-          "request_schema": "urn:agent-bus:contract:parked.4c.project.configure.request:1",
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.project.configure.response:1",

@@ -41,6 +41,7 @@ const (
 	CodeRedirectRefused         Code = "redirect_refused"
 	CodeResponseTooLarge        Code = "response_too_large"
 	CodeCouldNotCheck           Code = "could_not_check"
+	CodeLeaseNotHeld            Code = "lease_not_held"
 	CodeOperatorStopped         Code = "operator_stopped"
 	CodeChannelNotReady         Code = "channel_not_ready"
 	CodeInternalError           Code = "internal_error"

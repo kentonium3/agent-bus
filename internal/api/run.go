@@ -20,17 +20,19 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/membership"
+	"github.com/kentonium3/agent-bus/internal/messaging"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
 type Config struct {
-	Root       string
-	Listen     string
-	Clock      platform.Clock
-	PollClock  func(*http.Request) platform.PollClock
-	RunSweeper func(context.Context, func(time.Time) error) error
+	Root          string
+	Listen        string
+	Clock         platform.Clock
+	PollClock     func(*http.Request) platform.PollClock
+	RunSweeper    func(context.Context, func(time.Time) error) error
+	ProviderProof messaging.ProviderProof
 	// Hosted and HostedStatus are supplied at the binary boundary (slice 4c).
 	Hosted       *HostedAdmission
 	HostedStatus func(root, hat, origin string) (setting, source, health string)

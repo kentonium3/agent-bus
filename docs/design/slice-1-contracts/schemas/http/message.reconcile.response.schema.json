@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:op.message.reconcile.response:1",
   "title": "message.reconcile result envelope, version 1",
+  "description": "Result for the consumption or handover facet. For handover, current authority and provider proof apply on execution and receipt replay. Nonparty results omit evidence and notes.",
   "allOf": [
     {
       "$ref": "urn:agent-bus:contract:envelope:1"

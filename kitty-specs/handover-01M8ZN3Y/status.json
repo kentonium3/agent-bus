@@ -1,0 +1,85 @@
+{
+  "event_count": 31,
+  "last_event_id": "01M90CE3NTN00AKGW28VQY8H8A",
+  "materialized_at": "2026-12-04T11:18:36.986147+00:00",
+  "mission_number": "",
+  "mission_slug": "handover-01M8ZN3Y",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 4,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M90CDVRAP65MK5WSTCHQ12Q8",
+      "last_transition_at": "2026-12-04T11:18:28.874639+00:00",
+      "review_result": {
+        "reference": "review-cycle://handover-01M8ZN3Y/WP01-contract-and-storage-foundations/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 2640683,
+      "shell_pid_created_at": "1796361730.71"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M90CDYCYQ10EBM2NM37R4NXM",
+      "last_transition_at": "2026-12-04T11:18:31.582709+00:00",
+      "review_result": {
+        "reference": "review-cycle://handover-01M8ZN3Y/WP02-claim-confirm-and-replay/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 3772262,
+      "shell_pid_created_at": "1796366664.57"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M90CE11Y08T4XG4RNDC6PP99",
+      "last_transition_at": "2026-12-04T11:18:34.302942+00:00",
+      "review_result": {
+        "reference": "review-cycle://handover-01M8ZN3Y/WP03-expiry-alert-and-scoped-reconciliation/review-cycle-1.md",
+        "reviewer": "claude:sonnet:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1516461,
+      "shell_pid_created_at": "1796371553.41"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M90CE3NTN00AKGW28VQY8H8A",
+      "last_transition_at": "2026-12-04T11:18:36.986147+00:00",
+      "review_result": {
+        "reference": "auto-approval:WP04:20261204",
+        "reviewer": "Kent Gale",
+        "verdict": "approved"
+      },
+      "shell_pid": 3210091,
+      "shell_pid_created_at": "1796374409.36"
+    }
+  }
+}

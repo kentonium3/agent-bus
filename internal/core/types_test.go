@@ -43,10 +43,12 @@ func TestDueOrder(t *testing.T) {
 		{Deadline: now, Rule: RuleRetirement, Subject: "a"},
 		{Deadline: now, Rule: RuleNotBegun, Subject: "z"},
 		{Deadline: now, Rule: RuleDeliveryStalled, Subject: "a"},
+		{Deadline: now, Rule: "handover_uncertain", Subject: "z"},
+		{Deadline: now, Rule: "handover_uncertain", Subject: "a"},
 		{Deadline: now, Rule: RuleSessionLease, Subject: "z"},
 		{Deadline: now, Rule: RuleSessionLease, Subject: "a"},
 	}
-	want := []Due{items[1], items[6], items[5], items[2], items[3], items[4], items[0]}
+	want := []Due{items[1], items[8], items[7], items[2], items[3], items[4], items[6], items[5], items[0]}
 	slices.SortFunc(items, CompareDue)
 	if !slices.Equal(items, want) {
 		t.Fatalf("order = %+v, want %+v", items, want)

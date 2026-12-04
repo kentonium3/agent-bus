@@ -371,7 +371,7 @@ jobs:
           export AGENT_BUS_4D_PRODUCT_BIN="$RUNNER_TEMP/agent-bus-release"
           export AGENT_BUS_4D_TEST_BIN="$RUNNER_TEMP/hosted-integration.test"
           go run -mod=readonly ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4.txt"
-          grep -Fx 'passed (71)' "$RUNNER_TEMP/vectorgate-slice4.txt"
+          grep -Fx 'passed (78)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'product failures (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'harness gaps (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'declared OS exclusions (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
@@ -380,8 +380,16 @@ jobs:
           done
           # The gate verifies all pipeline assertions. Require the D64 lockout
           # step evidence explicitly so it cannot disappear from the captured log.
-          for step in {25..40}; do
+          for step in {25..53}; do
             grep -Fx "step seat-http-pipeline /vectors/0/steps/$step passed" "$RUNNER_TEMP/vectorgate-slice4.txt"
+          done
+          for step in 'ho-case-f /vectors/0/steps/6' 'ho-guards /vectors/1/steps/7' \
+              'ho-uncertain /vectors/2/steps/2' 'ho-uncertain /vectors/2/steps/3' 'ho-uncertain /vectors/2/steps/8' \
+              'ho-retry-same-key /vectors/3/steps/10' 'ho-retry-same-key /vectors/3/steps/11' \
+              'ho-reconcile-scope /vectors/4/steps/5' 'ho-reconcile-scope /vectors/4/steps/6' \
+              'ho-reconcile-scope /vectors/4/steps/13' 'ho-reconcile-scope /vectors/4/steps/14' \
+              'ho-reconcile-scope /vectors/4/steps/18' 'st-i /vectors/1/steps/9' 'sr-claim-paused /vectors/8/steps/2'; do
+            grep -Fx "step $step passed" "$RUNNER_TEMP/vectorgate-slice4.txt"
           done
       - name: Upload Slice-4 vector and step outcomes
         if: always()

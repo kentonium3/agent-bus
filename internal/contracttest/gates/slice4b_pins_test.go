@@ -154,7 +154,7 @@ func TestSlice4bPinsRejectDrift(t *testing.T) {
 	}{
 		{"rename", `"id": "sr-unchanged"`, `"id": "sr-renamed"`, "missing slice-4 vector sr-unchanged"},
 		{"content", `"code": "channel_not_ready"`, `"code": "could_not_check"`, ""},
-		{"silent activation", `"ci": false`, `"ci": true`, "vector sr-claim-paused requires ci: false"},
+		{"silent deactivation", "\"ci\": true\n    }\n  ]", "\"ci\": false\n    }\n  ]", "vector sr-claim-paused requires ci: true"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := copyPackages(t)

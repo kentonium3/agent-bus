@@ -2,16 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:op.wake.handover_confirm.response:1",
   "title": "wake.handover_confirm result envelope, version 1",
+  "description": "Keyed replay can return the committed result after lease clearance. A fresh invalid lease returns lease_not_held. D75 activates authentication lockout coverage with seat-http-pipeline.",
   "allOf": [
     {
-      "anyOf": [
-        {
-          "$ref": "urn:agent-bus:contract:envelope:1"
-        },
-        {
-          "$ref": "urn:agent-bus:contract:parked.4c.envelope:1"
-        }
-      ]
+      "$ref": "urn:agent-bus:contract:envelope:1"
     },
     {
       "properties": {
@@ -22,6 +16,7 @@
           "enum": [
             "ok",
             "lease_not_held",
+            "busy",
             "not_found",
             "session_expired",
             "not_member",
@@ -69,6 +64,21 @@
           "data": {
             "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": ["lease_not_held", "busy"]
+          }
+        },
+        "required": ["code"]
+      },
+      "then": {
+        "properties": {
+          "data": {"type": "null"}
         }
       }
     }

@@ -1,10 +1,12 @@
 # Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. There are 71 active cases on Linux and macOS, including
-the 66 existing Slice 4c cases and five D74 cases. The five `ho-*` cases, `st-i`
-and `sr-claim-paused` remain parked. See the
-[freeze decisions D69–D74](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
+the repository root. There are 78 active cases on Linux and macOS. The 66
+Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
+D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
+Slice 4c amends `seat-configure` in place. `ho-guards` owns literal coverage of
+`lease_not_held`. See the
+[freeze decisions D69–D75](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
 ## Seats: configure, start, report, pause, status
 
@@ -43,14 +45,14 @@ format-3 reopen, and the absence of the secret from status and request logs.
 
 ## External handover facet: claim, confirm, lease end and reconciliation
 
-File `vectors/handover.json`, surface `http`, setup `team`.
+File `vectors/handover.json`, setup `team`. The recipient reconcile step runs through the CLI.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `ho-case-f` | Assign, handover, begin, finish: a handover never consumes (case F) | `ok`, `busy`, `state_conflict` | F, H1, H2, D3, E6, R2 |
-| `ho-guards` | Claim and confirm guards | `ok`, `not_found`, `lease_not_held`, `forbidden` | H1, H2 |
-| `ho-uncertain` | A handover lease that ends unconfirmed: uncertain, alert, session untouched (H3, H4, E13, C2) | `ok`, `state_conflict` | H3, H4, E13, E14, C2, SEM-4 |
-| `ho-retry-same-key` | Handover retried under the same effect key; the provider applies one effect (V-i, H5) | `ok`, `state_conflict`, `lease_not_held` | V-i, H5, R4, C2 |
+| `ho-guards` | Claim and confirm guards, including the D44 literal lease refusal | `ok`, `not_found`, `lease_not_held`, `forbidden` | H1, H2 |
+| `ho-uncertain` | A handover lease that ends unconfirmed: equality refusal, explicit sweep, current-lead alert and recipient CLI attempt recovery | `ok`, `lease_not_held`, `state_conflict`, `outcome_unknown` | H3, H4, E13, E14, C2, SEM-4 |
+| `ho-retry-same-key` | Handover retried under the same effect key; the provider applies one effect and confirmation replays after controller reopen (V-i, H5) | `ok`, `state_conflict`, `lease_not_held` | V-i, H5, R4, C2 |
 | `ho-reconcile-scope` | Only the recipient or the lead of the delivery's project may reconcile it | `ok`, `forbidden` | H4, H5, rule-7 |
 
 ## agent-bus start and the terminal backend
@@ -130,7 +132,7 @@ File `vectors/seat-pipeline.json`.
 
 | Vector | What the test asserts |
 |---|---|
-| `seat-http-pipeline` | Seat and stop routes apply the shared HTTP request guards |
+| `seat-http-pipeline` | Seat, stop and both handover routes apply the shared HTTP request guards, including lockout |
 | `seat-cli-usage` | The session CLI returns the same own-status envelope |
 | `seat-cli-server-error` | The CLI renders the server internal_error as uncertain |
 | `seat-cli-transport` | An unkeyed status read reports invalid, redirected, oversized, and unreachable replies |
@@ -186,12 +188,12 @@ test installs the hook. Action evidence uses fixed symbols and counts.
 | `hc-launch-lookup-reopen` | Same launch bytes before direct projection, typed miss and nested-ID mismatch, changed target or payload with zero writes, executable-upgrade reopen, fenced uncertainty, both legacy journal forms and malformed or unsafe D74 | `outcome_unknown`, `state_conflict`, `retry_key_reused`, `record_corrupt`, `unsafe_location`, `busy` | D74 |
 | `hc-hosted-create-closed-control` | Both providers on the same safely enabled fixture. Release and `contractclock` CLI and authenticated HTTP start and resume produce zero new reservations, child launches and T3 calls. The ordinary tagged command makes zero hosted writes and the harness creates from the same seeded owned reservation. Historical receipt replay is checked separately | `could_not_check` | D71, D74 |
 
-The baseline logical-time gate requires 66 passes. Before action registration,
-the contract-first gate requires the same passes and five pending
-`harness:hosted_create_check` results with zero product failures and OS
-exclusions. The completed train requires 71 passes and zero gaps, failures
-and exclusions. CI retains the separately pinned format-3 baseline of 60
-passes and the D64 step trace for `seat-http-pipeline` steps 25–40.
+Before action registration, the 4d contract-first gate required 66 passes and
+five pending `harness:hosted_create_check` results, with zero product failures
+and OS exclusions. The combined candidate requires 78 passes and zero gaps,
+failures and exclusions. CI retains the separately pinned format-3 baseline
+of 60 passes and requires the `seat-http-pipeline` trace for steps 25–53 and
+the D75 handover step evidence.
 
 **Slice 4d known limit.** Separate CLI homes do not share local coordination.
 For the same operator and retry key, both can pin the same epoch and each

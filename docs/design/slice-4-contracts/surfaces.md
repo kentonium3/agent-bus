@@ -1,6 +1,6 @@
 # Slice 4b seats and terminal launch
 
-Slice 4b extends the live Slice 4a and Slice 1 contracts. The handover section describes the behavior parked for Slice 4d.
+Slice 4b extends the live Slice 4a and Slice 1 contracts. Slice 4f.1 activates the handover contracts below under D75.
 
 ## Contents
 
@@ -204,6 +204,9 @@ destination) carries this key as its idempotency key. A handover never changes
 consumption. `external_effect` is null, or `unknown` once a forced cancel
 withdrew the delivery without knowing whether its effect happened.
 
+Both keyed HTTP routes share the method, version, size, authentication and
+lockout guards. Lockout returns HTTP 409 with `busy` and null data.
+
 **`wake.handover_claim`.** Checks: the caller is the delivery's recipient
 (else `not_found`); grant `wake` (else `forbidden` capability `wake`); the
 caller's seat holds an operator hold: `operator_stopped` with `data.seat`;
@@ -214,10 +217,11 @@ unexpired: `busy` with the lease's remaining seconds. Otherwise: `handing`,
 caller. `data`: the delivery, the lease (`epoch`, `deadline`) and the
 `effect_key`.
 
-**`wake.handover_confirm`.** The caller must be the recipient (else
-`not_found`). An epoch other than the current one, a handover not `handing`,
-or a caller that is not the lease holder is `lease_not_held`. Otherwise
-`handed`, lease cleared.
+**`wake.handover_confirm`.** The caller confirms after provider acceptance
+and must be the recipient (else `not_found`). Confirm requires a handover in
+`handing`, the current lease holder and epoch, and server time strictly before
+the lease deadline. A failed lease check, including server time at or after
+the deadline, returns `lease_not_held`. On success, `handed`, lease cleared.
 
 **`message.reconcile`.** Checks: grant `reconcile` (else `forbidden`,
 capability `reconcile`); the delivery exists (else `not_found`); the caller is

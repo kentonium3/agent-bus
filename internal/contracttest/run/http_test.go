@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/fixture"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
@@ -44,12 +45,12 @@ func TestWrongExpectedBody(t *testing.T) {
 func TestHTTPBodyPadding(t *testing.T) {
 	target := 60
 	step := &model.HTTPStep{PadToBytes: &target, Body: []byte(`{"n":9007199254740993}`)}
-	data, err := requestBody(step)
+	data, err := fixture.RequestBody(step)
 	if err != nil || len(data) != target || !strings.Contains(string(data), "9007199254740993") {
 		t.Fatalf("padding: got %d bytes, error %v", len(data), err)
 	}
 	target = 4
-	if _, err := requestBody(step); err == nil {
+	if _, err := fixture.RequestBody(step); err == nil {
 		t.Error("accepted a padding target smaller than the object")
 	}
 }

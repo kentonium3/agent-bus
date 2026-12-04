@@ -55,7 +55,7 @@ type readPage struct {
 			Kind     string
 			To       []string
 		}
-		Delivery struct{ ID, Consumption string }
+		Delivery struct{ ID, Consumption, Handover string }
 	}
 	More bool
 }
@@ -80,7 +80,10 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 					return
 				}
 				for _, candidate := range candidates {
-					if status.Preferences.allows(session.ID, candidate) {
+					if candidate.handover {
+						s.handover(ctx, session.ID, candidate.id)
+					}
+					if candidate.hint && status.Preferences.allows(session.ID, candidate) {
 						ids = append(ids, candidate.id)
 					}
 				}
@@ -124,8 +127,10 @@ func (s *supervisor) readInbox(ctx context.Context) ([]deliveryCandidate, bool, 
 		nonempty = nonempty || len(page.Items) > 0
 		for _, item := range page.Items {
 			id := item.Delivery.ID
-			if item.Delivery.Consumption == "pending" && !s.hinted[id] && !seen[id] {
-				candidates = append(candidates, deliveryCandidate{id: id, kind: item.Message.Kind, to: item.Message.To})
+			hint := item.Delivery.Consumption == "pending" && !s.hinted[id]
+			handover := s.dispatch != nil && item.Delivery.Handover == "not_handed"
+			if (hint || handover) && !seen[id] {
+				candidates = append(candidates, deliveryCandidate{id: id, kind: item.Message.Kind, to: item.Message.To, hint: hint, handover: handover})
 				seen[id] = true
 			}
 		}

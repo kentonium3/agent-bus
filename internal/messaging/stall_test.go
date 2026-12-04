@@ -278,3 +278,46 @@ func TestNotBegunAppliesOnlyToLiveOpenPendingWork(t *testing.T) {
 		})
 	}
 }
+
+func TestHandoverExpiryRejectsSampledEpochAfterReplacement(t *testing.T) {
+	f := newMessagingTest(t)
+	id := f.publish("question", workerID).Deliveries[0].ID
+	at := exampleTime.Add(time.Second)
+	setLease := func(epoch uint64) {
+		f.update(func(tx *storage.Tx) error {
+			d, _, err := f.service.loadDelivery(tx, id)
+			if err != nil {
+				return err
+			}
+			d.Handover, d.HandoverEpoch = "handing", epoch
+			d.HandoverLease = &handoverLease{Holder: workerID, HandoverEpoch: epoch, Deadline: contract.FormatTime(at)}
+			if err := f.service.saveDelivery(tx, &d); err != nil {
+				return err
+			}
+			return f.service.owned.In(tx).PutIndex("deadlines", handoverDeadlineKey(id, at), nil)
+		})
+	}
+	setLease(1)
+	var sampled []core.Due
+	f.view(func(tx *storage.Tx) error {
+		var err error
+		sampled, err = f.service.Due(tx, at)
+		return err
+	})
+	if len(sampled) != 1 || sampled[0].Subject != id {
+		t.Fatalf("missing indexed handover deadline: %+v", sampled)
+	}
+	setLease(2)
+	start := f.generation()
+	f.update(func(tx *storage.Tx) error { return f.service.Apply(tx, sampled[0]) })
+	if f.generation() != start {
+		t.Fatal("stale sample wrote over the same-deadline replacement")
+	}
+	f.view(func(tx *storage.Tx) error {
+		_, found, err := f.service.owned.In(tx).Get("deadlines", handoverDeadlineKey(id, at))
+		if !found {
+			t.Fatal("replacement lost its deadline")
+		}
+		return err
+	})
+}

@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#138": {
+      "evidence_ref": "Follow-up: #138 (MCP handover parity, conditional store format 4, manager per-episode dedup; deferred by the lead's 4f.1 cut plan 2026-12-04)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}
