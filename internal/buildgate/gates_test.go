@@ -40,7 +40,7 @@ var budgets = []budget{
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
 	{"cli", 6134, []string{"internal/cli", "cmd/agent-bus"}}, // lead ruling 2026-12-04: 4d measured x 1.03 (5,956)
-	{"install", 8478, []string{"internal/install"}},          // 4d measured x 1.03 (8,232)
+	{"install", 8469, []string{"internal/install"}},          // 4d: min(cap 8,469, floor(8,232 x 1.03)); 8,232 includes the 10-line tag-only restore hook
 	{"transport", 489, []string{hostedTransport}},            // 4d measured x 1.03 (475)
 	{"t3double", 360, []string{hostedDouble}},                // 4d measured x 1.03 (350)
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
