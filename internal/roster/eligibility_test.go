@@ -8,6 +8,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestEligibilityReasonOrder(t *testing.T) {
@@ -49,7 +50,7 @@ func TestEligibilityReasonOrder(t *testing.T) {
 		{name: "multiple requirement failures", value: &ready, fresh: true, opts: core.EligibilityOptions{Machine: "other", Capability: "other"}, want: []string{"requirement_unmet"}},
 		{name: "matching filters", value: &ready, fresh: true, grant: true, opts: core.EligibilityOptions{Machine: "example", Provider: "codex", Capability: "example"}},
 	}
-	store := tempStore(t, nil, nil)
+	store := storagetest.TempStore(t, nil, nil)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			view := exampleSession(1, tt.state)

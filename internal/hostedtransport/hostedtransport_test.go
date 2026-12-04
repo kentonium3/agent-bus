@@ -103,6 +103,39 @@ func TestRPCRefusals(t *testing.T) {
 	}
 }
 
+func TestLaunchReplyValidation(t *testing.T) {
+	const payload = `{"commandId":"example-command","threadId":"example-thread","projectId":"example-project","title":"Example","runtimeMode":"approval-required","interactionMode":"default","workspaceStrategy":{"type":"root"},"modelSelection":{"instanceId":"example-instance","model":"example-model"}}`
+	const valid = `{"threadId":"example-thread","projection":{"thread":{"id":"example-thread"},"messages":[],"runs":[]},"resumed":false}`
+	launchPayload := func(context.Context) ([]byte, error) { return []byte(payload), nil }
+	check := func(t *testing.T, body string, want error) {
+		t.Helper()
+		f := t3double.New(func(stage string) t3double.Action {
+			if stage == "launch-after-commit" {
+				return t3double.Action{Body: `{"_tag":"Success","value":` + body + `}`}
+			}
+			return t3double.Action{}
+		})
+		e, c := pairFixture(t, f)
+		if err := e.Launch(t.Context(), c, "example-thread", launchPayload); err != want || f.Counts().Launch != 1 {
+			t.Fatalf("launch error = %v, want %v after one write", err, want)
+		}
+	}
+	t.Run("valid", func(t *testing.T) { check(t, valid, nil) })
+	invalid := RPCError{ResponseInvalid, true}
+	for _, tc := range []struct{ name, old, replacement string }{
+		{"top-level-id", `"threadId":"example-thread"`, `"threadId":"other-thread"`},
+		{"projection-id", `"id":"example-thread"`, `"id":"other-thread"`},
+		{"absent-resumed", `,"resumed":false`, ""},
+		{"present-sequence", `"resumed":false`, `"resumed":false,"sequence":1`},
+	} {
+		t.Run(tc.name, func(t *testing.T) { check(t, strings.Replace(valid, tc.old, tc.replacement, 1), invalid) })
+	}
+	t.Run("null-arrays", func(t *testing.T) {
+		check(t, strings.Replace(valid, `"messages":[]`, `"messages":null`, 1), invalid)
+		check(t, strings.Replace(valid, `"runs":[]`, `"runs":null`, 1), invalid)
+	})
+}
+
 func pairFixture(t *testing.T, f *t3double.Fixture) (Environment, Credential) {
 	t.Helper()
 	e, err := Discover(t.Context(), f.Base(t), "")

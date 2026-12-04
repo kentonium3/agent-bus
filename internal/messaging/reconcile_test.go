@@ -1,6 +1,7 @@
 package messaging
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -13,6 +14,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 const (
@@ -68,7 +70,7 @@ func useLegacyEffectKeyFixture(f *messagingTest) {
 			families[i].Shape = &shape
 		}
 	}
-	f.store = tempStore(f.t, families, nil)
+	f.store = storagetest.TempStore(f.t, families, nil)
 	f.service.owned = f.store.Owner("messaging")
 }
 
@@ -251,6 +253,10 @@ func TestReconcileRefusals(t *testing.T) {
 	pending := f.publish("question", workerID).Deliveries[0]
 	missing := exampleID('d', 99)
 	holder := data{"kind": "holder_no_effect"}
+	f.checkRequiredMessage(pending.Sequence, false, func() error {
+		_, err := f.call("message.reconcile", principal(otherID, "reconcile"), reconcileBody(pending.ID, "done", holder), nil)
+		return err
+	})
 	for _, tc := range []struct {
 		name, caller, id, outcome string
 		grant                     bool
@@ -343,6 +349,7 @@ func TestSuccessorLeadMutationRedactsEvidence(t *testing.T) {
 					return err
 				}
 				d.Evidence = []json.RawMessage{json.RawMessage(`{"kind":"holder_no_effect","note":"Previous holder note"}`)}
+				tx.SetNow(exampleTime.Add(-time.Second))
 				return f.service.saveDelivery(tx, &d)
 			})
 			successor := f.sessions[otherID]
@@ -370,7 +377,18 @@ func TestSuccessorLeadMutationRedactsEvidence(t *testing.T) {
 				current = true
 				result = f.messagingTest.ok(name, caller, body, nil)
 			}
-			evidence, exists := result.Data.(data)["delivery"].(data)["evidence"]
+			detail := result.Data.(data)["delivery"].(data)
+			if detail["updated_at"] != contract.FormatTime(exampleTime) {
+				t.Fatalf("response timestamp = %v", detail["updated_at"])
+			}
+			f.view(func(tx *storage.Tx) error {
+				d := mustLoadWP10Delivery(t, f, tx, delivery.ID)
+				if d.UpdatedAt != detail["updated_at"] || len(d.Evidence) == 0 || !bytes.Contains(d.Evidence[0], []byte("Previous holder note")) {
+					t.Fatalf("durable stamp/evidence: %+v", d)
+				}
+				return nil
+			})
+			evidence, exists := detail["evidence"]
 			if name == "work.cancel" {
 				if raw, ok := evidence.([]json.RawMessage); !ok || raw == nil || len(raw) != 0 {
 					t.Fatalf("non-party cancellation evidence = %#v, want an empty JSON array", evidence)

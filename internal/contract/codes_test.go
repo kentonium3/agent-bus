@@ -10,11 +10,21 @@ func TestCatalogueCodes(t *testing.T) {
 	expected := []Code{CodeOK, CodeUnchanged, CodeUsageInvalid, CodeRequestInvalid, CodeRequestTooLarge, CodeVersionUnsupported, CodeMethodNotAllowed, CodeUnsupported, CodeConfirmationRequired, CodeInterrupted, CodeCredentialMissing, CodeInsecureEndpoint, CodeUnauthenticated, CodeSessionExpired, CodeForbidden, CodeNotMember, CodeRootNotFound, CodeNotFound, CodeStateConflict, CodeRetryKeyReused, CodeBusy, CodeRecipientUnknown, CodeRoleVacant, CodeReplyTargetInvalid, CodeApprovalStale, CodeAcknowledgementRequired, CodePrerequisiteMissing, CodeDisabled, CodeUnsafeLocation, CodeRecordCorrupt, CodeMigrationRequired, CodeChoiceRequired, CodeOutcomeUnknown, CodeBusUnreachable, CodeResponseInvalid, CodeRedirectRefused, CodeResponseTooLarge, CodeCouldNotCheck, CodeOperatorStopped, CodeChannelNotReady, CodeInternalError,
 		CodeRestartRequired, CodeApprovalRequired, CodeDowngradeRefused, CodeNoPreviousRelease, CodePreviousReleaseIncomplete, CodeProtectedPathUnsafe, CodeReleaseInvalid, CodeReleaseUntrusted, CodeStagingFailed, CodeStagingIOFailed, CodeUpdateIncomplete, CodePostSwitchCheckFailed, CodeRollbackUnverified, CodeSourceUnreachable, CodeServiceUnavailable, CodeServiceUnverified, CodeControllerUnmanaged,
 		CodeLeaseNotHeld, WarnScopeNotFound, WarnKindSynonym, WarnWakeNotObserved, WarnSeatStateChanged, WarnNoEligibleCandidate}
+	expected = append(expected, integrationCodes...)
 	slices.Sort(expected)
 	actual := slices.Sorted(maps.Keys(catalogue))
 	if !slices.Equal(expected, actual) {
 		t.Fatalf("codes = %v, want %v", actual, expected)
 	}
+}
+
+func TestUnknownCatalogueCode(t *testing.T) {
+	defer func() {
+		if got := recover(); got != Code("unknown catalogue code: example-unknown") {
+			t.Errorf("panic = %v", got)
+		}
+	}()
+	lookup("example-unknown")
 }
 
 func TestServiceCatalogue(t *testing.T) {
@@ -33,12 +43,12 @@ func TestServiceCatalogue(t *testing.T) {
 func TestHostedRefusalCatalogue(t *testing.T) {
 	disabled := lookup(CodeDisabled)
 	if disabled.Status != "refused" || disabled.Exit != 2 || disabled.Retry || disabled.Owner != "any" ||
-		!slices.Equal(HTTPStatuses(CodeDisabled), []int{409}) ||
+		!slices.Equal(disabled.HTTP, []int{409}) ||
 		Message(CodeDisabled) != "The feature is turned off by configuration." ||
 		NextStepText(CodeDisabled) != "Enable it with the command in `next_step.command`, if the operator agrees." {
 		t.Errorf("unexpected disabled catalogue row: %+v", disabled)
 	}
-	if ExitCode(CodeUnsafeLocation) != 2 || !slices.Equal(HTTPStatuses(CodeUnsafeLocation), []int{500}) {
+	if ExitCode(CodeUnsafeLocation) != 2 || !slices.Equal(lookup(CodeUnsafeLocation).HTTP, []int{500}) {
 		t.Error("unsafe_location must use CLI exit 2 and explicit HTTP 500")
 	}
 }

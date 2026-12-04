@@ -11,6 +11,7 @@ import (
 )
 
 var controllerConfig = func(root string) api.Config { return api.Config{Root: root} }
+var readHostedSeats = api.HostedSeatSnapshot
 var commandClock interface{ Now() time.Time }
 
 func init() {
@@ -37,16 +38,14 @@ func hostedSeatSnapshot(ctx context.Context, root, _, _ string) ([]install.Hoste
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	rows, err := api.HostedSeatSnapshot(root)
+	rows, err := readHostedSeats(root)
 	if err != nil {
 		return nil, err
 	}
-	seats := make([]install.HostedSeat, 0, len(rows))
-	for _, row := range rows {
-		seats = append(seats, install.HostedSeat{ID: row.ID, Backend: row.Backend, Live: row.Live,
-			DispatchOutstanding: row.Outstanding, ReservationUnresolved: row.Unresolved})
+	if rows == nil {
+		rows = []install.HostedSeat{}
 	}
-	return seats, nil
+	return rows, nil
 }
 
 // withHosted layers the hosted admission and status onto a base controller

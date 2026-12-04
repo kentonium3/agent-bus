@@ -11,10 +11,11 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestListCredentials(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	s := New(store.Owner("identity"), nil, Deps{})
 	agent := "a-" + strings.Repeat("1", 26)
 	session := "s-" + strings.Repeat("1", 26)
@@ -77,7 +78,7 @@ func TestListCredentials(t *testing.T) {
 }
 
 func TestListEmptyStore(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	s := New(store.Owner("identity"), nil, Deps{})
 	if err := store.View(func(tx *storage.Tx) error {
 		result, err := s.list(&op.Call{Tx: tx})

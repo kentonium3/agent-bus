@@ -10,6 +10,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func putResetApproval(t *testing.T, bucket *storage.Bucket, number int, kind string) []any {
@@ -31,7 +32,7 @@ func putResetApproval(t *testing.T, bucket *storage.Bucket, number int, kind str
 }
 
 func TestResetWorkspacesOnlyRemovesMappings(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	s := New(store.Owner("governance"), nil, Deps{})
 	if err := store.Update(s.ResetWorkspaces); err != nil {
 		t.Fatal(err)
@@ -78,7 +79,7 @@ func TestResetWorkspacesOnlyRemovesMappings(t *testing.T) {
 }
 
 func TestResetWorkspacesKeepsEarlierMappingOnScanError(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	s := New(store.Owner("governance"), nil, Deps{})
 	err := store.Update(func(tx *storage.Tx) error {
 		tx.SetNow(sampleTime)

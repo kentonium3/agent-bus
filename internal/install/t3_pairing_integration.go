@@ -16,8 +16,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-const T3RePairRequired = contract.CodeRePairRequired
-
 // LoadT3Pairing requires the shared feature fence and an independently verified environment.
 func LoadT3Pairing(root, hat, origin, environment string) (string, time.Time, contract.Code) {
 	suite, err := openHostedSuite(root, hat, origin)
@@ -31,7 +29,7 @@ func LoadT3Pairing(root, hat, origin, environment string) (string, time.Time, co
 	case health == "corrupt":
 		return "", time.Time{}, contract.CodeRecordCorrupt
 	case !expires.After(time.Now()):
-		return "", time.Time{}, T3RePairRequired
+		return "", time.Time{}, contract.CodeRePairRequired
 	case pairing.Environment != environment:
 		return "", time.Time{}, contract.CodeStateConflict
 	}
@@ -86,7 +84,7 @@ func PublishT3Pairing(root, hat, origin string, exchange func() (environment, be
 		return contract.CodeUnsafeLocation
 	}
 	if !deadline.After(time.Now()) {
-		return T3RePairRequired
+		return contract.CodeRePairRequired
 	}
 	if platform.WriteAtomicStrict(path, raw, 0600) != nil {
 		return contract.CodeCouldNotCheck

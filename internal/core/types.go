@@ -84,6 +84,15 @@ type Expiry struct {
 	LaunchJoinSeconds          int `json:"launch_join_seconds"`
 	StallNotBegunSeconds       int `json:"stall_not_begun_seconds"`
 }
+
+// ExpirySeconds selects a policy override when the caller may use it.
+func ExpirySeconds(value, fallback int, override bool) int {
+	if override {
+		return value
+	}
+	return fallback
+}
+
 type ApprovalView struct {
 	ID, Kind, BoundTo, ApprovedBy, ApprovedAt, State string
 	Project, Role                                    string

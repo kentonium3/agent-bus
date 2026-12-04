@@ -2,9 +2,7 @@ package wake
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -35,7 +33,7 @@ func (s *supervisor) handover(ctx context.Context, session, delivery string) {
 		} `json:"handover_lease"`
 		Key string `json:"effect_key"`
 	}
-	key := fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, `["handover",%q]`, delivery)))
+	key := contract.HandoverEffectKey(delivery)
 	if codeOf(reply, err) != contract.CodeOK || reply.Replayed || json.Unmarshal(reply.Data, &claim) != nil ||
 		claim.Delivery.ID != delivery || claim.Delivery.Recipient != session || claim.Delivery.Handover != "handing" ||
 		claim.Key != key || claim.Delivery.Key != key || claim.Lease.Epoch == 0 || claim.Delivery.Epoch != claim.Lease.Epoch ||

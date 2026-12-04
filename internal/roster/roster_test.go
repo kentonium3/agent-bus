@@ -15,6 +15,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract/shapetest"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -41,7 +42,7 @@ func TestRosterRequestShape(t *testing.T) {
 }
 
 func TestRosterSnapshot(t *testing.T) {
-	store := tempStore(t, nil, nil)
+	store := storagetest.TempStore(t, nil, nil)
 	caller := exampleSession(9, "idle")
 	caller.Role = "lead"
 	oldIdle, newIdle := exampleSession(2, "idle"), exampleSession(1, "idle")

@@ -38,11 +38,7 @@ var hostedFeatureShape = &contract.Shape{Kind: contract.ObjectKind, Version: tru
 	contract.RequiredMember("program", pathShape), contract.RequiredMember("home", pathShape),
 }}
 
-// HostedSeat carries membership's blocker facts. Live includes paused seats.
-type HostedSeat struct {
-	ID, Backend                                      string
-	Live, DispatchOutstanding, ReservationUnresolved bool
-}
+type HostedSeat = contract.HostedSeat
 
 // HostedSnapshot returns one complete, unfiltered snapshot scoped to this
 // provisioned tuple. An authoritative empty snapshot must be non-nil.
@@ -75,11 +71,26 @@ func (access HostedTargetAccess) Check(root, program, home string) error {
 	if access.LaunchUID != nil {
 		return launcher.CheckHostedTarget(program, home, access.LaunchUID(root), access.PathOwner)
 	}
-	uid, err := cli.HostedTargetUID(root)
-	if err != nil {
-		return err
+	failure := contract.Refuse(contract.CodeCouldNotCheck)
+	ep, err := cli.ReadEndpoint(root)
+	if err != nil || os.Geteuid() < 0 {
+		return failure
 	}
-	return launcher.CheckHostedTarget(program, home, uid, access.PathOwner)
+	cfg, err := cli.ReadDefaultConfig()
+	if refusal, ok := errors.AsType[*contract.Refusal](err); err != nil && (!ok || refusal.Code != contract.CodeCredentialMissing) {
+		return failure
+	}
+	if cfg.Hat != ep.Hat || cfg.Origin != ep.Origin {
+		cfg.LaunchAccount = nil
+	}
+	if cfg.LaunchAccount != nil && ep.CheckTrust(cfg) != nil {
+		return failure
+	}
+	account, err := launcher.ResolveLaunchAccount(cfg.LaunchAccount, false)
+	if err != nil {
+		return failure
+	}
+	return launcher.CheckHostedTarget(program, home, account.Uid, access.PathOwner)
 }
 
 type hostedSuite struct {
@@ -362,7 +373,7 @@ func (s hostedSuite) checkDisable(ctx context.Context, snapshot HostedSnapshot) 
 		if !slugShape.Pattern.MatchString(seat.ID) || seat.Backend != "terminal" && seat.Backend != "hosted" {
 			return contract.Refuse(contract.CodeCouldNotCheck)
 		}
-		if seat.Backend == "hosted" && (seat.Live || seat.DispatchOutstanding || seat.ReservationUnresolved) {
+		if seat.Backend == "hosted" && (seat.Live || seat.Outstanding || seat.Unresolved) {
 			blockers = append(blockers, seat.ID)
 		}
 	}

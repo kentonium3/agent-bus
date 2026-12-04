@@ -1,0 +1,52 @@
+{
+  "accept_commit": "9c23fdc3e3d55e770d53bdff5134cb579171eede",
+  "acceptance_history": [
+    {
+      "accept_commit": "9c23fdc3e3d55e770d53bdff5134cb579171eede",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-04T20:27:34.754132+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "7a800a61debb5b6a404be4211c79cea5e2081ea5",
+      "path_conventions_waived": {
+        "reason": "Go repository (cmd/, internal/, colocated _test.go); known spec-kitty#2330, registry workaround"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-04T20:27:34.754132+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "7a800a61debb5b6a404be4211c79cea5e2081ea5",
+  "contracts": "none",
+  "contracts_rationale": "Behaviour-preserving cleanup (#143): no CLI, wire, schema or store interface change; frozen surfaces byte-identical to c6253109.",
+  "coordination_branch": "kitty/mission-lean-sweep-2-01M90QTQ",
+  "create_return_branch": "feat/143-lean-cleanup",
+  "created_at": "2026-12-04T14:37:44.764918+00:00",
+  "flattened": false,
+  "friendly_name": "Lean cleanup after 4c, 4d and 4f.1 (#143)",
+  "mid8": "01M90QTQ",
+  "mission_base_sha": "c6253109fd6e80b502952965d83dcd26c51e4f46",
+  "mission_branch": "kitty/mission-lean-sweep-2-01M90QTQ",
+  "mission_id": "01M90QTQD2M4G296JRGKFS0DY3",
+  "mission_number": 18,
+  "mission_slug": "lean-sweep-2-01M90QTQ",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "The #143 report-only sweep of main c6253109 found rules derived in several places across slices (launch-account resolution, the handover effect key, a wake to cli type assertion, the policy-expiry default), messaging duplication, dead or test-only production code, and duplicated test support. This mission applies the lead-approved scope, pinned by existing or new tests, with every frozen surface and vector unchanged, net negative in every touched component, then lowers each touched cap to min(cap, floor(measured x1.03)).",
+  "purpose_tldr": "Remove duplicated, dead and re-derived code found by the #143 sweep without changing behaviour, making cross-slice rules single sources of truth.",
+  "slug": "lean-sweep-2-01M90QTQ",
+  "status_phase": "1",
+  "target_branch": "feat/143-lean-cleanup",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 4,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 4
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-04T15:17:51.088564+00:00"
+}

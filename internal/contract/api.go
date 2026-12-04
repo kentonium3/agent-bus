@@ -49,3 +49,9 @@ type Field struct {
 	Name  string
 	Value any
 }
+
+// HostedSeat contains the membership facts used to decide whether a suite can be disabled.
+type HostedSeat struct {
+	ID, Backend                   string
+	Live, Outstanding, Unresolved bool
+}

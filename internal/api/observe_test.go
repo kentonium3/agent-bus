@@ -22,6 +22,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestObserveRequestsAndTransportErrors(t *testing.T) {
@@ -361,7 +362,7 @@ func TestServeJoinsMaintenanceBeforeReturning(t *testing.T) {
 func TestRetentionSkipsAndCountsUndecodableReceiptData(t *testing.T) {
 	var logs bytes.Buffer
 	clock := platform.SystemClock{}
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	session, err := contract.NewID('s')
 	requireStageB(t, err)
 	const rule = "settled_reservation"

@@ -103,11 +103,6 @@ func (f *Fixture) Base(t testing.TB) string {
 // RequestLog contains only surface counters. The private oracle retains only a payload digest.
 func (f *Fixture) RequestLog() string { return fmt.Sprintf("%+v", f.Counts()) }
 
-// CleanCapture scans a privately rendered test capture and the symbolic request log.
-func (f *Fixture) CleanCapture(values ...any) bool {
-	return f.CleanText(fmt.Sprintf("%#v", values) + f.RequestLog())
-}
-
 func (f *Fixture) CleanText(capture string) bool {
 	for _, secret := range []string{f.code, f.bearer} {
 		for _, encoded := range []string{secret, fmt.Sprintf(`\u%04x%s`, secret[0], secret[1:]),

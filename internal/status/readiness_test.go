@@ -8,10 +8,11 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestReadinessFreshnessAndNotifications(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("status"), nil, Deps{})
 	handler := service.Ops()[0]
 	if err := store.View(func(tx *storage.Tx) error {
@@ -65,7 +66,7 @@ func TestReadinessFreshnessAndNotifications(t *testing.T) {
 }
 
 func TestReadinessForLaunchRequiresStoredConfirmation(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("status"), nil, Deps{})
 	const (
 		current = "l-00000000000000000000000001"

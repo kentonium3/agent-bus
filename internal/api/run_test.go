@@ -26,6 +26,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/install"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 type fixedClock time.Time
@@ -46,7 +47,7 @@ func TestRunConfiguredThroughSymlinkedParent(t *testing.T) {
 	}
 	root, throughAlias := filepath.Join(parent, "controller"), filepath.Join(alias, "controller")
 	options := map[string]string{"root": throughAlias, "origin": testOrigin, "hat": "example", "listen": "localhost:0"}
-	configure := install.ControllerConfigure(Families())
+	configure := install.ControllerConfigureWithHosted(Families(), nil, install.CheckHostedTarget)
 	first, err := configure(t.Context(), options, nil)
 	if err != nil || first.Code != contract.CodeOK {
 		t.Fatalf("configure through parent symlink: %s, %v", first.Code, err)
@@ -97,7 +98,7 @@ func TestRunConfiguredThroughSymlinkedParent(t *testing.T) {
 }
 
 func TestStartupTransaction(t *testing.T) {
-	store := tempStore(t, nil, nil)
+	store := storagetest.TempStore(t, nil, nil)
 	before := generation(t, store)
 	restart := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	var caught *storage.Tx

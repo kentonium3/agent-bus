@@ -17,6 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestWorkspaceApprovalBindsPendingReference(t *testing.T) {
@@ -182,7 +183,7 @@ const exampleKey = "example-retry-key"
 
 func fixture(t *testing.T, ops ...op.Op) (*storage.Store, *components) {
 	t.Helper()
-	store := tempStore(t, nil, nil)
+	store := storagetest.TempStore(t, nil, nil)
 	app := &components{
 		Ops:      ops,
 		Notifier: &pollNotifier{changed: make(chan struct{})},
@@ -306,7 +307,7 @@ func TestJoinBearerAndGETAuthorization(t *testing.T) {
 		return contract.Result{Code: contract.CodeOK}, nil
 	}
 	_, app := fixture(t, join, status)
-	store := tempStore(t, identity.Families(), nil)
+	store := storagetest.TempStore(t, identity.Families(), nil)
 	app.Identity = identity.New(store.Owner("identity"), nil, identity.Deps{})
 	gate := app.SessionGate.(*fakeSessionGate)
 	for _, tc := range []struct {

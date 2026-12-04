@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -153,5 +154,43 @@ func TestHostedConfigureDispatch(t *testing.T) {
 	if json.Unmarshal(run(contract.CodeUnsafeLocation, "--hosted-backend", "off"), &data) != nil ||
 		!reflect.DeepEqual(data, map[string]string{"role": "config"}) {
 		t.Fatal("unsafe configure did not preserve the redacted symbolic role")
+	}
+}
+
+func TestHostedSeatSnapshotAdapter(t *testing.T) {
+	previous := readHostedSeats
+	t.Cleanup(func() { readHostedSeats = previous })
+	populated := []contract.HostedSeat{{ID: "example-seat", Backend: "hosted", Live: true, Outstanding: true, Unresolved: true}}
+	closeErr := errors.New("stopped store close")
+	for _, tc := range []struct {
+		name string
+		rows []contract.HostedSeat
+		err  error
+	}{
+		{"populated", populated, nil},
+		{"empty", []contract.HostedSeat{}, nil},
+		{"nil success", nil, nil},
+		{"read error", nil, os.ErrNotExist},
+		{"close error", populated, closeErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			readHostedSeats = func(root string) ([]contract.HostedSeat, error) {
+				calls++
+				if root != "example-root" {
+					t.Errorf("snapshot asked for %q", root)
+				}
+				return tc.rows, tc.err
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			if rows, err := hostedSeatSnapshot(ctx, "example-root", "", ""); rows != nil || err != context.Canceled || calls != 0 {
+				t.Fatal("canceled snapshot read the store or changed the error")
+			}
+			rows, err := hostedSeatSnapshot(t.Context(), "example-root", "", "")
+			if calls != 1 || err != tc.err || (rows == nil) != (tc.err != nil) || tc.err == nil && !slices.Equal(rows, tc.rows) {
+				t.Fatalf("snapshot = %v, %v after %d reads", rows, err, calls)
+			}
+		})
 	}
 }

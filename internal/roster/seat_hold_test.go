@@ -8,6 +8,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 type seatHoldRead func(*storage.Tx, string) (string, bool, error)
@@ -17,7 +18,7 @@ func (f seatHoldRead) SeatHold(tx *storage.Tx, session string) (string, bool, er
 }
 
 func TestSeatAssignmentRechecksHold(t *testing.T) {
-	store := tempStore(t, nil, nil)
+	store := storagetest.TempStore(t, nil, nil)
 	seat, ready := "example-seat", "ready"
 	session := exampleSession(1, "idle")
 	session.Seat = &seat

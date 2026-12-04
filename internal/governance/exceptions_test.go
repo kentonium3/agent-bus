@@ -11,6 +11,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestEffectiveExceptionsConflictFree(t *testing.T) {
@@ -117,7 +118,7 @@ func TestEffectiveExceptionsExpireWithoutPublication(t *testing.T) {
 	}
 	raw := marshal(t, policy)
 	compiled := compile(t, raw)
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": policy.Project}, contract.CodeOK, true)
 	invoke(t, store, "governance.publish", service.publish, publicationRequest{Export: raw, ApprovedDigest: compiled.ProjectDigest}, contract.CodeOK, true)
@@ -171,7 +172,7 @@ func TestEffectiveExceptionsAfterRestore(t *testing.T) {
 	}
 	raw := marshal(t, policy)
 	compiled := compile(t, raw)
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	service.SetAcknowledgements(fakeAcknowledgements(func(*storage.Tx, string, string, func(string, string) (string, error), time.Time) ([]string, error) {
 		return nil, nil
@@ -261,7 +262,7 @@ func TestRepublicationUsesEachMembersEffectiveDigest(t *testing.T) {
 		{name: "reactivated after restore", scope: "base:" + base, restore: true, wantStale: []int{1, 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			store := tempStore(t, slices.Concat(Families(), membership.Families()), nil)
+			store := storagetest.TempStore(t, slices.Concat(Families(), membership.Families()), nil)
 			service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 			owner := store.Owner("membership")
 			members := membership.New(owner, nil, membership.Deps{Effective: service})
@@ -395,7 +396,7 @@ func TestRepublicationUsesEachMembersEffectiveDigest(t *testing.T) {
 }
 
 func TestRepublicationNotifiesAfterTwoExceptionExpiries(t *testing.T) {
-	store := tempStore(t, slices.Concat(Families(), membership.Families()), nil)
+	store := storagetest.TempStore(t, slices.Concat(Families(), membership.Families()), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	owner := store.Owner("membership")
 	members := membership.New(owner, nil, membership.Deps{Effective: service})

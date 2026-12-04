@@ -4,9 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -33,6 +30,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/certs"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
@@ -278,9 +276,33 @@ func (localSchemasOnly) Load(string) (any, error) {
 	return nil, errors.New("schema resource must be registered locally")
 }
 
+func TestFixtureCertificateTrust(t *testing.T) {
+	pem, cert := testCertificate(t)
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		t.Fatal("fixture trust root did not parse")
+	}
+	options := x509.VerifyOptions{Roots: roots, DNSName: "bus.example.test"}
+	chains, err := leaf.Verify(options)
+	if err != nil || len(chains[0]) != 1 || !leaf.IsCA || leaf.KeyUsage != x509.KeyUsageCertSign|x509.KeyUsageDigitalSignature {
+		t.Fatalf("fixture trust shape changed: %v", err)
+	}
+	if lifetime := leaf.NotAfter.Sub(leaf.NotBefore); lifetime < 119*time.Minute || lifetime > 121*time.Minute {
+		t.Fatalf("fixture certificate lifetime = %v", lifetime)
+	}
+	options.DNSName = "other.example.test"
+	if _, err := leaf.Verify(options); !errors.As(err, new(x509.HostnameError)) {
+		t.Fatalf("wrong hostname error = %v", err)
+	}
+}
+
 func testCertificate(t *testing.T) ([]byte, tls.Certificate) {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := certs.Key()
 	must(t, err)
 	cert := &x509.Certificate{
 		SerialNumber: big.NewInt(1), DNSNames: []string{"bus.example.test"},
@@ -288,7 +310,7 @@ func testCertificate(t *testing.T) ([]byte, tls.Certificate) {
 		BasicConstraintsValid: true, IsCA: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
-	der, err := x509.CreateCertificate(rand.Reader, cert, cert, &key.PublicKey, key)
+	der, err := certs.Issue(cert, cert, key, key)
 	must(t, err)
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
 }
@@ -457,7 +479,7 @@ func newTestPeer(t *testing.T, second time.Duration, f *fakeBus) *testPeer {
 		if second == time.Second {
 			code = Main(args, in, out, &p.stderr)
 		} else {
-			code = attach(args, in, out, &p.stderr, second)
+			code = attachWithTiming(args, in, out, &p.stderr, second, AttachTiming{})
 		}
 		out.Close()
 		p.result <- code

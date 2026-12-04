@@ -72,13 +72,18 @@ func (s *Service) StallHeldBy(tx *storage.Tx, sessionID string, at time.Time) ([
 	return effects, nil
 }
 
+func (s *Service) requiredDeliveryMessage(tx *storage.Tx, d deliveryRecord) (messageRecord, error) {
+	m, found, err := s.loadMessage(tx, d.Message.Sequence)
+	if err == nil && !found {
+		err = errors.New("delivery message missing")
+	}
+	return m, err
+}
+
 func (s *Service) deliveryRef(tx *storage.Tx, d deliveryRecord) (core.DeliveryRef, error) {
-	m, ok, err := s.loadMessage(tx, d.Message.Sequence)
+	m, err := s.requiredDeliveryMessage(tx, d)
 	if err != nil {
 		return core.DeliveryRef{}, err
-	}
-	if !ok {
-		return core.DeliveryRef{}, errors.New("delivery message missing")
 	}
 	ref := core.DeliveryRef{ID: d.ID, MessageID: m.ID, Sequence: m.Sequence, Recipient: d.Recipient, Project: m.Conversation}
 	if m.Kind == "request" {
@@ -112,8 +117,8 @@ func (s *Service) DeliveryState(tx *storage.Tx, deliveryID string) (core.Deliver
 	return state, nil
 }
 
-func notBegunKey(deliveryID string, deadline time.Time) []any {
-	return []any{uint64(deadline.UnixMilli()), core.RuleNotBegun, deliveryID}
+func deadlineKey(deadline time.Time, rule, deliveryID string) []any {
+	return []any{uint64(deadline.UnixMilli()), rule, deliveryID}
 }
 
 func (s *Service) notBegunDeadline(tx *storage.Tx, project string, now time.Time) (time.Time, error) {
@@ -121,15 +126,12 @@ func (s *Service) notBegunDeadline(tx *storage.Tx, project string, now time.Time
 	if err != nil {
 		return time.Time{}, err
 	}
-	seconds := 900
-	if found {
-		seconds = expiry.StallNotBegunSeconds
-	}
+	seconds := core.ExpirySeconds(expiry.StallNotBegunSeconds, 900, found)
 	return now.Add(time.Duration(seconds) * time.Second), nil
 }
 
 func (s *Service) addNotBegun(tx *storage.Tx, deliveryID string, deadline time.Time) error {
-	return s.owned.In(tx).PutIndex("deadlines", notBegunKey(deliveryID, deadline), nil)
+	return s.owned.In(tx).PutIndex("deadlines", deadlineKey(deadline, core.RuleNotBegun, deliveryID), nil)
 }
 
 func (s *Service) deleteNotBegun(tx *storage.Tx, deliveryID string) error {
@@ -173,7 +175,7 @@ func (s *Service) Apply(tx *storage.Tx, due core.Due) error {
 		return errors.New("unsupported messaging deadline rule")
 	}
 	bucket := s.owned.In(tx)
-	key := notBegunKey(due.Subject, due.Deadline)
+	key := deadlineKey(due.Deadline, core.RuleNotBegun, due.Subject)
 	_, found, err := bucket.Get("deadlines", key)
 	if err != nil || !found {
 		return err
@@ -210,7 +212,7 @@ func currentHandoverDeadline(d deliveryRecord, due core.Due) bool {
 }
 
 func (s *Service) expireHandover(tx *storage.Tx, due core.Due) error {
-	bucket, key := s.owned.In(tx), handoverDeadlineKey(due.Subject, due.Deadline)
+	bucket, key := s.owned.In(tx), deadlineKey(due.Deadline, core.RuleHandoverUncertain, due.Subject)
 	_, found, err := bucket.Get("deadlines", key)
 	if err != nil || !found {
 		return err

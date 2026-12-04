@@ -75,7 +75,7 @@ func TestControllerConfigure(t *testing.T) {
 	}
 	root := filepath.Join(parent, "bus")
 	families := identity.Families()
-	configure := ControllerConfigure(families)
+	configure := ControllerConfigureWithHosted(families, nil, CheckHostedTarget)
 	opts := controllerOptions(root)
 	first, err := configure(context.Background(), opts, nil)
 	if err != nil || first.Code != contract.CodeOK {
@@ -197,7 +197,7 @@ func TestReconfigureEndpointRefusals(t *testing.T) {
 	root := maintenanceRoot(t, identity.Families(), "example-hat", testOrigin)
 	path := filepath.Join(root, "endpoint.json")
 	raw := snapshot(t, path).data
-	configure := ControllerConfigure(identity.Families())
+	configure := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)
 	opts := controllerOptions(root)
 
 	for _, name := range []string{"trust-root.crt", "tls-server.crt", "tls-server.private"} {
@@ -288,7 +288,7 @@ func TestControllerRefusesUnsafeRoot(t *testing.T) {
 			case "parent":
 				root = filepath.Join(root, "absent", "bus")
 			}
-			_, err := ControllerConfigure(identity.Families())(context.Background(), controllerOptions(root), nil)
+			_, err := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)(context.Background(), controllerOptions(root), nil)
 			requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "root"})
 		})
 	}
@@ -302,7 +302,7 @@ func TestControllerRefusesLockDirectory(t *testing.T) {
 	if err := platform.CreateOwnerOnlyDir(filepath.Join(root, platform.StoreLockFile)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := ControllerConfigure(identity.Families())(context.Background(), controllerOptions(root), nil)
+	_, err := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)(context.Background(), controllerOptions(root), nil)
 	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "root"})
 }
 
@@ -319,7 +319,7 @@ func TestControllerRollsBackFirstTransactionFailure(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Name() != platform.StoreLockFile {
 		t.Fatalf("rollback left %d files, read error %v", len(entries), err)
 	}
-	result, err := ControllerConfigure(identity.Families())(context.Background(), controllerOptions(root), nil)
+	result, err := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)(context.Background(), controllerOptions(root), nil)
 	if err != nil || result.Code != contract.CodeOK {
 		t.Fatalf("retry after rollback = %s, %v", result.Code, err)
 	}

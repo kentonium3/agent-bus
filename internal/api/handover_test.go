@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/handoverkey"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/status"
@@ -96,6 +98,18 @@ func (f handoverFixture) send(key, recipient string) string {
 	return sent.Deliveries[0].ID
 }
 
+// sendWithFixedIDs controls the message and delivery ID draws during send.
+func (f handoverFixture) sendWithFixedIDs(key, recipient string) string {
+	original := rand.Reader
+	defer func() { rand.Reader = original }()
+	draws := make([]byte, 64)
+	for i := range 26 {
+		draws[32+i] = byte(10 + i)
+	}
+	rand.Reader = io.MultiReader(bytes.NewReader(draws), original)
+	return f.send(key, recipient)
+}
+
 func handoverRow(t *testing.T, bucket *storage.Bucket, family, id string) map[string]any {
 	t.Helper()
 	raw, found, err := bucket.Get(family, []any{id})
@@ -163,6 +177,9 @@ func (f handoverFixture) refused(w *httptest.ResponseRecorder, httpStatus int, c
 }
 
 type handoverClaimResult struct {
+	Delivery struct {
+		UpdatedAt string `json:"updated_at"`
+	}
 	EffectKey string `json:"effect_key"`
 	Lease     struct {
 		Epoch    uint64
@@ -177,7 +194,8 @@ func (f handoverFixture) checkClaim(id string, w *httptest.ResponseRecorder) han
 	row := f.delivery(id)
 	if row["handover"] != "handing" || row["handover_epoch"] != float64(got.Lease.Epoch) ||
 		got.Lease.Epoch != 1 || got.Lease.Deadline != contract.FormatTime(f.h.clock.Now().Add(30*time.Second)) ||
-		got.EffectKey == "" || row["effect_key"] != got.EffectKey {
+		got.EffectKey == "" || row["effect_key"] != got.EffectKey ||
+		got.Delivery.UpdatedAt != contract.FormatTime(f.h.clock.Now()) || row["updated_at"] != got.Delivery.UpdatedAt {
 		f.t.Fatalf("claim and persisted delivery differ: %s, %+v", w.Body, row)
 	}
 	lease, _ := row["handover_lease"].(map[string]any)
@@ -188,8 +206,13 @@ func (f handoverFixture) checkClaim(id string, w *httptest.ResponseRecorder) han
 }
 
 func TestHandoverClaimHTTP(t *testing.T) {
-	f := newHandoverFixture(t, &adjustableClock{at: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}, true)
-	id := f.send("claim-message", f.worker)
+	clock := &adjustableClock{at: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	f := newHandoverFixture(t, clock, true)
+	id := f.sendWithFixedIDs("claim-message", f.worker)
+	if row := f.delivery(id); id != handoverkey.DeliveryID || row["effect_key"] != handoverkey.EffectKey || row["updated_at"] != contract.FormatTime(clock.at) {
+		t.Fatalf("unexpected minted delivery: %+v", row)
+	}
+	clock.at = clock.at.Add(time.Second)
 	t.Run("transactional_hold", func(t *testing.T) {
 		f.t = t
 		// Apply the uncommitted hold inside the claim's write transaction.
@@ -207,12 +230,15 @@ func TestHandoverClaimHTTP(t *testing.T) {
 		held := f.claim(id, hoWorker, "held")
 		f.h.routes[path] = original
 		f.refused(held, 409, "operator_stopped", `{"seat":"`+hoSeat+`"}`)
-		f.checkClaim(id, f.claim(id, hoWorker, "after-rollback"))
+		if got := f.checkClaim(id, f.claim(id, hoWorker, "after-rollback")); got.EffectKey != handoverkey.EffectKey {
+			t.Fatalf("claim effect key = %q", got.EffectKey)
+		}
 	})
 	for _, tc := range []struct {
 		name, delivery, bearer, code, data string
 		httpStatus                         int
 	}{
+		{"invalid-id", "d-invalid", hoWorker, "request_invalid", `{"pointer":"/delivery","reason":"format"}`, 400},
 		{"missing", "d-" + id26(99), hoLead, "not_found", "null", 404},
 		{"nonrecipient", id, hoLead, "not_found", "null", 404},
 		{"no_wake", f.send("no-wake-message", f.lead), hoLead, "forbidden", `{"capability":"wake"}`, 403},
@@ -247,7 +273,7 @@ func TestHandoverClaimHTTP(t *testing.T) {
 			t.Fatal("active lease omitted remaining seconds")
 		}
 		for i, state := range []struct{ consumption, handover string }{
-			{"acknowledged", "handing"},
+			{"acknowledged", "handing"}, {"withdrawn", "handing"},
 			{"acknowledged", "not_handed"}, {"withdrawn", "not_handed"},
 			{"pending", "handed"}, {"pending", "handover_uncertain"},
 		} {
@@ -259,6 +285,8 @@ func TestHandoverClaimHTTP(t *testing.T) {
 			})
 			f.refused(f.claim(id, hoWorker, fmt.Sprintf("state-%d", i)), 409, "state_conflict", "null")
 		}
+		f.changeDelivery(id, func(row map[string]any) { row["id"], row["handover"] = "d-"+id26(99), "not_handed" })
+		f.ok(f.claim(id, hoWorker, "wrong-stored-id"), 500, nil)
 	})
 }
 
@@ -283,17 +311,20 @@ func TestHandoverKeyedHTTPReopen(t *testing.T) {
 	clock.at = clock.at.Add(time.Second)
 	// Keep the committed reply at the transport boundary and recover it with a new controller.
 	lost := f.confirm(id, hoWorker, "confirm", claim.Lease.Epoch)
-	f.ok(lost, 200, nil)
+	var result handoverClaimResult
+	f.ok(lost, 200, &result)
 	confirmed := f.delivery(id)
+	wantStamp := contract.FormatTime(clock.at)
 	clock.at = clock.at.Add(31 * time.Second)
 	f.wiringFixture = reopenNoticeFixture(f.wiringFixture, f.root)
 	assertHandoverReplay(t, lost, f.confirm(id, hoWorker, "confirm", claim.Lease.Epoch))
 	assertHandoverReplay(t, first, f.claim(id, hoWorker, "claim"))
 	if got := f.delivery(id); got["handover"] != "handed" || got["handover_lease"] != nil ||
 		got["handover_epoch"] != closed["handover_epoch"] || got["revision"] != confirmed["revision"] ||
-		got["consumption"] != "pending" || got["updated_at"] == legacy["updated_at"] ||
+		got["consumption"] != "pending" || got["updated_at"] == legacy["updated_at"] || got["updated_at"] != wantStamp ||
+		confirmed["updated_at"] != wantStamp || result.Delivery.UpdatedAt != wantStamp ||
 		got["last_change"].(map[string]any)["name"] != "wake.handover_confirm" {
-		t.Fatalf("confirmation or replay changed the wrong fields: %+v", got)
+		t.Fatalf("confirmation timestamp or replay fields: response updated_at %q, stored %+v", result.Delivery.UpdatedAt, got)
 	}
 	attachMust(t, f.store.View(func(tx *storage.Tx) error {
 		groups, err := f.h.app.Messaging.PendingBefore(tx, clock.Now())

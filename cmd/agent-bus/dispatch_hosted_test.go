@@ -4,9 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -41,23 +40,18 @@ func TestHostedSwitchFenceVector(t *testing.T) {
 		hostedVectorOK(t, err)
 		var ep contract.EndpointFile
 		hostedVectorOK(t, json.Unmarshal(endpoint, &ep))
-		bearer, err := os.ReadFile(filepath.Join(root, "operator.bearer"))
+		bearer, err := fixture.ReadOperatorBearer(root)
 		hostedVectorOK(t, err)
-		trust, err := os.ReadFile(filepath.Join(root, "trust-root.crt"))
+		trust, err := fixture.ReadTrustRoot(root)
 		hostedVectorOK(t, err)
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM(trust) {
-			t.Fatal("fixture controller trust root did not parse")
-		}
 		dialer := &net.Dialer{Timeout: time.Second}
-		transport := &http.Transport{
-			TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
-			DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-				return dialer.DialContext(ctx, network, ep.Listen)
-			},
+		transport, err := fixture.HostedTransport(trust)
+		hostedVectorOK(t, err)
+		transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, network, ep.Listen)
 		}
-		t.Cleanup(transport.CloseIdleConnections)
 		client := &http.Client{Transport: transport, Timeout: 10 * time.Second}
+		t.Cleanup(client.CloseIdleConnections)
 
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		pauseCheck := func() (install.HostedTargetCheck, <-chan struct{}, context.CancelFunc) {
@@ -85,20 +79,13 @@ func TestHostedSwitchFenceVector(t *testing.T) {
 			<-serverDone
 			hostedVectorOK(t, serverErr)
 		})
-		for {
-			conn, err := dialer.DialContext(ctx, "tcp", ep.Listen)
-			if err == nil {
-				hostedVectorOK(t, conn.Close())
-				break
-			}
-			select {
-			case <-serverDone:
-				t.Fatalf("controller exited before readiness: %v", serverErr)
-			case <-ctx.Done():
-				t.Fatal("controller did not become ready")
-			case <-time.After(10 * time.Millisecond):
-			}
+		err = fixture.WaitTCPReady(ctx, func() (net.Conn, error) {
+			return dialer.DialContext(ctx, "tcp", ep.Listen)
+		}, serverDone)
+		if errors.Is(err, fixture.ErrExitedBeforeReady) {
+			t.Fatalf("controller exited before readiness: %v", serverErr)
 		}
+		hostedVectorOK(t, err)
 
 		type reply struct {
 			status int
@@ -113,7 +100,7 @@ func TestHostedSwitchFenceVector(t *testing.T) {
 				return reply{err: err}
 			}
 			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(bearer)))
+			req.Header.Set("Authorization", "Bearer "+bearer)
 			req.Header.Set("Idempotency-Key", key)
 			resp, err := client.Do(req)
 			if err != nil {
@@ -247,47 +234,43 @@ func TestHostedOwnershipVector(t *testing.T) {
 				t.Fatal("hosted reply disclosed a credential")
 			}
 		}
-		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		listen, release, err := fixture.FreeAddr("127.0.0.1")
 		hostedVectorOK(t, err)
-		listen := listener.Addr().String()
-		hostedVectorOK(t, listener.Close())
+		hostedVectorOK(t, release())
 		origin := "https://" + listen
 		run(t, contract.CodeOK, "", "controller", "configure", "--hat", "example", "--origin", origin, "--listen", listen)
-		trustPath := filepath.Join(root, "trust-root.crt")
-		trust, err := os.ReadFile(trustPath)
+		trustPath := fixture.TrustRootPath(root)
+		trust, err := fixture.ReadTrustRoot(root)
 		hostedVectorOK(t, err)
-		rawBearer, err := os.ReadFile(filepath.Join(root, "operator.bearer"))
+		bearer, err = fixture.ReadOperatorBearer(root)
 		hostedVectorOK(t, err)
-		bearer = strings.TrimSpace(string(rawBearer))
 		local, err := cli.DefaultLocal()
 		hostedVectorOK(t, err)
 		hostedVectorOK(t, fixture.InstallOperator(local, origin, "example", "example-machine", trustPath, "claude", bearer, trust))
 
 		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-		stopped := make(chan error, 1)
-		go func() { stopped <- api.Run(ctx, hostedControllerConfig(root, access.Check)) }()
-		waited := false
+		serverDone := make(chan struct{})
+		var serverErr error
+		go func() {
+			defer close(serverDone)
+			serverErr = api.Run(ctx, hostedControllerConfig(root, access.Check))
+		}()
+		reported := false
 		t.Cleanup(func() {
 			cancel()
-			if !waited {
-				hostedVectorOK(t, <-stopped)
+			<-serverDone
+			if !reported {
+				hostedVectorOK(t, serverErr)
 			}
 		})
-		for {
-			conn, err := net.DialTimeout("tcp", listen, 100*time.Millisecond)
-			if err == nil {
-				hostedVectorOK(t, conn.Close())
-				break
-			}
-			select {
-			case err := <-stopped:
-				waited = true
-				t.Fatalf("controller exited before readiness: %v", err)
-			case <-ctx.Done():
-				t.Fatal("controller did not become ready")
-			case <-time.After(10 * time.Millisecond):
-			}
+		err = fixture.WaitTCPReady(ctx, func() (net.Conn, error) {
+			return net.DialTimeout("tcp", listen, 100*time.Millisecond)
+		}, serverDone)
+		if errors.Is(err, fixture.ErrExitedBeforeReady) {
+			reported = true
+			t.Fatalf("controller exited before readiness: %v", serverErr)
 		}
+		hostedVectorOK(t, err)
 		client, err := fixture.HostedClient(trust)
 		hostedVectorOK(t, err)
 		t.Cleanup(client.CloseIdleConnections)
@@ -376,3 +359,5 @@ func hostedVectorOK(t *testing.T, err error) {
 		t.Fatal(err)
 	}
 }
+
+// Known limit: hosted readiness probe cancellation, early server exit, and TCP close errors lack dedicated tests.

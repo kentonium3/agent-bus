@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"os/user"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -21,6 +20,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+	"github.com/kentonium3/agent-bus/internal/launcher"
 )
 
 const (
@@ -294,7 +294,7 @@ exit 2
 
 // The configured adapter catches any attempt to cross the account switch.
 func (x *executor) monitorHostedChild() error {
-	account, err := user.LookupId(strconv.Itoa(os.Geteuid()))
+	account, err := launcher.ResolveLaunchAccount(nil, true)
 	if err != nil {
 		return errors.New("hosted child monitor requires a named effective user")
 	}

@@ -18,12 +18,9 @@ func (s *Service) reconcileParty(c *op.Call, d deliveryRecord) (bool, error) {
 	if d.Recipient == id {
 		return true, nil
 	}
-	m, ok, err := s.loadMessage(c.Tx, d.Message.Sequence)
+	m, err := s.requiredDeliveryMessage(c.Tx, d)
 	if err != nil {
 		return false, err
-	}
-	if !ok {
-		return false, errors.New("delivery message missing")
 	}
 	lead, err := s.deps.Members.CurrentLead(c.Tx, id, m.Conversation, c.Now)
 	if err == nil && !lead {
@@ -68,11 +65,7 @@ func (s *Service) reconcileHandover(c *op.Call, request reconcileRequest, d deli
 	}
 	d.Handover = next
 	d.Evidence = append(d.Evidence, request.Evidence)
-	if err := s.saveDelivery(c.Tx, &d); err != nil {
-		return contract.Result{}, err
-	}
-	d.UpdatedAt = contract.FormatTime(c.Tx.Now())
-	return contract.Result{Code: contract.CodeOK, Data: data{"delivery": deliveryDetail(d, party)}}, nil
+	return s.saveDeliveryOK(c.Tx, d, party, data{})
 }
 
 func (s *Service) replayReconcile(c *op.Call, saved contract.Result) (contract.Result, error) {
@@ -80,14 +73,7 @@ func (s *Service) replayReconcile(c *op.Call, saved contract.Result) (contract.R
 	if err := json.Unmarshal(c.Body, &request); err != nil || request.Facet != "handover" {
 		return saved, err
 	}
-	d, found, err := s.loadDelivery(c.Tx, request.Delivery)
-	if err != nil {
-		return contract.Result{}, err
-	}
-	if !found {
-		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
-	}
-	party, err := s.reconcileParty(c, d)
+	d, party, err := s.reconcileDelivery(c, request.Delivery)
 	if err != nil {
 		return contract.Result{}, err
 	}

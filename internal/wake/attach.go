@@ -21,7 +21,7 @@ var (
 )
 
 func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	return attach(args, stdin, stdout, stderr, time.Second)
+	return MainWithTiming(args, stdin, stdout, stderr, AttachTiming{})
 }
 
 // AttachTiming lets acceptance tests control intent deadlines and observe
@@ -36,10 +36,6 @@ type AttachTiming struct {
 
 func MainWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, timing AttachTiming) int {
 	return attachWithTiming(args, stdin, stdout, stderr, time.Second, timing)
-}
-
-func attach(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration) int {
-	return attachWithTiming(args, stdin, stdout, stderr, second, AttachTiming{})
 }
 
 func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration, timing AttachTiming) int {

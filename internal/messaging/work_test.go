@@ -235,7 +235,7 @@ func TestAssignRecordsAndReceipt(t *testing.T) {
 		if err != nil || !found || o.State != "open" || o.Delivery != delivery || o.Requester != leadID || o.LastChange.Name != "work.assign" {
 			t.Fatalf("assignment obligation = %+v, %t, %v", o, found, err)
 		}
-		raw, found, err := bucket.Get("deadlines", notBegunKey(delivery, exampleTime.Add(42*time.Second)))
+		raw, found, err := bucket.Get("deadlines", deadlineKey(exampleTime.Add(42*time.Second), core.RuleNotBegun, delivery))
 		if err != nil || !found || string(raw) != `{"schema_version":1}` {
 			t.Fatalf("assignment deadline = %s, %t, %v", raw, found, err)
 		}
@@ -257,8 +257,57 @@ func TestWorkTransitionsAndReplay(t *testing.T) {
 	f.refuse("work.begin", leadID, data{"delivery": delivery}, contract.CodeNotFound, nil)
 	f.refuse("work.finish", otherID, data{"request": request.ID, "outcome": "completed", "body": "Example."}, contract.CodeNotFound, nil)
 	f.refuse("work.finish", workerID, data{"request": request.ID, "outcome": "completed", "body": "Example."}, contract.CodeStateConflict, nil)
+	var corrupt []byte
+	f.update(func(tx *storage.Tx) (err error) {
+		d := mustLoadWP10Delivery(t, f, tx, delivery)
+		tx.SetNow(exampleTime.Add(-time.Second))
+		d.Revision = 0 // The Go decoder accepts this row, but its next PutRecord fails.
+		corrupt, err = json.Marshal(d)
+		if err != nil {
+			return err
+		}
+		return f.service.saveDelivery(tx, &d)
+	})
+	key, beginBody := []any{delivery}, data{"delivery": delivery}
+	restore := f.replaceRow("deliveries", key, []byte("{"))
+	var syntax *json.SyntaxError
+	if _, err := f.call("work.begin", workerID, beginBody, nil); !errors.As(err, &syntax) {
+		t.Fatalf("begin storage error = %v", err)
+	}
+	restore()
+	restore = f.replaceRow("deliveries", key, corrupt)
+	f.refuse("work.begin", workerID, beginBody, contract.CodeRecordCorrupt, data{"bucket": "messaging", "family": "deliveries"})
+	err := f.store.Update(func(tx *storage.Tx) error {
+		stamp(tx)
+		result, err := f.service.cancel(&op.Call{Tx: tx, Now: tx.Now(), Principal: principal(leadID), Body: []byte(`{"request":"` + request.ID + `"}`)})
+		o, _, readErr := f.service.loadObligation(tx, request.ID, workerID)
+		_, inbox, inboxErr := f.service.owned.In(tx).Get("inbox", []any{workerID, request.Sequence, delivery})
+		if err == nil || result.Data != nil || readErr != nil || inboxErr != nil || o.State != "cancelled" || !inbox {
+			t.Fatalf("cancel save failure order: result=%+v error=%v obligation=%+v inbox=%v", result, err, o, inbox)
+		}
+		return err
+	})
+	var refusal *contract.Refusal
+	if !errors.As(err, &refusal) || refusal.Code != contract.CodeRecordCorrupt {
+		t.Fatalf("cancel save = %v", err)
+	}
+	restore()
+	members := f.service.deps.Members.(*fakeMembers)
+	activity := members.ActivityFunc
+	members.ActivityFunc = func(tx *storage.Tx, id string, presence *string, at time.Time) (core.SessionView, error) {
+		d := mustLoadWP10Delivery(t, f, tx, delivery)
+		due, err := f.service.Due(tx, exampleTime.Add(15*time.Minute))
+		if err != nil || d.UpdatedAt != contract.FormatTime(exampleTime) || len(due) != 0 {
+			t.Fatalf("activity ran before save or deadline cleanup: %+v, %+v, %v", d, due, err)
+		}
+		return activity(tx, id, presence, at)
+	}
 	first := f.begin(delivery)
+	members.ActivityFunc = activity
 	view := first.Data.(data)
+	if stamp := view["delivery"].(data)["updated_at"]; stamp != contract.FormatTime(exampleTime) {
+		t.Fatalf("begin response timestamp = %v", stamp)
+	}
 	if sess := view["session"].(*core.SessionView); sess.State != "working" || sess.Incarnation != 1 || *f.activities[0] != "working" {
 		t.Fatalf("begin session = %+v", sess)
 	}

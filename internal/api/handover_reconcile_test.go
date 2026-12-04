@@ -110,10 +110,13 @@ func TestHandoverReconcileHTTPAndReplay(t *testing.T) {
 
 	body["evidence"] = map[string]any{"kind": "provider_rejected", "effect_key": effectKey, "reference": "rejection-1", "note": "provider terminal rejection"}
 	write := func(key string) *httptest.ResponseRecorder { return handoverReconcile(f, body, hoWorker, key) }
+	clock.at = clock.at.Add(time.Second)
 	first := write("accepted")
-	f.ok(first, 200, nil)
+	var mutation handoverClaimResult
+	f.ok(first, 200, &mutation)
 	saved := f.delivery(id)
-	if saved["handover"] != "not_handed" || !strings.Contains(first.Body.String(), "provider terminal rejection") ||
+	if mutation.Delivery.UpdatedAt != contract.FormatTime(clock.at) || saved["updated_at"] != mutation.Delivery.UpdatedAt ||
+		saved["handover"] != "not_handed" || !strings.Contains(first.Body.String(), "provider terminal rejection") ||
 		len(saved["evidence"].([]any)) != 1 || saved["consumption"] != before["consumption"] || !reflect.DeepEqual(saved["claim"], before["claim"]) {
 		t.Fatalf("H5 did not preserve work or retain evidence: %+v", saved)
 	}

@@ -2,7 +2,6 @@ package messaging
 
 import (
 	"encoding/json"
-	"errors"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -31,19 +30,13 @@ func (s *Service) ack(c *op.Call) (contract.Result, error) {
 	id := c.Principal.SessionID
 	deliveries := make([]deliveryRecord, 0, len(request.Deliveries))
 	for _, deliveryID := range request.Deliveries {
-		d, ok, err := s.loadDelivery(c.Tx, deliveryID)
+		d, err := s.recipientDelivery(c, deliveryID)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		if !ok || d.Recipient != id {
-			return contract.Result{}, contract.Refuse(contract.CodeNotFound)
-		}
-		m, ok, err := s.loadMessage(c.Tx, d.Message.Sequence)
+		m, err := s.requiredDeliveryMessage(c.Tx, d)
 		if err != nil {
 			return contract.Result{}, err
-		}
-		if !ok {
-			return contract.Result{}, errors.New("delivery message missing")
 		}
 		if m.Kind == "request" {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus work begin")

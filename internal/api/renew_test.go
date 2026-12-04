@@ -18,6 +18,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/messaging"
 	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestReadRenewalPreservesSessionLastChange(t *testing.T) {
@@ -26,7 +27,7 @@ func TestReadRenewalPreservesSessionLastChange(t *testing.T) {
 	sentAt := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	deadline := sentAt.Add(90 * time.Second)
 	send := storage.Change{By: "command", Name: "message.send", Actor: &id}
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	bucket := store.Owner("membership")
 	key := []any{id}
 	if err := store.Update(func(tx *storage.Tx) error {
@@ -227,7 +228,7 @@ func seededGate(t *testing.T, clock *adjustableClock, at time.Time, state, rule 
 		t.Fatal(err)
 	}
 	p := op.Principal{Kind: op.Session, AgentID: agent}
-	store := tempStore(t, Families(), func(store *storage.Store, tx *storage.Tx) error {
+	store := storagetest.TempStore(t, Families(), func(store *storage.Store, tx *storage.Tx) error {
 		owner := store.Owner("membership")
 		p.SessionID = seedGateSession(t, tx, owner, at, agent, "own-conversation", state, rule)
 		if err := seedGateAgent(tx, owner, agent); err != nil {

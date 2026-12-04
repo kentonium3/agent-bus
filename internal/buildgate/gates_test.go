@@ -28,13 +28,13 @@ type budget struct {
 const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/slice-1-contracts", "internal/hostedtransport", "internal/hostedtransport/t3double", "internal/contracttest/clockwire"
 
 var budgets = []budget{
-	{"contract", 1321, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead ruling 2026-12-04 11:25Z: exact measured 4d+4f.1 combined (main 1,315 + 4f.1 +6)
+	{"contract", 1327, []string{"internal/contract", "internal/core", embeddedContracts}}, // #143: exact receiver cap
 	{"platform", 1910, []string{"internal/platform"}},                                     // #125 Windows eager identity primitive
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1302, []string{"internal/governance"}},
 	{"membership", 4925, []string{"internal/membership"}}, // #136 lean cleanup: measured + 3%, min(old, round(x1.03))
-	{"messaging", 2450, []string{"internal/messaging"}},
+	{"messaging", 2421, []string{"internal/messaging"}},   // #143: min(2450, 2351 * 103 / 100)
 	{"roster", 357, []string{"internal/roster"}},
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
@@ -42,10 +42,10 @@ var budgets = []budget{
 	{"cli", 6118, []string{"internal/cli", "cmd/agent-bus"}}, // 4d: min(main cap 5,889 + 4d 230, floor(5,940 x 1.03)) after merging main
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
 	{"transport", 530, []string{hostedTransport}},            // lead ruling 2026-12-04: 4d post-merge F2 + F1a, exactly measured (475 + 55)
-	{"t3double", 360, []string{hostedDouble}},                // 4d measured x 1.03 (350)
+	{"t3double", 355, []string{hostedDouble}},                // #143: min(360, 345 * 103 / 100)
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
-	{"launcher", 809, []string{"internal/launcher"}},
-	{"wake", 2288, []string{"internal/wake"}}, // WP04: measured 2,221 lines plus 3%, rounded
+	{"launcher", 797, []string{"internal/launcher"}},         // #143: exact receiver cap
+	{"wake", 2280, []string{"internal/wake"}},                // #143: min(2288, 2214 * 103 / 100)
 }
 
 var excluded = []string{
@@ -120,7 +120,11 @@ func TestSizeGate(t *testing.T) {
 			count += n
 		}
 		t.Logf("%-14s %6d %6d", b.name, count, b.max)
-		if err := checkBudget(b.name, count, b.max); err != nil {
+		if b.name == "contract" || b.name == "launcher" {
+			if count != b.max {
+				t.Errorf("%s: %d lines differs from exact budget %d", b.name, count, b.max)
+			}
+		} else if err := checkBudget(b.name, count, b.max); err != nil {
 			t.Error(err)
 		}
 		total += count

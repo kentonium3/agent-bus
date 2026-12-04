@@ -107,6 +107,11 @@ func createDirectories(path string) error {
 }
 
 func decodeMachine(data []byte, shape *contract.Shape, dest any, failure *contract.Refusal) error {
+	return DecodeMachine(data, shape, dest, failure)
+}
+
+// DecodeMachine validates the document before decoding it into dest.
+func DecodeMachine(data []byte, shape *contract.Shape, dest any, failure *contract.Refusal) error {
 	if _, refusal := contract.DecodeWithReport(
 		data,
 		shape,
