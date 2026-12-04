@@ -194,3 +194,7 @@ and OS exclusions. The combined candidate requires 78 passes and zero gaps,
 failures and exclusions. CI retains the separately pinned format-3 baseline
 of 60 passes and requires the `seat-http-pipeline` trace for steps 25–53 and
 the D75 handover step evidence.
+
+**Slice 4d known limit.** Separate CLI homes do not share local coordination.
+For the same operator and retry key, both can pin the same epoch and each
+create a hosted thread. The guard belongs to Slice 4e.2.

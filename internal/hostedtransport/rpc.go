@@ -16,6 +16,9 @@ import (
 
 // AfterLaunchWrite is installed only by the tagged test harness.
 var AfterLaunchWrite func()
+
+// BeforeLaunchWrite lets the tagged test harness observe or refuse the launch write.
+var BeforeLaunchWrite func([]byte, *CreateResult) error
 var rpcLimits = map[bool]time.Duration{false: shortLimit, true: 15 * time.Second}
 var httpRefusals = map[int]Kind{400: AuthRefused, 401: AuthRefused, 403: AuthRefused, 426: VersionUnsupported}
 
@@ -89,6 +92,11 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 	}
 	// Append the persisted payload verbatim.
 	frame := append([]byte(`{"_tag":"Request","id":"0","tag":"`+method+`","headers":[],"payload":`), payload...)
+	if launch && BeforeLaunchWrite != nil {
+		if err := BeforeLaunchWrite(payload, out.(*CreateResult)); err != nil {
+			return err
+		}
+	}
 	if err := conn.Write(call, websocket.MessageText, append(frame, '}')); err != nil {
 		return RPCError{wireError(call, err), launch}
 	}

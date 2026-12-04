@@ -1,0 +1,133 @@
+work_packages:
+- id: WP01
+  title: "Slice 4d record fixes"
+  dependencies: []
+  owned_files:
+  - "docs/design/slice-4-contracts/vectors/hosted.json"
+  - "docs/design/slice-4-contracts/contract-tests.md"
+  - "internal/contracttest/gates/testdata/slice4b-contract-pins.txt"
+  requirement_refs:
+  - "FR-011"
+  - "C-004"
+  - "C-005"
+  - "C-006"
+  plan_concern_refs:
+  - "IC-01"
+  subtasks:
+  - "T001"
+  - "T002"
+  - "T003"
+  prompt_file: tasks/WP01-slice-4d-record-fixes.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP02
+  title: "Private input, scanner, guard and evidence"
+  dependencies: []
+  owned_files:
+  - "cmd/agent-bus/hosted_tty_test.go"
+  - "cmd/agent-bus/hosted_tty_linux_test.go"
+  - "cmd/agent-bus/hosted_tty_darwin_test.go"
+  - "cmd/agent-bus/hosted_live_guard_test.go"
+  - "internal/hostedtransport/t3double/double.go"
+  requirement_refs:
+  - "FR-001"
+  - "FR-002"
+  - "FR-003"
+  - "FR-009"
+  - "NFR-001"
+  - "NFR-002"
+  - "NFR-003"
+  - "C-001"
+  - "C-002"
+  - "C-003"
+  - "C-005"
+  - "C-006"
+  plan_concern_refs:
+  - "IC-02"
+  subtasks:
+  - "T004"
+  - "T005"
+  - "T006"
+  - "T007"
+  - "T008"
+  prompt_file: tasks/WP02-private-input-scanner-guard-evidence.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP03
+  title: "Worker protocol, suite, tripwire and offline rehearsal"
+  dependencies:
+  - "WP02"
+  owned_files:
+  - "internal/hostedtransport/rpc.go"
+  - "cmd/agent-bus/hosted_create_test.go"
+  - "cmd/agent-bus/hosted_barrier_test.go"
+  requirement_refs:
+  - "FR-003"
+  - "FR-004"
+  - "FR-005"
+  - "FR-006"
+  - "FR-010"
+  - "NFR-001"
+  - "NFR-002"
+  - "NFR-003"
+  - "C-002"
+  - "C-003"
+  - "C-005"
+  - "C-006"
+  plan_concern_refs:
+  - "IC-03"
+  subtasks:
+  - "T009"
+  - "T010"
+  - "T011"
+  - "T012"
+  - "T013"
+  - "T014"
+  prompt_file: tasks/WP03-worker-suite-tripwire-rehearsal.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol
+- id: WP04
+  title: "Live rows, teardown verification and CI"
+  dependencies:
+  - "WP03"
+  owned_files:
+  - "cmd/agent-bus/hosted_live_test.go"
+  - ".github/workflows/ci.yml"
+  requirement_refs:
+  - "FR-001"
+  - "FR-002"
+  - "FR-003"
+  - "FR-004"
+  - "FR-005"
+  - "FR-006"
+  - "FR-008"
+  - "FR-009"
+  - "FR-010"
+  - "NFR-001"
+  - "NFR-002"
+  - "NFR-003"
+  - "C-001"
+  - "C-002"
+  - "C-003"
+  - "C-004"
+  - "C-005"
+  - "C-006"
+  plan_concern_refs:
+  - "IC-03"
+  subtasks:
+  - "T015"
+  - "T016"
+  - "T017"
+  - "T018"
+  - "T019"
+  prompt_file: tasks/WP04-live-rows-teardown-ci.md
+  agent_profile: implementer-ivan
+  role: implementer
+  agent: codex
+  model: gpt-6.2-sol

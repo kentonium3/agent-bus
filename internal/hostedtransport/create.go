@@ -124,18 +124,19 @@ type Projection struct {
 	Thread         struct{ ID string }
 	Messages, Runs []struct{}
 }
+type CreateResult struct {
+	ThreadID   string
+	Projection Projection
+	Resumed    *bool
+	Sequence   json.RawMessage
+}
 
 // Launch prepares the exact payload after the authenticated socket is open.
 func (e Environment) Launch(ctx context.Context, c Credential, threadID string, prepare func(context.Context) ([]byte, error)) error {
 	if threadID == "" || prepare == nil {
 		return ResponseInvalid
 	}
-	var reply struct {
-		ThreadID   string
-		Projection Projection
-		Resumed    *bool
-		Sequence   json.RawMessage
-	}
+	var reply CreateResult
 	if err := e.rpc(ctx, c, launchMethod, nil, &reply, "", prepare); err != nil {
 		return err
 	}
