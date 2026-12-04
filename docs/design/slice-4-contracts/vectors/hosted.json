@@ -5946,6 +5946,61 @@
         }
       ],
       "setup": "seated"
+    },
+    {
+      "id": "hc-hosted-transport-pairing",
+      "title": "Bind pairing and create transport to the verified environment",
+      "cites": ["D74"],
+      "ci": true,
+      "setup": "",
+      "note": "Check discovery precedence, stale PID and failed-origin fallback, malformed discovery, direct loopback IP-literal origins, and refusal of proxying, redirects and other origins. Verify exchange with single-use and expired codes, exact grants, token type and expiry. Upgrade 401 yields re_pair_required. Upgrade 426 yields version_unsupported after exactly one protocol-2 upgrade request and zero retries on another version, scheme, host or address. Check eligible selection for both providers, config success and deadline, selection refusals, create-only reply validation and outcome_unknown on a stalled create that may have been written.",
+      "steps": [
+        { "harness": { "action": "hosted_create_check", "args": {} } }
+      ]
+    },
+    {
+      "id": "hc-hosted-pairing-restore",
+      "title": "Keep pairing secret and require a fresh exchange after restore",
+      "cites": ["D74"],
+      "ci": true,
+      "setup": "",
+      "note": "Authenticate with the generated canary. Detect each of four separate raw, JSON-escaped, URL-encoded and base64 plants per collection channel before scanning clean success and refusal captures. Verify both snapshot members exclude the credential. Real restore makes the old pairing unusable to the bus and a fresh exchange recovers access. Cover unsafe and corrupt entries, interruption at credential invalidation and database publication, and wrong-environment substitution.",
+      "steps": [
+        { "harness": { "action": "hosted_create_check", "args": {} } }
+      ]
+    },
+    {
+      "id": "hc-launch-lost-reply",
+      "title": "Recover the original hosted create across interruption and hook return",
+      "cites": ["D74"],
+      "ci": true,
+      "setup": "",
+      "note": "For each provider, use genuine hosted seatWrite and the real controller to cover a kill after valid reply (1 to 1) and one pre-commit drop (0 to 1). Reopen each in a new CLI process via the attempt reference and via retry-key reuse. Also exercise two concurrent reopens. Require exactly one thread and zero messages at the end. WP04 T022's focused tests prove the full interruption and replay matrix.",
+      "steps": [
+        { "harness": { "action": "hosted_create_check", "args": {} } }
+      ]
+    },
+    {
+      "id": "hc-launch-lookup-reopen",
+      "title": "Replay before exact projection and retain the fence on refusal",
+      "cites": ["D74"],
+      "ci": true,
+      "setup": "",
+      "note": "For each provider, use the real controller to verify that one lookup mismatch persists an uncertain outcome after the logical-clock join deadline, with the original reservation, receipt and deliveries preserved. Verify one changed-payload refusal with zero additional launch calls and a reopen across a changed executable identity. WP04 T022's focused tests prove the full lookup and reopen matrix, including malformed and unsafe D74.",
+      "steps": [
+        { "harness": { "action": "hosted_create_check", "args": {} } }
+      ]
+    },
+    {
+      "id": "hc-hosted-create-closed-control",
+      "title": "Keep ordinary admission closed and prove the harness can create",
+      "cites": ["D74"],
+      "ci": true,
+      "setup": "",
+      "note": "Run CLI and authenticated raw HTTP start and resume for both providers on the same safely enabled fixture against the untagged release and contractclock candidate. Require the existing refusal and zero new reservations, child launches and T3 calls. For each provider, the ordinary hostedintegration command performs zero hosted writes and the managed test executable creates successfully on the same seeded owned fixture. Verify historical receipt replay separately.",
+      "steps": [
+        { "harness": { "action": "hosted_create_check", "args": {} } }
+      ]
     }
   ]
 }

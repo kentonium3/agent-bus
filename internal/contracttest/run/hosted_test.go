@@ -48,8 +48,8 @@ func TestHostedVectorsManagedPreflight(t *testing.T) {
 			}
 		}
 	}
-	if found != 6 {
-		t.Fatalf("found %d hosted vectors, want 6", found)
+	if found != 11 {
+		t.Fatalf("found %d hosted vectors, want 11", found)
 	}
 }
 

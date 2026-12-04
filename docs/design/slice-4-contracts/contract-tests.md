@@ -1,11 +1,12 @@
 # Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. There are 73 active cases on Linux and macOS, including
-60 inherited cases.
-Slice 4c amends `seat-configure` in place. D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
-`ho-guards` owns literal coverage of `lease_not_held`. See the
-[freeze decisions D69–D71](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
+the repository root. There are 78 active cases on Linux and macOS. The 66
+Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
+D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
+Slice 4c amends `seat-configure` in place. `ho-guards` owns literal coverage of
+`lease_not_held`. See the
+[freeze decisions D69–D75](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
 ## Seats: configure, start, report, pause, status
 
@@ -172,10 +173,24 @@ fixtures stay isolated in the runner workspace.
 The fixture records any T3 executable or launch-child invocation. The
 closed-policy vector asserts that both logs stay empty on Linux and macOS.
 
-Before the product work packages land, the expected candidate failures are
-`seat-configure` and `hc-seat-configure-reopen` at hosted pair admission,
-`hc-switch-disabled` at the disabled admission result,
-`hc-switch-refused`, `hc-switch-unsafe`, `hc-status-reopen` and
-`hc-hosted-preflight` at the hosted switch or admission wiring. A base fixture failure,
-missing input, admission gap or unrelated regression requires separate
-diagnosis. This list is an expectation for the first candidate run.
+## Managed hosted create and recovery
+
+These vectors extend `vectors/hosted.json`. Each starts with an empty setup
+and runs one `hosted_create_check` step with empty arguments. The managed runner
+selects a fixed test and mandatory subcases by vector ID. The tagged command
+test installs the hook. Action evidence uses fixed symbols and counts.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `hc-hosted-transport-pairing` | Safe discovery precedence and fallback, exchange and expiry, provider selection for both drivers, config deadline and stalled create. On 426 require exactly one protocol-2 upgrade and zero retries on another version, scheme, host or address | `re_pair_required`, `version_unsupported`, `response_invalid`, `could_not_check`, `not_found`, `disabled`, `unauthenticated`, `state_conflict`, `outcome_unknown` | D74 |
+| `hc-hosted-pairing-restore` | Authenticated canary, separate detection of all four encodings per collection channel, clean success and refusal captures, snapshot exclusion, real restore through invalidation and DB publication, unsafe or corrupt pairing and fresh exchange | `re_pair_required`, `state_conflict` | D74 |
+| `hc-launch-lost-reply` | Both drivers via genuine `seatWrite`. Require 0 → 1 committed threads after caller-ID publication, marker publication or pre-commit drop. Require 1 → 1 after post-commit drop, kill after valid reply or confirmed or uncertain post-commit hook return. Read back open attempt state and marker, and recover the original IDs and exact bytes with one thread and zero messages, including concurrent reopen | `outcome_unknown`, `retry_key_reused` | D74 |
+| `hc-launch-lookup-reopen` | Same launch bytes before direct projection, typed miss and nested-ID mismatch, changed target or payload with zero writes, executable-upgrade reopen, fenced uncertainty, both legacy journal forms and malformed or unsafe D74 | `outcome_unknown`, `state_conflict`, `retry_key_reused`, `record_corrupt`, `unsafe_location`, `busy` | D74 |
+| `hc-hosted-create-closed-control` | Both providers on the same safely enabled fixture. Release and `contractclock` CLI and authenticated HTTP start and resume produce zero new reservations, child launches and T3 calls. The ordinary tagged command makes zero hosted writes and the harness creates from the same seeded owned reservation. Historical receipt replay is checked separately | `could_not_check` | D71, D74 |
+
+Before action registration, the 4d contract-first gate required 66 passes and
+five pending `harness:hosted_create_check` results, with zero product failures
+and OS exclusions. The combined candidate requires 78 passes and zero gaps,
+failures and exclusions. CI retains the separately pinned format-3 baseline
+of 60 passes and requires the `seat-http-pipeline` trace for steps 25–53 and
+the D75 handover step evidence.

@@ -303,10 +303,19 @@ func TestSeatStartAfterUnsetWorkspaceForbidsReservation(t *testing.T) {
 }
 
 func TestSeatStartLostCompetingReplyKeepsAttempt(t *testing.T) {
+	t.Run("terminal", func(t *testing.T) { testSeatStartLostCompetingReply(t, false) })
+	t.Run("hosted", func(t *testing.T) { testSeatStartLostCompetingReply(t, true) })
+}
+
+func testSeatStartLostCompetingReply(t *testing.T, hosted bool) {
+	t.Helper()
 	now := time.Now()
 	launch := map[string]any{"launch_id": "l-00000000000000000000000001", "conversation_ref": "launch-conversation",
 		"join_deadline": contract.FormatTime(now.Add(time.Minute)), "mode": "new", "dispatch": "outstanding"}
 	view := map[string]any{"id": "seat", "state": "starting", "hold_epoch": 0, "workspace": "/workspace", "reservation": launch}
+	if hosted {
+		view["backend"], view["provider"] = "hosted", "codex"
+	}
 	var posts int
 	var originalBody, originalKey string
 	fixture := wpFake(t, func(req *http.Request) (int, []byte) {
@@ -354,8 +363,16 @@ func TestSeatStartLostCompetingReplyKeepsAttempt(t *testing.T) {
 	if err != nil || busy.Code != contract.CodeBusy || busy.Command != "agent-bus start --attempt "+ref || posts != 2 {
 		t.Fatalf("recovered competing reply = %s, command %q, %d requests, %v", busy.Code, busy.Command, posts, err)
 	}
+	wantState := "pending_reconciliation"
+	if hosted {
+		wantState = "sent"
+		again, err := client.ReplayAttempt(t.Context(), ref)
+		if err != nil || again.Code != contract.CodeBusy || again.Command != busy.Command || posts != 3 {
+			t.Fatalf("second hosted replay = %s, %d requests, %v", again.Code, posts, err)
+		}
+	}
 	record, err := client.local.readAttempt(ref)
-	if err != nil || record.State != "pending_reconciliation" || record.Dispatch != nil {
+	if err != nil || record.State != wantState || record.Dispatch != nil {
 		t.Fatalf("competing attempt state = %q, %v", record.State, err)
 	}
 }

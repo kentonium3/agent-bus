@@ -6,14 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf16"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/fixture"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -195,11 +194,6 @@ func (x *executor) withStore(ctx context.Context, write bool, act func(storeHand
 	if x.serverRunningLocked() {
 		return errors.New("server is running")
 	}
-	// Trust boundary: the harness opens a store.db only under a temp root it
-	// created itself (x.tmp), never one named by the target or the vector.
-	// storeRoot refuses any root outside that area (including symlink and ..
-	// escapes) and any store.db that is not a regular file. Within that area
-	// we assume nothing else is racing the path swap, so the open is by name.
 	root, err := x.storeRoot()
 	if err != nil {
 		return err
@@ -242,33 +236,7 @@ func useStore(h storeHandle, act func(storeHandle) error) (err error) {
 }
 
 func (x *executor) storeRoot() (string, error) {
-	outside := errors.New("store root is outside the vector workspace")
-	tmp, err := filepath.EvalSymlinks(x.tmp)
-	if err != nil {
-		return "", outside
-	}
-	root, err := filepath.EvalSymlinks(x.vars.storedString("root"))
-	if err != nil {
-		return "", outside
-	}
-	rel, err := filepath.Rel(tmp, root)
-	if err != nil || !filepath.IsLocal(rel) {
-		return "", outside
-	}
-	info, err := os.Lstat(filepath.Join(root, "store.db"))
-	if errors.Is(err, os.ErrNotExist) {
-		return "", errNoStore
-	}
-	if err != nil {
-		return "", errors.New("cannot inspect store.db")
-	}
-	if !info.Mode().IsRegular() {
-		return "", errors.New("store.db is not a regular file")
-	}
-	if info.Size() == 0 {
-		return "", errNoStore
-	}
-	return root, nil
+	return fixture.StoreRoot(x.tmp, x.vars.storedString("root"), errNoStore)
 }
 
 func canonicalStoreRecord(raw []byte) ([]byte, error) {

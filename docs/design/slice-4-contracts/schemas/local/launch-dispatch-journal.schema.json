@@ -27,6 +27,19 @@
       "required": ["account", "switch_program", "endpoint"],
       "additionalProperties": false
     },
+    "hosted_create": {
+      "description": "D74 replay fence published durably before hosted create. The fingerprint covers the normalized approved launch account and UID. The request digest covers the exact launch payload bytes.",
+      "type": "object",
+      "properties": {
+        "command_id": { "type": "string", "minLength": 1 },
+        "thread_id": { "type": "string", "minLength": 1 },
+        "environment_id": { "type": "string", "minLength": 1 },
+        "target_fingerprint": { "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256" },
+        "request_sha256": { "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256" }
+      },
+      "required": ["command_id", "thread_id", "environment_id", "target_fingerprint", "request_sha256"],
+      "additionalProperties": false
+    },
     "dispatch_end": {
       "oneOf": [
         {
@@ -61,5 +74,12 @@
     "hold_epoch",
     "dispatch_end"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "if": { "required": ["hosted_create"] },
+  "then": {
+    "properties": {
+      "target": false,
+      "dispatch_end": { "type": "null" }
+    }
+  }
 }

@@ -204,6 +204,7 @@ Phase-5 contract changes (slice-2)	1	D70	8cd37ae50c198835dc0b5bc11a4e15c632d1d81
 Phase-5 contract changes (slice-2)	1	D71	d9565d2d819a9934b382a6a2d98010da648567d31f2ecf59ab6979f5e42327d5
 Phase-5 contract changes (slice-2)	1	D72	c0402c2b01d721d69845e8cd26bd6060e71a44c8ba8188f8d01746caa2ce61d7
 Phase-5 contract changes (slice-2)	1	D73	22a539ceda9c1e7d40b055d782c0a979df39015012823757f40db84c9ef326a2
+Phase-5 contract changes (slice-2)	1	D74	d91c52597f005b9a1a053631801113909fa9d672413727e0cf1a9065f8f75ffe
 Phase-5 contract changes (slice-2)	1	D75	78fdcb89cf32b37e3dc9462bc10d8b6509faa2779175aefaf6bcdc53bfc26779
 Slice 5b (store format 3)	1	header	2b629de7966426e01bd5e0f42023cdbb1b6410f0d3ccf86ef7a9ad4e788094a9
 Slice 5b (store format 3)	1	`id-register-other-bearer`	0d07294506940ff6c0ab3e9f4434a87af0d223d7bd310ae09d39189e6997cfce

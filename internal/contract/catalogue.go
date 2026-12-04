@@ -21,6 +21,7 @@ type entry struct {
 }
 
 var catalogue = loadCatalogue()
+var integrationCatalogue map[Code]entry
 
 func loadCatalogue() map[Code]entry {
 	if catalogueReadError != nil {
@@ -49,6 +50,9 @@ func loadCatalogue() map[Code]entry {
 
 func lookup(code Code) entry {
 	row, ok := catalogue[code]
+	if !ok {
+		row, ok = integrationCatalogue[code]
+	}
 	if !ok {
 		panic("unknown catalogue code: " + code)
 	}

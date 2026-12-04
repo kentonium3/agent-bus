@@ -1,0 +1,53 @@
+{
+  "accept_commit": "f5f9f7437ccc5bf60933a9fb28e341342c67151f",
+  "acceptance_history": [
+    {
+      "accept_commit": "f5f9f7437ccc5bf60933a9fb28e341342c67151f",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-04T08:33:40.317705+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "bb9facdbe8c0dbab20ce2bca3e65d02e71524c19",
+      "path_conventions_waived": {
+        "reason": "Go repo layout (cmd/, internal/, colocated _test.go); spec-kitty/spec-kitty#2330 registry workaround"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-04T08:33:40.317705+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "bb9facdbe8c0dbab20ce2bca3e65d02e71524c19",
+  "baseline_merge_commit": "96b1135b999888549bc304d587014a3a14265f82",
+  "contracts": "none",
+  "contracts_rationale": "WP01 (Frozen contracts and early gate) delivers D74, the suite-local pairing schema and the managed vector changes in the existing Slice 1 and Slice 4 contract packages.",
+  "create_return_branch": "feat/slice-4d-hosted-transport",
+  "created_at": "2026-12-03T18:26:09.982829+00:00",
+  "flattened": true,
+  "friendly_name": "Slice 4d: hosted transport, create and recovery",
+  "merged_at": "2026-12-04T08:34:19.115905+00:00",
+  "merged_commit": "4a9f6bf1102d538aec6a263260dec617775eba3e",
+  "mid8": "01M8YJG8",
+  "mission_base_sha": "96b1135b999888549bc304d587014a3a14265f82",
+  "mission_branch": "kitty/mission-slice-4d-hosted-transport-01M8YJG8",
+  "mission_id": "01M8YJG8DHJ5W61GW7ZVGZMG5H",
+  "mission_number": 15,
+  "mission_slug": "slice-4d-hosted-transport-01M8YJG8",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Second step of the hosted seam flip (Kent's option 2, D73). Builds the transport and the durable create path against the real T3 surfaces that Office4 runs; the launch seam stays closed until 4e.",
+  "purpose_tldr": "Real T3 v0.1.11 discovery, Bearer pairing, authenticated WS, create and lost-create recovery behind the closed hosted seam",
+  "slug": "slice-4d-hosted-transport-01M8YJG8",
+  "status_phase": "1",
+  "target_branch": "feat/slice-4d-hosted-transport",
+  "topology_decision": {
+    "code_lane_count": 5,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 5
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-04T03:16:27.924087+00:00"
+}
