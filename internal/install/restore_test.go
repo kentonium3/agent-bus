@@ -1326,7 +1326,7 @@ func TestRestoreIssuanceCleanupPrecedesPublication(t *testing.T) {
 	before := snapshot(t, f.live())
 	interruption := errors.New("interrupted after live replacement")
 	restoreCheckpoint = func(step int) error {
-		if step == 7 {
+		if step == restoreDatabasePublished {
 			return interruption
 		}
 		return nil
@@ -1338,6 +1338,58 @@ func TestRestoreIssuanceCleanupPrecedesPublication(t *testing.T) {
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("issuance attempt survived a database publication interruption")
+	}
+}
+
+func TestRestoreWithoutHostedFeatureAcceptsAlternateRoot(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	f := newRestoreFixture(t)
+	opts := f.opts(expectedConfirmation(f, snapshot(t, f.live()).data))
+	sep := string(filepath.Separator)
+	opts["root"] = f.root + sep + "."
+	endpointPath := filepath.Join(f.root, "endpoint.json")
+	raw, err := platform.ReadOwnerFile(endpointPath)
+	maintenanceOK(t, err)
+	var ep endpoint
+	maintenanceOK(t, decodeMachine(raw, endpointShape, &ep))
+	ep.TrustRoot = platform.ToContractPath(opts["root"] + sep + "trust-root.crt")
+	raw, err = json.Marshal(ep)
+	maintenanceOK(t, err)
+	maintenanceOK(t, platform.WriteAtomic(endpointPath, raw, 0600))
+	result, err := ControllerRestore(migrate.Families(), resetFixtureOperator)(t.Context(), opts, nil)
+	maintenanceOK(t, err)
+	if result.Code != contract.CodeOK {
+		t.Fatalf("restore returned %s", result.Code)
+	}
+	if _, err := os.Lstat(filepath.Join(f.root, hostedFeatureLock)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("ordinary restore must leave the hosted fence absent: %v", err)
+	}
+}
+
+func TestRestoreHostedFenceContentionPreservesArtifacts(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	f, attempt := issuanceRestoreFixture(t, state)
+	feature, err := json.Marshal(HostedFeature{1, f.manifest.Hat, f.manifest.Origin, true,
+		platform.ToContractPath(filepath.Join(f.root, "example-program")), platform.ToContractPath(f.root)})
+	maintenanceOK(t, err)
+	maintenanceOK(t, platform.WriteAtomic(filepath.Join(f.root, hostedFeatureFile), feature, 0600))
+	pairing := filepath.Join(f.root, t3PairingFile)
+	raw, err := json.Marshal(t3Pairing{1, "fixture", "fixture", t3PairingScopes, contract.FormatTime(time.Now().Add(time.Hour))})
+	maintenanceOK(t, err)
+	maintenanceOK(t, platform.WriteAtomic(pairing, raw, 0600))
+	paths := [4]string{f.live(), filepath.Join(f.root, operatorBearer), attempt, pairing}
+	var before [4]fileSnapshot
+	for i, path := range paths {
+		before[i] = snapshot(t, path)
+	}
+	_, _, release, err := AcquireHostedFeature(f.root, f.manifest.Hat, f.manifest.Origin)
+	maintenanceOK(t, err)
+	defer release()
+	_, err = ControllerRestore(migrate.Families(), resetFixtureOperator)(t.Context(), f.opts(expectedConfirmation(f, before[0].data)), nil)
+	requireRefusal(t, err, contract.CodeBusy, nil)
+	for i, path := range paths {
+		requireUnchanged(t, path, before[i])
 	}
 }
 

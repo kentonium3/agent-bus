@@ -1,0 +1,105 @@
+{
+  "event_count": 49,
+  "last_event_id": "01M903177J2TQXQCZJ3CYFYS1S",
+  "materialized_at": "2026-12-04T08:34:17.458172+00:00",
+  "mission_number": "",
+  "mission_slug": "slice-4d-hosted-transport-01M8YJG8",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 5,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01M903132TXVRR0TEZ1NR47EMD",
+      "last_transition_at": "2026-12-04T08:34:13.210064+00:00",
+      "review_result": {
+        "reference": "auto-approval:WP01:20261204",
+        "reviewer": "Kent Gale",
+        "verdict": "approved"
+      },
+      "shell_pid": 1153704,
+      "shell_pid_created_at": "1796354185.06"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01M903143SB7QR1RJXJZVMS0ZD",
+      "last_transition_at": "2026-12-04T08:34:14.265709+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4d-hosted-transport-01M8YJG8-coord/kitty-specs/slice-4d-hosted-transport-01M8YJG8/tasks/WP02-discovery-pairing-pinned-ws/review-cycle-1.md",
+        "reference": "review-cycle://slice-4d-hosted-transport-01M8YJG8/WP02-discovery-pairing-pinned-ws/review-cycle-1.md",
+        "reviewer": "claude:sonnet-5.5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1603001,
+      "shell_pid_created_at": "1796355597.85"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01M903154NNP7W5YKEJHMY70GC",
+      "last_transition_at": "2026-12-04T08:34:15.317483+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4d-hosted-transport-01M8YJG8-coord/kitty-specs/slice-4d-hosted-transport-01M8YJG8/tasks/WP03-owner-only-pairing-restore/review-cycle-1.md",
+        "reference": "review-cycle://slice-4d-hosted-transport-01M8YJG8/WP03-owner-only-pairing-restore/review-cycle-1.md",
+        "reviewer": "claude:sonnet-5.5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1605358,
+      "shell_pid_created_at": "1796355606.28"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01M903165NS2N30HANPCR1BQA1",
+      "last_transition_at": "2026-12-04T08:34:16.373566+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4d-hosted-transport-01M8YJG8-coord/kitty-specs/slice-4d-hosted-transport-01M8YJG8/tasks/WP04-durable-create-exact-recovery/review-cycle-1.md",
+        "reference": "review-cycle://slice-4d-hosted-transport-01M8YJG8/WP04-durable-create-exact-recovery/review-cycle-1.md",
+        "reviewer": "claude:sonnet-5.5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 2319873,
+      "shell_pid_created_at": "1796360172.5"
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "claude:opus-5.5:implementer-ivan:implementer",
+      "force_count": 2,
+      "implementer_of_record": "claude:opus-5.5:implementer-ivan:implementer",
+      "lane": "done",
+      "last_event_id": "01M903177J2TQXQCZJ3CYFYS1S",
+      "last_transition_at": "2026-12-04T08:34:17.458172+00:00",
+      "review_result": {
+        "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4d-hosted-transport-01M8YJG8-coord/kitty-specs/slice-4d-hosted-transport-01M8YJG8/tasks/WP05-managed-live-harness-release-gates/review-cycle-3.md",
+        "reference": "review-cycle://slice-4d-hosted-transport-01M8YJG8/WP05-managed-live-harness-release-gates/review-cycle-3.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1926852,
+      "shell_pid_created_at": "1796372066.97"
+    }
+  }
+}

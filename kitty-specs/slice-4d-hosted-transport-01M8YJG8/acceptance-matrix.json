@@ -1,0 +1,99 @@
+{
+  "mission_slug": "slice-4d-hosted-transport-01M8YJG8",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "lane-e c3d559eb: go test ./... green; vet linux/darwin/windows; vectorgate slice-4 logical-time 71/0 gaps/0 failures/0 exclusions with D64 steps 25-40; slices 1/4a/5/6 321/28/76/56; managed TestHostedCreateVector 142/0/0 both providers",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-04T08:33:16.414622+00:00",
+      "notes": "Discovery and binding: hc-hosted-transport-pairing (precedence, exhaustion, stale PID, fallback, hostname/non-loopback/HTTPS/redirect/proxy refusals); TestDiscoveryRefusals (WP02)."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "lane-e c3d559eb: go test ./... green; vet linux/darwin/windows; vectorgate slice-4 logical-time 71/0 gaps/0 failures/0 exclusions with D64 steps 25-40; slices 1/4a/5/6 321/28/76/56; managed TestHostedCreateVector 142/0/0 both providers",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-04T08:33:18.563930+00:00",
+      "notes": "Pairing and credential protection: TestT3Pairing* (WP03), hc-hosted-pairing-restore (four-form canaries through real collectors, snapshot exclusion, post-unlink and post-DB interruptions), cli-canary."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "lane-e c3d559eb: go test ./... green; vet linux/darwin/windows; vectorgate slice-4 logical-time 71/0 gaps/0 failures/0 exclusions with D64 steps 25-40; slices 1/4a/5/6 321/28/76/56; managed TestHostedCreateVector 142/0/0 both providers",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-04T08:33:20.773845+00:00",
+      "notes": "Authenticated RPC: TestRPCRefusals (401, 426 one upgrade then none, malformed, wrong correlation, deadlines), 16 MiB HTTP and WS rows in hc-hosted-transport-pairing."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "lane-e c3d559eb: go test ./... green; vet linux/darwin/windows; vectorgate slice-4 logical-time 71/0 gaps/0 failures/0 exclusions with D64 steps 25-40; slices 1/4a/5/6 321/28/76/56; managed TestHostedCreateVector 142/0/0 both providers",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-04T08:33:23.115564+00:00",
+      "notes": "Provider selection: hc-hosted-transport-pairing provider rows for both drivers and refusals; WP02 selection tests."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "lane-e c3d559eb: go test ./... green; vet linux/darwin/windows; vectorgate slice-4 logical-time 71/0 gaps/0 failures/0 exclusions with D64 steps 25-40; slices 1/4a/5/6 321/28/76/56; managed TestHostedCreateVector 142/0/0 both providers",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-04T08:33:25.401824+00:00",
+      "notes": "Create-only: TestHostedCreateRecovery and Refusals (WP04, 29 rows), exact create encoding row, zero messages asserted in managed lost-reply."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "lane-e c3d559eb: go test ./... green; vet linux/darwin/windows; vectorgate slice-4 logical-time 71/0 gaps/0 failures/0 exclusions with D64 steps 25-40; slices 1/4a/5/6 321/28/76/56; managed TestHostedCreateVector 142/0/0 both providers",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-04T08:33:27.637944+00:00",
+      "notes": "Recovery of the original create: WP04 journal-only/pre-commit/post-commit rows, epoch-pin rows; hc-launch-lost-reply kill and concurrent reopen for both providers."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "lane-e c3d559eb: go test ./... green; vet linux/darwin/windows; vectorgate slice-4 logical-time 71/0 gaps/0 failures/0 exclusions with D64 steps 25-40; slices 1/4a/5/6 321/28/76/56; managed TestHostedCreateVector 142/0/0 both providers",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-04T08:33:29.830602+00:00",
+      "notes": "Exact thread verification: WP04 typed-projection-miss and wrong-nested-id rows; hc-launch-lookup-reopen persisted uncertainty, changed payload, changed executable."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "lane-e c3d559eb: go test ./... green; vet linux/darwin/windows; vectorgate slice-4 logical-time 71/0 gaps/0 failures/0 exclusions with D64 steps 25-40; slices 1/4a/5/6 321/28/76/56; managed TestHostedCreateVector 142/0/0 both providers",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-04T08:33:32.103269+00:00",
+      "notes": "Contracts and vectors: D74 and t3-pairing schemas, five frozen vectors, pins; validate errors=0; TestFreezeRows, TestFrozenVectorIDs; slice-4 gate 71 passes."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "lane-e c3d559eb: go test ./... green; vet linux/darwin/windows; vectorgate slice-4 logical-time 71/0 gaps/0 failures/0 exclusions with D64 steps 25-40; slices 1/4a/5/6 321/28/76/56; managed TestHostedCreateVector 142/0/0 both providers",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-04T08:33:34.328632+00:00",
+      "notes": "Closed admission: hc-hosted-create-closed-control (16 cells, installed-hook unowned/failed, ordinary nil-hook, positive create); TestHostedIntegrationIsolation; release and contractclock graphs exclude transport, websocket and double."
+    }
+  ],
+  "negative_invariants": []
+}

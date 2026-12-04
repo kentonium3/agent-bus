@@ -27,6 +27,7 @@ type startProof struct {
 
 // The request schema requires a digest even when no terminal proof is made.
 var hostedStartDigest = sha256Hex(nil)
+var hostedCreateHook func(context.Context, *writeRun, string, startIntent, seatLaunch) Reply
 
 type startIntent struct {
 	Seat, Mode string
@@ -117,12 +118,28 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 	// A skipped or unusable preflight can still check the seat or replay a
 	// receipt, including one from an older attempt with the same saved body.
 	run.checkOnly = !hosted && (proofErr != nil || !proof.Target.matches(child))
-	reply, sent := run.transmit(ctx, run.bearer)
+	openHosted := hosted && (run.attempt.State == "pending_reconciliation" || run.attempt.Dispatch != nil)
+	var onSent func() error
+	if !openHosted {
+		onSent = func() error { return c.record(&run.attempt, "sent") }
+	}
+	reply, sent := run.transmitWithHook(ctx, run.bearer, onSent)
 	if reply.Code == contract.CodeOutcomeUnknown && sent {
-		_ = c.record(&run.attempt, "unknown")
+		if !openHosted {
+			_ = c.record(&run.attempt, "unknown")
+		}
 		return withAttempt(reply, cmd, ref, false), nil
 	}
 	reserved, owned := ownedReservation(reply)
+	if hosted && intent.Mode == "new" && owned && hostedCreateHook != nil {
+		if err := c.record(&run.attempt, "pending_reconciliation"); err != nil {
+			return Reply{}, err
+		}
+		return hostedCreateHook(ctx, &run, w.Request.Root, intent, reserved), nil
+	}
+	if openHosted {
+		return withAttempt(localReply(run.attempt.Operation, contract.Refuse(contract.CodeStateConflict)), cmd, ref, false), nil
+	}
 	if hosted && owned && reply.Code == contract.CodeBusy {
 		// A retained hosted receipt can still be replayed without dispatching.
 		return withAttempt(reply, cmd, ref, false), nil
@@ -147,7 +164,12 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 			return reply, nil
 		}
 		if key == "" && reply.Code == contract.CodeBusy && reserved.ID != "" {
-			return withAttempt(reply, cmd, ref, false), c.record(&run.attempt, "pending_reconciliation")
+			reply = withAttempt(reply, cmd, ref, false)
+			if hosted {
+				// The sent attempt remains retryable without hosted dispatch evidence.
+				return reply, nil
+			}
+			return reply, c.record(&run.attempt, "pending_reconciliation")
 		}
 		reply = settledStartReply(reply, false)
 		return reply, c.record(&run.attempt, "settled")
@@ -182,7 +204,13 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 	}
 	if view.Backend == "hosted" {
 		body["mode"], body["launch_proof_sha256"] = jsonValue(mode), jsonValue(hostedStartDigest)
-		return Reply{}, run.recordIntent(body)
+		if err := run.recordIntent(body); err != nil || view.State != "vacant" || view.Hold {
+			return Reply{}, err
+		}
+		if platform.WriteAtomic(c.local.predecessor(run.attempt.Ref), jsonValue(view.Epoch), 0600) != nil {
+			return Reply{}, unsafeLocation("attempts")
+		}
+		return Reply{}, nil
 	}
 	target := launchTarget{Account: child.Account, SwitchProgram: child.SwitchProgram}
 	if view.State == "vacant" && !view.Hold && view.Workspace != "" {

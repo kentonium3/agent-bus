@@ -23,7 +23,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/contracttest/fixture"
 	"github.com/kentonium3/agent-bus/internal/install"
 )
 
@@ -261,10 +261,7 @@ func TestHostedOwnershipVector(t *testing.T) {
 		bearer = strings.TrimSpace(string(rawBearer))
 		local, err := cli.DefaultLocal()
 		hostedVectorOK(t, err)
-		hostedVectorOK(t, local.WriteConfig(cli.Config{SchemaVersion: 1, Origin: origin, Hat: "example", Machine: "example-machine",
-			TrustRootFile: trustPath, ProviderProgram: "claude", ResponseTimeoutSeconds: 5}, trust))
-		_, err = local.InstallOperator(cli.ProvisioningTuple{Origin: origin, Hat: "example", TrustRootSHA256: fmt.Sprintf("%x", sha256.Sum256(trust))}, bearer)
-		hostedVectorOK(t, err)
+		hostedVectorOK(t, fixture.InstallOperator(local, origin, "example", "example-machine", trustPath, "claude", bearer, trust))
 
 		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 		stopped := make(chan error, 1)
@@ -291,32 +288,22 @@ func TestHostedOwnershipVector(t *testing.T) {
 			case <-time.After(10 * time.Millisecond):
 			}
 		}
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM(trust) {
-			t.Fatal("fixture controller trust root did not parse")
-		}
-		transport := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}
-		t.Cleanup(transport.CloseIdleConnections)
-		client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
+		client, err := fixture.HostedClient(trust)
+		hostedVectorOK(t, err)
+		t.Cleanup(client.CloseIdleConnections)
 		post := func(t *testing.T, path, key string, body map[string]any, want contract.Code, role string) []byte {
 			t.Helper()
 			body["schema_version"] = 1
 			raw, err := json.Marshal(body)
 			hostedVectorOK(t, err)
-			req, err := http.NewRequestWithContext(ctx, http.MethodPost, origin+"/v1/"+path, bytes.NewReader(raw))
-			hostedVectorOK(t, err)
-			req.Header.Set("Content-Type", "application/json")
-			req.Header.Set("Authorization", "Bearer "+bearer)
 			if key != "" {
-				req.Header.Set("Idempotency-Key", "example-hosted-owner-"+key)
+				key = "example-hosted-owner-" + key
 			}
-			resp, err := client.Do(req)
+			resp, err := fixture.SendBearer(ctx, client, origin, http.MethodPost, path, key, bearer, raw, "")
 			hostedVectorOK(t, err)
-			defer resp.Body.Close()
-			got, err := io.ReadAll(resp.Body)
-			hostedVectorOK(t, err)
-			if resp.StatusCode != contract.HTTPStatus(want, 200) {
-				t.Fatalf("%s HTTP status %d, want %d", path, resp.StatusCode, contract.HTTPStatus(want, 200))
+			got := resp.Body
+			if resp.Status != contract.HTTPStatus(want, 200) {
+				t.Fatalf("%s HTTP status %d, want %d", path, resp.Status, contract.HTTPStatus(want, 200))
 			}
 			checkHostedVectorReply(t, got, want, role)
 			if bytes.Contains(got, []byte(program)) || bytes.Contains(got, []byte(home)) || bytes.Contains(got, []byte(bearer)) {
@@ -325,23 +312,11 @@ func TestHostedOwnershipVector(t *testing.T) {
 			return got
 		}
 		const project, seat = "example-project", "example-seat"
-		post(t, "project/configure", "project", map[string]any{"action": "create", "project": project}, contract.CodeOK, "")
-		export := map[string]any{
-			"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": "1"}, "project": project,
-			"roles": []core.RoleEntry{{Role: "worker", Limit: 4, Capacity: 2, Instructions: "Work on the fixture.", Grants: []string{"send"}}},
-			"expiry": core.Expiry{SessionLeaseSeconds: 60, HeartbeatSeconds: 10, RetirementSeconds: 120,
-				ObservationIntervalSeconds: 10, HandoverLeaseSeconds: 30, JoinIntentSeconds: 60, LaunchJoinSeconds: 30, StallNotBegunSeconds: 20},
-		}
-		var plan struct {
-			Data struct {
-				ProjectDigest string `json:"project_digest"`
-			}
-		}
-		hostedVectorOK(t, json.Unmarshal(post(t, "governance/plan", "", map[string]any{"export": export}, contract.CodeOK, ""), &plan))
-		post(t, "governance/publish", "policy", map[string]any{"export": export, "approved_digest": plan.Data.ProjectDigest,
-			"expected_revision": 0}, contract.CodeOK, "")
-		post(t, "seat/configure", "seat", map[string]any{"seat": seat, "project": project, "role": "worker", "machine": "example-machine",
-			"backend": "hosted", "provider": "claude_code", "workspace": physical}, contract.CodeOK, "")
+		setup := fixture.HostedSeat{Project: project, Seat: seat, Role: "worker", Machine: "example-machine",
+			Driver: "claude_code", Workspace: physical, Instructions: "Work on the fixture."}
+		hostedVectorOK(t, setup.Provision(func(path, key string, body map[string]any) []byte {
+			return post(t, path, key, body, contract.CodeOK, "")
+		}))
 
 		configure := []string{"controller", "configure", "--hosted-backend", "on", "--hosted-program", program, "--hosted-home", home}
 		start := []string{"start", "--seat", seat, "--new"}

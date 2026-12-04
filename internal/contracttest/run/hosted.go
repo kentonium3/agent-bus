@@ -37,6 +37,7 @@ func init() {
 		{"hosted_store", withProviderArgs(handleHostedStore), managedOnly},
 		{"hosted_lock", withProviderArgs(handleHostedLock), managedOnly},
 		{"hosted_status_assert", withProviderArgs(handleHostedStatus), managedOnly},
+		{"hosted_create_check", handleHostedCreateCheck, hostedCreateSupport},
 	} {
 		register(entry)
 	}
@@ -325,7 +326,7 @@ func handleHostedLock(ctx context.Context, x *executor, _ struct{}) error {
 	}
 	if err := x.runHostedTest(ctx, "cmd/agent-bus", "TestHostedSwitchFenceVector", x.vectorID,
 		[]string{"AGENT_BUS_4C_FENCE_ROOT=" + x.vars.storedString("root"),
-			"XDG_CONFIG_HOME=" + operator.config, "XDG_STATE_HOME=" + operator.state},
+			"XDG_CONFIG_HOME=" + operator.config, "XDG_STATE_HOME=" + operator.state}, nil,
 		"switch-holds-fence", "admission-holds-fence"); err != nil {
 		return err
 	}
@@ -428,7 +429,10 @@ func (x *executor) checkHostedDisabledLog(check schemaCheck) error {
 
 // The callers select fixed, test-only entry points. Never run a command or
 // select a package from an arbitrary vector operand.
-func (x *executor) runHostedTest(ctx context.Context, pkg, test, subtest string, fixtureEnv []string, controls ...string) error {
+func (x *executor) runHostedTest(ctx context.Context, pkg, test, subtest string, fixtureEnv, argv []string, controls ...string) error {
+	if argv == nil {
+		argv = []string{"test", "-json", "-count=1", "-run", "^" + test + "$/^" + subtest + "$", "./" + pkg}
+	}
 	root, err := load.FindModuleRoot(x.pkgRoot)
 	if err != nil {
 		return errors.New("cannot locate hosted test driver module")
@@ -437,25 +441,18 @@ func (x *executor) runHostedTest(ctx context.Context, pkg, test, subtest string,
 	if err != nil {
 		return errors.New("hosted test driver requires the local Go toolchain")
 	}
-	cmd := exec.CommandContext(ctx, goTool, "test", "-json", "-count=1", "-run", "^"+test+"$/^"+subtest+"$", "./"+pkg)
+	cmd := exec.CommandContext(ctx, goTool, argv...)
 	cmd.Dir = root
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off", "GOWORK=off",
 		"GOTELEMETRY=off", "GOVCS=*:off", "HOME=" + x.tmp}
 	cmd.Env = append(cmd.Env, fixtureEnv...)
-	for _, key := range []string{"GOCACHE", "GOMODCACHE", "GOROOT"} {
+	cache, _ := os.UserCacheDir()
+	home, _ := os.UserHomeDir()
+	for key, fallback := range map[string]string{"GOCACHE": filepath.Join(cache, "go-build"), "GOMODCACHE": filepath.Join(home, "go", "pkg", "mod"), "GOROOT": ""} {
 		if value := os.Getenv(key); value != "" {
 			cmd.Env = append(cmd.Env, key+"="+value)
-		}
-	}
-	// Keep the usual offline cache when the driver has not set GOMODCACHE.
-	if os.Getenv("GOCACHE") == "" {
-		if cache, err := os.UserCacheDir(); err == nil {
-			cmd.Env = append(cmd.Env, "GOCACHE="+filepath.Join(cache, "go-build"))
-		}
-	}
-	if os.Getenv("GOMODCACHE") == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			cmd.Env = append(cmd.Env, "GOMODCACHE="+filepath.Join(home, "go", "pkg", "mod"))
+		} else if filepath.IsAbs(fallback) {
+			cmd.Env = append(cmd.Env, key+"="+fallback)
 		}
 	}
 	output, err := cmd.Output()
@@ -464,11 +461,9 @@ func (x *executor) runHostedTest(ctx context.Context, pkg, test, subtest string,
 	}
 	const module = "github.com/kentonium3/agent-bus/"
 	name := test + "/" + subtest
-	if err := checkHostedTest(output, module+pkg, name); err != nil {
-		return err
-	}
-	for _, control := range controls {
-		if err := checkHostedTest(output, module+pkg, name+"/"+control); err != nil {
+	for _, control := range append([]string{""}, controls...) {
+		selected := strings.TrimSuffix(name+"/"+control, "/")
+		if err := checkHostedTest(output, module+pkg, selected); err != nil {
 			return err
 		}
 	}
@@ -521,7 +516,7 @@ func (x *executor) checkHostedOwnership(ctx context.Context) error {
 		"AGENT_BUS_4C_LAUNCH_UID=" + strconv.Itoa(owner+1),
 		"AGENT_BUS_4C_PROGRAM=" + x.vars.storedString("hosted.program"),
 		"AGENT_BUS_4C_HOME=" + x.vars.storedString("hosted.home"),
-	}, "safe-control", "configure", "cli-start", "raw-http")
+	}, nil, "safe-control", "configure", "cli-start", "raw-http")
 }
 
 func (x *executor) interruptHostedPublication(ctx context.Context, kind string) error {
@@ -556,7 +551,7 @@ func (x *executor) interruptHostedPublication(ctx context.Context, kind string) 
 	// Inject interruption at the atomic publication edge and return only after
 	// the attempted configure has exited and released its exclusive fence.
 	if err := x.runHostedTest(ctx, "internal/install", "TestHostedSwitchPublicationVector", phase,
-		[]string{"AGENT_BUS_4C_SWITCH_ROOT=" + filepath.Join(x.tmp, "root")}); err != nil {
+		[]string{"AGENT_BUS_4C_SWITCH_ROOT=" + filepath.Join(x.tmp, "root")}, nil); err != nil {
 		return err
 	}
 	got, err := readRecord()
@@ -945,4 +940,31 @@ func (x *executor) hostedOtherSuite(ctx context.Context, seed bool) error {
 		return errors.New("switch in one suite changed the isolated second suite")
 	}
 	return nil
+}
+
+func hostedCreateSupport(_ model.Step, mode Mode, goos string) string {
+	if mode != Managed || goos != "linux" && goos != "darwin" {
+		return "harness:hosted_create_check"
+	}
+	return ""
+}
+
+func handleHostedCreateCheck(ctx context.Context, x *executor, step model.Step, _ []byte, _ string) error {
+	var args map[string]json.RawMessage
+	if step.Harness == nil || json.Unmarshal(step.Harness.Args, &args) != nil || args == nil || len(args)+len(step.Subst) != 0 {
+		return errors.New("invalid hosted_create_check arguments")
+	}
+	switch x.vectorID {
+	case "hc-hosted-transport-pairing", "hc-hosted-pairing-restore", "hc-launch-lost-reply", "hc-launch-lookup-reopen", "hc-hosted-create-closed-control":
+	default:
+		return errors.New("unsupported hosted_create_check vector")
+	}
+	testBin, release := os.Getenv("AGENT_BUS_4D_TEST_BIN"), os.Getenv("AGENT_BUS_4D_PRODUCT_BIN")
+	if !filepath.IsAbs(testBin) || !filepath.IsAbs(release) {
+		return errors.New("hosted create requires absolute helper paths")
+	}
+	const pkg, test = "cmd/agent-bus", "TestHostedCreateVector"
+	return x.runHostedTest(ctx, pkg, test, x.vectorID, []string{"AGENT_BUS_4D_CANDIDATE_BIN=" + x.cli, "AGENT_BUS_4D_PRODUCT_BIN=" + release},
+		[]string{"tool", "test2json", "-p", "github.com/kentonium3/agent-bus/" + pkg, testBin, "-test.v=test2json", "-test.timeout=4m",
+			"-test.run=^" + test + "$/^" + x.vectorID + "$"}, "claude", "codex")
 }

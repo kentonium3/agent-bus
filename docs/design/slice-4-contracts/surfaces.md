@@ -6,6 +6,7 @@ Slice 4b extends the live Slice 4a and Slice 1 contracts. The handover section d
 
 - [Seats](#seats)
 - [Hosted admission](#hosted-admission)
+- [Managed hosted create and recovery](#managed-hosted-create-and-recovery)
 - [Handover](#handover)
 - [Terminal backend](#terminal-backend)
 - [CLI: agent-bus start and launch-child](#cli-agent-bus-start-and-launch-child)
@@ -154,9 +155,44 @@ returns `could_not_check`. A safe but policy-refused admission returns
 `could_not_check` (HTTP 503) with scoped controller inspection. Teardown,
 standing visibility changes and queue operations remain deferred.
 
-The D63 journal retains its original forms with and without a terminal target.
-The open branch of `HostedLaunchAllowed()` is unimplemented in membership and
-controller admission. Hosted create and recovery belong to the seam-flip work.
+`HostedLaunchAllowed()` stays false in shipped CLI and HTTP paths. Historical
+keyed receipt replay retains its existing semantics.
+
+## Managed hosted create and recovery
+
+The D74 [launch-dispatch journal](schemas/local/launch-dispatch-journal.schema.json)
+extends D63 version 1 with optional, closed `hosted_create`. Both D63 journal
+forms, with and without terminal `target`, remain valid. Publish hosted caller
+IDs durably and owner-only before sending launch. The hosted form omits terminal
+`target` and keeps `dispatch_end` null. Before replay, compare the original
+`environment_id`, `target_fingerprint` and `request_sha256` in order. The
+fingerprint hashes only the normalized approved launch account and UID. The
+request digest hashes the exact launch payload bytes, including the caller IDs,
+provider instance and model. An exact replay uses the saved IDs and payload
+under the original reservation fence. Store format 3 and journal version 1
+carry forward.
+
+The [pairing record](schemas/local/t3-pairing.schema.json) belongs to the
+provisioned suite root. Publish it atomically and owner-only with the bound
+environment, opaque bearer, exact read and operate grants and UTC expiry. The
+bearer stays out of status, logs, journal, vector evidence and snapshots.
+Completed restore requires a fresh pairing. A rejected unsafe or corrupt
+pairing entry permits database and operator credential restore to continue.
+
+The CLI bridge maps transport-owned errors to fixed symbols for the tagged
+integration harness. The shipped catalogue and response enums carry forward.
+
+| Case | Integration result |
+|---|---|
+| Absent, expired or refused pairing, auth or grant exchange refusal, or upgrade 401 | `re_pair_required` with “Re-pair with T3.” |
+| Malformed successful exchange or config | `response_invalid` before launch |
+| Upgrade 426 | `version_unsupported` with fixed protocol-2 guidance and no fallback |
+| Discovery exhaustion, pre-create timeout, unhealthy or unavailable provider, or unknown provider auth | `could_not_check` |
+| Missing driver or model, match only in disabled instances, or selected provider signed out | `not_found`, `disabled` or `unauthenticated`, respectively |
+| Ambiguous eligible selection, or changed environment, fingerprint or ownership | `state_conflict` |
+| Changed request digest, invalid saved file or unsafe saved file | `retry_key_reused`, `record_corrupt` or `unsafe_location`, respectively |
+| Possibly written create without a trustworthy reply, wrong reply identity, or missing or mismatched exact projection | `outcome_unknown` with a fixed timeout reason when applicable. Keep the original fence. |
+| Contended feature fence | `busy` with one-second retry guidance and zero launch calls |
 
 ## Handover
 
