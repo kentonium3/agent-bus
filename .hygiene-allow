@@ -1,0 +1,8 @@
+# Path-scoped hygiene exemptions: one path glob and one detector per line.
+# Secret-value detectors and the private pattern list still run on these files.
+#
+# T3's public HTTP token-exchange route is not a credential file path
+# (lead ruling 2026-12-04). Range mode ignores inline hygiene:allow markers;
+# narrowing this to the line is tracked in kentonium3/agent-bus#140.
+internal/hostedtransport/exchange.go credential_path
+kitty-specs/slice-4d-hosted-transport-01M8YJG8/spec.md credential_path
