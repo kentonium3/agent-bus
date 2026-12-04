@@ -67,10 +67,14 @@ func readHostedTTY(ctx context.Context, stdin *os.File, prompt string) (line str
 	}()
 	var input [129]byte
 	for tries := 0; tries < 6000 && ctx.Err() == nil; tries++ { // 5 minutes per prompt (lead ruling 2026-12-04, live-run rehearsal)
-		if n, err := unix.Poll([]unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}, 50); n != 0 && err != unix.EINTR {
+		readable, err := hostedWaitReadable(fd, 50)
+		if err != nil {
+			return "", errHostedTTY
+		}
+		if readable {
 			count, readErr := unix.Read(fd, input[:])
 			answered = count > 0 && input[count-1] == '\n'
-			if err != nil || readErr != nil || count < 2 || !answered {
+			if readErr != nil || count < 2 || !answered {
 				return "", errHostedTTY
 			}
 			return string(input[:count-1]), nil
@@ -180,7 +184,7 @@ func TestHostedTTY(t *testing.T) {
 			var chunk [1024]byte
 			polls := []unix.PollFd{{Fd: int32(masterFD), Events: unix.POLLIN}}
 			for ctx.Err() == nil {
-				ready, err := unix.Poll(polls, 0)
+				ready, err := unix.Poll(polls, 100)
 				if err == unix.EINTR {
 					continue
 				}
@@ -209,7 +213,12 @@ func TestHostedTTY(t *testing.T) {
 			if row.name == "non-tty" {
 				want = ""
 			}
-			must(t, strings.ReplaceAll(terminal.String(), "\r\n", "\n") == want, "terminal holds the prompt, echoed input and newline")
+			output := strings.ReplaceAll(terminal.String(), "\r\n", "\n")
+			if row.name == "eof" {
+				// BSD ECHOCTL echoes EOF as ^D followed by two backspaces.
+				output = strings.Replace(output, "^D\b\b", "", 1)
+			}
+			must(t, output == want, "terminal holds the prompt, echoed input and newline")
 			must(t, hostedValue(hostedStty(ctx, slave, "-g"))(t) == mode, "complete terminal mode restored")
 			_, err = unix.Write(masterFD, []byte("\n")) // unflushed input would precede this newline
 			fd := int(slave.Fd())                       // cached: a later Fd() call would restore blocking mode
