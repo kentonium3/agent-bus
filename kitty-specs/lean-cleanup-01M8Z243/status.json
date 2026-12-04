@@ -2,10 +2,9 @@
   "event_count": 28,
   "last_event_id": "01M8ZFBTBMDFZNHDTDJ3GEMXME",
   "materialized_at": "2026-12-04T02:50:33.204129+00:00",
-  "mission_number": "16",
+  "mission_number": "",
   "mission_slug": "lean-cleanup-01M8Z243",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,128 +19,67 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8ZFBJGJA53SAASEX77GTK1H",
       "last_transition_at": "2026-12-04T02:50:25.170191+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review: pins 9014739, removal a552133; -53 net lines (cli 17, install 18, storage 12, membership 3, messaging 3)",
-        "Approved: Sonnet APPROVE; all local gates and vectorgates green at a552133; -53 net lines"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://lean-cleanup-01M8Z243/WP01-dead-and-test-only-code/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 3403895,
-      "shell_pid_created_at": "1796340722.1",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done"
-      }
+      "shell_pid_created_at": "1796340722.1"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8ZFBN5BFS82PX7Q9C0G9MQ3",
       "last_transition_at": "2026-12-04T02:50:27.883510+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready: pins a81519c, refactor 6ab984eb; -72 net (wake 40); contract 1,298/1,300"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://lean-cleanup-01M8Z243/WP02-contract-constructors-and-wake-schemas/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 3645084,
-      "shell_pid_created_at": "1796343017.31",
-      "subtasks": {
-        "T005": "done",
-        "T006": "done",
-        "T007": "done",
-        "T008": "done"
-      }
+      "shell_pid_created_at": "1796343017.31"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8ZFBQQYBTGYS6G89XS18S55",
       "last_transition_at": "2026-12-04T02:50:30.526597+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready: pins 2a43566, refactor 123da46; membership -37"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://lean-cleanup-01M8Z243/WP03-membership/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 3645084,
-      "shell_pid_created_at": "1796343017.31",
-      "subtasks": {
-        "T009": "done",
-        "T010": "done",
-        "T011": "done",
-        "T012": "done"
-      }
+      "shell_pid_created_at": "1796343017.31"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M8ZFBTBMDFZNHDTDJ3GEMXME",
       "last_transition_at": "2026-12-04T02:50:33.204129+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Codex sol: b1ef89a, a23b803, fa66150, 5455003, 86e8316; orchestrator comment fix 3463a9c"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://lean-cleanup-01M8Z243/WP04-install-platform-and-size-limits/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 4080218,
-      "shell_pid_created_at": "1796347160.99",
-      "subtasks": {
-        "T013": "done",
-        "T014": "done",
-        "T015": "done",
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done"
-      }
+      "shell_pid_created_at": "1796347160.99"
     }
   }
 }
