@@ -31,6 +31,8 @@ func TestDiscoveryRefusals(t *testing.T) {
 		{"redirect", "redirect", false, false, 1},
 		{"stale-pid-with-dev-fallback", "stale", true, true, 1},
 		{"failed-probe-with-dev-fallback", "unavailable", true, true, 2},
+		{"group-writable-record", "group-writable-record", true, false, 0},
+		{"group-writable-directory", "group-writable-directory", true, false, 0},
 		{"nested-identity", "nested", false, false, 1},
 		{"descriptor-deadline", "stall", false, false, 1},
 	} {
@@ -54,6 +56,12 @@ func TestDiscoveryRefusals(t *testing.T) {
 			data := fmt.Appendf(nil, `{"version":1,"pid":%d,"origin":%q}`, pid, origin)
 			if refusedOrigin && loopbackOrigin(origin) != "" || os.WriteFile(path, data, 0600) != nil || tc.fallback && f.WriteRuntime(base, "dev") != nil {
 				t.Fatal("fixture origin or runtime setup differs")
+			}
+			if tc.mode == "group-writable-record" && os.Chmod(path, 0620) != nil {
+				t.Fatal("group-writable runtime setup failed")
+			}
+			if tc.mode == "group-writable-directory" && os.Chmod(filepath.Dir(path), 0720) != nil {
+				t.Fatal("group-writable runtime directory setup failed")
 			}
 			e, err := Discover(t.Context(), base, "")
 			if err != map[bool]error{false: DiscoveryRefused}[tc.ok] || (e.ID() == f.EnvironmentID()) != tc.ok || f.Counts() != (t3double.Counts{Descriptor: tc.probes}) {

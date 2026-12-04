@@ -6,5 +6,5 @@ var HostedRestoreCheckpoint = &restoreCheckpoint
 
 const (
 	HostedRestorePairingInvalidated = restorePairingInvalidated
-	HostedRestoreDatabasePublished  = 7
+	HostedRestoreDatabasePublished  = restoreDatabasePublished
 )

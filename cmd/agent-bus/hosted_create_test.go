@@ -244,7 +244,7 @@ func hostedPairingRows(t *testing.T, p hostedProvider) {
 					Title: "Fixture", ModelSelection: t3.ModelSelection{InstanceID: id, Model: p.model}})
 				launch, cancel := context.WithTimeout(ctx, 2*time.Second)
 				defer cancel()
-				_, launchErr := env.Launch(launch, credential, "fixture-thread", data)
+				_, launchErr := env.Launch(launch, credential, "fixture-thread", func(context.Context) ([]byte, error) { return data, nil })
 				rpc, ok := errors.AsType[t3.RPCError](launchErr)
 				counts = f.Counts()
 				must(t, err == nil && ok && rpc.MayHaveWritten && errors.Is(launchErr, row.want) &&

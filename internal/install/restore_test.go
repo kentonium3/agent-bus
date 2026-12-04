@@ -1325,7 +1325,7 @@ func TestRestoreIssuanceCleanupPrecedesPublication(t *testing.T) {
 	before := snapshot(t, f.live())
 	interruption := errors.New("interrupted after live replacement")
 	restoreCheckpoint = func(step int) error {
-		if step == 7 {
+		if step == restoreDatabasePublished {
 			return interruption
 		}
 		return nil
@@ -1337,6 +1337,29 @@ func TestRestoreIssuanceCleanupPrecedesPublication(t *testing.T) {
 	}
 	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("issuance attempt survived a database publication interruption")
+	}
+}
+
+func TestRestoreHostedFenceContentionPreservesArtifacts(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	f, attempt := issuanceRestoreFixture(t, state)
+	pairing := filepath.Join(f.root, t3PairingFile)
+	raw, err := json.Marshal(t3Pairing{1, "fixture", "fixture", t3PairingScopes, contract.FormatTime(time.Now().Add(time.Hour))})
+	maintenanceOK(t, err)
+	maintenanceOK(t, platform.WriteAtomic(pairing, raw, 0600))
+	paths := [4]string{f.live(), filepath.Join(f.root, operatorBearer), attempt, pairing}
+	var before [4]fileSnapshot
+	for i, path := range paths {
+		before[i] = snapshot(t, path)
+	}
+	_, _, release, err := AcquireHostedFeature(f.root, f.manifest.Hat, f.manifest.Origin)
+	maintenanceOK(t, err)
+	defer release()
+	_, err = ControllerRestore(migrate.Families(), resetFixtureOperator)(t.Context(), f.opts(expectedConfirmation(f, before[0].data)), nil)
+	requireRefusal(t, err, contract.CodeBusy, nil)
+	for i, path := range paths {
+		requireUnchanged(t, path, before[i])
 	}
 }
 

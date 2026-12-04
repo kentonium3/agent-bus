@@ -51,7 +51,7 @@ func (e Environment) SelectProvider(ctx context.Context, c Credential, provider,
 		Environment struct{ EnvironmentID string }
 		Providers   []instance
 	}
-	if err := e.rpc(ctx, c, "server.getConfig", []byte("{}"), &config, ""); err != nil {
+	if err := e.rpc(ctx, c, "server.getConfig", []byte("{}"), &config, "", nil); err != nil {
 		return "", err
 	}
 	if config.Environment.EnvironmentID == "" || config.Providers == nil {
@@ -131,12 +131,13 @@ type CreateResult struct {
 	Sequence   json.RawMessage
 }
 
-func (e Environment) Launch(ctx context.Context, c Credential, threadID string, payload []byte) (CreateResult, error) {
-	if threadID == "" || !json.Valid(payload) {
+// Launch prepares the exact payload after the authenticated socket is open.
+func (e Environment) Launch(ctx context.Context, c Credential, threadID string, prepare func(context.Context) ([]byte, error)) (CreateResult, error) {
+	if threadID == "" || prepare == nil {
 		return CreateResult{}, ResponseInvalid
 	}
 	var reply CreateResult
-	if err := e.rpc(ctx, c, launchMethod, payload, &reply, ""); err != nil {
+	if err := e.rpc(ctx, c, launchMethod, nil, &reply, "", prepare); err != nil {
 		return CreateResult{}, err
 	}
 	if reply.ThreadID != threadID || !reply.Projection.matches(threadID) || reply.Resumed == nil || reply.Sequence != nil {
@@ -147,7 +148,7 @@ func (e Environment) Launch(ctx context.Context, c Credential, threadID string, 
 func (e Environment) Lookup(ctx context.Context, c Credential, threadID string) (Projection, error) {
 	payload, _ := json.Marshal(map[string]string{"threadId": threadID})
 	var p Projection
-	if err := e.rpc(ctx, c, "orchestration.getThreadProjection", payload, &p, threadID); err != nil {
+	if err := e.rpc(ctx, c, "orchestration.getThreadProjection", payload, &p, threadID, nil); err != nil {
 		return Projection{}, err
 	}
 	if p.matches(threadID) {

@@ -16,7 +16,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-const T3RePairRequired contract.Code = "re_pair_required"
+const T3RePairRequired = contract.CodeRePairRequired
 
 // LoadT3Pairing requires the shared feature fence and an independently verified environment.
 func LoadT3Pairing(root, hat, origin, environment string) (string, time.Time, contract.Code) {

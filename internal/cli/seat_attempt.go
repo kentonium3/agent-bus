@@ -164,7 +164,12 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 			return reply, nil
 		}
 		if key == "" && reply.Code == contract.CodeBusy && reserved.ID != "" {
-			return withAttempt(reply, cmd, ref, false), c.record(&run.attempt, "pending_reconciliation")
+			reply = withAttempt(reply, cmd, ref, false)
+			if hosted {
+				// The sent attempt remains retryable without hosted dispatch evidence.
+				return reply, nil
+			}
+			return reply, c.record(&run.attempt, "pending_reconciliation")
 		}
 		reply = settledStartReply(reply, false)
 		return reply, c.record(&run.attempt, "settled")

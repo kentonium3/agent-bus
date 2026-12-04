@@ -50,7 +50,9 @@ func wireError(ctx context.Context, err error) Kind {
 	}
 	return Disconnected
 }
-func (e Environment) rpc(ctx context.Context, c Credential, method string, payload []byte, out any, lookupID string) error {
+func (e Environment) rpc(ctx context.Context, c Credential, method string, payload []byte, out any, lookupID string,
+	prepare func(context.Context) ([]byte, error),
+) error {
 	launch := method == launchMethod
 	if err := e.Verify(ctx); err != nil {
 		return err
@@ -71,12 +73,21 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(maxMessage)
-	// Append the persisted payload verbatim.
 	call, cancel := context.WithTimeout(ctx, rpcLimits[launch])
 	defer cancel()
+	if prepare != nil {
+		payload, err = prepare(call)
+		if err != nil {
+			return err
+		}
+		if !json.Valid(payload) {
+			return ResponseInvalid
+		}
+	}
 	if err := c.check(e.id); err != nil {
 		return err
 	}
+	// Append the persisted payload verbatim.
 	frame := append([]byte(`{"_tag":"Request","id":"0","tag":"`+method+`","headers":[],"payload":`), payload...)
 	if err := conn.Write(call, websocket.MessageText, append(frame, '}')); err != nil {
 		return RPCError{wireError(call, err), launch}

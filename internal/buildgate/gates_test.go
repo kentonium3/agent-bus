@@ -28,7 +28,7 @@ type budget struct {
 const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/slice-1-contracts", "internal/hostedtransport", "internal/hostedtransport/t3double", "internal/contracttest/clockwire"
 
 var budgets = []budget{
-	{"contract", 1300, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead ruling 2026-12-03: Tier-B shared endpoint.json validation moved to its owner; mission net -146
+	{"contract", 1306, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead ruling 2026-12-04: 4d post-merge F5 re_pair_required, exactly measured (+6)
 	{"platform", 1870, []string{"internal/platform"}},                                     // lead ruling 2026-12-02: 6c measured + ~3% (1,809)
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 1700, []string{"internal/identity"}},
@@ -41,7 +41,7 @@ var budgets = []budget{
 	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
 	{"cli", 6134, []string{"internal/cli", "cmd/agent-bus"}}, // lead ruling 2026-12-04: 4d measured x 1.03 (5,956)
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(cap 8,469, floor(8,232 x 1.03)); 8,232 includes the 10-line tag-only restore hook
-	{"transport", 489, []string{hostedTransport}},            // 4d measured x 1.03 (475)
+	{"transport", 530, []string{hostedTransport}},            // lead ruling 2026-12-04: 4d post-merge F2 + F1a, exactly measured (475 + 55)
 	{"t3double", 360, []string{hostedDouble}},                // 4d measured x 1.03 (350)
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 2300, []string{"internal/launcher"}},

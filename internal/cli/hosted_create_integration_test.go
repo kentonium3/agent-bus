@@ -38,6 +38,7 @@ type hostedFixture struct {
 	journal, ref, receipt string
 	fence                 sync.RWMutex
 	fault                 atomic.Pointer[hostedFault]
+	configEpoch           atomic.Int32
 	lookup                func(string) (t3.Projection, error)
 }
 
@@ -53,6 +54,9 @@ func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
 		case req.URL.Path == "/v1/seat/status" && f.receipt == "stale":
 			return 503, wpRefused("seat.status", contract.CodeCouldNotCheck)
 		case req.URL.Path == "/v1/seat/status":
+			if epoch := f.configEpoch.Load(); epoch != 0 {
+				f.view["hold"], f.view["hold_epoch"] = epoch == 4, epoch
+			}
 			return 200, wpOK("seat.status", map[string]any{"seat": f.view})
 		}
 		f.check(req.URL.Path == "/v1/seat/start", "unexpected controller operation, including release or readiness")
@@ -150,8 +154,17 @@ func (f *hostedFixture) expect(reopen bool, code contract.Code, want t3double.Co
 	var out decodedReply
 	current, afterErr := os.ReadFile(f.journal)
 	journalOK := !reopen || os.IsNotExist(beforeErr) && os.IsNotExist(afterErr) || beforeErr == nil && afterErr == nil && bytes.Equal(raw, current)
-	f.check(err == nil && json.Unmarshal(reply.Raw, &out) == nil && out.Code == code && f.CleanText(string(reply.Raw)) && journalOK && sameEffects(f.Counts(), want),
+	f.check(err == nil && reply.Code == code && json.Unmarshal(reply.Raw, &out) == nil && out.Code == code && f.CleanText(string(reply.Raw)) && journalOK && sameEffects(f.Counts(), want),
 		"expected a redacted %s reply, unchanged replay journal and launch/thread/projection counts %d/%d/%d", code, want.Launch, want.Threads, want.Projection)
+	if code == contract.CodeRePairRequired {
+		var machine, human bytes.Buffer
+		jsonExit := render(&machine, reply.Operation, reply, nil, true)
+		humanExit := render(&human, reply.Operation, reply, nil, false)
+		f.check(jsonExit == 2 && humanExit == 2 && json.Unmarshal(machine.Bytes(), &out) == nil && out.Code == code &&
+			out.NextStep != nil && out.NextStep.Text == "Re-pair with T3." && bytes.HasPrefix(human.Bytes(), []byte(string(code)+": ")) &&
+			bytes.Contains(human.Bytes(), []byte("Re-pair with T3.\n")) && f.CleanText(machine.String()+human.String()+f.RequestLog()),
+			"re-pair refusal lost its code, guidance, exit status or redaction")
+	}
 	return out
 }
 
@@ -285,6 +298,7 @@ func TestHostedCreateRefusals(t *testing.T) {
 	}{
 		{name: "matching-epoch-fence", code: "ok"},
 		{name: "hold-then-release", code: "state_conflict"},
+		{name: "hold-then-release-during-config", code: "state_conflict", faultStage: "config"},
 		{name: "missing-pin", code: "state_conflict"},
 		{name: "nil-hook-with-journal", reopen: true, code: "state_conflict", setup: func(*hostedFixture) { hostedCreateHook = nil }},
 		{name: "restore-contention", code: "busy"},
@@ -303,7 +317,7 @@ func TestHostedCreateRefusals(t *testing.T) {
 		{name: "journal-write-failure", code: "unsafe_location"},
 		{name: "marker-write-failure", code: "unsafe_location"},
 		{name: "terminal-426", code: "version_unsupported", faultStage: "upgrade", fault: t3double.Action{Status: 426}},
-		{name: "upgrade-401", code: rePairRequired, faultStage: "upgrade", fault: t3double.Action{Status: 401}},
+		{name: "upgrade-401", reopen: true, code: contract.CodeRePairRequired, faultStage: "upgrade", fault: t3double.Action{Status: 401}},
 		{name: "invalid-config", code: "response_invalid", faultStage: "config", fault: t3double.Action{Body: `{"_tag":"Success","value":{}}`}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -348,7 +362,13 @@ func TestHostedCreateRefusals(t *testing.T) {
 					}
 				}
 			}
-			f.fault.Store(&hostedFault{tc.faultStage: func() t3double.Action { return tc.fault }})
+			f.fault.Store(&hostedFault{tc.faultStage: func() t3double.Action {
+				if tc.name == "hold-then-release-during-config" && f.Counts().Config == 2 {
+					f.configEpoch.Store(4)
+					f.configEpoch.Store(5)
+				}
+				return tc.fault
+			}})
 			want := f.Counts()
 			if tc.code == contract.CodeOK {
 				want.Launch, want.Threads, want.Projection = want.Launch+1, 1, want.Projection+1
@@ -361,6 +381,8 @@ func TestHostedCreateRefusals(t *testing.T) {
 				f.check(os.IsNotExist(err), "epoch refusal published a journal")
 			}
 			switch tc.name {
+			case "hold-then-release-during-config":
+				f.check(f.Counts().Config == 2 && f.configEpoch.Load() == 5, "hold and release did not occur during the second config call")
 			case "terminal-426":
 				want.Descriptor, want.Upgrade, want.Protocol2 = want.Descriptor+2, want.Upgrade+1, want.Protocol2+1
 				f.check(f.Counts() == want && r.NextStep != nil && r.NextStep.Text == "Check that T3 supports orchestration protocol 2.", "426 retried or lost protocol guidance")

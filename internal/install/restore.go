@@ -37,6 +37,7 @@ const (
 	restoreCandidate          = "store.db.candidate"
 	operatorBearer            = "operator.bearer"
 	pendingBearer             = "operator.bearer.next"
+	restoreDatabasePublished  = 7
 	restorePairingInvalidated = 9
 )
 
@@ -219,10 +220,19 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 	if err := restoreCheckpoint(5); err != nil {
 		return contract.Result{}, err
 	}
+	suite, err := openHostedSuite(root, ep.Hat, ep.Origin)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	release, _, err := suite.lock(false)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	defer release()
 	if err := discardIssuanceAttempts(ep.Origin); err != nil {
 		return contract.Result{}, err
 	}
-	if err := publishRestore(live, candidate, resetHash, next, resetResult.OperatorSecret, log); err != nil {
+	if err := suite.publishRestore(live, candidate, resetHash, next, resetResult.OperatorSecret, log); err != nil {
 		return contract.Result{}, err
 	}
 	data := map[string]any{
@@ -273,7 +283,7 @@ func snapshotMismatch(member string) error {
 	return contract.Refuse(contract.CodeRecordCorrupt).WithData(map[string]string{"role": "snapshot", "member": member})
 }
 
-func publishRestore(live, candidate, hash, next, secret string, log io.Writer) error {
+func (suite hostedSuite) publishRestore(live, candidate, hash, next, secret string, log io.Writer) error {
 	if err := platform.WriteAtomic(next, []byte(secret+"\n"), 0600); err != nil {
 		return err
 	}
@@ -288,17 +298,7 @@ func publishRestore(live, candidate, hash, next, secret string, log io.Writer) e
 	if string(bearer) != secret+"\n" {
 		return contract.Refuse(contract.CodeInternalError)
 	}
-	root := filepath.Dir(live)
-	if _, err := os.Lstat(filepath.Join(root, t3PairingFile)); !errors.Is(err, os.ErrNotExist) {
-		suite, err := openHostedSuite(root, "", "")
-		if err != nil {
-			return err
-		}
-		release, _, err := suite.lock(false)
-		if err != nil {
-			return err
-		}
-		defer release()
+	if _, err := os.Lstat(filepath.Join(suite.root, t3PairingFile)); !errors.Is(err, os.ErrNotExist) {
 		if err := suite.invalidateT3Pairing(log); err != nil {
 			return err
 		}
@@ -306,7 +306,7 @@ func publishRestore(live, candidate, hash, next, secret string, log io.Writer) e
 	if _, err := replaceMaintenanceDB(live, candidate, hash, platform.WriteAtomicStrict); err != nil {
 		return err
 	}
-	if err := restoreCheckpoint(7); err != nil {
+	if err := restoreCheckpoint(restoreDatabasePublished); err != nil {
 		return err
 	}
 	if err := platform.WriteAtomic(filepath.Join(filepath.Dir(live), operatorBearer), bearer, 0600); err != nil {

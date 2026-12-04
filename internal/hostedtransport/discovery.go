@@ -14,6 +14,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 const maxMessage = 16 << 20
@@ -30,12 +32,22 @@ var directClient = &http.Client{
 func (e Environment) ID() string { return e.id }
 func Discover(ctx context.Context, explicitBase, cwd string) (Environment, error) {
 	base := discoveryBase(explicitBase, cwd)
+	if base == "" {
+		return Environment{}, DiscoveryRefused
+	}
 	for _, variant := range []string{"userdata", "dev"} {
+		data, err := readRuntime(filepath.Join(base, variant))
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || data == nil {
+			return Environment{}, DiscoveryRefused
+		}
 		var state struct {
 			Version, PID int32
 			Origin       string
 		}
-		if base == "" || json.Unmarshal(localFile(filepath.Join(base, variant, "server-runtime.json")), &state) != nil || state.Version != 1 || state.PID <= 0 {
+		if json.Unmarshal(data, &state) != nil || state.Version != 1 || state.PID <= 0 {
 			continue
 		}
 		if err := syscall.Kill(int(state.PID), 0); err != nil && err != syscall.EPERM {
@@ -75,12 +87,43 @@ func discoveryBase(explicit, cwd string) string {
 	}
 	return filepath.Join(home, ".t3")
 }
+func readRuntime(dir string) ([]byte, error) {
+	before, err := os.Lstat(dir)
+	if err != nil {
+		return nil, err
+	}
+	parent, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, DiscoveryRefused
+	}
+	defer parent.Close()
+	info, err := parent.Stat()
+	uid := uint32(os.Getuid())
+	if err != nil || !os.SameFile(before, info) || info.Mode().Perm()&0022 != 0 || info.Sys().(*syscall.Stat_t).Uid != uid {
+		return nil, DiscoveryRefused
+	}
+	const record = "server-runtime.json"
+	fd, err := unix.Openat(int(parent.Fd()), record, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	f := os.NewFile(uintptr(fd), record)
+	defer f.Close()
+	info, err = f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 || info.Sys().(*syscall.Stat_t).Uid != uid {
+		return nil, DiscoveryRefused
+	}
+	return readLocalFile(f), nil
+}
 func localFile(path string) []byte {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
+	return readLocalFile(f)
+}
+func readLocalFile(f *os.File) []byte {
 	b, err := io.ReadAll(io.LimitReader(f, maxMessage+1))
 	if err != nil || len(b) > maxMessage {
 		return nil

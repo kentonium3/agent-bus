@@ -344,6 +344,8 @@ jobs:
         run: go build -mod=readonly -o "$RUNNER_TEMP/agent-bus-release" ./cmd/agent-bus
       - name: Build Slice-4 managed command tests
         run: go test -mod=readonly -c -tags hostedintegration,contractclock -o "$RUNNER_TEMP/hosted-integration.test" ./cmd/agent-bus
+      - name: Test Slice-4 hosted integration
+        run: go test -mod=readonly -count=1 -tags hostedintegration ./internal/cli ./internal/install ./internal/hostedtransport/...
       - name: Build pinned format-2 agent-bus
         working-directory: format2-source
         run: go build -o "$RUNNER_TEMP/agent-bus-format2" ./cmd/agent-bus
