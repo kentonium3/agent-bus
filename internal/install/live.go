@@ -7,6 +7,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 var callLiveStatus = func(ctx context.Context, request cli.Request) (cli.Reply, error) {
@@ -15,11 +16,6 @@ var callLiveStatus = func(ctx context.Context, request cli.Request) (cli.Reply, 
 		return cli.Reply{}, err
 	}
 	return cli.NewClient(local, nil).Call(ctx, request)
-}
-
-func readLiveStamp(ctx context.Context, bus string) (storeStamp, error) {
-	stamp, _, _, err := readLiveStatus(ctx, bus)
-	return stamp, err
 }
 
 func readLiveStatus(ctx context.Context, bus string) (storeStamp, int, string, error) {
@@ -36,7 +32,7 @@ func readLiveStatus(ctx context.Context, bus string) (storeStamp, int, string, e
 		}
 		Server struct{ Version string }
 	}
-	raw, err := readOwnerFile(filepath.Join(bus, "endpoint.json"))
+	raw, err := platform.ReadOwnerFile(filepath.Join(bus, "endpoint.json"))
 	if err != nil || decodeMachine(raw, endpointShape, &ep) != nil ||
 		reply.Scope.Origin != ep.Origin || json.Unmarshal(reply.Data, &data) != nil ||
 		data.Store.Format < 1 || data.Store.Generation == nil {

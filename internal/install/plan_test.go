@@ -59,7 +59,7 @@ func TestLivePlanApprovalAcceptsWriteBeforeApply(t *testing.T) {
 	_, f, opts, _ := newServiceApply(t, storage.CurrentFormat, service.Active, "systemd")
 	original := probeRootStatus
 	probeRootStatus = func(ctx context.Context, root string) (int, string, string, error) {
-		stamp, err := readLiveStamp(ctx, root)
+		stamp, _, _, err := readLiveStatus(ctx, root)
 		return stamp.Format, stamp.Hat, stamp.BusOrigin, err
 	}
 	t.Cleanup(func() { probeRootStatus = original })

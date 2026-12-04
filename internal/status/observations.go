@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
-	"regexp"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -22,62 +21,54 @@ const (
 	seatReport         = "seat_report"
 )
 
-func required(name string, shape *contract.Shape) contract.Member {
-	return contract.Member{Name: name, Shape: shape, Required: true}
-}
-
-func pattern(expr string) *contract.Shape {
-	return &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(expr)}
-}
-
 func enum(values ...string) *contract.Shape {
 	return &contract.Shape{Kind: contract.String, Enum: values}
 }
 
 var (
-	timeShape     = pattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
-	launchIDShape = pattern(`^l-[0-9a-z]{26}$`)
-	observationID = pattern(`^o-[0-9a-z]{26}$`)
-	sessionID     = pattern(`^s-[0-9a-z]{26}$`)
-	contentSHA256 = pattern(`^[0-9a-f]{64}$`)
+	timeShape     = contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+	launchIDShape = contract.PatternedString(`^l-[0-9a-z]{26}$`)
+	observationID = contract.PatternedString(`^o-[0-9a-z]{26}$`)
+	sessionID     = contract.PatternedString(`^s-[0-9a-z]{26}$`)
+	contentSHA256 = contract.PatternedString(`^[0-9a-f]{64}$`)
 	positive      = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}
 	nonnegative   = &contract.Shape{Kind: contract.Integer, HasMin: true}
 	requestShape  = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
-		required("observation_id", observationID),
-		required("subject", enum(wakeReadiness, wakeNotification)),
-		required("value", enum("ready", "not_ready", "notified")),
-		required("observed_at", timeShape),
-		required("interval_seconds", &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1, HasMax: true, Max: 3600}),
+		contract.RequiredMember("observation_id", observationID),
+		contract.RequiredMember("subject", enum(wakeReadiness, wakeNotification)),
+		contract.RequiredMember("value", enum("ready", "not_ready", "notified")),
+		contract.RequiredMember("observed_at", timeShape),
+		contract.RequiredMember("interval_seconds", &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1, HasMax: true, Max: 3600}),
 	}, Check: checkObservationValue}
 	readinessShape    = wakeRecordShape(wakeReadiness, enum("ready", "not_ready"), contract.Member{Name: "launch_id", Shape: launchIDShape})
 	notificationShape = wakeRecordShape(wakeNotification, enum("notified"))
 	seatReportShape   = storage.RecordShape(nil,
-		required("source", pattern(`^seat:[a-z][a-z0-9-]{0,47}$`)),
-		required("subject", enum(seatReport)),
-		required("received_at", timeShape),
-		required("value", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-			required("launch_id", launchIDShape),
-			required("hold_epoch", nonnegative),
-			required("dispatch", &contract.Shape{Kind: contract.String, Nullable: true, Enum: []string{"outstanding", "completed", "abandoned"}}),
-			required("process", &contract.Shape{Kind: contract.String, Nullable: true, Enum: []string{"alive", "absent", "unknown"}}),
-			required("applied", &contract.Shape{Kind: contract.Boolean}),
+		contract.RequiredMember("source", contract.PatternedString(`^seat:[a-z][a-z0-9-]{0,47}$`)),
+		contract.RequiredMember("subject", enum(seatReport)),
+		contract.RequiredMember("received_at", timeShape),
+		contract.RequiredMember("value", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
+			contract.RequiredMember("launch_id", launchIDShape),
+			contract.RequiredMember("hold_epoch", nonnegative),
+			contract.RequiredMember("dispatch", &contract.Shape{Kind: contract.String, Nullable: true, Enum: []string{"outstanding", "completed", "abandoned"}}),
+			contract.RequiredMember("process", &contract.Shape{Kind: contract.String, Nullable: true, Enum: []string{"alive", "absent", "unknown"}}),
+			contract.RequiredMember("applied", &contract.Shape{Kind: contract.Boolean}),
 		}}),
-		required("content_sha256", contentSHA256),
+		contract.RequiredMember("content_sha256", contentSHA256),
 	)
 	observationsShape = &contract.Shape{Kind: contract.ObjectKind, Open: true, Version: true, Check: checkObservationRecord}
-	countersShape     = storage.RecordShape(nil, required("value", nonnegative))
+	countersShape     = storage.RecordShape(nil, contract.RequiredMember("value", nonnegative))
 )
 
 func wakeRecordShape(subject string, value *contract.Shape, extra ...contract.Member) *contract.Shape {
 	return storage.RecordShape(nil, append([]contract.Member{
-		required("source", sessionID),
-		required("subject", enum(subject)),
-		required("observation_id", observationID),
-		required("observed_at", timeShape),
-		required("received_at", timeShape),
-		required("interval_seconds", positive),
-		required("value", value),
-		required("content_sha256", contentSHA256),
+		contract.RequiredMember("source", sessionID),
+		contract.RequiredMember("subject", enum(subject)),
+		contract.RequiredMember("observation_id", observationID),
+		contract.RequiredMember("observed_at", timeShape),
+		contract.RequiredMember("received_at", timeShape),
+		contract.RequiredMember("interval_seconds", positive),
+		contract.RequiredMember("value", value),
+		contract.RequiredMember("content_sha256", contentSHA256),
 	}, extra...)...)
 }
 
@@ -144,7 +135,7 @@ func (s *Service) observationOps() []op.Op {
 		WriteQuery: &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
 			{Name: "launch_id", Shape: launchIDShape},
 			{Name: "launch_confirmation", Shape: contentSHA256},
-			{Name: "launch_nonce", Shape: pattern(`^[A-Za-z0-9_-]{43}$`)},
+			{Name: "launch_nonce", Shape: contract.PatternedString(`^[A-Za-z0-9_-]{43}$`)},
 		}},
 		Policy: func(json.RawMessage, op.Principal) op.Policy {
 			return op.Policy{Header: op.HeaderForbidden, Key: op.KeyFromObservationID, Renew: op.RenewNever}

@@ -253,7 +253,8 @@ func hasInstallEvidence(root string) bool {
 			return true
 		}
 	}
-	if current, err := readCurrentRelease(root); err == nil && pruneReleaseID(current) && hasCurrentReleaseEvidence(root, current) {
+	if current, err := readCurrentRelease(root); err == nil && pruneReleaseID(current) &&
+		hasCurrentReleaseEvidence(root, current, directoryReleaseSource.open) {
 		return true
 	}
 	dir := filepath.Join(root, journalDir)
@@ -273,7 +274,7 @@ func hasInstallEvidence(root string) bool {
 		}
 		raw, err := readRepairEvidence(filepath.Join(dir, entry.Name()))
 		var journal updateJournal
-		if err == nil && decodeJournal(raw, &journal) == nil && journal.OperationID == id && journal.valid() {
+		if err == nil && decodeJournal(raw, &journal) == nil && journal.matchesFile(id) {
 			return true
 		}
 	}
@@ -300,7 +301,7 @@ func readRepairEvidence(path string) ([]byte, error) {
 	return io.ReadAll(file)
 }
 
-func hasCurrentReleaseEvidence(root, id string) bool {
+func hasCurrentReleaseEvidence(root, id string, open func(directoryReleaseSource, context.Context, string) (io.ReadCloser, error)) bool {
 	dir := filepath.Join(root, "releases", id)
 	// Go's EvalSymlinks does not follow Windows junctions. Read the target
 	// explicitly before resolving it against the expected release directory.
@@ -316,22 +317,21 @@ func hasCurrentReleaseEvidence(root, id string) bool {
 	if err != nil || !service.SameRecordPath(physical, dir) {
 		return false
 	}
-	file, err := directoryReleaseSource(dir).open(context.Background(), releaseManifestName)
+	file, err := open(directoryReleaseSource(dir), context.Background(), releaseManifestName)
 	if err != nil {
 		return false
 	}
 	defer file.Close()
-	raw, err := io.ReadAll(io.LimitReader(file, maxManifestSize+1))
-	if err != nil || len(raw) > maxManifestSize {
+	raw, overflow, err := readBoundedManifest(file)
+	if err != nil || overflow {
 		return false
 	}
-	manifest, err := decodeReleaseManifest(raw)
+	release, err := decodeHostRelease(raw)
 	if err != nil {
 		return false
 	}
-	artefact, err := manifest.artefactFor(runtime.GOOS, runtime.GOARCH)
-	release := trustedRelease{Manifest: manifest, ManifestSHA256: releaseDigest(raw), Artefact: artefact, raw: raw}
-	return err == nil && release.ID() == id && verifyStagedRelease(dir, release)
+	release.ManifestSHA256 = releaseDigest(raw)
+	return release.ID() == id && verifyStagedRelease(dir, release)
 }
 
 func repairWithin(parent, path string) bool {

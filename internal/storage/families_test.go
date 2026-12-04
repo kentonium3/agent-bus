@@ -12,13 +12,13 @@ import (
 )
 
 func projectFamily() Family {
-	return Family{"governance/projects", Record, recordShape(member("enabled", &contract.Shape{Kind: contract.Boolean}))}
+	return Family{"governance/projects", Record, recordShape(contract.RequiredMember("enabled", &contract.Shape{Kind: contract.Boolean}))}
 }
 
 func indexShape(target *contract.Shape) *contract.Shape {
 	shape := &contract.Shape{Kind: contract.ObjectKind, Version: true}
 	if target != nil {
-		shape.Members = []contract.Member{member("target", target)}
+		shape.Members = []contract.Member{contract.RequiredMember("target", target)}
 	}
 	return shape
 }

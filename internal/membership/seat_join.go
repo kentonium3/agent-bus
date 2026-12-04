@@ -61,15 +61,9 @@ func (s *Service) resumeSeat(c *op.Call, r seatRecord) (sessionRecord, error) {
 }
 
 func (s *Service) seatPrincipal(tx *storage.Tx, seat seatRecord, agentID, base string) error {
-	raw, found, err := s.owned.In(tx).Get("agents", []any{agentID})
+	agent, found, err := loadMembershipRecord[agentRecord](s, tx, "agents", agentID)
 	if err != nil {
 		return err
-	}
-	var agent agentRecord
-	if found {
-		if err := json.Unmarshal(raw, &agent); err != nil {
-			return err
-		}
 	}
 	if !found || agent.Machine != seat.Machine || agent.Provider != seat.Provider || base != "" && agent.Base != base {
 		return contract.Refuse(contract.CodeStateConflict)

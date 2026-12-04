@@ -36,7 +36,7 @@ func registerSuite(ctx context.Context, options map[string]string, _ io.Reader) 
 		return result, err
 	}
 	defer unlock()
-	if err := serviceStartInstall(ctx, root, contract.CodeStateConflict); err != nil {
+	if _, _, err := serviceStartInstall(ctx, root, contract.CodeStateConflict); err != nil {
 		return result, err
 	}
 	unit, err := controllerUnit(root, bus)
@@ -47,7 +47,7 @@ func registerSuite(ctx context.Context, options map[string]string, _ io.Reader) 
 		return result, contract.Refuse(contract.CodeUsageInvalid)
 	}
 	var ep endpoint
-	raw, err := readOwnerFile(filepath.Join(bus, "endpoint.json"))
+	raw, err := platform.ReadOwnerFile(filepath.Join(bus, "endpoint.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		return result, serviceRootNotFound(options["root"])
 	}

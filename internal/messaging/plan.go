@@ -7,7 +7,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-var planShape = object(required("intent", boundedText(0, 64)))
+var planShape = object(contract.RequiredMember("intent", boundedText(0, 64)))
 
 type messagePlan struct{ intent, kind, command, capability string }
 

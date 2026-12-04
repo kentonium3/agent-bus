@@ -79,7 +79,7 @@ func controllerService(ctx context.Context, options map[string]string, action st
 	}
 
 	if action == "start" {
-		if err := serviceStartInstall(ctx, root, contract.CodeReleaseInvalid); err != nil {
+		if _, _, err := serviceStartInstall(ctx, root, contract.CodeReleaseInvalid); err != nil {
 			return result, err
 		}
 	}
@@ -172,20 +172,20 @@ func serviceRootNotFound(given string) *contract.Refusal {
 		WithScope(&contract.Scope{RootSHA256: releaseDigest([]byte(given))})
 }
 
-func serviceStartInstall(ctx context.Context, root string, invalid contract.Code) error {
+func serviceStartInstall(ctx context.Context, root string, invalid contract.Code) (string, *pointerRecord, error) {
 	entry, err := findOpenJournal(root)
 	if err != nil {
-		return err
+		return "", nil, err
 	}
 	if entry != nil {
-		return pendingInstall(root, entry)
+		return "", nil, pendingInstall(root, entry)
 	}
 	current, record, err := readInstallPointer(root)
 	session := applySession{root: root}
 	if err != nil || record == nil || !pointerAgrees(current, record) || !session.verifyPrevious(ctx, record.Current) {
-		return contract.Refuse(invalid)
+		return "", nil, contract.Refuse(invalid)
 	}
-	return nil
+	return current, record, nil
 }
 
 func serviceInstallLocation(root string) *contract.Refusal {
@@ -201,19 +201,11 @@ func unmanagedService(bus, reason string) *contract.Refusal {
 }
 
 func probeServiceStore(bus string) error {
-	err := probeServiceStoreLock(bus)
+	err := storage.ProbeRootLock(bus)
 	if errors.Is(err, storage.ErrServerRunning) {
 		return unmanagedService(bus, "not_ours")
 	}
 	return err
-}
-
-func probeServiceStoreLock(bus string) error {
-	unlock, err := storage.LockRoot(bus)
-	if err != nil {
-		return err
-	}
-	return unlock()
 }
 
 // ourUnit permits mutations only after a matching registration or confirmed absence.

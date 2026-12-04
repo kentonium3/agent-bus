@@ -18,8 +18,12 @@ func (r sessionRecord) live() bool     { return r.State == "idle" || r.State == 
 func (r sessionRecord) departed() bool { return r.State == "left" || r.State == "retired" }
 
 func (s *Service) loadSession(tx *storage.Tx, id string) (sessionRecord, bool, error) {
-	var record sessionRecord
-	raw, ok, err := s.owned.In(tx).Get("sessions", []any{id})
+	return loadMembershipRecord[sessionRecord](s, tx, "sessions", id)
+}
+
+func loadMembershipRecord[T any](s *Service, tx *storage.Tx, family string, key ...any) (T, bool, error) {
+	var record T
+	raw, ok, err := s.owned.In(tx).Get(family, key)
 	if err == nil && ok {
 		err = json.Unmarshal(raw, &record)
 	}
@@ -232,7 +236,7 @@ var (
 	presenceShape = strEnum("idle", "working")
 	refreshShape  = versioned(contract.Member{Name: "presence", Shape: presenceShape})
 	leaveShape    = versioned()
-	statusShape   = object(required("project", slugShape), contract.Member{Name: "session", Shape: sessionIDShape},
+	statusShape   = object(contract.RequiredMember("project", slugShape), contract.Member{Name: "session", Shape: sessionIDShape},
 		contract.Member{Name: "include_departed", Shape: strEnum("true", "false")})
 )
 

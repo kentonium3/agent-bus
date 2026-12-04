@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func TestVerifyScopedLiveStatus(t *testing.T) {
@@ -49,7 +51,7 @@ func TestVerifyScopedLiveStatus(t *testing.T) {
 				return applyFixtureChild(ctx, executable, args...)
 			})
 			var ep endpoint
-			raw, err := readOwnerFile(filepath.Join(f.bus, "endpoint.json"))
+			raw, err := platform.ReadOwnerFile(filepath.Join(f.bus, "endpoint.json"))
 			maintenanceOK(t, err)
 			maintenanceOK(t, decodeMachine(raw, endpointShape, &ep))
 			statusData, err := json.Marshal(map[string]any{
@@ -135,5 +137,45 @@ func TestVerifyBinaryOnlyRejectsFailedHelpProbe(t *testing.T) {
 	assertReleaseRefusal(t, err, contract.CodeReleaseInvalid)
 	if !probed {
 		t.Fatal("verify did not probe --help")
+	}
+}
+
+func TestVerifyPostProbeRefusalsWinOverBusy(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		code contract.Code
+	}{
+		{"journal", contract.CodeUpdateIncomplete},
+		{"pointer record", contract.CodeReleaseInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &controllerFixture{root: tempInstallRoot(t), bus: applyStore(t, 3)}
+			useApplyChild(t, applyFixtureChild)
+			opts, _ := rollbackApplyOptions(t, f.root, f.bus, "1.0.0", 3)
+			applyFixture(t, opts, contract.CodeRestartRequired)
+			f.holdStore(t)
+			current, record, err := readInstallPointer(f.root)
+			maintenanceOK(t, err)
+
+			setLiveReply(t, f.bus, cli.Reply{}, os.ErrDeadlineExceeded)
+			reply := callLiveStatus
+			calls := 0
+			callLiveStatus = func(ctx context.Context, request cli.Request) (cli.Reply, error) {
+				calls++
+				if tc.name == "journal" {
+					maintenanceOK(t, writeJournal(f.root, journalFixture(t, f.root)))
+				} else {
+					record.UpdatedAt = record.UpdatedAt.Add(time.Second)
+					maintenanceOK(t, writePointerRecord(f.root, *record))
+				}
+				return reply(ctx, request)
+			}
+			_, err = Handlers()["install.verify"](t.Context(), opts, nil)
+			assertReleaseRefusal(t, err, tc.code)
+			if calls != 1 {
+				t.Fatalf("live probe calls = %d", calls)
+			}
+			assertApplyPointer(t, f.root, current)
+		})
 	}
 }

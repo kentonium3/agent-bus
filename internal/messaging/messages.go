@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -22,20 +21,20 @@ var (
 	boolShape       = &contract.Shape{Kind: contract.Boolean}
 	sequenceShape   = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}
 	epochShape      = &contract.Shape{Kind: contract.Integer, HasMin: true}
-	timeShape       = pattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
-	hashShape       = pattern(`^[0-9a-f]{64}$`)
-	slugShape       = pattern(`^[a-z][a-z0-9-]{0,47}$`)
-	agentIDShape    = pattern(`^a-[0-9a-z]{26}$`)
-	sessionIDShape  = pattern(`^s-[0-9a-z]{26}$`)
-	messageIDShape  = pattern(`^m-[0-9a-z]{26}$`)
-	deliveryIDShape = pattern(`^d-[0-9a-z]{26}$`)
-	addressShape    = pattern(`^(s-[0-9a-z]{26}|role:[a-z][a-z0-9-]{0,47})$`)
+	timeShape       = contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+	hashShape       = contract.PatternedString(`^[0-9a-f]{64}$`)
+	slugShape       = contract.PatternedString(`^[a-z][a-z0-9-]{0,47}$`)
+	agentIDShape    = contract.PatternedString(`^a-[0-9a-z]{26}$`)
+	sessionIDShape  = contract.PatternedString(`^s-[0-9a-z]{26}$`)
+	messageIDShape  = contract.PatternedString(`^m-[0-9a-z]{26}$`)
+	deliveryIDShape = contract.PatternedString(`^d-[0-9a-z]{26}$`)
+	addressShape    = contract.PatternedString(`^(s-[0-9a-z]{26}|role:[a-z][a-z0-9-]{0,47})$`)
 	bodyShape       = boundedText(1, 65536)
 	subjectShape    = boundedText(1, 200)
 	kindShape       = enum("request", "question", "progress", "blocker", "reply", "note", "proposal", "decision", "alert", "instruction_changed")
 
 	senderShape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-		required("kind", enum("session", "system")), optional("agent", agentIDShape),
+		contract.RequiredMember("kind", enum("session", "system")), optional("agent", agentIDShape),
 		optional("session", sessionIDShape), optional("role", slugShape), optional("component", enum("manager", "governance")),
 	}, Check: func(obj *contract.Object) *contract.Refusal {
 		kind, _ := obj.Get("kind")
@@ -46,27 +45,24 @@ var (
 		}
 		return contract.Refuse(contract.CodeRequestInvalid)
 	}}
-	alertShape = object(required("rule", enum("not_begun", "delivery_stalled", "handover_uncertain")),
-		required("delivery", deliveryIDShape), required("request", nullable(messageIDShape)), required("episode", sequenceShape))
-	messageStoreShape = record(required("sequence", sequenceShape), required("conversation", slugShape),
-		required("kind", kindShape), required("sender", senderShape), required("to", array(addressShape)),
-		required("recipients", array(sessionIDShape)), required("subject", nullable(subjectShape)), required("body", bodyShape),
-		required("reply_to", nullable(messageIDShape)), required("outcome", nullable(enum("completed", "failed", "cancelled"))),
-		required("work_ref", nullable(textShape)), required("alert", nullable(alertShape)), required("intent_sha256", nullable(hashShape)))
-	obligationStoreShape = record(required("request", messageIDShape), required("assignee", sessionIDShape),
-		required("requester", sessionIDShape), required("state", enum("open", "completed", "failed", "cancelled")),
-		required("delivery", deliveryIDShape), required("cancel_requested", boolShape), required("reply", nullable(messageIDShape)))
+	alertShape = object(contract.RequiredMember("rule", enum("not_begun", "delivery_stalled", "handover_uncertain")),
+		contract.RequiredMember("delivery", deliveryIDShape), contract.RequiredMember("request", nullable(messageIDShape)), contract.RequiredMember("episode", sequenceShape))
+	messageStoreShape = record(contract.RequiredMember("sequence", sequenceShape), contract.RequiredMember("conversation", slugShape),
+		contract.RequiredMember("kind", kindShape), contract.RequiredMember("sender", senderShape), contract.RequiredMember("to", array(addressShape)),
+		contract.RequiredMember("recipients", array(sessionIDShape)), contract.RequiredMember("subject", nullable(subjectShape)), contract.RequiredMember("body", bodyShape),
+		contract.RequiredMember("reply_to", nullable(messageIDShape)), contract.RequiredMember("outcome", nullable(enum("completed", "failed", "cancelled"))),
+		contract.RequiredMember("work_ref", nullable(textShape)), contract.RequiredMember("alert", nullable(alertShape)), contract.RequiredMember("intent_sha256", nullable(hashShape)))
+	obligationStoreShape = record(contract.RequiredMember("request", messageIDShape), contract.RequiredMember("assignee", sessionIDShape),
+		contract.RequiredMember("requester", sessionIDShape), contract.RequiredMember("state", enum("open", "completed", "failed", "cancelled")),
+		contract.RequiredMember("delivery", deliveryIDShape), contract.RequiredMember("cancel_requested", boolShape), contract.RequiredMember("reply", nullable(messageIDShape)))
 
 	sendKinds = []string{"question", "progress", "blocker"}
-	sendShape = versioned(required("kind", enum(append(slices.Clone(kindShape.Enum), "blocked", "response")...)),
-		required("to", &contract.Shape{Kind: contract.Array, Items: addressShape, Unique: true, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32}),
-		optional("subject", subjectShape), required("body", bodyShape), required("session", sessionIDShape), required("project", slugShape))
-	replyShape = versioned(required("reply_to", messageIDShape), required("body", bodyShape))
+	sendShape = versioned(contract.RequiredMember("kind", enum(append(slices.Clone(kindShape.Enum), "blocked", "response")...)),
+		contract.RequiredMember("to", &contract.Shape{Kind: contract.Array, Items: addressShape, Unique: true, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32}),
+		optional("subject", subjectShape), contract.RequiredMember("body", bodyShape), contract.RequiredMember("session", sessionIDShape), contract.RequiredMember("project", slugShape))
+	replyShape = versioned(contract.RequiredMember("reply_to", messageIDShape), contract.RequiredMember("body", bodyShape))
 )
 
-func pattern(expr string) *contract.Shape {
-	return &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(expr)}
-}
 func boundedText(min, max int64) *contract.Shape {
 	return &contract.Shape{Kind: contract.String, HasMinLen: min > 0, MinLen: min, HasMaxLen: true, MaxLen: max}
 }
@@ -80,9 +76,6 @@ func nullable(shape *contract.Shape) *contract.Shape {
 	copy := *shape
 	copy.Nullable = true
 	return &copy
-}
-func required(name string, shape *contract.Shape) contract.Member {
-	return contract.Member{Name: name, Shape: shape, Required: true}
 }
 func optional(name string, shape *contract.Shape) contract.Member {
 	return contract.Member{Name: name, Shape: shape}
@@ -98,10 +91,10 @@ func record(fields ...contract.Member) *contract.Shape { return storage.RecordSh
 func messagingFamilies() []storage.Family {
 	return []storage.Family{
 		{Name: "messaging/messages", Kind: storage.Record, Shape: messageStoreShape},
-		{Name: "messaging/message_ids", Kind: storage.Index, Shape: versioned(required("target", sequenceShape))},
+		{Name: "messaging/message_ids", Kind: storage.Index, Shape: versioned(contract.RequiredMember("target", sequenceShape))},
 		{Name: "messaging/deliveries", Kind: storage.Record, Shape: deliveryStoreShape},
 		{Name: "messaging/inbox", Kind: storage.Index, Shape: versioned()},
-		{Name: "messaging/cursors", Kind: storage.Record, Shape: record(required("sequence", epochShape))},
+		{Name: "messaging/cursors", Kind: storage.Record, Shape: record(contract.RequiredMember("sequence", epochShape))},
 		{Name: "messaging/obligations", Kind: storage.Record, Shape: obligationStoreShape},
 		{Name: "messaging/deadlines", Kind: storage.Index, Shape: versioned()},
 	}

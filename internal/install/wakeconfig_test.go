@@ -123,7 +123,7 @@ func TestWakePublicationKeepsFirstReference(t *testing.T) {
 			t.Fatal(err)
 		}
 		requireRefusal(t, second.publish(path), contract.CodeStateConflict, nil)
-		raw, err := readOwnerFile(path)
+		raw, err := platform.ReadOwnerFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -233,7 +233,7 @@ func TestInstallFreshWakeWritesNativeCommand(t *testing.T) {
 			if got := data["wake_config_file"]; got != platform.ToContractPath(tc.path) || !pathShape.Pattern.MatchString(got) {
 				t.Fatalf("wake_config_file = %q, want the contract path of %q", got, tc.path)
 			}
-			raw, err := readOwnerFile(tc.path)
+			raw, err := platform.ReadOwnerFile(tc.path)
 			if err != nil {
 				t.Fatal(err)
 			}

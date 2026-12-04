@@ -13,12 +13,12 @@ import (
 )
 
 var (
-	seatMember    = required("seat", slugShape)
-	launchIDShape = pattern(`^l-[0-9a-z]{26}$`)
+	seatMember    = contract.RequiredMember("seat", slugShape)
+	launchIDShape = contract.PatternedString(`^l-[0-9a-z]{26}$`)
 	epochShape    = &contract.Shape{Kind: contract.Integer, HasMin: true}
-	seatTimeShape = pattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+	seatTimeShape = contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
 	seatPath      = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 4096,
-		Pattern: pattern(`^/[^\r\n\x{2028}\x{2029}]*$`).Pattern}
+		Pattern: contract.PatternedString(`^/[^\r\n\x{2028}\x{2029}]*$`).Pattern}
 	seatQuery = object(contract.Member{Name: "seat", Shape: slugShape}, contract.Member{Name: "menu", Shape: strEnum("true")},
 		contract.Member{Name: "project", Shape: &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 256}},
 		contract.Member{Name: "role", Shape: &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 256}})
@@ -35,8 +35,8 @@ func (s *Service) seatOps() []op.Op {
 	start := post("seat.start", seatStartShape, s.startSeat)
 	start.Scope, start.Replay = seatStartScope, s.replaySeatResult
 	return []op.Op{
-		post("seat.configure", versioned(seatMember, required("project", slugShape), required("role", slugShape),
-			required("machine", slugShape), required("backend", strEnum("terminal", "hosted")), required("provider", strEnum("claude_code", "codex")),
+		post("seat.configure", versioned(seatMember, contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape),
+			contract.RequiredMember("machine", slugShape), contract.RequiredMember("backend", strEnum("terminal", "hosted")), contract.RequiredMember("provider", strEnum("claude_code", "codex")),
 			contract.Member{Name: "workspace", Shape: seatPath}, contract.Member{Name: "remove", Shape: boolShape}), s.configureSeat),
 		post("seat.pause", versioned(seatMember, contract.Member{Name: "release", Shape: boolShape}), s.pauseSeat),
 		report, stop, start,
@@ -81,11 +81,8 @@ type seatView struct {
 	Readiness *core.ReadinessView `json:"readiness"`
 }
 
-func (s *Service) seat(tx *storage.Tx, id string) (r seatRecord, err error) {
-	raw, ok, err := s.owned.In(tx).Get("seats", []any{id})
-	if err == nil && ok {
-		err = json.Unmarshal(raw, &r)
-	}
+func (s *Service) seat(tx *storage.Tx, id string) (seatRecord, error) {
+	r, _, err := loadMembershipRecord[seatRecord](s, tx, "seats", id)
 	return r, err
 }
 

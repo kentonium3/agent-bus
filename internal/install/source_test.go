@@ -2,6 +2,7 @@ package install
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func writeReleaseFixtureFile(t *testing.T, path string, data []byte) {
@@ -97,6 +99,67 @@ func TestSourceDirectoryAndManifestCap(t *testing.T) {
 	assertReleaseRefusal(t, err, contract.CodeReleaseUntrusted)
 	_, err = loadRelease(t.Context(), dir, releaseDigest(raw), nil)
 	assertReleaseRefusal(t, err, contract.CodeReleaseInvalid)
+}
+
+type manifestOverflowReader struct {
+	io.ReadCloser
+	t         *testing.T
+	remaining int
+}
+
+func (r *manifestOverflowReader) Read(p []byte) (int, error) {
+	r.t.Helper()
+	if len(p) > r.remaining {
+		r.t.Fatalf("manifest read requested %d bytes with only %d before the overflow boundary", len(p), r.remaining)
+	}
+	n, err := r.ReadCloser.Read(p)
+	r.remaining -= n
+	return n, err
+}
+
+func TestManifestReadStopsAtOverflow(t *testing.T) {
+	t.Run("remote source", func(t *testing.T) {
+		reader := &manifestOverflowReader{
+			ReadCloser: io.NopCloser(strings.NewReader(strings.Repeat(" ", maxManifestSize+2))),
+			t:          t,
+			remaining:  maxManifestSize + 1,
+		}
+		client := &http.Client{Transport: releaseRoundTripper(func(req *http.Request) (*http.Response, error) {
+			if filepath.Base(req.URL.Path) != releaseManifestName {
+				t.Fatalf("unexpected request path %q", req.URL.Path)
+			}
+			return &http.Response{StatusCode: http.StatusOK, Body: reader, ContentLength: -1}, nil
+		})}
+		_, err := loadRelease(t.Context(), "github:v1.2.3", strings.Repeat("0", 64), client)
+		assertReleaseRefusal(t, err, contract.CodeReleaseInvalid)
+		if reader.remaining != 0 {
+			t.Fatalf("remote manifest read stopped %d bytes before the overflow boundary", reader.remaining)
+		}
+	})
+	t.Run("local repair", func(t *testing.T) {
+		root := repairRoot(t)
+		_, _, release, _ := stageTestRelease(t)
+		release.raw = append(release.raw, bytes.Repeat([]byte(" "), maxManifestSize+1-len(release.raw))...)
+		release.ManifestSHA256 = releaseDigest(release.raw)
+		_, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
+		maintenanceOK(t, err)
+		id := release.ID()
+		maintenanceOK(t, platform.SwapPointer(root, currentPointer, filepath.Join("releases", id)))
+
+		reader := &manifestOverflowReader{t: t, remaining: maxManifestSize + 1}
+		open := func(dir directoryReleaseSource, ctx context.Context, name string) (io.ReadCloser, error) {
+			file, err := dir.open(ctx, name)
+			maintenanceOK(t, err)
+			reader.ReadCloser = file
+			return reader, nil
+		}
+		if hasCurrentReleaseEvidence(root, id, open) {
+			t.Fatal("repair accepted an oversized manifest")
+		}
+		if reader.remaining != 0 {
+			t.Fatalf("repair manifest read stopped %d bytes before the overflow boundary", reader.remaining)
+		}
+	})
 }
 
 func TestSourceRejectsNonRegularEntries(t *testing.T) {

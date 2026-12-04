@@ -43,7 +43,7 @@ func TestJournalCorruptClosedHistoryAllowsStatusAndReplay(t *testing.T) {
 	closed := closedJournalFixture(t, root)
 	maintenanceOK(t, writeJournal(root, closed))
 	path := filepath.Join(root, journalDir, closed.OperationID+".json")
-	raw, err := readOwnerFile(path)
+	raw, err := platform.ReadOwnerFile(path)
 	maintenanceOK(t, err)
 	header, _, ok := bytes.Cut(raw, []byte(`,"operation":`))
 	if !ok {
@@ -122,7 +122,7 @@ func TestJournalDamageFromFirstByteRefusesStatusAndKeepsHistory(t *testing.T) {
 		reply.NextStep.Text != "Inspect state before retrying any write; report with the operation." {
 		t.Fatalf("unexpected status refusal: %s", out.Bytes())
 	}
-	raw, err := readOwnerFile(path)
+	raw, err := platform.ReadOwnerFile(path)
 	maintenanceOK(t, err)
 	files, err := os.ReadDir(filepath.Dir(path))
 	maintenanceOK(t, err)
@@ -143,7 +143,7 @@ func TestJournalHistoryRejectsUnclassifiedRecord(t *testing.T) {
 			}
 			path := filepath.Join(root, journalDir, entry.OperationID+".json")
 			maintenanceOK(t, writeJournal(root, entry))
-			raw, err := readOwnerFile(path)
+			raw, err := platform.ReadOwnerFile(path)
 			maintenanceOK(t, err)
 			header, _, ok := bytes.Cut(raw, []byte(`,"operation":`))
 			if !ok {
@@ -166,6 +166,44 @@ func TestJournalHistoryRejectsUnclassifiedRecord(t *testing.T) {
 			}
 			if open, err := findOpenJournal(root); err == nil || open != nil {
 				t.Fatal("unclassified history was accepted")
+			}
+		})
+	}
+}
+
+func writeDecodedInvalidJournal(t *testing.T, root, defect string) {
+	t.Helper()
+	entry := closedJournalFixture(t, root)
+	entry.OperationID = "o-00000000000000000000000000"
+	filenameID := entry.OperationID
+	if defect == "wrong filename" {
+		entry.OperationID = stageTestOperation(t)
+	} else {
+		entry.SchemaVersion = 2
+	}
+	raw, err := json.Marshal(entry)
+	maintenanceOK(t, err)
+	var decoded updateJournal
+	maintenanceOK(t, decodeJournal(raw, &decoded))
+	if decoded.valid() != (defect == "wrong filename") {
+		t.Fatal("fixture did not isolate filename identity from body validity")
+	}
+	dir := filepath.Join(root, journalDir)
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(dir))
+	maintenanceOK(t, platform.WriteAtomicStrict(filepath.Join(dir, filenameID+".json"), raw, 0600))
+}
+
+func TestJournalHistoryRejectsDecodedInvalidEntries(t *testing.T) {
+	for _, defect := range []string{"wrong filename", "invalid body"} {
+		t.Run(defect, func(t *testing.T) {
+			root := tempInstallRoot(t)
+			writeDecodedInvalidJournal(t, root, defect)
+			err := walkJournalHistory(root, func(journalHistory) error {
+				t.Fatal("decoded invalid entry reached the visitor")
+				return nil
+			})
+			if !errors.Is(err, os.ErrInvalid) {
+				t.Fatalf("history error = %v, want os.ErrInvalid", err)
 			}
 		})
 	}

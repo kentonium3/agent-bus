@@ -127,7 +127,7 @@ func (u suiteUpdate) stopOurController(ctx context.Context) error {
 	if err != nil {
 		if u.key != "" {
 			m, unit, state = u.updateUnit(ctx)
-			if m != nil && state != service.Unknown && !serviceRunning(state) && probeServiceStoreLock(unit.BusRoot) == nil {
+			if m != nil && state != service.Unknown && !serviceRunning(state) && storage.ProbeRootLock(unit.BusRoot) == nil {
 				if err := u.saveStep(journalStep{Name: "controller_stopped", Outcome: "unverified"}); err != nil {
 					return err
 				}
@@ -226,7 +226,7 @@ func (u suiteUpdate) recordControllerStarted(code contract.Code, observation ser
 }
 
 func (u suiteUpdate) mayAct(ctx context.Context, m service.Manager, unit service.Unit) bool {
-	err := probeServiceStoreLock(unit.BusRoot)
+	err := storage.ProbeRootLock(unit.BusRoot)
 	return err == nil || errors.Is(err, storage.ErrServerRunning) &&
 		service.OwnsRun(ctx, m, unit.Name, unit.BusRoot, serviceStepTimeout)
 }

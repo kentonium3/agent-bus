@@ -33,6 +33,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/keylayout"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 	"go.etcd.io/bbolt"
 )
@@ -1472,5 +1473,52 @@ func TestMaintenanceBackupMidCopyInterruption(t *testing.T) {
 	_, err = backupMaintenanceDB(f.root, state, time.Now())
 	if !errors.Is(err, interruption) {
 		t.Fatal("backup did not stop on the injected interruption")
+	}
+}
+
+func TestRestoreCorruptLiveFallbackHashFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fixture requires POSIX permission bits")
+	}
+	f := newRestoreFixture(t)
+	corrupt := []byte("corrupt database")
+	maintenanceOK(t, platform.WriteAtomic(f.live(), corrupt, 0600))
+	maintenanceOK(t, os.Chmod(f.live(), 0644))
+	if _, err := rollbackFileHash(f.root, maintenanceDB); err == nil || errors.Is(err, keylayout.ErrUnknownFamily) {
+		t.Fatalf("fallback hash error = %v, want an error distinct from the inspection error", err)
+	}
+	families := migrate.Families()
+	checkpoint := restoreCheckpoint
+	t.Cleanup(func() { restoreCheckpoint = checkpoint })
+	restoreCheckpoint = func(step int) error {
+		if step == 2 {
+			// The snapshot has been verified. Fail live inspection before it opens the file.
+			owner, _, _ := strings.Cut(families[0].Name, "/")
+			families[0].Name = owner + "/unknown-test-family"
+		}
+		return nil
+	}
+	before, err := os.ReadDir(f.root)
+	maintenanceOK(t, err)
+	operatorBefore, err := os.ReadFile(filepath.Join(f.root, operatorBearer))
+	maintenanceOK(t, err)
+	handler := ControllerRestore(families, func(*storage.Store, ResetInput) (ResetResult, error) {
+		t.Fatal("failed fallback reached reset")
+		return ResetResult{}, nil
+	})
+	_, err = handler(t.Context(), f.opts(expectedConfirmation(f, corrupt)), nil)
+	if !errors.Is(err, keylayout.ErrUnknownFamily) {
+		t.Fatalf("restore error = %v, want inspection error wrapping %v", err, keylayout.ErrUnknownFamily)
+	}
+	requireNoMaintenanceTemps(t, f.root)
+	after, err := os.ReadDir(f.root)
+	maintenanceOK(t, err)
+	liveAfter, err := os.ReadFile(f.live())
+	maintenanceOK(t, err)
+	operatorAfter, err := os.ReadFile(filepath.Join(f.root, operatorBearer))
+	maintenanceOK(t, err)
+	if !bytes.Equal(liveAfter, corrupt) || !bytes.Equal(operatorAfter, operatorBefore) ||
+		!slices.EqualFunc(before, after, func(a, b os.DirEntry) bool { return a.Name() == b.Name() }) {
+		t.Fatal("failed fallback changed live bytes or published a backup")
 	}
 }

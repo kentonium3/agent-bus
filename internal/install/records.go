@@ -91,7 +91,7 @@ func (p pointerRecord) valid() bool {
 // A missing record is the initial state. A malformed record must never be
 // used to choose a release, store or snapshot.
 func readPointerRecord(root string) (*pointerRecord, error) {
-	raw, err := readOwnerFile(filepath.Join(root, pointerRecordFile))
+	raw, err := platform.ReadOwnerFile(filepath.Join(root, pointerRecordFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

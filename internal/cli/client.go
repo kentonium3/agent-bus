@@ -120,12 +120,12 @@ var responseCodes = strings.Fields(
 		"redirect_refused response_too_large could_not_check operator_stopped channel_not_ready internal_error")
 var envelopeText = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 300}
 var envelopeShape = versioned(object(
-	required("operation", str), required("status", str),
-	required("code", &contract.Shape{Kind: contract.String, Enum: responseCodes}), required("message", envelopeText),
-	required("data", nullable(open())),
-	required("next_step", nullable(object(required("text", envelopeText), required("command", nullable(envelopeText))))),
-	required("warnings", array(object(
-		required("code", &contract.Shape{
+	contract.RequiredMember("operation", str), contract.RequiredMember("status", str),
+	contract.RequiredMember("code", &contract.Shape{Kind: contract.String, Enum: responseCodes}), contract.RequiredMember("message", envelopeText),
+	contract.RequiredMember("data", nullable(open())),
+	contract.RequiredMember("next_step", nullable(object(contract.RequiredMember("text", envelopeText), contract.RequiredMember("command", nullable(envelopeText))))),
+	contract.RequiredMember("warnings", array(object(
+		contract.RequiredMember("code", &contract.Shape{
 			Kind: contract.String,
 			Enum: []string{
 				"kind_synonym",
@@ -135,16 +135,16 @@ var envelopeShape = versioned(object(
 				"wake_not_observed",
 			},
 		}),
-		required("message", envelopeText),
+		contract.RequiredMember("message", envelopeText),
 	))),
-	required("exclusions", &contract.Shape{Kind: contract.Array, HasMaxLen: true}),
+	contract.RequiredMember("exclusions", &contract.Shape{Kind: contract.Array, HasMaxLen: true}),
 	optional("checks", array(object(
-		required("name", str),
-		required("result", &contract.Shape{
+		contract.RequiredMember("name", str),
+		contract.RequiredMember("result", &contract.Shape{
 			Kind: contract.String,
 			Enum: []string{"true", "false", "could_not_check"},
 		}),
-		required("code", nullable(str)),
+		contract.RequiredMember("code", nullable(str)),
 	))),
 	optional("scope", object(
 		optional("origin", originShape),
@@ -292,49 +292,49 @@ func hostedEnum(values ...string) *contract.Shape {
 }
 
 var hostedStatusShape = object(
-	required("setting", hostedEnum("on", "off", "unknown")),
-	required("source", hostedEnum("default", "feature_record")),
-	required("health", hostedEnum("ok", "unsafe", "unreadable", "corrupt")),
+	contract.RequiredMember("setting", hostedEnum("on", "off", "unknown")),
+	contract.RequiredMember("source", hostedEnum("default", "feature_record")),
+	contract.RequiredMember("health", hostedEnum("ok", "unsafe", "unreadable", "corrupt")),
 )
 
 var controllerResultShapes = map[string][]*contract.Shape{
 	"controller.snapshot": {open(
-		required("snapshot", str),
-		required("manifest", object(
-			required("format_version", integer), required("generation", integer),
-			required("last_sequence", integer), required("sha256", str),
-			required("taken_at", str), required("hat", str), required("origin", str),
+		contract.RequiredMember("snapshot", str),
+		contract.RequiredMember("manifest", object(
+			contract.RequiredMember("format_version", integer), contract.RequiredMember("generation", integer),
+			contract.RequiredMember("last_sequence", integer), contract.RequiredMember("sha256", str),
+			contract.RequiredMember("taken_at", str), contract.RequiredMember("hat", str), contract.RequiredMember("origin", str),
 		)),
 	)},
 	"controller.configure": {
-		object(required("root", str), required("hat", slugShape), required("origin", originShape),
-			required("listen", str), required("trust_root_file", str), required("operator_bearer_file", str),
-			required("endpoint_file", str), required("operator_id", str)),
-		object(required("hosted_backend", hostedStatusShape)),
+		object(contract.RequiredMember("root", str), contract.RequiredMember("hat", slugShape), contract.RequiredMember("origin", originShape),
+			contract.RequiredMember("listen", str), contract.RequiredMember("trust_root_file", str), contract.RequiredMember("operator_bearer_file", str),
+			contract.RequiredMember("endpoint_file", str), contract.RequiredMember("operator_id", str)),
+		object(contract.RequiredMember("hosted_backend", hostedStatusShape)),
 	},
 	"controller.status": {open(
 		optional("hosted_backend", hostedStatusShape),
-		required("server", object(required("version", str), required("started_at", str), required("ready", boolean))),
-		required("store", object(
-			required("format", integer), required("binary_format", integer), required("generation", integer),
-			required("file_bytes", integer), required("last_reopen_ms", integer),
+		contract.RequiredMember("server", object(contract.RequiredMember("version", str), contract.RequiredMember("started_at", str), contract.RequiredMember("ready", boolean))),
+		contract.RequiredMember("store", object(
+			contract.RequiredMember("format", integer), contract.RequiredMember("binary_format", integer), contract.RequiredMember("generation", integer),
+			contract.RequiredMember("file_bytes", integer), contract.RequiredMember("last_reopen_ms", integer),
 		)),
-		required("migrations", array(object(
-			required("sequence", integer), required("from_version", integer), required("to_version", integer),
-			required("generation_before", integer), required("generation_after", integer),
-			required("started_at", str), required("finished_at", nullable(str)), required("result", str),
+		contract.RequiredMember("migrations", array(object(
+			contract.RequiredMember("sequence", integer), contract.RequiredMember("from_version", integer), contract.RequiredMember("to_version", integer),
+			contract.RequiredMember("generation_before", integer), contract.RequiredMember("generation_after", integer),
+			contract.RequiredMember("started_at", str), contract.RequiredMember("finished_at", nullable(str)), contract.RequiredMember("result", str),
 		))),
-		required("sessions", object(
-			required("idle", integer), required("working", integer), required("gone", integer),
-			required("left", integer), required("retired", integer),
+		contract.RequiredMember("sessions", object(
+			contract.RequiredMember("idle", integer), contract.RequiredMember("working", integer), contract.RequiredMember("gone", integer),
+			contract.RequiredMember("left", integer), contract.RequiredMember("retired", integer),
 		)),
-		required("components", array(object(
-			required("component", str), required("at", nullable(str)), required("interval_ms", integer),
-			required("state", str), required("code", nullable(str)),
+		contract.RequiredMember("components", array(object(
+			contract.RequiredMember("component", str), contract.RequiredMember("at", nullable(str)), contract.RequiredMember("interval_ms", integer),
+			contract.RequiredMember("state", str), contract.RequiredMember("code", nullable(str)),
 		))),
-		required("counters", open()),
-		required("families", array(object(required("name", str), required("owner", str), required("kind", str), required("records", integer), required("read", str)))),
-		required("retention", array(object(required("rule", str), required("age_seconds", integer), required("last_run", nullable(str)), required("deleted", integer)))),
-		required("stalled_pending", array(object(required("session", str), required("project", str), required("role", str), required("count", integer), required("oldest", str)))),
+		contract.RequiredMember("counters", open()),
+		contract.RequiredMember("families", array(object(contract.RequiredMember("name", str), contract.RequiredMember("owner", str), contract.RequiredMember("kind", str), contract.RequiredMember("records", integer), contract.RequiredMember("read", str)))),
+		contract.RequiredMember("retention", array(object(contract.RequiredMember("rule", str), contract.RequiredMember("age_seconds", integer), contract.RequiredMember("last_run", nullable(str)), contract.RequiredMember("deleted", integer)))),
+		contract.RequiredMember("stalled_pending", array(object(contract.RequiredMember("session", str), contract.RequiredMember("project", str), contract.RequiredMember("role", str), contract.RequiredMember("count", integer), contract.RequiredMember("oldest", str)))),
 	)},
 }

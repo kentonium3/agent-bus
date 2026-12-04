@@ -18,9 +18,9 @@ const seatStartOp = "seat.start"
 // Hosted starts carry SHA-256 of the empty input because they have no terminal proof.
 const hostedPlaceholderDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
-var seatStartShape = versioned(seatMember, required("mode", strEnum("new", "resume")), required("launch_proof_sha256", shaShape),
-	contract.Member{Name: "probe", Shape: object(required("launch_id", launchIDShape), required("hold_epoch", epochShape),
-		required("outcome", strEnum("alive", "absent", "unknown")), required("observed_at", seatTimeShape))})
+var seatStartShape = versioned(seatMember, contract.RequiredMember("mode", strEnum("new", "resume")), contract.RequiredMember("launch_proof_sha256", shaShape),
+	contract.Member{Name: "probe", Shape: object(contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape),
+		contract.RequiredMember("outcome", strEnum("alive", "absent", "unknown")), contract.RequiredMember("observed_at", seatTimeShape))})
 
 type seatProbe struct {
 	Launch  string `json:"launch_id"`

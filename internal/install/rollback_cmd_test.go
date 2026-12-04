@@ -507,3 +507,28 @@ func TestRequestedRollbackRejectsStoreOutsideUpdateScope(t *testing.T) {
 		})
 	}
 }
+
+func TestRequestedRollbackBaselineApprovalDigests(t *testing.T) {
+	plan := rollbackPlan{
+		Operation: rollbackOperation, Case: "binary",
+		From: releaseRef{"1.1.0-aaaaaaaaaaaa", strings.Repeat("a", 64)},
+		To:   releaseRef{"1.0.0-bbbbbbbbbbbb", strings.Repeat("b", 64)},
+	}
+	for _, tc := range []struct {
+		name       string
+		controller *planController
+		want       string
+	}{
+		{"without controller", nil, "4ee6bac8cb080f51bf0999eda0650a0f6bb618c622cc9f65c41153d8e3328c26"},
+		{"with controller", &planController{Unit: "example.service", Manager: "systemd"}, "0786b1be77d611c8067827e9ffb958a37002f1becce870ebf84f5fe0b1fa405c"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan.Controller = tc.controller
+			got, err := plan.digest("/baseline/install")
+			maintenanceOK(t, err)
+			if got != tc.want {
+				t.Fatalf("rollback digest = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}

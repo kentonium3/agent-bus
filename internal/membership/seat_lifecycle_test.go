@@ -14,6 +14,26 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+func TestLoadSeatPartialDecode(t *testing.T) {
+	s, store := sessionStore(t)
+	const id = "example-seat"
+	seedPartialRecord(t, s, store, "seats", []any{id}, `{"state":"idle","hold_epoch":"invalid"}`)
+	mustView(t, store, func(tx *storage.Tx) error {
+		// Catch loss of the partial seat, the found flag, or the type error before seat returns its pair.
+		record, found, err := loadMembershipRecord[seatRecord](s, tx, "seats", id)
+		if record.State != "idle" || record.HoldEpoch != 0 || !found {
+			t.Fatalf("seat read = %+v, %t, %v; want a found partial seat", record, found, err)
+		}
+		requireDecodeTypeError(t, err, "hold_epoch")
+		seat, err := s.seat(tx, id)
+		if seat != record {
+			t.Fatalf("seat = %+v, %v; want partial record %+v", seat, err, record)
+		}
+		requireDecodeTypeError(t, err, "hold_epoch")
+		return nil
+	})
+}
+
 func TestSeatDeadlineRetainsReservation(t *testing.T) {
 	s, store, _ := joinStore(t)
 	actor := op.Principal{Kind: op.Operator, CredentialID: exampleID('c', 1)}

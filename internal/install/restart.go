@@ -6,8 +6,6 @@ import (
 	"runtime"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/platform"
-	"github.com/kentonium3/agent-bus/internal/service"
 )
 
 func restartResult(installRoot, busRoot string) (contract.Code, error) {
@@ -45,12 +43,4 @@ func restartCommand(installRoot, busRoot string, windows bool) string {
 		}
 	}
 	return controllerStartCommand(executable, installRoot, busRoot, windows)
-}
-
-func unitRestartEntry(rec service.Record, windows bool) map[string]string {
-	root, _ := platform.FromContractPath(rec.InstallRoot)
-	bus, _ := platform.FromContractPath(rec.BusRoot)
-	return map[string]string{
-		"unit": rec.Unit, "bus_root": rec.BusRoot, "command": restartCommand(root, bus, windows) + " --restart",
-	}
 }

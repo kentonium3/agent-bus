@@ -167,6 +167,23 @@ func TestLiveLeadAndRetireAgentSessions(t *testing.T) {
 	})
 }
 
+func TestLoadAgentPartialDecode(t *testing.T) {
+	s, store := sessionStore(t)
+	id := exampleID('a', 1)
+	seedPartialRecord(t, s, store, "agents", []any{id}, `{"machine":"example-machine","capabilities_declared":true}`)
+	mustView(t, store, func(tx *storage.Tx) error {
+		// Catch loss of the partial agent or the found flag, and Agent masking the decode error.
+		record, found, err := loadMembershipRecord[agentRecord](s, tx, "agents", id)
+		if record.Machine != "example-machine" || record.CapabilitiesDeclared != nil || !found {
+			t.Fatalf("agent read = %+v, %t, %v; want a found partial agent", record, found, err)
+		}
+		requireDecodeTypeError(t, err, "capabilities_declared")
+		_, err = s.Agent(tx, id)
+		requireDecodeTypeError(t, err, "capabilities_declared")
+		return nil
+	})
+}
+
 func TestAvailableAndAgent(t *testing.T) {
 	s, store := sessionStore(t)
 	bearer := exampleID('c', 1)

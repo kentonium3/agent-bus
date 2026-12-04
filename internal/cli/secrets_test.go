@@ -85,7 +85,7 @@ func TestIssueCrashPublications(t *testing.T) {
 				}
 				wpAssertRedacted(t, reply.Raw, "", key, "example-operator", path)
 			}
-			data, err := readOwnerFile(path)
+			data, err := platform.ReadOwnerFile(path)
 			if err != nil || sha256Hex([]byte(strings.TrimSuffix(string(data), "\n"))) != secretHash {
 				t.Fatal("wrong or unsafe secret publication")
 			}

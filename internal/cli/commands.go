@@ -272,9 +272,9 @@ func commandFor(operation string) (command, bool) {
 
 // The 4a result shapes follow the same required-member checks as slice 1.
 func init() {
-	preferences := open(required("conduct", str), required("wake", str), required("wake_group_progress", boolean))
-	wakesFor := open(required("wake", str), required("direct", nil), required("group", array(str)),
-		required("source", str), required("summary", str))
+	preferences := open(contract.RequiredMember("conduct", str), contract.RequiredMember("wake", str), contract.RequiredMember("wake_group_progress", boolean))
+	wakesFor := open(contract.RequiredMember("wake", str), contract.RequiredMember("direct", nil), contract.RequiredMember("group", array(str)),
+		contract.RequiredMember("source", str), contract.RequiredMember("summary", str))
 	wakesFor.Check = func(obj *contract.Object) *contract.Refusal {
 		direct, _ := obj.Get("direct")
 		switch value := direct.(type) {
@@ -289,11 +289,11 @@ func init() {
 		}
 		return contract.Refuse(contract.CodeResponseInvalid)
 	}
-	configure := open(required("session", str), required("preferences", preferences), required("wakes_for", wakesFor))
+	configure := open(contract.RequiredMember("session", str), contract.RequiredMember("preferences", preferences), contract.RequiredMember("wakes_for", wakesFor))
 	statusItem := open(append(slices.Clone(configure.Members),
-		required("role", str), required("state", str), required("presence", str),
-		required("readiness", nullable(resultDefs.shape(resultDefs["readiness_view"]))),
-		required("last_notified_at", nullable(str)))...)
+		contract.RequiredMember("role", str), contract.RequiredMember("state", str), contract.RequiredMember("presence", str),
+		contract.RequiredMember("readiness", nullable(resultDefs.shape(resultDefs["readiness_view"]))),
+		contract.RequiredMember("last_notified_at", nullable(str)))...)
 	resultShapes["wake.configure"] = []*contract.Shape{configure}
-	resultShapes["wake.status"] = []*contract.Shape{open(required("sessions", array(statusItem)))}
+	resultShapes["wake.status"] = []*contract.Shape{open(contract.RequiredMember("sessions", array(statusItem)))}
 }

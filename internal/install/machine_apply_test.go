@@ -312,7 +312,7 @@ func TestMachineApplyStaleAndUnverified(t *testing.T) {
 							return os.Remove(filepath.Join(bus, operatorBearer))
 						}
 						path := filepath.Join(bus, "endpoint.json")
-						raw, err := readOwnerFile(path)
+						raw, err := platform.ReadOwnerFile(path)
 						maintenanceOK(t, err)
 						raw = bytes.Replace(raw, []byte(`"example"`), []byte(`"changed"`), 1)
 						return platform.WriteAtomic(path, raw, 0600)

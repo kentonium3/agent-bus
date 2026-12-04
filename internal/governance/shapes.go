@@ -2,23 +2,16 @@ package governance
 
 import (
 	"encoding/json"
-	"regexp"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-func pattern(expr string) *contract.Shape {
-	return &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(expr)}
-}
 func enumeration(values ...string) *contract.Shape {
 	return &contract.Shape{Kind: contract.String, Enum: values}
 }
 func integer(min, max int64) *contract.Shape {
 	return &contract.Shape{Kind: contract.Integer, HasMin: true, Min: min, HasMax: max != 0, Max: max}
-}
-func required(name string, shape *contract.Shape) contract.Member {
-	return contract.Member{Name: name, Shape: shape, Required: true}
 }
 func object(version bool, members ...contract.Member) *contract.Shape {
 	return &contract.Shape{Kind: contract.ObjectKind, Version: version, Members: members}
@@ -29,38 +22,38 @@ func invalid(pointer, reason string) *contract.Refusal {
 }
 
 var (
-	slug         = pattern(`^[a-z][a-z0-9-]{0,47}$`)
-	hash         = pattern(`^[0-9a-f]{64}$`)
-	timestamp    = pattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+	slug         = contract.PatternedString(`^[a-z][a-z0-9-]{0,47}$`)
+	hash         = contract.PatternedString(`^[0-9a-f]{64}$`)
+	timestamp    = contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
 	boolean      = &contract.Shape{Kind: contract.Boolean}
-	intentID     = pattern(`^j-[0-9a-z]{26}$`)
-	programID    = pattern(`^[a-z0-9][a-z0-9-]{0,63}$`)
-	bearerID     = pattern(`^c-[0-9a-z]{26}$`)
-	workspaceRef = pattern(`^[A-Za-z0-9_-]{1,64}$`)
+	intentID     = contract.PatternedString(`^j-[0-9a-z]{26}$`)
+	programID    = contract.PatternedString(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	bearerID     = contract.PatternedString(`^c-[0-9a-z]{26}$`)
+	workspaceRef = contract.PatternedString(`^[A-Za-z0-9_-]{1,64}$`)
 	shortTimer   = integer(1, 3600)
 	longTimer    = integer(1, 31536000)
-	expiryShape  = object(false, required("session_lease_seconds", longTimer), required("heartbeat_seconds", shortTimer),
-		required("retirement_seconds", longTimer), required("observation_interval_seconds", shortTimer),
-		required("handover_lease_seconds", longTimer), required("join_intent_seconds", longTimer),
-		required("launch_join_seconds", longTimer), required("stall_not_begun_seconds", longTimer))
+	expiryShape  = object(false, contract.RequiredMember("session_lease_seconds", longTimer), contract.RequiredMember("heartbeat_seconds", shortTimer),
+		contract.RequiredMember("retirement_seconds", longTimer), contract.RequiredMember("observation_interval_seconds", shortTimer),
+		contract.RequiredMember("handover_lease_seconds", longTimer), contract.RequiredMember("join_intent_seconds", longTimer),
+		contract.RequiredMember("launch_join_seconds", longTimer), contract.RequiredMember("stall_not_begun_seconds", longTimer))
 	grant     = enumeration("send", "respond", "assign", "roster", "remove", "work", "observe", "wake", "reconcile")
-	roleShape = object(false, required("role", slug), required("limit", integer(1, 64)), required("capacity", integer(0, 64)),
-		required("needs_approval", boolean), required("instructions", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32768}),
-		required("grants", &contract.Shape{Kind: contract.Array, Unique: true, Items: grant}))
-	exceptionScope  = pattern(`^(project|role:[a-z][a-z0-9-]{0,47}|base:c-[0-9a-z]{26})$`)
-	exceptionRule   = object(false, required("grant", grant), required("effect", enumeration("allow", "deny")))
+	roleShape = object(false, contract.RequiredMember("role", slug), contract.RequiredMember("limit", integer(1, 64)), contract.RequiredMember("capacity", integer(0, 64)),
+		contract.RequiredMember("needs_approval", boolean), contract.RequiredMember("instructions", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32768}),
+		contract.RequiredMember("grants", &contract.Shape{Kind: contract.Array, Unique: true, Items: grant}))
+	exceptionScope  = contract.PatternedString(`^(project|role:[a-z][a-z0-9-]{0,47}|base:c-[0-9a-z]{26})$`)
+	exceptionRule   = object(false, contract.RequiredMember("grant", grant), contract.RequiredMember("effect", enumeration("allow", "deny")))
 	exceptionFields = []contract.Member{
-		required("scope", exceptionScope), required("name", slug),
-		required("rule", exceptionRule), required("valid_until", timestamp),
+		contract.RequiredMember("scope", exceptionScope), contract.RequiredMember("name", slug),
+		contract.RequiredMember("rule", exceptionRule), contract.RequiredMember("valid_until", timestamp),
 	}
 	directivesShape = &contract.Shape{Kind: contract.Array, Items: &contract.Shape{
 		Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 65536,
 	}}
 	exportShape    = newExportShape()
-	planShape      = object(true, required("export", exportShape))
-	publishShape   = object(true, required("export", exportShape), required("approved_digest", hash), required("expected_revision", integer(0, 0)))
+	planShape      = object(true, contract.RequiredMember("export", exportShape))
+	publishShape   = object(true, contract.RequiredMember("export", exportShape), contract.RequiredMember("approved_digest", hash), contract.RequiredMember("expected_revision", integer(0, 0)))
 	configureShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
-		required("action", enumeration("create", "approve_intent", "approve_workspace")), required("project", slug), {Name: "intent", Shape: &contract.Shape{Kind: contract.Any}},
+		contract.RequiredMember("action", enumeration("create", "approve_intent", "approve_workspace")), contract.RequiredMember("project", slug), {Name: "intent", Shape: &contract.Shape{Kind: contract.Any}},
 		{Name: "role", Shape: slug},
 	}, Check: func(obj *contract.Object) *contract.Refusal {
 		action, _ := obj.Get("action")
@@ -92,27 +85,27 @@ var (
 	}}
 )
 
-var programConfigureShape = object(true, required("program", programID),
-	required("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
-	required("directives", directivesShape))
+var programConfigureShape = object(true, contract.RequiredMember("program", programID),
+	contract.RequiredMember("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
+	contract.RequiredMember("directives", directivesShape))
 
 var inspectShape = object(false,
 	contract.Member{Name: "project", Shape: slug},
 	contract.Member{Name: "role", Shape: slug},
 	contract.Member{Name: "base", Shape: bearerID},
-	contract.Member{Name: "scope", Shape: pattern(`^(project|program:[a-z0-9][a-z0-9-]{0,63})$`)})
+	contract.Member{Name: "scope", Shape: contract.PatternedString(`^(project|program:[a-z0-9][a-z0-9-]{0,63})$`)})
 
 var statusShape = object(false, contract.Member{Name: "project", Shape: slug})
 
 func newExportShape() *contract.Shape {
-	shape := object(false, required("schema_version", &contract.Shape{Kind: contract.Integer}),
-		required("source", object(false, required("name", pattern(`^[a-z][a-z0-9-]{0,63}$`)),
-			required("revision", pattern(`^[A-Za-z0-9._-]{1,64}$`)))), required("project", slug),
-		required("roles", &contract.Shape{Kind: contract.Array, Items: roleShape, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 16}),
-		required("expiry", expiryShape),
+	shape := object(false, contract.RequiredMember("schema_version", &contract.Shape{Kind: contract.Integer}),
+		contract.RequiredMember("source", object(false, contract.RequiredMember("name", contract.PatternedString(`^[a-z][a-z0-9-]{0,63}$`)),
+			contract.RequiredMember("revision", contract.PatternedString(`^[A-Za-z0-9._-]{1,64}$`)))), contract.RequiredMember("project", slug),
+		contract.RequiredMember("roles", &contract.Shape{Kind: contract.Array, Items: roleShape, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 16}),
+		contract.RequiredMember("expiry", expiryShape),
 		contract.Member{Name: "exceptions", Shape: &contract.Shape{Kind: contract.Array, Items: object(false, exceptionFields...)}},
 		contract.Member{Name: "programs", Shape: &contract.Shape{Kind: contract.Array, Items: object(false,
-			required("program", programID), required("directives", directivesShape))}},
+			contract.RequiredMember("program", programID), contract.RequiredMember("directives", directivesShape))}},
 	)
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		switch version, _ := obj.Get("schema_version"); version {
@@ -130,8 +123,8 @@ func newExportShape() *contract.Shape {
 }
 
 func approvalShape() *contract.Shape {
-	shape := storage.RecordShape(nil, required("kind", enumeration("intent", "workspace_mapping")), required("bound_to", intentID),
-		required("approved_by", pattern(`^(c-[0-9a-z]{26}|first_use)$`)), required("approved_at", timestamp), required("state", enumeration("approved", "consumed")),
+	shape := storage.RecordShape(nil, contract.RequiredMember("kind", enumeration("intent", "workspace_mapping")), contract.RequiredMember("bound_to", intentID),
+		contract.RequiredMember("approved_by", contract.PatternedString(`^(c-[0-9a-z]{26}|first_use)$`)), contract.RequiredMember("approved_at", timestamp), contract.RequiredMember("state", enumeration("approved", "consumed")),
 		contract.Member{Name: "base", Shape: bearerID}, contract.Member{Name: "project", Shape: slug},
 		contract.Member{Name: "role", Shape: slug}, contract.Member{Name: "workspace_ref", Shape: workspaceRef})
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
@@ -166,14 +159,14 @@ func approvalShape() *contract.Shape {
 
 func governanceFamilies() []storage.Family {
 	return []storage.Family{
-		{Name: "governance/projects", Kind: storage.Record, Shape: storage.RecordShape(nil, required("enabled", boolean))},
-		{Name: "governance/roles", Kind: storage.Record, Shape: storage.RecordShape(nil, required("project", slug), required("role", roleShape))},
-		{Name: "governance/policies", Kind: storage.Record, Shape: storage.RecordShape(nil, required("project", slug), required("project_digest", hash),
-			required("roles", &contract.Shape{Kind: contract.Array, Items: object(false, required("role", slug), required("digest", hash))}), required("policy", exportShape))},
-		{Name: "governance/policy_current", Kind: storage.Index, Shape: object(true, required("target", integer(1, 0)))},
+		{Name: "governance/projects", Kind: storage.Record, Shape: storage.RecordShape(nil, contract.RequiredMember("enabled", boolean))},
+		{Name: "governance/roles", Kind: storage.Record, Shape: storage.RecordShape(nil, contract.RequiredMember("project", slug), contract.RequiredMember("role", roleShape))},
+		{Name: "governance/policies", Kind: storage.Record, Shape: storage.RecordShape(nil, contract.RequiredMember("project", slug), contract.RequiredMember("project_digest", hash),
+			contract.RequiredMember("roles", &contract.Shape{Kind: contract.Array, Items: object(false, contract.RequiredMember("role", slug), contract.RequiredMember("digest", hash))}), contract.RequiredMember("policy", exportShape))},
+		{Name: "governance/policy_current", Kind: storage.Index, Shape: object(true, contract.RequiredMember("target", integer(1, 0)))},
 		{Name: "governance/approvals", Kind: storage.Record, Shape: approvalShape()},
 		{Name: "governance/programs", Kind: storage.Record, Shape: storage.RecordShape(programID,
-			required("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
-			required("directives", directivesShape), required("digest", hash))},
+			contract.RequiredMember("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
+			contract.RequiredMember("directives", directivesShape), contract.RequiredMember("digest", hash))},
 	}
 }

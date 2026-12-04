@@ -48,31 +48,31 @@ type pendingEntry struct {
 }
 
 var (
-	bearerID         = pattern(`^c-[0-9a-z]{26}$`)
-	sessionID        = pattern(`^s-[0-9a-z]{26}$`)
-	conversationRef  = pattern(`^[A-Za-z0-9._:-]{1,128}$`)
+	bearerID         = contract.PatternedString(`^c-[0-9a-z]{26}$`)
+	sessionID        = contract.PatternedString(`^s-[0-9a-z]{26}$`)
+	conversationRef  = contract.PatternedString(`^[A-Za-z0-9._:-]{1,128}$`)
 	bearerStoreShape = versioned(object(
-		required("origin", originShape), required("hat", slugShape),
-		required("trust_root_sha256", pattern(`^[0-9a-f]{64}$`)),
-		required("operator", nullable(object(required("id", nullable(bearerID)), required("bearer", str)))),
-		required("base", nullable(object(
-			required("id", bearerID),
-			required("agent", pattern(`^a-[0-9a-z]{26}$`)),
-			required("bearer", str),
+		contract.RequiredMember("origin", originShape), contract.RequiredMember("hat", slugShape),
+		contract.RequiredMember("trust_root_sha256", contract.PatternedString(`^[0-9a-f]{64}$`)),
+		contract.RequiredMember("operator", nullable(object(contract.RequiredMember("id", nullable(bearerID)), contract.RequiredMember("bearer", str)))),
+		contract.RequiredMember("base", nullable(object(
+			contract.RequiredMember("id", bearerID),
+			contract.RequiredMember("agent", contract.PatternedString(`^a-[0-9a-z]{26}$`)),
+			contract.RequiredMember("bearer", str),
 		))),
-		required("sessions", array(object(
-			required("conversation_ref", conversationRef),
-			required("session", sessionID),
-			required("project", slugShape),
-			required("role", slugShape),
-			required("bearer", str),
+		contract.RequiredMember("sessions", array(object(
+			contract.RequiredMember("conversation_ref", conversationRef),
+			contract.RequiredMember("session", sessionID),
+			contract.RequiredMember("project", slugShape),
+			contract.RequiredMember("role", slugShape),
+			contract.RequiredMember("bearer", str),
 			optional("seat", slugShape),
 		))),
-		required("pending", array(object(required("attempt", pattern(`^[a-z0-9]{6,16}$`)),
-			required("kind", &contract.Shape{Kind: contract.String, Enum: []string{"registration", "base", "session"}}),
-			required("intent", nullable(pattern(`^j-[0-9a-z]{26}$`))), required("conversation_ref", nullable(conversationRef)),
-			required("scope", nullable(object(required("project", slugShape), required("role", slugShape)))),
-			required("bearer", str), required("replaces_session", nullable(sessionID))))),
+		contract.RequiredMember("pending", array(object(contract.RequiredMember("attempt", contract.PatternedString(`^[a-z0-9]{6,16}$`)),
+			contract.RequiredMember("kind", &contract.Shape{Kind: contract.String, Enum: []string{"registration", "base", "session"}}),
+			contract.RequiredMember("intent", nullable(contract.PatternedString(`^j-[0-9a-z]{26}$`))), contract.RequiredMember("conversation_ref", nullable(conversationRef)),
+			contract.RequiredMember("scope", nullable(object(contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape)))),
+			contract.RequiredMember("bearer", str), contract.RequiredMember("replaces_session", nullable(sessionID))))),
 	))
 )
 
@@ -83,7 +83,7 @@ func (l *Local) loadBearers() (bearerStore, error) {
 	if err := checkProvisioningPath(l.configDir, "config", true); err != nil {
 		return st, err
 	}
-	data, err := readOwnerFile(l.bearerFile())
+	data, err := platform.ReadOwnerFile(l.bearerFile())
 	if errors.Is(err, os.ErrNotExist) {
 		return st, nil
 	}
@@ -145,10 +145,6 @@ func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), after
 		return afterPublish()
 	}
 	return nil
-}
-
-func (l *Local) updateBearers(mutate func(*bearerStore) error) error {
-	return l.withBearersLocked(func(st *bearerStore) (bool, error) { return true, mutate(st) })
 }
 
 func (st *bearerStore) sessionFor(conversation string) (sessionEntry, bool) {

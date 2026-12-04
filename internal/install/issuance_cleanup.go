@@ -13,7 +13,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
-var issuanceAttemptRef = pattern(`^[a-z0-9]{6,16}$`).Pattern
+var issuanceAttemptRef = contract.PatternedString(`^[a-z0-9]{6,16}$`).Pattern
 var removeIssuanceAttempt = (*platform.PublicationDir).RemoveDurably
 var syncIssuanceAttempts = (*platform.PublicationDir).Sync
 

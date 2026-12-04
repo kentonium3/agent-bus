@@ -116,7 +116,7 @@ func TestJoinLostReplyAndAcknowledgeCrash(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			data, err := readOwnerFile(noncePath)
+			data, err := platform.ReadOwnerFile(noncePath)
 			if err != nil || strings.TrimSuffix(string(data), "\n") != nonce {
 				t.Fatal("nonce was not durably published before session")
 			}

@@ -323,11 +323,25 @@ func TestControllerWindowsFirstStartAndStop(t *testing.T) {
 }
 
 func TestControllerStartAndStop(t *testing.T) {
+	assertControllerStartAndStop(t, controllerStart, controllerStop)
+}
+
+func TestControllerStartAndStopDispatch(t *testing.T) {
+	handlers := Handlers()
+	start, stop := handlers["controller.start"], handlers["controller.stop"]
+	if start == nil || stop == nil {
+		t.Fatal("controller start or stop is missing from the handler table")
+	}
+	assertControllerStartAndStop(t, start, stop)
+}
+
+func assertControllerStartAndStop(t *testing.T, start, stop cli.Handler) {
+	t.Helper()
 	f := newControllerFixture(t, true)
 	maintenanceOK(t, writeServiceRun(f.bus, servicePriorRun))
 	f.start = f.startRun(t, serviceNextRun)
 
-	got, err := controllerStart(t.Context(), f.opts, nil)
+	got, err := start(t.Context(), f.opts, nil)
 	maintenanceOK(t, err)
 	data := got.Data.(map[string]any)
 	rec, err := service.ReadRecord(f.root, f.name)
@@ -337,7 +351,7 @@ func TestControllerStartAndStop(t *testing.T) {
 		t.Fatal("new service was not registered and confirmed")
 	}
 	f.mutations = nil
-	got, err = controllerStart(t.Context(), f.opts, nil)
+	got, err = start(t.Context(), f.opts, nil)
 	maintenanceOK(t, err)
 	if got.Code != contract.CodeUnchanged || len(f.mutations) != 0 {
 		t.Fatal("matching running service was not confirmed without effects")
@@ -350,7 +364,7 @@ func TestControllerStartAndStop(t *testing.T) {
 			maintenanceOK(t, writeServiceRun(f.bus, serviceNextRun))
 		}
 		f.mutations = nil
-		got, err = controllerStop(t.Context(), f.opts, nil)
+		got, err = stop(t.Context(), f.opts, nil)
 		maintenanceOK(t, err)
 		if got.Code != contract.CodeOK || got.Data.(map[string]any)["stop"] != want ||
 			f.enabled || !slices.Equal(f.mutations, []string{"disable", "stop"}) {
@@ -358,7 +372,7 @@ func TestControllerStartAndStop(t *testing.T) {
 		}
 	}
 	f.enabled, f.mutations = true, nil
-	got, err = controllerStop(t.Context(), f.opts, nil)
+	got, err = stop(t.Context(), f.opts, nil)
 	maintenanceOK(t, err)
 	if got.Code != contract.CodeUnchanged || f.enabled || !slices.Equal(f.mutations, []string{"disable", "stop"}) {
 		t.Fatal("inactive registered service was not disabled")

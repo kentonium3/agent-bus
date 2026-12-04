@@ -1,6 +1,7 @@
 package install
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -224,14 +225,7 @@ func captureMigration(pre storeStamp, target int, seen storage.Evidence, root st
 		return record
 	}
 	slices.SortFunc(rows, func(a, b storage.MigrationRow) int {
-		switch {
-		case a.GenerationBefore < b.GenerationBefore:
-			return -1
-		case a.GenerationBefore > b.GenerationBefore:
-			return 1
-		default:
-			return 0
-		}
+		return cmp.Compare(a.GenerationBefore, b.GenerationBefore)
 	})
 	first := rows[0]
 	format, generation := pre.Format, first.GenerationBefore

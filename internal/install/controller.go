@@ -21,9 +21,9 @@ import (
 type endpoint = contract.EndpointFile
 
 var (
-	slugShape   = pattern(`^[a-z][a-z0-9-]{0,47}$`)
-	originShape = pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
-	listenShape = pattern(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
+	slugShape   = contract.PatternedString(`^[a-z][a-z0-9-]{0,47}$`)
+	originShape = contract.PatternedString(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+	listenShape = contract.PatternedString(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
 	pathShape   = &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(`^/[^\r\n\x{2028}\x{2029}]*$`), HasMaxLen: true, MaxLen: 4096}
 	// nativePathShape is common.native_abs_path: an absolute path the OS or a
 	// provider consumes directly (POSIX, drive-letter or UNC form). Contract
@@ -31,14 +31,6 @@ var (
 	nativePathShape = &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(`^(/|[A-Za-z]:[\\/]|\\\\[^\\/\r\n\x{2028}\x{2029}]+[\\/])[^\r\n\x{2028}\x{2029}]*$`), HasMaxLen: true, MaxLen: 4096}
 	endpointShape   = contract.EndpointFileShape
 )
-
-func pattern(expr string) *contract.Shape {
-	return &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(expr)}
-}
-
-func required(name string, shape *contract.Shape) contract.Member {
-	return contract.Member{Name: name, Shape: shape, Required: true}
-}
 
 func unsafeLocation(role string) *contract.Refusal {
 	return contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": role})
@@ -131,7 +123,7 @@ func reconfigure(root, path string, requested endpoint, families []storage.Famil
 	if platform.CheckOwnerOnly(root) != nil {
 		return ep, "", "", unsafeLocation("root")
 	}
-	raw, err := readOwnerFile(path)
+	raw, err := platform.ReadOwnerFile(path)
 	if err != nil {
 		return ep, "", "", unsafeLocation("root")
 	}
@@ -265,15 +257,6 @@ func marshalEndpoint(ep endpoint) ([]byte, error) {
 		}
 	}
 	return json.Marshal(ep)
-}
-
-func readOwnerFile(path string) ([]byte, error) {
-	file, err := platform.OpenOwnerOnly(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	return io.ReadAll(file)
 }
 
 func decodeMachine(raw []byte, shape *contract.Shape, dest any) error {

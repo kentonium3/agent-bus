@@ -164,18 +164,6 @@ func (m *MigrationStore) StrictReopen(format int, beforeOpen func() error) error
 	return m.Validate(format)
 }
 
-// WriteSnapshot copies the database and captures metadata and the highest
-// message sequence from the same read transaction.
-func (m *MigrationStore) WriteSnapshot(w io.Writer) (Meta, uint64, error) {
-	var meta Meta
-	var last uint64
-	err := m.WithSnapshot(func(snapshotMeta Meta, lastSequence uint64, write func(io.Writer) error) error {
-		meta, last = snapshotMeta, lastSequence
-		return write(w)
-	})
-	return meta, last, err
-}
-
 // WithSnapshot uses the store already opened under the migration lock.
 func (m *MigrationStore) WithSnapshot(publish func(Meta, uint64, func(io.Writer) error) error) error {
 	return m.store.WithSnapshot(publish)

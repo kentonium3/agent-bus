@@ -8,18 +8,18 @@ import (
 )
 
 var (
-	workspaceReferenceShape   = pattern(`^[A-Za-z0-9_-]{1,64}$`)
-	acknowledgementScopeShape = pattern(`^(project|program:[a-z0-9][a-z0-9-]{0,63})$`)
+	workspaceReferenceShape   = contract.PatternedString(`^[A-Za-z0-9_-]{1,64}$`)
+	acknowledgementScopeShape = contract.PatternedString(`^(project|program:[a-z0-9][a-z0-9-]{0,63})$`)
 )
 
 var joinShape = func() *contract.Shape {
 	shape := versioned(
-		required("conversation_ref", pattern(`^[A-Za-z0-9._:-]{1,128}$`)),
+		contract.RequiredMember("conversation_ref", contract.PatternedString(`^[A-Za-z0-9._:-]{1,128}$`)),
 		contract.Member{Name: "bearer_sha256", Shape: shaShape},
 		contract.Member{Name: "project", Shape: slugShape},
 		contract.Member{Name: "role", Shape: slugShape},
-		contract.Member{Name: "launch_id", Shape: pattern(`^l-[0-9a-z]{26}$`)},
-		contract.Member{Name: "launch_proof", Shape: pattern(`^[A-Za-z0-9_-]{43}$`)},
+		contract.Member{Name: "launch_id", Shape: contract.PatternedString(`^l-[0-9a-z]{26}$`)},
+		contract.Member{Name: "launch_proof", Shape: contract.PatternedString(`^[A-Za-z0-9_-]{43}$`)},
 		contract.Member{Name: "channel_confirmation", Shape: strEnum("current", "fresh")},
 		contract.Member{Name: "from_intent", Shape: intentIDShape},
 		contract.Member{Name: "workspace_ref", Shape: workspaceReferenceShape},
@@ -73,74 +73,74 @@ var joinShape = func() *contract.Shape {
 
 var acknowledgeShape = versioned(
 	contract.Member{Name: "intent", Shape: intentIDShape},
-	required("digest", shaShape),
+	contract.RequiredMember("digest", shaShape),
 	contract.Member{Name: "scope", Shape: acknowledgementScopeShape},
 )
 
 func membershipFamilies() []storage.Family {
 	text := &contract.Shape{Kind: contract.String}
-	ts := pattern(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+	ts := contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
 	positive := &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}
-	conv := pattern(`^[A-Za-z0-9._:-]{1,128}$`)
-	agent := pattern(`^a-[0-9a-z]{26}$`)
-	bearer := pattern(`^c-[0-9a-z]{26}$`)
-	launch := pattern(`^l-[0-9a-z]{26}$`)
-	approval := pattern(`^p-[0-9a-z]{26}$`)
+	conv := contract.PatternedString(`^[A-Za-z0-9._:-]{1,128}$`)
+	agent := contract.PatternedString(`^a-[0-9a-z]{26}$`)
+	bearer := contract.PatternedString(`^c-[0-9a-z]{26}$`)
+	launch := contract.PatternedString(`^l-[0-9a-z]{26}$`)
+	approval := contract.PatternedString(`^p-[0-9a-z]{26}$`)
 	provider := strEnum("claude_code", "codex")
-	choice := object(required("number", positive),
-		required("label", &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 200}),
-		required("command", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 400}),
-		required("approver", strEnum("agent", "operator")))
-	reservation := object(required("launch_id", launch), required("conversation_ref", conv), required("launcher", bearer),
-		required("launch_proof_sha256", shaShape), required("mode", strEnum("new", "resume")), required("reserved_at", ts),
-		required("join_deadline", ts), required("dispatch", strEnum("outstanding", "completed", "abandoned", "unknown")),
-		required("process", strEnum("alive", "absent", "unknown")),
-		contract.Member{Name: "readiness_challenge", Shape: pattern(`^[A-Za-z0-9_-]{43}$`)})
-	offer := object(required("by", pattern(`^(operator|s-[0-9a-z]{26})$`)),
-		required("project", slugShape), required("role", slugShape))
-	workspace := object(required("reference", workspaceReferenceShape), required("mapping_id", nullable(approval)))
+	choice := object(contract.RequiredMember("number", positive),
+		contract.RequiredMember("label", &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 200}),
+		contract.RequiredMember("command", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 400}),
+		contract.RequiredMember("approver", strEnum("agent", "operator")))
+	reservation := object(contract.RequiredMember("launch_id", launch), contract.RequiredMember("conversation_ref", conv), contract.RequiredMember("launcher", bearer),
+		contract.RequiredMember("launch_proof_sha256", shaShape), contract.RequiredMember("mode", strEnum("new", "resume")), contract.RequiredMember("reserved_at", ts),
+		contract.RequiredMember("join_deadline", ts), contract.RequiredMember("dispatch", strEnum("outstanding", "completed", "abandoned", "unknown")),
+		contract.RequiredMember("process", strEnum("alive", "absent", "unknown")),
+		contract.Member{Name: "readiness_challenge", Shape: contract.PatternedString(`^[A-Za-z0-9_-]{43}$`)})
+	offer := object(contract.RequiredMember("by", contract.PatternedString(`^(operator|s-[0-9a-z]{26})$`)),
+		contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape))
+	workspace := object(contract.RequiredMember("reference", workspaceReferenceShape), contract.RequiredMember("mapping_id", nullable(approval)))
 	return []storage.Family{
 		{Name: "membership/agents", Kind: storage.Record, Shape: storage.RecordShape(nil,
-			required("machine", slugShape), required("provider", provider), required("model", text),
-			required("capabilities_declared", &contract.Shape{Kind: contract.Array, Items: slugShape}), required("base", bearer))},
+			contract.RequiredMember("machine", slugShape), contract.RequiredMember("provider", provider), contract.RequiredMember("model", text),
+			contract.RequiredMember("capabilities_declared", &contract.Shape{Kind: contract.Array, Items: slugShape}), contract.RequiredMember("base", bearer))},
 		{Name: "membership/join_intents", Kind: storage.Record, Shape: storage.RecordShape(nil,
-			required("state", strEnum("available", "offered", "choosing_workspace", "awaiting_approval", "awaiting_acknowledgement", "joined", "cancelled", "expired", "superseded")),
-			required("principal", object(required("agent", agent), required("base", bearer))), required("conversation_ref", conv),
-			required("hat", slugShape), required("origin", pattern(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)),
-			required("scope", nullable(object(required("project", slugShape), required("role", slugShape)))),
-			required("presented_digest", nullable(shaShape)), required("approval", nullable(approval)),
-			required("choices", &contract.Shape{Kind: contract.Array, Items: choice}), required("deadline", ts),
-			required("launch_id", nullable(launch)), required("bearer_sha256", shaShape), required("session", nullable(sessionIDShape)),
+			contract.RequiredMember("state", strEnum("available", "offered", "choosing_workspace", "awaiting_approval", "awaiting_acknowledgement", "joined", "cancelled", "expired", "superseded")),
+			contract.RequiredMember("principal", object(contract.RequiredMember("agent", agent), contract.RequiredMember("base", bearer))), contract.RequiredMember("conversation_ref", conv),
+			contract.RequiredMember("hat", slugShape), contract.RequiredMember("origin", contract.PatternedString(`^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)),
+			contract.RequiredMember("scope", nullable(object(contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape)))),
+			contract.RequiredMember("presented_digest", nullable(shaShape)), contract.RequiredMember("approval", nullable(approval)),
+			contract.RequiredMember("choices", &contract.Shape{Kind: contract.Array, Items: choice}), contract.RequiredMember("deadline", ts),
+			contract.RequiredMember("launch_id", nullable(launch)), contract.RequiredMember("bearer_sha256", shaShape), contract.RequiredMember("session", nullable(sessionIDShape)),
 			contract.Member{Name: "offer", Shape: nullable(offer)}, contract.Member{Name: "workspace", Shape: nullable(workspace)})},
 		{Name: "membership/acknowledgements", Kind: storage.Record, Shape: storage.RecordShape(nil,
-			required("session", sessionIDShape), required("scope", acknowledgementScopeShape), required("digest", shaShape),
-			required("state", strEnum("current", "stale")), required("acknowledged_at", ts),
+			contract.RequiredMember("session", sessionIDShape), contract.RequiredMember("scope", acknowledgementScopeShape), contract.RequiredMember("digest", shaShape),
+			contract.RequiredMember("state", strEnum("current", "stale")), contract.RequiredMember("acknowledged_at", ts),
 			contract.Member{Name: "notified_digest", Shape: shaShape})},
 		{Name: "membership/seats", Kind: storage.Record, Shape: storage.RecordShape(nil,
-			required("project", slugShape), required("role", slugShape), required("machine", slugShape),
-			required("backend", strEnum("terminal", "hosted")), required("provider", provider),
-			required("workspace", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 4096,
+			contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape), contract.RequiredMember("machine", slugShape),
+			contract.RequiredMember("backend", strEnum("terminal", "hosted")), contract.RequiredMember("provider", provider),
+			contract.RequiredMember("workspace", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 4096,
 				Pattern: regexp.MustCompile(`^/[^\r\n\x{2028}\x{2029}]*$`)}),
-			required("state", strEnum("vacant", "starting", "ready", "paused", "uncertain", "retired")), required("hold", boolShape),
-			required("hold_epoch", &contract.Shape{Kind: contract.Integer, HasMin: true}), required("reservation", nullable(reservation)),
-			required("bound_session", nullable(sessionIDShape)), required("conversation_ref", nullable(conv)))},
+			contract.RequiredMember("state", strEnum("vacant", "starting", "ready", "paused", "uncertain", "retired")), contract.RequiredMember("hold", boolShape),
+			contract.RequiredMember("hold_epoch", &contract.Shape{Kind: contract.Integer, HasMin: true}), contract.RequiredMember("reservation", nullable(reservation)),
+			contract.RequiredMember("bound_session", nullable(sessionIDShape)), contract.RequiredMember("conversation_ref", nullable(conv)))},
 		{Name: "membership/sessions", Kind: storage.Record, Shape: storage.RecordShape(nil,
-			required("agent", agent), required("conversation_ref", conv), required("project", slugShape), required("role", slugShape),
-			required("state", strEnum("idle", "working", "gone", "left", "retired")), required("presence", presenceShape),
-			required("restriction", strEnum("none")), required("lease_deadline", ts), required("retire_deadline", nullable(ts)),
-			required("incarnation", positive), required("seat", nullable(slugShape)),
-			contract.Member{Name: "wake", Shape: object(required("conduct", wakeConduct), required("wake", wakeMode), required("wake_group_progress", wakeGroupProgress))})},
-		{Name: "membership/session_by_conversation", Kind: storage.Index, Shape: versioned(required("target", sessionIDShape))},
+			contract.RequiredMember("agent", agent), contract.RequiredMember("conversation_ref", conv), contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape),
+			contract.RequiredMember("state", strEnum("idle", "working", "gone", "left", "retired")), contract.RequiredMember("presence", presenceShape),
+			contract.RequiredMember("restriction", strEnum("none")), contract.RequiredMember("lease_deadline", ts), contract.RequiredMember("retire_deadline", nullable(ts)),
+			contract.RequiredMember("incarnation", positive), contract.RequiredMember("seat", nullable(slugShape)),
+			contract.Member{Name: "wake", Shape: object(contract.RequiredMember("conduct", wakeConduct), contract.RequiredMember("wake", wakeMode), contract.RequiredMember("wake_group_progress", wakeGroupProgress))})},
+		{Name: "membership/session_by_conversation", Kind: storage.Index, Shape: versioned(contract.RequiredMember("target", sessionIDShape))},
 		{Name: "membership/deadlines", Kind: storage.Index, Shape: versioned()},
 	}
 }
 
 var offerShape = versioned(
-	required("selection", &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(`^[A-Za-z0-9_-]+$`), HasMaxLen: true, MaxLen: 128}),
-	required("project", slugShape),
-	required("role", slugShape),
+	contract.RequiredMember("selection", &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(`^[A-Za-z0-9_-]+$`), HasMaxLen: true, MaxLen: 128}),
+	contract.RequiredMember("project", slugShape),
+	contract.RequiredMember("role", slugShape),
 )
 
-var cancelShape = versioned(required("intent", intentIDShape))
+var cancelShape = versioned(contract.RequiredMember("intent", intentIDShape))
 
-var programStatusShape = object(required("program", pattern(`^[a-z0-9][a-z0-9-]{0,63}$`)))
+var programStatusShape = object(contract.RequiredMember("program", contract.PatternedString(`^[a-z0-9][a-z0-9-]{0,63}$`)))

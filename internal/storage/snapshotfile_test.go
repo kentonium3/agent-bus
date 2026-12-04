@@ -158,7 +158,7 @@ func TestOpenPinnedStrictRefusals(t *testing.T) {
 func TestCompactTo(t *testing.T) {
 	root := t.TempDir()
 	family := projectFamily()
-	family.Shape.Members = append(family.Shape.Members, member("padding", textShape))
+	family.Shape.Members = append(family.Shape.Members, contract.RequiredMember("padding", textShape))
 	families := []Family{family}
 	s, err := Create(root, exampleMeta(), families, nil)
 	mustOK(t, err)

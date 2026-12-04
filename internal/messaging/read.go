@@ -11,9 +11,9 @@ import (
 
 var readShape = object(
 	optional("kind", kindShape),
-	optional("limit", pattern(`^([1-9]|[1-9][0-9]|1[0-9][0-9]|200)$`)),
-	optional("wait_seconds", pattern(`^([0-9]|[1-5][0-9]|60)$`)),
-	optional("after", pattern(`^(0|[1-9][0-9]{0,18})$`)),
+	optional("limit", contract.PatternedString(`^([1-9]|[1-9][0-9]|1[0-9][0-9]|200)$`)),
+	optional("wait_seconds", contract.PatternedString(`^([0-9]|[1-5][0-9]|60)$`)),
+	optional("after", contract.PatternedString(`^(0|[1-9][0-9]{0,18})$`)),
 )
 
 func readWait(c *op.Call) time.Duration {
