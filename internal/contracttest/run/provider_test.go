@@ -1401,16 +1401,18 @@ func TestReceiverHandoverTrace(t *testing.T) {
 	}
 	for _, name := range []string{"committed_reply_loss", "zero_byte_first_send"} {
 		t.Run(name, func(t *testing.T) {
-			firstSend := name == "zero_byte_first_send"
 			pkg := providerLoad(t, filepath.Join("..", "..", "..", "docs", "design", "slice-4-contracts"))
 			vector := integrationVector(t, pkg, "sr-claim-paused")
 			vector.Steps = append(vector.Steps[:1:1], testSteps(t, `[{"harness":{"action":"receiver_trace","args":{}}}]`)...)
 			pkg.Suites = []*model.Suite{{File: "vectors/seat-ready.json", Setup: "seated", Vectors: []model.Vector{vector}}}
 			reg := defaultRegistry()
 			reg.add(registration{name: "receiver_trace", handler: func(ctx context.Context, x *executor, _ model.Step, _ []byte, _ string) error {
-				return receiverTrace(t, ctx, x, firstSend)
+				return receiverTrace(t, ctx, x, name == "zero_byte_first_send")
 			}})
 			report := runWithRegistry(t.Context(), pkg, Options{CLI: bin, ListenHost: "127.0.0.1", LogicalTime: true}, reg)
+			if len(report.Results) == 1 && report.Results[0].Outcome == "pending" && report.Results[0].Reason == "os:"+runtime.GOOS {
+				t.Skip(report.Results[0].Reason)
+			}
 			if report.Passed != 1 {
 				t.Fatalf("receiver trace: %+v", report)
 			}
@@ -1504,8 +1506,6 @@ func receiverTrace(t *testing.T, ctx context.Context, x *executor, firstSend boo
 		if err != nil {
 			return nil, err
 		}
-		var stderr lockedBuffer
-		child.Stdout, child.Stderr = io.Discard, &stderr
 		if err := child.Start(); err != nil {
 			return nil, err
 		}
