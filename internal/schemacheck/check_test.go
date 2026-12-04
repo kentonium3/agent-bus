@@ -409,11 +409,11 @@ func TestCatalogueEnvelope(t *testing.T) {
 	for _, item := range catalogue.(map[string]any)["codes"].([]any) {
 		catalogueCodes = append(catalogueCodes, item.(map[string]any)["code"].(string))
 	}
-	if slices.Contains(catalogueCodes, "lease_not_held") {
-		t.Error("removed code lease_not_held is still in the catalogue")
+	if !slices.Contains(catalogueCodes, "lease_not_held") {
+		t.Error("catalogue is missing lease_not_held")
 	}
-	if len(catalogueCodes) != 58 {
-		t.Errorf("expected 58 catalogue codes, got %d", len(catalogueCodes))
+	if len(catalogueCodes) != 59 {
+		t.Errorf("expected 59 catalogue codes, got %d", len(catalogueCodes))
 	}
 	for _, code := range []string{"acknowledgement_required", "protected_path_unsafe", "operator_stopped", "channel_not_ready", "service_unavailable", "service_unverified", "controller_unmanaged"} {
 		if !slices.Contains(catalogueCodes, code) {

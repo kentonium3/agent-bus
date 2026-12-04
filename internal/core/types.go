@@ -94,6 +94,7 @@ type DeliveryRef struct {
 	Recipient     string
 	Request       *string
 	Project       string
+	HandoverEpoch uint64
 }
 type DeliveryState struct {
 	Consumption      string
@@ -115,6 +116,7 @@ type ReadinessView struct {
 type Due struct {
 	Deadline             time.Time
 	Rule, Subject, Owner string
+	HandoverEpoch        uint64
 }
 type NewMessage struct {
 	Project, Kind, Body                     string

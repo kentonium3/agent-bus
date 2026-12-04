@@ -1,16 +1,23 @@
 package run
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -1383,4 +1390,242 @@ func TestProviderCandidateSchema(t *testing.T) {
 	if err := schema.Validate(step); err != nil {
 		t.Fatalf("nonce-only assertion rejected: %v", err)
 	}
+}
+
+// TestReceiverHandoverTrace uses the same controller and the same local journal
+// for both receiver processes. Only the first confirm reply is suppressed.
+func TestReceiverHandoverTrace(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "agent-bus")
+	if output, err := exec.Command("go", "build", "-tags", "contractclock", "-o", bin, "../../../cmd/agent-bus").CombinedOutput(); err != nil {
+		t.Fatalf("build tagged receiver: %v\n%s", err, output)
+	}
+	for _, name := range []string{"committed_reply_loss", "zero_byte_first_send"} {
+		t.Run(name, func(t *testing.T) {
+			pkg := providerLoad(t, filepath.Join("..", "..", "..", "docs", "design", "slice-4-contracts"))
+			vector := integrationVector(t, pkg, "sr-claim-paused")
+			vector.Steps = append(vector.Steps[:1:1], testSteps(t, `[{"harness":{"action":"receiver_trace","args":{}}}]`)...)
+			pkg.Suites = []*model.Suite{{File: "vectors/seat-ready.json", Setup: "seated", Vectors: []model.Vector{vector}}}
+			reg := defaultRegistry()
+			reg.add(registration{name: "receiver_trace", handler: func(ctx context.Context, x *executor, _ model.Step, _ []byte, _ string) error {
+				return receiverTrace(t, ctx, x, name == "zero_byte_first_send")
+			}})
+			report := runWithRegistry(t.Context(), pkg, Options{CLI: bin, ListenHost: "127.0.0.1", LogicalTime: true}, reg)
+			if len(report.Results) == 1 && report.Results[0].Outcome == "pending" && report.Results[0].Reason == "os:"+runtime.GOOS {
+				t.Skip(report.Results[0].Reason)
+			}
+			if report.Passed != 1 {
+				t.Fatalf("receiver trace: %+v", report)
+			}
+		})
+	}
+}
+
+func receiverTrace(t *testing.T, ctx context.Context, x *executor, firstSend bool) error {
+	conv, delivery := x.vars.storedString("launch.1.conv"), x.vars.storedString("d.q")
+	if err := x.writeCLIState(providerJSON(t, cliStateArgs{Actor: "worker2", Conversation: &conv})); err != nil {
+		return err
+	}
+	type event struct {
+		operation, key, result string
+		epoch                  uint64
+	}
+	events := make(chan event, 8)
+	interrupted := make(chan struct{})
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var call struct {
+			Delivery, Key string
+			Epoch         uint64
+		}
+		if json.NewDecoder(r.Body).Decode(&call) != nil || call.Delivery != delivery {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		answer, reference, _ := providerLedger(x).handover(call.Key, true, false)
+		if firstSend {
+			if err := x.handoverProof(reference, "provider_received", call.Key, 0); err != nil {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			relay := x.relayState()
+			witness := sync.OnceFunc(func() { close(interrupted) })
+			relay.mu.Lock()
+			relay.beforeTLS = func() error {
+				if receiverJournalResult(x, "", delivery, 1) == "/journaled" {
+					witness()
+				}
+				return errors.New("fixture TLS interruption")
+			}
+			relay.mu.Unlock()
+		}
+		events <- event{"provider", call.Key, answer, call.Epoch}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer provider.Close()
+	arm := func(operation, mode string) {
+		rule := relayRule{Mode: mode, Times: 1, inspect: func(req *http.Request, reply *http.Response) {
+			var envelope struct {
+				Code     string
+				Replayed bool
+				Data     struct {
+					Delivery struct {
+						EffectKey string `json:"effect_key"`
+						Epoch     uint64 `json:"handover_epoch"`
+					}
+				}
+			}
+			raw, _ := io.ReadAll(reply.Body)
+			_ = reply.Body.Close()
+			reply.Body = io.NopCloser(bytes.NewReader(raw))
+			_ = json.Unmarshal(raw, &envelope)
+			result := envelope.Code
+			if envelope.Replayed {
+				result += "/replayed"
+			}
+			if operation == "confirm" {
+				result += receiverJournalResult(x, req.Header.Get("Idempotency-Key"), delivery, envelope.Data.Delivery.Epoch)
+			}
+			key := req.Header.Get("Idempotency-Key")
+			if operation == "claim" {
+				key = envelope.Data.Delivery.EffectKey
+			}
+			events <- event{operation, key, result, envelope.Data.Delivery.Epoch}
+		}}
+		rule.Match.Method, rule.Match.Path = http.MethodPost, "/v1/wake/handover-"+operation
+		relay := x.relayState()
+		relay.mu.Lock()
+		relay.rules = append(relay.rules, rule)
+		relay.mu.Unlock()
+	}
+	start := func() (func(), error) {
+		child, err := x.command(ctx, "worker2", []string{"attach", "--conversation", conv}, nil)
+		if err != nil {
+			return nil, err
+		}
+		child.Env = append(child.Env, "AGENT_BUS_CONTRACT_HANDOVER="+provider.URL)
+		input, err := child.StdinPipe()
+		if err != nil {
+			return nil, err
+		}
+		if err := child.Start(); err != nil {
+			return nil, err
+		}
+		stop := sync.OnceFunc(func() {
+			_ = input.Close()
+			if err := child.Wait(); err != nil {
+				t.Logf("receiver exit: %v", err)
+			}
+		})
+		_, err = io.WriteString(input, "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n")
+		return stop, err
+	}
+	next := func() event {
+		select {
+		case observed := <-events:
+			t.Logf("%s %s epoch=%d", observed.operation, observed.result, observed.epoch)
+			return observed
+		case <-time.After(promiseWait):
+			return event{result: "missing"}
+		case <-ctx.Done():
+			return event{result: "canceled"}
+		}
+	}
+	arm("claim", "")
+	if !firstSend {
+		arm("confirm", "drop_reply")
+	}
+	dropped := x.relayState().replyGeneration()
+	stop, err := start()
+	if err != nil {
+		return err
+	}
+	defer stop()
+	claim := next()
+	wantKey := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf(`["handover",%q]`, delivery))))
+	if claim != (event{"claim", wantKey, "ok", 1}) {
+		return fmt.Errorf("expected a fresh committed H1 before dispatch, got %s %s epoch %d", claim.operation, claim.result, claim.epoch)
+	}
+	if got := next(); got != (event{"provider", wantKey, "accepted", 1}) {
+		return fmt.Errorf("expected explicit acceptance for original key and epoch, got %s %s", got.operation, got.result)
+	}
+	if firstSend {
+		check, cancel := context.WithTimeout(ctx, promiseWait)
+		defer cancel()
+		select {
+		case <-interrupted:
+		case <-check.Done():
+			return errors.New("TLS interruption did not observe the H2 journal")
+		}
+		for receiverJournalResult(x, "", delivery, 1) != "/no-journal" {
+			if pause(check, 10*time.Millisecond) != nil {
+				return errors.New("zero-byte H2 did not settle")
+			}
+		}
+		stop()
+		if err := x.waitLogical(ctx, 5*time.Second); err != nil {
+			return err
+		}
+		step := model.HTTPStep{Method: "POST", Path: "/v1/message/reconcile",
+			Auth: json.RawMessage(`{"bearer":"worker2.session_bearer"}`), IdempotencyKey: new("wp04-zero-byte-reconcile"),
+			Body: fmt.Appendf(nil, `{"schema_version":1,"delivery":%q,"facet":"handover","outcome":"done","evidence":{"kind":"provider_received","reference":"example-job-1","effect_key":%q}}`, delivery, wantKey)}
+		reply, err := x.sendHTTP(ctx, &step, "", false)
+		if err != nil || reply.Status != 200 || !bytes.Contains(reply.Body, []byte(`"handover":"handed"`)) ||
+			providerLedger(x).calls(wantKey) != 1 || providerLedger(x).effects(wantKey) != 1 {
+			return errors.New("expiry and provider receipt did not recover the sole applied effect")
+		}
+		return nil
+	}
+	confirm := next()
+	if confirm.operation != "confirm" || confirm.key == "" || confirm.result != "ok/journaled" || confirm.epoch != 1 {
+		return fmt.Errorf("expected persisted committed H2, got %s %s", confirm.operation, confirm.result)
+	}
+	select {
+	case <-dropped:
+	case <-time.After(promiseWait):
+		return errors.New("committed H2 reply was not dropped")
+	}
+	if !slices.ContainsFunc(x.relayState().droppedReplies(), func(drop relayDrop) bool { return drop.Path == "/v1/wake/handover-confirm" }) {
+		return errors.New("committed H2 reply was not dropped")
+	}
+	stop()
+	arm("confirm", "")
+	restart, err := start()
+	if err != nil {
+		return err
+	}
+	defer restart()
+	if got := next(); got != (event{"confirm", confirm.key, "ok/replayed/journaled", 1}) {
+		return fmt.Errorf("expected receiver-only H2 replay under original key and epoch, got %s %s", got.operation, got.result)
+	}
+	ledger := providerLedger(x)
+	if calls, effects := ledger.calls(wantKey), ledger.effects(wantKey); calls != 1 || effects != 1 || len(events) != 0 {
+		return fmt.Errorf("expected one dispatch and one effect, got %d calls, %d effects and %d extra events", calls, effects, len(events))
+	}
+	return nil
+}
+
+func receiverJournalResult(x *executor, key, delivery string, epoch uint64) string {
+	dirs, err := x.actor("worker2")
+	if err != nil {
+		return "/no-journal"
+	}
+	dir := filepath.Join(dirs.state, "agent-bus", "attempts")
+	files, _ := os.ReadDir(dir)
+	for _, file := range files {
+		raw, _ := x.workspaceRead(filepath.Join(dir, file.Name()))
+		var attempt struct {
+			Operation string
+			Key       string `json:"retry_key"`
+			Intent    struct {
+				Body struct {
+					Delivery string
+					Epoch    uint64 `json:"handover_epoch"`
+				}
+			}
+		}
+		if json.Unmarshal(raw, &attempt) == nil && attempt.Operation == "wake.handover_confirm" &&
+			(key == "" || attempt.Key == key) && attempt.Intent.Body.Delivery == delivery && attempt.Intent.Body.Epoch == epoch {
+			return "/journaled"
+		}
+	}
+	return "/no-journal"
 }

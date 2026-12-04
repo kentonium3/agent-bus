@@ -346,3 +346,18 @@ func TestLongPollDeadline(t *testing.T) {
 		})
 	}
 }
+
+func TestPrivateHandoverCommands(t *testing.T) {
+	for _, suffix := range []string{"claim", "confirm"} {
+		operation := "wake.handover_" + suffix
+		if cmd, ok := commandFor(operation); !ok || !cmd.keyed || cmd.bearer != sessionBearer || cmd.method != "POST" ||
+			cmd.route != "/v1/wake/handover-"+suffix || cmd.okStatus != 200 {
+			t.Errorf("%s lacks private keyed session transport: %+v", operation, cmd)
+		}
+		for _, cmd := range commands {
+			if cmd.operation == operation {
+				t.Errorf("%s is publicly enumerated", operation)
+			}
+		}
+	}
+}

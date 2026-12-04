@@ -105,8 +105,16 @@ var (
 			opt("readiness_challenge", pattern(`^[A-Za-z0-9_-]{43}$`)))))),
 		"membership/sessions": change(session1, opt("wake", object(req("conduct", enum("silent", "headlines", "commentary")),
 			req("wake", enum("on", "off")), req("wake_group_progress", boolean)))),
+		"messaging/deliveries": change(delivery1, opt("pending_since", timestamp)),
 	}
 )
+
+var delivery1 = record(req("message", object(req("id", message), req("sequence", positive))), req("recipient", session),
+	req("consumption", enum("pending", "leased", "stalled", "acknowledged", "withdrawn")),
+	req("handover", enum("not_handed", "handing", "handed", "handover_uncertain")), req("effect_key", hash),
+	req("claim", nullable(object(req("holder", session), req("claim_epoch", nonnegative)))), req("claim_epoch", nonnegative),
+	req("handover_lease", nullable(object(req("holder", session), req("handover_epoch", nonnegative), req("deadline", timestamp)))),
+	req("handover_epoch", nonnegative), req("evidence", array(evidenceShape())), req("external_effect", nullable(enum("unknown"))))
 
 var format1Seat = record(req("project", slug), req("role", slug), req("machine", slug), req("backend", enum("terminal", "hosted")),
 	req("provider", provider), req("workspace", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 4096, Pattern: regexp.MustCompile(`^/[^\r\n\x{2028}\x{2029}]*$`)}),
@@ -138,12 +146,7 @@ func format1Families() []storage.Family {
 			req("outcome", nullable(enum("completed", "failed", "cancelled"))), req("work_ref", nullable(text)), req("alert", nullable(alertShape())),
 			req("intent_sha256", nullable(hash))),
 		indexFamily("messaging/message_ids", req("target", positive)),
-		recordFamily("messaging/deliveries", req("message", object(req("id", message), req("sequence", positive))), req("recipient", session),
-			req("consumption", enum("pending", "leased", "stalled", "acknowledged", "withdrawn")),
-			req("handover", enum("not_handed", "handing", "handed", "handover_uncertain")), req("effect_key", hash),
-			req("claim", nullable(object(req("holder", session), req("claim_epoch", nonnegative)))), req("claim_epoch", nonnegative),
-			req("handover_lease", nullable(object(req("holder", session), req("handover_epoch", nonnegative), req("deadline", timestamp)))),
-			req("handover_epoch", nonnegative), req("evidence", array(evidenceShape())), req("external_effect", nullable(enum("unknown")))),
+		{Name: "messaging/deliveries", Kind: storage.Record, Shape: delivery1},
 		indexFamily("messaging/inbox"),
 		recordFamily("messaging/cursors", req("sequence", nonnegative)),
 		recordFamily("messaging/obligations", req("request", message), req("assignee", session), req("requester", session),

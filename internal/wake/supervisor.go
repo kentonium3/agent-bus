@@ -35,6 +35,7 @@ type supervisor struct {
 	peer           mcpPeer
 	log            *diagnostic
 	hinted         map[string]bool
+	dispatch       ProviderDispatch
 	fallbackLogged bool
 
 	wakesForPrinted bool
@@ -687,6 +688,11 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	}()
 	if code := check(true); code != "" {
 		return code
+	}
+	if client, ok := s.client.(*cli.Client); ok {
+		if err := client.RecoverHandoverConfirms(ctx); err != nil {
+			s.log.write("could not recover handover confirmations.")
+		}
 	}
 	pollCtx, stopPoll := context.WithCancel(ctx)
 	defer stopPoll()

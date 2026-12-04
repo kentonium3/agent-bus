@@ -29,10 +29,8 @@ func (s *Service) PendingBefore(tx *storage.Tx, before time.Time) ([]PendingGrou
 		if d.Consumption != "pending" {
 			return nil
 		}
-		// Slice 1 writes updated_at on entry to pending. Slice 4 must persist
-		// pending-since separately when it starts updating the handover facet.
-		updated, err := contract.ParseTime(d.UpdatedAt)
-		if err != nil || !updated.Before(before) {
+		age, err := contract.ParseTime(d.pendingAge())
+		if err != nil || !age.Before(before) {
 			return err
 		}
 		group, seen := byRecipient[d.Recipient]
@@ -42,14 +40,14 @@ func (s *Service) PendingBefore(tx *storage.Tx, before time.Time) ([]PendingGrou
 				return err
 			}
 			if found && liveSession(session) {
-				group = &PendingGroup{Session: d.Recipient, Project: session.Project, Role: session.Role, Oldest: updated}
+				group = &PendingGroup{Session: d.Recipient, Project: session.Project, Role: session.Role, Oldest: age}
 			}
 			byRecipient[d.Recipient] = group
 		}
 		if group != nil {
 			group.Count++
-			if updated.Before(group.Oldest) {
-				group.Oldest = updated
+			if age.Before(group.Oldest) {
+				group.Oldest = age
 			}
 		}
 		return nil

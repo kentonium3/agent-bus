@@ -11,8 +11,9 @@ import (
 )
 
 type deliveryCandidate struct {
-	id, kind string
-	to       []string
+	id, kind       string
+	to             []string
+	hint, handover bool
 }
 
 type notifyPreferences struct {

@@ -50,6 +50,21 @@ func loadResultShapes() map[string][]*contract.Shape {
 	return rows
 }
 
+var handoverResultShapes = func() map[string]*contract.Shape {
+	delivery := resultDefs.shape(&resultSchema{Ref: commonRef + "delivery_detail"})
+	return map[string]*contract.Shape{
+		"wake.handover_claim": object(
+			contract.RequiredMember("delivery", delivery),
+			contract.RequiredMember("effect_key", hexDigest),
+			contract.RequiredMember("handover_lease", object(
+				contract.RequiredMember("epoch", resultDefs.shape(resultDefs["epoch"])),
+				contract.RequiredMember("deadline", attemptTime),
+			)),
+		),
+		"wake.handover_confirm": object(contract.RequiredMember("delivery", delivery)),
+	}
+}()
+
 func loadRosterResultShapes() map[bearerKind]*contract.Shape {
 	// The embedded roster schema lists the session form before the operator form.
 	session, operator := resultShapes["project.roster"][0], resultShapes["project.roster"][1]

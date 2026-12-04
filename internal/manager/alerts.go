@@ -54,6 +54,14 @@ type alertQueue struct {
 type alertQueueKey struct{}
 
 func (s *Service) Stalled(tx *storage.Tx, ref core.DeliveryRef, rule string, at time.Time) error {
+	if rule == core.RuleHandoverUncertain {
+		lead, ok, err := s.deps.Leads.LiveLeadAt(tx, ref.Project, tx.Now())
+		if err != nil || !ok {
+			return err
+		}
+		_, err = s.deps.Publisher.PublishAlert(tx, ref.Project, lead, core.AlertEvent{Rule: rule, Delivery: ref.ID, Request: ref.Request, Episode: ref.HandoverEpoch}, at)
+		return err
+	}
 	return s.stall(tx, ref, rule, rule, at)
 }
 

@@ -2,7 +2,9 @@ package wake
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -195,5 +197,54 @@ func TestHoldLeavesDeliveryPending(t *testing.T) {
 	w.stop()
 	if !s.hinted[deliveryID] {
 		t.Fatal("delivery was not recorded as hinted after release")
+	}
+}
+
+func TestReceiverHandoverGates(t *testing.T) {
+	const id, session = "d-example0000000000000000001", "s-example0000000000000000001"
+	key := fmt.Sprintf("%x", sha256.Sum256([]byte(`["handover","`+id+`"]`)))
+	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name            string
+		code            contract.Code
+		replay          bool
+		deadline        time.Time
+		accepted        bool
+		calls, confirms int
+	}{
+		{"fresh", contract.CodeOK, false, now.Add(time.Second), true, 1, 1},
+		{"held", contract.CodeOperatorStopped, false, now.Add(time.Second), true, 0, 0},
+		{"replayed", contract.CodeOK, true, now.Add(time.Second), true, 0, 0},
+		{"unverified", contract.CodeResponseInvalid, false, now.Add(time.Second), true, 0, 0},
+		{"elapsed", contract.CodeOK, false, now, true, 0, 0},
+		{"no acceptance", contract.CodeOK, false, now.Add(time.Second), false, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls, confirms := 0, 0
+			raw := fmt.Appendf(nil, `{"delivery":{"id":%q,"recipient":%q,"handover":"handing","handover_epoch":1,"effect_key":%q},"handover_lease":{"epoch":1,"deadline":%q},"effect_key":%q}`,
+				id, session, key, tc.deadline.Format(time.RFC3339), key)
+			s := supervisor{now: func() time.Time { return now },
+				client: wakeTestClient{call: func(_ context.Context, req cli.Request) (cli.Reply, error) {
+					if req.Operation == "wake.handover_confirm" {
+						confirms++
+						if calls != 1 || string(req.Body) != `{"schema_version":1,"delivery":"`+id+`","handover_epoch":1}` {
+							t.Fatal("confirmation did not follow dispatch with the original intent")
+						}
+					}
+					return cli.Reply{Code: tc.code, Data: raw, Replayed: tc.replay}, nil
+				}},
+				dispatch: func(_ context.Context, delivery, effect string, epoch uint64) bool {
+					calls++
+					if delivery != id || effect != key || epoch != 1 {
+						t.Fatal("dispatch did not use the original delivery, effect key and epoch")
+					}
+					return tc.accepted
+				},
+			}
+			s.handover(t.Context(), session, id)
+			if calls != tc.calls || confirms != tc.confirms {
+				t.Fatalf("dispatch/confirm = %d/%d, want %d/%d", calls, confirms, tc.calls, tc.confirms)
+			}
+		})
 	}
 }

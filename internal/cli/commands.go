@@ -205,7 +205,7 @@ var commands = slices.Concat([]command{
 		sessionBearer,
 		200,
 		true,
-		"conversation:C delivery:D facet:consumption outcome:O evidence:K [effect-key:E] [reference:R] [note-file:F]",
+		"conversation:C delivery:D facet:consumption|handover outcome:O evidence:K [effect-key:E] [reference:R] [note-file:F]",
 		"",
 	),
 	define(
@@ -265,6 +265,8 @@ func commandFor(operation string) (command, bool) {
 		return define(operation, get, noBearer, 200, false, "", ""), true
 	case "observation.report":
 		return define(operation, post, sessionBearer, 200, false, "", ""), true
+	case "wake.handover_claim", "wake.handover_confirm":
+		return define(operation, post, sessionBearer, 200, true, "", ""), true
 	default:
 		return command{}, false
 	}

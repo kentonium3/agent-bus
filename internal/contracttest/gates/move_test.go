@@ -38,11 +38,25 @@ var sliceFourVectors = map[string]string{
 	"store.json":      "st-c2 st-i",
 }
 
-var parkedSliceFourVectors = strings.Fields("ho-case-f ho-guards ho-uncertain ho-retry-same-key ho-reconcile-scope st-i sr-claim-paused")
+var parkedSliceFourVectors []string
 
 type vectorLocation struct {
 	path string
 	ci   *bool
+}
+
+type schemaStep struct {
+	RequestSchema string `json:"request_schema"`
+	Expect        struct{ Schema string }
+	Store         struct{ Records []struct{ Schema string } }
+	Harness       struct{ Args struct{ Steps []schemaStep } }
+}
+
+func (s schemaStep) referencesParkedSchema() bool {
+	const parked = "urn:agent-bus:contract:parked."
+	return strings.HasPrefix(s.RequestSchema, parked) || strings.HasPrefix(s.Expect.Schema, parked) ||
+		slices.ContainsFunc(s.Store.Records, func(record struct{ Schema string }) bool { return strings.HasPrefix(record.Schema, parked) }) ||
+		slices.ContainsFunc(s.Harness.Args.Steps, schemaStep.referencesParkedSchema)
 }
 
 func readVectorIDs(root, dir string, failures *[]string) map[string]string {
@@ -65,8 +79,9 @@ func readVectorLocations(root, dir string, failures *[]string) map[string]vector
 		}
 		var suite struct {
 			Vectors []struct {
-				ID string
-				CI *bool
+				ID    string
+				CI    *bool
+				Steps []schemaStep
 			}
 		}
 		if err := json.Unmarshal(data, &suite); err != nil {
@@ -78,6 +93,9 @@ func readVectorLocations(root, dir string, failures *[]string) map[string]vector
 				*failures = append(*failures, path+": duplicate vector id")
 			}
 			locations[vector.ID] = vectorLocation{path, vector.CI}
+			if (vector.CI == nil || *vector.CI) && slices.ContainsFunc(vector.Steps, schemaStep.referencesParkedSchema) {
+				*failures = append(*failures, path+": active vector "+vector.ID+" references a parked schema")
+			}
 		}
 	})
 	return locations

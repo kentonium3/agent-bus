@@ -136,6 +136,33 @@ func TestFrozenFormat3IdentityRowsRequireBoundedEpoch(t *testing.T) {
 	}
 }
 
+func TestFrozenFormat3PendingAge(t *testing.T) {
+	const family = "messaging/deliveries"
+	root := fixture(t, seedPending)
+	key := []any{deliveryID}
+	dest := filepath.Join(root, "snapshots")
+	manifest, err := Snapshot(root, dest)
+	must(t, err)
+	name, _ := SnapshotFiles(manifest)
+	legacy := frozenShape(t, 2, family) // This family was identical in formats 1–3 at 927d0916.
+	before := stoppedRow(t, root, "messaging", "deliveries", key)
+	populated := append(bytes.Clone(before[:len(before)-1]), `,"pending_since":"2000-01-01T00:00:00.000Z"}`...)
+	for format := 1; format <= 3; format++ {
+		if _, refused := contract.Decode(populated, frozenShape(t, format, family)); (refused == nil) != (format == 3) {
+			t.Errorf("format %d rejects populated age: %v", format, refused)
+		}
+	}
+	db, err := stoppedstore.Open(root, stoppedstore.ReadWrite)
+	must(t, err)
+	must(t, db.Put("messaging", "deliveries", key, populated))
+	must(t, db.Close())
+	copySnapshot(t, filepath.Join(dest, name), filepath.Join(root, "store.db"))
+	raw := stoppedRow(t, root, "messaging", "deliveries", key)
+	if _, refused := contract.Decode(raw, legacy); refused != nil || !bytes.Equal(raw, before) {
+		t.Errorf("pre-write snapshot does not contain the original legacy row: %v", refused)
+	}
+}
+
 func TestFrozenIntentApprovalScopes(t *testing.T) {
 	fields := `"kind":"intent","bound_to":"j-00000000000000000000000001","approved_by":"c-00000000000000000000000001","approved_at":"2000-01-01T00:00:00.000Z","state":"approved"`
 	for format := 1; format <= 3; format++ {

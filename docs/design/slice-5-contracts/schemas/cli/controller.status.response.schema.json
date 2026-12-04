@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:cli.controller.status.response:1",
   "title": "agent-bus CLI result for controller.status, version 1",
+  "description": "Shares the HTTP status data, including handover last-change names and codes.lease_not_held.",
   "allOf": [
     {"$ref": "urn:agent-bus:contract:envelope:1"},
     {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -23,6 +24,7 @@ var (
 		contract.RequiredMember("claim_epoch", epochShape),
 		contract.RequiredMember("handover_lease", nullable(object(contract.RequiredMember("holder", sessionIDShape), contract.RequiredMember("handover_epoch", epochShape), contract.RequiredMember("deadline", timeShape)))),
 		contract.RequiredMember("handover_epoch", epochShape), contract.RequiredMember("evidence", array(evidenceShape)), contract.RequiredMember("external_effect", nullable(enum("unknown"))),
+		optional("pending_since", timeShape),
 	)
 )
 
@@ -30,8 +32,28 @@ func (s *Service) loadDelivery(tx *storage.Tx, id string) (deliveryRecord, bool,
 	return loadRecord[deliveryRecord](s.owned.In(tx), "deliveries", id)
 }
 func (s *Service) saveDelivery(tx *storage.Tx, d *deliveryRecord) error {
-	return s.owned.In(tx).PutRecord("deliveries", []any{d.ID}, d)
+	// Store the pending age only when PutRecord's updated_at cannot represent it.
+	stored := *d
+	stored.PendingSince = ""
+	if age := d.pendingAge(); d.Consumption == "pending" && age != contract.FormatTime(tx.Now()) {
+		stored.PendingSince = age
+	}
+	return s.owned.In(tx).PutRecord("deliveries", []any{d.ID}, &stored)
 }
+
+func (d deliveryRecord) pendingAge() string {
+	if d.PendingSince != "" {
+		return d.PendingSince
+	}
+	return d.UpdatedAt
+}
+
+// enterPending is used on creation and when consumption returns to pending.
+func (d *deliveryRecord) enterPending(now time.Time) {
+	d.Consumption, d.Claim = "pending", nil
+	d.PendingSince = contract.FormatTime(now)
+}
+
 func inboxKey(d *deliveryRecord) []any { return []any{d.Recipient, d.Message.Sequence, d.ID} }
 func (s *Service) putInbox(tx *storage.Tx, d *deliveryRecord) error {
 	return s.owned.In(tx).PutIndex("inbox", inboxKey(d), nil)
@@ -52,9 +74,10 @@ func (s *Service) createDelivery(tx *storage.Tx, m messageRecord, recipient stri
 	sum := sha256.Sum256(key)
 	d := deliveryRecord{
 		RecordMeta: storage.RecordMeta{ID: id}, Message: messagePointer{ID: m.ID, Sequence: m.Sequence},
-		Recipient: recipient, Consumption: "pending", Handover: "not_handed",
+		Recipient: recipient, Handover: "not_handed",
 		EffectKey: hex.EncodeToString(sum[:]), Evidence: []json.RawMessage{},
 	}
+	d.enterPending(tx.Now())
 	if err := s.saveDelivery(tx, &d); err != nil {
 		return core.DeliveryRef{}, err
 	}

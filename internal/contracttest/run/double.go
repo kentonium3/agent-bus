@@ -18,14 +18,28 @@ type providerDouble struct {
 
 type doubleEntry struct {
 	effects   int
+	calls     int
 	reference string
 }
 
 func (d *providerDouble) handover(key string, dedup, failed bool) (answer, reference, receipt string) {
+	return d.dispatch(key, dedup, failed, false)
+}
+
+func (d *providerDouble) dispatch(key string, dedup, failed, rejected bool) (answer, reference, receipt string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
+	if d.keys == nil {
+		d.keys = make(map[string]doubleEntry)
+	}
 	entry := d.keys[key]
+	entry.calls++
+	d.keys[key] = entry
+	if rejected {
+		d.seq++
+		return "rejected", fmt.Sprintf("example-job-%d", d.seq), ""
+	}
 	if dedup && entry.effects != 0 {
 		return "duplicate", entry.reference, ""
 	}
@@ -35,9 +49,6 @@ func (d *providerDouble) handover(key string, dedup, failed bool) (answer, refer
 		entry.reference = reference
 	}
 	entry.effects++
-	if d.keys == nil {
-		d.keys = make(map[string]doubleEntry)
-	}
 	d.keys[key] = entry
 
 	if failed {
@@ -51,6 +62,12 @@ func (d *providerDouble) effects(key string) int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.keys[key].effects
+}
+
+func (d *providerDouble) calls(key string) int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.keys[key].calls
 }
 
 func providerLedger(x *executor) *providerDouble {
@@ -81,15 +98,37 @@ func (a doubleActions) handover(_ context.Context, x *executor, step model.Step,
 		Dedup     *bool
 		Result    string
 		Into      string
+		Epoch     uint64
 	}
 	if json.Unmarshal(step.Harness.Args, &args) != nil || args.EffectKey == "" ||
-		(args.Expect != "accepted" && args.Expect != "duplicate") ||
-		(args.Result != "" && args.Result != "applied" && args.Result != "failed") {
+		(args.Expect != "accepted" && args.Expect != "duplicate" && args.Expect != "rejected" && args.Expect != "ambiguous") ||
+		(args.Result != "" && args.Result != "applied" && args.Result != "failed" && args.Result != "rejected" && args.Result != "ambiguous") {
 		return errors.New("invalid provider_handover arguments")
 	}
 
 	dedup := args.Dedup == nil || *args.Dedup
-	answer, reference, receipt := providerLedger(x).handover(a.key(args.EffectKey), dedup, args.Result == "failed")
+	key := a.key(args.EffectKey)
+	answer, reference, receipt := providerLedger(x).dispatch(key, dedup, args.Result == "failed", args.Result == "rejected")
+	if answer == "rejected" {
+		if args.Epoch == 0 {
+			return errors.New("provider rejection requires a handover epoch")
+		}
+		if err := x.handoverProof(reference, "provider_rejected", key, args.Epoch); err != nil {
+			return err
+		}
+	} else {
+		if err := x.handoverProof(reference, "provider_received", key, 0); err != nil {
+			return err
+		}
+		if dedup {
+			if err := x.handoverProof(reference, "provider_idempotent", key, 0); err != nil {
+				return err
+			}
+		}
+	}
+	if args.Result == "ambiguous" {
+		answer = "ambiguous"
+	}
 	if a.acceptDuplicates && answer == "duplicate" {
 		answer = "accepted"
 	}
@@ -112,12 +151,18 @@ func (a doubleActions) assert(_ context.Context, x *executor, step model.Step, _
 	var args struct {
 		EffectKey string `json:"effect_key"`
 		Effects   *int
+		Calls     *int
 	}
 	if json.Unmarshal(step.Harness.Args, &args) != nil || args.EffectKey == "" || args.Effects == nil {
 		return errors.New("invalid provider_assert arguments")
 	}
 	if got := providerLedger(x).effects(a.key(args.EffectKey)); got != *args.Effects {
 		return fmt.Errorf("provider applied %d effects for the key, expected %d", got, *args.Effects)
+	}
+	if args.Calls != nil {
+		if got := providerLedger(x).calls(a.key(args.EffectKey)); got != *args.Calls {
+			return fmt.Errorf("provider received %d dispatch calls for the key, expected %d", got, *args.Calls)
+		}
 	}
 	return nil
 }

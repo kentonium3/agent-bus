@@ -77,7 +77,7 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 		if o.boolean() && value != "true" && value != "false" {
 			return inv, usage(inv.command)
 		}
-		if name == "choice" && !slices.Contains(strings.Split(o.kind, "|"), value) {
+		if (name == "choice" || name == "facet") && !slices.Contains(strings.Split(o.kind, "|"), value) {
 			return inv, usage(inv.command)
 		}
 		if o.kind == "F|-" && value == "-" {

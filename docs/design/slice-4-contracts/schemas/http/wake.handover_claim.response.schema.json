@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
   "title": "wake.handover_claim result envelope, version 1",
+  "description": "A successful claim returns the original lease and stable effect key on keyed replay. The seat hold refusal supplies data.seat. An active lease or shared authentication lockout returns busy with retry_after_seconds.",
   "allOf": [
     {
       "$ref": "urn:agent-bus:contract:envelope:1"
@@ -86,6 +87,24 @@
             "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
           }
         }
+      }
+    },
+    {
+      "if": {
+        "properties": {"code": {"const": "operator_stopped"}},
+        "required": ["code"]
+      },
+      "then": {
+        "properties": {"data": {"type": "object", "required": ["seat"]}}
+      }
+    },
+    {
+      "if": {
+        "properties": {"code": {"const": "busy"}},
+        "required": ["code"]
+      },
+      "then": {
+        "properties": {"data": {"type": "null"}}
       }
     }
   ]

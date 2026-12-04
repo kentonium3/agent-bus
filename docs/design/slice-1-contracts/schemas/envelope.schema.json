@@ -86,6 +86,7 @@
         "redirect_refused",
         "response_too_large",
         "could_not_check",
+        "lease_not_held",
         "operator_stopped",
         "channel_not_ready",
         "internal_error"
@@ -307,6 +308,42 @@
   },
   "additionalProperties": false,
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "lease_not_held"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The caller does not hold the current lease on this delivery."
+          },
+          "data": {
+            "type": "null"
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Claim again; reconcile any external effect before repeating it."
+              },
+              "command": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "if": {
         "properties": {
