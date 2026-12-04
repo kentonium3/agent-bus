@@ -69,7 +69,7 @@ func TestRepairPrunesHistoryAndRetainsRequestedRollback(t *testing.T) {
 	_, pointer, err := readInstallPointer(root)
 	maintenanceOK(t, err)
 	pointerPath := filepath.Join(root, pointerRecordFile)
-	pointerBefore, err := readOwnerFile(pointerPath)
+	pointerBefore, err := platform.ReadOwnerFile(pointerPath)
 	maintenanceOK(t, err)
 	var applied []*updateJournal
 	maintenanceOK(t, walkJournalHistory(root, func(history journalHistory) error {
@@ -125,7 +125,7 @@ func TestRepairPrunesHistoryAndRetainsRequestedRollback(t *testing.T) {
 	outside := filepath.Join(newOptions["source"], releaseManifestName)
 	sourceBefore, err := os.ReadFile(outside)
 	maintenanceOK(t, err)
-	storeBefore, err := readOwnerFile(filepath.Join(bus, maintenanceDB))
+	storeBefore, err := platform.ReadOwnerFile(filepath.Join(bus, maintenanceDB))
 	maintenanceOK(t, err)
 	wantPermissions := []repairEntry{}
 	if runtime.GOOS != "windows" {
@@ -165,11 +165,11 @@ func TestRepairPrunesHistoryAndRetainsRequestedRollback(t *testing.T) {
 	}
 	requireOwners(t, root)
 	requireOwners(t, protected[3])
-	after, err := readOwnerFile(pointerPath)
+	after, err := platform.ReadOwnerFile(pointerPath)
 	maintenanceOK(t, err)
 	source, err := os.ReadFile(outside)
 	maintenanceOK(t, err)
-	store, err := readOwnerFile(filepath.Join(bus, maintenanceDB))
+	store, err := platform.ReadOwnerFile(filepath.Join(bus, maintenanceDB))
 	maintenanceOK(t, err)
 	if !bytes.Equal(pointerBefore, after) || !bytes.Equal(sourceBefore, source) || !bytes.Equal(storeBefore, store) {
 		t.Fatal("repair changed pointer metadata, the outside source, or the store")

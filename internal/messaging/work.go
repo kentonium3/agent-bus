@@ -12,20 +12,20 @@ import (
 )
 
 var (
-	assignShape = versioned(required("assignee", sessionIDShape), required("subject", subjectShape),
-		required("body", bodyShape), optional("work_ref", boundedText(1, 200)), optional("allow_not_wake_ready", boolShape))
-	beginShape  = versioned(required("delivery", deliveryIDShape), optional("evidence", evidenceShape))
-	finishShape = versioned(required("request", messageIDShape), required("outcome", enum("completed", "failed")),
-		required("body", bodyShape), optional("evidence", evidenceShape))
+	assignShape = versioned(contract.RequiredMember("assignee", sessionIDShape), contract.RequiredMember("subject", subjectShape),
+		contract.RequiredMember("body", bodyShape), optional("work_ref", boundedText(1, 200)), optional("allow_not_wake_ready", boolShape))
+	beginShape  = versioned(contract.RequiredMember("delivery", deliveryIDShape), optional("evidence", evidenceShape))
+	finishShape = versioned(contract.RequiredMember("request", messageIDShape), contract.RequiredMember("outcome", enum("completed", "failed")),
+		contract.RequiredMember("body", bodyShape), optional("evidence", evidenceShape))
 	cancelShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
-		required("request", messageIDShape), optional("force", boolShape),
+		contract.RequiredMember("request", messageIDShape), optional("force", boolShape),
 	}, Check: func(obj *contract.Object) *contract.Refusal {
 		if value, present := obj.Get("force"); present && value != true {
 			return contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": "/force", "reason": "format"})
 		}
 		return nil
 	}}
-	workReadShape = object(required("view", enum("requested", "assigned")))
+	workReadShape = object(contract.RequiredMember("view", enum("requested", "assigned")))
 )
 
 func activityPolicy(body json.RawMessage, principal op.Principal) op.Policy {

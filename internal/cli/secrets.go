@@ -98,7 +98,7 @@ func (l *Local) InstallOperator(tuple ProvisioningTuple, bearer string) (bool, e
 }
 
 func registrationCredential(path string, expected *string) (string, string, error) {
-	raw, err := readOwnerFile(path)
+	raw, err := platform.ReadOwnerFile(path)
 	digest := sha256Hex(raw)
 	bearer := strings.TrimSuffix(string(raw), "\n")
 	if err != nil || expected != nil && digest != *expected || !retryKey.Pattern.MatchString(bearer) {
@@ -282,7 +282,7 @@ func (run *writeRun) retainAcknowledgement() error {
 func sameScope(a, b *JoinScope) bool { return a == b || a != nil && b != nil && *a == *b }
 func sameString(a, b *string) bool   { return a == b || a != nil && b != nil && *a == *b }
 
-var intentID = pattern(`^j-[0-9a-z]{26}$`)
+var intentID = contract.PatternedString(`^j-[0-9a-z]{26}$`)
 
 type membershipView struct {
 	Intent  core.IntentView
@@ -372,7 +372,7 @@ func (run *writeRun) promote(reply Reply) error {
 				return st.dropPending(a.Ref), nil
 			}
 			p := st.pending(a.Ref)
-			proof, err := readOwnerFile(l.predecessor(a.Ref))
+			proof, err := platform.ReadOwnerFile(l.predecessor(a.Ref))
 			if p == nil || !matches(p.Bearer) ||
 				st.Base != nil && (err != nil || string(proof) != sha256Hex(jsonValue(st.Base))) {
 				return false, invalid
@@ -393,7 +393,7 @@ func (run *writeRun) promote(reply Reply) error {
 			if body["intent"] == nil {
 				return nil
 			}
-			proof, err := readOwnerFile(l.predecessor(a.Ref))
+			proof, err := platform.ReadOwnerFile(l.predecessor(a.Ref))
 			if !errors.Is(err, os.ErrNotExist) {
 				var standing struct {
 					Scope, State, Digest string
@@ -532,7 +532,7 @@ func (l *Local) nonceCandidate(conversation string, value *string) (nonce string
 	if value != nil {
 		return "", false, platform.WriteAtomic(path, []byte(*value+"\n"), 0600)
 	}
-	raw, err := readOwnerFile(path)
+	raw, err := platform.ReadOwnerFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", false, nil
 	}

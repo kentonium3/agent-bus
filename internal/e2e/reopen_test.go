@@ -317,17 +317,34 @@ func (r *rehearsal) runPopulationWrites(t *testing.T, parent context.Context, co
 	t.Helper()
 	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
+	phaseStart := time.Now()
 	var wg sync.WaitGroup
-	var completed atomic.Int64
+	var statsMu sync.Mutex
+	var inFlight, completed int
+	var failureStats string
 	const concurrency = 8
 	for offset := range concurrency {
 		wg.Go(func() {
 			for i := offset; i < count && ctx.Err() == nil; i += concurrency {
-				if err := write(ctx, i); err != nil {
+				statsMu.Lock()
+				startOffset := time.Since(phaseStart)
+				inFlight++
+				atStart := inFlight
+				statsMu.Unlock()
+				err := write(ctx, i)
+				statsMu.Lock()
+				if err != nil && failureStats == "" {
+					failureStats = fmt.Sprintf(" (start_offset=%s in_flight_at_start=%d in_flight_at_failure=%d completed_at_failure=%d)",
+						startOffset, atStart, inFlight, completed)
+				}
+				inFlight--
+				if err != nil {
 					cancel(err)
+					statsMu.Unlock()
 					return
 				}
-				completed.Add(1)
+				completed++
+				statsMu.Unlock()
 			}
 		})
 	}
@@ -339,7 +356,7 @@ func (r *rehearsal) runPopulationWrites(t *testing.T, parent context.Context, co
 			status = r.server.cmd.ProcessState.String()
 		default:
 		}
-		t.Fatalf("population write phase failed (completed=%d/%d controller_status=%q): %v", completed.Load(), count, status, err)
+		t.Fatalf("population write phase failed (completed=%d/%d controller_status=%q): %v%s", completed, count, status, err, failureStats)
 	}
 }
 

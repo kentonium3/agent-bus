@@ -12,7 +12,7 @@ import (
 )
 
 var wakeStatusShape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-	{Name: "project", Shape: pattern(`^[a-z][a-z0-9-]{0,47}$`)},
+	{Name: "project", Shape: contract.PatternedString(`^[a-z][a-z0-9-]{0,47}$`)},
 	{Name: "session", Shape: sessionID},
 	{Name: "include_departed", Shape: enum("true", "false")},
 }}

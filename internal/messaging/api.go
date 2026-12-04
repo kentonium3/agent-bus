@@ -146,9 +146,6 @@ type messageIDRecord struct {
 	SchemaVersion int    `json:"schema_version"`
 	Target        uint64 `json:"target"`
 }
-type inboxRecord struct {
-	SchemaVersion int `json:"schema_version"`
-}
 type deadlineRecord struct {
 	SchemaVersion int `json:"schema_version"`
 }

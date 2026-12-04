@@ -22,13 +22,13 @@ type wakeConfig struct {
 }
 
 var (
-	conversationShape = pattern(`^[A-Za-z0-9._:-]{1,128}$`)
+	conversationShape = contract.PatternedString(`^[A-Za-z0-9._:-]{1,128}$`)
 	wakeShape         = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-		required("mcpServers", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-			required("agent-bus", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-				required("command", nativePathShape),
-				required("args", &contract.Shape{Kind: contract.Array, Items: conversationShape, HasMinLen: true, MinLen: 3, HasMaxLen: true, MaxLen: 5}),
-				required("env", &contract.Shape{Kind: contract.ObjectKind}),
+		contract.RequiredMember("mcpServers", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
+			contract.RequiredMember("agent-bus", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
+				contract.RequiredMember("command", nativePathShape),
+				contract.RequiredMember("args", &contract.Shape{Kind: contract.Array, Items: conversationShape, HasMinLen: true, MinLen: 3, HasMaxLen: true, MaxLen: 5}),
+				contract.RequiredMember("env", &contract.Shape{Kind: contract.ObjectKind}),
 			}}),
 		}}),
 	}}
@@ -47,7 +47,7 @@ func prepareWake(path string) (wakePublication, error) {
 	var publication wakePublication
 	conflict := contract.Refuse(contract.CodeStateConflict)
 	entry := &cfg.Servers.AgentBus
-	raw, err := readOwnerFile(path)
+	raw, err := platform.ReadOwnerFile(path)
 	switch {
 	case err == nil:
 		if decodeMachine(raw, wakeShape, &cfg) != nil || len(entry.Args) != 3 || entry.Args[0] != "attach" || entry.Args[1] != "--conversation" {

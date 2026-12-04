@@ -79,8 +79,8 @@ func removeApproved(ctx context.Context, opts map[string]string, protected []str
 			dereference(plan.Scope.BusRoot) != platform.ToContractPath(bus) || approve != entry.Approval.Digest {
 			return result, os.ErrInvalid
 		}
-		saved, err := contract.Canonical(entry.Plan)
-		if err != nil || approve != releaseDigest(saved) {
+		saved, err := digestPlan(entry.Plan)
+		if err != nil || approve != saved {
 			return result, os.ErrInvalid
 		}
 	}
@@ -142,11 +142,10 @@ func (u *applySession) approveRemoval(plan removePlan, args []string, approve st
 	if err != nil {
 		return result, err
 	}
-	canonical, err := contract.Canonical(json.RawMessage(raw))
+	digest, err := digestPlan(json.RawMessage(raw))
 	if err != nil {
 		return result, err
 	}
-	digest := releaseDigest(canonical)
 	args[7] = digest
 	if approve != digest || !yes {
 		exe, err := os.Executable()
@@ -201,7 +200,7 @@ func removalController(ctx context.Context, root, bus string, rec *service.Recor
 	if _, err := os.Lstat(filepath.Join(bus, platform.StoreLockFile)); err != nil {
 		return nil, unit, false, removeUnsafe(bus)
 	}
-	lockErr := probeServiceStoreLock(bus)
+	lockErr := storage.ProbeRootLock(bus)
 	if lockErr != nil && (!errors.Is(lockErr, storage.ErrServerRunning) ||
 		m == nil || !service.OwnsRun(ctx, m, unit.Name, bus, serviceStepTimeout)) {
 		return nil, unit, false, busy

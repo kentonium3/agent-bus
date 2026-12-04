@@ -25,8 +25,8 @@ var t3PairingScopes = []string{"orchestration:read", "orchestration:operate"}
 
 var t3PairingText = &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1}
 var t3PairingShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
-	required("environment_id", t3PairingText), required("access_token", t3PairingText),
-	required("scopes", &contract.Shape{Kind: contract.Array, Items: t3PairingText}), required("expires_at", t3PairingText),
+	contract.RequiredMember("environment_id", t3PairingText), contract.RequiredMember("access_token", t3PairingText),
+	contract.RequiredMember("scopes", &contract.Shape{Kind: contract.Array, Items: t3PairingText}), contract.RequiredMember("expires_at", t3PairingText),
 }}
 
 func decodeT3Pairing(raw []byte) (t3Pairing, time.Time, bool) {
@@ -81,7 +81,7 @@ func (s hostedSuite) invalidateT3Pairing(log io.Writer) error {
 	}
 	defer dir.Close()
 	path := filepath.Join(s.root, t3PairingFile)
-	before, err := lstatPinned(path)
+	before, err := platform.CaptureIdentity(path)
 	if err != nil {
 		return failure
 	}

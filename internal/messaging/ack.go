@@ -9,7 +9,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-var ackShape = versioned(required("deliveries", &contract.Shape{
+var ackShape = versioned(contract.RequiredMember("deliveries", &contract.Shape{
 	Kind: contract.Array, Items: deliveryIDShape, Unique: true, HasMaxLen: true, MaxLen: 200,
 }), optional("cursor", epochShape))
 

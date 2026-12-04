@@ -128,3 +128,29 @@ func TestExistingSharedLockOpensReadOnly(t *testing.T) {
 		t.Fatal("existing shared lock handle permits writes")
 	}
 }
+
+func TestLockWithinSharedPreservesExistingBytes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "owner.lock")
+	if err := WriteAtomic(path, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	first, err := LockWithin(path, true, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first()
+	second, err := LockWithin(path, true, 0)
+	if err != nil {
+		t.Fatalf("second shared acquire with first held: %v", err)
+	}
+	if err := second(); err != nil {
+		t.Fatal(err)
+	}
+	if err := first(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || string(raw) != "keep" {
+		t.Fatalf("existing lock contains %q, error %v", raw, err)
+	}
+}

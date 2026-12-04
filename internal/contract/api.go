@@ -32,6 +32,15 @@ type Member struct {
 	Shape    *Shape
 	Required bool
 }
+
+func PatternedString(expr string) *Shape {
+	return &Shape{Kind: String, Pattern: regexp.MustCompile(expr)}
+}
+
+func RequiredMember(name string, shape *Shape) Member {
+	return Member{Name: name, Shape: shape, Required: true}
+}
+
 type Object struct {
 	Fields []Field
 	path   *jsonPath

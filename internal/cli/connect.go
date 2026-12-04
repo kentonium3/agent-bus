@@ -37,7 +37,7 @@ func readEndpointWithPath(root string, fromContractPath func(string) (string, er
 	if root == "" {
 		return nil, failure
 	}
-	data, err := readOwnerFile(filepath.Join(root, "endpoint.json"))
+	data, err := platform.ReadOwnerFile(filepath.Join(root, "endpoint.json"))
 	var endpoint contract.EndpointFile
 	if err == nil && decodeMachine(data, contract.EndpointFileShape, &endpoint, failure) == nil {
 		if trustRoot, err := fromContractPath(endpoint.TrustRoot); err == nil {

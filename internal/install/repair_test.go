@@ -374,7 +374,7 @@ func TestRepairRequiresInstallEvidence(t *testing.T) {
 			}
 			before := map[string]os.FileInfo{}
 			for _, name := range []string{root, path, candidate} {
-				info, err := os.Lstat(name)
+				info, err := platform.CaptureIdentity(name)
 				maintenanceOK(t, err)
 				before[name] = info
 			}
@@ -382,7 +382,7 @@ func TestRepairRequiresInstallEvidence(t *testing.T) {
 			_, err := repair(root, protected, io.Discard)
 			assertReleaseRefusal(t, err, contract.CodeRootNotFound)
 			for name, info := range before {
-				after, err := os.Lstat(name)
+				after, err := platform.CaptureIdentity(name)
 				maintenanceOK(t, err)
 				if after.Mode() != info.Mode() || !os.SameFile(info, after) {
 					t.Fatalf("repair changed %s", name)
@@ -453,5 +453,69 @@ func TestRepairHealthyInstallDispatch(t *testing.T) {
 	exit := cli.MainWithHandlers([]string{"install", "repair", "--install-root", root, "--json"}, nil, &out, io.Discard, Handlers())
 	if exit != 0 || !bytes.Contains(out.Bytes(), []byte(`"code":"unchanged"`)) {
 		t.Fatalf("install repair exit = %d, output = %s", exit, &out)
+	}
+}
+
+func TestRepairPhysicalReleaseAsSoleEvidence(t *testing.T) {
+	for _, tc := range []string{"valid", "release ID mismatch", "altered bytes"} {
+		t.Run(tc, func(t *testing.T) {
+			root := repairRoot(t)
+			_, _, release, binary := stageTestRelease(t)
+			staged, err := stageRelease(t.Context(), root, stageTestOperation(t), release)
+			maintenanceOK(t, err)
+			id := release.ID()
+			switch tc {
+			case "release ID mismatch":
+				id = "9.9.9-" + release.ManifestSHA256[:12]
+				alternate := filepath.Join(filepath.Dir(staged), id)
+				maintenanceOK(t, os.Rename(staged, alternate))
+				staged = alternate
+			case "altered bytes":
+				binary[0] ^= 1
+				maintenanceOK(t, os.WriteFile(filepath.Join(staged, installedBinaryName()), binary, 0700))
+			}
+			maintenanceOK(t, platform.SwapPointer(root, currentPointer, filepath.Join("releases", id)))
+			assertApplyPointer(t, root, id)
+			target, err := platform.ReadPointer(filepath.Join(root, currentPointer))
+			maintenanceOK(t, err)
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(root, target)
+			}
+			physical, err := filepath.EvalSymlinks(target)
+			maintenanceOK(t, err)
+			if !service.SameRecordPath(physical, staged) {
+				t.Fatalf("pointer resolved to %q, want %q", physical, staged)
+			}
+			assertRemoveAbsent(t, filepath.Join(root, pointerRecordFile))
+			assertRemoveAbsent(t, filepath.Join(root, journalDir))
+			protected := cli.NewLocal(filepath.Join(filepath.Dir(root), "absent"), filepath.Dir(root)).ProtectedPaths()
+			_, err = repair(root, protected, io.Discard)
+			if tc == "valid" {
+				maintenanceOK(t, err)
+			} else {
+				assertReleaseRefusal(t, err, contract.CodeRootNotFound)
+			}
+		})
+	}
+}
+
+func TestRepairSkipsDecodedInvalidJournals(t *testing.T) {
+	for _, defect := range []string{"wrong filename", "invalid body"} {
+		t.Run(defect, func(t *testing.T) {
+			root := repairRoot(t)
+			writeDecodedInvalidJournal(t, root, defect)
+			if hasInstallEvidence(root) {
+				t.Fatal("decoded invalid entry counted as evidence")
+			}
+			later := closedJournalFixture(t, root)
+			later.OperationID = "o-ffffffffffffffffffffffffff"
+			// Write the fixture directly because the writer rejects invalid history.
+			raw, err := json.Marshal(later)
+			maintenanceOK(t, err)
+			maintenanceOK(t, platform.WriteAtomicStrict(filepath.Join(root, journalDir, later.OperationID+".json"), raw, 0600))
+			if !hasInstallEvidence(root) {
+				t.Fatal("repair did not continue to later valid evidence")
+			}
+		})
 	}
 }

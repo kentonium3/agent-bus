@@ -2,7 +2,6 @@ package membership
 
 import (
 	"cmp"
-	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
@@ -26,12 +25,7 @@ type ProgramView struct {
 }
 
 func (s *Service) loadAcknowledgement(tx *storage.Tx, sessionID, scope string) (acknowledgementRecord, bool, error) {
-	var ack acknowledgementRecord
-	raw, ok, err := s.owned.In(tx).Get("acknowledgements", []any{sessionID, scope})
-	if err == nil && ok {
-		err = json.Unmarshal(raw, &ack)
-	}
-	return ack, ok, err
+	return loadMembershipRecord[acknowledgementRecord](s, tx, "acknowledgements", sessionID, scope)
 }
 
 func (s *Service) saveAcknowledgement(tx *storage.Tx, ack *acknowledgementRecord) error {

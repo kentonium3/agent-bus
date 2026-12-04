@@ -28,23 +28,23 @@ type budget struct {
 const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/slice-1-contracts", "internal/hostedtransport", "internal/hostedtransport/t3double", "internal/contracttest/clockwire"
 
 var budgets = []budget{
-	{"contract", 1306, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead ruling 2026-12-04: 4d post-merge F5 re_pair_required, exactly measured (+6)
-	{"platform", 1870, []string{"internal/platform"}},                                     // lead ruling 2026-12-02: 6c measured + ~3% (1,809)
+	{"contract", 1315, []string{"internal/contract", "internal/core", embeddedContracts}}, // lead rulings 2026-12-04: main 1,298 + 4d F5 +17, exactly measured after merging main
+	{"platform", 1910, []string{"internal/platform"}},                                     // #125 Windows eager identity primitive
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
-	{"identity", 1700, []string{"internal/identity"}},
-	{"governance", 1600, []string{"internal/governance"}},
-	{"membership", 4970, []string{"internal/membership"}}, // lead ruling 2026-12-03: 4c measured + ~3% (4,822)
-	{"messaging", 3200, []string{"internal/messaging"}},
-	{"roster", 500, []string{"internal/roster"}},
-	{"manager", 700, []string{"internal/manager"}},
+	{"identity", 979, []string{"internal/identity"}},
+	{"governance", 1302, []string{"internal/governance"}},
+	{"membership", 4925, []string{"internal/membership"}}, // #136 lean cleanup: measured + 3%, min(old, round(x1.03))
+	{"messaging", 2091, []string{"internal/messaging"}},
+	{"roster", 357, []string{"internal/roster"}},
+	{"manager", 539, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
-	{"cli", 6134, []string{"internal/cli", "cmd/agent-bus"}}, // lead ruling 2026-12-04: 4d measured x 1.03 (5,956)
-	{"install", 8469, []string{"internal/install"}},          // 4d: min(cap 8,469, floor(8,232 x 1.03)); 8,232 includes the 10-line tag-only restore hook
+	{"cli", 6118, []string{"internal/cli", "cmd/agent-bus"}}, // 4d: min(main cap 5,889 + 4d 230, floor(5,940 x 1.03)) after merging main
+	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
 	{"transport", 530, []string{hostedTransport}},            // lead ruling 2026-12-04: 4d post-merge F2 + F1a, exactly measured (475 + 55)
 	{"t3double", 360, []string{hostedDouble}},                // 4d measured x 1.03 (350)
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
-	{"launcher", 2300, []string{"internal/launcher"}},
+	{"launcher", 809, []string{"internal/launcher"}},
 	{"wake", 2200, []string{"internal/wake"}}, // lead ruling 2026-12-02 (16): combined 4b+6c measurement
 }
 

@@ -27,14 +27,14 @@ var seatCommands = []command{
 }
 
 func init() {
-	view := open(required("id", slugShape), required("state", str), required("hold_epoch", integer))
-	launch := open(required("launch_id", str), required("conversation_ref", conversationRef), required("join_deadline", attemptTime))
-	resultShapes["seat.status"] = []*contract.Shape{open(required("seat", view)), open(required("fallback", boolean), required("choices", array(open(required("number", integer), required("seat", view)))))}
+	view := open(contract.RequiredMember("id", slugShape), contract.RequiredMember("state", str), contract.RequiredMember("hold_epoch", integer))
+	launch := open(contract.RequiredMember("launch_id", str), contract.RequiredMember("conversation_ref", conversationRef), contract.RequiredMember("join_deadline", attemptTime))
+	resultShapes["seat.status"] = []*contract.Shape{open(contract.RequiredMember("seat", view)), open(contract.RequiredMember("fallback", boolean), contract.RequiredMember("choices", array(open(contract.RequiredMember("number", integer), contract.RequiredMember("seat", view)))))}
 	for _, operation := range []string{"seat.configure", "seat.pause", "seat.report"} {
-		resultShapes[operation] = []*contract.Shape{open(required("seat", view))}
+		resultShapes[operation] = []*contract.Shape{open(contract.RequiredMember("seat", view))}
 	}
 	for _, operation := range []string{"seat.start", "session.stop"} {
-		resultShapes[operation] = []*contract.Shape{open(required("seat", view), required("launch", launch), required("current", nullable(view)))}
+		resultShapes[operation] = []*contract.Shape{open(contract.RequiredMember("seat", view), contract.RequiredMember("launch", launch), contract.RequiredMember("current", nullable(view)))}
 	}
 }
 

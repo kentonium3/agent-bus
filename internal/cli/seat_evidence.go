@@ -53,11 +53,11 @@ type hostedCreate struct {
 
 var hostedID = &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1}
 var launchJournalShape = versioned(object(
-	required("launch_id", str), required("attempt", attemptRef), required("hold_epoch", integer),
-	required("dispatch_end", nullable(object(required("outcome", str), required("observed_at", str)))),
-	optional("target", object(required("account", str), required("switch_program", str), required("endpoint", hostedID))),
-	optional("hosted_create", object(required("command_id", hostedID), required("thread_id", hostedID),
-		required("environment_id", hostedID), required("target_fingerprint", hexDigest), required("request_sha256", hexDigest))),
+	contract.RequiredMember("launch_id", str), contract.RequiredMember("attempt", attemptRef), contract.RequiredMember("hold_epoch", integer),
+	contract.RequiredMember("dispatch_end", nullable(object(contract.RequiredMember("outcome", str), contract.RequiredMember("observed_at", str)))),
+	optional("target", object(contract.RequiredMember("account", str), contract.RequiredMember("switch_program", str), contract.RequiredMember("endpoint", hostedID))),
+	optional("hosted_create", object(contract.RequiredMember("command_id", hostedID), contract.RequiredMember("thread_id", hostedID),
+		contract.RequiredMember("environment_id", hostedID), contract.RequiredMember("target_fingerprint", hexDigest), contract.RequiredMember("request_sha256", hexDigest))),
 ))
 
 type launchJournal struct {
@@ -72,7 +72,7 @@ type launchJournal struct {
 
 func readDispatchJournal(path, id string) (launchJournal, error) {
 	var journal launchJournal
-	raw, err := readOwnerFile(path)
+	raw, err := platform.ReadOwnerFile(path)
 	if err != nil {
 		return journal, err
 	}

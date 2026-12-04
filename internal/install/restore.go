@@ -66,7 +66,7 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 	case err != nil:
 		return contract.Result{}, contract.Refuse(contract.CodeRecordCorrupt).WithData(map[string]string{"role": "snapshot_manifest"})
 	}
-	raw, err := readOwnerFile(filepath.Join(root, "endpoint.json"))
+	raw, err := platform.ReadOwnerFile(filepath.Join(root, "endpoint.json"))
 	if err != nil {
 		return contract.Result{}, unsafeLocation("root")
 	}
@@ -147,12 +147,8 @@ func restore(root, name, confirm string, families []storage.Family, reset func(*
 	}
 	if before.hash == "" {
 		// An unreadable database can still be backed up as owner-only bytes.
-		source, openErr := openMaintenanceSource(root, maintenanceDB)
-		if openErr != nil {
-			return contract.Result{}, err
-		}
-		rawHash, hashErr := maintenanceFileHash(source)
-		if errors.Join(hashErr, source.Close()) != nil {
+		rawHash, hashErr := rollbackFileHash(root, maintenanceDB)
+		if hashErr != nil {
 			return contract.Result{}, err
 		}
 		before.hash = rawHash
@@ -295,7 +291,7 @@ func (suite hostedSuite) publishRestore(live, candidate, hash, next, secret stri
 	if err := restoreCheckpoint(6); err != nil {
 		return err
 	}
-	bearer, err := readOwnerFile(next)
+	bearer, err := platform.ReadOwnerFile(next)
 	if err != nil {
 		return err
 	}
@@ -493,7 +489,7 @@ func backupMaintenanceDB(root string, live maintenanceState, stamp time.Time) (s
 }
 
 func replaceMaintenanceDB(live, candidate, hash string, write func(string, []byte, os.FileMode) error) (int, error) {
-	data, err := readOwnerFile(candidate)
+	data, err := platform.ReadOwnerFile(candidate)
 	if err != nil {
 		return 0, err
 	}

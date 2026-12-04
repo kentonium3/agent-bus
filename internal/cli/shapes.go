@@ -72,6 +72,15 @@ func readSchema(path string, target any) {
 	}
 }
 
+// CommonSchemaDefinitions reads the frozen common subschemas by definition name.
+func CommonSchemaDefinitions() map[string]json.RawMessage {
+	var common struct {
+		Defs map[string]json.RawMessage `json:"$defs"`
+	}
+	readSchema("schemas/common.schema.json", &common)
+	return common.Defs
+}
+
 func loadSchemaDefs() schemaDefs {
 	var common struct {
 		Defs schemaDefs `json:"$defs"`
@@ -160,7 +169,7 @@ func (defs schemaDefs) shape(schema *resultSchema) *contract.Shape {
 	case `"object"`:
 		shape := open()
 		for _, name := range schema.Required {
-			shape.Members = append(shape.Members, required(name, defs.shape(schema.Properties[name])))
+			shape.Members = append(shape.Members, contract.RequiredMember(name, defs.shape(schema.Properties[name])))
 		}
 		return shape
 	case `"array"`:
@@ -193,7 +202,7 @@ func (defs schemaDefs) shape(schema *resultSchema) *contract.Shape {
 }
 
 func senderShape() *contract.Shape {
-	shape := open(required("kind", str), optional("agent", str), optional("session", str),
+	shape := open(contract.RequiredMember("kind", str), optional("agent", str), optional("session", str),
 		optional("role", str), optional("component", str))
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		kind, _ := obj.Get("kind")

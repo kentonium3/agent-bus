@@ -24,6 +24,16 @@ type repairEntry struct {
 	Role string `json:"role"`
 }
 
+type repairBoundary string
+
+const (
+	repairEntryCaptured    repairBoundary = "entry captured"
+	repairEvidenceCaptured repairBoundary = "evidence captured"
+	repairRootAccepted     repairBoundary = "root accepted"
+)
+
+var repairSwapHook func(repairBoundary, string)
+
 func repairInstall(_ context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
 	local, err := cli.DefaultLocal()
 	if err != nil {
@@ -63,11 +73,11 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		return result, unsafe(root, install)
 	}
 	root = filepath.Join(parent, filepath.Base(root))
-	info, err := os.Lstat(root)
-	if os.IsNotExist(err) {
+	rootInfo, err := platform.CaptureIdentity(root)
+	if errors.Is(err, os.ErrNotExist) {
 		return result, contract.Refuse(contract.CodeRootNotFound)
 	}
-	if err != nil || !info.IsDir() {
+	if err != nil || !rootInfo.IsDir() {
 		return result, unsafe(root, install)
 	}
 	if !hasInstallEvidence(root) {
@@ -76,12 +86,21 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 	journal, units := filepath.Join(root, journalDir), filepath.Join(root, "units")
 	releases, installer := filepath.Join(root, "releases"), filepath.Join(root, "installer")
 	var untrusted []string
-	fix := func(path, role string, directory, optional bool) error {
-		info, err := os.Lstat(path)
-		if optional && os.IsNotExist(err) {
-			return nil
+	fix := func(path, role string, directory, optional bool, info os.FileInfo) error {
+		var err error
+		if info == nil {
+			info, err = platform.CaptureIdentity(path)
+			if optional && errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			if err != nil {
+				return unsafe(path, role)
+			}
+			if repairSwapHook != nil {
+				repairSwapHook(repairEntryCaptured, path)
+			}
 		}
-		if err != nil || directory != info.IsDir() {
+		if directory != info.IsDir() {
 			return unsafe(path, role)
 		}
 		var changed bool
@@ -126,10 +145,13 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		return nil
 	}
 	lock := filepath.Join(root, "install.lock")
-	if err = fix(root, install, true, false); err != nil {
+	if repairSwapHook != nil {
+		repairSwapHook(repairRootAccepted, root)
+	}
+	if err = fix(root, install, true, false, rootInfo); err != nil {
 		return result, err
 	}
-	if err = fix(lock, install, false, true); err != nil {
+	if err = fix(lock, install, false, true, nil); err != nil {
 		return result, err
 	}
 	unlock, err := lockInstall(root)
@@ -137,7 +159,7 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		return result, err
 	}
 	defer unlock()
-	if err = fix(units, install, true, true); err != nil {
+	if err = fix(units, install, true, true, nil); err != nil {
 		return result, err
 	}
 	buses, err := service.RegisteredBusRoots(root, func(path string) {
@@ -176,7 +198,7 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		if entry.IsDir() && (parent == releases || parent == installer) {
 			inventory = append(inventory, filepath.Join(filepath.Base(parent), entry.Name()))
 		}
-		return fix(path, install, entry.IsDir(), false)
+		return fix(path, install, entry.IsDir(), false, nil)
 	})
 	if err != nil {
 		return result, err
@@ -192,7 +214,7 @@ func repair(path string, protected []string, notes io.Writer) (result contract.R
 		if err != nil || !localVolume(parent) {
 			return result, unsafe(path, credentials)
 		}
-		if err := fix(filepath.Join(parent, filepath.Base(path)), credentials, path == protected[0], true); err != nil {
+		if err := fix(filepath.Join(parent, filepath.Base(path)), credentials, path == protected[0], true, nil); err != nil {
 			return result, err
 		}
 	}
@@ -231,7 +253,8 @@ func hasInstallEvidence(root string) bool {
 			return true
 		}
 	}
-	if current, err := readCurrentRelease(root); err == nil && pruneReleaseID(current) && hasCurrentReleaseEvidence(root, current) {
+	if current, err := readCurrentRelease(root); err == nil && pruneReleaseID(current) &&
+		hasCurrentReleaseEvidence(root, current, directoryReleaseSource.open) {
 		return true
 	}
 	dir := filepath.Join(root, journalDir)
@@ -251,7 +274,7 @@ func hasInstallEvidence(root string) bool {
 		}
 		raw, err := readRepairEvidence(filepath.Join(dir, entry.Name()))
 		var journal updateJournal
-		if err == nil && decodeJournal(raw, &journal) == nil && journal.OperationID == id && journal.valid() {
+		if err == nil && decodeJournal(raw, &journal) == nil && journal.matchesFile(id) {
 			return true
 		}
 	}
@@ -260,8 +283,14 @@ func hasInstallEvidence(root string) bool {
 
 // Evidence identifies an install before repair applies its permission checks.
 func readRepairEvidence(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() {
+	info, err := platform.CaptureIdentity(path)
+	if err != nil {
+		return nil, os.ErrInvalid
+	}
+	if repairSwapHook != nil {
+		repairSwapHook(repairEvidenceCaptured, path)
+	}
+	if !info.Mode().IsRegular() {
 		return nil, os.ErrInvalid
 	}
 	file, _, err := platform.OpenVerifiedOwner(path, info)
@@ -272,7 +301,7 @@ func readRepairEvidence(path string) ([]byte, error) {
 	return io.ReadAll(file)
 }
 
-func hasCurrentReleaseEvidence(root, id string) bool {
+func hasCurrentReleaseEvidence(root, id string, open func(directoryReleaseSource, context.Context, string) (io.ReadCloser, error)) bool {
 	dir := filepath.Join(root, "releases", id)
 	// Go's EvalSymlinks does not follow Windows junctions. Read the target
 	// explicitly before resolving it against the expected release directory.
@@ -288,22 +317,21 @@ func hasCurrentReleaseEvidence(root, id string) bool {
 	if err != nil || !service.SameRecordPath(physical, dir) {
 		return false
 	}
-	file, err := directoryReleaseSource(dir).open(context.Background(), releaseManifestName)
+	file, err := open(directoryReleaseSource(dir), context.Background(), releaseManifestName)
 	if err != nil {
 		return false
 	}
 	defer file.Close()
-	raw, err := io.ReadAll(io.LimitReader(file, maxManifestSize+1))
-	if err != nil || len(raw) > maxManifestSize {
+	raw, overflow, err := readBoundedManifest(file)
+	if err != nil || overflow {
 		return false
 	}
-	manifest, err := decodeReleaseManifest(raw)
+	release, err := decodeHostRelease(raw)
 	if err != nil {
 		return false
 	}
-	artefact, err := manifest.artefactFor(runtime.GOOS, runtime.GOARCH)
-	release := trustedRelease{Manifest: manifest, ManifestSHA256: releaseDigest(raw), Artefact: artefact, raw: raw}
-	return err == nil && release.ID() == id && verifyStagedRelease(dir, release)
+	release.ManifestSHA256 = releaseDigest(raw)
+	return release.ID() == id && verifyStagedRelease(dir, release)
 }
 
 func repairWithin(parent, path string) bool {

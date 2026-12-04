@@ -11,7 +11,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-var intentIDShape = pattern(`^j-[0-9a-z]{26}$`)
+var intentIDShape = contract.PatternedString(`^j-[0-9a-z]{26}$`)
 
 type joinBody struct {
 	ConversationRef     string `json:"conversation_ref"`

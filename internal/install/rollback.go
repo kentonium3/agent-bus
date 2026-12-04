@@ -95,11 +95,7 @@ func (u *applySession) undoUpdate(ctx context.Context, from releaseRef, to *rele
 }
 
 func (u *applySession) rollbackFiles(from releaseRef, to *releaseRef) (*recordedRelease, bool, bool, error) {
-	current, err := readCurrentRelease(u.root)
-	if err != nil {
-		return nil, false, false, u.interrupted("interrupted")
-	}
-	record, err := readPointerRecord(u.root)
+	current, record, err := readInstallPointer(u.root)
 	if err != nil {
 		return nil, false, false, u.interrupted("interrupted")
 	}

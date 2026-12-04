@@ -7,6 +7,22 @@ import (
 	"testing"
 )
 
+func TestShapeConstructors(t *testing.T) {
+	const expr = `^[a-z]+$`
+	first, second := PatternedString(expr), PatternedString(expr)
+	if first == second || first.Pattern == second.Pattern {
+		t.Fatal("patterned strings share a shape or regexp")
+	}
+	if first.Kind != String || first.Pattern.String() != expr ||
+		!first.Pattern.MatchString("abc") || first.Pattern.MatchString("123") {
+		t.Fatalf("unexpected patterned string: %+v", first)
+	}
+	member := RequiredMember("value", first)
+	if member != (Member{Name: "value", Shape: first, Required: true}) {
+		t.Fatalf("unexpected required member: %+v", member)
+	}
+}
+
 func messageSendShape() *Shape {
 	return &Shape{Kind: ObjectKind, Version: true, Members: []Member{
 		{"schema_version", &Shape{Kind: Integer}, true},

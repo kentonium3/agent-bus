@@ -430,6 +430,14 @@ func (x *executor) bindSecret(name string, value any) error {
 // no option or environment variable that enables artificial delay.
 type stepDelayKey struct{}
 
+type cliStepFailure struct {
+	error
+	elapsed time.Duration
+	exit    int
+}
+
+func (e cliStepFailure) Unwrap() error { return e.error }
+
 func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, base string) error {
 	delay, _ := ctx.Value(stepDelayKey{}).(func(model.Step, time.Duration, model.Step) time.Duration)
 	var previousWork time.Duration
@@ -470,7 +478,11 @@ func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, 
 		if x.stepOutcome != nil {
 			switch {
 			case err != nil:
-				x.stepOutcome(x.vectorID, pointer, "failed", x.vars.redact(err.Error()))
+				reason := err.Error()
+				if failure, ok := err.(cliStepFailure); ok {
+					reason += fmt.Sprintf(" (elapsed %s, exit %d)", failure.elapsed.Round(time.Millisecond), failure.exit)
+				}
+				x.stepOutcome(x.vectorID, pointer, "failed", x.vars.redact(reason))
 			case ctx.Err() != nil:
 				x.stepOutcome(x.vectorID, pointer, "failed", "execution canceled")
 			default:
@@ -490,7 +502,7 @@ func (x *executor) runSteps(ctx context.Context, steps, originals []model.Step, 
 	return nil
 }
 
-func (x *executor) runStep(ctx context.Context, step model.Step, original []byte, pointer string) error {
+func (x *executor) runStep(ctx context.Context, step model.Step, original []byte, pointer string) (stepErr error) {
 	doc, err := match.Decode(step.Raw)
 	if err != nil {
 		return errors.New("invalid step JSON")
@@ -547,11 +559,18 @@ func (x *executor) runStep(ctx context.Context, step model.Step, original []byte
 		}
 		return bindings.matcherError(err)
 	case step.CLI != nil:
+		started := time.Now()
+		response := match.CLIResult{Exit: -1}
+		defer func() {
+			if stepErr != nil {
+				stepErr = cliStepFailure{stepErr, time.Since(started), response.Exit}
+			}
+		}()
 		binary, err := x.selectCLI(exp.CLI.Secondary)
 		if err != nil {
 			return err
 		}
-		response, err := x.runCLIWithBinary(ctx, binary, step.CLI, step.Label)
+		response, err = x.runCLIWithBinary(ctx, binary, step.CLI, step.Label)
 		if err != nil {
 			return err
 		}

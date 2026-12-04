@@ -14,15 +14,15 @@ import (
 )
 
 var (
-	deliveryShape      = object(required("message", messageIDShape))
+	deliveryShape      = object(contract.RequiredMember("message", messageIDShape))
 	deliveryStoreShape = record(
-		required("message", object(required("id", messageIDShape), required("sequence", sequenceShape))),
-		required("recipient", sessionIDShape), required("consumption", enum("pending", "leased", "stalled", "acknowledged", "withdrawn")),
-		required("handover", enum("not_handed", "handing", "handed", "handover_uncertain")), required("effect_key", hashShape),
-		required("claim", nullable(object(required("holder", sessionIDShape), required("claim_epoch", epochShape)))),
-		required("claim_epoch", epochShape),
-		required("handover_lease", nullable(object(required("holder", sessionIDShape), required("handover_epoch", epochShape), required("deadline", timeShape)))),
-		required("handover_epoch", epochShape), required("evidence", array(evidenceShape)), required("external_effect", nullable(enum("unknown"))),
+		contract.RequiredMember("message", object(contract.RequiredMember("id", messageIDShape), contract.RequiredMember("sequence", sequenceShape))),
+		contract.RequiredMember("recipient", sessionIDShape), contract.RequiredMember("consumption", enum("pending", "leased", "stalled", "acknowledged", "withdrawn")),
+		contract.RequiredMember("handover", enum("not_handed", "handing", "handed", "handover_uncertain")), contract.RequiredMember("effect_key", hashShape),
+		contract.RequiredMember("claim", nullable(object(contract.RequiredMember("holder", sessionIDShape), contract.RequiredMember("claim_epoch", epochShape)))),
+		contract.RequiredMember("claim_epoch", epochShape),
+		contract.RequiredMember("handover_lease", nullable(object(contract.RequiredMember("holder", sessionIDShape), contract.RequiredMember("handover_epoch", epochShape), contract.RequiredMember("deadline", timeShape)))),
+		contract.RequiredMember("handover_epoch", epochShape), contract.RequiredMember("evidence", array(evidenceShape)), contract.RequiredMember("external_effect", nullable(enum("unknown"))),
 	)
 )
 

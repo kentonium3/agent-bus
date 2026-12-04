@@ -81,7 +81,7 @@ func (run *writeRun) confirmRemove(body map[string]json.RawMessage, view removeV
 	return nil
 }
 
-var patternDeliveryID = pattern(`^d-[0-9a-z]{26}$`)
+var patternDeliveryID = contract.PatternedString(`^d-[0-9a-z]{26}$`)
 
 func (run *writeRun) verifyRemoval(ctx context.Context, reply Reply, view removeView) Reply {
 	_, sessions := probeSession(ctx, run.dst, run.bearer, view.Session.Project, view.Session.ID, true)

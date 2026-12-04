@@ -7,13 +7,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
 func TestFamilyInspection(t *testing.T) {
 	const messages = "messaging/messages"
 	const messageIDs = "messaging/message_ids"
 	s := tempStore(t, []Family{
-		{messages, Record, recordShape(member("body", textShape))},
+		{messages, Record, recordShape(contract.RequiredMember("body", textShape))},
 		{messageIDs, Index, indexShape(nil)},
 	}, nil)
 	owner := s.Owner("messaging")

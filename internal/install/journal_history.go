@@ -36,7 +36,7 @@ func walkJournalHistory(root string, visit func(journalHistory) error) error {
 		if !ok || !stageOperationID.MatchString(id) {
 			continue
 		}
-		raw, err := readOwnerFile(filepath.Join(dir, file.Name()))
+		raw, err := platform.ReadOwnerFile(filepath.Join(dir, file.Name()))
 		if err != nil {
 			return err
 		}
@@ -48,7 +48,7 @@ func walkJournalHistory(root string, visit func(journalHistory) error) error {
 				return err
 			}
 		} else {
-			if entry.OperationID != id || !entry.valid() {
+			if !entry.matchesFile(id) {
 				return os.ErrInvalid
 			}
 			history.Journal = &entry

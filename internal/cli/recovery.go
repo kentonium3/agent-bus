@@ -249,19 +249,6 @@ func (run *writeRun) matchesMembership() bool {
 		run.cmd.bearer == joinBearer && run.session.Session == "" && p != nil && p.ReplacesSession == nil
 }
 
-func (c *Client) Recover(ctx context.Context, conversation string) (Reply, error) {
-	st, err := c.local.loadBearers()
-	if err != nil {
-		return Reply{}, err
-	}
-	old, _ := st.sessionFor(conversation)
-	reply, _, err := c.replayRotation(ctx, old, st.Pending)
-	if err == nil && reply.Code == "" {
-		reply = localReply("session.join", contract.Refuse(contract.CodeUnauthenticated))
-	}
-	return reply, err
-}
-
 func (c *Client) replayRotation(
 	ctx context.Context,
 	old sessionEntry,

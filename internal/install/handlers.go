@@ -15,12 +15,8 @@ const (
 
 func Handlers() cli.Handlers {
 	return cli.Handlers{
-		"controller.start": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
-			return controllerStartHandler(ctx, opts, in)
-		},
-		"controller.stop": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
-			return controllerStopHandler(ctx, opts, in)
-		},
+		"controller.start": controllerStart,
+		"controller.stop":  controllerStop,
 		"install.plan":     planHandler,
 		"install.register": registerSuite,
 		"install.remove": func(ctx context.Context, opts map[string]string, in io.Reader) (contract.Result, error) {
@@ -43,8 +39,6 @@ func Handlers() cli.Handlers {
 }
 
 var (
-	controllerStartHandler cli.Handler = controllerStart
-	controllerStopHandler  cli.Handler = controllerStop
-	removeHandler          cli.Handler = removeInstall
-	repairHandler          cli.Handler = repairInstall
+	removeHandler cli.Handler = removeInstall
+	repairHandler cli.Handler = repairInstall
 )

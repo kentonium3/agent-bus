@@ -36,25 +36,39 @@ func loadRelease(ctx context.Context, source, pin string, client *http.Client) (
 		return release, err
 	}
 	defer body.Close()
-	raw, err := io.ReadAll(io.LimitReader(body, maxManifestSize+1))
+	raw, overflow, err := readBoundedManifest(body)
 	if err != nil {
 		return release, sourceUnreachable(err)
 	}
-	if len(raw) > maxManifestSize {
+	if overflow {
 		return release, contract.Refuse(contract.CodeReleaseInvalid)
 	}
 	if releaseDigest(raw) != pin {
 		return release, contract.Refuse(contract.CodeReleaseUntrusted)
 	}
-	manifest, err := decodeReleaseManifest(raw)
+	release, err = decodeHostRelease(raw)
 	if err != nil {
 		return release, err
+	}
+	release.ManifestSHA256, release.source = pin, from
+	return release, nil
+}
+
+func readBoundedManifest(body io.Reader) ([]byte, bool, error) {
+	raw, err := io.ReadAll(io.LimitReader(body, maxManifestSize+1))
+	return raw, len(raw) > maxManifestSize, err
+}
+
+func decodeHostRelease(raw []byte) (trustedRelease, error) {
+	manifest, err := decodeReleaseManifest(raw)
+	if err != nil {
+		return trustedRelease{}, err
 	}
 	artefact, err := manifest.artefactFor(runtime.GOOS, runtime.GOARCH)
 	if err != nil {
-		return release, err
+		return trustedRelease{}, err
 	}
-	return trustedRelease{manifest, pin, artefact, raw, from}, nil
+	return trustedRelease{Manifest: manifest, Artefact: artefact, raw: raw}, nil
 }
 
 func newReleaseSource(source string, client *http.Client) (releaseSource, error) {

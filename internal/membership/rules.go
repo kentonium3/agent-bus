@@ -2,7 +2,6 @@ package membership
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -59,22 +58,14 @@ func (s *Service) Apply(tx *storage.Tx, d core.Due) error {
 }
 
 var (
-	slugShape      = pattern(`^[a-z][a-z0-9-]{0,47}$`)
-	sessionIDShape = pattern(`^s-[0-9a-z]{26}$`)
-	shaShape       = pattern(`^[0-9a-f]{64}$`)
+	slugShape      = contract.PatternedString(`^[a-z][a-z0-9-]{0,47}$`)
+	sessionIDShape = contract.PatternedString(`^s-[0-9a-z]{26}$`)
+	shaShape       = contract.PatternedString(`^[0-9a-f]{64}$`)
 	boolShape      = &contract.Shape{Kind: contract.Boolean}
 )
 
-func pattern(expr string) *contract.Shape {
-	return &contract.Shape{Kind: contract.String, Pattern: regexp.MustCompile(expr)}
-}
-
 func strEnum(values ...string) *contract.Shape {
 	return &contract.Shape{Kind: contract.String, Enum: values}
-}
-
-func required(name string, shape *contract.Shape) contract.Member {
-	return contract.Member{Name: name, Shape: shape, Required: true}
 }
 
 func nullable(shape *contract.Shape) *contract.Shape {

@@ -48,11 +48,7 @@ func (p rollbackPlan) digest(root string) (string, error) {
 	if p.Controller != nil {
 		members["controller"] = p.Controller
 	}
-	raw, err := contract.Canonical(members)
-	if err != nil {
-		return "", err
-	}
-	return releaseDigest(raw), nil
+	return digestPlan(members)
 }
 
 func rollbackArgs(root, digest string) []string {
@@ -246,7 +242,7 @@ func (u *applySession) planRollbackController(ctx context.Context) error {
 	}
 	// Leave missing or invalid store evidence to the journalled 6a checks.
 	_, lockErr := os.Lstat(filepath.Join(bus, platform.StoreLockFile))
-	held := lockErr == nil && errors.Is(probeServiceStoreLock(bus), storage.ErrServerRunning)
+	held := lockErr == nil && errors.Is(storage.ProbeRootLock(bus), storage.ErrServerRunning)
 	rec, err := service.Lookup(u.root, bus)
 	if err != nil {
 		return err

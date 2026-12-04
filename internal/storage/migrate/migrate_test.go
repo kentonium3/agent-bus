@@ -282,6 +282,16 @@ func seedPending(store *storage.Store, tx *storage.Tx) error {
 	return b.PutIndex("inbox", []any{assignee, sequence, deliveryID}, nil)
 }
 
+func writeSnapshot(store *storage.MigrationStore, w io.Writer) (storage.Meta, uint64, error) {
+	var meta storage.Meta
+	var last uint64
+	err := store.WithSnapshot(func(snapshotMeta storage.Meta, lastSequence uint64, write func(io.Writer) error) error {
+		meta, last = snapshotMeta, lastSequence
+		return write(w)
+	})
+	return meta, last, err
+}
+
 func copySnapshot(t *testing.T, from, to string) {
 	t.Helper()
 	source, err := platform.OpenOwnerOnly(from)
@@ -434,7 +444,7 @@ func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	compact := filepath.Join(root, "compact.db")
 	must(t, storage.WithMigrationStore(root, Families(), false, func(store *storage.MigrationStore, _ int) error {
 		var out bytes.Buffer
-		if _, _, err := store.WriteSnapshot(&out); err != nil {
+		if _, _, err := writeSnapshot(store, &out); err != nil {
 			return err
 		}
 		return platform.WriteAtomic(compact, out.Bytes(), 0600)
@@ -538,6 +548,40 @@ func TestDestinationRotationDoesNotSplitPublication(t *testing.T) {
 	journal(t, root, 0)
 }
 
+func TestSnapshotWriterFailureReturnsMetadataAndSequence(t *testing.T) {
+	root := fixture(t, seedPending)
+	wantMeta, err := storage.ReadMigrationMeta(root)
+	must(t, err)
+
+	writerErr := errors.New("snapshot data write failed")
+	writer := &snapshotDataErrorWriter{err: writerErr}
+	must(t, storage.WithMigrationStore(root, Families(), false, func(store *storage.MigrationStore, _ int) error {
+		meta, last, err := writeSnapshot(store, writer)
+		if writer.writes != 3 || !errors.Is(err, writerErr) {
+			t.Fatalf("snapshot data write = %d writes, %v, want 3 writes and %v", writer.writes, err, writerErr)
+		}
+		if !reflect.DeepEqual(meta, wantMeta) || last != sequence {
+			t.Fatalf("failed snapshot = (%+v, %d), want (%+v, %d)", meta, last, wantMeta, sequence)
+		}
+		return nil
+	}))
+}
+
+type snapshotDataErrorWriter struct {
+	writes int
+	err    error
+}
+
+func (w *snapshotDataErrorWriter) Write(p []byte) (int, error) {
+	w.writes++
+	// bbolt writes two metadata pages before copying data. Its metadata
+	// write errors lose the original error identity.
+	if w.writes <= 2 {
+		return len(p), nil
+	}
+	return 0, w.err
+}
+
 func TestFailedSnapshotLeavesCompactStoreUnmodified(t *testing.T) {
 	root := format1Fixture(t, nil)
 	compact := filepath.Join(root, "compact.db")
@@ -545,7 +589,7 @@ func TestFailedSnapshotLeavesCompactStoreUnmodified(t *testing.T) {
 	storePath := filepath.Join(root, "store.db")
 	must(t, storage.WithMigrationStore(root, Families(), false, func(store *storage.MigrationStore, _ int) error {
 		var data bytes.Buffer
-		if _, _, err := store.WriteSnapshot(&data); err != nil {
+		if _, _, err := writeSnapshot(store, &data); err != nil {
 			return err
 		}
 		return platform.WriteAtomic(compact, data.Bytes(), 0600)

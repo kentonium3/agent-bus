@@ -64,7 +64,7 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 		if fresh {
 			journal = launchJournal{Version: 1, ID: launch.ID, Attempt: a.Ref, Epoch: -1,
 				Hosted: &hostedCreate{Command: rand.Text(), Thread: rand.Text()}}
-			if raw, err := readOwnerFile(c.local.predecessor(a.Ref)); err != nil || json.Unmarshal(raw, &journal.Epoch) != nil || journal.Epoch < 0 {
+			if raw, err := platform.ReadOwnerFile(c.local.predecessor(a.Ref)); err != nil || json.Unmarshal(raw, &journal.Epoch) != nil || journal.Epoch < 0 {
 				return result(contract.CodeStateConflict)
 			}
 		}

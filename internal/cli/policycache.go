@@ -37,7 +37,7 @@ var cacheExpiryShape = func() *contract.Shape {
 		}
 		members = append(
 			members,
-			required(member.Name, &contract.Shape{
+			contract.RequiredMember(member.Name, &contract.Shape{
 				Kind:   contract.Integer,
 				HasMin: true,
 				Min:    1,
@@ -55,7 +55,7 @@ func (l *Local) ReadPolicy(conversation string) (core.Expiry, error) {
 	if err != nil {
 		return expiry, err
 	}
-	raw, err := readOwnerFile(path)
+	raw, err := platform.ReadOwnerFile(path)
 	if err != nil {
 		return expiry, err
 	}

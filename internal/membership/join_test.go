@@ -16,6 +16,19 @@ import (
 )
 
 const exampleConversation = "example-conversation"
+
+func TestSeatPrincipalPropagatesAgentDecodeError(t *testing.T) {
+	s, store := sessionStore(t)
+	id := exampleID('a', 1)
+	seat := seatRecord{seatConfiguration: seatConfiguration{Machine: "example-machine", Provider: "codex"}}
+	seedPartialRecord(t, s, store, "agents", []any{id}, `{"machine":"example-machine","provider":"codex","capabilities_declared":true}`)
+	mustView(t, store, func(tx *storage.Tx) error {
+		// Catch seat_join accepting the matching partial agent or masking its decode error as a refusal.
+		requireDecodeTypeError(t, s.seatPrincipal(tx, seat, id, ""), "capabilities_declared")
+		return nil
+	})
+}
+
 const exampleJoinHash = "0000000000000000000000000000000000000000000000000000000000000015"
 const exampleOtherHash = "0000000000000000000000000000000000000000000000000000000000000016"
 
