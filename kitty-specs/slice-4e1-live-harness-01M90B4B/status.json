@@ -2,10 +2,9 @@
   "event_count": 42,
   "last_event_id": "01M9153PDDNZ9QVZVHWKNJ0F3J",
   "materialized_at": "2026-12-04T18:29:50.125071+00:00",
-  "mission_number": "17",
+  "mission_number": "",
   "mission_slug": "slice-4e1-live-harness-01M90B4B",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,141 +19,70 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude:sonnet-5.5:reviewer-renata:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan:implementer",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan:implementer",
       "lane": "done",
       "last_event_id": "01M9153JVT1ND3PTCB7A2T8TC5",
       "last_transition_at": "2026-12-04T18:29:46.490440+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review: pins reproduced by the generator; gates and validate green",
-        "Approved by reviewer-renata (Claude Sonnet 5.5); implementer Codex gpt-6.2-sol"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4e1-live-harness-01M90B4B-coord/kitty-specs/slice-4e1-live-harness-01M90B4B/tasks/WP01-slice-4d-record-fixes/review-cycle-1.md",
         "reference": "review-cycle://slice-4e1-live-harness-01M90B4B/WP01-slice-4d-record-fixes/review-cycle-1.md",
         "reviewer": "claude:sonnet-5.5:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 794662,
-      "shell_pid_created_at": "1796384620.25",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done"
-      }
+      "shell_pid": 759635,
+      "shell_pid_created_at": "1796383903.3"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "claude:opus-5.5:implementer-ivan:implementer",
       "force_count": 1,
       "implementer_of_record": "claude:opus-5.5:implementer-ivan:implementer",
       "lane": "done",
       "last_event_id": "01M9153M45E27WT555ECQWHW25",
       "last_transition_at": "2026-12-04T18:29:47.781689+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review: 421 test lines after the D1 simplification; tagged tests pass; 7 mutations caught",
-        "Rejected cycle 1 by reviewer-renata (Codex gpt-6.2-astra): repo-root resolution likely bug; partial-input readback can hang",
-        "Cycle 1 fixes in 56160f2d: module-root walk plus a two-location test; bounded readback; #3 (rare) skipped",
-        "Approved after a cap confirmation pass (lead 12:07Z). Reviewer Codex gpt-6.2-astra; implementers Codex gpt-6.2-sol and Claude Opus 5.5"
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4e1-live-harness-01M90B4B-coord/kitty-specs/slice-4e1-live-harness-01M90B4B/tasks/WP02-private-input-scanner-guard-evidence/review-cycle-2.md",
         "reference": "review-cycle://slice-4e1-live-harness-01M90B4B/WP02-private-input-scanner-guard-evidence/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 954084,
-      "shell_pid_created_at": "1796385970.14",
-      "subtasks": {
-        "T004": "done",
-        "T005": "done",
-        "T006": "done",
-        "T007": "done",
-        "T008": "done"
-      }
+      "shell_pid": 935541,
+      "shell_pid_created_at": "1796385800.15"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude:sonnet-5.5:reviewer-renata:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan:implementer",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan:implementer",
       "lane": "done",
       "last_event_id": "01M9153N96JF01GDB9PYYGFWDR",
       "last_transition_at": "2026-12-04T18:29:48.966029+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review: 150 test / 8 product lines; offline green; vectorgate 71/0/0/0",
-        "Approved by reviewer-renata (Claude Sonnet 5.5); implementer Codex gpt-6.2-sol"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/slice-4e1-live-harness-01M90B4B-coord/kitty-specs/slice-4e1-live-harness-01M90B4B/tasks/WP03-worker-suite-tripwire-rehearsal/review-cycle-1.md",
         "reference": "review-cycle://slice-4e1-live-harness-01M90B4B/WP03-worker-suite-tripwire-rehearsal/review-cycle-1.md",
         "reviewer": "claude:sonnet-5.5:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1247065,
-      "shell_pid_created_at": "1796389137.36",
-      "subtasks": {
-        "T009": "skipped",
-        "T010": "done",
-        "T011": "done",
-        "T012": "done",
-        "T013": "skipped",
-        "T014": "skipped"
-      }
+      "shell_pid": 964934,
+      "shell_pid_created_at": "1796386121.38"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata:reviewer",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "claude:opus-5.5:implementer-ivan:implementer",
       "force_count": 2,
       "implementer_of_record": "claude:opus-5.5:implementer-ivan:implementer",
       "lane": "done",
       "last_event_id": "01M9153PDDNZ9QVZVHWKNJ0F3J",
       "last_transition_at": "2026-12-04T18:29:50.125071+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review: 109 test / 0 product lines; offline green; broad-selection skip; vectorgate 71/0/0/0",
-        "Rejected cycle 1 by reviewer-renata (Codex gpt-6.2-astra): bearer file in the evidence tree; free-form labels; removal prompt on failed identity; replay origin binding",
-        "Cycle 1 fixes in 5fa4bcdb: all four blocking findings; 136 test lines; vectorgate 71/0/0/0",
-        "Approved after a cap confirmation pass (lead 13:45Z). Reviewer Codex gpt-6.2-astra; implementers Codex gpt-6.2-sol and Claude Opus 5.5",
-        "Re-review of sanctioned post-approval fixes f2cf664f and 3e127925 (lead rulings 2026-12-04); proven by live run 4 PASS",
-        "Re-approved after astra re-review of f2cf664f and 3e127925"
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
       "review_result": {
         "reference": "auto-approval:WP04:20261204",
         "reviewer": "Kent Gale",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
-      "subtasks": {
-        "T015": "done",
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done"
-      }
+      "shell_pid": 1625046,
+      "shell_pid_created_at": "1796391121.44"
     }
   }
 }
