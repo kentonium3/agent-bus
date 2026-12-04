@@ -2,10 +2,9 @@
   "event_count": 31,
   "last_event_id": "01M91BW62E7XMYDQQAJ6NAEFHB",
   "materialized_at": "2026-12-04T20:28:04.046846+00:00",
-  "mission_number": "18",
+  "mission_number": "",
   "mission_slug": "lean-sweep-2-01M90QTQ",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,136 +19,67 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M91BVXTB3NZAY0Q3VM258SHD",
       "last_transition_at": "2026-12-04T20:27:55.595152+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Codex sol: 0b64000, 08892dc, 5b66980, FR-014-016 patch d58b98d (orchestrator-applied handoff), trim 4fef509"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://lean-sweep-2-01M90QTQ/WP01-dead-code-cli-install-contract/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 2636969,
-      "shell_pid_created_at": "1796397464.73",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done",
-        "T006": "done",
-        "T007": "done"
-      }
+      "shell_pid_created_at": "1796397464.73"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M91BW0HV6MG848MMZQJMFB02",
       "last_transition_at": "2026-12-04T20:27:58.395122+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Codex sol: 2785133, 42cde7c, 05e3b64, compression a38120e, trim 8824475"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://lean-sweep-2-01M90QTQ/WP02-messaging-persistence-and-deadlines/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 3018879,
-      "shell_pid_created_at": "1796400850.86",
-      "subtasks": {
-        "T008": "done",
-        "T009": "done",
-        "T010": "done",
-        "T011": "done",
-        "T012": "done",
-        "T013": "done"
-      }
+      "shell_pid_created_at": "1796400850.86"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M91BW3A25BPFM3EZ44X260CP",
       "last_transition_at": "2026-12-04T20:28:01.218908+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Codex sol: a3c77d1, 00045d1, 57602de; handoff patches d16bd40, 7967d49 (orchestrator-applied); review fix b3f0c43"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://lean-sweep-2-01M90QTQ/WP03-cross-slice-rules-and-receiver-caps/review-cycle-1.md",
         "reviewer": "claude:sonnet:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 3406056,
-      "shell_pid_created_at": "1796404385.43",
-      "subtasks": {
-        "T014": "done",
-        "T015": "done",
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done"
-      }
+      "shell_pid_created_at": "1796404385.43"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "claude:sonnet:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M91BW62E7XMYDQQAJ6NAEFHB",
       "last_transition_at": "2026-12-04T20:28:04.046846+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Codex sol: d483a93, d2a2e8c, fe5a4c4, a5fe4c3, dedup 10f2850",
-        "Acceptance fix 52fa247 (FR-003, FR-004 tests) and the lead-ruled readiness-test trim, after approval",
-        "Re-approved: astra re-verified FR-003/FR-004 pass; native gates green"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "auto-approval:WP04:20261204",
         "reviewer": "Kent Gale",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 4034877,
-      "shell_pid_created_at": "1796409842.4",
-      "subtasks": {
-        "T021": "done",
-        "T022": "done",
-        "T023": "done",
-        "T024": "done",
-        "T025": "done",
-        "T026": "done",
-        "T027": "done"
-      }
+      "shell_pid_created_at": "1796409842.4"
     }
   }
 }
