@@ -15,6 +15,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 const exampleOperator = "example-operator"
@@ -22,7 +23,7 @@ const exampleOperator = "example-operator"
 func statusRouteFixture(t *testing.T, logger *platform.Logger) (*storage.Store, *components, string) {
 	t.Helper()
 	root := physicalTempDir(t)
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	_, auth := fixture(t)
 	app := wire(store, store.Owner("membership"), platform.SystemClock{}, testOrigin, "example", logger, root, Config{})
 	app.Authenticator, app.SessionGate = auth.Authenticator, auth.SessionGate

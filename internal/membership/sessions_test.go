@@ -14,6 +14,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract/shapetest"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 var exampleTime = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -24,7 +25,7 @@ func exampleID(prefix byte, n int) string { return fmt.Sprintf("%c-example%019d"
 
 func sessionStore(t *testing.T, extraFamilies ...storage.Family) (*Service, *storage.Store) {
 	t.Helper()
-	store := tempStore(t, append(Families(), extraFamilies...), nil)
+	store := storagetest.TempStore(t, append(Families(), extraFamilies...), nil)
 	s := New(store.Owner("membership"), nil, Deps{
 		Policies: &fakePolicies{
 			CurrentFunc: func(*storage.Tx, string) (core.PolicyView, bool, error) { return core.PolicyView{}, false, nil },

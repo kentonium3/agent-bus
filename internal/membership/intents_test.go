@@ -2,6 +2,7 @@ package membership
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -142,12 +143,38 @@ func TestIntentDeadline(t *testing.T) {
 	}
 }
 
+func TestJoinIntentExpiryEligibility(t *testing.T) {
+	failure := errors.New("policy read failed")
+	for _, tc := range []struct {
+		name, role    string
+		seconds, want time.Duration
+		err           error
+	}{
+		{"unscoped", "", 100, 1800, nil},
+		{"scoped zero", "worker", 0, 1800, nil},
+		{"scoped read error", "worker", 0, 0, failure},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, store, p := joinStore(t)
+			policies := s.deps.Policies.(*fakePolicies)
+			current := policies.CurrentFunc
+			policies.CurrentFunc = func(tx *storage.Tx, project string) (core.PolicyView, bool, error) {
+				view, found, _ := current(tx, project)
+				view.Expiry.JoinIntentSeconds = int(tc.seconds)
+				return view, found, tc.err
+			}
+			result, err := callMembership(t, store, p, exampleTime.Add(time.Second), s.join, joinRequest(tc.role))
+			if !errors.Is(err, tc.err) || err == nil && (result.Code != contract.CodeOK ||
+				result.Data.(joinData).Intent.Deadline != contract.FormatTime(exampleTime.Add((1+tc.want)*time.Second))) {
+				t.Fatalf("join with %s expiry policy = %+v, %v", tc.name, result, err)
+			}
+		})
+	}
+}
+
 func TestConversationOfIntent(t *testing.T) {
 	s, store, p := joinStore(t)
 	r, _ := mustJoin(t, s, store, p, 1, joinRequest(""))
-	if r.Intent.Deadline != contract.FormatTime(exampleTime.Add(1801*time.Second)) {
-		t.Fatalf("default deadline = %s", r.Intent.Deadline)
-	}
 	before := generation(t, store)
 	mustView(t, store, func(tx *storage.Tx) error {
 		agent, conversation, ok, err := s.ConversationOfIntent(tx, r.Intent.ID)

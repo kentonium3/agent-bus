@@ -36,10 +36,6 @@ func unsafeLocation(role string) *contract.Refusal {
 	return contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": role})
 }
 
-func ControllerConfigure(families []storage.Family) cli.Handler {
-	return ControllerConfigureWithHosted(families, nil, CheckHostedTarget)
-}
-
 func ControllerConfigureWithHosted(families []storage.Family, snapshot HostedSnapshot, check HostedTargetCheck) cli.Handler {
 	return controllerConfigure(families, writeOperator, snapshot, check)
 }
@@ -260,12 +256,5 @@ func marshalEndpoint(ep endpoint) ([]byte, error) {
 }
 
 func decodeMachine(raw []byte, shape *contract.Shape, dest any) error {
-	conflict := contract.Refuse(contract.CodeStateConflict)
-	if _, refusal := contract.DecodeWithReport(raw, shape, func(*contract.Refusal) *contract.Refusal { return conflict }); refusal != nil {
-		return refusal
-	}
-	if err := json.Unmarshal(raw, dest); err != nil {
-		return conflict
-	}
-	return nil
+	return cli.DecodeMachine(raw, shape, dest, contract.Refuse(contract.CodeStateConflict))
 }

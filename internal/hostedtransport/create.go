@@ -118,13 +118,11 @@ func EncodeCreate(input CreateInput) ([]byte, error) {
 	}{input, "approval-required", "default", json.RawMessage(`{"type":"root"}`)})
 }
 
-const launchMethod = "orchestration.launchThread"
-
 type Projection struct {
 	Thread         struct{ ID string }
 	Messages, Runs []struct{}
 }
-type CreateResult struct {
+type createResult = struct {
 	ThreadID   string
 	Projection Projection
 	Resumed    *bool
@@ -132,18 +130,18 @@ type CreateResult struct {
 }
 
 // Launch prepares the exact payload after the authenticated socket is open.
-func (e Environment) Launch(ctx context.Context, c Credential, threadID string, prepare func(context.Context) ([]byte, error)) (CreateResult, error) {
+func (e Environment) Launch(ctx context.Context, c Credential, threadID string, prepare func(context.Context) ([]byte, error)) error {
 	if threadID == "" || prepare == nil {
-		return CreateResult{}, ResponseInvalid
+		return ResponseInvalid
 	}
-	var reply CreateResult
-	if err := e.rpc(ctx, c, launchMethod, nil, &reply, "", prepare); err != nil {
-		return CreateResult{}, err
+	var reply createResult
+	if err := e.rpc(ctx, c, "orchestration.launchThread", nil, &reply, "", prepare); err != nil {
+		return err
 	}
 	if reply.ThreadID != threadID || !reply.Projection.matches(threadID) || reply.Resumed == nil || reply.Sequence != nil {
-		return CreateResult{}, RPCError{ResponseInvalid, true}
+		return RPCError{ResponseInvalid, true}
 	}
-	return reply, nil
+	return nil
 }
 func (e Environment) Lookup(ctx context.Context, c Credential, threadID string) (Projection, error) {
 	payload, _ := json.Marshal(map[string]string{"threadId": threadID})

@@ -33,7 +33,7 @@ func TestConfirmRemoveBindsPrintedPreview(t *testing.T) {
 }
 
 func TestRemoveVerificationTLS(t *testing.T) {
-	for _, state := range []string{"retired", "idle", "failed", "approval_stale"} {
+	for _, state := range []string{"retired", "idle", "failed", "unauthenticated", "approval_stale"} {
 		t.Run(state, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			var mu sync.Mutex
@@ -95,9 +95,13 @@ func TestRemoveVerificationTLS(t *testing.T) {
 						r.URL.Query().Get("include_departed") != "true" || r.URL.Query().Get("project") != "project" {
 						t.Error("status request did not verify the exact removal target")
 					}
-					if state == "failed" {
-						w.WriteHeader(500)
-					} else {
+					switch state {
+					case "unauthenticated":
+						w.WriteHeader(http.StatusUnauthorized)
+						_, _ = w.Write(wpRefused("session.status", contract.CodeUnauthenticated))
+					case "failed":
+						w.WriteHeader(http.StatusInternalServerError)
+					default:
 						w.Write(wpOK("session.status", map[string]any{"sessions": []core.SessionView{wpSessionView(wpSession, state)}}))
 					}
 				default:

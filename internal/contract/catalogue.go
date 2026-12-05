@@ -2,7 +2,6 @@ package contract
 
 import (
 	"encoding/json"
-	"slices"
 
 	"github.com/kentonium3/agent-bus/docs/design/slice-1-contracts"
 )
@@ -21,7 +20,6 @@ type entry struct {
 }
 
 var catalogue = loadCatalogue()
-var integrationCatalogue map[Code]entry
 
 func loadCatalogue() map[Code]entry {
 	if catalogueReadError != nil {
@@ -49,14 +47,10 @@ func loadCatalogue() map[Code]entry {
 }
 
 func lookup(code Code) entry {
-	row, ok := catalogue[code]
-	if !ok {
-		row, ok = integrationCatalogue[code]
+	if row, ok := catalogue[code]; ok {
+		return row
 	}
-	if !ok {
-		panic("unknown catalogue code: " + code)
-	}
-	return row
+	panic("unknown catalogue code: " + code)
 }
 func Status(code Code) string  { return lookup(code).Status }
 func Message(code Code) string { return lookup(code).Message }
@@ -66,5 +60,4 @@ func NextStepText(code Code) string {
 	}
 	return ""
 }
-func HTTPStatuses(code Code) []int { return slices.Clone(lookup(code).HTTP) }
-func ExitCode(code Code) int       { return lookup(code).Exit }
+func ExitCode(code Code) int { return lookup(code).Exit }

@@ -11,11 +11,12 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestIssueAndRegister(t *testing.T) {
 	const epoch = 3
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	agentID := "a-" + strings.Repeat("0", 26)
 	var spec core.AgentSpec
 	calls := 0
@@ -141,7 +142,7 @@ func TestIssueAndRegister(t *testing.T) {
 }
 
 func TestRevokeKeyAndAgent(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	agent := "a-" + strings.Repeat("0", 26)
 	base := "c-" + strings.Repeat("0", 26)
 	key := "r-" + strings.Repeat("0", 26)

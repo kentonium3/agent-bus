@@ -18,6 +18,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 type gateClock struct{}
@@ -73,7 +74,7 @@ func TestRegistrationOpaque401(t *testing.T) {
 	}
 	agents := &registrationAgents{}
 	var issuer *identity.Service
-	store := tempStore(t, Families(), func(store *storage.Store, tx *storage.Tx) error {
+	store := storagetest.TempStore(t, Families(), func(store *storage.Store, tx *storage.Tx) error {
 		issuer = wireIdentity(store, clock, agents)
 		_, err := issuer.CreateOperator(tx, hash(operator), origin)
 		return err
@@ -239,7 +240,7 @@ func TestRegistrationOpaque401(t *testing.T) {
 func TestLongPollWaitsAfterWriteFreeReread(t *testing.T) {
 	const origin = "https://bus.example.test"
 	const wait = 500 * time.Millisecond
-	store := tempStore(t, nil, func(*storage.Store, *storage.Tx) error { return nil })
+	store := storagetest.TempStore(t, nil, func(*storage.Store, *storage.Tx) error { return nil })
 	clock := gateClock{}
 	notifier := &gateNotifier{changed: make(chan struct{})}
 	sessionID, err := contract.NewID('s')

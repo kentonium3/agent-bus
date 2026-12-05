@@ -11,6 +11,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func TestWakeStatusSelectors(t *testing.T) {
@@ -36,7 +37,7 @@ func TestWakeStatusSelectors(t *testing.T) {
 		cross:       session(cross, other, "worker", "idle"),
 		left:        session(left, project, "worker", "left"),
 	}
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	var active *storage.Tx
 	checked := func(tx *storage.Tx) {
 		if tx == nil || tx != active {

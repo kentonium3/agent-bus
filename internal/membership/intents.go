@@ -126,10 +126,7 @@ func (s *Service) newIntent(c *op.Call, body joinBody) (intentRecord, error) {
 }
 
 func (s *Service) createIntent(c *op.Call, r *intentRecord, policy core.PolicyView) error {
-	seconds := 1800
-	if r.Scope != nil && policy.Expiry.JoinIntentSeconds != 0 {
-		seconds = policy.Expiry.JoinIntentSeconds
-	}
+	seconds := core.ExpirySeconds(policy.Expiry.JoinIntentSeconds, 1800, r.Scope != nil && policy.Expiry.JoinIntentSeconds != 0)
 	deadline := c.Now.Add(time.Duration(seconds) * time.Second)
 	r.Deadline = contract.FormatTime(deadline)
 	if err := s.saveIntent(c.Tx, r); err != nil {

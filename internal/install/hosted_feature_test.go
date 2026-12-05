@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/user"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -30,7 +33,7 @@ func provisionHostedSuite(t *testing.T) string {
 	t.Setenv("XDG_CONFIG_HOME", parent)
 	t.Setenv("XDG_STATE_HOME", parent)
 	root := filepath.Join(parent, "suite")
-	if _, err := ControllerConfigure(identity.Families())(t.Context(), controllerOptions(root), nil); err != nil {
+	if _, err := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)(t.Context(), controllerOptions(root), nil); err != nil {
 		t.Fatal("cannot provision suite fixture")
 	}
 	if err := os.WriteFile(filepath.Join(root, "example-program"), nil, 0700); err != nil {
@@ -68,6 +71,73 @@ func requireHostedResult(t *testing.T, got contract.Result, err error, code cont
 	if err != nil || got.Code != code || !reflect.DeepEqual(got.Data, want) {
 		t.Fatalf("wanted redacted %s projection for %s/%s, got %s", code, setting, source, got.Code)
 	}
+}
+
+func TestHostedTargetAccessDefaultSelection(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		if err := (HostedTargetAccess{}).Check("", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	root := provisionHostedSuite(t)
+	local, err := cli.DefaultLocal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := user.LookupId("0")
+	if os.Geteuid() == 0 {
+		account, err = user.Lookup("nobody")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	const unknown = "ab-missing-fixture-account"
+	target := hostedOptions(root, "on", true)
+	writeConfig := func(t *testing.T, hat, account, cert string) {
+		t.Helper()
+		cfg := cli.Config{SchemaVersion: 1, Hat: hat, Origin: testOrigin, Machine: "example",
+			TrustRootFile: filepath.Join(root, cert), ProviderProgram: "example", ResponseTimeoutSeconds: 1, LaunchAccount: &account}
+		if err := local.WriteConfig(cfg, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(t *testing.T, root, wantUID string, launchUID func(string) string) {
+		t.Helper()
+		observed := false
+		access := HostedTargetAccess{LaunchUID: launchUID, PathOwner: func(string, os.FileInfo) string {
+			observed = true
+			return wantUID
+		}}
+		err := access.Check(root, platform.ToContractPath(target["hosted-program"]), platform.ToContractPath(target["hosted-home"]))
+		if wantUID == "" {
+			requireRefusal(t, err, contract.CodeCouldNotCheck, nil)
+			if observed {
+				t.Fatal("unresolved launch account reached path ownership")
+			}
+		} else if err != nil || !observed {
+			t.Fatalf("selected UID %s did not reach path ownership: %v", wantUID, err)
+		}
+	}
+	t.Run("different tuple", func(t *testing.T) {
+		uid := strconv.Itoa(os.Geteuid())
+		check(t, root, uid, nil) // Missing config falls back to the caller.
+		writeConfig(t, "other-hat", unknown, "trust-root.crt")
+		check(t, root, uid, nil)
+	})
+	for _, tc := range []struct{ name, account, cert, wantUID string }{
+		{"configured", account.Username, "trust-root.crt", account.Uid},
+		{"lookup refused", unknown, "trust-root.crt", ""},
+		{"untrusted", account.Username, "trust-root.crt.missing", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writeConfig(t, "example-hat", tc.account, tc.cert)
+			check(t, root, tc.wantUID, nil)
+		})
+	}
+	missing := filepath.Join(root, "no-endpoint")
+	check(t, missing, "", nil)
+	check(t, missing, "12345", func(string) string { return "12345" })
 }
 
 func TestHostedFeatureSwitch(t *testing.T) {
@@ -113,10 +183,36 @@ func TestHostedFeatureSwitch(t *testing.T) {
 	}
 }
 
+func TestHostedFeatureReadDecode(t *testing.T) {
+	const valid = `{"schema_version":1,"hat":"example-hat","origin":"https://bus.example","enabled":true,"program":"/example/program","home":"/example/home"}`
+	invalid := []byte(strings.Replace(valid, "{", `{"extra":0,`, 1))
+	before := HostedFeature{Hat: "prefilled"}
+	plain, decoded := before, before
+	if err := json.Unmarshal(invalid, &plain); err != nil || plain == before {
+		t.Fatal("shape-invalid control must change the destination under plain unmarshal")
+	}
+	assertConflict := func(err error) {
+		t.Helper()
+		refusal, ok := errors.AsType[*contract.Refusal](err)
+		if !ok || refusal.Code != contract.CodeStateConflict {
+			t.Fatalf("got %v, want state_conflict", err)
+		}
+	}
+	assertConflict(decodeMachine(invalid, hostedFeatureShape, &decoded))
+	if decoded != before {
+		t.Fatal("shape refusal changed the destination")
+	}
+	var incompatible struct{ Enabled string }
+	assertConflict(decodeMachine([]byte(valid), hostedFeatureShape, &incompatible))
+	if err := decodeMachine([]byte(valid), hostedFeatureShape, &decoded); err != nil || decoded != plain {
+		t.Fatal("valid control did not reach typed decode")
+	}
+}
+
 func TestHostedFeatureRead(t *testing.T) {
 	root := provisionHostedSuite(t)
 	path := filepath.Join(root, hostedFeatureFile)
-	handler := ControllerConfigure(identity.Families())
+	handler := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)
 	opts := hostedOptions(root, "on", true)
 	if _, err := handler(t.Context(), opts, nil); err != nil {
 		t.Fatal("cannot enable hosted fixture")
@@ -212,7 +308,7 @@ func TestHostedFeatureRead(t *testing.T) {
 
 func TestHostedFeatureRejectsUnprovisionedOrLinkedSuite(t *testing.T) {
 	root := provisionHostedSuite(t)
-	handler := ControllerConfigure(identity.Families())
+	handler := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)
 	missing := filepath.Join(root, "unprovisioned")
 	_, err := handler(t.Context(), hostedOptions(missing, "on", true), nil)
 	requireRefusal(t, err, contract.CodeUnsafeLocation, map[string]string{"role": "root"})
@@ -237,7 +333,7 @@ func TestHostedFeatureRejectsUnprovisionedOrLinkedSuite(t *testing.T) {
 func TestHostedFeatureDisableFence(t *testing.T) {
 	root := provisionHostedSuite(t)
 	on, off := hostedOptions(root, "on", true), hostedOptions(root, "off", false)
-	if _, err := ControllerConfigure(identity.Families())(t.Context(), on, nil); err != nil {
+	if _, err := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)(t.Context(), on, nil); err != nil {
 		t.Fatal("cannot enable hosted fixture")
 	}
 	checkBusy := func(err error) {
@@ -280,16 +376,16 @@ func TestHostedFeatureDisableFence(t *testing.T) {
 	before := snapshot(t, path)
 	for _, blocker := range []HostedSeat{
 		{ID: "a-seat", Backend: "hosted", Live: true},
-		{ID: "a-seat", Backend: "hosted", DispatchOutstanding: true},
-		{ID: "a-seat", Backend: "hosted", ReservationUnresolved: true},
-		{ID: "a-seat", Backend: "hosted", Live: true, DispatchOutstanding: true, ReservationUnresolved: true},
+		{ID: "a-seat", Backend: "hosted", Outstanding: true},
+		{ID: "a-seat", Backend: "hosted", Unresolved: true},
+		{ID: "a-seat", Backend: "hosted", Live: true, Outstanding: true, Unresolved: true},
 	} {
 		seats = []HostedSeat{blocker}
 		_, err := handler(t.Context(), off, nil)
 		requireRefusal(t, err, contract.CodeStateConflict, map[string]any{"choices": want})
 		requireUnchanged(t, path, before)
 	}
-	seats = []HostedSeat{{ID: "z-seat", Backend: "hosted", DispatchOutstanding: true}, {ID: "a-seat", Backend: "hosted", Live: true}}
+	seats = []HostedSeat{{ID: "z-seat", Backend: "hosted", Outstanding: true}, {ID: "a-seat", Backend: "hosted", Live: true}}
 	_, err = handler(t.Context(), off, nil)
 	var refusal *contract.Refusal
 	if !errors.As(err, &refusal) || refusal.Code != contract.CodeStateConflict {
@@ -326,7 +422,7 @@ func TestHostedSwitchPublicationVector(t *testing.T) {
 			root := vectorRoot
 			if root == "" {
 				root = provisionHostedSuite(t)
-				if _, err := ControllerConfigure(identity.Families())(t.Context(), hostedOptions(root, "on", true), nil); err != nil {
+				if _, err := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)(t.Context(), hostedOptions(root, "on", true), nil); err != nil {
 					t.Fatal("cannot enable publication fixture")
 				}
 			}
@@ -415,7 +511,7 @@ func TestHostedSwitchRejectsReplacementDuringSnapshot(t *testing.T) {
 			}
 			root := provisionHostedSuite(t)
 			on := hostedOptions(root, "on", true)
-			if _, err := ControllerConfigure(identity.Families())(t.Context(), on, nil); err != nil {
+			if _, err := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)(t.Context(), on, nil); err != nil {
 				t.Fatal("cannot enable hosted fixture")
 			}
 			handler := ControllerConfigureWithHosted(identity.Families(), func(context.Context, string, string, string) ([]HostedSeat, error) {

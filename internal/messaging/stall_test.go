@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -31,6 +32,13 @@ func TestStallHeldByCommitsWithExpiryRefusal(t *testing.T) {
 	second := f.publish("request", workerID).Deliveries[0]
 	seedClaim(t, f, second, 3)
 	seedClaim(t, f, first, 1)
+	f.checkRequiredMessage(first.Sequence, false, func() error {
+		return f.store.Update(func(tx *storage.Tx) error {
+			stamp(tx)
+			_, err := f.service.StallHeldBy(tx, workerID, exampleTime)
+			return err
+		})
+	})
 	start := f.generation()
 	f.view(func(tx *storage.Tx) error {
 		claims, err := f.service.HeldClaims(tx, workerID)
@@ -171,7 +179,7 @@ func TestDeleteNotBegunUsesAllStoredDeadlinesAfterPolicyChange(t *testing.T) {
 	firstDeadline := exampleTime.Add(42 * time.Second)
 	secondDeadline := firstDeadline.Add(time.Second)
 	otherRule := []any{uint64(firstDeadline.UnixMilli()), core.RuleDeliveryStalled, delivery}
-	otherSubject := notBegunKey(otherDelivery, firstDeadline)
+	otherSubject := []any{uint64(firstDeadline.UnixMilli()), "not_begun", otherDelivery}
 	f.update(func(tx *storage.Tx) error {
 		if err := f.service.addNotBegun(tx, delivery, secondDeadline); err != nil {
 			return err
@@ -183,9 +191,9 @@ func TestDeleteNotBegunUsesAllStoredDeadlinesAfterPolicyChange(t *testing.T) {
 	f.update(func(tx *storage.Tx) error {
 		bucket := f.service.owned.In(tx)
 		for _, deadline := range []time.Time{firstDeadline, secondDeadline} {
-			_, found, err := bucket.Get("deadlines", notBegunKey(delivery, deadline))
+			_, found, err := bucket.Get("deadlines", []any{uint64(deadline.UnixMilli()), "not_begun", delivery})
 			if err != nil || !found {
-				t.Fatalf("target deadline missing before delete: found=%v, error=%v", found, err)
+				t.Fatalf("target deadline %v missing before delete: found=%v, error=%v", deadline, found, err)
 			}
 		}
 		return f.service.deleteNotBegun(tx, delivery)
@@ -208,6 +216,27 @@ func TestDeleteNotBegunUsesAllStoredDeadlinesAfterPolicyChange(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+func TestNotBegunPolicyEligibility(t *testing.T) {
+	f := newWorkTest(t)
+	failure := errors.New("policy read failed")
+	for _, tc := range []struct {
+		found bool
+		want  time.Duration
+		err   error
+	}{{false, 900, nil}, {true, 0, nil}, {false, 0, failure}} {
+		f.service.deps.Policy.(*fakePolicy).ExpiryFunc = func(*storage.Tx, string) (core.Expiry, bool, error) {
+			return core.Expiry{}, tc.found, tc.err
+		}
+		f.view(func(tx *storage.Tx) error {
+			deadline, err := f.service.notBegunDeadline(tx, exampleProject, exampleTime)
+			if !errors.Is(err, tc.err) || err == nil && !deadline.Equal(exampleTime.Add(tc.want*time.Second)) {
+				t.Fatalf("not-begun deadline with policy %+v = %v, %v", tc, deadline, err)
+			}
+			return nil
+		})
+	}
 }
 
 func TestNotBegunAppliesOnlyToLiveOpenPendingWork(t *testing.T) {
@@ -279,45 +308,90 @@ func TestNotBegunAppliesOnlyToLiveOpenPendingWork(t *testing.T) {
 	}
 }
 
+type handoverHoldTestMembers struct{ Members }
+
+func (handoverHoldTestMembers) HandoverSeatHold(*storage.Tx, string) (string, bool, error) {
+	return "", false, nil
+}
+
 func TestHandoverExpiryRejectsSampledEpochAfterReplacement(t *testing.T) {
-	f := newMessagingTest(t)
-	id := f.publish("question", workerID).Deliveries[0].ID
-	at := exampleTime.Add(time.Second)
-	setLease := func(epoch uint64) {
-		f.update(func(tx *storage.Tx) error {
-			d, _, err := f.service.loadDelivery(tx, id)
+	readErr := errors.New("expiry read failed")
+	shared := newWorkTest(t)
+	shared.service.deps.Members = handoverHoldTestMembers{shared.service.deps.Members}
+	var id string
+	for _, tc := range []struct {
+		found         bool
+		seconds, want int
+		err           error
+	}{
+		{false, 0, 0, readErr}, {true, 0, 0, nil},
+		{false, 0, 300, nil}, {true, 42, 42, nil},
+	} {
+		f := shared
+		if tc.want == 0 {
+			// Keep the immediate deadline out of the later epoch sweep.
+			f = newWorkTest(t)
+			f.service.deps.Members = handoverHoldTestMembers{f.service.deps.Members}
+		}
+		id = f.publish("question", workerID).Deliveries[0].ID
+		f.service.deps.Policy.(*fakePolicy).ExpiryFunc = func(*storage.Tx, string) (core.Expiry, bool, error) {
+			return core.Expiry{HandoverLeaseSeconds: tc.seconds}, tc.found, tc.err
+		}
+		err := f.store.Update(func(tx *storage.Tx) error {
+			stamp(tx)
+			call := op.Call{Tx: tx, Now: tx.Now(), Principal: principal(workerID, "wake"), Body: []byte(`{"delivery":"` + id + `"}`)}
+			got, err := f.service.handoverClaim(&call)
 			if err != nil {
 				return err
 			}
-			d.Handover, d.HandoverEpoch = "handing", epoch
-			d.HandoverLease = &handoverLease{Holder: workerID, HandoverEpoch: epoch, Deadline: contract.FormatTime(at)}
-			if err := f.service.saveDelivery(tx, &d); err != nil {
-				return err
+			if got.Code != contract.CodeOK {
+				t.Fatalf("claim with policy %+v: %s", tc, got.Code)
 			}
-			return f.service.owned.In(tx).PutIndex("deadlines", handoverDeadlineKey(id, at), nil)
+			deadline := tx.Now().Add(time.Duration(tc.want) * time.Second)
+			key := []any{uint64(deadline.UnixMilli()), "handover_uncertain", id}
+			_, found, err := f.service.owned.In(tx).Get("deadlines", key)
+			if err != nil || !found || got.Data.(data)["handover_lease"].(data)["deadline"] != contract.FormatTime(deadline) {
+				t.Fatalf("claim with policy %+v did not index %v: %v", tc, key, err)
+			}
+			return nil
 		})
+		if !errors.Is(err, tc.err) {
+			t.Fatalf("claim with policy %+v: got %v, want %v", tc, err, tc.err)
+		}
 	}
-	setLease(1)
+	f := shared
+	at := exampleTime.Add(42 * time.Second)
+	key := []any{uint64(at.UnixMilli()), "handover_uncertain", id}
 	var sampled []core.Due
 	f.view(func(tx *storage.Tx) error {
 		var err error
 		sampled, err = f.service.Due(tx, at)
 		return err
 	})
-	if len(sampled) != 1 || sampled[0].Subject != id {
+	if len(sampled) != 1 || sampled[0].Subject != id || !sampled[0].Deadline.Equal(at) || sampled[0].Rule != "handover_uncertain" || sampled[0].HandoverEpoch != 1 {
 		t.Fatalf("missing indexed handover deadline: %+v", sampled)
 	}
-	setLease(2)
-	start := f.generation()
-	f.update(func(tx *storage.Tx) error { return f.service.Apply(tx, sampled[0]) })
-	if f.generation() != start {
-		t.Fatal("stale sample wrote over the same-deadline replacement")
-	}
-	f.view(func(tx *storage.Tx) error {
-		_, found, err := f.service.owned.In(tx).Get("deadlines", handoverDeadlineKey(id, at))
-		if !found {
-			t.Fatal("replacement lost its deadline")
-		}
-		return err
+	f.update(func(tx *storage.Tx) error {
+		d := mustLoadWP10Delivery(t, f, tx, id)
+		d.HandoverEpoch, d.HandoverLease.HandoverEpoch = 2, 2
+		return f.service.saveDelivery(tx, &d)
 	})
+	for _, epoch := range []uint64{1, 2} {
+		sampled[0].HandoverEpoch = epoch
+		stale := epoch == 1
+		f.update(func(tx *storage.Tx) error {
+			start := tx.Generation()
+			if err := f.service.Apply(tx, sampled[0]); err != nil {
+				return err
+			}
+			if stale && tx.Generation() != start {
+				t.Fatal("stale sample wrote over the same-deadline replacement")
+			}
+			_, found, err := f.service.owned.In(tx).Get("deadlines", key)
+			if err == nil && found != stale {
+				t.Fatalf("deadline present = %v after expiry at epoch %d, want %v", found, epoch, stale)
+			}
+			return err
+		})
+	}
 }

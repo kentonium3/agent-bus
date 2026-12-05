@@ -47,7 +47,7 @@ func TestStallOpenWork(t *testing.T) {
 	}
 	beforeDeliveries := map[string]deliveryRecord{}
 	beforeObligations := map[string]obligationRecord{}
-	deadline := notBegunKey(pending, exampleTime.Add(900*time.Second))
+	deadline := deadlineKey(exampleTime.Add(900*time.Second), core.RuleNotBegun, pending)
 	f.view(func(tx *storage.Tx) error {
 		for _, tc := range cases {
 			beforeDeliveries[tc.delivery] = mustLoadWP10Delivery(t, f, tx, tc.delivery)

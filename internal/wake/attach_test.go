@@ -1,6 +1,7 @@
 package wake
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -111,13 +112,21 @@ func checkRefresh(t *testing.T, req busRequest, bearer string) {
 // that deny loopback sockets. The TLS test above exercises the real CLI.
 type wakeTestClient struct {
 	*cli.Client
-	call    func(context.Context, cli.Request) (cli.Reply, error)
-	join    func(string, *cli.JoinScope) (cli.Reply, error)
-	confirm func(string, bool) (cli.Reply, error)
+	call            func(context.Context, cli.Request) (cli.Reply, error)
+	recoverConfirms func(context.Context) error
+	join            func(string, *cli.JoinScope) (cli.Reply, error)
+	confirm         func(string, bool) (cli.Reply, error)
 }
 
 func (c wakeTestClient) Call(ctx context.Context, req cli.Request) (cli.Reply, error) {
 	return c.call(ctx, req)
+}
+
+func (c wakeTestClient) RecoverHandoverConfirms(ctx context.Context) error {
+	if c.recoverConfirms != nil {
+		return c.recoverConfirms(ctx)
+	}
+	return nil
 }
 
 func (c wakeTestClient) AttachJoin(_ context.Context, conversation string, scope *cli.JoinScope) (cli.Reply, error) {
@@ -279,5 +288,68 @@ func TestConfirmedAttachRejectsChangedBinding(t *testing.T) {
 				t.Errorf("attach returned %s after its binding changed", code)
 			}
 		})
+	}
+}
+
+const handoverRecoveryDiagnostic = "could not recover handover confirmations."
+
+func checkLiveConfirmationRecovery(t *testing.T, refusal contract.Code, recoveryErr error) {
+	t.Helper()
+	type binding struct{}
+	local, _, _ := startLocal(t)
+	wait, stop := testContext(t, t.Context())
+	defer stop()
+	ctx, cancel := context.WithCancel(context.WithValue(wait, binding{}, sessionID))
+	defer cancel()
+	var log bytes.Buffer
+	noticeWritten := make(chan struct{})
+	checked, recovered, polled := 0, 0, 0
+	client := wakeTestClient{
+		confirm: func(key string, fresh bool) (cli.Reply, error) {
+			checked++
+			if refusal != "" {
+				return cli.Reply{Code: refusal}, nil
+			}
+			return (wakeTestClient{}).LaunchChannelConfirmation(ctx, "", "", key, fresh)
+		},
+		recoverConfirms: func(ctx context.Context) error {
+			select {
+			case <-noticeWritten:
+			default:
+				t.Error("recovery ran before the startup notice was acknowledged")
+			}
+			if checked != 1 || ctx.Value(binding{}) != sessionID {
+				t.Error("recovery ran before the check or lost its bound context")
+			}
+			recovered++
+			return recoveryErr
+		},
+		call: func(_ context.Context, req cli.Request) (cli.Reply, error) {
+			if req.Operation == "message.read" {
+				if recovered != 1 {
+					t.Errorf("poll started after %d recoveries", recovered)
+				}
+				polled++
+				cancel()
+			}
+			return cli.Reply{Code: contract.CodeOK}, nil
+		},
+	}
+	s := supervisor{local: local, client: client, conversation: conversation, second: time.Second,
+		peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: &log}}
+	done := make(chan contract.Code, 1)
+	go func() {
+		done <- s.live(ctx, sessionView{ID: sessionID, launch: "example"}, intervals{heartbeat: time.Hour}, "")
+	}()
+	wantCalls := 0
+	if refusal == "" {
+		notice := awaitEvent(t, wait, s.peer.out, "confirmation notice")
+		close(noticeWritten)
+		close(notice.written)
+		wantCalls = 1
+	}
+	if got := awaitEvent(t, wait, done, "live exit"); got != refusal || checked != 1 ||
+		recovered != wantCalls || polled != wantCalls || strings.Contains(log.String(), handoverRecoveryDiagnostic) != (recoveryErr != nil) {
+		t.Fatalf("exit=%s check/recovery/poll=%d/%d/%d log=%q", got, checked, recovered, polled, log.String())
 	}
 }

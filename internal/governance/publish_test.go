@@ -14,6 +14,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 var sampleTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -68,7 +69,7 @@ func invokeAt(t testing.TB, store *storage.Store, at time.Time, name string, han
 }
 
 func TestPlanAndPublish(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	service.SetAcknowledgements(fakeAcknowledgements(func(*storage.Tx, string, string, func(string, string) (string, error), time.Time) ([]string, error) {
 		return nil, nil
@@ -130,7 +131,7 @@ func TestPlanAndPublish(t *testing.T) {
 }
 
 func TestRepublishRetryAndRollback(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}, Sessions: fakeSessions{}})
 	markCalls, notifyCalls := 0, 0
 	var markedTx *storage.Tx
@@ -230,7 +231,7 @@ func TestRepublishRetryAndRollback(t *testing.T) {
 }
 
 func TestRepublishKeepsRemovedRoleDigest(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}, Sessions: fakeSessions{}})
 	var scans int
 	service.SetAcknowledgements(fakeAcknowledgements(func(_ *storage.Tx, _, _ string, digestFor func(string, string) (string, error), _ time.Time) ([]string, error) {
@@ -278,7 +279,7 @@ func TestRepublishRestoredBaseDenyDoesNotNotify(t *testing.T) {
 	}}
 	raw := marshal(t, policy)
 	compiled := compile(t, raw)
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}, Sessions: fakeSessions{}})
 	var acknowledged string
 	var scans int
@@ -328,7 +329,7 @@ func BenchmarkIdenticalRepublication(b *testing.B) {
 	const live = 1000
 	for _, historical := range []int{0, 10000} {
 		b.Run(fmt.Sprintf("live=%d/historical=%d", live, historical), func(b *testing.B) {
-			store := tempStore(b, slices.Concat(Families(), membership.Families()), nil)
+			store := storagetest.TempStore(b, slices.Concat(Families(), membership.Families()), nil)
 			owner := store.Owner("membership")
 			service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 			members := membership.New(owner, nil, membership.Deps{Policies: service})
@@ -390,7 +391,7 @@ func BenchmarkIdenticalRepublication(b *testing.B) {
 }
 
 func TestPlanAndPublishRejectInvalidExceptionExpiry(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	policy := invalidExpiryExport(t)
 	projectDigest, _, err := policyDigests(policy)

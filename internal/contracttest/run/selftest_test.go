@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net"
@@ -97,8 +98,18 @@ func TestFakeCLICertificate(t *testing.T) {
 	if err != nil || !roots.AppendCertsFromPEM(pem) {
 		t.Fatal("cannot load test root")
 	}
-	if _, err := cert.Leaf.Verify(x509.VerifyOptions{DNSName: "bus.example.test", Roots: roots}); err != nil {
-		t.Fatal("test certificate does not verify for the fixed origin")
+	options := x509.VerifyOptions{DNSName: "bus.example.test", Roots: roots}
+	chains, err := cert.Leaf.Verify(options)
+	if err != nil || len(chains[0]) != 2 || cert.Leaf.IsCA ||
+		chains[0][1].Subject.CommonName != "Runner test CA" || !chains[0][1].IsCA {
+		t.Fatalf("fixture leaf did not verify under its separate runner CA: %v", err)
+	}
+	if lifetime := cert.Leaf.NotAfter.Sub(cert.Leaf.NotBefore); lifetime != 2*time.Hour {
+		t.Fatalf("fixture certificate lifetime = %v", lifetime)
+	}
+	options.DNSName = "other.example.test"
+	if _, err := cert.Leaf.Verify(options); !errors.As(err, new(x509.HostnameError)) {
+		t.Fatalf("wrong hostname error = %v", err)
 	}
 }
 

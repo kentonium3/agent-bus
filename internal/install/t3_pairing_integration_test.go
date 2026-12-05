@@ -50,7 +50,7 @@ func TestT3Pairing(t *testing.T) {
 		want                         contract.Code
 	}{
 		{"descriptor changed", "other", secret, future, contract.CodeStateConflict},
-		{"expiry boundary", "selected", secret, time.Now(), T3RePairRequired},
+		{"expiry boundary", "selected", secret, time.Now(), contract.CodeRePairRequired},
 		{"atomic replacement", "selected", replacement, future, contract.CodeOK},
 	} {
 		published := publish(tc.descriptor, replacement, tc.expiry)
@@ -72,11 +72,11 @@ func TestT3Pairing(t *testing.T) {
 		mode       os.FileMode
 		want       contract.Code
 	}{
-		{"absent", "", 0, T3RePairRequired},
+		{"absent", "", 0, contract.CodeRePairRequired},
 		{"symlink", "", 0, contract.CodeUnsafeLocation},
 		{"hard link", "", 0, contract.CodeUnsafeLocation},
-		{"expired", strings.Replace(valid, deadline, contract.FormatTime(time.Now().Add(-time.Hour)), 1), 0600, T3RePairRequired},
-		{"expiry boundary", strings.Replace(valid, deadline, contract.FormatTime(time.Now()), 1), 0600, T3RePairRequired},
+		{"expired", strings.Replace(valid, deadline, contract.FormatTime(time.Now().Add(-time.Hour)), 1), 0600, contract.CodeRePairRequired},
+		{"expiry boundary", strings.Replace(valid, deadline, contract.FormatTime(time.Now()), 1), 0600, contract.CodeRePairRequired},
 		{"environment", strings.Replace(valid, "selected", "other", 1), 0600, contract.CodeStateConflict},
 		{"truncated", valid[:len(valid)-1], 0600, contract.CodeRecordCorrupt},
 		{"oversized", valid + strings.Repeat(" ", hostedFileLimit), 0600, contract.CodeRecordCorrupt},

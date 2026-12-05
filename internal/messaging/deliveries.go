@@ -1,8 +1,6 @@
 package messaging
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -67,15 +65,10 @@ func (s *Service) createDelivery(tx *storage.Tx, m messageRecord, recipient stri
 	if err != nil {
 		return core.DeliveryRef{}, err
 	}
-	key, err := contract.Canonical([]string{"handover", id})
-	if err != nil {
-		return core.DeliveryRef{}, err
-	}
-	sum := sha256.Sum256(key)
 	d := deliveryRecord{
 		RecordMeta: storage.RecordMeta{ID: id}, Message: messagePointer{ID: m.ID, Sequence: m.Sequence},
 		Recipient: recipient, Handover: "not_handed",
-		EffectKey: hex.EncodeToString(sum[:]), Evidence: []json.RawMessage{},
+		EffectKey: contract.HandoverEffectKey(id), Evidence: []json.RawMessage{},
 	}
 	d.enterPending(tx.Now())
 	if err := s.saveDelivery(tx, &d); err != nil {

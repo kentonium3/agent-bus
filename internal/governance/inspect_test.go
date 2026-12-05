@@ -11,6 +11,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 type fakeSessions struct{}
@@ -33,7 +34,7 @@ func (fakeSessions) Standing(_ *storage.Tx, project string) ([]SessionStanding, 
 }
 
 func TestInspectAndStatusAreReadOnly(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}, Sessions: fakeSessions{}})
 	raw := fixtureExport(t)
 	compiled := compile(t, raw)
@@ -105,7 +106,7 @@ func (fakeBases) BaseExists(_ *storage.Tx, id string) (bool, error) {
 }
 
 func TestInspectBase(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	service := New(store.Owner("governance"), nil, Deps{
 		Source: SpecKittyExport{}, Sessions: fakeSessions{}, Bases: fakeBases{},
 	})

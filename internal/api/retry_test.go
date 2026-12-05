@@ -17,6 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/governance"
 	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
 func keyedPolicy(renew op.RenewRule) func(json.RawMessage, op.Principal) op.Policy {
@@ -79,7 +80,7 @@ func TestRetryInOneTransaction(t *testing.T) {
 }
 
 func TestMembershipRetryScope(t *testing.T) {
-	store := tempStore(t, Families(), nil)
+	store := storagetest.TempStore(t, Families(), nil)
 	clock := fixedClock(time.Now())
 	owner := store.Owner("membership")
 	members := membership.New(owner, clock, membership.Deps{

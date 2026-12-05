@@ -3,9 +3,6 @@ package api
 import (
 	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -13,6 +10,7 @@ import (
 	"math/big"
 	"net"
 	"os"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
@@ -20,6 +18,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/certs"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
@@ -113,7 +112,7 @@ func TestTransportVectorEnvelopes(t *testing.T) {
 
 func testCertificate(t *testing.T) tls.Certificate {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := certs.Key()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +121,7 @@ func testCertificate(t *testing.T) tls.Certificate {
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	der, err := certs.Issue(template, template, key, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,6 +194,17 @@ func (l *pipeListener) dial(ctx context.Context, _, _ string) (net.Conn, error) 
 func TestTLSTransport(t *testing.T) {
 	store, app := fixture(t)
 	cert := testCertificate(t)
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if leaf.SerialNumber.Int64() != 1 || leaf.IsCA || leaf.BasicConstraintsValid ||
+		!bytes.Equal(leaf.RawIssuer, leaf.RawSubject) || time.Until(leaf.NotAfter) < 59*time.Minute ||
+		time.Since(leaf.NotBefore) < time.Hour || !slices.Equal(leaf.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}) {
+		t.Fatal("API fixture certificate template changed")
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(leaf)
 	server, address, dial, _ := startServer(t, testHandler(store, app), cert)
 	if server.ReadTimeout != 30*time.Second || server.ReadHeaderTimeout != 30*time.Second ||
 		server.WriteTimeout > 0 && server.WriteTimeout < 75*time.Second {
@@ -216,8 +226,13 @@ func TestTLSTransport(t *testing.T) {
 	if _, err := connect(old); err == nil {
 		t.Fatal("TLS 1.1 was accepted")
 	}
-	current := &tls.Config{InsecureSkipVerify: true, NextProtos: []string{"h2", "http/1.1"}}
+	current := &tls.Config{RootCAs: roots, ServerName: "bus.example.test", NextProtos: []string{"h2", "http/1.1"}}
 	if got, err := connect(current); err != nil || got != "http/1.1" {
 		t.Fatalf("negotiated %q, %v", got, err)
+	}
+	wrongHost := current.Clone()
+	wrongHost.ServerName = "other.example.test"
+	if _, err := connect(wrongHost); !errors.As(err, new(x509.HostnameError)) {
+		t.Fatalf("wrong hostname error = %v", err)
 	}
 }

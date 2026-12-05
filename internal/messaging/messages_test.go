@@ -17,6 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract/shapetest"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
@@ -44,7 +45,7 @@ type messagingTest struct {
 
 func newMessagingTest(t *testing.T) *messagingTest {
 	f := &messagingTest{
-		t: t, store: tempStore(t, Families(), nil),
+		t: t, store: storagetest.TempStore(t, Families(), nil),
 		sessions: map[string]core.SessionView{
 			leadID:    {ID: leadID, Agent: exampleID('a', 1), Project: exampleProject, Role: "lead", State: "idle"},
 			workerID:  {ID: workerID, Agent: exampleID('a', 2), Project: exampleProject, Role: "worker", State: "idle"},

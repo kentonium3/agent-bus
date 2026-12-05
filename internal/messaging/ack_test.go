@@ -1,6 +1,9 @@
 package messaging
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -10,6 +13,46 @@ import (
 
 func TestAckShape(t *testing.T) {
 	assertRequestShape(t, "ack", ackShape)
+}
+
+func (f *messagingTest) replaceRow(family string, key []any, replacement []byte) func() {
+	return f.editRow(family, key, func(bucket *storage.Bucket) error { return bucket.Put(family, key, replacement) })
+}
+
+// editRow changes an existing row and returns a function that restores its exact bytes.
+func (f *messagingTest) editRow(family string, key []any, edit func(*storage.Bucket) error) func() {
+	f.t.Helper()
+	var original []byte
+	f.update(func(tx *storage.Tx) error {
+		bucket := f.service.owned.In(tx)
+		raw, _, err := bucket.Get(family, key)
+		if err != nil {
+			return err
+		}
+		original = bytes.Clone(raw)
+		return edit(bucket)
+	})
+	restore := func(tx *storage.Tx) error { return f.service.owned.In(tx).Put(family, key, original) }
+	return func() { f.update(restore) }
+}
+
+func (f *messagingTest) checkRequiredMessage(sequence uint64, malformed bool, call func() error) {
+	f.t.Helper()
+	check := func(variant string, restore func(), matches func(error) bool) {
+		defer restore()
+		start := f.generation()
+		err := call()
+		if end := f.generation(); !matches(err) || end != start {
+			f.t.Fatalf("required message (%s): error %v, generation %d -> %d", variant, err, start, end)
+		}
+	}
+	key := []any{sequence}
+	check("missing", f.editRow("messages", key, func(bucket *storage.Bucket) error { return bucket.Delete("messages", key) }),
+		func(err error) bool { return err != nil && err.Error() == "delivery message missing" })
+	if malformed {
+		var syntax *json.SyntaxError
+		check("malformed", f.replaceRow("messages", key, []byte("{")), func(err error) bool { return errors.As(err, &syntax) })
+	}
 }
 
 func TestAckIsAtomicAndCursorNeverLowers(t *testing.T) {
@@ -31,6 +74,15 @@ func TestAckIsAtomicAndCursorNeverLowers(t *testing.T) {
 			nil, tc.code, nil, tc.command)
 	}
 
+	cursorKey := []any{workerID}
+	f.update(func(tx *storage.Tx) error {
+		return f.service.owned.In(tx).Put("cursors", cursorKey, []byte(`{"sequence":"bad"}`))
+	})
+	f.checkRequiredMessage(discussion.Sequence, true, func() error {
+		_, err := f.call("message.ack", worker, data{"deliveries": []string{discussion.ID}, "cursor": 5}, nil)
+		return err
+	})
+	f.update(func(tx *storage.Tx) error { return f.service.owned.In(tx).Delete("cursors", cursorKey) })
 	before := f.ok("message.read", worker, nil, nil).Data.(data)
 	if len(before["items"].([]inboxItem)) != 2 || before["cursor"] != uint64(0) {
 		t.Fatalf("read before ack = %+v", before)

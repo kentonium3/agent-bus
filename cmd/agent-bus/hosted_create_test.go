@@ -119,12 +119,19 @@ func (s *hostedSuite) providerSequence(ctx context.Context, p hostedProvider, pr
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	client := cli.NewClient(cli.NewLocal(s.state, s.state), commandClock)
-	var create *t3.CreateResult
+	// Match the private transport decoder by its structural type.
+	type launchReply = struct {
+		ThreadID   string
+		Projection t3.Projection
+		Resumed    *bool
+		Sequence   json.RawMessage
+	}
+	var create *launchReply
 	var thread string
 	trips, armed := 0, false
 	previous := t3.BeforeLaunchWrite
 	defer func() { t3.BeforeLaunchWrite = previous }()
-	t3.BeforeLaunchWrite = func(payload []byte, reply *t3.CreateResult) error {
+	t3.BeforeLaunchWrite = func(payload []byte, reply *launchReply) error {
 		if armed {
 			trips++
 			return t3.RPCError{Kind: t3.Unavailable, MayHaveWritten: false}
@@ -154,7 +161,7 @@ func (s *hostedSuite) providerSequence(ctx context.Context, p hostedProvider, pr
 	// Match the double's projection and first launch result using this row's thread ID.
 	empty := t3.Projection{Thread: struct{ ID string }{thread}, Messages: []struct{}{}, Runs: []struct{}{}}
 	must(t, err == nil && thread != "" && reflect.DeepEqual(projection, empty) && create != nil &&
-		reflect.DeepEqual(*create, t3.CreateResult{ThreadID: thread, Projection: empty, Resumed: new(bool)}), "create or exact lookup shape")
+		reflect.DeepEqual(*create, launchReply{ThreadID: thread, Projection: empty, Resumed: new(bool)}), "create or exact lookup shape")
 	armed = true
 	replay(project+"-changed", contract.CodeRetryKeyReused)
 	must(t, trips == 0, "changed payload reached the write")
@@ -367,7 +374,7 @@ func hostedPairingRows(t *testing.T, p hostedProvider) {
 					Title: "Fixture", ModelSelection: t3.ModelSelection{InstanceID: id, Model: p.model}})
 				launch, cancel := context.WithTimeout(ctx, 2*time.Second)
 				defer cancel()
-				_, launchErr := env.Launch(launch, credential, "fixture-thread", func(context.Context) ([]byte, error) { return data, nil })
+				launchErr := env.Launch(launch, credential, "fixture-thread", func(context.Context) ([]byte, error) { return data, nil })
 				rpc, ok := errors.AsType[t3.RPCError](launchErr)
 				counts = f.Counts()
 				must(t, err == nil && ok && rpc.MayHaveWritten && errors.Is(launchErr, row.want) &&
@@ -470,10 +477,9 @@ func newHostedSuiteIn(t *testing.T, ctx context.Context, p hostedProvider, dir, 
 
 func (s *hostedSuite) provision(host string, err error) *hostedSuite {
 	t, dir, p := s.t, s.dir, s.hostedProvider
-	l, lErr := net.Listen("tcp", net.JoinHostPort(host, "0"))
-	must(t, filepath.IsAbs(s.candidate) && filepath.IsAbs(s.release) && s.clock.Mark(clockwire.Time, s.now) == nil && err == nil && lErr == nil, "executables, logical time or socket")
-	listen := l.Addr().String()
-	must(t, l.Close() == nil, "release fixture socket")
+	listen, release, listenErr := fixture.FreeAddr(host)
+	must(t, filepath.IsAbs(s.candidate) && filepath.IsAbs(s.release) && s.clock.Mark(clockwire.Time, s.now) == nil && err == nil && listenErr == nil, "executables, logical time or socket")
+	must(t, release() == nil, "release fixture socket")
 	s.origin = "https://" + listen
 	s.attemptRef = fmt.Sprintf("%x", sha256.Sum256([]byte("seat.start\x00"+s.origin+"\x00"+managedSeat+"\x00"+managedKey)))[:16]
 	strict := filepath.Join(dir, "target")
@@ -481,9 +487,9 @@ func (s *hostedSuite) provision(host string, err error) *hostedSuite {
 		os.WriteFile(s.childLog, nil, 0600) == nil && os.WriteFile(s.key, []byte(managedKey+"\n"), 0600) == nil, "fixture target and key")
 	s.call(s.candidate, contract.CodeOK, "controller", "configure", "--hat", managedHat, "--origin", s.origin, "--listen", listen)
 	s.call(s.candidate, contract.CodeOK, "controller", "configure", "--hosted-backend", "on", "--hosted-program", strict, "--hosted-home", dir)
-	trustPath := filepath.Join(s.root, "trust-root.crt")
-	trust := hostedValue(os.ReadFile(trustPath))(t)
-	s.bearer = strings.TrimSpace(string(hostedValue(os.ReadFile(filepath.Join(s.root, "operator.bearer")))(t)))
+	trustPath := fixture.TrustRootPath(s.root)
+	trust := hostedValue(fixture.ReadTrustRoot(s.root))(t)
+	s.bearer = hostedValue(fixture.ReadOperatorBearer(s.root))(t)
 	must(t, fixture.InstallOperator(cli.NewLocal(s.state, s.state), s.origin, managedHat, managedMachine, trustPath, strict, s.bearer, trust) == nil, "operator install")
 	s.client = hostedValue(fixture.HostedClient(trust))(t)
 	t.Cleanup(s.client.CloseIdleConnections)
@@ -1059,7 +1065,7 @@ func hostedRestoreRows(t *testing.T, p hostedProvider) {
 			}
 			before := f.Counts()
 			token, _, code := install.LoadT3Pairing(s.root, "", "", env.ID())
-			must(t, token == "" && (code == install.T3RePairRequired || unsafe && code == contract.CodeUnsafeLocation) && f.Counts() == before && acceptOld(),
+			must(t, token == "" && (code == contract.CodeRePairRequired || unsafe && code == contract.CodeUnsafeLocation) && f.Counts() == before && acceptOld(),
 				"restored loader refuses before authenticated T3 I/O while the old bearer stays valid upstream")
 			if plants {
 				fresh := t3double.New(nil)

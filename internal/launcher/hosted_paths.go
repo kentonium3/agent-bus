@@ -3,13 +3,25 @@ package launcher
 import (
 	"errors"
 	"os"
+	"os/user"
 	"path/filepath"
+	"strconv"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
+func ResolveLaunchAccount(configured *string, named bool) (account *user.User, err error) {
+	account = &user.User{Uid: strconv.Itoa(os.Geteuid())}
+	if named {
+		account, err = user.LookupId(account.Uid)
+	}
+	if configured != nil {
+		return user.Lookup(*configured)
+	}
+	return account, err
+}
+
 // CheckHostedTarget compares path metadata against the selected launch UID.
-// owner can supply the observed owner independently of the expected UID in tests.
 func CheckHostedTarget(program, home, uid string, owner func(string, os.FileInfo) string) error {
 	if uid == "" {
 		return contract.Refuse(contract.CodeCouldNotCheck)

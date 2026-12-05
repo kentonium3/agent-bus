@@ -3,8 +3,6 @@ package main
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -26,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contracttest/certs"
 	"github.com/kentonium3/agent-bus/internal/contracttest/run/testdata/formatstore"
 )
 
@@ -170,9 +169,9 @@ func configure(root, listen string) {
 }
 
 func newCertificates(caPath, leafPath, keyPath string) {
-	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	caKey, err := certs.Key()
 	check(err)
-	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	leafKey, err := certs.Key()
 	check(err)
 	now := time.Now()
 	ca := &x509.Certificate{
@@ -180,14 +179,14 @@ func newCertificates(caPath, leafPath, keyPath string) {
 		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour),
 		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
 	}
-	caDER, err := x509.CreateCertificate(rand.Reader, ca, ca, &caKey.PublicKey, caKey)
+	caDER, err := certs.Issue(ca, ca, caKey, caKey)
 	check(err)
 	leaf := &x509.Certificate{
 		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "bus.example.test"},
 		NotBefore: ca.NotBefore, NotAfter: ca.NotAfter,
 		DNSNames: []string{"bus.example.test"}, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
-	leafDER, err := x509.CreateCertificate(rand.Reader, leaf, ca, &leafKey.PublicKey, caKey)
+	leafDER, err := certs.Issue(leaf, ca, leafKey, caKey)
 	check(err)
 	keyDER, err := x509.MarshalECPrivateKey(leafKey)
 	check(err)

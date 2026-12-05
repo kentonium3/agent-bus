@@ -654,6 +654,111 @@ func TestRotationReplayOnRestart(t *testing.T) {
 	}
 }
 
+func TestHandoverRecoveryOnStartup(t *testing.T) {
+	const wire = "wake.handover-confirm"
+	seed := func(t *testing.T, f *fakeBus, client *cli.Client, ctx context.Context) {
+		t.Helper()
+		f.setHandler(func(w http.ResponseWriter, _ *http.Request, _ busRequest) { dropReply(t, w) })
+		reply, err := client.Call(ctx, cli.Request{Operation: "wake.handover_confirm", Conversation: conversation,
+			Body: []byte(`{"schema_version":1,"delivery":"` + deliveryID + `","handover_epoch":1}`)})
+		must(t, err)
+		if reply.Code != contract.CodeOutcomeUnknown || len(f.requestsFor(wire, "")) != 1 {
+			t.Fatalf("confirmation setup did not retain one sent attempt: %s", reply.Code)
+		}
+	}
+	t.Run("replay", func(t *testing.T) {
+		f := startBus(t, true)
+		f.policy(2, 4)
+		client := cli.NewClient(f.local, nil)
+		ctx, err := client.BindSession(t.Context(), conversation, sessionID)
+		must(t, err)
+		seed(t, f, client, ctx)
+		f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+			if req.Operation == wire {
+				f.reply(w, req, contract.CodeStateConflict, nil)
+			} else {
+				f.normal(w, r, req)
+			}
+		})
+		p := f.startPeer(t, 75*time.Millisecond)
+		p.handshake()
+		read := f.await("message.read", "", 1)[0]
+		p.input.Close()
+		log := p.finish(0, f)
+		confirms := f.requestsFor(wire, "")
+		if len(confirms) != 2 || f.snapshot()[1].Operation != "session.refresh" || !confirms[1].At.Before(read.At) ||
+			confirms[1].Bearer != sessionBearer || confirms[1].Key != confirms[0].Key ||
+			!reflect.DeepEqual(confirms[1].Body, confirms[0].Body) || strings.Contains(log, handoverRecoveryDiagnostic) {
+			t.Fatal("confirmation recovery order, intent, or diagnostic changed")
+		}
+	})
+	for _, tc := range []struct {
+		name         string
+		startupCode  contract.Code
+		confirms     int
+		polls        int
+		recoveryLogs int
+	}{
+		{"client_recovery_error", contract.CodeOK, 0, 1, 1},
+		{"client_startup_refusal", contract.CodeNotMember, 1, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := startBus(t, true)
+			client := cli.NewClient(f.local, nil)
+			wait, cancel := testContext(t, t.Context())
+			defer cancel()
+			ctx, err := client.BindSession(wait, conversation, sessionID)
+			must(t, err)
+			if tc.startupCode != contract.CodeOK {
+				seed(t, f, client, ctx)
+			} else {
+				// Block the local recovery scan without affecting the challenge or poll.
+				must(t, os.MkdirAll(filepath.Join(f.state, "attempts", "candidate.json"), 0700))
+			}
+			writeOwnerFile(t, filepath.Join(filepath.Dir(f.local.ConfigFile()), "launches", testLaunch, "proof"), []byte(strings.Repeat("P", 43)))
+			f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+				switch req.Operation {
+				case "session.join":
+					if tc.startupCode != contract.CodeOK {
+						f.reply(w, req, tc.startupCode, nil)
+						return
+					}
+					data := joinFixture(scopedIntent, "joined", scopeFixture, []object{}, nil, sessionFixture())
+					data["readiness_challenge"] = strings.Repeat("C", 43)
+					f.reply(w, req, contract.CodeOK, data)
+				case wire:
+					f.reply(w, req, contract.CodeStateConflict, nil)
+				case "message.read":
+					f.reply(w, req, contract.CodeNotMember, nil) // Stop after observing the first poll.
+				default:
+					f.normal(w, r, req)
+				}
+			})
+			var log bytes.Buffer
+			s := supervisor{local: f.local, client: client, conversation: conversation, second: time.Second,
+				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: &log}}
+			done := make(chan contract.Code, 1)
+			go func() {
+				done <- s.live(ctx, sessionView{ID: sessionID, launch: testLaunch}, intervals{heartbeat: time.Hour}, "")
+			}()
+			if tc.startupCode == contract.CodeOK {
+				close(awaitEvent(t, wait, s.peer.out, "confirmation notice").written)
+			}
+			if code := awaitEvent(t, wait, done, "live exit"); code != contract.CodeNotMember {
+				t.Fatalf("live exit = %s, want not_member", code)
+			}
+			if checks, confirms, polls, logs := len(f.requestsFor("session.join", "")), len(f.requestsFor(wire, "")),
+				len(f.requestsFor("message.read", "")), strings.Count(log.String(), handoverRecoveryDiagnostic); checks != 1 || confirms != tc.confirms || polls != tc.polls || logs != tc.recoveryLogs {
+				t.Fatalf("startup check/confirm/poll/recovery log counts = %d/%d/%d/%d, want 1/%d/%d/%d",
+					checks, confirms, polls, logs, tc.confirms, tc.polls, tc.recoveryLogs)
+			}
+		})
+	}
+	t.Run("fake_success", func(t *testing.T) { checkLiveConfirmationRecovery(t, "", nil) })
+	t.Run("recovery_error", func(t *testing.T) { checkLiveConfirmationRecovery(t, "", context.DeadlineExceeded) })
+	t.Run("startup_refusal", func(t *testing.T) { checkLiveConfirmationRecovery(t, contract.CodeNotMember, nil) })
+}
+
 func TestRetryRefresh(t *testing.T) {
 	f := startBus(t, true)
 	f.policy(2, 4)

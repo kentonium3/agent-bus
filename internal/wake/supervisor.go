@@ -17,6 +17,7 @@ type attachClient interface {
 	BindSession(context.Context, string, string) (context.Context, error)
 	Call(context.Context, cli.Request) (cli.Reply, error)
 	ReplayAttempt(context.Context, string) (cli.Reply, error)
+	RecoverHandoverConfirms(context.Context) error
 	AttachJoin(context.Context, string, *cli.JoinScope) (cli.Reply, error)
 	AttachLaunchPollRequest(context.Context, string, string) (cli.Request, error)
 	AttachRecover(context.Context, string) (cli.Reply, error)
@@ -689,10 +690,8 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	if code := check(true); code != "" {
 		return code
 	}
-	if client, ok := s.client.(*cli.Client); ok {
-		if err := client.RecoverHandoverConfirms(ctx); err != nil {
-			s.log.write("could not recover handover confirmations.")
-		}
+	if err := s.client.RecoverHandoverConfirms(ctx); err != nil {
+		s.log.write("could not recover handover confirmations.")
 	}
 	pollCtx, stopPoll := context.WithCancel(ctx)
 	defer stopPoll()

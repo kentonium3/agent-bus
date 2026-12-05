@@ -1,0 +1,241 @@
+{
+  "mission_slug": "lean-sweep-2-01M90QTQ",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/launcher/hosted_paths.go:13 replaces HostedTargetUID; cli/hosted_create_integration.go:96, install/hosted_feature.go:89 and contracttest/run/hosted.go:297 use the resolver. TestHostedTargetAccessDefaultSelection and TestHostedCreateAccountFingerprint pin trust, refusal and fresh lookup.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:13.693824+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/contract/intent.go:38 serves messaging/deliveries.go:71 and wake/handover.go:36. TestHandoverClaimHTTP (api/handover_test.go:208) checks literal minted/stored key; TestReceiverHandoverGates (wake/poller_test.go:204) checks valid dispatch/confirm and each single-field mismatch.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:16.446541+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "TestHandoverRecoveryOnStartup (internal/wake/supervisor_test.go:657) covers real and fake recovery. Orchestrator: all six cases passed 3x. Removing the call at internal/wake/supervisor.go:693 failed all four success/error cases. Both refusals still passed.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:19.198173+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "TestHandoverExpiryRejectsSampledEpochAfterReplacement (internal/messaging/stall_test.go:321-346) calls handoverClaim on one store and service for missing policy (300s) and present policy (42s), checking both the returned deadline and its stored index.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:21.956954+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging/handover.go:151,159 shares save/stamp and party projection across handover/reconcile; work.go:198,461 keeps write/index order. TestWorkTransitionsAndReplay and TestSuccessorLeadMutationRedactsEvidence pin stamp and redaction; wp02-trim-source.log:4 rejects wiring reversions.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:24.729254+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging/stall.go:120 is the sole deadlineKey; both use uint64 UnixMilli/rule/ID. TestNotBegunDueBounds, TestDeleteNotBegunUsesAllStoredDeadlinesAfterPolicyChange and TestHandoverExpiryRejectsSampledEpochAfterReplacement check literal key tuples, deletion and epoch replacement.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:27.546216+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/messaging/handover.go:40, reconcile.go:36 and stall.go:75 own the 4/2/3 lookups. TestAckIsAtomicAndCursorNeverLowers and TestReconcileRefusals pin missing/present rows and error order. wp04-dedup.md records caller-local mutations; wp02-size.txt:42 shows 2,372 to 2,364 in isolation.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:30.413843+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "Approved omission in plan.md:209. wp02-size.txt:43 measures 160 lines both ways. internal/messaging/handover.go:89 still checks handed/uncertain and acknowledged/withdrawn before the live lease. TestHandoverClaimHTTP covers conflict and busy paths.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:33.122728+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli/client.go:124,127 and remove.go:29 use writeRun recovery with the bound guard and session/bearer update. TestUnkeyedRotationRecoveryTLS and TestRemoveVerificationTLS cover the two paths; wp01-verification.txt:103-107 rejects restoring the standalone function or bypassing the method.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:35.856224+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "CleanCapture absent across Go sources. internal/hostedtransport/t3double/double.go:104,106 retain RequestLog and CleanText. TestCanaryChannels uses both in hostedtransport_test.go:184,196; wp01-verification.txt:108-110 records rejection of restoration and bypass.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:38.573337+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "deadlineRecord gone from internal/messaging/api.go (base:156); wp01-verification.txt:111 rejects its restoration. TestHandoverExpiryRejectsSampledEpochAfterReplacement at internal/messaging/stall_test.go:310 checks stored-key presence through stale and current expiry.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:41.324655+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "internal/install/controller.go:39 retains ControllerConfigureWithHosted. All 19 former calls pass nil, CheckHostedTarget, including TestControllerConfigure in controller_test.go:78. wp01-verification.txt:112-198 records rejection of wrapper restoration and caller reversions.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:44.081485+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "HTTPStatuses and slices import removed. TestHostedRefusalCatalogue in internal/contract/codes_test.go:46,51 reads 409/500 through lookup without mutation. TestCatalogueCodes checks membership; wp01-verification.txt:199-203 rejects restored export and caller bypasses.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:46.846639+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "internal/install/t3_pairing_integration.go:32,87 and former test callers use contract.CodeRePairRequired; alias gone. Tagged TestT3Pairing and TestHostedCreateRefusals cover the refusal/envelope. wp01-verification.txt:204-218 rejects alias and call-site reversions.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:49.586467+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/hostedtransport/create.go:129,142 returns only error, retaining private decoding/validation. TestLaunchReplyValidation (hostedtransport_test.go:106) varies individual fields against valid control and checks MayHaveWritten. wp01-trim.md:9 records isolated top-level-ID check removal caught.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:52.317343+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "internal/wake/attach.go:24 delegates zero timing to MainWithTiming; fakes_test.go:482 passes the original scaled second to attachWithTiming. Old attach wrapper absent. TestAttachPolicyWait and TestPollNeverDelaysHeartbeat pin wait and heartbeat timing.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:55.052097+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Verify FR-017 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/controller.go:259 delegates to cli/config.go:114 with CodeStateConflict. TestHostedFeatureReadDecode (install/hosted_feature_test.go:186) checks unchanged prefilled destination, typed error and valid control. TestClientConfigShape and TestT3Pairing exercise callers.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:26:57.698113+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-018",
+      "description": "Verify FR-018 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/contract/catalogue.go:49 has one lookup; TestCatalogueCodes and TestHostedIntegrationCatalogueRow pin base/tagged keys and row. wp01-verification.txt:14 records Windows exec-format failure; wp04-verification.txt:10 leaves required native Windows/macOS tagged checks open (plan.md:162).",
+      "pass_fail": "deferred",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-04T20:27:00.448748+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Native macOS and Windows tagged catalogue runs come from PR CI; Linux tagged and untagged checks pass",
+      "deferral_follow_up": "PR CI three-OS matrix must pass the tagged contract checks before merge"
+    },
+    {
+      "criterion_id": "FR-019",
+      "description": "Verify FR-019 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/contract/api.go:54 owns five fields; core/hosted_launch.go:8 and install/hosted_feature.go:41 alias them. TestHostedSeatSnapshotRunningAndStopped pins wire keys; TestHostedSeatSnapshotAdapter (cmd/agent-bus/dispatch_test.go:160) pins cancel/close/empty. wp01-size.txt:39 records -1.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:27:03.133141+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-020",
+      "description": "Verify FR-020 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/storage/storagetest/space.go:58 replaces 12 declarations, 69 calls in 8 packages; storage keeps its own. TestFixtureStoreInitialMetadata (internal/api/helpers_test.go:30) checks callback/metadata. TestAckIsAtomicAndCursorNeverLowers and TestStalledCommittingRefusalAndRollback pass.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:27:05.814331+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-021",
+      "description": "Verify FR-021 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/contracttest/certs/certs.go:12,17 owns P-256/signing for CLI, API, wake and fake CLI. TestFakeCLICertificate (contracttest/run/selftest_test.go:94) verifies generated artifacts. TestFixtureCertificateTrust and TestTLSTransport check fixture-specific trust, hostname and TLS behavior.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:27:08.538708+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-022",
+      "description": "Verify FR-022 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Orchestrator native run of fr022-native.sh at 52fa247: tagged provisioned vectors hc-switch-refused and hc-switch-unsafe passed=2 failed=0 (fr022-native.log); 4d fixture reuse in dispatch_hosted_test.go and hosted_create_test.go; gates green.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:27:11.388127+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    },
+    {
+      "criterion_id": "FR-023",
+      "description": "Verify FR-023 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "Approved omission in plan.md:209 and wp04-size.txt:53. Hosted handles, named stage/service security and repair no-follow owner/raw DACL/content require distinct observations. Windows fixture files unchanged; edits near TestHostedFeatureRecordSwap only migrate FR-012 configure calls.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-04T20:27:14.129834+00:00",
+      "notes": "Codex gpt-6.2-astra (medium) independent verification 2026-12-04; FR-003/004 re-verified at 52fa247; FR-022 by orchestrator native run"
+    }
+  ],
+  "negative_invariants": []
+}

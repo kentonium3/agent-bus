@@ -9,6 +9,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -36,15 +37,20 @@ type handoverIntent struct {
 	Epoch    uint64 `json:"handover_epoch"`
 }
 
+func (s *Service) recipientDelivery(c *op.Call, id string) (deliveryRecord, error) {
+	d, found, err := s.loadDelivery(c.Tx, id)
+	if err == nil && (!found || d.Recipient != c.Principal.SessionID) {
+		err = contract.Refuse(contract.CodeNotFound)
+	}
+	return d, err
+}
+
 func (s *Service) handoverDelivery(c *op.Call) (deliveryRecord, uint64, error) {
 	var intent handoverIntent
 	if err := json.Unmarshal(c.Body, &intent); err != nil {
 		return deliveryRecord{}, 0, err
 	}
-	d, found, err := s.loadDelivery(c.Tx, intent.Delivery)
-	if err == nil && (!found || d.Recipient != c.Principal.SessionID) {
-		err = contract.Refuse(contract.CodeNotFound)
-	}
+	d, err := s.recipientDelivery(c, intent.Delivery)
 	if err == nil && d.ID != intent.Delivery {
 		err = errors.New("handover delivery record ID does not match storage key")
 	}
@@ -105,18 +111,15 @@ func (s *Service) handoverClaim(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	seconds := 300
-	if found {
-		seconds = expiry.HandoverLeaseSeconds
-	}
+	seconds := core.ExpirySeconds(expiry.HandoverLeaseSeconds, 300, found)
 	deadline := c.Now.Add(time.Duration(seconds) * time.Second)
 	d.HandoverEpoch++
 	d.Handover = "handing"
 	d.HandoverLease = &handoverLease{Holder: d.Recipient, HandoverEpoch: d.HandoverEpoch, Deadline: contract.FormatTime(deadline)}
-	if err := s.owned.In(c.Tx).PutIndex("deadlines", handoverDeadlineKey(d.ID, deadline), nil); err != nil {
+	if err := s.owned.In(c.Tx).PutIndex("deadlines", deadlineKey(deadline, core.RuleHandoverUncertain, d.ID), nil); err != nil {
 		return contract.Result{}, err
 	}
-	return s.saveHandover(c, d, data{
+	return s.saveDeliveryOK(c.Tx, d, true, data{
 		"handover_lease": data{"epoch": d.HandoverEpoch, "deadline": d.HandoverLease.Deadline},
 		"effect_key":     d.EffectKey,
 	})
@@ -138,23 +141,25 @@ func (s *Service) handoverConfirm(c *op.Call) (contract.Result, error) {
 	if !c.Now.Before(deadline) {
 		return contract.Result{}, contract.Refuse(contract.CodeLeaseNotHeld)
 	}
-	if err := s.owned.In(c.Tx).Delete("deadlines", handoverDeadlineKey(d.ID, deadline)); err != nil {
+	if err := s.owned.In(c.Tx).Delete("deadlines", deadlineKey(deadline, core.RuleHandoverUncertain, d.ID)); err != nil {
 		return contract.Result{}, err
 	}
 	d.Handover, d.HandoverLease = "handed", nil
-	return s.saveHandover(c, d, data{})
+	return s.saveDeliveryOK(c.Tx, d, true, data{})
 }
 
-func (s *Service) saveHandover(c *op.Call, d deliveryRecord, result data) (contract.Result, error) {
-	if err := s.saveDelivery(c.Tx, &d); err != nil {
+func (s *Service) saveDeliveryAndStamp(tx *storage.Tx, d *deliveryRecord) error {
+	err := s.saveDelivery(tx, d)
+	if err == nil {
+		d.UpdatedAt = contract.FormatTime(tx.Now())
+	}
+	return err
+}
+
+func (s *Service) saveDeliveryOK(tx *storage.Tx, d deliveryRecord, party bool, result data) (contract.Result, error) {
+	if err := s.saveDeliveryAndStamp(tx, &d); err != nil {
 		return contract.Result{}, err
 	}
-	d.UpdatedAt = contract.FormatTime(c.Tx.Now())
-	result["delivery"] = deliveryDetail(d, true)
+	result["delivery"] = deliveryDetail(d, party)
 	return contract.Result{Code: contract.CodeOK, Data: result}, nil
-}
-
-// H3 uses the same key and rechecks the current lease before applying expiry.
-func handoverDeadlineKey(deliveryID string, deadline time.Time) []any {
-	return []any{uint64(deadline.UnixMilli()), handoverUncertain, deliveryID}
 }
