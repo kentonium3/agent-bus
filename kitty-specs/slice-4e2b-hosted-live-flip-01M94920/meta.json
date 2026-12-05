@@ -17,5 +17,7 @@
   "target_branch": "feat/slice-4e2b-hosted-live-flip",
   "topology": "single_branch",
   "topology_settled": false,
-  "topology_source": "default"
+  "topology_source": "default",
+  "vcs": "git",
+  "source_description": "Worker B's 4e.2b mission brief (2026-12-05) via brief intake, confirmed by the lead 2026-12-05 23:37Z (DM 01M9492PWZPFKWRJYAQ2VB0KKW)."
 }

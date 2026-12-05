@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-05T23:36:55.455125Z",
+      "decision_id": "01M9492PWZPFKWRJYAQ2VB0KKW",
+      "final_answer": "Confirmed by the lead (2026-12-05 23:37Z) with changes: per-provider flip (Claude on green C1-C4 plus lifecycle; Codex after Kent's carrier decision, possibly a follow-up commit); R-PREALLOW is a conditional Kent gate only if shadowed; add FR-013 (launchArgs round-trip vector, KL20 narrowed to trim); add C-007 (#160 item A16, cli -7, as headroom); pairing-command name and vector count settled at plan.",
+      "input_key": "brief_intake_confirmation",
+      "mission_id": "01M949209FTKMHMV2H3VA065M7",
+      "mission_slug": "slice-4e2b-hosted-live-flip-01M94920",
+      "opened_by": "cli",
+      "options": [
+        "Confirm as drafted",
+        "Confirm with corrections",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": true,
+      "question": "Does the brief-intake Intent Summary and extracted FR/NFR/C set (intake-draft.md, 12 FR, 5 NFR, 6 C, risk R-PREALLOW) match the intended 4e.2b scope? Confirm, or give corrections.",
+      "rationale": null,
+      "resolved_at": "2026-12-05T23:37:56.938769Z",
+      "resolved_by": null,
+      "slot_key": "specify.intake.confirm-brief",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M949209FTKMHMV2H3VA065M7",
+  "version": 1
+}
