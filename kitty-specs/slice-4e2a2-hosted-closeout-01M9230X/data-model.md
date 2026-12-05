@@ -35,3 +35,12 @@ Arm and abandon are each one-shot: the first of the two to commit wins, and the 
 ## Journal
 
 No schema change. A resume launch's journal copies the predecessor's `hosted_create` (D74) and journals its own `hosted_turn` (D76) before dispatch.
+
+## Post-plan review round 1 (2026-12-05)
+
+See plan.md "Post-plan review amendments (round 1)". In brief:
+- The handle's `armed bool` is fail-closed: true only on a new-mode mint and after arm.
+- An unarmed handle refuses with `busy` and `retry_after`, not `state_conflict` (R1-4).
+- Arm and abandon check the launcher credential, the launch ID, the epoch, seat `starting`, `BoundSession == nil` and the placeholder proof (R1-3). Abandon decides from durable state.
+- "Opened" (redeemed) is decided from the durable proof, never from the in-memory maps (R1-1).
+- Hosted `absent` evidence is honoured only from the launcher credential (R1-6).

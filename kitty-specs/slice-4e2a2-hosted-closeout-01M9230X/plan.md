@@ -222,6 +222,54 @@ Measured on the mission branch after the refresh (`internal/buildgate/gates_test
   - Does abandon always leave the seat `uncertain` with nothing delivered?
 - Reviewers: Claude Sonnet (paula-patterns, debugger-debbie). Implementation is Codex, so the review is cross-provider. Name the models and the date in the review record.
 
+## Post-plan review amendments (round 1, 2026-12-05)
+
+Reviewers: paula-patterns and debugger-debbie, both Claude Sonnet 5.5 (`claude-sonnet-5-5`), 2026-12-05, read-only. Implementation is Codex gpt-6.2-sol, so the review is cross-provider. The driver (Claude Opus 5.5) spot-checked R1-1 in `internal/membership/hosted_attach_integration.go` and `seats.go`, and R1-2 in the T3 source at the pin. These are additions; the sections above stand unless an item here says otherwise. Under the lean rule, items ranked likely, plus security and data-loss items, are folded. The others are recorded.
+
+**Arm/abandon gate: answers to the brief's three questions.**
+1. *Can an unarmed resume handle be redeemed?* Not if both join paths stay closed. The handle path refuses in `redeemAttach` (R1-3). The proof path (`joinLaunch` with no handle) stays closed because a resume launch carries the placeholder proof and `hostedLaunchClosed()` holds for it. A vector pins both.
+2. *Can an abandon race an arm?* In the controller, the first to commit wins, and the other refuses. Arm then abandon leaves the seat armed, which is correct because arm is sent only after the own-run check passes. Abandon then arm leaves the seat `uncertain`. The CLI resolves either refusal by reading `seat status` (R1-5).
+3. *Does abandon always leave the seat uncertain with nothing delivered?* Yes for bus deliveries. It cannot recall the T3 turn, which has already been dispatched. R1-8 rewords this and adds a best-effort interrupt.
+
+**Folded (likely, security or data loss):**
+- **R1-1, likely (both reviewers): "opened" must be durable.** `hostedAttachOpened` reads the in-memory `redeemedProofDigests`, so after a controller restart a redeemed hosted seat reads as closed. Stop and reconcile would then hit the hard close and return `state_conflict` instead of `uncertain`. `hostedEvidenceOpen(r)` and resume redemption therefore decide from durable state: `Backend == "hosted" && Reservation != nil`, and either `Reservation.Proof != hostedPlaceholderDigest` (redeemed, case 1) or the lost-handle case (case 2). They never read the maps. Add a restart vector that clears both maps, then runs stop, reconcile and resume redemption.
+- **R1-2, likely (debbie): no interrupt over queued work.** Without `holdQueue`, T3 starts the next queued run after the interrupt. That is an unintended T3 write, and closeout could then never pass. So the hook reads the projection first: if any queued run exists other than the exact run, it skips the interrupt and the result is `unknown`, which leaves the seat `uncertain`. `holdQueue` stays omitted, because holding the queue would create the paused work that PD-4 refuses. Add a double vector for "queued work present at stop".
+- **R1-3, security (both): arm and abandon preconditions.** Both go through a tagged `seat.report` step that checks, as mint does:
+  - `launch.Launcher == c.Principal.CredentialID`;
+  - the launch ID and the epoch;
+  - seat `starting`, `BoundSession == nil` and the placeholder proof.
+
+  Abandon decides from that durable state, so it works after a restart with empty maps. Arm also requires the handle entry to be present. The armed flag is fail-closed: the field is `armed bool`, true only on a new-mode mint and after arm. There is no inverse "unarmed" field. The new steps use one explicit tagged discriminator field (`hosted_step`: `claim`, `arm`, `abandon`) instead of another presence-based branch (paula). a1's mint shape is unchanged.
+- **R1-4, likely (debbie): unarmed is a distinct, retryable refusal.** `redeemAttach` refuses an unarmed handle with `busy` and `retry_after`, not `state_conflict`. `hosted attach` retries with a fresh retry key per attempt, inside a bound that ends before the join deadline. Add a vector where the agent races ahead of arm.
+- **R1-5, likely (both): the CLI settles arm and abandon from `seat status`.** On a `state_conflict` from arm or abandon, or on a replayed arm `ok`, the CLI reads `seat status` and reports what it shows. Resume reports success only when `seat status` shows ready.
+- **R1-6, security (paula): only the launcher may release on evidence.** For hosted seats, `applySeatEvidence` honours `absent` only when `Principal.CredentialID == Reservation.Launcher`. This makes the Summary's "release decided from durable state" exact: case 1 trusts the launching CLI's evidence, and case 2 trusts no report.
+- **R1-7, likely (debbie): bad journals give `unknown`.** A missing, unreadable or corrupt journal, or one with a nil `Hosted`, maps to `unknown` with no dereference. One test for each. This is also the path a second home takes.
+- **R1-8 (both): abandon wording and interrupt.** "Nothing delivered" means no bus delivery. On abandon, the CLI sends a best-effort interrupt of the resume run by its exact run ID, only when no other queued run exists (R1-2). Known limit 2 also covers this run.
+- **R1-9, likely (paula): `observeLaunch` gets the journal.** Its signature changes at its call sites so that the hook gets the full journal. The sizes below count this.
+
+**Recorded, not folded (plausible or rare):**
+- **R1-10 (both): stop after a crash.** Re-running the hook after a crash between the interrupt and the report is safe. Terminal status is monotonic, an interrupt of a terminal run is a no-op, and force-stop is sent only when the run is still non-terminal, with its `runId` (the `superseded` fence). No new marker. A test covers a crash between interrupt and report.
+- **R1-11 (paula's likely 1, ranked as a known limit): an agent that holds the operator bearer can send arm itself.** The gate orders an honest agent. It does not defend against a same-UID process that holds the home credential, which is inside the C-003/D73 boundary and tracked on kentonium3/agent-bus#119. An `arm_token` would not move that boundary, so it is not adopted. This is added as known limit 6.
+- **R1-12: `predecessor_launch_id` is a lookup hint.** Membership decides nothing from it. The CLI still checks the journal's seat and environment.
+- **R1-13: lost-handle release works from any home,** including a home with no journal. It needs no `thread_id`. Stated here, plus a vector for claim stranding: home A claims and crashes before `Launch`, then stop recovers through case 2.
+- **R1-14: stop and reconcile wait on the launch lock** held by create. WP03 states that wait's bound (NFR-002).
+- **R1-15: two-resume chain.** WP04 confirms that `rejoin` sets the joined intent's `LaunchID` to the resume launch.
+- **R1-16: handles for launches that end `uncertain` without a release** stay in memory until process exit. This is a note: such handles have expired and cannot be redeemed.
+- **R1-17: the transport and double boundary** were reviewed by debbie only (paula did not open them).
+
+**Known limit 6 (added):** the arm/abandon gate orders an honest agent's join after the own-run check. A same-UID process holding the operator bearer can arm a handle itself (C-003, D73, kentonium3/agent-bus#119).
+
+**Recount after round 1** (raw deltas added to the Sizing table's estimates):
+
+| Owner | Round-1 delta | New raw total | With margin | Cap needed |
+|---|---:|---:|---:|---|
+| CLI | +20–33 (R1-2, R1-4, R1-5, R1-7, R1-8, R1-9) | +163–233 | — | 6,403–6,473 |
+| Membership | +12–19 (R1-1, R1-3, R1-4, R1-6) | +82–111 | ×1.5 = +123–167 | 5,101–5,145: **may exceed 5,119**, so PD-6 applies (cap raised by the measured delta in the same commit) |
+| Transport | 0 | +40–55 | — | 675–690 |
+| Double | +10–15 (queued at stop, arm race) | +90–125 | — | 555–590 |
+
+Product is now about 326–455 and test and support about 800–1,080, both still inside C-008. No split.
+
 ## Project Structure
 
 ### Documentation (this mission)
