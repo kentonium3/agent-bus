@@ -13,6 +13,9 @@ requirement_refs:
 planning_base_branch: feat/slice-4e2a2-hosted-closeout
 merge_target_branch: feat/slice-4e2a2-hosted-closeout
 branch_strategy: Planning artifacts for this mission were generated on feat/slice-4e2a2-hosted-closeout. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-4e2a2-hosted-closeout unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-4e2a2-hosted-closeout-01M9230X
+base_commit: a19215aedda5a876a49751c943f4d4128bc0ba7d
+created_at: '2026-12-05T19:14:43.287832+00:00'
 subtasks:
 - T017
 - T018
