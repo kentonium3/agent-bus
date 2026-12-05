@@ -186,6 +186,39 @@ docs/design/          D78, D79, vectors, known limits
 - **Sequencing/depends-on**: IC-05 plus the live run and Kent's gates
 - **Risks**: none beyond the gate.
 
+## Post-plan review amendments (round 1, 2026-12-05)
+
+Reviewer: reviewer-renata, Claude Opus 5.5 (`claude-opus-5-5`), read-only, cross-provider to the Codex plan inputs, at `1f23df53`, posture block `0a96fb54`. Verdict: REQUEST CHANGES; every change is a plan edit. B verified P3 and P5 in code. These are additions; where they differ from earlier sections, they win. P5 waits for the lead's ruling, and P8 is B's runbook fix.
+
+- **P1 (likely, security): the PD-1 core split moves into WP01.**
+  - WP01 now contains `HostedLaunchAllowed(provider)` (tagged returns true, shipped false) together with the FR-002 re-key, so its FR-002 tests go red then green in one commit on an open-admission tagged build.
+  - **WP02 depends on WP01.** WP02 no longer owns the core policy file or the `HostedLaunchAllowed` call sites that WP01 re-keys, so there is no ownership overlap.
+- **P2 (likely, correctness/data; the lead's hardest-weighted item): the admission transaction is fully specified.**
+  - Under the feature lock, the success write is a **second transaction that re-runs the full invoke/`startSeat` path with an "admitted" flag**. That covers hold, slot limit, continuity, seat and provider.
+  - The same transaction **re-runs `findRetry` and `retry.reserve`**, so the outcome is reserved atomically with the reservation. A lost-reply retry with the same key then finds the outcome and replays it (`pipeline.go:121-127, 355, 364, 380-384`).
+  - `TestHostedStartAdmission` gains two cases, each naming its risk:
+    - a same-key retry after success replays the identical reply with exactly one reservation;
+    - a hold set between the snapshot and the write refuses with `operator_stopped`.
+- **P3 (security must-cover, B-verified): hosted start requires the placeholder digest.**
+  - `startSeat` stores `launch_proof_sha256` from the request (`membership/seat_start.go:45-47, :124`), and `hostedAttachOpened` treats any non-placeholder digest as redeemed. So a raw hosted start with a chosen digest could be bound by a handleless join, skipping mint, arm and abandon.
+  - **Fix in WP01:** a hosted start with a non-placeholder `launch_proof_sha256` **refuses**.
+  - Must-cover test on the same fixture: a non-placeholder hosted start refuses; a placeholder start reserves; a handleless join on that reservation refuses.
+  - Mitigation note: the path needs the operator bearer, which is inside D73.
+- **P4 (plausible, cheap): a pure policy function and CI coverage.**
+  - Policy is `hostedLaunchAllowed(goos, provider)`: a switch defaulting to **false** for an unknown provider and for windows, in both builds. It is table-tested on linux, covering every goos and provider row in both the tagged and shipped variants. That is FR-009's owning test.
+  - `./internal/api` is added to the tagged CI job (`ci.yml:368`), so the open-path api tests run.
+- **P6 (plausible): the `cli/seat.go:63` `hostedClosed()` call is added to WP01,** re-keyed on `Backend == "hosted"`, with the `cli/seat_start_test.go:905` call site. After the flip, `consentCommand` must not return a terminal `AttachCommand` for a hosted seat. (This is an out-of-map cli edit, named in the commit.)
+- **P7 (likely, docs): PD-8 gets its test row and owner.**
+  - **Owning test (WP03, cli):** a `session join --attempt` replay of a handle-carrying join prints **no `launch_proof`**, checked with a planted proof. **Positive control:** the normal attach still saves the proof file.
+  - **WP05 retires a1 known limit 10**, citing that test.
+- **P9 (plausible): `hc-hosted-create-closed-control` gets a subject per flip.**
+  - **WP06 narrows it** to "Codex closed".
+  - **WP07 retargets it** to Windows-closed, or retires it with the count adjusted and the reason recorded.
+  - The flip WPs own the vector-count change.
+- **P10 (plausible): tests re-grounded from the fixture floor.** cli tests **250–450** (was 120–230). They carry PD-4 config, `hosted pair`, PD-8, FR-004, FR-006, FR-010 and FR-013. api tests **60–120** (was 30–65), covering replay, hold, placeholder and OS. The new test total is **615–1,225**. Product is unchanged at +202 to +420. Recount after tasks.
+
+**Revised WP dependencies:** WP01 (now with the core policy split, P3 and P6) → WP02 (admission path, P2, P4 CI) → WP03 → WP04 → WP05 → live run → WP06 → WP07.
+
 ## Post-plan review brief (B)
 
 - **Security:** FR-002 on an open-admission build. Can a non-launcher release a redeemed hosted seat? Can a handleless join succeed? Does the re-key keep redeemed seats bindable?
