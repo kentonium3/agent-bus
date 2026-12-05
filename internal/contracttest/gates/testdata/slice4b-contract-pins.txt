@@ -10,14 +10,14 @@ c2d21a0cd51e65f236e6eebeba2526127b46160f045aea8a7ca81200fcbcdeb2  docs/design/sl
 44c65ef2805a15a50e52b530cd1c7e014b3c8dbed09871fe67ade1e04a9e1a92  docs/design/slice-1-contracts/schemas/local/bearer-store.schema.json
 66a875326e876a5bee5fe23b9b81d438268f41a3044a82ceae30fa955c4aff9a  docs/design/slice-1-contracts/schemas/local/hosted-feature.schema.json
 dd92311b96a3301bb4d8f540823ab0cfba52dbb38928a6fe26f02a94cb2a041d  docs/design/slice-1-contracts/schemas/local/wake-config.schema.json
-bb4834c32e50dd75c3c6608f95cd072ecb7707b4bbf577a8925089ff7bda9096  docs/design/slice-1-contracts/schemas/store/membership-seats.schema.json
+7d137bd59d0aaade1ea37d3ff7211e56f6ad9b1d7e9b65fec4863fa999c51c72  docs/design/slice-1-contracts/schemas/store/membership-seats.schema.json
 1e5f6911f4f03e675e8a1ba8692de6227a7a01ec720cadba6fe37a445d184c58  docs/design/slice-1-contracts/schemas/store/status-observations.schema.json
 a353566efb0cb885a6d572a4b089d24ebd6088b47b29490f844553572d59ee94  docs/design/slice-1-contracts/vectors/cli-join.json#cli-join-launch-id-unsupported
 225623cddfaa4a6087dc109335f9f435534c7113bb6a624e8c0c279c9d0a5964  docs/design/slice-1-contracts/vectors/join.json#join-launch-and-scope
 3a71890305e34b0622f36f45b7f1554f16eae42c1650c13215e8292e8f6f9767  docs/design/slice-1-contracts/vectors/join.json#join-unknown-launch
-3dcb87b123540ff676c559f3f5a530776e5c3376e5bbbec42d03594b0313f420  docs/design/slice-4-contracts/README.md
+cddcb513b697e088d7dcb269b41b15136bbd7ad210252dcf21a85abd84cd5fa9  docs/design/slice-4-contracts/README.md
 4545b2e090d662eddb2fb552af5eb5d82444d9d406191cd35feafa6096686393  docs/design/slice-4-contracts/catalogue.json
-0609b06104a690ce21e1e78302ee2c1e51221550d30a4e76b63e0385f05bdfd9  docs/design/slice-4-contracts/contract-tests.md
+187d6e4d2b7763e30a1a92a621bfb0d5f8897d8b230a1b054641aeada171121a  docs/design/slice-4-contracts/contract-tests.md
 3917b899afdedc3cdcfde7258a9403e4bb4c30657cd884f23df45cff872c0a35  docs/design/slice-4-contracts/package.json
 d6493886957d16021055919ca856a1d9f717252daf4f02947770216e9262be83  docs/design/slice-4-contracts/schemas/cli/seat.configure.response.schema.json
 cf6f71280baf39e2ea1933a1afc1ad392790b189690bf095bdd800e61f749c99  docs/design/slice-4-contracts/schemas/cli/seat.pause.response.schema.json

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/launcher"
@@ -10,6 +11,10 @@ import (
 )
 
 func (c *Client) lockLaunch(id string) (string, func(), error) {
+	return c.lockLaunchWithin(id, -1)
+}
+
+func (c *Client) lockLaunchWithin(id string, wait time.Duration) (string, func(), error) {
 	if !contract.ValidLaunchID(id) {
 		return "", nil, contract.Refuse(contract.CodeResponseInvalid)
 	}
@@ -21,7 +26,7 @@ func (c *Client) lockLaunch(id string) (string, func(), error) {
 	if err != nil {
 		return "", nil, err
 	}
-	release, err := platform.Lock(lock)
+	release, err := platform.LockWithin(lock, false, wait)
 	if err != nil {
 		return "", nil, err
 	}
@@ -106,17 +111,31 @@ func (j launchJournal) dispatchEvidence(launch seatLaunch) string {
 	return "unknown"
 }
 
-func observeLaunch(ctx context.Context, child launcher.Child, mode string, view seatView, pin *launchTarget, bus ProvisioningTuple) launcher.Observation {
+var hostedEvidenceHook func(context.Context, string, ProvisioningTuple, launchJournal, bool) (string, launcher.Observation)
+
+func observeLaunch(ctx context.Context, child launcher.Child, mode string, view seatView, journal launchJournal, root string, bus ProvisioningTuple) (string, launcher.Observation) {
+	if view.Backend == "hosted" && hostedEvidenceHook != nil {
+		return hostedEvidenceHook(ctx, root, bus, journal, mode == "--stop")
+	}
+	dispatch, pin := journal.dispatchEvidence(*view.Launch), journal.Target
 	if view.Backend != "hosted" && pin.matches(child) {
 		result := invokeSeatChild(child, ctx, mode, launcher.ChildInput{
 			ID: view.Launch.ID, Seat: view.ID, Machine: view.Machine, Endpoint: pin.Endpoint,
 			Origin: bus.Origin, Hat: bus.Hat, TrustRootSHA256: bus.TrustRootSHA256,
 		})
 		if result.Process == launcher.Alive || result.Process == launcher.Absent {
-			return result.Process
+			return dispatch, result.Process
 		}
 	}
-	return launcher.Unknown
+	return dispatch, launcher.Unknown
+}
+
+// Limit the tagged path's wait for a concurrent create on this home.
+func (c *Client) lockEvidence(ctx context.Context, id string) (string, func(), error) {
+	if deadline, ok := ctx.Deadline(); ok && hostedEvidenceHook != nil {
+		return c.lockLaunchWithin(id, max(0, min(time.Second, time.Until(deadline))))
+	}
+	return c.lockLaunch(id)
 }
 
 func addSeatEvidence(body map[string]json.RawMessage, view seatView, dispatch string, process launcher.Observation) {
@@ -145,7 +164,7 @@ func (run *writeRun) consentCommand(ctx context.Context, root string, child laun
 		return ""
 	}
 	journal, _ := readDispatchJournal(path, id)
-	if observeLaunch(ctx, child, "--probe", view, journal.Target, run.store.tuple()) != launcher.Alive {
+	if _, process := observeLaunch(ctx, child, "--probe", view, journal, root, run.store.tuple()); process != launcher.Alive {
 		return ""
 	}
 	return child.AttachCommand(seat, id, journal.Target.Endpoint)
@@ -161,7 +180,12 @@ func (run *writeRun) sendStop(ctx context.Context, root string, child launcher.C
 	if json.Unmarshal(a.Intent.Body, &pin) != nil {
 		return Reply{}, contract.Refuse(contract.CodeRecordCorrupt)
 	}
-	path, unlock, err := c.lockLaunch(pin.ID)
+	if hostedEvidenceHook != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, run.dst.timeout)
+		defer cancel()
+	}
+	path, unlock, err := c.lockEvidence(ctx, pin.ID)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -171,13 +195,12 @@ func (run *writeRun) sendStop(ctx context.Context, root string, child launcher.C
 		if err != nil || status.Code != contract.CodeOK {
 			return seatReplyFor(status, a.Operation), err
 		}
-		if view.hostedClosed() {
+		if view.hostedClosed() && hostedEvidenceHook == nil {
 			return Reply{}, contract.Refuse(contract.CodeStateConflict)
 		}
 		if view.Launch != nil && view.Launch.ID == pin.ID && view.Epoch == pin.Epoch {
 			journal, _ := readDispatchJournal(path, pin.ID)
-			dispatch := journal.dispatchEvidence(*view.Launch)
-			probe := observeLaunch(ctx, child, "--stop", view, journal.Target, run.store.tuple())
+			dispatch, probe := observeLaunch(ctx, child, "--stop", view, journal, root, run.store.tuple())
 			var body map[string]json.RawMessage
 			_ = json.Unmarshal(a.Intent.Body, &body)
 			addSeatEvidence(body, view, dispatch, probe)
@@ -190,6 +213,11 @@ func (run *writeRun) sendStop(ctx context.Context, root string, child launcher.C
 			return Reply{}, err
 		}
 	}
+	if hostedEvidenceHook != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), run.dst.timeout)
+		defer cancel()
+	}
 	reply, sent := run.transmit(ctx, run.bearer)
 	if reply.Code == contract.CodeOutcomeUnknown && sent {
 		return withAttempt(reply, run.cmd, a.Ref, false), nil
@@ -200,25 +228,29 @@ func (run *writeRun) sendStop(ctx context.Context, root string, child launcher.C
 func (c *Client) reconcileSeat(ctx context.Context, req Request) (Reply, error) {
 	id := req.Query["seat"]
 	reply, view, err := seatStatus(ctx, c, req.Root, id)
-	if err != nil || view.Launch == nil || view.hostedClosed() || view.State != "uncertain" && view.State != "starting" {
+	if err != nil || view.Launch == nil || view.hostedClosed() && hostedEvidenceHook == nil || view.State != "uncertain" && view.State != "starting" {
 		return reply, err
 	}
 	cfg, err := c.local.ReadConfig()
 	if err != nil {
 		return Reply{}, err
 	}
-	path, unlock, err := c.lockLaunch(view.Launch.ID)
+	if hostedEvidenceHook != nil && view.Backend == "hosted" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, time.Duration(cfg.ResponseTimeoutSeconds)*time.Second)
+		defer cancel()
+	}
+	path, unlock, err := c.lockEvidence(ctx, view.Launch.ID)
 	if err != nil {
 		return Reply{}, err
 	}
 	defer unlock()
 	journal, _ := readDispatchJournal(path, view.Launch.ID)
-	dispatch := journal.dispatchEvidence(*view.Launch)
 	store, err := c.local.loadBearers()
 	if err != nil {
 		return Reply{}, err
 	}
-	probe := observeLaunch(ctx, seatChild(cfg), "--probe", view, journal.Target, store.tuple())
+	dispatch, probe := observeLaunch(ctx, seatChild(cfg), "--probe", view, journal, req.Root, store.tuple())
 	report, reportErr := c.sendSeatReport(ctx, req.Root, view, dispatch, probe)
 	reply, current, err := seatStatus(ctx, c, req.Root, id)
 	if reportErr != nil || report.Code != contract.CodeOK {

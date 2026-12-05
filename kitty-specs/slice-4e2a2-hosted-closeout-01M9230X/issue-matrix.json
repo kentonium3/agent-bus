@@ -1,0 +1,77 @@
+{
+  "rows": {
+    "#10": {
+      "evidence_ref": "a1 post-merge finding number, not an issue (bare ref, see mission record)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "a1 post-merge finding 10: settle the hosted attempt on a replayed ok",
+      "verdict": "not-applicable",
+      "wp": "WP03"
+    },
+    "#14": {
+      "evidence_ref": "a1 post-merge finding number, not an issue (bare ref, see mission record)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "a1 post-merge finding 14: RunFor requires a non-empty run ID",
+      "verdict": "not-applicable",
+      "wp": "WP01"
+    },
+    "#154": {
+      "evidence_ref": "context: kentonium3/agent-bus#154 is owned by slice 4e.2b; a2 records the pointer only",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Present role instructions before the hosted acknowledgement (4e.2b)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#155": {
+      "evidence_ref": "context: PR #155 is the merged a1 PR; no a2 work",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#7": {
+      "evidence_ref": "a1 post-merge finding number, not an issue (bare ref, see mission record)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "a1 post-merge finding 7: re-check provider and queue on the attach retry path",
+      "verdict": "not-applicable",
+      "wp": "WP03"
+    },
+    "#88": {
+      "evidence_ref": "context: Windows service log change merged from main (kentonium3/agent-bus#88); no a2 work",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

@@ -173,7 +173,15 @@ func (s *hostedSuite) providerSequence(ctx context.Context, p hostedProvider, pr
 	}
 }
 
+func requireHostedExecutables(t *testing.T) {
+	t.Helper()
+	if os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN") == "" || os.Getenv("AGENT_BUS_4D_PRODUCT_BIN") == "" {
+		t.Skip("managed fixture executables missing: set AGENT_BUS_4D_CANDIDATE_BIN and AGENT_BUS_4D_PRODUCT_BIN")
+	}
+}
+
 func TestHostedProviderSequence(t *testing.T) {
+	requireHostedExecutables(t)
 	var work context.Context
 	ctx, cancel := hostedRun(t, func(verify context.Context) {
 		outer, outerOK := t.Deadline()
@@ -218,7 +226,9 @@ func TestHostedCreateVector(t *testing.T) {
 		{"hc-hosted-origin-mismatch", hostedOriginRows},
 	} {
 		t.Run(vector.id, func(t *testing.T) {
-			if vector.id != "hc-hosted-transport-pairing" && os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN") == "" {
+			if vector.id == "hc-hosted-pairing-restore" || vector.id == "hc-hosted-create-closed-control" {
+				requireHostedExecutables(t)
+			} else if vector.id != "hc-hosted-transport-pairing" && os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN") == "" {
 				t.Skip("managed fixture executable missing")
 			}
 			if vector.id == "hc-hosted-create-closed-control" {
@@ -226,6 +236,7 @@ func TestHostedCreateVector(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 				defer cancel()
 				cmd := exec.CommandContext(ctx, "go", "build", "-mod=readonly", "-tags=hostedintegration", "-o", ordinary, "./cmd/agent-bus")
+				cmd.Dir = hostedModuleRoot()
 				cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off", "GOWORK=off", "GOTELEMETRY=off", "GOVCS=*:off")
 				must(t, cmd.Run() == nil, "ordinary tagged helper build")
 				t.Setenv("AGENT_BUS_4D_ORDINARY_BIN", ordinary)
@@ -468,6 +479,7 @@ type hostedSuite struct {
 	t *testing.T
 	hostedProvider
 	dir, root, state, base, candidate, release, worker, childLog, key, origin, bearer, requestLog, launchID, attemptRef string
+	controllerLogs                                                                                                      *[]string
 	double                                                                                                              *t3double.Fixture
 	clock                                                                                                               clockwire.Wire
 	now, deadline                                                                                                       time.Time
@@ -544,7 +556,9 @@ func (s *hostedSuite) startArgs(key string) []string {
 }
 
 func (s *hostedSuite) read(path string) []byte {
-	return hostedValue(os.ReadFile(path))(s.t)
+	file := hostedValue(os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0))(s.t)
+	defer file.Close()
+	return hostedValue(hostedReadCapture(file, hostedCaptureLimit))(s.t)
 }
 
 // cliOutcome scans both streams for fixture canaries when supplied, then checks the exit status and code.
@@ -622,6 +636,9 @@ func (s *hostedSuite) start(binary string) {
 	file := hostedValue(os.CreateTemp(s.dir, "controller-log-"))(t)
 	cmd.Stderr, s.requestLog = file, file.Name()
 	must(t, fixture.StartServer(cmd, done, false) == nil, "controller start")
+	if s.controllerLogs != nil {
+		*s.controllerLogs = append(*s.controllerLogs, s.requestLog)
+	}
 	s.running, s.stop = true, func() {
 		if !stopped {
 			stopped, s.running = true, false

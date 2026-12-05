@@ -20,11 +20,11 @@ type attachHandle struct {
 	digest [sha256.Size]byte
 	expiry time.Time
 	thread string
+	armed  bool
 }
 
 var attachMu sync.Mutex
 var attachHandles = map[string]attachHandle{}
-var redeemedProofDigests = map[string]struct{}{}
 
 type attachReplyKey string
 
@@ -32,13 +32,7 @@ func init() {
 	configureHostedAttach = hostedAttachOp
 	redeemHostedAttach = redeemAttach
 	hostedAttachOpened = func(launch *seatLaunch) bool {
-		if launch == nil || launch.Proof == hostedPlaceholderDigest {
-			return false
-		}
-		attachMu.Lock()
-		defer attachMu.Unlock()
-		_, redeemed := redeemedProofDigests[launch.Proof]
-		return redeemed
+		return launch != nil && launch.Proof != hostedPlaceholderDigest
 	}
 }
 
@@ -53,6 +47,9 @@ func hostedAttachOp(s *Service, operation *op.Op) {
 	} else {
 		operation.Handle = s.reportOrMintAttach
 		replyField = "attach_handle"
+		shape.Members = append(shape.Members,
+			contract.Member{Name: "hosted_step", Shape: strEnum("claim", "arm", "abandon")},
+			contract.Member{Name: "claim", Shape: shaShape})
 	}
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		if isJoin && obj.Has("attach_handle") {
@@ -63,6 +60,9 @@ func hostedAttachOp(s *Service, operation *op.Op) {
 				return invalidSeatField("/bearer_sha256", "missing")
 			}
 			return nil
+		}
+		if obj.Has("hosted_step") || obj.Has("claim") {
+			return checkHostedStep(obj)
 		}
 		if obj.Has("thread_id") {
 			if isJoin || obj.Has("dispatch") || obj.Has("process") {
@@ -105,11 +105,13 @@ func (s *Service) reportOrMintAttach(c *op.Call) (contract.Result, error) {
 		Launch string `json:"launch_id"`
 		Thread string `json:"thread_id"`
 		Epoch  uint64 `json:"hold_epoch"`
+		Step   string `json:"hosted_step"`
+		Claim  string `json:"claim"`
 	}
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
 	}
-	if body.Thread == "" {
+	if body.Step == "" && body.Thread == "" {
 		return s.reportSeat(c)
 	}
 	r, err := s.seat(c.Tx, body.Seat)
@@ -120,6 +122,9 @@ func (s *Service) reportOrMintAttach(c *op.Call) (contract.Result, error) {
 	if r.Backend != "hosted" || r.State != "starting" || r.BoundSession != nil || launch == nil || launch.ID != body.Launch ||
 		launch.Proof != hostedPlaceholderDigest || launch.Launcher != c.Principal.CredentialID || body.Epoch != r.HoldEpoch {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	if body.Step != "" {
+		return s.hostedStep(c, r, body.Step, body.Claim)
 	}
 	expiry, err := contract.ParseTime(launch.Deadline)
 	if err != nil {
@@ -132,7 +137,7 @@ func (s *Service) reportOrMintAttach(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	entry := attachHandle{digest: sha256.Sum256([]byte(value)), expiry: expiry, thread: body.Thread}
+	entry := attachHandle{digest: sha256.Sum256([]byte(value)), expiry: expiry, thread: body.Thread, armed: launch.Mode == "new"}
 	c.Tx.OnCommitted(func() {
 		attachMu.Lock()
 		defer attachMu.Unlock()
@@ -149,10 +154,16 @@ func redeemAttach(s *Service, c *op.Call, r seatRecord, body joinBody) error {
 	entry := attachHandles[launch.ID]
 	attachMu.Unlock()
 	// Thread equality is an anti-crosstalk check, not authentication.
-	if c.Principal.Kind != op.Base || r.Backend != "hosted" || launch.Mode != "new" || launch.Proof != hostedPlaceholderDigest ||
+	if r.Backend != "hosted" || launch.Proof != hostedPlaceholderDigest ||
+		!(launch.Mode == "new" && c.Principal.Kind == op.Base || launch.Mode == "resume" && c.Principal.Kind == op.Session) ||
 		!c.Now.Before(entry.expiry) || entry.thread != body.ThreadID ||
 		subtle.ConstantTimeCompare(entry.digest[:], digest[:]) != 1 {
 		return contract.Refuse(contract.CodeStateConflict)
+	}
+	if !entry.armed {
+		refusal := contract.Refuse(contract.CodeBusy)
+		refusal.RetryAfter = 1
+		return refusal
 	}
 	proof, err := core.GenerateSecret()
 	if err != nil {
@@ -167,7 +178,6 @@ func redeemAttach(s *Service, c *op.Call, r seatRecord, body joinBody) error {
 		attachMu.Lock()
 		defer attachMu.Unlock()
 		delete(attachHandles, launch.ID)
-		redeemedProofDigests[launch.Proof] = struct{}{}
 	})
 	c.Tx.Scratch()[attachReplyKey(launch.ID)] = proof
 	return nil

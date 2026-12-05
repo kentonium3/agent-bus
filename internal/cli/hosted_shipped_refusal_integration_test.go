@@ -45,32 +45,8 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 	}
 	for _, provider := range []struct{ driver, model string }{{"claude_code", "claude-model"}, {"codex", "codex-model"}} {
 		t.Run(provider.driver, func(t *testing.T) {
-			f := newShippedRefusalFixture(t, tagged, provider.driver)
-			f.start(tagged)
-			f.call(tagged, nil, contract.CodeOK, "identity", "issue", "--max-registrations", "1",
-				"--expires-in-seconds", "120", "--secret-out", filepath.Join(f.home, "registration"))
-			f.call(tagged, nil, contract.CodeOK, "identity", "register", "--registration-secret-file",
-				filepath.Join(f.home, "registration"), "--provider", provider.driver, "--model", provider.model)
-			f.call(tagged, nil, contract.CodeCouldNotCheck, "start", "--seat", "fixture-seat", "--new", "--retry-key-file", f.keyFile)
-			f.stop()
-			f.pair()
-			launch, conversation, ref := f.seedReservation()
-			f.start(tagged)
-
-			f.replay(ref, provider.driver, provider.model)
-			turns := f.double.TurnTexts()
-			if f.double.Counts().Launch != 1 || len(turns) != 1 {
-				t.Fatal("expected exactly one tagged create and one attach turn")
-			}
-			instruction, handle, ok := strings.Cut(turns[0], "\n")
-			if !ok || len(handle) != 43 || !strings.Contains(instruction, "agent-bus hosted attach "+conversation+" "+launch) {
-				t.Fatal("attach turn did not identify the seeded launch")
-			}
+			f, launch, conversation, handle := bootstrapHostedSeat(t, tagged, provider.driver, provider.model)
 			thread := f.thread(launch)
-			controllerEnv := f.childEnv
-			f.childEnv = append(f.childEnv, "T3CODE_THREAD_ID="+thread)
-			f.call(tagged, strings.NewReader(handle+"\n"), contract.CodeOK, "hosted", "attach", conversation, launch)
-			f.childEnv = controllerEnv
 			proof := string(f.readLocal("launches", launch, "proof"))
 			var bearers struct {
 				Base     struct{ Bearer string }
@@ -140,7 +116,7 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 			shippedMust(t, err)
 			query := url.Values{"launch_id": {launch}, "launch_confirmation": {mac}, "launch_nonce": {channel.ReadinessChallenge}}
 			readinessPath := "observation/report?" + query.Encode()
-			shippedReadiness, applied := f.reportReadiness(readinessPath, session.Bearer, body)
+			_, applied := f.reportReadiness(readinessPath, session.Bearer, body)
 			if applied {
 				t.Fatal("shipped controller applied hosted readiness")
 			}
@@ -151,6 +127,14 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 			if len(start) != 1 || start["seat"] != "fixture-seat" {
 				t.Error("shipped start should refuse with only the occupied seat identifier")
 			}
+			f.call(shipped, nil, contract.CodeStateConflict, "session", "stop", "--seat", "fixture-seat")
+			f.call(shipped, nil, contract.CodeCouldNotCheck, "start", "--seat", "fixture-seat", "--resume")
+			f.rejectAttachBody("seat/report", "fixture-shipped-step", f.operator, map[string]any{"seat": "fixture-seat",
+				"launch_id": launch, "hold_epoch": 0, "hosted_step": "arm"})
+			if after := f.request(http.MethodGet, "seat/status?seat=fixture-seat", "", f.operator, nil, contract.CodeOK); string(after) != string(state) {
+				t.Fatal("shipped lifecycle commands changed the ready seat")
+			}
+
 			if f.double.Counts() != before || len(f.double.TurnTexts()) != 1 {
 				t.Fatal("shipped refusals caused T3 calls")
 			}
@@ -160,22 +144,69 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 				t.Fatal("hosted commands invoked the fixture provider program")
 			}
 			f.stop()
+			f.withStore(true, func(_ *storage.Store, tx *storage.Tx, membership *storage.Bucket, seat map[string]any) error {
+				tx.SetNow(time.Now().UTC().Truncate(time.Millisecond))
+				tx.Change(storage.Change{By: "command", Name: "session.stop"})
+				seat["state"] = "uncertain"
+				return membership.PutRecord("seats", []any{"fixture-seat"}, seat)
+			})
+			f.start(shipped)
+			// Reconcile would normally run on an uncertain seat. A shipped status
+			// returns it as-is and the shipped controller refuses the evidence.
+			before = f.double.Counts()
+			var projection struct {
+				Data struct{ Seat struct{ State string } }
+			}
+			shippedMust(t, json.Unmarshal(f.call(shipped, nil, contract.CodeOK, "seat", "status", "--seat", "fixture-seat"), &projection))
+			if projection.Data.Seat.State != "uncertain" || f.double.Counts() != before {
+				t.Fatal("shipped status reconciled the uncertain hosted seat")
+			}
+			f.post("seat/report", "fixture-shipped-evidence", f.operator, map[string]any{"seat": "fixture-seat", "launch_id": launch,
+				"hold_epoch": 0, "dispatch": "completed", "process": "absent"}, contract.CodeStateConflict)
+			f.stop()
 
 			control.start(tagged)
-			// These two checks prove refusal, not build discrimination. The tagged
-			// controller's redeemed-proof registry is process-local and is lost on
-			// restart. See known limit 14 in contract-tests.md.
-			taggedReadiness, _ := control.reportReadiness(readinessPath, session.Bearer, body)
-			if string(taggedReadiness) != string(shippedReadiness) {
-				t.Error("tagged readiness response data differs from the shipped refusal")
+			// F1 resolved a1 known limit 14 on 2026-12-05: the redeemed proof
+			// survives restart. Guard against both builds refusing on the same store.
+			_, taggedApplied := control.reportReadiness(readinessPath, session.Bearer, body)
+			if !taggedApplied {
+				t.Error("tagged controller did not apply hosted readiness after restart")
 			}
-			taggedConfirm := control.post("session/join", confirmKey, session.Bearer, confirm, contract.CodeStateConflict)
-			if string(taggedConfirm) != string(shippedConfirm) {
-				t.Error("tagged confirmation response data differs from the shipped refusal")
-			}
+			control.post("session/join", confirmKey, session.Bearer, confirm, contract.CodeOK)
 			control.stop()
 		})
 	}
+}
+
+// Bootstrap a real tagged controller with the explicitly installed attach hook.
+func bootstrapHostedSeat(t *testing.T, tagged, driver, model string) (*shippedRefusalFixture, string, string, string) {
+	f := newShippedRefusalFixture(t, tagged, driver)
+	f.start(tagged)
+	f.call(tagged, nil, contract.CodeOK, "identity", "issue", "--max-registrations", "1",
+		"--expires-in-seconds", "120", "--secret-out", filepath.Join(f.home, "registration"))
+	f.call(tagged, nil, contract.CodeOK, "identity", "register", "--registration-secret-file",
+		filepath.Join(f.home, "registration"), "--provider", driver, "--model", model)
+	f.call(tagged, nil, contract.CodeCouldNotCheck, "start", "--seat", "fixture-seat", "--new", "--retry-key-file", f.keyFile)
+	f.stop()
+	f.pair()
+	launch, conversation, ref := f.seedReservation(shippedStartKey, "new", "")
+	f.start(tagged)
+
+	f.replay(ref, driver, model)
+	turns := f.double.TurnTexts()
+	if f.double.Counts().Launch != 1 || len(turns) != 1 {
+		t.Fatal("expected exactly one tagged create and one attach turn")
+	}
+	instruction, handle, ok := strings.Cut(turns[0], "\n")
+	if !ok || len(handle) != 43 || !strings.Contains(instruction, "agent-bus hosted attach "+conversation+" "+launch) {
+		t.Fatal("attach turn did not identify the seeded launch")
+	}
+	thread := f.thread(launch)
+	controllerEnv := f.childEnv
+	f.childEnv = append(f.childEnv, "T3CODE_THREAD_ID="+thread)
+	f.call(tagged, strings.NewReader(handle+"\n"), contract.CodeOK, "hosted", "attach", conversation, launch)
+	f.childEnv = controllerEnv
+	return f, launch, conversation, handle
 }
 
 type shippedRefusalFixture struct {
@@ -322,7 +353,7 @@ func (f *shippedRefusalFixture) pair() {
 	}
 }
 
-func (f *shippedRefusalFixture) replay(ref, provider, model string) {
+func (f *shippedRefusalFixture) replayWorker(ref, provider, model string) *exec.Cmd {
 	f.t.Helper()
 	binary, err := os.Executable()
 	shippedMust(f.t, err)
@@ -330,14 +361,20 @@ func (f *shippedRefusalFixture) replay(ref, provider, model string) {
 	cmd := f.command(f.ctx, binary, "-test.run=^TestHostedShippedReplayWorker$")
 	cmd.Env = append(cmd.Env, "AGENT_BUS_TEST_HOSTED_REPLAY="+ref, "AGENT_BUS_TEST_HOSTED_ROOT="+f.root,
 		"AGENT_BUS_TEST_HOSTED_BASE="+f.base, "AGENT_BUS_TEST_HOSTED_PROVIDER="+provider, "AGENT_BUS_TEST_HOSTED_MODEL="+model)
-	if output, err := cmd.CombinedOutput(); err != nil {
+	return cmd
+}
+
+func (f *shippedRefusalFixture) replay(ref, provider, model string) {
+	f.t.Helper()
+	if output, err := f.replayWorker(ref, provider, model).CombinedOutput(); err != nil {
 		f.t.Fatalf("tagged replay worker failed: %v\n%s", err, output)
 	}
 }
 
 func TestHostedShippedReplayWorker(t *testing.T) {
 	ref := os.Getenv("AGENT_BUS_TEST_HOSTED_REPLAY")
-	if ref == "" {
+	command := os.Getenv("AGENT_BUS_TEST_HOSTED_COMMAND")
+	if ref == "" && command == "" {
 		t.Skip("requires the shipped refusal fixture")
 	}
 	local, err := cli.DefaultLocal()
@@ -355,6 +392,11 @@ func TestHostedShippedReplayWorker(t *testing.T) {
 			return release, contract.CodeOK
 		}, install.LoadT3Pairing)
 	cli.InstallHostedAttach()
+	if command != "" {
+		var args []string
+		shippedMust(t, json.Unmarshal([]byte(command), &args))
+		os.Exit(cli.Main(args, nil, os.Stdout, os.Stderr))
+	}
 	reply, err := cli.NewClient(local, nil).ReplayAttempt(t.Context(), ref)
 	shippedMust(t, err)
 	if reply.Code != contract.CodeOK {
@@ -368,7 +410,7 @@ func (f *shippedRefusalFixture) command(ctx context.Context, bin string, args ..
 	return cmd
 }
 
-func (f *shippedRefusalFixture) call(bin string, input io.Reader, want contract.Code, args ...string) {
+func (f *shippedRefusalFixture) call(bin string, input io.Reader, want contract.Code, args ...string) []byte {
 	f.t.Helper()
 	if args[0] != "hosted" {
 		args = append(args, "--root", f.root)
@@ -386,6 +428,7 @@ func (f *shippedRefusalFixture) call(bin string, input io.Reader, want contract.
 	if json.Unmarshal(out, &response) != nil || response.Code != want || exit != contract.ExitCode(want) {
 		f.t.Fatalf("%s %s returned exit %d and code %s, want %s", args[0], args[1], exit, response.Code, want)
 	}
+	return out
 }
 
 func (f *shippedRefusalFixture) start(bin string) {
@@ -449,9 +492,9 @@ func (f *shippedRefusalFixture) request(method, path, key, bearer string, body m
 	return response.Data
 }
 
-func (f *shippedRefusalFixture) seedReservation() (string, string, string) {
+func (f *shippedRefusalFixture) seedReservation(key, mode, predecessor string) (string, string, string) {
 	f.t.Helper()
-	ref := shippedHash("seat.start\x00" + f.origin + "\x00fixture-seat\x00" + shippedStartKey)[:16]
+	ref := shippedHash("seat.start\x00" + f.origin + "\x00fixture-seat\x00" + key)[:16]
 	var epoch *int
 	shippedMust(f.t, json.Unmarshal(f.readLocal(platform.AttemptLocksDir, ref+".base"), &epoch))
 	var attempt struct {
@@ -463,7 +506,7 @@ func (f *shippedRefusalFixture) seedReservation() (string, string, string) {
 	conversation := contract.NewConversationRef()
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	deadline := now.Add(30 * time.Second)
-	intent := map[string]any{"schema_version": 1, "seat": "fixture-seat", "mode": "new", "launch_proof_sha256": shippedHash("")}
+	intent := map[string]any{"schema_version": 1, "seat": "fixture-seat", "mode": mode, "launch_proof_sha256": shippedHash("")}
 	raw, err := json.Marshal(intent)
 	shippedMust(f.t, err)
 	digest, err := contract.IntentSHA256("seat.start", raw)
@@ -483,10 +526,20 @@ func (f *shippedRefusalFixture) seedReservation() (string, string, string) {
 		if seat["state"] != "vacant" || seat["hold"] != false || seat["backend"] != "hosted" {
 			return errors.New("expected a vacant, unheld hosted seat before fixture reservation")
 		}
-		view := map[string]any{"launch_id": launch, "conversation_ref": conversation, "mode": "new", "reserved_at": contract.FormatTime(now),
+		if predecessor != "" {
+			var ok bool
+			conversation, ok = seat["conversation_ref"].(string)
+			if !ok || conversation == "" {
+				return errors.New("released seat lost its conversation")
+			}
+		}
+		view := map[string]any{"launch_id": launch, "conversation_ref": conversation, "mode": mode, "reserved_at": contract.FormatTime(now),
 			"join_deadline": contract.FormatTime(deadline), "dispatch": "outstanding", "process": "unknown"}
+		if predecessor != "" {
+			view["predecessor_launch_id"] = predecessor
+		}
 		data, err := json.Marshal(map[string]any{"launch": view, "current": nil,
-			"seat": map[string]any{"id": "fixture-seat", "state": "starting", "reservation": view}})
+			"seat": map[string]any{"id": "fixture-seat", "state": "starting", "hold_epoch": *epoch, "reservation": view}})
 		if err != nil {
 			return err
 		}
@@ -494,7 +547,7 @@ func (f *shippedRefusalFixture) seedReservation() (string, string, string) {
 		seat["state"], seat["reservation"] = "starting", view
 		return errors.Join(membership.PutRecord("seats", []any{"fixture-seat"}, seat),
 			membership.PutIndex("deadlines", []any{uint64(deadline.UnixMilli()), core.RuleIntentDeadline, "seat:fixture-seat"}, nil),
-			tx.ReservePending([]any{"operator", operator, "fixture-seat"}, shippedStartKey, storage.Reservation{
+			tx.ReservePending([]any{"operator", operator, "fixture-seat"}, key, storage.Reservation{
 				Operation: "seat.start", Owner: "membership", IntentSHA256: digest,
 				Result: storage.ReservedResult{Status: "ok", Code: "ok", HTTPStatus: 200, Data: data}}))
 	})

@@ -21,6 +21,10 @@ func (e Environment) Dispatch(ctx context.Context, c Credential, in DispatchInpu
 		"messageId": in.MessageID, "text": in.Text, "attachments": []struct{}{},
 		"dispatchMode": map[string]string{"type": "start_immediately"}, "createdBy": "user", "creationSource": "web",
 	})
+	return e.dispatchCommand(ctx, c, payload)
+}
+
+func (e Environment) dispatchCommand(ctx context.Context, c Credential, payload []byte) (DispatchResult, error) {
 	var reply map[string]*uint64
 	if err := e.rpc(ctx, c, dispatchMethod, payload, &reply, "", nil); err != nil {
 		return DispatchResult{}, err

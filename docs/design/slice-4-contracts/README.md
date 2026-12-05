@@ -33,3 +33,13 @@ on Linux and macOS. The managed gate takes the untagged release helper from
 | `fake_provider` | `channel` | Select consented, declined or consent_pending behavior. |
 | `write_cli_state` | `programs`, optional `launch_account` | Select synthetic terminal and provider binaries. With a distinct launch actor, install the non-prompting fixture switch. |
 | `hosted_create_check` | `{}` | Run the fixed test and mandatory subcases selected by the vector ID. The vector supplies no executable, RPC, credential or path, and captures only symbolic outcomes. |
+
+## 4e.2b obligations (2026-12-05)
+
+- Write `predecessor_launch_id` from the joined intent when hosted admission creates a resume reservation.
+- Enable the two-homes guard when hosted admission opens the attach-enabled lifecycle (lead ruling, 19:10Z).
+- Check live that work released in T3 runs cleanly in a thread the bus stopped (A4).
+- Use a tagged controller with the CLI's `cli.InstallHostedAttach` hook installed for the live harness (C-012).
+- Present the role instructions before the acknowledgement (kentonium3/agent-bus#154).
+- At the 4e.2b flip, re-key the hosted evidence gate (case-1 launcher-only, case-2 lost-handle release) and the attach-handle requirement in `joinLaunch` on backend == hosted, not on closed admission, or rule explicitly that they lapse. Today all three are keyed on `!core.HostedLaunchAllowed()`.
+- When 4e.2b writes `predecessor_launch_id`, a superseding freeze row adds it to the public `reservation_view` (slice-1 `common.schema.json`, `additionalProperties false`); today only the tagged test helper sets it, so shipped replies are byte-identical.

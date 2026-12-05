@@ -3,12 +3,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
-	"io"
+	"fmt"
+	"go/ast"
+	"go/format"
+	"go/parser"
+	"go/token"
 	"maps"
 	"os"
 	"path/filepath"
@@ -81,12 +87,9 @@ func hostedImplicitHomes(cwd string) []string {
 			return nil
 		}
 		defer file.Close()
-		if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
-			return nil
-		}
 		const maxMarker = 16 << 20 // Match discovery's local file limit.
-		data, err := io.ReadAll(io.LimitReader(file, maxMarker+1))
-		if err != nil || len(data) > maxMarker {
+		data, err := hostedReadCapture(file, maxMarker)
+		if err != nil {
 			return nil
 		}
 		target, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir:")
@@ -119,9 +122,25 @@ func hostedProtected(path string) bool {
 			return false
 		}
 		resolved, absErr := filepath.Abs(resolved)
-		sep := string(filepath.Separator)
-		return err != nil || absErr != nil || path == resolved || strings.HasPrefix(path, strings.TrimSuffix(resolved, sep)+sep)
+		return err != nil || absErr != nil || hostedWithin(path, resolved)
 	})
+}
+
+// For case-only variants, confirm the alias by identity on the actual volume.
+func hostedWithin(path, home string) bool {
+	for dir := path; ; dir = filepath.Dir(dir) {
+		if dir == home {
+			return true
+		}
+		if strings.EqualFold(dir, home) {
+			a, aErr := os.Stat(dir)
+			b, bErr := os.Stat(home)
+			return aErr != nil || bErr != nil || os.SameFile(a, b)
+		}
+		if dir == filepath.Dir(dir) {
+			return false
+		}
+	}
 }
 
 // hostedModuleRoot walks up from the working directory to the nearest go.mod, or returns "" at the filesystem root.
@@ -175,11 +194,11 @@ func newHostedBase(parent string) (hostedBase, error) {
 // allows admits an absolute base carrying this run's marker whose resolved path is outside every protected home.
 func (b hostedBase) allows(path string) bool {
 	resolved, err := filepath.EvalSymlinks(path)
-	if !filepath.IsAbs(path) || err != nil || hostedProtected(resolved) {
+	if !filepath.IsAbs(path) || err != nil || b.nonce == "" || hostedProtected(resolved) {
 		return false
 	}
-	marker, err := platform.ReadOwnerFile(filepath.Join(resolved, hostedMarker))
-	return err == nil && b.nonce != "" && string(marker) == b.nonce
+	marker, err := hostedReadOwnerCapture(filepath.Join(resolved, hostedMarker), len(b.nonce))
+	return err == nil && string(marker) == b.nonce
 }
 
 // witness discovers the instance through 4d's runtime-record check. The first witness records the
@@ -225,8 +244,11 @@ func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]
 		}
 	}
 	data, err := json.Marshal(record)
-	if err != nil || hostedCaptureFailure("evidence", string(data), true, code, bearer) != "" {
-		return "evidence_canary"
+	if err != nil || len(data) > hostedCaptureLimit {
+		return "evidence_unavailable"
+	}
+	if failure := hostedCaptureFailure("evidence", string(data), true, code, bearer); failure != "" {
+		return failure
 	}
 	for _, row := range record.Rows {
 		if !slices.ContainsFunc(hostedProviders[:], func(p hostedProvider) bool { return p.driver == row.Provider }) ||
@@ -324,6 +346,36 @@ func TestHostedLiveGuardHomesPrecedence(t *testing.T) {
 	must(t, slices.Equal(hostedImplicitHomes(cwd), []string{filepath.Join(worktree, ".t3"), configured, defaultBase}), "linked worktree precedence")
 }
 
+// The precedence fixtures exercise known sources. Pin the selector body as well so
+// an unprovisioned new source can't silently escape the protected-home list.
+func TestHostedLiveGuardDiscoveryDrift(t *testing.T) {
+	path := filepath.Join(hostedModuleRoot(), "internal", "hostedtransport", "discovery.go")
+	src := hostedValue(os.ReadFile(path))(t)
+	fingerprint := func(src []byte) string {
+		t.Helper()
+		file := hostedValue(parser.ParseFile(token.NewFileSet(), "", src, 0))(t)
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if ok && fn.Name.Name == "discoveryBase" {
+				var body bytes.Buffer
+				must(t, format.Node(&body, token.NewFileSet(), fn.Body) == nil, "format discovery selector")
+				return fmt.Sprintf("%x", sha256.Sum256(body.Bytes()))
+			}
+		}
+		t.Fatal("discoveryBase missing")
+		return ""
+	}
+	const pinned = "5c215352fe96abce593e86d0dba83d28b6362004e1ba16524769bf55db0d59e5"
+	got := fingerprint(src)
+	must(t, got == pinned, "discovery selector changed: review protected homes, then repin "+got)
+	const before = "home, err := os.UserHomeDir()"
+	mutated := bytes.Replace(src, []byte(before), []byte(`if base := os.Getenv("T3CODE_FIXTURE_HOME"); base != "" {
+		return base
+	}
+	`+before), 1)
+	must(t, fingerprint(mutated) != pinned, "detect a transport-only home source")
+}
+
 func TestHostedLiveGuardWitness(t *testing.T) {
 	base := hostedValue(newHostedBase(t.TempDir()))(t)
 	double := t3double.New(nil)
@@ -367,7 +419,112 @@ func TestHostedLiveGuardEvidence(t *testing.T) {
 		must(t, os.MkdirAll(filepath.Dir(path), 0700) == nil && (filepath.Base(entry) == "." && os.Mkdir(path, 0700) == nil || os.WriteFile(path, nil, 0600) == nil) && write() == "evidence_dir_foreign" && os.RemoveAll(top) == nil, "foreign entry in the evidence directory")
 	}
 	must(t, write() == "", "clean evidence created, so no earlier refusal created it")
-	before := string(hostedValue(os.ReadFile(evidence))(t))
+	before := string(hostedValue(hostedReadOwnerCapture(evidence, hostedCaptureLimit))(t))
 	must(t, platform.CheckOwnerOnly(evidence) == nil && json.Valid([]byte(before)) && write() == hostedDestinationRefused &&
-		string(hostedValue(os.ReadFile(evidence))(t)) == before, "0600 evidence exists, and a second create leaves it untouched")
+		string(hostedValue(hostedReadOwnerCapture(evidence, hostedCaptureLimit))(t)) == before, "0600 evidence exists, and a second create leaves it untouched")
+}
+
+func TestHostedLiveGuardControllerLogs(t *testing.T) {
+	private := t.TempDir()
+	first := filepath.Join(private, "suite-first", "controller-log-first")
+	second := filepath.Join(private, "suite-second", "controller-log-second")
+	for _, path := range []string{first, second} {
+		must(t, os.Mkdir(filepath.Dir(path), 0700) == nil, "fixture suite")
+	}
+	check := func(want bool) {
+		t.Helper()
+		_, available := hostedLiveCaptures(t.TempDir(), []string{first, second}, nil, nil, nil)["controller_log"]
+		must(t, available == want, "every expected controller log must be nonempty")
+	}
+	must(t, os.WriteFile(first, []byte("first"), 0600) == nil &&
+		os.WriteFile(filepath.Join(filepath.Dir(second), "controller-log-other"), []byte("unrelated"), 0600) == nil, "fixture logs")
+	check(false)
+	must(t, os.WriteFile(second, nil, 0600) == nil, "fixture empty second log")
+	check(false)
+	must(t, os.WriteFile(second, []byte("second"), 0600) == nil, "fixture second log")
+	check(true)
+}
+
+func TestHostedLiveGuardCaptureBounds(t *testing.T) {
+	const limit = hostedCaptureLimit
+	for _, channel := range hostedCaptureChannels {
+		t.Run(channel, func(t *testing.T) {
+			dir := t.TempDir()
+			capture := func(size int) bool {
+				t.Helper()
+				var args, environment []string
+				streams := map[string]*os.File{}
+				var logs []string
+				switch channel {
+				case "argv":
+					args = []string{strings.Repeat("x", size)}
+				case "env":
+					environment = []string{strings.Repeat("x", size)}
+				default:
+					path := filepath.Join(dir, channel)
+					if channel == "controller_log" {
+						logs = []string{path}
+					}
+					file := hostedValue(os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600))(t)
+					defer file.Close()
+					must(t, file.Truncate(int64(size)) == nil, "fixture capture size")
+					if channel == "stdout" || channel == "stderr" {
+						streams[channel] = file
+					}
+				}
+				_, available := hostedLiveCaptures(dir, logs, args, environment, streams)[channel]
+				return available
+			}
+			must(t, capture(1), "normal capture available")
+			must(t, !capture(limit+1), "oversized capture unavailable")
+		})
+	}
+	t.Run("evidence", func(t *testing.T) {
+		dir := hostedValue(os.MkdirTemp(t.TempDir(), "evidence-"))(t)
+		captures := map[string]string{}
+		for _, channel := range hostedCaptureChannels {
+			captures[channel] = "capture"
+		}
+		record := hostedEvidence{Machine: strings.Repeat("x", limit+1)}
+		must(t, writeHostedEvidence(dir, record, captures, "synthetic-code", "synthetic-bearer") == "evidence_unavailable", "oversized evidence unavailable")
+		record.Machine = "fixture"
+		must(t, writeHostedEvidence(dir, record, captures, "synthetic-code", "synthetic-bearer") == "", "normal evidence written")
+		path := filepath.Join(dir, "evidence.json")
+		must(t, os.Truncate(path, limit+1) == nil, "oversized evidence file")
+		data, err := hostedReadOwnerCapture(path, limit)
+		must(t, data == nil && errors.Is(err, os.ErrInvalid), "oversized evidence read refuses without partial data")
+	})
+	t.Run("markers", func(t *testing.T) {
+		parent := t.TempDir()
+		base := hostedValue(newHostedBase(parent))(t)
+		must(t, base.allows(base.path), "normal run marker admitted")
+		must(t, os.Truncate(filepath.Join(base.path, hostedMarker), int64(len(base.nonce)+1)) == nil &&
+			!base.allows(base.path), "oversized run marker refused")
+
+		marker := filepath.Join(parent, ".git")
+		must(t, os.WriteFile(marker, []byte("gitdir: fixture/worktrees/linked"), 0600) == nil &&
+			len(hostedImplicitHomes(parent)) > 0, "normal discovery marker admitted")
+		must(t, os.Truncate(marker, (16<<20)+1) == nil &&
+			hostedImplicitHomes(parent) == nil, "oversized discovery marker refused")
+	})
+}
+
+func TestHostedLiveGuardCaseAlias(t *testing.T) {
+	parent := hostedValue(filepath.EvalSymlinks(t.TempDir()))(t)
+	protected, alias := filepath.Join(parent, "Protected"), filepath.Join(parent, "protected")
+	must(t, os.Mkdir(protected, 0700) == nil, "fixture protected home")
+	if _, err := os.Stat(alias); os.IsNotExist(err) {
+		t.Skip("temporary filesystem is case-sensitive")
+	} else {
+		must(t, err == nil, "probe temporary filesystem case behavior")
+	}
+	t.Setenv("T3CODE_HOME", protected)
+	base := hostedBase{nonce: "synthetic-marker"}
+	inner := filepath.Join(alias, "nested")
+	must(t, os.Mkdir(inner, 0700) == nil, "fixture protected descendant")
+	for _, path := range []string{alias, inner} {
+		must(t, os.WriteFile(filepath.Join(path, hostedMarker), []byte(base.nonce), 0600) == nil, "fixture copied marker")
+		resolved := hostedValue(filepath.EvalSymlinks(path))(t)
+		must(t, hostedProtected(resolved) && !base.allows(path), "refuse differently cased protected path")
+	}
 }

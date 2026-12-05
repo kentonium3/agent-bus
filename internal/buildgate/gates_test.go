@@ -33,16 +33,16 @@ var budgets = []budget{
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1302, []string{"internal/governance"}},
-	{"membership", 5119, []string{"internal/membership"}}, // WP02: measured 194-line increase for tagged hosted attach
+	{"membership", 5119, []string{"internal/membership"}}, // WP03: measured 5,107 lines after durable attach proof
 	{"messaging", 2421, []string{"internal/messaging"}},   // #143: min(2450, 2351 * 103 / 100)
 	{"roster", 357, []string{"internal/roster"}},
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
-	{"cli", 6240, []string{"internal/cli", "cmd/agent-bus"}}, // WP05: measured +66 for Claude pre-allow
+	{"cli", 6585, []string{"internal/cli", "cmd/agent-bus"}}, // WP05: measured +9; post-merge: measured +18 for resume settlement and write deadlines
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
-	{"transport", 635, []string{hostedTransport}},            // WP05: measured +10 for dedicated instance selection
-	{"t3double", 465, []string{hostedDouble}},                // WP05: measured +15 for opt-in Claude instance and write counts
+	{"transport", 702, []string{hostedTransport}},            // WP01: measured +67 for exact-run stop and projection reads
+	{"t3double", 560, []string{hostedDouble}},                // WP01: measured +95 for exact-run stop fixtures
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 797, []string{"internal/launcher"}},         // #143: exact receiver cap
 	{"wake", 2280, []string{"internal/wake"}},                // #143: min(2288, 2214 * 103 / 100)
@@ -353,12 +353,30 @@ func TestHostedIntegrationIsolation(t *testing.T) {
 				pkg.ImportPath == module+"internal/install" && slices.Contains(pkg.GoFiles, "restore_hostedintegration.go") != tagged {
 				t.Errorf("unexpected hosted dependency or source selection in %s with tags %q", pkg.ImportPath, tag)
 			}
+			var closeoutFiles []string
+			switch pkg.ImportPath {
+			case module + "internal/membership":
+				closeoutFiles = []string{"hosted_closeout_integration.go"}
+				if slices.Contains(pkg.TestGoFiles, "hosted_closeout_integration_test.go") != tagged {
+					t.Errorf("unexpected predecessor fixture selection with tags %q", tag)
+				}
+			case module + "internal/cli":
+				closeoutFiles = []string{"hosted_closeout_integration.go", "hosted_resume_integration.go"}
+			case module + hostedTransport:
+				closeoutFiles = []string{"stop.go"}
+			}
+			for _, file := range closeoutFiles {
+				if slices.Contains(pkg.GoFiles, file) != tagged {
+					t.Errorf("unexpected selection of %s in %s with tags %q", file, pkg.ImportPath, tag)
+				}
+			}
 			switch pkg.ImportPath {
 			case module + "internal/membership", module + "internal/cli":
 				delete(missing, pkg.ImportPath)
 				if slices.Contains(pkg.GoFiles, "hosted_attach_integration.go") != tagged ||
 					slices.Contains(pkg.TestGoFiles, "hosted_attach_integration_test.go") != tagged ||
-					pkg.ImportPath == module+"internal/cli" && slices.Contains(pkg.XTestGoFiles, "hosted_shipped_refusal_integration_test.go") != tagged {
+					pkg.ImportPath == module+"internal/cli" && (slices.Contains(pkg.XTestGoFiles, "hosted_shipped_refusal_integration_test.go") != tagged ||
+						slices.Contains(pkg.XTestGoFiles, "hosted_lifecycle_integration_test.go") != tagged) {
 					t.Errorf("unexpected hosted attach source selection in %s with tags %q", pkg.ImportPath, tag)
 				}
 			}

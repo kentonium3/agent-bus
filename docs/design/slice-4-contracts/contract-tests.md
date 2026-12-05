@@ -442,3 +442,81 @@ Wire also checks that the hosted proof appears in the live redemption reply
 and the channel-confirmation request, and checks the process output and local
 files throughout the exchange. A dash denotes a channel without a check in
 the named tests.
+
+## Slice 4e.2a2 lifecycle coverage (2026-12-05)
+
+The slice adds **0 shipped vectors**. Stop, closeout, release and resume require
+the tagged controller and an installed CLI hook (a1 lead ruling, option b).
+`TestHostedLifecycle` runs the offline chain for Claude Code and Codex.
+`TestHostedShippedRefusesAfterBootstrap` checks the same-store shipped boundary.
+The existing vectors, IDs and 79-pass gate count carry forward byte for byte.
+
+| Refusal or release risk | Owning test and paired evidence |
+|---|---|
+| Uncertain stop could release live work | `TestHostedStopRequiresExactTerminalEvidence` checks exact-run terminal evidence and T3 write counts on the same journal. |
+| Uncertain closeout could release a live binding | `TestHostedCloseoutReadsOnlyAndRequiresMatchingProjection` checks refusal and affirmative closeout with zero T3 writes. |
+| Release without evidence could clear a redeemed seat (SC-007) | `TestHostedStopOrdersReleaseAgainstAttachRedemption` pairs redeemed-without-evidence refusal with case-2 release, handle pruning and admission of a new start at the membership boundary. |
+| An old launch could reopen after resume | `TestHostedResumeHandleArmAndAbandonGate` checks stale launch evidence and the current handle at the controller boundary. |
+| A second CLI home could create another thread | `TestHostedCreateClaimFencesSecondHome` checks one T3 create and rejects the second home before it sends another. |
+| A resume fence miss could dispatch a turn | `TestHostedResumeFencesAndReadiness` checks zero unintended writes on fence misses and a single context-free turn on a clean resume. |
+| Paused work could be unheld, or the refusal could strand the operator | `TestHostedResumeRetryAfterClearingPausedWork` checks the refusal and zero T3 writes, then cancels the held item and reaches ready on an immediate repeat. |
+| Another run could open delivery | `TestHostedResumeFencesAndReadiness` checks abandon and the exact-run interrupt count, paired with own-run arm and readiness. |
+
+### Slice 4e.2a2 secret-by-channel coverage
+
+| Channel | Owning test and canary scope |
+|---|---|
+| Claim, arm and abandon request and reply bodies | `TestHostedResumeReportDeadlineAndSecrecy` scans the three report bodies and their generated replies for credentials and the raw create command ID. The claim fixture checks the expected digest. |
+| Paused-work refusal | `TestHostedResumeRetryAfterClearingPausedWork` checks the named paused item, recovery text and the refusal canaries. |
+| Interrupt body and resume turn | `TestHostedLifecycle` scans the captured interrupt body and resume instruction. Each turn admits its own attach handle in the a1 position. |
+| Force-stop body | `TestHostedStopReplyBounds` checks the outbound body captured by its loopback fixture. |
+| Resume journals, CLI output, logs, seat status, request counters and stored results | `TestHostedLifecycle` scans the resume journals, worker and command output, status, T3 counters, the durable seat and lifecycle retry records. |
+
+The scans plant each synthetic canary in the captured channel and require
+detection. The raw create command ID belongs to the owner-only create journal.
+The report and durable claim carry its digest.
+
+`TestHostedStopReplyBounds` owns the blocked interrupt and force-stop replies.
+`TestHostedResumeFencesAndReadiness` owns the blocked own-run projection,
+`TestHostedResumeBusyDeadline` owns attach's busy retry, and
+`TestHostedResumeReportDeadlineAndSecrecy` owns blocked claim, arm and abandon
+replies. `TestHostedStopBoundsBlockedDoubleReplyAndLaunchLock` owns the blocked
+projection and launch-lock wait. The tagged integration job repeats the affected
+packages three times on Linux and macOS.
+
+## Slice 4e.2a2 known limits and boundary (2026-12-05)
+
+1. Pausing work in T3 between the last projection read and the resume dispatch can let the `user`/`web` turn unhold that work.
+2. Lost-handle release can leave a T3 attach run active. The T3 projection can change between the queue read and interrupt, and case-2 release can vacate an abandoned seat while its turn still runs (R2-5).
+3. Resume from another CLI home is refused because the predecessor journal lives in the launching home.
+4. Force-stop has no durable receipt or generation fence (kentonium3/agent-bus#119). Only the exact projection provides teardown evidence.
+5. A lost mint reply loses the attach handle. Case-2 stop recovers the reservation.
+6. The arm/abandon gate orders an honest agent's join. A same-UID process with the operator bearer can arm itself (C-003, D73, kentonium3/agent-bus#119).
+7. Expired handles for unreleased uncertain launches stay in memory until process exit (R1-16).
+8. A hosted reservation starts with the placeholder proof (R2-4). Admission is closed, so WP02 had no hosted reservation creation path on which to pin that assumption.
+9. The tagged test helper seeds `predecessor_launch_id`. The writer belongs to 4e.2b when hosted admission opens.
+10. Create sends the claim only in the attach-enabled lifecycle (lead ruling, 19:10Z). Create-only stays byte-identical (NFR-006). The two-homes guard goes live in 4e.2b.
+11. An unreadable journal path can fail the safe-path check with `unsafe_location` and strand an uncertain seat until the path is fixed (lead ruling, 19:14Z).
+12. Tagged `sendStop` applies the operation deadline and the 1 s launch-lock bound to non-hosted seats as well (lead ruling, 19:14Z).
+13. `TestHostedCreateVector/hc-launch-lookup-reopen/lookup-mismatch` can fail with `join deadline swept` when run directly with fixture inputs. Run it through `vectorgate --logical-time`, as with the two WP06 provisioned cases (lead ruling, 17:22Z).
+14. A lost abandon report leaves the seat starting. The unarmed handle expires without becoming redeemable.
+15. The 2 s own-run bound abandons a run that T3 starts later. The seat becomes uncertain and the late run can continue.
+16. Resume attach uses the launching home's operator bearer to read the seat deadline (attach runs on the launching CLI home).
+17. A copied CLI home (same operator credential, attempt and predecessor journal) defeats the resume claim: each copy can mint a handle, arm is keyed on the launch ID, and a copy's paused-work cleanup stop can demote a seat the other copy redeemed. Inside D73 same-UID; same-home concurrency is excluded by the launch lock held for the whole resume.
+
+**2026-12-05 update to a1.** F1 (WP03) resolves a1 known limit 14. The durable
+proof identifies a redeemed reservation across controller restarts. For a1's
+recovery notes, run `agent-bus session stop --seat <seat>` in the tagged lifecycle.
+An unbound reservation with the placeholder proof can be released across
+controller restart. A redeemed reservation needs affirmative teardown evidence.
+
+### Slice 4e.2a2 lean audit (2026-12-05)
+
+- Cut the raw tagged-versus-shipped reply difference check. The test still checks whether readiness was applied.
+- Collapsed `TestHostedJournalGuard` to one case for unknown evidence leaving the seat uncertain and one for an unsafe path refusing before a report.
+- The post-plan CLI estimate was +163–233 lines (6,403–6,473). WP03 added 148 and WP04 added 170, for +318 (6,558). The increase came from R1-2, R1-4, R1-5, R1-7, R1-8 and R1-9, the F1 fold from WP02 review, the predecessor projection and resume-hook handoff gaps in WP04, and limiting the create claim to the attach lifecycle. With lead approval the driver raised the WP03 ceiling from +140 to +160 and the WP04 ceiling from +120 to +170. Caps rose by measured deltas.
+- WP06 T030 pins a hash of `discoveryBase`; it does not share a list of discovery sources.
+- WP06 T029 does not cover macOS NFD aliases.
+- The double's `SeedQueuedRun` ID can collide in rare cases.
+- The shared replay guard covers resume after a journaled turn. Resume has no separate replay-after-turn case.
+- Other pre-claim refusals can leave a starting reservation until its join deadline. A paused-work refusal sends a case-2 stop so the operator can retry after clearing the queue.

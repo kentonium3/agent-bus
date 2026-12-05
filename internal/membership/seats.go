@@ -57,13 +57,14 @@ type seatConfiguration struct {
 }
 
 type seatLaunchView struct {
-	ID           string `json:"launch_id"`
-	Conversation string `json:"conversation_ref"`
-	Mode         string `json:"mode"`
-	ReservedAt   string `json:"reserved_at"`
-	Deadline     string `json:"join_deadline"`
-	Dispatch     string `json:"dispatch"`
-	Process      string `json:"process"`
+	ID                  string `json:"launch_id"`
+	Conversation        string `json:"conversation_ref"`
+	Mode                string `json:"mode"`
+	ReservedAt          string `json:"reserved_at"`
+	Deadline            string `json:"join_deadline"`
+	Dispatch            string `json:"dispatch"`
+	Process             string `json:"process"`
+	PredecessorLaunchID string `json:"predecessor_launch_id,omitempty"`
 }
 
 type seatLaunch struct {
@@ -71,6 +72,7 @@ type seatLaunch struct {
 	Launcher           string `json:"launcher"`
 	Proof              string `json:"launch_proof_sha256"`
 	ReadinessChallenge string `json:"readiness_challenge,omitempty"`
+	HostedCreateClaim  string `json:"hosted_create_claim,omitempty"`
 }
 
 type seatView struct {

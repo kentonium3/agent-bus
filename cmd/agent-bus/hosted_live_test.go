@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ import (
 // TestHostedLive runs only on Kent's go. The harness deletes nothing: Kent revokes, stops T3 and removes the base.
 func TestHostedLive(t *testing.T) {
 	base, environment, credential, dir, private, code, thread := hostedBase{}, t3.Environment{}, t3.Credential{}, "", "", "", ""
+	var controllerLogs []string
 	evidence := hostedEvidence{Machine: os.Getenv("AGENT_BUS_4E1_MACHINE"), Accounts: map[string]string{}}
 	ctx, _ := hostedRun(t, func(verify context.Context) {
 		if environment.ID() == "" {
@@ -52,23 +54,7 @@ func TestHostedLive(t *testing.T) {
 		if !evidence.GrantResolved || !evidence.BearerRejected || !evidence.BaseGone {
 			t.Error(result)
 		}
-		captures := map[string]string{"argv": strings.Join(os.Args, "\x00"), "env": strings.Join(os.Environ(), "\x00")}
-		for _, channel := range hostedCaptureChannels[2:] {
-			paths, err := filepath.Glob(cmp.Or(map[string]string{"controller_log": filepath.Join(private, "suite-*", "controller-log-*")}[channel], filepath.Join(dir, channel)))
-			own := map[string]*os.File{"stdout": os.Stdout, "stderr": os.Stderr}[channel]
-			for i := 0; i < len(paths) && err == nil; i++ {
-				var data []byte
-				if own == nil {
-					data, err = platform.ReadOwnerFile(paths[i])
-				} else {
-					data, err = hostedReadOwnStream(paths[i], own) // the linked file must be this run's own stream
-				}
-				paths[i] = string(data)
-			}
-			if err == nil && len(paths) > 0 {
-				captures[channel] = strings.Join(paths, "\x00")
-			}
-		}
+		captures := hostedLiveCaptures(dir, controllerLogs, os.Args, os.Environ(), map[string]*os.File{"stdout": os.Stdout, "stderr": os.Stderr})
 		failure := writeHostedEvidence(dir, evidence, captures, code, credential.AccessToken())
 		must(t, failure == "", failure)
 	})
@@ -107,6 +93,7 @@ func TestHostedLive(t *testing.T) {
 	for _, p := range providers {
 		suite := hostedValue(os.MkdirTemp(private, "suite-"))(t)
 		s := newHostedSuiteIn(t, ctx, p, suite, controller, controller)
+		s.controllerLogs = &controllerLogs
 		s.base, s.environment, s.credential = base.path, environment, credential
 		s.provision("127.0.0.1", nil)
 		must(t, install.PublishT3Pairing(s.root, "", "", func() (string, string, time.Time, contract.Code) {
@@ -123,9 +110,93 @@ func TestHostedLive(t *testing.T) {
 	must(t, len(providers) == len(hostedProviders) && len(evidence.Rows) == 4*len(hostedProviders), "both_providers_required") // select, create, lookup, changed_payload per provider
 }
 
+const hostedCaptureLimit = 64 << 20
+
+func hostedLiveCaptures(dir string, controllerLogs, args, environment []string, streams map[string]*os.File) map[string]string {
+	captures := map[string]string{}
+	for channel, values := range map[string][]string{"argv": args, "env": environment} {
+		remaining := hostedCaptureLimit - max(len(values)-1, 0)
+		for _, value := range values {
+			if remaining < 0 {
+				break
+			}
+			remaining -= len(value)
+		}
+		if remaining >= 0 {
+			captures[channel] = strings.Join(values, "\x00")
+		}
+	}
+	for _, channel := range hostedCaptureChannels[2:] {
+		if channel == "controller_log" {
+			if data, err := hostedReadControllerLogs(controllerLogs); err == nil {
+				captures[channel] = data
+			}
+			continue
+		}
+		path := filepath.Join(dir, channel)
+		var data []byte
+		var err error
+		if channel == "stdout" || channel == "stderr" {
+			own := streams[channel]
+			if own == nil {
+				continue
+			}
+			data, err = hostedReadOwnStream(path, own)
+		} else {
+			data, err = hostedReadOwnerCapture(path, hostedCaptureLimit)
+		}
+		if err == nil {
+			captures[channel] = string(data)
+		}
+	}
+	return captures
+}
+
+func hostedReadControllerLogs(paths []string) (string, error) {
+	if len(paths) == 0 {
+		return "", os.ErrInvalid
+	}
+	var logs strings.Builder
+	for i, path := range paths {
+		if i > 0 {
+			logs.WriteByte(0)
+		}
+		data, err := hostedReadOwnerCapture(path, hostedCaptureLimit-logs.Len())
+		if err != nil || len(data) == 0 {
+			return "", os.ErrInvalid
+		}
+		logs.Write(data)
+	}
+	return logs.String(), nil
+}
+
+func hostedReadOwnerCapture(path string, limit int) ([]byte, error) {
+	file, err := platform.OpenOwnerOnly(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	return hostedReadCapture(file, limit)
+}
+
+func hostedReadCapture(file *os.File, limit int) ([]byte, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > int64(limit) {
+		return nil, os.ErrInvalid
+	}
+	data, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
+	if err != nil || len(data) > limit {
+		return nil, cmp.Or(err, os.ErrInvalid)
+	}
+	return data, nil
+}
+
 // hostedReadOwnStream reads path through one descriptor, and only if that descriptor is this process's own stream.
 func hostedReadOwnStream(path string, own *os.File) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -138,9 +209,5 @@ func hostedReadOwnStream(path string, own *os.File) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := io.ReadAll(io.LimitReader(f, 64<<20+1))
-	if err == nil && len(data) > 64<<20 {
-		err = os.ErrInvalid // too large to scan whole: unavailable, never a partial scan
-	}
-	return data, err
+	return hostedReadCapture(f, hostedCaptureLimit)
 }

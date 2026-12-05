@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -343,9 +345,146 @@ func TestRunFor(t *testing.T) {
 	if _, found := p.RunFor("other-message"); found {
 		t.Fatal("matched a different message")
 	}
+	p.Runs[0].ID = ""
+	if _, found := p.RunFor("message"); found {
+		t.Fatal("matched a run without an ID")
+	}
+	p.Runs[0] = run
 	p.Runs = append(p.Runs, Run{ID: "second-run", UserMessageID: "message", State: "queued"})
 	if _, found := p.RunFor("message"); found {
 		t.Fatal("matched an ambiguous message")
+	}
+}
+
+func TestInterruptExactRun(t *testing.T) {
+	var f *t3double.Fixture
+	f = t3double.New(func(stage string) t3double.Action {
+		if stage == "interrupt" {
+			switch len(f.InterruptPayloads()) {
+			case 1:
+				return t3double.Action{Mode: "drop"}
+			case 2:
+				return t3double.Action{Mode: "waiting"}
+			}
+		}
+		return t3double.Action{}
+	})
+	e, c := pairFixture(t, f)
+	const thread = "stop-thread"
+	launchDispatchThread(t, e, c, thread)
+	for _, message := range []string{"stop-message", "newer-message"} {
+		if _, err := e.Dispatch(t.Context(), c, DispatchInput{ThreadID: thread, CommandID: message, MessageID: message}); err != nil {
+			t.Fatalf("fixture dispatch failed: %v", err)
+		}
+	}
+	p, err := e.Lookup(t.Context(), c, thread)
+	run, found := p.RunFor("stop-message")
+	if err != nil || !found || run.State != "running" {
+		t.Fatalf("fixture run missing: %v", err)
+	}
+	for _, row := range []struct {
+		state string
+		err   error
+	}{{"interrupted", nil}, {"interrupted", RPCError{Disconnected, true}}, {"waiting", nil}} {
+		if !f.SetRunState(run.ID, "running") {
+			t.Fatal("could not reset the target run")
+		}
+		result, err := e.Interrupt(t.Context(), c, thread, run.ID)
+		if err != row.err || (result.Sequence != 0) != (row.err == nil) {
+			t.Fatalf("interrupt receipt = %+v, %v, want error %v", result, err, row.err)
+		}
+		p, err := e.Lookup(t.Context(), c, thread)
+		ended, endedFound := p.RunFor("stop-message")
+		newer, newerFound := p.RunFor("newer-message")
+		if err != nil || !endedFound || ended.State != row.state || !newerFound || newer.State != "running" {
+			t.Fatalf("interrupt did not change only its target: %v", err)
+		}
+	}
+	payloads := f.InterruptPayloads()
+	if got := f.Counts(); len(payloads) != 3 || got.Interrupt != 3 || got.Dispatch != 5 || got.Turns != 2 {
+		t.Fatalf("unexpected interrupt counts: %+v", got)
+	}
+	commandIDs := map[string]bool{}
+	for _, payload := range payloads {
+		var fields map[string]string
+		if json.Unmarshal([]byte(payload), &fields) != nil || len(fields) != 4 || fields["type"] != "run.interrupt" ||
+			fields["threadId"] != thread || fields["runId"] != run.ID || fields["commandId"] == "" || commandIDs[fields["commandId"]] {
+			t.Fatal("interrupt payload did not contain exactly the pinned fields and a fresh command ID")
+		}
+		commandIDs[fields["commandId"]] = true
+	}
+	if _, err := e.Interrupt(t.Context(), c, thread, "missing-run"); err != (RPCError{RPCFailed, true}) {
+		t.Fatalf("unknown-run interrupt error = %v", err)
+	}
+	held := f.SeedQueuedRun(thread, "held-message", true)
+	unheld := f.SeedQueuedRun(thread, "unheld-message", false)
+	p, err = e.Lookup(t.Context(), c, thread)
+	want := []Run{{ID: held, UserMessageID: "held-message", State: "queued", QueueHeld: true},
+		{ID: unheld, UserMessageID: "unheld-message", State: "queued"}}
+	if err != nil || len(p.Runs) != 4 || !slices.Equal(p.Runs[2:], want) {
+		t.Fatalf("queued fixture runs did not survive projection: %v", err)
+	}
+}
+
+// Keep unknown outcomes and ambiguous writes from being read as successful stop replies.
+func TestForceStopOutcomesAndWriteErrors(t *testing.T) {
+	modes := []string{"", "released", "releasing", "shared", "unknown", "", "drop"}
+	var f *t3double.Fixture
+	f = t3double.New(func(stage string) t3double.Action {
+		if stage == "force_stop" {
+			return t3double.Action{Mode: modes[f.Counts().ForceStop]}
+		}
+		return t3double.Action{}
+	})
+	e, c := pairFixture(t, f)
+	const thread = "force-stop-thread"
+	launchDispatchThread(t, e, c, thread)
+	for _, message := range []string{"older-message", "current-message"} {
+		if _, err := e.Dispatch(t.Context(), c, DispatchInput{ThreadID: thread, CommandID: message, MessageID: message}); err != nil {
+			t.Fatalf("fixture dispatch failed: %v", err)
+		}
+	}
+	p, err := e.Lookup(t.Context(), c, thread)
+	older, olderFound := p.RunFor("older-message")
+	current, currentFound := p.RunFor("current-message")
+	if err != nil || !olderFound || !currentFound {
+		t.Fatalf("fixture runs missing: %v", err)
+	}
+	for _, want := range []string{"killed", "released", "releasing", "shared"} {
+		if outcome, err := e.ForceStop(t.Context(), c, thread, current.ID); outcome != want || err != nil {
+			t.Fatalf("force-stop = %q, %v, want %q", outcome, err, want)
+		}
+	}
+	if outcome, err := e.ForceStop(t.Context(), c, thread, current.ID); outcome != "" || !errors.Is(err, ResponseInvalid) {
+		t.Fatalf("unknown force-stop outcome = %q, %v", outcome, err)
+	}
+	// A newer run must fence force-stop of a stale run ID.
+	if outcome, err := e.ForceStop(t.Context(), c, thread, older.ID); outcome != "" || !errors.Is(err, Superseded) {
+		t.Fatalf("stale force-stop = %q, %v", outcome, err)
+	}
+	if !f.SetRunState(current.ID, "running") {
+		t.Fatal("could not reset the target run")
+	}
+	if outcome, err := e.ForceStop(t.Context(), c, thread, current.ID); outcome != "" || err != (RPCError{Disconnected, true}) {
+		t.Fatalf("lost force-stop reply = %q, %v, want possible write", outcome, err)
+	}
+	p, err = e.Lookup(t.Context(), c, thread)
+	stopped, found := p.RunFor("current-message")
+	if err != nil || !found || stopped.State != "interrupted" {
+		t.Fatalf("lost reply fixture did not apply force-stop: %v", err)
+	}
+}
+
+func TestNonTerminalProjection(t *testing.T) {
+	const raw = `{"runs":[{"id":"one","status":"completed"},{"id":"two","status":"running"},` +
+		`{"id":"three","status":"queued","queueHeld":true},{"id":"four","status":"queued"},{"id":"five","status":"interrupted"}]}`
+	var p Projection
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		t.Fatal(err)
+	}
+	want := []Run{{ID: "two", State: "running"}, {ID: "three", State: "queued", QueueHeld: true}, {ID: "four", State: "queued"}}
+	if got := p.NonTerminal(); !slices.Equal(got, want) {
+		t.Fatalf("non-terminal runs = %+v, want %+v", got, want)
 	}
 }
 

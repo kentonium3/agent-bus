@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,15 +27,46 @@ var hostedRefusals = map[t3.Kind]contract.Code{
 	t3.ProviderSignedOut: contract.CodeUnauthenticated,
 }
 
+var hostedResumeHook func(context.Context, *writeRun, string, string, seatLaunch, launchJournal, t3.Environment, t3.Credential) Reply
+
 func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, checkpoint func(string),
 	acquire func(root, hat, origin string) (func() error, contract.Code),
 	load func(root, hat, origin, environment string) (string, time.Time, contract.Code),
 ) {
 	crashPoint = checkpoint
 	binding := new(t3.OriginBinding)
+	hostedEvidenceHook = func(ctx context.Context, root string, suite ProvisioningTuple, journal launchJournal, interrupt bool) (string, launcher.Observation) {
+		if journal.Hosted == nil || journal.HostedTurn == nil {
+			return "unknown", launcher.Unknown
+		}
+		release, code := acquire(cmp.Or(root, suiteRoot), suite.Hat, suite.Origin)
+		if code != contract.CodeOK {
+			return "unknown", launcher.Unknown
+		}
+		defer release()
+		env, err := binding.Discover(ctx, base, cwd)
+		if err != nil || env.ID() != journal.Hosted.Environment {
+			return "unknown", launcher.Unknown
+		}
+		bearer, expiry, code := load(cmp.Or(root, suiteRoot), suite.Hat, suite.Origin, env.ID())
+		credential, err := t3.NewCredential(env.ID(), bearer, [2]string{t3.ReadGrant, t3.OperateGrant}, expiry)
+		if code != contract.CodeOK || err != nil {
+			return "unknown", launcher.Unknown
+		}
+		return hostedEvidence(ctx, env, credential, journal, interrupt)
+	}
 	hostedCreateHook = func(ctx context.Context, run *writeRun, root string, intent startIntent, launch seatLaunch) Reply {
 		c, a, suite, root := run.client, &run.attempt, run.store.tuple(), cmp.Or(root, suiteRoot)
 		result := func(code contract.Code) Reply { return hostedReply(run, code, false) }
+		resume := intent.Mode == "resume"
+		if resume {
+			if hostedResumeHook == nil || hostedAttachHook == nil {
+				return result(contract.CodeStateConflict)
+			}
+			deadline, cancel := context.WithDeadline(ctx, launch.Deadline)
+			defer cancel()
+			ctx = deadline
+		}
 		rpcResult := func(err error, lookup bool) Reply {
 			if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
 				return result(refusal.Code)
@@ -46,7 +78,11 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			}
 			return hostedReply(run, code, kind == t3.TimedOut)
 		}
-		path, unlock, err := c.lockLaunch(launch.ID)
+		lock := c.lockLaunch
+		if resume {
+			lock = func(id string) (string, func(), error) { return c.lockEvidence(ctx, id) }
+		}
+		path, unlock, err := lock(launch.ID)
 		if err != nil {
 			return result(contract.CodeUnsafeLocation)
 		}
@@ -95,6 +131,9 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 		credential, err := t3.NewCredential(env.ID(), bearer, [2]string{t3.ReadGrant, t3.OperateGrant}, expiry)
 		if err != nil {
 			return rpcResult(err, false)
+		}
+		if resume {
+			return hostedResumeHook(ctx, run, path, intent.Seat, launch, journal, env, credential)
 		}
 		var settings string
 		var dedicated []t3.DedicatedProvider
@@ -157,6 +196,16 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			}
 			published("hosted_journal")
 		}
+		// The claim belongs to the opt-in attach lifecycle, which requires a tagged controller (C-012).
+		if attach != nil {
+			claimed, err := hostedClaim(ctx, run, intent.Seat, journal)
+			if err != nil {
+				return result(contract.CodeOutcomeUnknown)
+			}
+			if claimed.Code != contract.CodeOK {
+				return result(claimed.Code)
+			}
+		}
 		if a.Dispatch == nil {
 			a.Dispatch = &dispatchJournal{launch.ID, "dispatching"}
 			if err := c.record(a, "pending_reconciliation"); err != nil {
@@ -177,11 +226,16 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			return rpcResult(err, false)
 		}
 		published("hosted_reply")
-		if _, err = env.Lookup(ctx, credential, saved.Thread); err != nil {
+		projection, err := env.Lookup(ctx, credential, saved.Thread)
+		if err != nil {
 			return rpcResult(err, true)
 		}
+		// A journaled turn already fences redispatch above. Any live run here belongs to other work.
+		if attach != nil && slices.ContainsFunc(projection.Runs, func(run t3.Run) bool { return !run.Terminal() }) {
+			return result(contract.CodeStateConflict)
+		}
 		if attach != nil {
-			if err := attach(ctx, run, path, intent.Seat, launch, journal, env, credential); err != nil {
+			if err := attach(ctx, run, path, intent.Seat, launch, &journal, env, credential); err != nil {
 				return rpcResult(err, false)
 			}
 		}
@@ -189,8 +243,11 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 	}
 }
 
-func hostedReply(run *writeRun, code contract.Code, timedOut bool) Reply {
+func hostedReply(run *writeRun, code contract.Code, timedOut bool, successData ...map[string]json.RawMessage) Reply {
 	refusal := &contract.Refusal{Code: code, RetryAfter: map[contract.Code]int{contract.CodeBusy: 1}[code]}
+	if code == contract.CodeOK && len(successData) != 0 {
+		return localReply(run.attempt.Operation, refusal.WithData(successData[0]))
+	}
 	if timedOut {
 		refusal.WithData(map[string]string{"reason": "timeout"})
 	}

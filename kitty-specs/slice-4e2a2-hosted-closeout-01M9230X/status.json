@@ -1,0 +1,117 @@
+{
+  "event_count": 42,
+  "last_event_id": "01M940R2T0WQFHSZRSQ4W6P91S",
+  "materialized_at": "2026-12-05T21:11:18.592250+00:00",
+  "mission_number": "",
+  "mission_slug": "slice-4e2a2-hosted-closeout-01M9230X",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 6,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M940QJZBGMD1TKX953Z4X16V",
+      "last_transition_at": "2026-12-05T21:11:02.379655+00:00",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP01-transport-double-stop-shapes/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1840726,
+      "shell_pid_created_at": "1796488305.68"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M940QP4VVXYKHGBSEJZBM7SB",
+      "last_transition_at": "2026-12-05T21:11:05.627193+00:00",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP02-membership-release-claim-resume-gate/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1845415,
+      "shell_pid_created_at": "1796488319.06"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M940QWERPDZW4MMGZP3NETTM",
+      "last_transition_at": "2026-12-05T21:11:12.088132+00:00",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP03-cli-stop-closeout-release/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 2698329,
+      "shell_pid_created_at": "1796492028.27"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M940QZMGC2VSENT048SA665D",
+      "last_transition_at": "2026-12-05T21:11:15.344090+00:00",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP04-cli-resume-fences/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 3286732,
+      "shell_pid_created_at": "1796498078.6"
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M940R2T0WQFHSZRSQ4W6P91S",
+      "last_transition_at": "2026-12-05T21:11:18.592250+00:00",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP05-vectors-ratchet-scans-docs/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 4116246,
+      "shell_pid_created_at": "1796501558.63"
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M940QS9YPKKY0X6D67A0QCM0",
+      "last_transition_at": "2026-12-05T21:11:08.862975+00:00",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP06-live-harness-hardening/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1847804,
+      "shell_pid_created_at": "1796488331.97"
+    }
+  }
+}
