@@ -100,6 +100,10 @@ func OpenOwnerOnly(path string) (*os.File, error) {
 	return openOwnerOnly(path, windows.GENERIC_READ, shareReplace, false)
 }
 
+func openOwnerOnlyAppend(path string) (*os.File, error) {
+	return openOwnerOnly(path, windows.FILE_APPEND_DATA|windows.READ_CONTROL|windows.FILE_READ_ATTRIBUTES, shareReplace, false)
+}
+
 // CheckOwnerOnly verifies the owner and DACL of a regular file or directory.
 func CheckOwnerOnly(path string) error {
 	f, err := openOwnerOnly(path, windows.READ_CONTROL|windows.FILE_READ_ATTRIBUTES,

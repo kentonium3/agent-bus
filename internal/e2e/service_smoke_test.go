@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -129,6 +132,7 @@ func (a *smokeAllocation) gracefulCounters(t *testing.T) {
 	if a.counter(t, counter) != 1 {
 		t.Fatal("the counted request did not increment the counter once")
 	}
+	a.requireWindowsServiceLog(t)
 	a.stop(t)
 	if after, err := service.ReadRun(a.root); err != nil || after != nil {
 		t.Fatal("run record survived a graceful stop")
@@ -148,6 +152,67 @@ exit 1`, "SMOKE_PID="+strconv.Itoa(run.PID))
 		t.Fatal("restart did not preserve exactly one counted request")
 	}
 	a.stop(t)
+}
+
+func (a *smokeAllocation) requireWindowsServiceLog(t *testing.T) {
+	t.Helper()
+	name, err := service.UnitName(service.DefaultPrefix, platform.ContractPathFor(a.root, true))
+	if err != nil {
+		t.Fatal("could not compute the Windows controller log name")
+	}
+	path := filepath.Join(a.rootDir, "logs", name+".log")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		// ReadOwnerFile checks the ACL on the same handle used to read and
+		// shares delete on Windows, so the check doesn't block rotation.
+		if raw, err := platform.ReadOwnerFile(path); err == nil && hasServiceLogStart(string(raw)) {
+			bearer := strings.TrimSuffix(string(readRehearsalFile(t, filepath.Join(a.root, "operator.bearer"))), "\n")
+			if bearer == "" {
+				t.Fatal("service smoke has an empty operator bearer")
+			}
+			scanServiceLogBearer(t, string(raw), bearer)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("no owner-only controller log with a local.log-line:1 api start at %s", path)
+		case <-tick.C:
+		}
+	}
+}
+
+func hasServiceLogStart(log string) bool {
+	for line := range strings.SplitSeq(log, "\n") {
+		var entry struct {
+			Version   int    `json:"schema_version"`
+			Component string `json:"component"`
+			Event     string `json:"event"`
+		}
+		if json.Unmarshal([]byte(line), &entry) == nil && entry.Version == 1 &&
+			entry.Component == "api" && entry.Event == "start" {
+			return true
+		}
+	}
+	return false
+}
+
+func scanServiceLogBearer(t *testing.T, log, bearer string) {
+	t.Helper()
+	quoted, _ := json.Marshal(bearer)
+	raw := []byte(bearer)
+	for _, form := range []string{
+		bearer, string(quoted[1 : len(quoted)-1]), url.QueryEscape(bearer), url.PathEscape(bearer),
+		fmt.Sprintf(`\u%04x%s`, bearer[0], bearer[1:]), fmt.Sprintf("%%%02X%s", bearer[0], bearer[1:]),
+		base64.StdEncoding.EncodeToString(raw), base64.RawStdEncoding.EncodeToString(raw),
+		base64.URLEncoding.EncodeToString(raw), base64.RawURLEncoding.EncodeToString(raw),
+	} {
+		if strings.Contains(log, form) {
+			t.Fatal("controller log contains a form of the operator bearer")
+		}
+	}
 }
 
 func (a *smokeAllocation) counter(t *testing.T, name string) uint64 {
