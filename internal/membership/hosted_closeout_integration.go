@@ -81,16 +81,3 @@ func (s *Service) hostedStep(c *op.Call, r seatRecord, step, claim string) (cont
 	}
 	return s.seatResult(c, r, contract.CodeOK)
 }
-
-// Hosted admission stays closed. Tagged fixtures use the same joined intent
-// as resume validation to seed the predecessor for the CLI's journal lookup.
-func (s *Service) hostedPredecessorLaunchID(c *op.Call, r seatRecord, gone sessionRecord) (string, error) {
-	session, joined, err := s.resumeSeat(c, r)
-	if err == nil && session.ID != gone.ID {
-		err = errSeatContinuity
-	}
-	if err != nil {
-		return "", err
-	}
-	return *joined.LaunchID, nil
-}

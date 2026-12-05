@@ -424,7 +424,7 @@ func TestHostedAttachRedactedReplay(t *testing.T) {
 	_, err := os.Stat(filepath.Join(launchMaterial(f.local, evidenceLaunch), "proof"))
 	if exit != contract.ExitCode(contract.CodeCredentialMissing) || requests != 1 || !os.IsNotExist(err) ||
 		reply.Code != contract.CodeCredentialMissing ||
-		reply.Data.Recovery != "Run agent-bus session stop --seat <seat> to release the unbound hosted reservation." {
+		reply.Data.Recovery != "From the launching CLI home, run agent-bus session stop --seat <seat>; it releases once the attach run is shown ended." {
 		t.Fatal("redacted replay did not fail with the release limit")
 	}
 	wpAssertRedacted(t, out.Bytes(), "", handle)

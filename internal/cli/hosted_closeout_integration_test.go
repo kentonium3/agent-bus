@@ -333,22 +333,26 @@ func TestHostedStopBoundsBlockedDoubleReplyAndLaunchLock(t *testing.T) {
 		f.view["state"] = "uncertain"
 		for _, op := range []string{"session.stop", "seat.report"} {
 			t.Run(op, func(t *testing.T) {
-				call := func(ctx context.Context, key string) error {
+				call := func(ctx context.Context, key string) (Reply, error) {
 					if op == "session.stop" {
-						_, err := stopHosted(ctx, f.Client, key)
-						return err
+						return stopHosted(ctx, f.Client, key)
 					}
-					_, err := reconcileHosted(ctx, f.Client)
-					return err
+					return reconcileHosted(ctx, f.Client)
+				}
+				if op == "session.stop" {
+					f.expectLifecycleReport(op, "unknown", "unknown", false)
 				}
 				const bound = 500 * time.Millisecond
 				f.fault.Store(&hostedFault{"upgrade": func() t3double.Action { return t3double.Action{Mode: "stall"} }})
 				before := f.Counts()
 				ctx, cancel := context.WithTimeout(t.Context(), bound)
 				started := time.Now()
-				_ = call(ctx, "fixture-blocked-stop")
+				reply, err := call(ctx, "fixture-blocked-stop")
 				elapsed, deadlineErr := time.Since(started), ctx.Err()
 				cancel()
+				if op == "session.stop" {
+					f.check(err == nil && reply.Code == contract.CodeOK, "a blocked T3 reply left the controller stop unsent")
+				}
 				f.check(deadlineErr == context.DeadlineExceeded && elapsed <= bound+2*time.Second &&
 					f.Counts().Upgrade == before.Upgrade+1, "blocked double reply did not respect the operation deadline")
 				f.expectLifecycleWrites(before, 0, 0)
@@ -358,7 +362,7 @@ func TestHostedStopBoundsBlockedDoubleReplyAndLaunchLock(t *testing.T) {
 				_, unlock, err := f.lockLaunch(j.ID)
 				f.check(err == nil, "could not simulate a concurrent create")
 				started = time.Now()
-				err = call(t.Context(), "fixture-locked-stop")
+				_, err = call(t.Context(), "fixture-locked-stop")
 				unlock()
 				f.check(errors.Is(err, platform.ErrLockTimeout) && time.Since(started) <= 3*time.Second &&
 					f.Counts() == before, "operation outwaited the create lock bound or contacted T3")

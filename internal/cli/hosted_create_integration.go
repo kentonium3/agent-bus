@@ -243,8 +243,11 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 	}
 }
 
-func hostedReply(run *writeRun, code contract.Code, timedOut bool) Reply {
+func hostedReply(run *writeRun, code contract.Code, timedOut bool, successData ...map[string]json.RawMessage) Reply {
 	refusal := &contract.Refusal{Code: code, RetryAfter: map[contract.Code]int{contract.CodeBusy: 1}[code]}
+	if code == contract.CodeOK && len(successData) != 0 {
+		return localReply(run.attempt.Operation, refusal.WithData(successData[0]))
+	}
 	if timedOut {
 		refusal.WithData(map[string]string{"reason": "timeout"})
 	}

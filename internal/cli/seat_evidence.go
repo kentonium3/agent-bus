@@ -213,6 +213,11 @@ func (run *writeRun) sendStop(ctx context.Context, root string, child launcher.C
 			return Reply{}, err
 		}
 	}
+	if hostedEvidenceHook != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), run.dst.timeout)
+		defer cancel()
+	}
 	reply, sent := run.transmit(ctx, run.bearer)
 	if reply.Code == contract.CodeOutcomeUnknown && sent {
 		return withAttempt(reply, run.cmd, a.Ref, false), nil

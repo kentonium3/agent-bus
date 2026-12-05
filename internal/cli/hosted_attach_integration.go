@@ -137,7 +137,7 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	}
 	if !retryKey.Pattern.MatchString(joined.Proof) {
 		return fail(contract.Refuse(contract.CodeCredentialMissing).
-			WithData(map[string]string{"recovery": "Run agent-bus session stop --seat <seat> to release the unbound hosted reservation."}))
+			WithData(map[string]string{"recovery": "From the launching CLI home, run agent-bus session stop --seat <seat>; it releases once the attach run is shown ended."}))
 	}
 	dir := launchMaterial(local, launch)
 	if checkProvisioningPath(filepath.Dir(dir), "config", true) != nil || ensureDirectory(dir, "config") != nil ||

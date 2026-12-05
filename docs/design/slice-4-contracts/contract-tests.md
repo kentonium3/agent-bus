@@ -501,6 +501,8 @@ packages three times on Linux and macOS.
 13. `TestHostedCreateVector/hc-launch-lookup-reopen/lookup-mismatch` can fail with `join deadline swept` when run directly with fixture inputs. Run it through `vectorgate --logical-time`, as with the two WP06 provisioned cases (lead ruling, 17:22Z).
 14. A lost abandon report leaves the seat starting. The unarmed handle expires without becoming redeemable.
 15. The 2 s own-run bound abandons a run that T3 starts later. The seat becomes uncertain and the late run can continue.
+16. Resume attach uses the launching home's operator bearer to read the seat deadline (attach runs on the launching CLI home).
+17. A copied CLI home (same operator credential, attempt and predecessor journal) defeats the resume claim: each copy can mint a handle, arm is keyed on the launch ID, and a copy's paused-work cleanup stop can demote a seat the other copy redeemed. Inside D73 same-UID; same-home concurrency is excluded by the launch lock held for the whole resume.
 
 **2026-12-05 update to a1.** F1 (WP03) resolves a1 known limit 14. The durable
 proof identifies a redeemed reservation across controller restarts. For a1's

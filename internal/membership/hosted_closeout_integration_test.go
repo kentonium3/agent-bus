@@ -22,6 +22,19 @@ func hostedSeatOperation(s *Service, name string) op.Op {
 	panic("missing seat operation: " + name)
 }
 
+// Hosted admission stays closed. Tagged fixtures use the same joined intent
+// as resume validation to seed the predecessor for the CLI's journal lookup.
+func (s *Service) hostedPredecessorLaunchID(c *op.Call, r seatRecord, gone sessionRecord) (string, error) {
+	session, joined, err := s.resumeSeat(c, r)
+	if err == nil && session.ID != gone.ID {
+		err = errSeatContinuity
+	}
+	if err != nil {
+		return "", err
+	}
+	return *joined.LaunchID, nil
+}
+
 func hostedReportBody(seat seatRecord) map[string]any {
 	return map[string]any{"schema_version": 1, "seat": seat.ID, "launch_id": seat.Reservation.ID, "hold_epoch": seat.HoldEpoch}
 }

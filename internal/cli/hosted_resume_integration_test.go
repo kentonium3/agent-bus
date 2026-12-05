@@ -397,6 +397,13 @@ func TestHostedResumeFencesAndReadiness(t *testing.T) {
 						t.Fatal("unarmed busy retry did not use a fresh key")
 					}
 					j, err := r.journalFor(r.launch.ID)
+					var envelope map[string]json.RawMessage
+					attempt, attemptErr := r.local.readAttempt(j.Attempt)
+					if json.Unmarshal(start.reply.Raw, &envelope) != nil || fieldString(envelope, "operation") != "seat.start" ||
+						!validResult("seat.start", envelope["data"]) || result.Launch.ID != r.launch.ID ||
+						string(envelope["next_step"]) != "null" || attemptErr != nil || attempt.State != "settled" {
+						t.Fatal("a ready resume must not return a seat.status payload or leave a retryable attempt")
+					}
 					after := r.Counts()
 					turns := r.TurnTexts()
 					instruction, handle, _ := strings.Cut(turns[len(turns)-1], "\n")

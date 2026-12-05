@@ -44,7 +44,7 @@ func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch 
 		}
 	}
 	if len(paused) != 0 {
-		// Case 2 releases the still-unbound reservation without touching T3.
+		// Send a case-2 stop to release the still-unbound reservation without touching T3.
 		stop, _ := commandFor("session.stop")
 		body := jsonValue(map[string]any{"schema_version": 1, "seat": seat, "launch_id": launch.ID,
 			"hold_epoch": journal.Epoch, "dispatch": "unknown", "process": "unknown"})
@@ -98,7 +98,9 @@ func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch 
 	cancel()
 	report, reportErr := hostedReport(ctx, run, seat, &journal, map[string]any{"hosted_step": step})
 	if step == "abandon" && own.ID != "" && !own.Terminal() && !queuedBeside(p, own) {
-		_, _ = env.Interrupt(ctx, credential, thread, own.ID)
+		write, cancel := context.WithTimeout(ctx, 2*time.Second)
+		_, _ = env.Interrupt(write, credential, thread, own.ID)
+		cancel()
 	}
 	statusCmd, _ := commandFor("seat.status")
 	for {
@@ -109,7 +111,15 @@ func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch 
 			return result(contract.CodeOutcomeUnknown)
 		}
 		if data.Seat.State == "ready" {
-			return seatReplyFor(status, "seat.start")
+			var raw struct{ Seat json.RawMessage }
+			var view struct{ Reservation json.RawMessage }
+			_ = json.Unmarshal(status.Data, &raw)
+			_ = json.Unmarshal(raw.Seat, &view)
+			resultData := map[string]json.RawMessage{"seat": raw.Seat, "launch": view.Reservation, "current": nil}
+			if err := run.client.record(&run.attempt, "settled"); err != nil {
+				return result(contract.CodeUnsafeLocation)
+			}
+			return hostedReply(run, contract.CodeOK, false, resultData)
 		}
 		if data.Seat.State != "starting" || step == "abandon" || reportErr == nil && report.Code == contract.CodeStateConflict || !resumeWait(ctx) {
 			return withAttempt(localReply("seat.start", contract.Refuse(contract.CodeCouldNotCheck).WithData(data)), run.cmd, run.attempt.Ref, false)
