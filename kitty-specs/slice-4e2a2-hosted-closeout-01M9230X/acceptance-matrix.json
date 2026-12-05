@@ -1,0 +1,119 @@
+{
+  "mission_slug": "slice-4e2a2-hosted-closeout-01M9230X",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedResumeFencesAndReadiness, TestHostedLifecycle (two successive resumes), TestHostedResumeHandleArmAndAbandonGate (cli, membership; tagged)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T21:09:41.209100+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedStopRequiresExactTerminalEvidence (cli), TestInterruptExactRun, TestForceStopOutcomesAndWriteErrors (hostedtransport; tagged)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T21:09:44.120283+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedCloseoutReadsOnlyAndRequiresMatchingProjection, TestHostedJournalGuard (cli; tagged)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T21:09:46.928754+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedCreateClaimFencesSecondHome (cli), TestHostedClaimReopensLegacyReservationAndFencesSecondHome (membership; tagged)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T21:09:49.723486+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedShippedRefusesAfterBootstrap, TestHostedCreateWithoutAttach (cli); slice-4 vectorgate 79 passed, closed controls unchanged",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T21:09:52.446081+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestInterruptExactRun, TestForceStopOutcomesAndWriteErrors, TestNonTerminalProjection (hostedtransport double; tagged)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T21:09:55.219889+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Per-provider subtests (claude_code, codex) in TestHostedLifecycle and every cli hosted lifecycle test (tagged)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T21:09:57.984439+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "cmd/agent-bus TestHostedLiveGuard*, TestHostedTTY*, TestHostedProviderSequence and TestHostedCreateVector skips (WP06, lane-f 5705e18; tagged)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T21:10:00.776703+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedStopAndCloseoutReleaseFromDurableEvidence (membership), TestHostedLostHandleStopFromEitherHome, TestHostedResumeRetryAfterClearingPausedWork (cli; tagged)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T21:10:03.543138+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedStopAndCloseoutReleaseFromDurableEvidence (attach records pruned for the released launch only; membership; tagged)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T21:10:06.274757+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedResumeFencesAndReadiness (paused-work refusal, not-its-own-run abandon), TestHostedResumeRetryAfterClearingPausedWork (cli; tagged)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T21:10:09.050225+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

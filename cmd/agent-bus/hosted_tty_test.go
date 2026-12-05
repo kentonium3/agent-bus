@@ -216,7 +216,7 @@ func TestHostedTTY(t *testing.T) {
 			output := strings.ReplaceAll(terminal.String(), "\r\n", "\n")
 			if row.name == "eof" {
 				// BSD ECHOCTL echoes EOF as ^D followed by two backspaces.
-				output = strings.Replace(output, "^D\b\b", "", 1)
+				output = hostedStripEOFEcho(output, prompt)
 			}
 			must(t, output == want, "terminal holds the prompt, echoed input and newline")
 			must(t, hostedValue(hostedStty(ctx, slave, "-g"))(t) == mode, "complete terminal mode restored")
@@ -239,4 +239,18 @@ func TestHostedTTY(t *testing.T) {
 			}
 		})
 	}
+}
+
+func hostedStripEOFEcho(output, prompt string) string {
+	if tail, ok := strings.CutPrefix(output, prompt+"^D\b\b"); ok {
+		return prompt + tail
+	}
+	return output
+}
+
+func TestHostedTTYEOFEcho(t *testing.T) {
+	const prompt, echo = "private input: ", "^D\b\b"
+	midLine := prompt + "input-" + echo + "-text\n"
+	must(t, hostedStripEOFEcho(prompt+echo+"\n", prompt) == prompt+"\n", "remove EOF echo after prompt")
+	must(t, hostedStripEOFEcho(midLine, prompt) == midLine, "keep mid-line EOF bytes")
 }

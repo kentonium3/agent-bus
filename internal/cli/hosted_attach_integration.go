@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -21,21 +22,28 @@ import (
 
 func init() { HostedAttachCommand = hostedAttachMain }
 
-var hostedAttachHook func(context.Context, *writeRun, string, string, seatLaunch, launchJournal, t3.Environment, t3.Credential) error
+var hostedAttachHook func(context.Context, *writeRun, string, string, seatLaunch, *launchJournal, t3.Environment, t3.Credential) error
 
 // InstallHostedAttach enables attach turn dispatch for hosted creates in this process.
 func InstallHostedAttach() { hostedAttachHook = dispatchHostedAttach }
 
-func dispatchHostedAttach(ctx context.Context, run *writeRun, path, seat string, launch seatLaunch, journal launchJournal, env t3.Environment, credential t3.Credential) error {
-	thread := journal.Hosted.Thread
+func hostedReport(ctx context.Context, run *writeRun, seat string, journal *launchJournal, fields map[string]any) (Reply, error) {
 	report, _ := commandFor("seat.report")
-	mint := send(ctx, run.dst, request{method: report.method, path: report.route, bearer: run.bearer, retryKey: rand.Text(),
-		body: jsonValue(map[string]any{"schema_version": 1, "seat": seat, "launch_id": launch.ID,
-			"hold_epoch": journal.Epoch, "thread_id": thread})})
-	if err := mint.readError(); err != nil {
-		return err
+	fields["schema_version"], fields["seat"], fields["launch_id"], fields["hold_epoch"] = 1, seat, journal.ID, journal.Epoch
+	raw := send(ctx, run.dst, request{method: report.method, path: report.route, bearer: run.bearer, retryKey: rand.Text(), body: jsonValue(fields)})
+	if err := raw.readError(); err != nil {
+		return Reply{}, err
 	}
-	reply, err := acceptReply(report, mint)
+	return acceptReply(report, raw)
+}
+
+func hostedClaim(ctx context.Context, run *writeRun, seat string, journal launchJournal) (Reply, error) {
+	return hostedReport(ctx, run, seat, &journal, map[string]any{"hosted_step": "claim", "claim": sha256Hex([]byte(journal.Hosted.Command))})
+}
+
+func dispatchHostedAttach(ctx context.Context, run *writeRun, path, seat string, launch seatLaunch, journal *launchJournal, env t3.Environment, credential t3.Credential) error {
+	thread := journal.Hosted.Thread
+	reply, err := hostedReport(ctx, run, seat, journal, map[string]any{"thread_id": thread})
 	if err := hostedAttachReply(reply, err); err != nil {
 		return err
 	}
@@ -45,10 +53,13 @@ func dispatchHostedAttach(ctx context.Context, run *writeRun, path, seat string,
 	if json.Unmarshal(reply.Data, &data) != nil || len(data.Handle) != 43 || !retryKey.Pattern.MatchString(data.Handle) {
 		return contract.Refuse(contract.CodeResponseInvalid)
 	}
-	journal.HostedTurn = &hostedTurn{Command: rand.Text(), Message: rand.Text()}
-	if platform.WriteAtomic(path, jsonValue(journal), 0600) != nil {
+	turn := &hostedTurn{Command: rand.Text(), Message: rand.Text()}
+	saved := *journal
+	saved.HostedTurn = turn
+	if platform.WriteAtomic(path, jsonValue(saved), 0600) != nil {
 		return unsafeLocation("attempts")
 	}
+	journal.HostedTurn = turn
 	text := "Run agent-bus hosted attach " + launch.Conversation + " " + launch.ID + " with this handle on stdin:\n" + data.Handle
 	_, err = env.Dispatch(ctx, credential, t3.DispatchInput{ThreadID: thread,
 		CommandID: journal.HostedTurn.Command, MessageID: journal.HostedTurn.Message, Text: text})
@@ -79,7 +90,33 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	c := NewClient(local, nil)
 	req := Request{Operation: "session.join", Conversation: conversation, Body: jsonValue(map[string]any{
 		"schema_version": 1, "conversation_ref": conversation, "launch_id": launch, "thread_id": thread, "attach_handle": handle})}
-	reply, err := c.executeWriteMode(ctx, writeCommand{Request: req}, firstAttachJoin)
+	store, err := local.loadBearers()
+	if err != nil {
+		return fail(err)
+	}
+	mode := firstAttachJoin
+	if session, ok := store.sessionFor(conversation); ok {
+		status, view, err := seatStatus(ctx, c, "", session.Seat)
+		if err := hostedAttachReply(status, err); err != nil {
+			return fail(err)
+		}
+		if view.Launch == nil || view.Launch.ID != launch || view.Launch.Mode != "resume" {
+			return fail(contract.Refuse(contract.CodeStateConflict))
+		}
+		joinCtx, cancel := context.WithDeadline(ctx, view.Launch.Deadline.Add(-125*time.Millisecond))
+		defer cancel()
+		mode = continuityAttachJoin
+		ctx = joinCtx
+	}
+	reply, err := c.executeWriteMode(ctx, writeCommand{Request: req}, mode)
+	for mode == continuityAttachJoin && err == nil && reply.Code == contract.CodeBusy {
+		select {
+		case <-ctx.Done():
+			return fail(hostedAttachReply(reply, nil))
+		case <-time.After(time.Duration(reply.RetryAfter) * time.Second):
+			reply, err = c.executeWriteMode(ctx, writeCommand{Request: req}, mode)
+		}
+	}
 	if err := hostedAttachReply(reply, err); err != nil {
 		return fail(err)
 	}
@@ -91,28 +128,36 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 			Policy struct{ Expiry core.Expiry }
 		}
 	}
-	if json.Unmarshal(reply.Data, &joined) != nil || joined.Intent.State != "awaiting_acknowledgement" ||
-		!hexDigest.Pattern.MatchString(joined.Policy.Digest) {
+	if json.Unmarshal(reply.Data, &joined) != nil {
+		return fail(contract.Refuse(contract.CodeResponseInvalid))
+	}
+	pending := joined.Intent.State == "awaiting_acknowledgement" && hexDigest.Pattern.MatchString(joined.Policy.Digest)
+	if !pending && (mode != continuityAttachJoin || joined.Intent.State != "joined") {
 		return fail(contract.Refuse(contract.CodeResponseInvalid))
 	}
 	if !retryKey.Pattern.MatchString(joined.Proof) {
 		return fail(contract.Refuse(contract.CodeCredentialMissing).
-			WithData(map[string]string{"recovery": "agent-bus seat pause --seat <seat> --release requires slice 4e.2a2 for an unbound hosted reservation."}))
+			WithData(map[string]string{"recovery": "Run agent-bus session stop --seat <seat> to release the unbound hosted reservation."}))
 	}
 	dir := launchMaterial(local, launch)
 	if checkProvisioningPath(filepath.Dir(dir), "config", true) != nil || ensureDirectory(dir, "config") != nil ||
 		platform.WriteAtomic(filepath.Join(dir, "proof"), []byte(joined.Proof), 0600) != nil {
 		return fail(unsafeLocation("config"))
 	}
-	reply, err = c.Acknowledge(ctx, conversation, joined.Intent.ID, joined.Policy.Digest, nil)
-	if err := hostedAttachReply(reply, err); err != nil {
-		return fail(err)
+	member, expiry := joined.membershipView, joined.Policy.Policy.Expiry
+	if pending {
+		reply, err = c.Acknowledge(ctx, conversation, joined.Intent.ID, joined.Policy.Digest, nil)
+		if err := hostedAttachReply(reply, err); err != nil {
+			return fail(err)
+		}
+		err = json.Unmarshal(reply.Data, &member)
+	} else {
+		expiry, err = local.ReadPolicy(conversation)
 	}
-	var ack membershipView
-	if json.Unmarshal(reply.Data, &ack) != nil || ack.Session == nil {
+	if err != nil || member.Session == nil {
 		return fail(contract.Refuse(contract.CodeResponseInvalid))
 	}
-	ctx, err = c.BindSession(ctx, conversation, ack.Session.ID)
+	ctx, err = c.BindSession(ctx, conversation, member.Session.ID)
 	if err != nil {
 		return fail(err)
 	}
@@ -128,8 +173,8 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	}
 	body := jsonValue(map[string]any{"schema_version": 1, "observation_id": "o-" + strings.ToLower(rand.Text()),
 		"subject": "wake_readiness", "value": "ready", "observed_at": contract.FormatTime(c.clock.Now()),
-		"interval_seconds": joined.Policy.Policy.Expiry.ObservationIntervalSeconds})
-	query, err := local.LaunchReadinessQuery(launch, ack.Session.ID, challenge, body)
+		"interval_seconds": expiry.ObservationIntervalSeconds})
+	query, err := local.LaunchReadinessQuery(launch, member.Session.ID, challenge, body)
 	if err != nil {
 		return fail(err)
 	}
