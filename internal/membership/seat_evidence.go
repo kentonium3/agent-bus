@@ -33,6 +33,9 @@ func (s *Service) reportSeat(c *op.Call) (contract.Result, error) {
 }
 func (s *Service) stopSeat(c *op.Call) (contract.Result, error) { return s.applySeatEvidence(c, true) }
 
+var hostedEvidenceGate func(seatRecord, *op.Call, bool) (allowed, lostHandle bool)
+var pruneHostedAttach func(*storage.Tx, *seatLaunch)
+
 func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, error) {
 	var body struct {
 		Seat string
@@ -45,8 +48,15 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 	if err != nil || r.ID == "" {
 		return contract.Result{}, missingSeat(err)
 	}
+	lostHandle := false
 	if r.Backend == "hosted" && !core.HostedLaunchAllowed() {
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		var allowed bool
+		if hostedEvidenceGate != nil {
+			allowed, lostHandle = hostedEvidenceGate(r, c, stop)
+		}
+		if !allowed {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		}
 	}
 	launch := r.Reservation
 	body.Applied = launch != nil && launch.ID == body.LaunchID && r.HoldEpoch == body.HoldEpoch
@@ -73,8 +83,8 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 		process = *report.Process
 		launch.Process = process
 	}
-	if process == "absent" && (dispatch == "completed" || dispatch == "abandoned") &&
-		(stop || r.State == "starting" || r.State == "uncertain" || !s.seatLeaseCurrent(c, r)) {
+	if lostHandle || (process == "absent" && (dispatch == "completed" || dispatch == "abandoned") &&
+		(stop || r.State == "starting" || r.State == "uncertain" || !s.seatLeaseCurrent(c, r))) {
 		if err := s.releaseLaunch(c, &r, launch); err != nil {
 			return contract.Result{}, err
 		}
@@ -112,6 +122,9 @@ func (s *Service) releaseLaunch(c *op.Call, r *seatRecord, launch *seatLaunch) e
 	}
 	r.State, r.BoundSession = "vacant", nil
 	r.Reservation = nil
+	if pruneHostedAttach != nil && r.Backend == "hosted" {
+		pruneHostedAttach(c.Tx, launch)
+	}
 	return s.finishSeatLaunch(c, *r, launch, contract.CodeStateConflict)
 }
 
