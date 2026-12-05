@@ -138,6 +138,7 @@ type Run struct {
 	ID            string `json:"id"`
 	UserMessageID string `json:"userMessageId"`
 	State         string `json:"status"`
+	QueueHeld     bool   `json:"queueHeld"`
 }
 
 // Terminal follows OrchestrationV2RunStatus in packages/contracts/src/orchestrationV2.ts:680 at 59651c17.
@@ -152,10 +153,20 @@ func (r Run) Terminal() bool {
 func (p Projection) RunFor(messageID string) (Run, bool) {
 	matchesMessage := func(run Run) bool { return messageID != "" && run.UserMessageID == messageID }
 	i := slices.IndexFunc(p.Runs, matchesMessage)
-	if i < 0 || slices.ContainsFunc(p.Runs[i+1:], matchesMessage) {
+	if i < 0 || p.Runs[i].ID == "" || slices.ContainsFunc(p.Runs[i+1:], matchesMessage) {
 		return Run{}, false
 	}
 	return p.Runs[i], true
+}
+
+func (p Projection) NonTerminal() []Run {
+	var runs []Run
+	for _, run := range p.Runs {
+		if !run.Terminal() {
+			runs = append(runs, run)
+		}
+	}
+	return runs
 }
 
 type createResult = struct {
