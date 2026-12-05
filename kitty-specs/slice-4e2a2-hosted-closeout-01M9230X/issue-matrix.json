@@ -1,5 +1,17 @@
 {
   "rows": {
+    "#10": {
+      "evidence_ref": "",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "a1 post-merge finding 10: settle the hosted attempt on a replayed ok",
+      "verdict": "in-mission",
+      "wp": "WP03"
+    },
     "#14": {
       "evidence_ref": "fa34fcc (lane-a): RunFor refuses an empty run ID; a1 post-merge finding 14, not a GitHub issue",
       "fr": null,
