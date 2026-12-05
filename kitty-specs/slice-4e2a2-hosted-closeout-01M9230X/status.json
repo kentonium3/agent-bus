@@ -1,20 +1,20 @@
 {
-  "event_count": 16,
-  "last_event_id": "01M93KZYKN62YPB29PNE9Z8RAC",
-  "materialized_at": "2026-12-05T17:28:24.949401+00:00",
+  "event_count": 17,
+  "last_event_id": "01M93KZZRZNGJ3273T4M6M45VJ",
+  "materialized_at": "2026-12-05T17:28:26.143347+00:00",
   "mission_number": "",
   "mission_slug": "slice-4e2a2-hosted-closeout-01M9230X",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 0,
+    "approved": 1,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 2,
     "in_progress": 0,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 3
   },
   "work_packages": {
@@ -99,14 +99,19 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01M93KZYKN62YPB29PNE9Z8RAC",
-      "last_transition_at": "2026-12-05T17:28:24.949401+00:00",
+      "lane": "approved",
+      "last_event_id": "01M93KZZRZNGJ3273T4M6M45VJ",
+      "last_transition_at": "2026-12-05T17:28:26.143347+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review. Implementer Codex gpt-6.2-sol; lane head 5705e18. Verified by driver: full untagged, contractclock, vg1/4/4a/5/6 green, vet x3, gofmt, hygiene, tagged ./... and CI tagged steps green."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP06-live-harness-hardening/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 1847804,
       "shell_pid_created_at": "1796488331.97",
