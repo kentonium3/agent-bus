@@ -257,6 +257,17 @@ IDs FR-004 to FR-013 keep a1's numbering so the trace to a1's appendix is direct
 - Whether resume needs operator-visible output beyond `uncertain` and the reconcile report.
 - Whether resume starts from release first, or from a defined tagged transition off the bound seat.
 
+## Plan-time amendments (2026-12-05)
+
+These are additions. The text above is unchanged.
+
+- **A1, 2026-12-05: Kent's ruling on queue unhold (A-prime, plain; lead relay 14:18Z).** FR-016 and Story 6 gain a pre-dispatch refusal. If any queued item on the thread is paused (T3 `queueHeld`), resume refuses with zero turns. The refusal is `state_conflict` with `data.reason = "t3_paused_work"`, `data.paused` listing the paused items' message IDs, and a next step telling the operator to release or cancel them in T3 and then resume. Resume never releases paused work. Story 6 acceptance scenario 3: **Given** a thread with paused queued work, **When** resume is attempted, **Then** it refuses with zero turns and names the paused items.
+- **A2, 2026-12-05: the post-dispatch own-run check is kept (lead condition 14:19Z).** FR-016's existing check stays: deliver nothing and leave the seat uncertain unless the started run is the resume turn's own. The resume handle is minted unarmed and is armed only after the check passes; otherwise it is abandoned (lead 14:20Z).
+- **A3, 2026-12-05: SC-002 gains a row (lead 14:19Z).** Add "a resume into a thread with paused work" to SC-002's refusal rows. "A resume whose started run is not its own" stays.
+- **A4, 2026-12-05: Story 6's independent test is narrowed by the ruling (14:18Z).** The intervening-write test is dropped. The same-instant pause race (work paused in T3 between the last read and the resume dispatch, which a `user`/`web` turn then unholds) is a documented known limit, not a test. The 4e.2b runbook gains a live check that work released in T3 runs cleanly in a thread the bus has stopped.
+- **A5, 2026-12-05: "Open for plan" answered (plan PD-1 to PD-3).** The freeze label is D77, reconfirmed at the freeze commit. Resume needs no operator output beyond `uncertain`, the reconcile report and the A1 refusal. Resume starts from release first.
+- **A6, 2026-12-05: C-010 is satisfied.** Kent approved the refresh (lead relay 14:18Z). `main` at `7c2539bb`, which carries a1, was merged into this mission's branch with a merge commit (`2ddbcb99`).
+
 ## Mission record
 
 - **2026-12-05 16:15Z, spec-kitty build change (before plan).** The specify phase ran on build

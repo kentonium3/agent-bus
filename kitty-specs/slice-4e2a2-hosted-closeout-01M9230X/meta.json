@@ -17,5 +17,7 @@
   "target_branch": "feat/slice-4e2a2-hosted-closeout",
   "topology": "single_branch",
   "topology_settled": false,
-  "topology_source": "default"
+  "topology_source": "default",
+  "contracts": "none",
+  "contracts_rationale": "The contract surfaces this mission changes live in the repository's frozen design tree, not in contracts/: the store format-3 reservation fields (a superseding freeze row, expected D77, in docs/design/slice-1-contracts/freeze.md), the hosted vectors (docs/design/slice-4-contracts/vectors/hosted.json) and the contract pins, each enforced by the contract gates."
 }
