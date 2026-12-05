@@ -94,7 +94,7 @@
     },
     "WP06": {
       "actor": "claude",
-      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent": "claude:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
@@ -104,7 +104,8 @@
       "last_transition_at": "2026-12-05T17:28:26.143347+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review. Implementer Codex gpt-6.2-sol; lane head 5705e18. Verified by driver: full untagged, contractclock, vg1/4/4a/5/6 green, vet x3, gofmt, hygiene, tagged ./... and CI tagged steps green."
+        "Ready for review. Implementer Codex gpt-6.2-sol; lane head 5705e18. Verified by driver: full untagged, contractclock, vg1/4/4a/5/6 green, vet x3, gofmt, hygiene, tagged ./... and CI tagged steps green.",
+        "Review passed (1 round, test-only): APPROVE WITH NOTES. Reviewer reviewer-renata, Claude Sonnet 5.5 (claude-sonnet-5-5), 2026-12-05, read-only, cross-provider vs Codex gpt-6.2-sol; recorded by worker B. Notes: T030 discovery check is a hash pin of discoveryBase, weaker than a shared list (plausible, lean-audit candidate); T029 macOS NFD aliases not handled (rare); T029 red/green unverified on Linux (skip with reason, disclosed). T032 skips gated strictly on provisioned env; vectorgate/CI still run them. No secrets."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
