@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/slice-4e2a2-hosted-closeout",
+  "created_at": "2026-12-05T03:12:36.325915+00:00",
+  "flattened": false,
+  "friendly_name": "Slice 4e.2a2: hosted stop, closeout, release and resume (launch stays closed)",
+  "mid8": "01M9230X",
+  "mission_base_sha": "ab0dc65bd593597c5c26a8689c3df5dfd5081ca0",
+  "mission_branch": "kitty/mission-slice-4e2a2-hosted-closeout-01M9230X",
+  "mission_id": "01M9230XEF5GPFDQYZ6DPQVMKD",
+  "mission_number": null,
+  "mission_slug": "slice-4e2a2-hosted-closeout-01M9230X",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice 4e.2a1 attaches a hosted T3 thread to a seat and proves launch-bound readiness. It has no way to stop a run, settle a lost reply, release a stranded reservation, or resume the conversation, and two CLI homes can still each create a thread. This slice adds those steps so that every lifecycle outcome is either affirmed on evidence or left uncertain with deliveries kept, before Slice 4e.2b opens hosted launch for live use.",
+  "purpose_tldr": "Let a hosted T3 seat stop, close out a lost reply, release its reservation and resume under a new launch, proven offline while hosted launch stays closed.",
+  "slug": "slice-4e2a2-hosted-closeout-01M9230X",
+  "target_branch": "feat/slice-4e2a2-hosted-closeout",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
