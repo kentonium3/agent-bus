@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/slice-4e2b-hosted-live-flip",
+  "created_at": "2026-12-05T23:36:32.324166+00:00",
+  "flattened": false,
+  "friendly_name": "Slice 4e.2b: hosted live proof and admission flip",
+  "mid8": "01M94920",
+  "mission_base_sha": "12bcbf244f835e0bcad41cec892046d968a59587",
+  "mission_branch": "kitty/mission-slice-4e2b-hosted-live-flip-01M94920",
+  "mission_id": "01M949209FTKMHMV2H3VA065M7",
+  "mission_number": null,
+  "mission_slug": "slice-4e2b-hosted-live-flip-01M94920",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice 4e.2a built the hosted lifecycle (attach, readiness, resume, stop, closeout) behind a closed admission seam and proved it only against a T3 double. This mission runs the lifecycle once against real T3 v0.1.11 within the operator's turn budget, wires the Claude pre-allow, role-instruction delivery and the shipped pairing command, and only then opens hosted admission, keeping every closeout and secrecy guarantee for hosted seats.",
+  "purpose_tldr": "Prove the hosted seat lifecycle once against real T3, then open hosted seat admission in shipped builds.",
+  "slug": "slice-4e2b-hosted-live-flip-01M94920",
+  "target_branch": "feat/slice-4e2b-hosted-live-flip",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
