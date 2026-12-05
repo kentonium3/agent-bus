@@ -1,7 +1,7 @@
 {
-  "event_count": 5,
-  "last_event_id": "01M94A91J39PF00SQ3BY487NW1",
-  "materialized_at": "2026-12-05T23:57:51.555220+00:00",
+  "event_count": 6,
+  "last_event_id": "01M94A92QV2P1NQFNXV8FAG7W7",
+  "materialized_at": "2026-12-05T23:57:52.763258+00:00",
   "mission_number": "",
   "mission_slug": "slice-4e2b-hosted-live-flip-01M94920",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 5
+    "planned": 6
   },
   "work_packages": {
     "WP01": {
@@ -52,6 +52,13 @@
       "lane": "planned",
       "last_event_id": "01M94A91J39PF00SQ3BY487NW1",
       "last_transition_at": "2026-12-05T23:57:51.555220+00:00"
+    },
+    "WP06": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01M94A92QV2P1NQFNXV8FAG7W7",
+      "last_transition_at": "2026-12-05T23:57:52.763258+00:00"
     }
   }
 }
