@@ -48,6 +48,7 @@ type hostedFixture struct {
 	lookup                func(string) (t3.Projection, error)
 	agent                 func(*http.Request) (int, []byte)
 	report                func(*http.Request, map[string]json.RawMessage) (int, []byte)
+	resumeBus             func(*http.Request) (int, []byte)
 	claim                 string
 	dropClaim             bool
 }
@@ -60,6 +61,9 @@ func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
 			evidenceLaunch, wpConversation, contract.FormatTime(time.Now().Truncate(time.Second).Add(time.Minute)))}
 	intent := jsonValue(map[string]any{"schema_version": 1, "seat": "seat", "mode": "new", "launch_proof_sha256": hostedStartDigest})
 	bus := wpFake(t, func(req *http.Request) (int, []byte) {
+		if f.resumeBus != nil {
+			return f.resumeBus(req)
+		}
 		switch {
 		case req.URL.Path == "/v1/seat/status" && f.receipt == "stale":
 			return 503, wpRefused("seat.status", contract.CodeCouldNotCheck)

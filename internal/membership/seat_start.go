@@ -121,7 +121,7 @@ func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
 	}
 	at := c.Now.Add(time.Duration(policy.Expiry.LaunchJoinSeconds) * time.Second)
 	launch := seatLaunch{seatLaunchView: seatLaunchView{id, conversation, body.Mode, contract.FormatTime(c.Now),
-		contract.FormatTime(at), "outstanding", "unknown"}, Launcher: c.Principal.CredentialID, Proof: body.Proof}
+		contract.FormatTime(at), "outstanding", "unknown", ""}, Launcher: c.Principal.CredentialID, Proof: body.Proof}
 	r.State = "starting"
 	r.Reservation = &launch
 	if err := s.saveSeat(c.Tx, r); err != nil {
