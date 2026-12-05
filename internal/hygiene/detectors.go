@@ -56,7 +56,7 @@ func isBlocking(detector string) bool {
 
 func markerClears(detector string) bool {
 	switch detector {
-	case "ipv4", "ipv6", "tailnet_ip", "tailnet_name", "email", "home_path", "uuid", "credential_path", "bare_issue_ref":
+	case "ipv4", "ipv6", "email", "home_path", "uuid", "credential_path", "bare_issue_ref":
 		return true
 	default:
 		return false

@@ -64,6 +64,7 @@ func TestScanRangeInlineMarker(t *testing.T) {
 	gitFixture(t)
 	address := "10.20." + "30.40"
 	privateName := "sample" + "-tailnet"
+	tailnetHost := "host.example-net." + "ts.net"
 	token := "ghp_" + strings.Repeat("aZ7", 10)
 	keyHeader := "-----BEGIN " + "PRIVATE KEY-----"
 	route := `x.readJSON(ctx, "POST", "/oauth/` + `token", body)`
@@ -74,7 +75,8 @@ func TestScanRangeInlineMarker(t *testing.T) {
 		route + "\n" + // unmarked route: still reported
 		privateName + " // " + allowMarker + "\n" + // marked private pattern: still blocks
 		token + " // " + allowMarker + "\n" + // file mode used to clear this
-		keyHeader + " // " + allowMarker + "\n"
+		keyHeader + " // " + allowMarker + "\n" +
+		tailnetHost + " // " + allowMarker + "\n"
 	head := gitCommit(t, base, "Change "+address+" "+allowMarker+"\n", map[string]string{"a.go": content})
 	writeFixture(t, ".git/refs/heads/main", head+"\n")
 	writeFixture(t, "a.go", content)
@@ -84,6 +86,7 @@ func TestScanRangeInlineMarker(t *testing.T) {
 		{Path: "a.go", Line: 4, Detector: "pattern:1", Blocking: true, Commit: head[:7]},
 		{Path: "a.go", Line: 5, Detector: "api_token", Blocking: true, Commit: head[:7]},
 		{Path: "a.go", Line: 6, Detector: "api_token", Blocking: true, Commit: head[:7]},
+		{Path: "a.go", Line: 7, Detector: "tailnet_name", Blocking: true, Commit: head[:7]},
 	}
 	result, err := ScanRange(base+"..HEAD", Options{PatternsFile: "patterns.txt"})
 	if err != nil || !reflect.DeepEqual(result.Hits, want) {
