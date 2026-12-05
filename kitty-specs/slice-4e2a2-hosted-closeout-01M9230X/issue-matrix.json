@@ -47,6 +47,18 @@
       "title": "a1 post-merge finding 7: re-check provider and queue on the attach retry path",
       "verdict": "in-mission",
       "wp": "WP03"
+    },
+    "#88": {
+      "evidence_ref": "context: Windows service log change merged from main (kentonium3/agent-bus#88); no a2 work",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
     }
   },
   "schema_version": 1
