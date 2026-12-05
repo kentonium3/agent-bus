@@ -32,6 +32,20 @@ Three grounding facts shape the work:
 | PD-7 | A16 (kentonium3/agent-bus#160) | Folded into the CLI WP as cli headroom (about −7 lines). |
 | PD-8 | NFR-003 versus a1 known limit 10 | a1 known limit 10's generic first-redemption replay can print the proof. Before the flip, the shipped build must not print it. Either it is fixed in WP03 (one guarded projection), or the limit is restated as the single explicit exception with Kent's note. **Plan default: fix it in WP03.** |
 
+### Lead rulings on the plan decisions (2026-12-05 23:47Z, charter section 4)
+
+These are additions. Where they differ from the table above, they win.
+- **PD-2 confirmed:** `agent-bus hosted pair`.
+- **PD-3 confirmed:** 80 vectors (79 plus `hc-hosted-create-open-control`). The enabled tails are superseded, not added.
+- **PD-4 confirmed, with conditions.**
+  - The CLI home's local hosted config holds the T3 project ID and the per-provider model, set by `hosted pair --t3-project ID --model provider=M`. No bus or contract change.
+  - The config file is **owner-only**, like the other CLI-home state.
+  - `hosted pair` can **re-set** either value without re-pairing.
+  - A **missing value refuses the create**, with a next step naming the exact `hosted pair` flag.
+  - Per-seat model overrides are **out** (later, if real use asks).
+- **PD-8: fix in WP03** (security; NFR-003 applies once shipped). The replay must never print the proof. One owning test. a1 known limit 10 is **retired in WP05**.
+- **Review emphasis:** FR-001 is a real reservation path, so B weighs the admission transaction's recheck, replay and Windows behaviour hardest.
+
 ## Test budget first (posture rule 3)
 
 The layers each requirement is tested at, reusing the a2 lifecycle fixture and the 4e.1 live harness (C-006). Every test names the risk it guards.
