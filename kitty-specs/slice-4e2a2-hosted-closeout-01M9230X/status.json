@@ -1,20 +1,20 @@
 {
-  "event_count": 18,
-  "last_event_id": "01M93M0E4NFBRXX6KFNZF02BFY",
-  "materialized_at": "2026-12-05T17:28:40.853620+00:00",
+  "event_count": 19,
+  "last_event_id": "01M93M0FBQDKVJV7AEFD7KFPGF",
+  "materialized_at": "2026-12-05T17:28:42.103395+00:00",
   "mission_number": "",
   "mission_slug": "slice-4e2a2-hosted-closeout-01M9230X",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 1,
+    "approved": 2,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 1,
     "in_progress": 0,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 3
   },
   "work_packages": {
@@ -25,14 +25,19 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01M93M0E4NFBRXX6KFNZF02BFY",
-      "last_transition_at": "2026-12-05T17:28:40.853620+00:00",
+      "lane": "approved",
+      "last_event_id": "01M93M0FBQDKVJV7AEFD7KFPGF",
+      "last_transition_at": "2026-12-05T17:28:42.103395+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review. Implementer Codex gpt-6.2-sol; lane head fa34fcc. Driver verify green except pre-existing cmd/agent-bus vectorgate-only subtests (same on base)."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP01-transport-double-stop-shapes/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 1840726,
       "shell_pid_created_at": "1796488305.68",
