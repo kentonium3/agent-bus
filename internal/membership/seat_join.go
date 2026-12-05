@@ -89,6 +89,8 @@ func (s *Service) unboundLaunch(tx *storage.Tx, id, conversation string) (seatRe
 	return matched, launch, err
 }
 
+var redeemHostedAttach func(*Service, *op.Call, seatRecord, joinBody) error
+
 func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error) {
 	r, launch, err := s.unboundLaunch(c.Tx, body.LaunchID, body.ConversationRef)
 	digest := sha256.Sum256([]byte(body.LaunchProof))
@@ -99,7 +101,7 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if subtle.ConstantTimeCompare([]byte(launch.Proof), []byte(hash)) != 1 ||
+	if (body.AttachHandle == "" && subtle.ConstantTimeCompare([]byte(launch.Proof), []byte(hash)) != 1) ||
 		body.Project != "" && body.Project != r.Project || body.Role != "" && body.Role != r.Role ||
 		body.Choice != "" || body.WorkspaceRef != "" {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
@@ -126,7 +128,14 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
 	}
-	if r.hostedLaunchClosed() {
+	if body.AttachHandle != "" {
+		if redeemHostedAttach == nil {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		}
+		if err := redeemHostedAttach(s, c, r, body); err != nil {
+			return contract.Result{}, err
+		}
+	} else if r.hostedLaunchClosed() {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	if launch.Mode == "resume" {
@@ -243,7 +252,7 @@ func (s *Service) launchChannelBinding(c *op.Call, body joinBody) (seatRecord, s
 	digest := sha256.Sum256([]byte(body.LaunchProof))
 	if launch == nil || launch.ID != body.LaunchID || launch.Conversation != body.ConversationRef ||
 		subtle.ConstantTimeCompare([]byte(launch.Proof), []byte(hex.EncodeToString(digest[:]))) != 1 ||
-		!s.seatLeaseCurrent(c, seat) {
+		!s.seatLeaseCurrent(c, seat) || seat.hostedLaunchClosed() {
 		return seat, session, contract.Refuse(contract.CodeStateConflict)
 	}
 	return seat, session, nil
@@ -257,9 +266,6 @@ func (s *Service) confirmLaunchChannel(c *op.Call) (contract.Result, error) {
 	seat, session, err := s.launchChannelBinding(c, body)
 	if err != nil {
 		return contract.Result{}, err
-	}
-	if seat.hostedLaunchClosed() {
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	intents, err := s.conversationIntents(c.Tx, session.Agent, session.ConversationRef)
 	if err != nil {

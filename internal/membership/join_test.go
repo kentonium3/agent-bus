@@ -134,11 +134,47 @@ func TestJoinOps(t *testing.T) {
 		shape   *contract.Shape
 	}{{"session.join", op.Base | op.Session, joinShape}, {"governance.acknowledge", op.Base | op.Session, acknowledgeShape}} {
 		d := s.Ops()[i]
-		if d.Name != want.name || d.Bearers != want.bearers || d.Shape != want.shape || d.Method != "POST" ||
+		shapeMatches := d.Shape == want.shape
+		if i == 0 && configureHostedAttach != nil {
+			shapeMatches = d.Shape != joinShape
+		}
+		if d.Name != want.name || d.Bearers != want.bearers || !shapeMatches || d.Method != "POST" ||
 			d.Owner != "membership" || d.OK != 200 || d.Grant != "" || d.Handle == nil || d.Warnings == nil ||
 			d.Scope == nil || d.Wait != nil || d.Replay != nil ||
 			d.Policy(nil, op.Principal{}) != (op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewNever}) {
 			t.Fatalf("unexpected descriptor for %s: %#v", want.name, d)
+		}
+	}
+}
+
+func TestShippedHostedAttachRefusals(t *testing.T) {
+	if configureHostedAttach != nil {
+		t.Skip("requires the shipped build")
+	}
+	seat := hostedSeatRecord("example-seat", "starting", "outstanding")
+	if !seat.hostedLaunchClosed() {
+		t.Fatal("a stored proof digest opened a hosted launch")
+	}
+	s := &Service{}
+	for _, operation := range s.Ops() {
+		var body map[string]any
+		switch operation.Name {
+		case "session.join":
+			body = joinRequest("")
+			body["launch_id"], body["attach_handle"] = seat.Reservation.ID, strings.Repeat("H", 43)
+			body["conversation_ref"] = seat.Reservation.Conversation
+		case "seat.report":
+			body = map[string]any{"schema_version": 1, "seat": seat.ID, "launch_id": seat.Reservation.ID,
+				"hold_epoch": seat.HoldEpoch, "thread_id": "example-thread"}
+		default:
+			continue
+		}
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, refusal := contract.Decode(raw, operation.Shape); refusal == nil || refusal.Code != contract.CodeRequestInvalid {
+			t.Fatalf("%s accepted the tagged request", operation.Name)
 		}
 	}
 }

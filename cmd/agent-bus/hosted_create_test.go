@@ -159,7 +159,7 @@ func (s *hostedSuite) providerSequence(ctx context.Context, p hostedProvider, pr
 	replay(project, contract.CodeOK)
 	projection, err := s.environment.Lookup(ctx, s.credential, thread)
 	// Match the double's projection and first launch result using this row's thread ID.
-	empty := t3.Projection{Thread: struct{ ID string }{thread}, Messages: []struct{}{}, Runs: []struct{}{}}
+	empty := t3.Projection{Thread: struct{ ID string }{thread}, Messages: []struct{}{}, Runs: []t3.Run{}}
 	must(t, err == nil && thread != "" && reflect.DeepEqual(projection, empty) && create != nil &&
 		reflect.DeepEqual(*create, launchReply{ThreadID: thread, Projection: empty, Resumed: new(bool)}), "create or exact lookup shape")
 	armed = true
@@ -215,6 +215,7 @@ func TestHostedCreateVector(t *testing.T) {
 		{"hc-hosted-transport-pairing", hostedTransportRows}, {"hc-hosted-pairing-restore", hostedRestoreRows},
 		{"hc-launch-lost-reply", hostedLostRows}, {"hc-launch-lookup-reopen", hostedLookupRows},
 		{"hc-hosted-create-closed-control", hostedClosedRows},
+		{"hc-hosted-origin-mismatch", hostedOriginRows},
 	} {
 		t.Run(vector.id, func(t *testing.T) {
 			if vector.id != "hc-hosted-transport-pairing" && os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN") == "" {
@@ -234,6 +235,34 @@ func TestHostedCreateVector(t *testing.T) {
 			}
 		})
 	}
+}
+
+func hostedOriginRows(t *testing.T, p hostedProvider) {
+	s := newHostedSuite(t, p, t3double.New(nil))
+	s.reserveFixture(nil)
+	installHostedWorker(s.ctx, s.root, s.base, p.driver, p.model, managedProject, nil)
+	client := cli.NewClient(cli.NewLocal(s.state, s.state), commandClock)
+	replay := func(want contract.Code) {
+		t.Helper()
+		reply, err := client.ReplayAttempt(s.ctx, s.attemptRef)
+		must(t, err == nil && reply.Code == want, "origin replay outcome "+string(want))
+	}
+	replay(contract.CodeOK)
+	original := s.double.Counts()
+	must(t, original.Launch == 1 && original.Threads == 1 && s.double.CredentialRequests() > 0,
+		"matching origin received an authenticated create")
+
+	replacement := t3double.New(nil)
+	t.Cleanup(replacement.Close)
+	must(t, replacement.EnvironmentID() == s.double.EnvironmentID() && replacement.Origin() != s.double.Origin() &&
+		replacement.WriteRuntime(s.base, "userdata") == nil, "publish same environment at another origin")
+	replay(contract.CodeStateConflict)
+	must(t, replacement.CredentialRequests() == 0 && replacement.Counts().Launch == 0 &&
+		len(replacement.TurnTexts()) == 0 && s.double.Counts() == original, "origin refusal sent no credential or write")
+
+	must(t, s.double.WriteRuntime(s.base, "userdata") == nil, "restore the bound origin")
+	replay(contract.CodeOK)
+	must(t, s.double.Counts().Threads == 1, "matching origin retained the original thread")
 }
 
 func hostedTransportRows(t *testing.T, p hostedProvider) {
@@ -1081,9 +1110,11 @@ func hostedRestoreRows(t *testing.T, p hostedProvider) {
 
 // scan requires every canary form planted through a channel's real reader to be detected, then a clean capture.
 func (s *hostedSuite) scan(channel string, plants bool, read func(plant string) string) {
-	secrets := []string{s.double.Code(), s.double.Bearer()}
-	for i, form := range hostedCanaryForms(secrets[:map[bool]int{true: 2}[plants]]...) {
-		must(s.t, hostedCaptureFailure(channel, read(form), true, secrets...) == channel+"_canary", fmt.Sprintf("collector %s missed form %d", channel, i))
+	secrets := []string{s.double.Code(), s.double.Bearer(), s.bearer}
+	if plants {
+		for i, form := range hostedCanaryForms(secrets...) {
+			must(s.t, hostedCaptureFailure(channel, read(form), true, secrets...) == channel+"_canary", fmt.Sprintf("collector %s missed form %d", channel, i))
+		}
 	}
 	failure := hostedCaptureFailure(channel, read(""), true, secrets...)
 	must(s.t, failure == "", failure)

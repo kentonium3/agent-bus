@@ -29,20 +29,20 @@ const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/sli
 
 var budgets = []budget{
 	{"contract", 1327, []string{"internal/contract", "internal/core", embeddedContracts}}, // #143: exact receiver cap
-	{"platform", 1910, []string{"internal/platform"}},                                     // #125 Windows eager identity primitive
+	{"platform", 2005, []string{"internal/platform"}},                                     // kentonium3/agent-bus#88a: measured +95 for Windows service log
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1302, []string{"internal/governance"}},
-	{"membership", 4925, []string{"internal/membership"}}, // #136 lean cleanup: measured + 3%, min(old, round(x1.03))
+	{"membership", 5119, []string{"internal/membership"}}, // WP02: measured 194-line increase for tagged hosted attach
 	{"messaging", 2421, []string{"internal/messaging"}},   // #143: min(2450, 2351 * 103 / 100)
 	{"roster", 357, []string{"internal/roster"}},
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
-	{"cli", 6118, []string{"internal/cli", "cmd/agent-bus"}}, // 4d: min(main cap 5,889 + 4d 230, floor(5,940 x 1.03)) after merging main
+	{"cli", 6240, []string{"internal/cli", "cmd/agent-bus"}}, // WP05: measured +66 for Claude pre-allow
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
-	{"transport", 538, []string{hostedTransport}},            // #143 + 4e.1: min(538, 536 * 103 / 100)
-	{"t3double", 360, []string{hostedDouble}},                // #143 + 4e.1: min(360, 351 * 103 / 100)
+	{"transport", 635, []string{hostedTransport}},            // WP05: measured +10 for dedicated instance selection
+	{"t3double", 465, []string{hostedDouble}},                // WP05: measured +15 for opt-in Claude instance and write counts
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 797, []string{"internal/launcher"}},         // #143: exact receiver cap
 	{"wake", 2280, []string{"internal/wake"}},                // #143: min(2288, 2214 * 103 / 100)
@@ -346,25 +346,40 @@ func TestHostedIntegrationIsolation(t *testing.T) {
 	root, native := moduleRoot(t), runtime.GOOS == "linux" || runtime.GOOS == "darwin"
 	runGo(t, root, "build", "-mod=readonly", "-tags=hostedintegration", "-o", filepath.Join(t.TempDir(), "agent-bus"), "./cmd/agent-bus")
 	for _, tag := range []string{"", "contractclock", "hostedintegration"} {
+		missing := map[string]bool{module + "internal/membership": true, module + "internal/cli": true}
 		checkListed(t, runGo(t, root, "list", "-mod=readonly", "-deps", "-json", "-tags="+tag, "./cmd/agent-bus"), func(pkg listedPackage) error {
+			tagged := tag == "hostedintegration" && native
 			if isUnder(pkg.ImportPath, module+hostedDouble) || tag != "hostedintegration" && (isUnder(pkg.ImportPath, module+hostedTransport) || isUnder(pkg.ImportPath, "github.com/coder/websocket")) ||
-				pkg.ImportPath == module+"internal/install" && slices.Contains(pkg.GoFiles, "restore_hostedintegration.go") != (tag == "hostedintegration" && native) {
+				pkg.ImportPath == module+"internal/install" && slices.Contains(pkg.GoFiles, "restore_hostedintegration.go") != tagged {
 				t.Errorf("unexpected hosted dependency or source selection in %s with tags %q", pkg.ImportPath, tag)
 			}
-			if pkg.ImportPath == module+"cmd/agent-bus" && tag == "hostedintegration" && native {
+			switch pkg.ImportPath {
+			case module + "internal/membership", module + "internal/cli":
+				delete(missing, pkg.ImportPath)
+				if slices.Contains(pkg.GoFiles, "hosted_attach_integration.go") != tagged ||
+					slices.Contains(pkg.TestGoFiles, "hosted_attach_integration_test.go") != tagged ||
+					pkg.ImportPath == module+"internal/cli" && slices.Contains(pkg.XTestGoFiles, "hosted_shipped_refusal_integration_test.go") != tagged {
+					t.Errorf("unexpected hosted attach source selection in %s with tags %q", pkg.ImportPath, tag)
+				}
+			}
+			if pkg.ImportPath == module+"cmd/agent-bus" && tagged {
 				if !slices.Contains(pkg.TestGoFiles, "hosted_create_test.go") {
 					t.Error("tagged hook installer was not selected")
 				}
 				for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles, pkg.TestGoFiles, pkg.XTestGoFiles) {
 					src, err := os.ReadFile(filepath.Join(pkg.Dir, name))
 					if err != nil || (bytes.Count(src, []byte("cli.InstallHostedCreate(")) == 1 && bytes.Contains(src, []byte("func TestMain("))) != (name == "hosted_create_test.go") ||
-						name != "hosted_create_test.go" && bytes.Contains(src, []byte("InstallHostedCreate")) {
+						name != "hosted_create_test.go" && bytes.Contains(src, []byte("InstallHostedCreate")) ||
+						bytes.Contains(src, []byte("InstallHostedAttach")) {
 						t.Errorf("unexpected hosted hook installation in %s", name)
 					}
 				}
 			}
 			return checkBuiltEdges(pkg, tag)
 		})
+		for pkg := range missing {
+			t.Errorf("missing hosted attach package %s in dependency listing with tags %q", pkg, tag)
+		}
 	}
 	if native {
 		checkListed(t, runGo(t, root, "list", "-mod=readonly", "-json", "-tags=hostedintegration", "./"+hostedTransport+"/..."), checkEdges)

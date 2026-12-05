@@ -30,6 +30,9 @@ func (s *Service) seatOps() []op.Op {
 			OK: 200, Shape: shape, Handle: handle, Policy: joinPolicy}
 	}
 	report := post("seat.report", seatEvidenceShape(false), s.reportSeat)
+	if configureHostedAttach != nil {
+		configureHostedAttach(s, &report)
+	}
 	stop := post("session.stop", seatEvidenceShape(true), s.stopSeat)
 	stop.Replay = s.replaySeatResult
 	start := post("seat.start", seatStartShape, s.startSeat)
@@ -294,8 +297,11 @@ func (s *Service) HostedSeatSnapshot(tx *storage.Tx) ([]core.HostedSeat, error) 
 	return out, nil
 }
 
+var hostedAttachOpened func(*seatLaunch) bool
+
 func (r seatRecord) hostedLaunchClosed() bool {
-	return r.Backend == "hosted" && !core.HostedLaunchAllowed()
+	return r.Backend == "hosted" && !core.HostedLaunchAllowed() &&
+		(hostedAttachOpened == nil || !hostedAttachOpened(r.Reservation))
 }
 
 func invalidSeatField(pointer, reason string) *contract.Refusal {

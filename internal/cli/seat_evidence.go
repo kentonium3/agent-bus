@@ -51,6 +51,11 @@ type hostedCreate struct {
 	Request     string `json:"request_sha256"`
 }
 
+type hostedTurn struct {
+	Command string `json:"command_id"`
+	Message string `json:"message_id"`
+}
+
 var hostedID = &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1}
 var launchJournalShape = versioned(object(
 	contract.RequiredMember("launch_id", str), contract.RequiredMember("attempt", attemptRef), contract.RequiredMember("hold_epoch", integer),
@@ -58,16 +63,18 @@ var launchJournalShape = versioned(object(
 	optional("target", object(contract.RequiredMember("account", str), contract.RequiredMember("switch_program", str), contract.RequiredMember("endpoint", hostedID))),
 	optional("hosted_create", object(contract.RequiredMember("command_id", hostedID), contract.RequiredMember("thread_id", hostedID),
 		contract.RequiredMember("environment_id", hostedID), contract.RequiredMember("target_fingerprint", hexDigest), contract.RequiredMember("request_sha256", hexDigest))),
+	optional("hosted_turn", object(contract.RequiredMember("command_id", hostedID), contract.RequiredMember("message_id", hostedID))),
 ))
 
 type launchJournal struct {
-	Version int           `json:"schema_version"`
-	ID      string        `json:"launch_id"`
-	Attempt string        `json:"attempt"`
-	Epoch   int           `json:"hold_epoch"`
-	End     *dispatchEnd  `json:"dispatch_end"`
-	Target  *launchTarget `json:"target,omitempty"`
-	Hosted  *hostedCreate `json:"hosted_create,omitempty"`
+	Version    int           `json:"schema_version"`
+	ID         string        `json:"launch_id"`
+	Attempt    string        `json:"attempt"`
+	Epoch      int           `json:"hold_epoch"`
+	End        *dispatchEnd  `json:"dispatch_end"`
+	Target     *launchTarget `json:"target,omitempty"`
+	Hosted     *hostedCreate `json:"hosted_create,omitempty"`
+	HostedTurn *hostedTurn   `json:"hosted_turn,omitempty"`
 }
 
 func readDispatchJournal(path, id string) (launchJournal, error) {

@@ -19,6 +19,9 @@ var AfterLaunchWrite func()
 
 // BeforeLaunchWrite lets the tagged test harness observe or refuse the launch write and retain the decode target.
 var BeforeLaunchWrite func([]byte, *createResult) error
+
+const launchMethod = "orchestration.launchThread"
+
 var rpcLimits = map[bool]time.Duration{false: shortLimit, true: 15 * time.Second}
 var httpRefusals = map[int]Kind{400: AuthRefused, 401: AuthRefused, 403: AuthRefused, 426: VersionUnsupported}
 
@@ -56,7 +59,8 @@ func wireError(ctx context.Context, err error) Kind {
 func (e Environment) rpc(ctx context.Context, c Credential, method string, payload []byte, out any, lookupID string,
 	prepare func(context.Context) ([]byte, error),
 ) error {
-	launch := prepare != nil
+	launch := method == launchMethod
+	possibleWrite := launch || method == dispatchMethod
 	if err := e.Verify(ctx); err != nil {
 		return err
 	}
@@ -76,7 +80,7 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(maxMessage)
-	call, cancel := context.WithTimeout(ctx, rpcLimits[launch])
+	call, cancel := context.WithTimeout(ctx, rpcLimits[possibleWrite])
 	defer cancel()
 	if launch {
 		payload, err = prepare(call)
@@ -98,14 +102,14 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 		}
 	}
 	if err := conn.Write(call, websocket.MessageText, append(frame, '}')); err != nil {
-		return RPCError{wireError(call, err), launch}
+		return RPCError{wireError(call, err), possibleWrite}
 	}
 	if launch && AfterLaunchWrite != nil {
 		AfterLaunchWrite()
 	}
 	typ, data, err := conn.Read(call)
 	if err != nil {
-		return RPCError{wireError(call, err), launch}
+		return RPCError{wireError(call, err), possibleWrite}
 	}
 	var reply struct {
 		Tag       string `json:"_tag"`
@@ -124,7 +128,7 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 		}
 	}
 	if typ != websocket.MessageText || json.Unmarshal(data, &reply) != nil || reply.Tag != "Exit" || reply.RequestID != "0" {
-		return RPCError{ResponseInvalid, launch}
+		return RPCError{ResponseInvalid, possibleWrite}
 	}
 	if reply.Exit.Tag == "Success" && json.Unmarshal(reply.Exit.Value, out) == nil {
 		return nil
@@ -135,7 +139,7 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 			cause[0].Error.ThreadID == lookupID && cause[0].Error.Message != nil {
 			return ProjectionMissing
 		}
-		return RPCError{RPCFailed, launch}
+		return RPCError{RPCFailed, possibleWrite}
 	}
-	return RPCError{ResponseInvalid, launch}
+	return RPCError{ResponseInvalid, possibleWrite}
 }

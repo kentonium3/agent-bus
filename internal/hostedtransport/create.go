@@ -31,14 +31,15 @@ const (
 
 func (k Kind) Error() string { return string(k) }
 
-// RPCError records whether a launch may have reached T3.
+// RPCError records whether a write may have reached T3.
 type RPCError struct {
 	Kind
 	MayHaveWritten bool
 }
 
 func (e RPCError) Unwrap() error { return e.Kind }
-func (e Environment) SelectProvider(ctx context.Context, c Credential, provider, model string) (string, error) {
+
+func (e Environment) SelectProvider(ctx context.Context, c Credential, provider, model string, dedicated ...DedicatedProvider) (string, error) {
 	driver := map[string]string{"claude_code": "claudeAgent", "codex": "codex"}[provider]
 	type instance struct {
 		Driver, InstanceID, Status string
@@ -50,6 +51,7 @@ func (e Environment) SelectProvider(ctx context.Context, c Credential, provider,
 	var config struct {
 		Environment struct{ EnvironmentID string }
 		Providers   []instance
+		Settings    json.RawMessage
 	}
 	if err := e.rpc(ctx, c, "server.getConfig", []byte("{}"), &config, "", nil); err != nil {
 		return "", err
@@ -66,7 +68,7 @@ func (e Environment) SelectProvider(ctx context.Context, c Credential, provider,
 		if p.Driver == "" || p.Enabled == nil || p.Installed == nil || p.Status == "" || p.Models == nil {
 			return "", ResponseInvalid
 		}
-		if model == "" || p.Driver != driver || !slices.Contains(p.Models, struct{ Slug string }{model}) {
+		if len(dedicated) != 0 && p.InstanceID != dedicated[0].ID || model == "" || p.Driver != driver || !slices.Contains(p.Models, struct{ Slug string }{model}) {
 			continue
 		}
 		switch {
@@ -83,6 +85,13 @@ func (e Environment) SelectProvider(ctx context.Context, c Credential, provider,
 			selected = &p
 		}
 	}
+	if selected != nil && len(dedicated) != 0 {
+		type instances map[string]struct{ Config struct{ LaunchArgs string } }
+		var settings struct{ ProviderInstances instances }
+		if json.Unmarshal(config.Settings, &settings) != nil || settings.ProviderInstances[selected.InstanceID].Config.LaunchArgs != dedicated[0].LaunchArgs {
+			return "", ResponseInvalid
+		}
+	}
 	switch {
 	case selected == nil:
 		return "", refusal
@@ -97,6 +106,7 @@ func (e Environment) SelectProvider(ctx context.Context, c Credential, provider,
 	}
 }
 
+type DedicatedProvider struct{ ID, LaunchArgs string }
 type ModelSelection struct {
 	InstanceID string `json:"instanceId"`
 	Model      string `json:"model"`
@@ -119,9 +129,35 @@ func EncodeCreate(input CreateInput) ([]byte, error) {
 }
 
 type Projection struct {
-	Thread         struct{ ID string }
-	Messages, Runs []struct{}
+	Thread   struct{ ID string }
+	Messages []struct{}
+	Runs     []Run
 }
+
+type Run struct {
+	ID            string `json:"id"`
+	UserMessageID string `json:"userMessageId"`
+	State         string `json:"status"`
+}
+
+// Terminal follows OrchestrationV2RunStatus in packages/contracts/src/orchestrationV2.ts:680 at 59651c17.
+func (r Run) Terminal() bool {
+	switch r.State {
+	case "completed", "interrupted", "failed", "cancelled", "rolled_back":
+		return true
+	}
+	return false
+}
+
+func (p Projection) RunFor(messageID string) (Run, bool) {
+	matchesMessage := func(run Run) bool { return messageID != "" && run.UserMessageID == messageID }
+	i := slices.IndexFunc(p.Runs, matchesMessage)
+	if i < 0 || slices.ContainsFunc(p.Runs[i+1:], matchesMessage) {
+		return Run{}, false
+	}
+	return p.Runs[i], true
+}
+
 type createResult = struct {
 	ThreadID   string
 	Projection Projection
@@ -135,7 +171,7 @@ func (e Environment) Launch(ctx context.Context, c Credential, threadID string, 
 		return ResponseInvalid
 	}
 	var reply createResult
-	if err := e.rpc(ctx, c, "orchestration.launchThread", nil, &reply, "", prepare); err != nil {
+	if err := e.rpc(ctx, c, launchMethod, nil, &reply, "", prepare); err != nil {
 		return err
 	}
 	if reply.ThreadID != threadID || !reply.Projection.matches(threadID) || reply.Resumed == nil || reply.Sequence != nil {

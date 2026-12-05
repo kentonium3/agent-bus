@@ -597,3 +597,5 @@ hc-hosted-pairing-restore
 hc-hosted-transport-pairing
 hc-launch-lookup-reopen
 hc-launch-lost-reply
+# slice 4e.2a1
+hc-hosted-origin-mismatch
