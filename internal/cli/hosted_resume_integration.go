@@ -1,0 +1,118 @@
+//go:build hostedintegration && (linux || darwin)
+
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
+	"github.com/kentonium3/agent-bus/internal/platform"
+)
+
+func init() { hostedResumeHook = resumeHosted }
+
+func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch seatLaunch, journal launchJournal, env t3.Environment, credential t3.Credential) Reply {
+	result := func(code contract.Code) Reply { return hostedReply(run, code, false) }
+	local := run.client.local
+	if !contract.ValidLaunchID(launch.Predecessor) || launch.Predecessor == launch.ID || launch.Mode != "resume" {
+		return result(contract.CodeStateConflict)
+	}
+	priorPath, err := local.stateFile("launches", launch.Predecessor, ".journal", false)
+	prior, journalErr := readDispatchJournal(priorPath, launch.Predecessor)
+	previous, attemptErr := local.readAttempt(prior.Attempt)
+	var intent startIntent
+	if err != nil || journalErr != nil || attemptErr != nil || previous.Operation != "seat.start" ||
+		json.Unmarshal(previous.Intent.Body, &intent) != nil || intent.Seat != seat ||
+		prior.Hosted == nil || prior.HostedTurn == nil || prior.Hosted.Environment != env.ID() {
+		return result(contract.CodeStateConflict)
+	}
+	thread := prior.Hosted.Thread
+	p, err := env.Lookup(ctx, credential, thread)
+	if err != nil {
+		return result(contract.CodeStateConflict)
+	}
+	var paused []string
+	for _, item := range p.Runs {
+		if item.State == "queued" && item.QueueHeld {
+			paused = append(paused, item.UserMessageID)
+		}
+	}
+	if len(paused) != 0 {
+		refusal := contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"reason": "t3_paused_work", "paused": paused})
+		reply := withAttempt(localReply("seat.start", refusal), run.cmd, run.attempt.Ref, false)
+		var envelope map[string]json.RawMessage
+		_ = json.Unmarshal(reply.Raw, &envelope)
+		envelope["next_step"] = jsonValue(map[string]string{"text": "Release or cancel the paused work in T3, then resume.", "command": reply.Command})
+		reply.Raw = jsonValue(envelope)
+		return reply
+	}
+	if old, ok := p.RunFor(prior.HostedTurn.Message); !ok || !old.Terminal() || len(p.NonTerminal()) != 0 {
+		return result(contract.CodeStateConflict)
+	}
+	journal.Hosted = prior.Hosted
+	if platform.WriteAtomic(path, jsonValue(journal), 0600) != nil {
+		return result(contract.CodeUnsafeLocation)
+	}
+	claim, err := hostedClaim(ctx, run, seat, journal)
+	if err != nil || claim.Code != contract.CodeOK {
+		if err != nil {
+			return result(contract.CodeOutcomeUnknown)
+		}
+		return result(claim.Code)
+	}
+	// A lost dispatch reply can still be settled by the journaled message.
+	_ = hostedAttachHook(ctx, run, path, seat, launch, &journal, env, credential)
+	step := "abandon"
+	poll, cancel := context.WithTimeout(ctx, 2*time.Second)
+	var own t3.Run
+	for journal.HostedTurn != nil {
+		p, err = env.Lookup(poll, credential, thread)
+		own, _ = p.RunFor(journal.HostedTurn.Message)
+		anotherStarted := slices.ContainsFunc(p.Runs, func(run t3.Run) bool {
+			return run.ID != own.ID && (run.State == "starting" || run.State == "running")
+		})
+		if err != nil || anotherStarted || own.Terminal() {
+			break
+		}
+		if own.State == "starting" || own.State == "running" {
+			step = "arm"
+			break
+		}
+		if !resumeWait(poll) {
+			break
+		}
+	}
+	cancel()
+	report, reportErr := hostedReport(ctx, run, seat, &journal, map[string]any{"hosted_step": step})
+	if step == "abandon" && own.ID != "" && !own.Terminal() && !queuedBeside(p, own) {
+		_, _ = env.Interrupt(ctx, credential, thread, own.ID)
+	}
+	statusCmd, _ := commandFor("seat.status")
+	for {
+		status, err := callTarget(ctx, statusCmd, Request{Query: map[string]string{"seat": seat}}, run.dst, run.bearer)
+		var data seatData
+		if err != nil || status.Code != contract.CodeOK || json.Unmarshal(status.Data, &data) != nil ||
+			data.Seat.ID != seat || data.Seat.Launch == nil || data.Seat.Launch.ID != launch.ID {
+			return result(contract.CodeOutcomeUnknown)
+		}
+		if data.Seat.State == "ready" {
+			return seatReplyFor(status, "seat.start")
+		}
+		if data.Seat.State != "starting" || step == "abandon" || reportErr == nil && report.Code == contract.CodeStateConflict || !resumeWait(ctx) {
+			return withAttempt(localReply("seat.start", contract.Refuse(contract.CodeCouldNotCheck).WithData(data)), run.cmd, run.attempt.Ref, false)
+		}
+	}
+}
+
+func resumeWait(ctx context.Context) bool {
+	select {
+	case <-ctx.Done():
+		return false
+	case <-time.After(125 * time.Millisecond):
+		return ctx.Err() == nil
+	}
+}

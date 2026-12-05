@@ -27,7 +27,7 @@ var hostedRefusals = map[t3.Kind]contract.Code{
 	t3.ProviderSignedOut: contract.CodeUnauthenticated,
 }
 
-var hostedResumeHook func(context.Context, *writeRun, string, startIntent, seatLaunch) Reply
+var hostedResumeHook func(context.Context, *writeRun, string, string, seatLaunch, launchJournal, t3.Environment, t3.Credential) Reply
 
 func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, checkpoint func(string),
 	acquire func(root, hat, origin string) (func() error, contract.Code),
@@ -58,11 +58,14 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 	hostedCreateHook = func(ctx context.Context, run *writeRun, root string, intent startIntent, launch seatLaunch) Reply {
 		c, a, suite, root := run.client, &run.attempt, run.store.tuple(), cmp.Or(root, suiteRoot)
 		result := func(code contract.Code) Reply { return hostedReply(run, code, false) }
-		if intent.Mode == "resume" {
-			if hostedResumeHook == nil {
+		resume := intent.Mode == "resume"
+		if resume {
+			if hostedResumeHook == nil || hostedAttachHook == nil {
 				return result(contract.CodeStateConflict)
 			}
-			return hostedResumeHook(ctx, run, root, intent, launch)
+			deadline, cancel := context.WithDeadline(ctx, launch.Deadline)
+			defer cancel()
+			ctx = deadline
 		}
 		rpcResult := func(err error, lookup bool) Reply {
 			if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
@@ -75,7 +78,11 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			}
 			return hostedReply(run, code, kind == t3.TimedOut)
 		}
-		path, unlock, err := c.lockLaunch(launch.ID)
+		lock := c.lockLaunch
+		if resume {
+			lock = func(id string) (string, func(), error) { return c.lockEvidence(ctx, id) }
+		}
+		path, unlock, err := lock(launch.ID)
 		if err != nil {
 			return result(contract.CodeUnsafeLocation)
 		}
@@ -124,6 +131,9 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 		credential, err := t3.NewCredential(env.ID(), bearer, [2]string{t3.ReadGrant, t3.OperateGrant}, expiry)
 		if err != nil {
 			return rpcResult(err, false)
+		}
+		if resume {
+			return hostedResumeHook(ctx, run, path, intent.Seat, launch, journal, env, credential)
 		}
 		var settings string
 		var dedicated []t3.DedicatedProvider
@@ -188,12 +198,8 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 		}
 		// The claim belongs to the opt-in attach lifecycle, which requires a tagged controller (C-012).
 		if attach != nil {
-			report, _ := commandFor("seat.report")
-			claim := send(ctx, run.dst, request{method: report.method, path: report.route, bearer: run.bearer, retryKey: rand.Text(),
-				body: jsonValue(map[string]any{"schema_version": 1, "seat": intent.Seat, "launch_id": launch.ID,
-					"hold_epoch": journal.Epoch, "hosted_step": "claim", "claim": sha256Hex([]byte(saved.Command))})})
-			claimed, err := acceptReply(report, claim)
-			if claim.readError() != nil || err != nil {
+			claimed, err := hostedClaim(ctx, run, intent.Seat, journal)
+			if err != nil {
 				return result(contract.CodeOutcomeUnknown)
 			}
 			if claimed.Code != contract.CodeOK {
@@ -229,7 +235,7 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			return result(contract.CodeStateConflict)
 		}
 		if attach != nil {
-			if err := attach(ctx, run, path, intent.Seat, launch, journal, env, credential); err != nil {
+			if err := attach(ctx, run, path, intent.Seat, launch, &journal, env, credential); err != nil {
 				return rpcResult(err, false)
 			}
 		}

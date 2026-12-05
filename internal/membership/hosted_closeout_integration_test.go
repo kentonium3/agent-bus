@@ -291,8 +291,9 @@ func TestHostedResumeHandleArmAndAbandonGate(t *testing.T) {
 			body["launch_id"], body["conversation_ref"], body["thread_id"] = seat.Reservation.ID, seat.Reservation.Conversation, "example-thread"
 			body["attach_handle"] = mint(exampleTime, "new-mint")
 			reply, _, err := callAttach(t, store, join, base, exampleTime, "new-join", body, nil)
+			oldProof := reply["launch_proof"]
 			var intent struct{ ID string }
-			if err != nil || json.Unmarshal([]byte(reply["intent"]), &intent) != nil {
+			if err != nil || oldProof == "" || json.Unmarshal([]byte(reply["intent"]), &intent) != nil {
 				t.Fatal("could not attach the predecessor")
 			}
 			ack := mustAcknowledge(t, s, store, base, intent.ID).Data.(map[string]any)
@@ -381,11 +382,27 @@ func TestHostedResumeHandleArmAndAbandonGate(t *testing.T) {
 			if err != nil || reply["launch_proof"] == "" {
 				t.Fatal("armed resume did not redeem")
 			}
+			var joined core.IntentView
+			if json.Unmarshal([]byte(reply["intent"]), &joined) != nil || joined.LaunchID == nil || *joined.LaunchID != launch.ID {
+				t.Fatal("the next resume would look up the wrong predecessor")
+			}
 			assertHostedReceiptClean(t, receipt, handle, reply["launch_proof"])
 			saved := readHostedSeat(t, s, store, seat.ID)
 			if saved.BoundSession == nil || *saved.BoundSession != session.SessionID || saved.Reservation.Proof != attachDigest(reply["launch_proof"]) {
 				t.Fatal("resume failed to rebind the gone session")
 			}
+			// An old launch ID or proof must fail even with the current session.
+			binding := map[string]any{"schema_version": 1, "conversation_ref": launch.Conversation,
+				"launch_id": launch.ID, "launch_proof": reply["launch_proof"], "channel_confirmation": "current"}
+			if _, err := callMembership(t, store, session, at, s.confirmLaunchChannel, binding); err != nil {
+				t.Fatal("current launch binding was refused")
+			}
+			binding["launch_id"] = prior
+			_, err = callMembership(t, store, session, at, s.confirmLaunchChannel, binding)
+			requireRefusal(t, err, contract.CodeStateConflict, false)
+			binding["launch_id"], binding["launch_proof"] = launch.ID, oldProof
+			_, err = callMembership(t, store, session, at, s.confirmLaunchChannel, binding)
+			requireRefusal(t, err, contract.CodeStateConflict, false)
 			requireRefusal(t, stepCall(launcher, "abandon", "late-abandon"), contract.CodeStateConflict, false)
 		})
 	}
