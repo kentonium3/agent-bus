@@ -19,8 +19,12 @@
 // updates that actor's client.json. The bus root's trust file is shared.
 // On Windows server_stop requests graceful shutdown with CTRL_BREAK. A
 // fallback kill fails the step. Deliberate crashes use a hard kill.
-// The isolated CLI environment includes SystemRoot. File mode and timed
-// signal steps are pending on Windows.
+// The isolated CLI environment includes PATH, HOME, XDG_CONFIG_HOME and
+// XDG_STATE_HOME. On Windows it adds SystemRoot. Scheduler steps also keep
+// PSModuleAnalysisCachePath when non-empty to reduce PowerShell runtime.
+// Service vectors' Windows scheduler steps get the runner environment with
+// the base PATH, HOME and XDG entries appended. File mode and timed signal
+// steps are pending on Windows.
 //
 // Explicit bindings replace earlier entries. Differs only compares.
 // CLI state uses project and role from the previously matched session record.
