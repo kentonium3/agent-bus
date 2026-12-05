@@ -149,7 +149,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent": "claude:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
@@ -159,7 +159,8 @@
       "last_transition_at": "2026-12-05T21:08:26.459180+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review. Implementer Codex gpt-6.2-sol; lane head 44fda2f."
+        "Ready for review. Implementer Codex gpt-6.2-sol; lane head 44fda2f.",
+        "Review passed (round 1 of 2): APPROVE WITH NOTES. Reviewer reviewer-renata, Claude Sonnet 5.5 (claude-sonnet-5-5), 2026-12-05, read-only, cross-provider vs Codex gpt-6.2-sol; posture lean-delivery@1 block sha256:0a96fb54; recorded by worker B. Ran vet + tagged resume/lifecycle/journal-guard/fences/shipped-refusal/stop tests (cli, membership) + untagged buildgate (isolation, caps): pass. Product fix P1: the paused-work release stop carries this resume's launch ID and hold_epoch; server refuses unless launch ID + epoch match (seat_evidence.go:62, :74-75) and case 2 requires unbound placeholder; stale epoch, re-reserved seat, bound seat refused; second resume blocked by starting. P2 no T3 write, paused untouched, data.paused kept, refusal returned even if the stop fails. P3 release only on paused-work path; other pre-dispatch refusals leave the reservation (documented, plausible). P4 test proves refuse/clear/retry for both providers and fails without the fix. R1-R9 pass: lifecycle chain, shipped ratchet (no T3 call, seat unchanged), scans with planted controls, isolation gate over 4 tagged files, 0 new shipped vectors justified, WP04 folds landed, docs KL 1-15 match code, cli cap +9 measured, keyed shipped evidence post expects state_conflict. Rare: next_step optimistic if the stop fails; hung bus delays the refusal; stale-stop evidence recording is existing behaviour."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
