@@ -15,6 +15,7 @@ func TestDetectors(t *testing.T) {
 	long := strings.Repeat("aZ7", 10)
 	fixtureID := "c-" + strings.Repeat("0", 25) + "1"
 	fixtureAssignment := `CredentialID: "` + fixtureID + `"`
+	genericIP := "100.128." + "1.2"
 	for _, test := range []struct {
 		name string
 		line string
@@ -35,7 +36,7 @@ func TestDetectors(t *testing.T) {
 		{"tailnet name", "node.example" + ".ts.net", "tailnet_name"},
 		{"tailnet name allowed", "node.example.test ts.net", ""},
 		{"tailnet IP", "100.64." + "1.2", "tailnet_ip"},
-		{"outside tailnet IP", "100.128." + "1.2", "ipv4"},
+		{"outside tailnet IP", genericIP, "ipv4"},
 		{"UUID", "12345678-" + "1234-4321-8123-123456789abc", "uuid"},
 		{"UUID allowed", "00000000-0000-4000-8000-000000009999 00000000-0000-0000-0000-000000000000", ""},
 		{"issue ref", "see #" + "123", "bare_issue_ref"},
@@ -58,7 +59,8 @@ func TestDetectors(t *testing.T) {
 		{"fixture ID in token field", `token: "` + fixtureID + `"`, "api_token"},
 		{"assigned token alongside fixture ID", fixtureAssignment + `, token: "` + long + `"`, "api_token"},
 		{"short and example tokens", `ghp_short sk-short api_key = "example-sample-123456789" password = "short"`, ""},
-		{"inline allowance", "100.64." + "1.2 hygiene:allow", ""},
+		{"marked tailnet IP still blocks", "100.64." + "1.2 " + allowMarker, "tailnet_ip"},
+		{"marked generic IPv4 is cleared", genericIP + " " + allowMarker, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			writeFixture(t, "sample.txt", "fixture\r\n"+test.line+"\r\n")

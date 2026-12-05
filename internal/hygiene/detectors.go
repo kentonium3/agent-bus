@@ -54,6 +54,15 @@ func isBlocking(detector string) bool {
 	}
 }
 
+func markerClears(detector string) bool {
+	switch detector {
+	case "ipv4", "ipv6", "email", "home_path", "uuid", "credential_path", "bare_issue_ref":
+		return true
+	default:
+		return false
+	}
+}
+
 func detectors(line string, patterns []pattern) []string {
 	var hits []string
 	for _, candidate := range []struct {
