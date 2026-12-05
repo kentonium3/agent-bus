@@ -19,5 +19,7 @@
   "topology_settled": false,
   "topology_source": "default",
   "vcs": "git",
-  "source_description": "Worker B's 4e.2b mission brief (2026-12-05) via brief intake, confirmed by the lead 2026-12-05 23:37Z (DM 01M9492PWZPFKWRJYAQ2VB0KKW)."
+  "source_description": "Worker B's 4e.2b mission brief (2026-12-05) via brief intake, confirmed by the lead 2026-12-05 23:37Z (DM 01M9492PWZPFKWRJYAQ2VB0KKW).",
+  "contracts": "none",
+  "contracts_rationale": "The contract surfaces this mission changes live in the repository's frozen design tree, not in contracts/: superseding freeze rows D78 (public reservation_view predecessor_launch_id) and D79 (promoted hosted request and reply surfaces) in docs/design/slice-1-contracts/freeze.md, the slice-1 common schema, the hosted vectors (docs/design/slice-4-contracts/vectors/hosted.json) and the contract pins, each enforced by the contract gates."
 }
