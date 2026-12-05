@@ -20,7 +20,7 @@ Windows refuses hosted launch in every build (FR-009).
 | Field | Set by | Used by |
 |---|---|---|
 | T3 environment pairing (bearer, origin) | `hosted pair` | every hosted call |
-| `t3_project` | `hosted pair --t3-project` | hosted create (`ProjectID`) |
+| ~~`t3_project`~~ (superseded 2026-12-05 by P5) | — | the T3 project is resolved at first contact as the one whose `workspaceRoot` equals the seat's approved workspace |
 | model per provider | `hosted pair --model <provider>=<model>` | hosted create (`ModelSelection.Model`) |
 
 This config is not bus state. It lives per CLI home, like the pairing itself.

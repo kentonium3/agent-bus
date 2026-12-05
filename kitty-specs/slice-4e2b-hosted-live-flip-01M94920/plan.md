@@ -217,6 +217,17 @@ Reviewer: reviewer-renata, Claude Opus 5.5 (`claude-opus-5-5`), read-only, cross
   - The flip WPs own the vector-count change.
 - **P10 (plausible): tests re-grounded from the fixture floor.** cli tests **250–450** (was 120–230). They carry PD-4 config, `hosted pair`, PD-8, FR-004, FR-006, FR-010 and FR-013. api tests **60–120** (was 30–65), covering replay, hold, placeholder and OS. The new test total is **615–1,225**. Product is unchanged at +202 to +420. Recount after tasks.
 
+- **P5 (security and correctness; lead ruling 2026-12-05 23:53Z, charter section 4, REVISES PD-4).**
+  - At first contact, the CLI resolves the T3 project whose `workspaceRoot` equals the seat's **operator-approved workspace**. The paths are normalised with the same comparison rules as the existing workspace checks.
+  - **Exactly one match** proceeds. **None, or more than one,** refuses with a next step naming the workspace, for example "create or select a T3 project for `<workspace>`".
+  - **`--t3-project` is dropped.**
+  - The provider is read from the **seat**, so one CLI home serves both providers and several bus projects.
+  - The per-provider `--model` stays in the owner-only local config, re-settable by `hosted pair`, validated against T3's advertised slugs. A missing model refuses with the exact `hosted pair --model provider=M` flag.
+  - Reason: a seat must only ever run in its approved workspace.
+  - **Owning test (WP03, cli against the double):** the resolution picks the one matching project, with the refusal cases (no match, ambiguous) on the same fixture.
+  - `InstallHostedCreate` loses its fixed `project` and `provider` parameters (`hosted_create_integration.go:32, :180`).
+  - `data-model.md`'s CLI-home config row for `t3_project` is superseded by this ruling.
+
 **Revised WP dependencies:** WP01 (now with the core policy split, P3 and P6) → WP02 (admission path, P2, P4 CI) → WP03 → WP04 → WP05 → live run → WP06 → WP07.
 
 ## Post-plan review brief (B)
