@@ -2,10 +2,9 @@
   "event_count": 42,
   "last_event_id": "01M940R2T0WQFHSZRSQ4W6P91S",
   "materialized_at": "2026-12-05T21:11:18.592250+00:00",
-  "mission_number": "20",
+  "mission_number": "",
   "mission_slug": "slice-4e2a2-hosted-closeout-01M9230X",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,197 +19,99 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M940QJZBGMD1TKX953Z4X16V",
       "last_transition_at": "2026-12-05T21:11:02.379655+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review. Implementer Codex gpt-6.2-sol; lane head fa34fcc. Driver verify green except pre-existing cmd/agent-bus vectorgate-only subtests (same on base).",
-        "Review passed (round 1 of 2): APPROVE WITH NOTES. Reviewer reviewer-renata, Claude Sonnet 5.5 (claude-sonnet-5-5), 2026-12-05, read-only, cross-provider vs Codex gpt-6.2-sol; recorded by worker B. F1: no thread.stop in any .go file (docs only). rpc.go out-of-map edit: existing methods' wire bytes and decode unchanged; new branches gated on forceStopMethod. holdQueue never sent; fresh commandId; runId fence always sent; lost force-stop reply = possible write; Superseded typed. Caps transport +67/70, t3double +95/140. Reviewer ran the ForceStop wire tests (loopback) the implementer's sandbox could not: pass. Notes carried to WP03 (plausible): the double invents force-stop-of-terminal-run 'killed', interrupt-unknown error text and 'waiting' status; confirm vs T3 v0.1.11; the CLI must not parse T3 messages. Rare: SeedQueuedRun id collision."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP01-transport-double-stop-shapes/review-cycle-1.md",
         "reviewer": "claude:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 1840726,
-      "shell_pid_created_at": "1796488305.68",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done"
-      }
+      "shell_pid_created_at": "1796488305.68"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "claude:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M940QP4VVXYKHGBSEJZBM7SB",
       "last_transition_at": "2026-12-05T21:11:05.627193+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review. Implementer Codex gpt-6.2-sol; lane head cb4972d. Security-relevant (arm/abandon gate, launcher-only evidence).",
-        "Review passed (round 1 of 2): APPROVE WITH NOTES. Reviewer reviewer-renata, Claude Sonnet 5.5 (claude-sonnet-5-5), 2026-12-05, read-only, cross-provider vs Codex gpt-6.2-sol; recorded by worker B. Security S1-S4, S6, S7 PASS: unarmed handle unredeemable by either join path; arm/abandon serialised by OnCommitted, abandon durable-only and always uncertain + handle pruned; case 1 launcher-only, case 2 any operator but only unbound + placeholder; hosted_step before thread_id fall-through, step+thread_id and unknown steps rejected; D77 fields optional, no untagged writer. A1 double release/claim serialised (second release state_conflict; claim set-if-empty/accept-if-equal). A2 R2-1..R2-5 reflected (R2-4 recorded in WP05). Caps/readability OK. No secrets. F1 (plausible): hostedAttachOpened still reads in-memory redeemedProofDigests for mode=new (hosted_attach_integration.go:43-46), so after a controller restart a redeemed new-mode seat reads closed for channel binding/readiness (seat_join.go:213/262, seat_evidence.go:233/265); the R1-1 evidence gate is durable and unaffected. Cheap fix offered to the lead (durable proof only); else known limit. F2 rare: predecessor helper exists only for test seeding (ruling (a)). F3 rare: retried abandon returns state_conflict."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP02-membership-release-claim-resume-gate/review-cycle-1.md",
         "reviewer": "claude:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 1845415,
-      "shell_pid_created_at": "1796488319.06",
-      "subtasks": {
-        "T006": "done",
-        "T007": "done",
-        "T008": "done",
-        "T009": "done",
-        "T010": "done",
-        "T011": "done"
-      }
+      "shell_pid_created_at": "1796488319.06"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M940QWERPDZW4MMGZP3NETTM",
       "last_transition_at": "2026-12-05T21:11:12.088132+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review. Implementer Codex gpt-6.2-sol; lane head 8762632. Includes F1 per lead ruling.",
-        "Review passed (round 1 of 2): APPROVE WITH NOTES. Reviewer reviewer-renata, Claude Sonnet 5.5 (claude-sonnet-5-5), 2026-12-05, read-only, cross-provider vs Codex gpt-6.2-sol; recorded by worker B. Ran vet + tagged tests (membership, cli, api, buildgate): pass. C1 F1: hosted redeemed = durable non-placeholder proof; redeemedProofDigests removed; restart-binding test would fail pre-F1. C2 fixture change is a correction: every hostedLaunchClosed caller guards on Reservation/BoundSession; release nils the reservation, so released/closed redeemed seats stay closed; the old map was pruned only in releaseLaunch. C3 shipped control: shipped assertions unchanged; tagged now requires accept after restart, discriminates both builds. C4 vs T3 v0.1.11 (59651c17): CLI ignores force-stop outcome and interrupt error text, reads the projection only; 'killed' within T3's outcome set, 'waiting' is a real status, interrupt wording differs (unparsed). C5 affirmative only on unique terminal run + no non-terminal; queued skip before writes; holdQueue never sent. C6 bounded polls/writes/lock wait; crash replay safe (tested). C7 claim only with attach installed, from journaled command. C8 unreadable journal path refuses (rare: may strand uncertain seat; KL line). C9 cli +148 (ceiling raised +140->+160; overrun for lean audit); two cheap cut candidates (weak 'reply differs' assertion, five-way journal-guard table). C10 no secrets. Rare: tagged sendStop applies the deadline/1 s lock bound to non-hosted seats too."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP03-cli-stop-closeout-release/review-cycle-1.md",
         "reviewer": "claude:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 2698329,
-      "shell_pid_created_at": "1796492028.27",
-      "subtasks": {
-        "T012": "done",
-        "T013": "done",
-        "T014": "done",
-        "T015": "done",
-        "T016": "done"
-      }
+      "shell_pid_created_at": "1796492028.27"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "claude:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M940QZMGC2VSENT048SA665D",
       "last_transition_at": "2026-12-05T21:11:15.344090+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review. Implementer Codex gpt-6.2-sol; lane head 39fb368. Security-relevant (arm only after own-run check). Lead asks a CLI lean pass.",
-        "Review passed (round 1 of 2): APPROVE WITH NOTES. Reviewer reviewer-renata, Claude Sonnet 5.5 (claude-sonnet-5-5), 2026-12-05, read-only, cross-provider vs Codex gpt-6.2-sol; posture lean-delivery@1 block sha256:0a96fb54; recorded by worker B. Ran vet + tagged TestHostedResume*/TestHostedAttach* (cli, membership) + untagged membership/cli/buildgate: pass. S1 arm set only after RunFor unique own run starting|running, sent once, never retried; replay after journaled turn refused. S2 resume handles minted unarmed; redeem busy until arm; re-mint resets. S3 paused -> t3_paused_work with data.paused before any journal/claim/dispatch; any non-terminal run refuses. S4 one dispatch; predecessor journal read-only. S5 other home refuses before T3/seat calls; seat + env checked. S6 abandon via durable step, exact-run interrupt skipped beside queued work. S7 predecessor_launch_id omitempty, untagged writer none. No secrets (retained bearer never formatted). Lean pass (lead condition): no non-normal-use machinery of size; small folds routed to WP05: cut Predecessor==ID clause and redundant ctx.Err in resumeWait; short-circuit readAttempt after journal error; check the envelope Unmarshal error; add an arm-invariant comment (cap +measured delta). KL lines for WP05: lost abandon report not retried (seat stays starting, handle expires unredeemable); 2 s own-run bound abandons a slow-starting run (fail-closed). Rare: no replay-after-turn resume test; leftover starting reservation after a pre-claim refusal until deadline."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP04-cli-resume-fences/review-cycle-1.md",
         "reviewer": "claude:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 3286732,
-      "shell_pid_created_at": "1796498078.6",
-      "subtasks": {
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done",
-        "T021": "done"
-      }
+      "shell_pid_created_at": "1796498078.6"
     },
     "WP05": {
       "actor": "merge",
-      "agent": "claude:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M940R2T0WQFHSZRSQ4W6P91S",
       "last_transition_at": "2026-12-05T21:11:18.592250+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review. Implementer Codex gpt-6.2-sol; lane head 44fda2f.",
-        "Review passed (round 1 of 2): APPROVE WITH NOTES. Reviewer reviewer-renata, Claude Sonnet 5.5 (claude-sonnet-5-5), 2026-12-05, read-only, cross-provider vs Codex gpt-6.2-sol; posture lean-delivery@1 block sha256:0a96fb54; recorded by worker B. Ran vet + tagged resume/lifecycle/journal-guard/fences/shipped-refusal/stop tests (cli, membership) + untagged buildgate (isolation, caps): pass. Product fix P1: the paused-work release stop carries this resume's launch ID and hold_epoch; server refuses unless launch ID + epoch match (seat_evidence.go:62, :74-75) and case 2 requires unbound placeholder; stale epoch, re-reserved seat, bound seat refused; second resume blocked by starting. P2 no T3 write, paused untouched, data.paused kept, refusal returned even if the stop fails. P3 release only on paused-work path; other pre-dispatch refusals leave the reservation (documented, plausible). P4 test proves refuse/clear/retry for both providers and fails without the fix. R1-R9 pass: lifecycle chain, shipped ratchet (no T3 call, seat unchanged), scans with planted controls, isolation gate over 4 tagged files, 0 new shipped vectors justified, WP04 folds landed, docs KL 1-15 match code, cli cap +9 measured, keyed shipped evidence post expects state_conflict. Rare: next_step optimistic if the stop fails; hung bus delays the refusal; stale-stop evidence recording is existing behaviour."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP05-vectors-ratchet-scans-docs/review-cycle-1.md",
         "reviewer": "claude:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 4116246,
-      "shell_pid_created_at": "1796501558.63",
-      "subtasks": {
-        "T022": "done",
-        "T023": "done",
-        "T024": "done",
-        "T025": "done",
-        "T026": "done"
-      }
+      "shell_pid_created_at": "1796501558.63"
     },
     "WP06": {
       "actor": "merge",
-      "agent": "claude:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M940QS9YPKKY0X6D67A0QCM0",
       "last_transition_at": "2026-12-05T21:11:08.862975+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review. Implementer Codex gpt-6.2-sol; lane head 5705e18. Verified by driver: full untagged, contractclock, vg1/4/4a/5/6 green, vet x3, gofmt, hygiene, tagged ./... and CI tagged steps green.",
-        "Review passed (1 round, test-only): APPROVE WITH NOTES. Reviewer reviewer-renata, Claude Sonnet 5.5 (claude-sonnet-5-5), 2026-12-05, read-only, cross-provider vs Codex gpt-6.2-sol; recorded by worker B. Notes: T030 discovery check is a hash pin of discoveryBase, weaker than a shared list (plausible, lean-audit candidate); T029 macOS NFD aliases not handled (rare); T029 red/green unverified on Linux (skip with reason, disclosed). T032 skips gated strictly on provisioned env; vectorgate/CI still run them. No secrets."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-4e2a2-hosted-closeout-01M9230X/WP06-live-harness-hardening/review-cycle-1.md",
         "reviewer": "claude:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 1847804,
-      "shell_pid_created_at": "1796488331.97",
-      "subtasks": {
-        "T027": "done",
-        "T028": "done",
-        "T029": "done",
-        "T030": "done",
-        "T031": "done",
-        "T032": "done"
-      }
+      "shell_pid_created_at": "1796488331.97"
     }
   }
 }
