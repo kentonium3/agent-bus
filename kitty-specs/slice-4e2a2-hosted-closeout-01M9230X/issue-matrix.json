@@ -23,6 +23,18 @@
       "title": "a1 post-merge finding 14: RunFor requires a non-empty run ID",
       "verdict": "fixed",
       "wp": "WP01"
+    },
+    "#7": {
+      "evidence_ref": "",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "a1 post-merge finding 7: re-check provider and queue on the attach retry path",
+      "verdict": "in-mission",
+      "wp": "WP03"
     }
   },
   "schema_version": 1
