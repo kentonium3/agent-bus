@@ -76,7 +76,13 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return err
 	}
 	defer store.Close()
-	logger := serverLogger(os.Stderr, clock)
+	var logWriter io.Writer = os.Stderr
+	if exe, err := os.Executable(); err == nil {
+		var closeLog func() error
+		logWriter, closeLog = platform.ServiceLog(exe, os.Stderr, root.Name())
+		defer closeLog()
+	}
+	logger := serverLogger(logWriter, clock)
 	logger.Log("info", "api", "start", platform.Fields{})
 	certificate, err := controllerCertificate(ep)
 	if err != nil {

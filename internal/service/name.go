@@ -1,10 +1,10 @@
 package service
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"regexp"
+
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 // DefaultPrefix is the unit name prefix used by normal installs.
@@ -28,6 +28,5 @@ func UnitName(prefix, busRootContractPath string) (string, error) {
 
 // Sha12 returns the first twelve lowercase hex digits of the bus root's hash.
 func Sha12(busRootContractPath string) string {
-	sum := sha256.Sum256([]byte(busRootContractPath))
-	return hex.EncodeToString(sum[:6])
+	return platform.Sha12(busRootContractPath)
 }
