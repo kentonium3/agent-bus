@@ -15,32 +15,33 @@ import (
 
 var errSeatContinuity = errors.New("saved seat continuity is invalid")
 
-func (s *Service) resumeSeat(c *op.Call, r seatRecord) (sessionRecord, error) {
+func (s *Service) resumeSeat(c *op.Call, r seatRecord) (sessionRecord, intentRecord, error) {
 	if r.ConversationRef == nil || r.Workspace == nil {
-		return sessionRecord{}, errSeatContinuity
+		return sessionRecord{}, intentRecord{}, errSeatContinuity
 	}
 	sessions, err := s.sessions(c.Tx, func(session sessionRecord) bool {
 		return session.State == "gone" && session.ConversationRef == *r.ConversationRef &&
 			session.Project == r.Project && session.Role == r.Role && session.Seat != nil && *session.Seat == r.ID
 	})
 	if err != nil {
-		return sessionRecord{}, err
+		return sessionRecord{}, intentRecord{}, err
 	}
 	if len(sessions) != 1 {
-		return sessionRecord{}, errSeatContinuity
+		return sessionRecord{}, intentRecord{}, errSeatContinuity
 	}
 	session := sessions[0]
 	deadline, err := retirementDeadline(&session)
 	if err != nil {
-		return sessionRecord{}, err
+		return sessionRecord{}, intentRecord{}, err
 	}
 	if !deadline.After(c.Now) {
-		return sessionRecord{}, errSeatContinuity
+		return sessionRecord{}, intentRecord{}, errSeatContinuity
 	}
 	intents, err := s.conversationIntents(c.Tx, session.Agent, session.ConversationRef)
 	if err != nil {
-		return sessionRecord{}, err
+		return sessionRecord{}, intentRecord{}, err
 	}
+	var joined intentRecord
 	for _, intent := range intents {
 		if intent.State == intentJoined && intent.Session != nil && *intent.Session == session.ID &&
 			intent.LaunchID != nil && intent.Scope != nil && intent.Scope.Project == r.Project && intent.Scope.Role == r.Role {
@@ -52,12 +53,15 @@ func (s *Service) resumeSeat(c *op.Call, r seatRecord) (sessionRecord, error) {
 				if errors.As(err, &refusal) {
 					continue
 				}
-				return sessionRecord{}, err
+				return sessionRecord{}, intentRecord{}, err
 			}
-			return session, nil
+			joined = newestIntent([]intentRecord{joined, intent})
 		}
 	}
-	return sessionRecord{}, errSeatContinuity
+	if joined.ID == "" {
+		return sessionRecord{}, intentRecord{}, errSeatContinuity
+	}
+	return session, joined, nil
 }
 
 func (s *Service) seatPrincipal(tx *storage.Tx, seat seatRecord, agentID, base string) error {
@@ -128,6 +132,17 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
 	}
+	var gone sessionRecord
+	if launch.Mode == "resume" {
+		gone, _, err = s.resumeSeat(c, r)
+		if errors.Is(err, errSeatContinuity) || err == nil &&
+			(c.Principal.Kind != op.Session || c.Principal.SessionID != gone.ID || c.Principal.AgentID != gone.Agent) {
+			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+		}
+		if err != nil {
+			return contract.Result{}, err
+		}
+	}
 	if body.AttachHandle != "" {
 		if redeemHostedAttach == nil {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
@@ -138,15 +153,7 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 	} else if r.hostedLaunchClosed() {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	if launch.Mode == "resume" {
-		gone, err := s.resumeSeat(c, r)
-		if errors.Is(err, errSeatContinuity) || err == nil &&
-			(c.Principal.Kind != op.Session || c.Principal.SessionID != gone.ID || c.Principal.AgentID != gone.Agent) {
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
-		}
-		if err != nil {
-			return contract.Result{}, err
-		}
+	if gone.ID != "" {
 		return s.rejoin(c, body, &gone, intents)
 	}
 	if c.Principal.Kind != op.Base {

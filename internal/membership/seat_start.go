@@ -68,7 +68,7 @@ func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
 	}
 	var resume sessionRecord
 	if body.Mode == "resume" {
-		resume, err = s.resumeSeat(c, r)
+		resume, _, err = s.resumeSeat(c, r)
 		if errors.Is(err, errSeatContinuity) {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(data)
 		}
