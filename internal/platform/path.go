@@ -1,6 +1,8 @@
 package platform
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"regexp"
 	"runtime"
@@ -11,6 +13,12 @@ var (
 	windowsDrive = regexp.MustCompile("^[A-Za-z]:/")
 	windowsUNC   = regexp.MustCompile("^//[^/:?*\"<>|]+/[^/:?*\"<>|]+(/|$)")
 )
+
+// Sha12 returns the first twelve lowercase hex digits of the bus root's hash.
+func Sha12(busRootContractPath string) string {
+	sum := sha256.Sum256([]byte(busRootContractPath))
+	return hex.EncodeToString(sum[:6])
+}
 
 // ToContractPath encodes an absolute native path for a slash-rooted field.
 func ToContractPath(native string) string {
