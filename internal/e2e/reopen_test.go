@@ -30,6 +30,8 @@ const (
 	oiMessages     = 5000
 	oiObligations  = 500
 	oiObservations = 100
+
+	oiPopulationConcurrency = 8
 )
 
 type rehearsalStatus struct {
@@ -116,6 +118,7 @@ func (r *rehearsal) httpClient(t *testing.T) *http.Client {
 		RootCAs: roots, ServerName: serverName, MinVersion: tls.VersionTLS12,
 	}, MaxIdleConnsPerHost: 8}
 	t.Cleanup(transport.CloseIdleConnections)
+	// The 15 s timeout is per request, including time queued on the store writer lock (#149).
 	return &http.Client{Transport: transport, Timeout: 15 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
@@ -290,7 +293,7 @@ func (r *rehearsal) buildOIPopulation(t *testing.T, ctx context.Context) {
 		}
 	}
 	stamp := contract.FormatTime(time.Now())
-	r.runPopulationWrites(t, ctx, oiObservations, func(ctx context.Context, i int) error {
+	r.runPopulationWrites(t, ctx, oiObservations, oiPopulationConcurrency, func(ctx context.Context, i int) error {
 		subject, value := "wake_readiness", "ready"
 		if i%2 == 1 {
 			subject, value = "wake_notification", "notified"
@@ -300,21 +303,24 @@ func (r *rehearsal) buildOIPopulation(t *testing.T, ctx context.Context) {
 		_, err := r.request(ctx, client, "observation.report", bearers[i/2], "", body, http.StatusOK)
 		return err
 	})
-	r.runPopulationWrites(t, ctx, oiObligations, func(ctx context.Context, i int) error {
+	r.runPopulationWrites(t, ctx, oiObligations, oiPopulationConcurrency, func(ctx context.Context, i int) error {
 		_, err := r.request(ctx, client, "work.assign", bearers[0], fmt.Sprintf("oi56-assignment-%06d", i),
 			assignBodies[i%len(assignBodies)], http.StatusCreated)
 		return err
 	})
 	// work.assign contributes one request message per obligation.
-	r.runPopulationWrites(t, ctx, oiMessages-oiObligations, func(ctx context.Context, i int) error {
+	r.runPopulationWrites(t, ctx, oiMessages-oiObligations, oiPopulationConcurrency, func(ctx context.Context, i int) error {
 		_, err := r.request(ctx, client, "message.send", bearers[0], fmt.Sprintf("oi56-discussion-%06d", i),
 			sendBodies[i%len(sendBodies)], http.StatusCreated)
 		return err
 	})
 }
 
-func (r *rehearsal) runPopulationWrites(t *testing.T, parent context.Context, count int, write func(context.Context, int) error) {
+func (r *rehearsal) runPopulationWrites(t *testing.T, parent context.Context, count int, concurrency int, write func(context.Context, int) error) {
 	t.Helper()
+	if concurrency < 1 {
+		t.Fatalf("population write concurrency must be at least 1, got %d", concurrency)
+	}
 	ctx, cancel := context.WithCancelCause(parent)
 	defer cancel(nil)
 	phaseStart := time.Now()
@@ -322,7 +328,6 @@ func (r *rehearsal) runPopulationWrites(t *testing.T, parent context.Context, co
 	var statsMu sync.Mutex
 	var inFlight, completed int
 	var failureStats string
-	const concurrency = 8
 	for offset := range concurrency {
 		wg.Go(func() {
 			for i := offset; i < count && ctx.Err() == nil; i += concurrency {
@@ -362,6 +367,7 @@ func (r *rehearsal) runPopulationWrites(t *testing.T, parent context.Context, co
 
 func TestOI56StrictReopen(t *testing.T) {
 	if runtime.GOOS != "linux" {
+		// The 8-way population would hit #149 on Windows if this skip were relaxed.
 		t.Skip("OI-56 specifies the full-population reopen and status timing rehearsal on Linux CI")
 	}
 	bin, moduleRoot := buildBinarySuffixed(t)
