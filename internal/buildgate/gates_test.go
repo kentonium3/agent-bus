@@ -41,8 +41,8 @@ var budgets = []budget{
 	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
 	{"cli", 6240, []string{"internal/cli", "cmd/agent-bus"}}, // WP05: measured +66 for Claude pre-allow
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
-	{"transport", 635, []string{hostedTransport}},            // WP05: measured +10 for dedicated instance selection
-	{"t3double", 465, []string{hostedDouble}},                // WP05: measured +15 for opt-in Claude instance and write counts
+	{"transport", 702, []string{hostedTransport}},            // WP01: measured +67 for exact-run stop and projection reads
+	{"t3double", 560, []string{hostedDouble}},                // WP01: measured +95 for exact-run stop fixtures
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 797, []string{"internal/launcher"}},         // #143: exact receiver cap
 	{"wake", 2280, []string{"internal/wake"}},                // #143: min(2288, 2214 * 103 / 100)

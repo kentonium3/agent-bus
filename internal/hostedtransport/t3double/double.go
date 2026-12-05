@@ -41,24 +41,35 @@ const (
 )
 
 type Action struct {
-	Mode   string // drop, stall, wrong_id, miss, expired, or redirect
+	Mode   string // Wire fault, interrupt run status, or force_stop outcome.
 	Status int
 	Body   string // Optional override for a response.
 }
 
 type Counts struct {
 	Descriptor, Exchange, Upgrade, Protocol2, Config, Launch, Projection, Threads, Turns, Dispatch int
+	Interrupt, ForceStop                                                                           int
 }
 
 type run struct {
 	ID            string `json:"id"`
 	UserMessageID string `json:"userMessageId"`
 	Status        string `json:"status"`
+	QueueHeld     bool   `json:"queueHeld,omitempty"`
+}
+
+func (r *run) stop(state string) {
+	switch r.Status {
+	case "completed", "interrupted", "failed", "cancelled", "rolled_back":
+	default:
+		r.Status = state
+	}
 }
 
 type turn struct {
 	commandID, threadID string
 	run                 run
+	sequence            int
 }
 
 type Fixture struct {
@@ -74,6 +85,8 @@ type Fixture struct {
 	lastLaunch         [32]byte
 	turns              []turn
 	turnTexts          []string
+	interruptPayloads  []string
+	sequence           int
 	credentialRequests int
 }
 
@@ -102,7 +115,7 @@ func (f *Fixture) Counts() Counts {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := f.counts
-	out.Threads, out.Turns = len(f.threads), len(f.turns)
+	out.Threads = len(f.threads)
 	return out
 }
 
@@ -139,6 +152,21 @@ func (f *Fixture) TurnTexts() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.turnTexts)
+}
+
+func (f *Fixture) InterruptPayloads() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.interruptPayloads)
+}
+
+// SeedQueuedRun appends queued work without recording a dispatch.
+func (f *Fixture) SeedQueuedRun(threadID, messageID string, held bool) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id := "run-" + strconv.Itoa(len(f.turns)+1)
+	f.turns = append(f.turns, turn{threadID: threadID, run: run{id, messageID, "queued", held}})
+	return id
 }
 
 func (f *Fixture) SetRunState(runID, state string) bool {
@@ -354,13 +382,79 @@ func (f *Fixture) dispatch(method string, payload []byte) (string, Action) {
 		f.mu.Lock()
 		f.counts.Dispatch++
 		f.mu.Unlock()
+		var command struct{ Type string }
+		if json.Unmarshal(payload, &command) == nil && command.Type == "run.interrupt" {
+			return f.interrupt(payload)
+		}
 		if sequence := f.recordTurn(payload); sequence != 0 {
 			return success(`{"sequence":` + strconv.Itoa(sequence) + `}`), f.action("dispatch-after-commit")
 		}
 	case "orchestration.getThreadProjection":
 		return f.lookup(payload)
+	case "orchestration.forceStopThread":
+		return f.forceStop(payload)
 	}
 	return "", Action{}
+}
+
+func (f *Fixture) interrupt(payload []byte) (string, Action) {
+	var fields map[string]string
+	if json.Unmarshal(payload, &fields) != nil || len(fields) != 4 || fields["type"] != "run.interrupt" ||
+		fields["commandId"] == "" || fields["threadId"] == "" || fields["runId"] == "" {
+		return "", Action{}
+	}
+	a := f.action("interrupt")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.counts.Interrupt++
+	f.interruptPayloads = append(f.interruptPayloads, string(payload))
+	for i := range f.turns {
+		turn := &f.turns[i]
+		if turn.threadID != fields["threadId"] || turn.run.ID != fields["runId"] {
+			continue
+		}
+		state := a.Mode
+		switch state {
+		case "", "drop", "stall", "wrong_id":
+			state = "interrupted"
+		}
+		turn.run.stop(state)
+		f.sequence++
+		return success(`{"sequence":` + strconv.Itoa(f.sequence) + `}`), a
+	}
+	return `{"_tag":"Failure","cause":[{"_tag":"Fail","error":{"_tag":"OrchestrationV2DispatchCommandError","commandId":` +
+		jsonString(fields["commandId"]) + `,"commandType":"run.interrupt","message":` +
+		jsonString("Run "+fields["runId"]+" is not interruptible.") + `}}]}`, Action{}
+}
+
+func (f *Fixture) forceStop(payload []byte) (string, Action) {
+	var fields map[string]string
+	if json.Unmarshal(payload, &fields) != nil || len(fields) != 2 || fields["threadId"] == "" || fields["runId"] == "" {
+		return "", Action{}
+	}
+	a := f.action("force_stop")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.counts.ForceStop++
+	for i := len(f.turns) - 1; i >= 0; i-- {
+		turn := &f.turns[i]
+		// Queued runs have not started and do not supersede the target.
+		if turn.threadID != fields["threadId"] || turn.run.Status == "queued" {
+			continue
+		}
+		if turn.run.ID != fields["runId"] {
+			break
+		}
+		outcome := a.Mode
+		switch outcome {
+		case "", "drop", "stall", "wrong_id":
+			turn.run.stop("interrupted")
+			outcome = "killed"
+		}
+		return success(`{"outcome":` + jsonString(outcome) + `,"sharedWithThreadIds":[]}`), a
+	}
+	return `{"_tag":"Failure","cause":[{"_tag":"Fail","error":{"_tag":"OrchestrationV2ForceStopThreadError","threadId":` +
+		jsonString(fields["threadId"]) + `,"reason":"superseded"}}]}`, Action{}
 }
 
 func (f *Fixture) recordTurn(payload []byte) int {
@@ -386,19 +480,20 @@ func (f *Fixture) recordTurn(payload []byte) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.turnTexts = append(f.turnTexts, values["text"])
-	for i, turn := range f.turns {
+	for _, turn := range f.turns {
 		if turn.commandID == values["commandId"] {
-			return i + 1
+			return turn.sequence
 		}
 	}
 	thread := values["threadId"]
 	if !f.hasThread(thread) {
 		return 0
 	}
-	sequence := len(f.turns) + 1
+	f.sequence++
+	f.counts.Turns++
 	f.turns = append(f.turns, turn{values["commandId"], thread,
-		run{"run-" + strconv.Itoa(sequence), values["messageId"], "running"}})
-	return sequence
+		run{"run-" + strconv.Itoa(len(f.turns)+1), values["messageId"], "running", false}, f.sequence})
+	return f.sequence
 }
 
 func (f *Fixture) launch(payload []byte) (string, Action) {

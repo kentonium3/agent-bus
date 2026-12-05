@@ -60,7 +60,7 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 	prepare func(context.Context) ([]byte, error),
 ) error {
 	launch := method == launchMethod
-	possibleWrite := launch || method == dispatchMethod
+	possibleWrite := launch || method == dispatchMethod || method == forceStopMethod
 	if err := e.Verify(ctx); err != nil {
 		return err
 	}
@@ -123,6 +123,7 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 					Tag      string `json:"_tag"`
 					ThreadID string
 					Message  *string
+					Reason   json.RawMessage
 				}
 			}
 		}
@@ -138,6 +139,13 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 		if lookupID != "" && len(cause) == 1 && cause[0].Tag == "Fail" && cause[0].Error.Tag == "OrchestrationV2GetThreadProjectionError" &&
 			cause[0].Error.ThreadID == lookupID && cause[0].Error.Message != nil {
 			return ProjectionMissing
+		}
+		if method == forceStopMethod && len(cause) == 1 && cause[0].Tag == "Fail" &&
+			cause[0].Error.Tag == "OrchestrationV2ForceStopThreadError" {
+			var reason string
+			if json.Unmarshal(cause[0].Error.Reason, &reason) == nil && reason == "superseded" {
+				return RPCError{Superseded, possibleWrite}
+			}
 		}
 		return RPCError{RPCFailed, possibleWrite}
 	}
