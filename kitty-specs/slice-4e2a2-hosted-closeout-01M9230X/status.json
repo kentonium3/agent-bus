@@ -82,6 +82,9 @@
       "last_event_id": "01M93KMAA6M5XE91X5DYCQK24S",
       "last_transition_at": "2026-12-05T17:22:03.718393+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review. Implementer Codex gpt-6.2-sol; lane head 5705e18. Verified by driver: full untagged, contractclock, vg1/4/4a/5/6 green, vet x3, gofmt, hygiene, tagged ./... and CI tagged steps green."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1847804,
