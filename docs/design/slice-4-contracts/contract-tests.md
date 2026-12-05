@@ -235,6 +235,10 @@ and refusal before any T3 write.
 
 **4e.2b runbook.** Include this instance setup and the seven rules. Wire
 `InstallHostedPreallow` into the tagged live path before running the probes.
+The file inputs on `message send`, `message reply` and `work finish` stay as
+known limit 19 (Kent, 2026-12-05, option (a)). 4e.2b records them as residuals
+and does not narrow the rules; expansion or hardening will happen in a later
+slice.
 
 - At first contact with the pinned T3 build, verify the `server.getConfig` response
   path `settings.providerInstances[<instance ID>].config.launchArgs`. The
@@ -348,8 +352,8 @@ zero exclusions on Linux and macOS.
     plant. The status check covers both challenges.
 18. **D66 assignment checks.** The controller-log and retry-receipt checks
     have no planted controls of their own.
-19. **Claude pre-allow file bodies (L2).** Provisional option (a), pending
-    Kent's ruling (lead 2026-12-05 04:46Z). With `--body-file` on `message send`,
+19. **Claude pre-allow file bodies (L2).** Accepted as a known limit: Kent
+    ruled option (a) on 2026-12-05. With `--body-file` on `message send`,
     `message reply`, and `work finish`, any file readable by the user can be
     sent to bus peers without a prompt. `--conversation` selects from every
     session on the CLI home. A hosted agent that knows a conversation reference
@@ -362,8 +366,8 @@ zero exclusions on Linux and macOS.
     The options put to Kent (2026-12-05): (a) accept as this known limit; (b) narrow
     the three rules to the stdin form `--body-file -`, if 4e.2b shows the matcher can
     express it; (c) drop `message send`, `message reply` and `work finish` from the
-    allow set so they prompt. (a) is provisional (lead 2026-12-05 05:16Z); the PR to
-    main does not merge until Kent rules.
+    allow set so they prompt. Kent chose (a) on 2026-12-05; expansion or hardening
+    of these rules will happen in a later slice.
 20. **Claude settings path escaping (P4).** The CLI compares `launchArgs`
     byte for byte with its quoted settings path. It escapes backslashes and
     double quotes and leaves dollar signs, backticks, and newlines untouched.
@@ -403,9 +407,9 @@ zero exclusions on Linux and macOS.
     process. Both registries are small, process-local and tagged-only.
 30. **Launcher-side role acknowledgement.** On a hosted seat, the launcher-side
     attach acknowledges the role policy on the agent's behalf. The hosted
-    agent does not see the instructions. This is provisional pending Kent's
-    ruling (lead 2026-12-05 05:52Z). Showing the instructions to the hosted
-    agent belongs to 4e.2b and is tracked in kentonium3/agent-bus#154.
+    agent does not see the instructions. Kent ruled on 2026-12-05 that this
+    stays documented here. Showing the instructions to the hosted agent belongs
+    to 4e.2b and is tracked in kentonium3/agent-bus#154.
 
 ### Secret coverage
 
