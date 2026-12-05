@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -21,7 +22,21 @@ import (
 const maxMessage = 16 << 20
 const probeLimit, shortLimit = 2500 * time.Millisecond, 5 * time.Second
 
-type Environment struct{ id, origin string }
+type Environment struct {
+	id, origin string
+	binding    *OriginBinding
+}
+
+// OriginBinding retains the first origin for each environment in one hook installation.
+type OriginBinding struct{ origins sync.Map }
+
+func (e Environment) originMatches() bool {
+	if e.binding == nil {
+		return true
+	}
+	origin, _ := e.binding.origins.LoadOrStore(e.id, e.origin)
+	return origin == e.origin
+}
 
 var directClient = &http.Client{
 	Transport: &http.Transport{DisableKeepAlives: true, DisableCompression: true,
@@ -31,6 +46,10 @@ var directClient = &http.Client{
 
 func (e Environment) ID() string { return e.id }
 func Discover(ctx context.Context, explicitBase, cwd string) (Environment, error) {
+	return (*OriginBinding)(nil).Discover(ctx, explicitBase, cwd)
+}
+
+func (b *OriginBinding) Discover(ctx context.Context, explicitBase, cwd string) (Environment, error) {
 	base := discoveryBase(explicitBase, cwd)
 	if base == "" {
 		return Environment{}, DiscoveryRefused
@@ -53,8 +72,11 @@ func Discover(ctx context.Context, explicitBase, cwd string) (Environment, error
 		if err := syscall.Kill(int(state.PID), 0); err != nil && err != syscall.EPERM {
 			continue
 		}
-		e := Environment{origin: loopbackOrigin(state.Origin)}
+		e := Environment{origin: loopbackOrigin(state.Origin), binding: b}
 		if e.origin != "" && e.bind(ctx) == nil {
+			if !e.originMatches() {
+				return Environment{}, EnvironmentChanged
+			}
 			return e, nil
 		}
 	}
@@ -153,4 +175,9 @@ func (e *Environment) bind(ctx context.Context) error {
 	return EnvironmentChanged
 }
 
-func (e Environment) Verify(ctx context.Context) error { return e.bind(ctx) }
+func (e Environment) Verify(ctx context.Context) error {
+	if !e.originMatches() {
+		return EnvironmentChanged
+	}
+	return e.bind(ctx)
+}

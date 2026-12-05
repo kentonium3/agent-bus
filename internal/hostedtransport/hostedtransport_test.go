@@ -5,6 +5,7 @@ package hostedtransport
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net"
@@ -197,5 +198,221 @@ func TestCanaryChannels(t *testing.T) {
 				t.Fatalf("capture check failed for %s case %d", channels[i], j)
 			}
 		}
+	}
+}
+
+func launchDispatchThread(t *testing.T, e Environment, c Credential, threadID string) {
+	t.Helper()
+	err := e.Launch(t.Context(), c, threadID, func(context.Context) ([]byte, error) {
+		return EncodeCreate(CreateInput{
+			CommandID: "create-thread", ThreadID: threadID, ProjectID: "example-project", Title: "Example",
+			ModelSelection: ModelSelection{InstanceID: "codex-instance", Model: "codex-model"},
+		})
+	})
+	if err != nil {
+		t.Fatalf("create control failed: %v", err)
+	}
+}
+
+func TestDispatchAndProject(t *testing.T) {
+	var f *t3double.Fixture
+	f = t3double.New(func(stage string) t3double.Action {
+		if stage == "dispatch-after-commit" {
+			switch len(f.TurnTexts()) {
+			case 3:
+				return t3double.Action{Body: `{"_tag":"Success","value":{"sequence":2,"extra":true}}`}
+			case 4:
+				return t3double.Action{Mode: "drop"}
+			case 5:
+				return t3double.Action{Mode: "stall"}
+			}
+		}
+		return t3double.Action{}
+	})
+	e, c := pairFixture(t, f)
+	in := DispatchInput{ThreadID: "turn-thread", CommandID: "first-turn", MessageID: "turn-message", Text: "Example turn"}
+	launchDispatchThread(t, e, c, in.ThreadID)
+
+	first, err := e.Dispatch(t.Context(), c, in)
+	replay, replayErr := e.Dispatch(t.Context(), c, in)
+	if err != nil || replayErr != nil || first.Sequence == 0 || replay != first {
+		t.Fatal("dispatch or receipt replay failed")
+	}
+	p, err := e.Lookup(t.Context(), c, in.ThreadID)
+	r, found := p.RunFor(in.MessageID)
+	if err != nil || len(p.Runs) != 1 || !found || r.ID == "" || r.UserMessageID != in.MessageID || r.State != "running" || r.Terminal() {
+		t.Fatal("projection did not contain the single initiating run")
+	}
+	texts := f.TurnTexts()
+	if len(texts) != 2 || texts[0] != in.Text || texts[1] != in.Text || strings.Contains(f.RequestLog(), in.Text) {
+		t.Fatal("turn text capture or symbolic request log differs")
+	}
+	if _, found := p.RunFor("other-message"); found {
+		t.Fatal("unmatched message found")
+	}
+	if !f.SetRunState(r.ID, "completed") {
+		t.Fatal("could not mark the run completed")
+	}
+	p, err = e.Lookup(t.Context(), c, in.ThreadID)
+	terminal, found := p.RunFor(in.MessageID)
+	if err != nil || !found || terminal.ID != r.ID || !terminal.Terminal() {
+		t.Fatal("projection did not reflect terminal state")
+	}
+
+	for _, tc := range []struct {
+		command, message string
+		kind             Kind
+	}{
+		{"extra-reply-member", in.MessageID, ResponseInvalid},
+		{"dropped-reply", "dropped-message", Disconnected},
+		{"blocked-reply", "blocked-message", TimedOut},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			attempt := in
+			attempt.CommandID, attempt.MessageID = tc.command, tc.message
+			start := time.Now()
+			result, err := e.Dispatch(t.Context(), c, attempt)
+			if err != (RPCError{tc.kind, true}) || result != (DispatchResult{}) {
+				t.Fatalf("dispatch error = %v, want possible write with %v", err, tc.kind)
+			}
+			if tc.kind == TimedOut && time.Since(start) > rpcLimits[true]+2*time.Second {
+				t.Fatal("dispatch exceeded write limit plus allowance")
+			}
+			p, lookupErr := e.Lookup(t.Context(), c, in.ThreadID)
+			_, found := p.RunFor(tc.message)
+			if lookupErr != nil || found != (tc.message != in.MessageID) {
+				t.Fatal("projection did not confirm the write and reject an ambiguous match")
+			}
+		})
+	}
+}
+
+func TestDoubleRejectsDispatchShape(t *testing.T) {
+	f := t3double.New(nil)
+	e, c := pairFixture(t, f)
+	launchDispatchThread(t, e, c, "turn-thread")
+	const valid = `{"type":"message.dispatch","commandId":"command","threadId":"turn-thread","messageId":"message","text":"Example","attachments":[],"dispatchMode":{"type":"start_immediately"},"createdBy":"user","creationSource":"web"}`
+	for _, tc := range []struct{ name, old, replacement string }{
+		{"string-mode", `{"type":"start_immediately"}`, `"start_immediately"`},
+		{"missing-text", `,"text":"Example"`, ""},
+		{"missing-attachments", `,"attachments":[]`, ""},
+		{"missing-attribution", `,"createdBy":"user"`, ""},
+		{"missing-source", `,"creationSource":"web"`, ""},
+		{"fresh-context", `"text":"Example"`, `"text":"Example","freshContext":false`},
+		{"model-selection", `"text":"Example"`, `"text":"Example","modelSelection":{}`},
+		{"valid", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var reply struct{ Sequence uint64 }
+			payload := strings.Replace(valid, tc.old, tc.replacement, 1)
+			err := e.rpc(t.Context(), c, dispatchMethod, []byte(payload), &reply, "", nil)
+			if tc.name == "valid" {
+				if err != nil || reply.Sequence == 0 || len(f.TurnTexts()) != 1 {
+					t.Fatal("valid payload did not produce a receipt")
+				}
+			} else if err != (RPCError{Disconnected, true}) || len(f.TurnTexts()) != 0 {
+				t.Fatal("invalid payload was not refused")
+			}
+		})
+	}
+}
+
+func TestRunTerminal(t *testing.T) {
+	for _, state := range []string{"completed", "interrupted", "failed", "cancelled", "rolled_back"} {
+		if !(Run{State: state}).Terminal() {
+			t.Errorf("state %q should be terminal", state)
+		}
+	}
+	for _, state := range []string{"preparing", "queued", "starting", "running", "waiting", "releasing", ""} {
+		if (Run{State: state}).Terminal() {
+			t.Errorf("state %q should not be terminal", state)
+		}
+	}
+}
+
+func TestRunFor(t *testing.T) {
+	const projection = `{"thread":{"id":"thread"},"messages":[],"runs":[{"id":"run","userMessageId":"message","status":"completed"}]}`
+	var p Projection
+	if err := json.Unmarshal([]byte(projection), &p); err != nil || !p.matches("thread") {
+		t.Fatal("could not decode thread projection")
+	}
+	run, found := p.RunFor("message")
+	if !found || run != (Run{ID: "run", UserMessageID: "message", State: "completed"}) || !run.Terminal() {
+		t.Fatal("did not decode and match the terminal run")
+	}
+	if _, found := p.RunFor("other-message"); found {
+		t.Fatal("matched a different message")
+	}
+	p.Runs = append(p.Runs, Run{ID: "second-run", UserMessageID: "message", State: "queued"})
+	if _, found := p.RunFor("message"); found {
+		t.Fatal("matched an ambiguous message")
+	}
+}
+
+func TestOriginBindingScope(t *testing.T) {
+	var first, second OriginBinding
+	a := Environment{id: "fixture-environment", origin: "http://bus.example.test", binding: &first}
+	b := Environment{id: a.id, origin: "http://other.example.test", binding: &first}
+	if !a.originMatches() {
+		t.Fatal("first origin was refused")
+	}
+	if b.originMatches() {
+		t.Fatal("changed origin was accepted for the same environment")
+	}
+	b.binding = &second
+	if !b.originMatches() {
+		t.Fatal("another installation inherited the first origin")
+	}
+	if !a.originMatches() {
+		t.Fatal("an origin refusal replaced the original binding")
+	}
+}
+
+func TestOriginBindingRefusesCredentials(t *testing.T) {
+	var binding OriginBinding
+	a, b := t3double.New(nil), t3double.New(nil)
+	baseA, baseB := a.Base(t), b.Base(t)
+	first, err := binding.Discover(t.Context(), baseA, "")
+	if err != nil {
+		t.Fatalf("initial discovery failed: %v", err)
+	}
+	refused, err := binding.Discover(t.Context(), baseB, "")
+	if err != EnvironmentChanged || refused != (Environment{}) || first.ID() != b.EnvironmentID() {
+		t.Fatal("second origin advertising the same environment was not refused")
+	}
+
+	other := Environment{id: b.EnvironmentID(), origin: b.Origin(), binding: &binding}
+	if _, err := other.Exchange(t.Context(), b.Code()); err != EnvironmentChanged {
+		t.Fatalf("exchange to second origin returned %v", err)
+	}
+	c, err := first.Exchange(t.Context(), a.Code())
+	if err != nil {
+		t.Fatalf("exchange to first origin returned %v", err)
+	}
+	if a.CredentialRequests() != 1 {
+		t.Fatal("first origin did not record the exchange form")
+	}
+	in := DispatchInput{ThreadID: "bound-thread", CommandID: "bound-command", MessageID: "bound-message", Text: "Example turn"}
+	if _, err := other.Dispatch(t.Context(), c, in); err != EnvironmentChanged {
+		t.Fatalf("dispatch to second origin returned %v", err)
+	}
+	if b.Counts() != (t3double.Counts{Descriptor: 1}) {
+		t.Fatal("second origin received a request beyond its descriptor probe")
+	}
+	if b.CredentialRequests() != 0 {
+		t.Fatal("second origin received credentials")
+	}
+
+	first, err = binding.Discover(t.Context(), baseA, "")
+	if err != nil {
+		t.Fatalf("rediscovery of first origin failed: %v", err)
+	}
+	launchDispatchThread(t, first, c, in.ThreadID)
+	beforeDispatch := a.CredentialRequests()
+	if result, err := first.Dispatch(t.Context(), c, in); err != nil || result.Sequence == 0 {
+		t.Fatal("dispatch to first origin failed")
+	}
+	if a.CredentialRequests() != beforeDispatch+1 {
+		t.Fatal("first origin did not record the dispatch bearer")
 	}
 }

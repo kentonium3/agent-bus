@@ -1,0 +1,53 @@
+{
+  "accept_commit": "29ca3d3504f1a7dafa3997b609cee148f9e69c2d",
+  "acceptance_history": [
+    {
+      "accept_commit": "29ca3d3504f1a7dafa3997b609cee148f9e69c2d",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-05T05:29:10.827977+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "787e3262d2d1b5bd055ca6764953a207a970e7ee",
+      "path_conventions_waived": {
+        "reason": "Go repo layout (cmd/, internal/, colocated tests); registry row spec-kitty/spec-kitty#2330"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-05T05:29:10.827977+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "787e3262d2d1b5bd055ca6764953a207a970e7ee",
+  "baseline_merge_commit": "6f19f45b7bc38bb518f0118df838efacf0ad64a2",
+  "contracts": "none",
+  "contracts_rationale": "The contract surfaces this mission changes live in the repository's frozen design tree, not in contracts/: the journal schema (docs/design/slice-4-contracts/schemas/local/launch-dispatch-journal.schema.json), the hosted vectors (docs/design/slice-4-contracts/vectors/hosted.json) and a superseding freeze row (docs/design/slice-1-contracts/freeze.md), each pinned by the contract gates.",
+  "create_return_branch": "feat/slice-4e2a-hosted-lifecycle",
+  "created_at": "2026-12-04T19:53:24.024761+00:00",
+  "flattened": true,
+  "friendly_name": "Slice 4e.2a: hosted seat lifecycle and closeout (launch stays closed)",
+  "merged_at": "2026-12-05T05:29:56.667222+00:00",
+  "merged_commit": "91b4b61d598b6de2cbf9132b894cf923d4fbf662",
+  "mid8": "01M919WP",
+  "mission_base_sha": "c4691b5f9fe6df1967834834f110751bab60c19e",
+  "mission_branch": "kitty/mission-slice-4e2a-hosted-lifecycle-01M919WP",
+  "mission_id": "01M919WPSB3M3BYKN97GJRZEXC",
+  "mission_number": 19,
+  "mission_slug": "slice-4e2a-hosted-lifecycle-01M919WP",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice 4d can create one T3 thread per reservation but cannot yet bind that thread to a bus seat or run its lifecycle. 4e.2a adds attach, readiness, resume, stop and lost-reply closeout, the two-homes guard and the origin check, all proven offline against the T3 double. Opening hosted launch, the shipped pairing command and live proof are 4e.2b.",
+  "purpose_tldr": "Let a hosted T3 seat attach, prove readiness, resume, stop and close out a lost reply safely, proven offline while hosted launch stays closed.",
+  "slug": "slice-4e2a-hosted-lifecycle-01M919WP",
+  "status_phase": "1",
+  "target_branch": "feat/slice-4e2a-hosted-lifecycle",
+  "topology_decision": {
+    "code_lane_count": 5,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 5
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-05T01:57:13.088401+00:00"
+}

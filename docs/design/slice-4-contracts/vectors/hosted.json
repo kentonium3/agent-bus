@@ -6001,6 +6001,17 @@
       "steps": [
         { "harness": { "action": "hosted_create_check", "args": {} } }
       ]
+    },
+    {
+      "id": "hc-hosted-origin-mismatch",
+      "title": "Refuse a second origin before sending hosted credentials",
+      "cites": ["D74"],
+      "ci": true,
+      "setup": "",
+      "note": "For each provider, the installed create hook succeeds at the bound origin, refuses a second listener advertising the same environment ID before it receives any credential or write, and succeeds again at the bound origin with the original thread.",
+      "steps": [
+        { "harness": { "action": "hosted_create_check", "args": {} } }
+      ]
     }
   ]
 }

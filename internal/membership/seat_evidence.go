@@ -45,7 +45,7 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 	if err != nil || r.ID == "" {
 		return contract.Result{}, missingSeat(err)
 	}
-	if r.hostedLaunchClosed() {
+	if r.Backend == "hosted" && !core.HostedLaunchAllowed() {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	launch := r.Reservation

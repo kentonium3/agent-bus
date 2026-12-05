@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "mission_slug": "slice-4e2a-hosted-lifecycle-01M919WP",
+  "mission_id": "01M919WPSB3M3BYKN97GJRZEXC",
+  "mission_branch": "kitty/mission-slice-4e2a-hosted-lifecycle-01M919WP",
+  "target_branch": "feat/slice-4e2a-hosted-lifecycle",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "internal/buildgate/gates_test.go",
+        "internal/hostedtransport/create.go",
+        "internal/hostedtransport/discovery.go",
+        "internal/hostedtransport/dispatch.go",
+        "internal/hostedtransport/exchange.go",
+        "internal/hostedtransport/hostedtransport_test.go",
+        "internal/hostedtransport/rpc.go",
+        "internal/hostedtransport/t3double/double.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/membership/hosted_attach_integration.go",
+        "internal/membership/hosted_attach_integration_test.go",
+        "internal/membership/join.go",
+        "internal/membership/seat_join.go",
+        "internal/membership/seats.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-4-contracts/schemas/local/launch-dispatch-journal.schema.json",
+        "internal/cli/hosted_attach_integration.go",
+        "internal/cli/hosted_attach_integration_test.go",
+        "internal/cli/hosted_create_integration.go",
+        "internal/cli/hosted_create_integration_test.go",
+        "internal/cli/seat_evidence.go",
+        "internal/contracttest/gates/testdata/freeze-rows.txt",
+        "internal/contracttest/gates/testdata/slice4b-contract-pins.txt"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        ".github/workflows/ci.yml",
+        "cmd/agent-bus/hosted_create_test.go",
+        "docs/design/slice-4-contracts/contract-tests.md",
+        "docs/design/slice-4-contracts/vectors/hosted.json",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt",
+        "internal/contracttest/run/hosted.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "tests"
+      ],
+      "depends_on_lanes": [
+        "lane-c"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "internal/cli/hosted_preallow_integration.go",
+        "internal/cli/hosted_preallow_integration_test.go"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [
+        "lane-d"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2026-12-05T01:23:41.517720+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "c4691b5f9fe6df1967834834f110751bab60c19e"
+}
