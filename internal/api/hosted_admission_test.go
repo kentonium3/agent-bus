@@ -27,6 +27,8 @@ const hostedTestProof = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 var hostedTestFeature = HostedFeature{Present: true, Enabled: true, Program: "/example/program", Home: "/example/home"}
 
+var hostedCloseoutTestBuild bool
+
 type hostedWiringFixture struct {
 	wiringFixture
 	root       string
@@ -510,10 +512,21 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 					t.Fatal("expected a pending start receipt")
 				}
 				for _, path := range []string{"seat/report", "session/stop"} {
+					if hostedCloseoutTestBuild {
+						break
+					}
 					hostedCode(t, f.post(path, wiringOperator, path[:4]+"-evidence", map[string]any{
 						"seat": "example-seat", "launch_id": launch.ID, "hold_epoch": 0, "dispatch": "completed", "process": "absent",
 					}), contract.CodeStateConflict)
 					assertUnchanged(path, before)
+				}
+				if !hostedCloseoutTestBuild {
+					// Shipped seat.report must reject the tagged create claim shape.
+					hostedCode(t, f.post("seat/report", wiringOperator, "hosted-step", map[string]any{
+						"seat": "example-seat", "launch_id": launch.ID, "hold_epoch": 0,
+						"hosted_step": "claim", "claim": wiringHash("example-claim"),
+					}), contract.CodeRequestInvalid)
+					assertUnchanged("hosted step", before)
 				}
 				hostedCode(t, f.post("session/join", bearer, "new-challenge", challengeRequest(launch, hostedTestProof, "fresh")), contract.CodeStateConflict)
 				assertUnchanged("launch challenge", before)
@@ -555,6 +568,14 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 				}
 				hostedCode(t, f.post("seat/start", wiringOperator, "start", hostedStartBody("example-seat", "new")), contract.CodeBusy)
 				hostedCode(t, f.post("session/refresh", bearer, "still-current", map[string]any{}), contract.CodeSessionExpired)
+				if hostedCloseoutTestBuild {
+					hostedCode(t, f.post("session/stop", wiringOperator, "stop-evidence", map[string]any{
+						"seat": "example-seat", "launch_id": launch.ID, "hold_epoch": 0, "dispatch": "completed", "process": "absent",
+					}), contract.CodeOK)
+					if !bytes.Contains(readState().seat, []byte(`"state":"vacant"`)) {
+						t.Fatal("affirmative launcher evidence did not release the hosted seat")
+					}
+				}
 			}
 		})
 	}

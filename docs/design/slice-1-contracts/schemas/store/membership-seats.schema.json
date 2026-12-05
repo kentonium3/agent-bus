@@ -120,6 +120,12 @@
               "pattern": "^[A-Za-z0-9_-]{43}$",
               "description": "Optional private format-3 launch readiness challenge."
             },
+            "hosted_create_claim": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+            },
+            "predecessor_launch_id": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+            },
             "mode": {
               "enum": [
                 "new",
