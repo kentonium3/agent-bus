@@ -39,7 +39,7 @@ var budgets = []budget{
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
-	{"cli", 6558, []string{"internal/cli", "cmd/agent-bus"}}, // WP04: measured +170 for hosted resume and attach
+	{"cli", 6567, []string{"internal/cli", "cmd/agent-bus"}}, // WP05: measured +9 for resume review folds and paused-work release
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
 	{"transport", 702, []string{hostedTransport}},            // WP01: measured +67 for exact-run stop and projection reads
 	{"t3double", 560, []string{hostedDouble}},                // WP01: measured +95 for exact-run stop fixtures
@@ -353,12 +353,28 @@ func TestHostedIntegrationIsolation(t *testing.T) {
 				pkg.ImportPath == module+"internal/install" && slices.Contains(pkg.GoFiles, "restore_hostedintegration.go") != tagged {
 				t.Errorf("unexpected hosted dependency or source selection in %s with tags %q", pkg.ImportPath, tag)
 			}
+			var closeoutFiles []string
+			switch pkg.ImportPath {
+			case module + "internal/membership":
+				// This also excludes the tagged predecessor-seeding helper.
+				closeoutFiles = []string{"hosted_closeout_integration.go"}
+			case module + "internal/cli":
+				closeoutFiles = []string{"hosted_closeout_integration.go", "hosted_resume_integration.go"}
+			case module + hostedTransport:
+				closeoutFiles = []string{"stop.go"}
+			}
+			for _, file := range closeoutFiles {
+				if slices.Contains(pkg.GoFiles, file) != tagged {
+					t.Errorf("unexpected selection of %s in %s with tags %q", file, pkg.ImportPath, tag)
+				}
+			}
 			switch pkg.ImportPath {
 			case module + "internal/membership", module + "internal/cli":
 				delete(missing, pkg.ImportPath)
 				if slices.Contains(pkg.GoFiles, "hosted_attach_integration.go") != tagged ||
 					slices.Contains(pkg.TestGoFiles, "hosted_attach_integration_test.go") != tagged ||
-					pkg.ImportPath == module+"internal/cli" && slices.Contains(pkg.XTestGoFiles, "hosted_shipped_refusal_integration_test.go") != tagged {
+					pkg.ImportPath == module+"internal/cli" && (slices.Contains(pkg.XTestGoFiles, "hosted_shipped_refusal_integration_test.go") != tagged ||
+						slices.Contains(pkg.XTestGoFiles, "hosted_lifecycle_integration_test.go") != tagged) {
 					t.Errorf("unexpected hosted attach source selection in %s with tags %q", pkg.ImportPath, tag)
 				}
 			}

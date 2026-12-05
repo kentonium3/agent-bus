@@ -3,9 +3,13 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -226,7 +230,6 @@ func TestHostedResumeFencesAndReadiness(t *testing.T) {
 				{risk: "another home with the right launch ID cannot resume without the journal"},
 				{risk: "running work cannot be overlapped", runs: []t3.Run{old, {ID: "run-2", State: "running"}}},
 				{risk: "unheld queued work could start ahead of resume", runs: []t3.Run{old, {ID: "run-2", State: "queued"}}},
-				{risk: "paused queued work could be released by a web turn", runs: []t3.Run{old, {ID: "run-2", UserMessageID: "paused-message", State: "queued", QueueHeld: true}}},
 				{risk: "blocked pre-dispatch lookup must respect the launch deadline", action: t3double.Action{Mode: "stall"}},
 			} {
 				t.Run(row.risk, func(t *testing.T) {
@@ -258,20 +261,6 @@ func TestHostedResumeFencesAndReadiness(t *testing.T) {
 					if err != nil || reply.Code != contract.CodeStateConflict || time.Since(started) > 5*time.Second ||
 						after.Launch != before.Launch || after.Dispatch != before.Dispatch || after.ForceStop != before.ForceStop {
 						t.Fatalf("fence did not refuse with zero T3 writes within the deadline: %s, %v", reply.Code, err)
-					}
-					if strings.HasPrefix(row.risk, "paused") {
-						var refusal struct {
-							Data struct {
-								Reason string
-								Paused []string
-							}
-							NextStep struct{ Text string } `json:"next_step"`
-						}
-						if json.Unmarshal(reply.Raw, &refusal) != nil || refusal.Data.Reason != "t3_paused_work" ||
-							len(refusal.Data.Paused) != 1 || refusal.Data.Paused[0] != "paused-message" ||
-							!strings.Contains(refusal.NextStep.Text, "Release or cancel") {
-							t.Fatal("paused-work refusal omitted identities or recovery")
-						}
 					}
 				})
 			}
@@ -457,4 +446,194 @@ func TestHostedResumeBusyDeadline(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHostedResumeRetryAfterClearingPausedWork(t *testing.T) {
+	// An operator cannot resume promptly after clearing paused work if the refused start retains its reservation.
+	forHostedProviders(t, func(t *testing.T, provider string) {
+		r := newResumeFixture(t, provider)
+		r.reserve(30 * time.Second)
+		thread := r.prior.Hosted.Thread
+		paused := r.SeedQueuedRun(thread, "paused-message", true)
+		retrying := false
+		armed := make(chan struct{}, 1)
+		r.resumeBus = func(req *http.Request) (int, []byte) {
+			switch req.URL.Path {
+			case "/v1/session/stop":
+				body := wpBody(t, req)
+				if r.state != "starting" || req.Header.Get("Authorization") != "Bearer example-operator" ||
+					req.Header.Get("Idempotency-Key") == "" || fieldString(body, "launch_id") != r.launch.ID ||
+					fieldString(body, "seat") != resumedSeat || string(body["hold_epoch"]) != "3" ||
+					fieldString(body, "process") != "unknown" || fieldString(body, "dispatch") != "unknown" {
+					t.Error("paused refusal did not use the pinned case-2 stop")
+					return 409, wpRefused("session.stop", contract.CodeStateConflict)
+				}
+				r.state = "vacant"
+				return 200, wpOK("session.stop", map[string]any{"seat": r.view})
+			case "/v1/seat/start":
+				if retrying {
+					if r.state != "vacant" {
+						return 409, wpRefused("seat.start", contract.CodeBusy)
+					}
+					// The fixture seeds a fresh reservation only after admission.
+					r.reserve(8 * time.Second)
+				}
+			}
+			status, raw := r.bus(req)
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if r.step == "arm" {
+				select {
+				case armed <- struct{}{}:
+				default:
+				}
+			}
+			return status, raw
+		}
+		before := r.Counts()
+		reply, err := r.resume()
+		var refusal struct {
+			Data struct {
+				Reason string
+				Paused []string
+			}
+			NextStep struct{ Text, Command string } `json:"next_step"`
+		}
+		if err != nil || reply.Code != contract.CodeStateConflict || json.Unmarshal(reply.Raw, &refusal) != nil ||
+			refusal.Data.Reason != "t3_paused_work" || len(refusal.Data.Paused) != 1 ||
+			refusal.Data.Paused[0] != "paused-message" || !strings.Contains(refusal.NextStep.Text, "Release or cancel") ||
+			refusal.NextStep.Command != "agent-bus start --seat seat --resume" {
+			t.Fatal("resume did not report the paused work and recovery step")
+		}
+		canaries := []string{r.Code(), r.Bearer(), "example-operator", r.retained, r.handle, r.proof, r.prior.Hosted.Command}
+		if !t3double.CleanText(string(reply.Raw), canaries...) {
+			t.Fatal("paused refusal exposed a credential")
+		}
+		for _, value := range canaries {
+			if t3double.CleanText(string(reply.Raw)+" "+value, canaries...) {
+				t.Fatal("paused refusal scan missed a planted credential")
+			}
+		}
+		r.expectLifecycleWrites(before, 0, 0)
+		if !r.SetRunState(paused, "cancelled") {
+			t.Fatal("operator could not cancel the paused work")
+		}
+		retrying = true
+
+		done := make(chan Reply, 1)
+		go func() {
+			reply, err := r.seatWrite(t.Context(), writeCommand{Request: Request{Operation: "seat.start"},
+				Options: map[string]string{"seat": resumedSeat, "resume": "true"}})
+			if err != nil {
+				t.Error(err)
+			}
+			done <- reply
+		}()
+		select {
+		case <-armed:
+		case <-done:
+			t.Fatal("immediate retry refused before arming")
+		case <-time.After(5 * time.Second):
+			t.Fatal("immediate retry did not arm")
+		}
+		if exit, _ := r.attach(); exit != 0 {
+			t.Fatalf("attach after clearing paused work exited %d", exit)
+		}
+		if retry := <-done; retry.Code != contract.CodeOK || r.state != "ready" || r.Counts().Turns != before.Turns+1 {
+			t.Fatal("immediate retry did not reach ready with one new turn")
+		}
+	})
+}
+
+// A stalled claim or gate report must return by the launch deadline, and
+// none of their bodies may carry reusable credentials or the raw claim input.
+func TestHostedResumeReportDeadlineAndSecrecy(t *testing.T) {
+	forHostedProviders(t, func(t *testing.T, provider string) {
+		r := newResumeFixture(t, provider)
+		for _, step := range []string{"claim", "arm", "abandon"} {
+			t.Run(step, func(t *testing.T) {
+				const bound = 2 * time.Second
+				r.reserve(bound)
+				before := r.Counts()
+				if step == "abandon" {
+					r.fault.Store(&hostedFault{"dispatch-after-commit": func() t3double.Action {
+						if !r.SetRunState("run-"+strconv.Itoa(before.Turns+1), "completed") {
+							t.Error("could not make the resume run terminal before its own-run check")
+						}
+						return t3double.Action{}
+					}})
+					defer r.fault.Store(nil)
+				}
+				type capture struct{ request, reply string }
+				report := make(chan capture, 1)
+				original := readDial
+				readDial = func(ctx context.Context, dst target) (net.Conn, error) {
+					client, server := net.Pipe()
+					go func() {
+						defer server.Close()
+						req, err := http.ReadRequest(bufio.NewReader(server))
+						if err != nil {
+							return
+						}
+						defer req.Body.Close()
+						if req.URL.Path == "/v1/seat/report" {
+							raw, err := io.ReadAll(req.Body)
+							if err != nil {
+								t.Error("could not read the report capture")
+								return
+							}
+							req.Body = io.NopCloser(bytes.NewReader(raw))
+							var fields map[string]json.RawMessage
+							if json.Unmarshal(raw, &fields) == nil && fieldString(fields, "hosted_step") == step {
+								_, reply := r.bus(req)
+								report <- capture{string(raw), string(reply)}
+								// Wait for the caller's deadline to close the connection without a reply.
+								var scratch [1]byte
+								_, _ = server.Read(scratch[:])
+								return
+							}
+						}
+						status, body := r.bus(req)
+						_, _ = fmt.Fprintf(server, "HTTP/1.1 %d Test\r\nContent-Length: %d\r\n\r\n%s", status, len(body), body)
+					}()
+					return client, nil
+				}
+				started := time.Now()
+				reply, err := r.resume()
+				readDial = original
+				if err != nil || reply.Code == contract.CodeOK || time.Since(started) > bound+2*time.Second {
+					t.Fatalf("blocked %s reply did not settle within its deadline: %s, %v", step, reply.Code, err)
+				}
+				select {
+				case captured := <-report:
+					for name, raw := range map[string]string{"request": captured.request, "reply": captured.reply} {
+						canaries := []string{r.Code(), r.Bearer(), "example-operator", r.retained, r.handle, r.proof, r.prior.Hosted.Command}
+						if !t3double.CleanText(raw, canaries...) {
+							t.Errorf("%s %s exposed a credential or raw create identity", step, name)
+						}
+						for _, value := range canaries {
+							if t3double.CleanText(raw+" "+value, canaries...) {
+								t.Errorf("%s %s missed a planted canary", step, name)
+							}
+						}
+					}
+				default:
+					t.Fatalf("fixture did not block the %s reply", step)
+				}
+				after := r.Counts()
+				wantTurns := before.Turns
+				if step != "claim" {
+					wantTurns++
+					projection, err := r.lookup(r.prior.Hosted.Thread)
+					if err != nil || !r.SetRunState(projection.Runs[len(projection.Runs)-1].ID, "completed") {
+						t.Fatal("could not reset the resume run")
+					}
+				}
+				if after.Turns != wantTurns || after.Launch != before.Launch || after.Interrupt != before.Interrupt ||
+					after.ForceStop != before.ForceStop {
+					t.Fatal("blocked report caused an unintended T3 write")
+				}
+			})
+		}
+	})
 }

@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"slices"
 	"time"
@@ -17,17 +18,18 @@ func init() { hostedResumeHook = resumeHosted }
 
 func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch seatLaunch, journal launchJournal, env t3.Environment, credential t3.Credential) Reply {
 	result := func(code contract.Code) Reply { return hostedReply(run, code, false) }
-	local := run.client.local
-	if !contract.ValidLaunchID(launch.Predecessor) || launch.Predecessor == launch.ID || launch.Mode != "resume" {
+	priorPath, err := run.client.local.stateFile("launches", launch.Predecessor, ".journal", false)
+	if err != nil || !contract.ValidLaunchID(launch.Predecessor) || launch.Mode != "resume" {
 		return result(contract.CodeStateConflict)
 	}
-	priorPath, err := local.stateFile("launches", launch.Predecessor, ".journal", false)
-	prior, journalErr := readDispatchJournal(priorPath, launch.Predecessor)
-	previous, attemptErr := local.readAttempt(prior.Attempt)
+	prior, err := readDispatchJournal(priorPath, launch.Predecessor)
+	if err != nil || prior.Hosted == nil || prior.HostedTurn == nil || prior.Hosted.Environment != env.ID() {
+		return result(contract.CodeStateConflict)
+	}
+	previous, attemptErr := run.client.local.readAttempt(prior.Attempt)
 	var intent startIntent
-	if err != nil || journalErr != nil || attemptErr != nil || previous.Operation != "seat.start" ||
-		json.Unmarshal(previous.Intent.Body, &intent) != nil || intent.Seat != seat ||
-		prior.Hosted == nil || prior.HostedTurn == nil || prior.Hosted.Environment != env.ID() {
+	if attemptErr != nil || previous.Operation != "seat.start" ||
+		json.Unmarshal(previous.Intent.Body, &intent) != nil || intent.Seat != seat {
 		return result(contract.CodeStateConflict)
 	}
 	thread := prior.Hosted.Thread
@@ -42,12 +44,18 @@ func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch 
 		}
 	}
 	if len(paused) != 0 {
+		// Case 2 releases the still-unbound reservation without touching T3.
+		stop, _ := commandFor("session.stop")
+		body := jsonValue(map[string]any{"schema_version": 1, "seat": seat, "launch_id": launch.ID,
+			"hold_epoch": journal.Epoch, "dispatch": "unknown", "process": "unknown"})
+		_ = send(ctx, run.dst, request{method: stop.method, path: stop.route, bearer: run.bearer, retryKey: rand.Text(), body: body})
 		refusal := contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"reason": "t3_paused_work", "paused": paused})
 		reply := withAttempt(localReply("seat.start", refusal), run.cmd, run.attempt.Ref, false)
 		var envelope map[string]json.RawMessage
-		_ = json.Unmarshal(reply.Raw, &envelope)
-		envelope["next_step"] = jsonValue(map[string]string{"text": "Release or cancel the paused work in T3, then resume.", "command": reply.Command})
-		reply.Raw = jsonValue(envelope)
+		if json.Unmarshal(reply.Raw, &envelope) == nil {
+			envelope["next_step"] = jsonValue(map[string]string{"text": "Release or cancel the paused work in T3, then resume.", "command": "agent-bus start --seat " + seat + " --resume"})
+			reply.Raw = jsonValue(envelope)
+		}
 		return reply
 	}
 	if old, ok := p.RunFor(prior.HostedTurn.Message); !ok || !old.Terminal() || len(p.NonTerminal()) != 0 {
@@ -78,6 +86,7 @@ func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch 
 		if err != nil || anotherStarted || own.Terminal() {
 			break
 		}
+		// Arm only after the own run is seen starting or running.
 		if own.State == "starting" || own.State == "running" {
 			step = "arm"
 			break
@@ -113,6 +122,6 @@ func resumeWait(ctx context.Context) bool {
 	case <-ctx.Done():
 		return false
 	case <-time.After(125 * time.Millisecond):
-		return ctx.Err() == nil
+		return true
 	}
 }

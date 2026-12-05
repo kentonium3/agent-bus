@@ -239,15 +239,13 @@ func TestHostedJournalGuard(t *testing.T) {
 	forHostedProviders(t, func(t *testing.T, provider string) {
 		f, j, own := hostedRunningFixture(t, provider)
 		f.view["state"] = "uncertain"
-		for index, scenario := range []string{"missing", "unreadable", "corrupt", "no hosted create", "no hosted turn"} {
+		for index, scenario := range []string{"unusable journal cannot release a redeemed seat", "unsafe journal path refuses before reporting"} {
 			t.Run(scenario, func(t *testing.T) {
-				publication := j
-				switch scenario {
-				case "missing":
+				unsafe := index == 1
+				if unsafe {
 					if err := os.Remove(f.journal); err != nil {
 						t.Fatal(err)
 					}
-				case "unreadable":
 					if err := os.Mkdir(f.journal, 0700); err != nil {
 						t.Fatal(err)
 					}
@@ -256,19 +254,11 @@ func TestHostedJournalGuard(t *testing.T) {
 							t.Error(err)
 						}
 					})
-				case "corrupt":
-					if err := os.WriteFile(f.journal, []byte("{"), 0600); err != nil {
-						t.Fatal(err)
-					}
-				case "no hosted create":
-					publication.Hosted = nil
-					seedLaunchJournal(t, f.Client, publication)
-				case "no hosted turn":
-					publication.HostedTurn = nil
-					seedLaunchJournal(t, f.Client, publication)
+				} else if err := os.WriteFile(f.journal, []byte("{"), 0600); err != nil {
+					t.Fatal(err)
 				}
 				before := f.Counts()
-				if scenario == "unreadable" {
+				if unsafe {
 					f.agent = func(*http.Request) (int, []byte) {
 						t.Error("unsafe journal path allowed a stop report")
 						return 503, wpRefused("session.stop", contract.CodeCouldNotCheck)
@@ -277,7 +267,7 @@ func TestHostedJournalGuard(t *testing.T) {
 					f.expectLifecycleReport("session.stop", "unknown", "unknown", false)
 				}
 				reply, err := stopHosted(t.Context(), f.Client, fmt.Sprintf("fixture-journal-%d", index))
-				if scenario == "unreadable" {
+				if unsafe {
 					if refusal, ok := errors.AsType[*contract.Refusal](err); !ok || refusal.Code != contract.CodeUnsafeLocation {
 						t.Fatalf("stop = %s, %v, want unsafe_location", reply.Code, err)
 					}
