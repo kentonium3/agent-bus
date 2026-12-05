@@ -280,6 +280,16 @@ Reviewer: reviewer-renata (worker B), Claude Sonnet 5.5 (`claude-sonnet-5-5`), 2
 - **R2-4.** Pin with one assertion or vector that no hosted launch is created with a non-placeholder proof (the `HostedStartSeat` path), so that `Proof != placeholder` means redeemed.
 - **R2-5 (known limit 2, extended).** The projection can change between the queue read and the interrupt (R1-2). An abandoned seat (uncertain, placeholder proof, unbound) is case-2 releasable while its T3 turn may still be running.
 
+## Implementation-time ruling (2026-12-05 16:35Z): predecessor writer
+
+During WP02, Codex (gpt-6.2-sol) stopped at a stop point: with launch closed, no tagged path creates a hosted reservation. `internal/membership/seat_start.go` hands a hosted start to `c.HostedStartSeat`, and `internal/api/longpoll.go` then refuses it with `could_not_check`. a1's tagged tests seed hosted reservations directly. So the "Predecessor lookup" text above, which has a hosted `start --resume` store `predecessor_launch_id`, has no writer in this slice.
+
+**Lead ruling (a), charter section 4.** This is a design choice inside the approved slice, following a1's seeding pattern; admission stays closed (C-001, C-011).
+- WP02 adds the optional D77 field `predecessor_launch_id` and **one** `hostedintegration`-tagged helper that derives the predecessor from `resumeSeat`'s joined intent (`LaunchID`). Tagged tests seed the resume reservation through that helper, as a1 seeds new-mode reservations.
+- The helper must not compile into the shipped binary. WP05's shipped ratchet or isolation gate proves it if that is free.
+- Writing the field when a hosted reservation is really created is a **4e.2b obligation**. It is recorded as a WP05 known-limit line, in the 4e.2b note in `docs/design/slice-4-contracts/README.md`, and sent to worker B for the 4e.2b runbook.
+- WP04's CLI resume still reads the field from the reservation.
+
 ## Project Structure
 
 ### Documentation (this mission)

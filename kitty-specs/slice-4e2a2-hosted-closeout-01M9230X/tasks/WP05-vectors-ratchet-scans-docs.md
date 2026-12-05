@@ -41,6 +41,7 @@ owned_files:
 - internal/contracttest/run/hosted.go
 - internal/contracttest/gates/testdata/frozen-vector-ids.txt
 - .github/workflows/ci.yml
+- docs/design/slice-4-contracts/README.md
 role: implementer
 tags: []
 tracker_refs: []
@@ -114,8 +115,11 @@ In `contract-tests.md`, add a dated "Slice 4e.2a2 known limits and boundary (202
 6. **The arm/abandon gate orders an honest agent's join**; a same-UID process holding the operator bearer can arm itself (C-003, D73, kentonium3/agent-bus#119; lead ruling 2026-12-05 16:20Z).
 7. **Unreleased `uncertain` launches keep expired handles in memory** until process exit (R1-16).
 8. **R2-4**, only if WP02 did not pin it: hosted reservations are assumed created with the placeholder proof.
+9. **No writer for `predecessor_launch_id` yet** (lead ruling (a), 2026-12-05 16:35Z). With launch closed, no path creates a hosted reservation, so the field is set only by the tagged seeding helper in tests. 4e.2b must write it when it opens hosted admission.
 
 Also record:
+- **`docs/design/slice-4-contracts/README.md`:** add to its 4e.2b note (dated, additive) that 4e.2b's hosted admission must write `predecessor_launch_id` on a resume reservation (lead ruling (a), 2026-12-05 16:35Z).
+- **Shipped binary:** if it is free, extend T023's ratchet or the isolation gate to prove WP02's predecessor seeding helper is not in the shipped binary.
 - **4e.2b runbook items:** a live check that work released in T3 runs cleanly in a thread the bus has stopped (A4); the live harness needs the tagged controller plus `cli.InstallHostedAttach` (C-012); presenting the role instructions before the acknowledgement stays with 4e.2b (kentonium3/agent-bus#154).
 - Update a1's limits that said "no recovery until 4e.2a2" to point at `agent-bus session stop --seat <seat>`. Add a dated note; do not rewrite a1's text.
 
