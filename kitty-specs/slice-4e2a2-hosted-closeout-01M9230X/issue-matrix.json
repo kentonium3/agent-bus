@@ -49,7 +49,7 @@
       "wp": null
     },
     "#7": {
-      "evidence_ref": "",
+      "evidence_ref": "a1 post-merge finding number, not an issue (bare ref, see mission record)",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -57,7 +57,7 @@
       "scope": null,
       "source_file": null,
       "title": "a1 post-merge finding 7: re-check provider and queue on the attach retry path",
-      "verdict": "in-mission",
+      "verdict": "not-applicable",
       "wp": "WP03"
     },
     "#88": {
