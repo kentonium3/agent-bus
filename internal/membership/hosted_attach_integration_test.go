@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -68,10 +69,50 @@ func TestHostedAttachRedemption(t *testing.T) {
 			operator := op.Principal{Kind: op.Operator, CredentialID: launch.Launcher}
 			mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSeat(tx, seat) })
 			join := s.joinOps()[0]
-			var report op.Op
+			var report, stop op.Op
 			for _, operation := range s.seatOps() {
-				if operation.Name == "seat.report" {
+				switch operation.Name {
+				case "seat.report":
 					report = operation
+				case "session.stop":
+					stop = operation
+				}
+			}
+			checkTerminalRefusals := func(phase, sessionID string, at time.Time) {
+				t.Helper()
+				snapshot := func() (seatRecord, sessionRecord) {
+					var currentSeat seatRecord
+					var currentSession sessionRecord
+					mustView(t, store, func(tx *storage.Tx) error {
+						var err error
+						currentSeat, err = s.seat(tx, seat.ID)
+						if err != nil || sessionID == "" {
+							return err
+						}
+						var found bool
+						currentSession, found, err = s.loadSession(tx, sessionID)
+						if err == nil && (!found || !currentSession.live()) {
+							t.Fatalf("%s: bound session is missing or ended", phase)
+						}
+						return err
+					})
+					return currentSeat, currentSession
+				}
+				beforeSeat, beforeSession := snapshot()
+				evidence := map[string]any{"schema_version": 1, "seat": seat.ID, "launch_id": launch.ID,
+					"hold_epoch": seat.HoldEpoch, "dispatch": "completed", "process": "absent"}
+				for _, operation := range []op.Op{report, stop} {
+					_, err := callMembership(t, store, operator, at, func(call *op.Call) (contract.Result, error) {
+						if _, refusal := contract.Decode(call.Body, operation.Shape); refusal != nil {
+							t.Fatalf("%s: invalid %s test request", phase, operation.Name)
+						}
+						return operation.Handle(call)
+					}, evidence)
+					requireRefusal(t, err, contract.CodeStateConflict, false)
+					afterSeat, afterSession := snapshot()
+					if !reflect.DeepEqual(beforeSeat, afterSeat) || !reflect.DeepEqual(beforeSession, afterSession) {
+						t.Fatalf("%s: %s changed the seat or session", phase, operation.Name)
+					}
 				}
 			}
 			const thread = "example-thread"
@@ -140,6 +181,7 @@ func TestHostedAttachRedemption(t *testing.T) {
 			refuse(base, exampleTime)
 			body["thread_id"] = thread
 
+			checkTerminalRefusals("before redemption", "", exampleTime)
 			rollback := errors.New("rollback before storing receipt")
 			_, _, err = callAttach(t, store, join, base, exampleTime, "redeem", body, rollback)
 			if !errors.Is(err, rollback) {
@@ -173,6 +215,7 @@ func TestHostedAttachRedemption(t *testing.T) {
 				})
 			}
 			checkSeat("", "starting")
+			checkTerminalRefusals("after redemption", "", exampleTime)
 			assertHostedReceiptClean(t, receipt, proof, handle, attachDigest(proof), attachDigest(handle))
 			replayed, saved, err := callAttach(t, store, join, base, exampleTime, "redeem", body, nil)
 			if err != nil || replayed["launch_proof"] != "" || !bytes.Equal(saved, receipt) || replayed["intent"] != live["intent"] {
@@ -183,6 +226,7 @@ func TestHostedAttachRedemption(t *testing.T) {
 			sessionID := ack["session"].(core.SessionView).ID
 			refuse(base, exampleTime.Add(5*time.Second))
 			checkSeat(sessionID, "starting")
+			checkTerminalRefusals("after acknowledgement", sessionID, exampleTime.Add(5*time.Second))
 
 			session := op.Principal{Kind: op.Session, SessionID: sessionID, AgentID: base.AgentID}
 			confirmation := map[string]any{"schema_version": 1, "conversation_ref": launch.Conversation, "launch_id": launch.ID,

@@ -1,7 +1,7 @@
 # Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. There are 78 active cases on Linux and macOS. The 66
+the repository root. There are 79 active cases on Linux and macOS. The 66
 Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
 D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
 Slice 4c amends `seat-configure` in place. `ho-guards` owns literal coverage of
@@ -191,7 +191,7 @@ test installs the hook. Action evidence uses fixed symbols and counts.
 
 Before action registration, the 4d contract-first gate required 66 passes and
 five pending `harness:hosted_create_check` results, with zero product failures
-and OS exclusions. The combined candidate requires 78 passes and zero gaps,
+and OS exclusions. The combined candidate requires 79 passes and zero gaps,
 failures and exclusions. CI retains the separately pinned format-3 baseline
 of 60 passes and requires the `seat-http-pipeline` trace for steps 25–53 and
 the D75 handover step evidence.
@@ -246,6 +246,8 @@ and refusal before any T3 write.
   `argv[0]` or `PATH` form, and a pre-existing user-level allow. Check whether
   any of these cases grants permission beyond the seven rules.
 - For option (b) (narrow the three rules to the stdin form `--body-file -`), check whether the matcher can pin `--body-file` to `"-"`.
+- Kent's L2 ruling must cover `--note-file` and cross-session selection via
+  `--conversation` across all projects with a session on the CLI home.
 
 ## Slice 4e.2a1 known limits and boundary (2026-12-05)
 
@@ -262,9 +264,12 @@ zero exclusions on Linux and macOS.
    pending the listener peer-identity work in kentonium3/agent-bus#119.
 2. **Turn visibility.** T3 guest share and orchestration MCP readers can see
    turns. The turn's only secret is the single-use, expiring attach handle.
-3. **D1 first-reader residual.** A same-UID party holding the agent's matching
-   bus credential can redeem a copied handle first. D73 excludes that party.
-   The intended agent then receives `state_conflict`. There is no a1 recovery:
+3. **D1 first-reader residual.** A party holding a registration key and the
+   attach handle can register an agent with matching machine and provider
+   labels, then redeem using that agent's base credential. Binding the
+   handle to a specific agent identity is future design. If another agent
+   redeems first, the intended agent receives `state_conflict`. There is no
+   a1 recovery:
    `agent-bus seat pause --seat <seat> --release` clears the hold and keeps the
    reservation, so a fresh start returns `busy` before the deadline and
    `could_not_check` after it. Slice 4e.2a2 adds release of an unbound hosted
@@ -278,7 +283,10 @@ zero exclusions on Linux and macOS.
 6. **Origin binding.** The binding lasts for one hook installation in one
    process. Persistence across reopen is deferred with kentonium3/agent-bus#119.
    If T3 restarts on a new port, subsequent calls in the same installation
-   refuse with `EnvironmentChanged`.
+   refuse with `EnvironmentChanged`. The first create starts with no origin
+   binding. If a different T3 process advertising the same environment ID
+   answers at the same base URL between pairing and the first create, it can
+   receive the pairing bearer. This is a same-host, same-UID swap (C-003, D73).
 7. **Pre-allow scope.** Claude uses a dedicated instance with a `--settings`
    file allowing only the bus commands (WP05). T3's own `mcp__t3-code__*` tools
    stay available. Codex has no carrier in a1 and can still create subagents.
@@ -298,10 +306,20 @@ zero exclusions on Linux and macOS.
     full `session.join` request, including `attach_handle`, in the owner-only
     `attempts/<ref>.json` until the join settles. After a lost reply or crash,
     a usable handle can remain there until settlement or expiry. This is
-    inside the D73 same-UID boundary. Terminal join keeps its reusable proof
-    in its own attempt record. The hosted proof is confined to the live
-    redeem reply, the 0600 launch-proof file under owner-only directories,
-    and the channel-confirmation request body.
+    inside the D73 same-UID boundary. The normal hosted flow carries the proof
+    in the live redeem reply, the 0600 launch-proof file under owner-only
+    directories, and the channel-confirmation request body.
+
+    If hosted attach stops after recording the join and before the controller
+    receives it, an operator's generic `session join --attempt` replay can
+    perform the first redemption. It prints the proof once and never saves
+    it to the proof file, leaving the seat stranded.
+
+    Hosted and terminal attach share the launch-proof file. After a crash
+    between saving the proof and binding the session, an ordinary launch-bound
+    attach on the same CLI home and launch can copy the raw proof into its
+    own owner-only attempt record. Both paths are inside the D73 same-UID
+    boundary.
 11. **Crash after journal and before dispatch.** This window has no crash-point
     test. The launch lock protects the journal write, and a journaled turn
     blocks redispatch.
@@ -333,8 +351,14 @@ zero exclusions on Linux and macOS.
 19. **Claude pre-allow file bodies (L2).** Provisional option (a), pending
     Kent's ruling (lead 2026-12-05 04:46Z). With `--body-file` on `message send`,
     `message reply`, and `work finish`, any file readable by the user can be
-    sent to same-project bus peers without a prompt; the audience is bounded
-    by project membership; 4e.2b probes narrowing.
+    sent to bus peers without a prompt. `--conversation` selects from every
+    session on the CLI home. A hosted agent that knows a conversation reference
+    from another project can read or send there. The audience spans every
+    project with a session on that home. `--note-file` on `work finish` and
+    the delivery commands accepts any readable file and would still do so
+    under option (b). `--retry-key-file` has limited value as a file input
+    because it requires an owner-only file and a key of 16–128 characters
+    from `[A-Za-z0-9_-]`. Generated keys are 43 characters.
     The options put to Kent (2026-12-05): (a) accept as this known limit; (b) narrow
     the three rules to the stdin form `--body-file -`, if 4e.2b shows the matcher can
     express it; (c) drop `message send`, `message reply` and `work finish` from the
@@ -355,6 +379,33 @@ zero exclusions on Linux and macOS.
     caller. Wiring the hook is a prerequisite in the 4e.2b runbook.
 24. **Claude settings write errors (R4).** Every settings write failure
     reports `unsafe_location`.
+25. **Approval required during attach.** If the role begins requiring approval
+    between reservation and attach, join returns `awaiting_approval` after
+    consuming the handle and delivering the proof. Hosted attach refuses
+    before saving the proof, leaving the seat stranded. Recovery belongs
+    to 4e.2a2.
+26. **D65 readiness at the join deadline.** A readiness report arriving just
+    after the deadline can store a positive observation while the launch
+    stays `uncertain`. Eligibility does not check the seat state. Fixing
+    the ordering of the report and the deadline is outside 4e.2a1.
+27. **Hosted start replay after D65.** Replaying a successful hosted start
+    after D65 settles its receipt returns `state_conflict` instead of the
+    committed receipt, with no extra dispatch. Attempt settlement belongs
+    to 4e.2a2.
+28. **Fresh readiness after switching binaries.** When a store moves from
+    the tagged controller to the shipped binary within the readiness
+    freshness window, assignment can use the tagged controller's fresh
+    positive observation. T019 clears the observation before the switch,
+    so it does not cover this case.
+29. **In-memory attach registries.** Successful redemption removes the handle
+    entry. Expired unredeemed handles have no cleanup sweep and can accumulate.
+    Redeemed proof digests accumulate on each redemption for the life of the
+    process. Both registries are small, process-local and tagged-only.
+30. **Launcher-side role acknowledgement.** On a hosted seat, the launcher-side
+    attach acknowledges the role policy on the agent's behalf. The hosted
+    agent does not see the instructions. This is provisional pending Kent's
+    ruling (lead 2026-12-05 05:52Z). Showing the instructions to the hosted
+    agent belongs to 4e.2b and is tracked in kentonium3/agent-bus#154.
 
 ### Secret coverage
 
