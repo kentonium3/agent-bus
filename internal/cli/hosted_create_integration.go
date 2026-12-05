@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -30,6 +31,7 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 	load func(root, hat, origin, environment string) (string, time.Time, contract.Code),
 ) {
 	crashPoint = checkpoint
+	binding := new(t3.OriginBinding)
 	hostedCreateHook = func(ctx context.Context, run *writeRun, root string, intent startIntent, launch seatLaunch) Reply {
 		c, a, suite, root := run.client, &run.attempt, run.store.tuple(), cmp.Or(root, suiteRoot)
 		result := func(code contract.Code) Reply { return hostedReply(run, code, false) }
@@ -55,9 +57,16 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			refusal, _ := errors.AsType[*contract.Refusal](err)
 			return result(cmp.Or(refusal, unsafeLocation("attempts")).Code)
 		}
+		attach := hostedAttachHook
+		if attach == nil && journal.HostedTurn != nil {
+			return result(contract.CodeRecordCorrupt)
+		}
 		if fresh && a.Dispatch != nil || !fresh && (journal.Hosted == nil || journal.Attempt != a.Ref) ||
 			a.Dispatch != nil && (a.Dispatch.ID != launch.ID || a.Dispatch.State != "dispatching") {
 			return result(contract.CodeStateConflict)
+		}
+		if journal.HostedTurn != nil {
+			return result(contract.CodeOutcomeUnknown)
 		}
 		if fresh {
 			journal = launchJournal{Version: 1, ID: launch.ID, Attempt: a.Ref, Epoch: -1,
@@ -72,7 +81,7 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			return result(code)
 		}
 		defer release()
-		env, err := t3.Discover(ctx, base, cwd)
+		env, err := binding.Discover(ctx, base, cwd)
 		if err != nil {
 			return rpcResult(err, false)
 		}
@@ -86,6 +95,15 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 		credential, err := t3.NewCredential(env.ID(), bearer, [2]string{t3.ReadGrant, t3.OperateGrant}, expiry)
 		if err != nil {
 			return rpcResult(err, false)
+		}
+		var settings string
+		var dedicated []t3.DedicatedProvider
+		if hostedPreallow && provider == "claude_code" {
+			settings, err = writeClaudePreallow(c.local)
+			if err != nil {
+				return rpcResult(err, false)
+			}
+			dedicated = []t3.DedicatedProvider{{ID: claudePreallowInstance, LaunchArgs: `--settings "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(settings) + `"`}}
 		}
 		statusCmd, _ := commandFor("seat.status")
 		validate := func(ctx context.Context, instance string) ([]byte, error) {
@@ -115,7 +133,7 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 				return nil, contract.Refuse(contract.CodeStateConflict)
 			}
 			if instance == "" {
-				instance, err = env.SelectProvider(ctx, credential, view.Provider, model)
+				instance, err = env.SelectProvider(ctx, credential, view.Provider, model, dedicated...)
 				if err != nil {
 					return nil, err
 				}
@@ -146,11 +164,14 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			}
 			published("dispatching")
 		}
-		instance, err := env.SelectProvider(ctx, credential, provider, model)
+		instance, err := env.SelectProvider(ctx, credential, provider, model, dedicated...)
 		if err != nil {
 			return rpcResult(err, false)
 		}
 		if err := env.Launch(ctx, credential, saved.Thread, func(ctx context.Context) ([]byte, error) {
+			if err := checkClaudePreallow(settings); err != nil {
+				return nil, err
+			}
 			return validate(ctx, instance)
 		}); err != nil {
 			return rpcResult(err, false)
@@ -158,6 +179,11 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 		published("hosted_reply")
 		if _, err = env.Lookup(ctx, credential, saved.Thread); err != nil {
 			return rpcResult(err, true)
+		}
+		if attach != nil {
+			if err := attach(ctx, run, path, intent.Seat, launch, journal, env, credential); err != nil {
+				return rpcResult(err, false)
+			}
 		}
 		return result(contract.CodeOK)
 	}

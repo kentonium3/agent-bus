@@ -14,6 +14,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -26,6 +27,7 @@ import (
 )
 
 const hostedKey = "fixture-hosted-start-key"
+const hostedHandle = "fixture-attach-handle"
 
 var hostedCreated = t3double.Counts{Launch: 1, Threads: 1, Projection: 1}
 
@@ -38,10 +40,12 @@ type hostedFixture struct {
 	launch                json.RawMessage
 	config                Config
 	journal, ref, receipt string
+	runtimeBase           string
 	fence                 sync.RWMutex
 	fault                 atomic.Pointer[hostedFault]
 	configEpoch           atomic.Int32
 	lookup                func(string) (t3.Projection, error)
+	agent                 func(*http.Request) (int, []byte)
 }
 
 func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
@@ -60,6 +64,18 @@ func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
 				f.view["hold"], f.view["hold_epoch"] = epoch == 4, epoch
 			}
 			return 200, wpOK("seat.status", map[string]any{"seat": f.view})
+		case hostedAttachHook != nil && req.URL.Path == "/v1/seat/report":
+			j, err := readDispatchJournal(f.journal, evidenceLaunch)
+			var got map[string]json.RawMessage
+			f.check(err == nil && j.Hosted != nil && j.HostedTurn == nil &&
+				json.NewDecoder(req.Body).Decode(&got) == nil && len(got) == 5 &&
+				fieldString(got, "seat") == "seat" && fieldString(got, "launch_id") == evidenceLaunch &&
+				string(got["hold_epoch"]) == "3" && fieldString(got, "thread_id") == j.Hosted.Thread &&
+				req.Header.Get("Idempotency-Key") != "" && req.Header.Get("Authorization") == "Bearer example-operator",
+				"attach mint was not authenticated and pinned to the D74 reservation")
+			return 200, wpOK("seat.report", map[string]any{"seat": f.view, "attach_handle": hostedHandle + strings.Repeat("a", 22)})
+		case f.agent != nil && req.URL.Path != "/v1/seat/start":
+			return f.agent(req)
 		}
 		f.check(req.URL.Path == "/v1/seat/start", "unexpected controller operation, including release or readiness")
 		body, err := io.ReadAll(req.Body)
@@ -84,11 +100,14 @@ func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
 		return seatStartPending(f.launch)
 	})
 	oldRead, oldChild, oldHook, oldCrash, oldWrite := readDial, invokeSeatChild, hostedCreateHook, crashPoint, t3.AfterLaunchWrite
+	oldAttach := hostedAttachHook
+	hostedAttachHook = nil
 	readDial, invokeSeatChild = writeDial, func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
 		t.Fatal("hosted intent invoked a terminal child")
 		return launcher.ChildResult{}
 	}
 	t.Cleanup(func() {
+		hostedAttachHook = oldAttach
 		readDial, invokeSeatChild, hostedCreateHook, crashPoint, t3.AfterLaunchWrite = oldRead, oldChild, oldHook, oldCrash, oldWrite
 	})
 	f.Client, f.config = NewClient(bus.local, nil), bus.config
@@ -102,6 +121,7 @@ func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
 		return t3double.Action{}
 	})
 	base := f.Base(t)
+	f.runtimeBase = base
 	env, err := t3.Discover(t.Context(), base, "")
 	f.check(err == nil && env.ID() == f.EnvironmentID(), "fixture discovery failed")
 	pairing, err := env.Exchange(t.Context(), f.Code())
@@ -156,7 +176,8 @@ func (f *hostedFixture) expect(reopen bool, code contract.Code, want t3double.Co
 	var out decodedReply
 	current, afterErr := os.ReadFile(f.journal)
 	journalOK := !reopen || os.IsNotExist(beforeErr) && os.IsNotExist(afterErr) || beforeErr == nil && afterErr == nil && bytes.Equal(raw, current)
-	f.check(err == nil && reply.Code == code && json.Unmarshal(reply.Raw, &out) == nil && out.Code == code && f.CleanText(string(reply.Raw)) && journalOK && sameEffects(f.Counts(), want),
+	f.check(err == nil && reply.Code == code && json.Unmarshal(reply.Raw, &out) == nil && out.Code == code &&
+		f.CleanText(string(reply.Raw)) && journalOK && sameEffects(f.Counts(), want),
 		"expected a redacted %s reply, unchanged replay journal and launch/thread/projection counts %d/%d/%d", code, want.Launch, want.Threads, want.Projection)
 	if code == contract.CodeRePairRequired {
 		var machine, human bytes.Buffer
@@ -183,6 +204,19 @@ func (f *hostedFixture) saved(marker bool) launchJournal {
 
 func sameEffects(got, want t3double.Counts) bool {
 	return got.Launch == want.Launch && got.Threads == want.Threads && got.Projection == want.Projection
+}
+
+func TestHostedCreateBindsOriginBeforeCredentials(t *testing.T) {
+	f := newHostedFixture(t, "codex", "fresh")
+	crashWP12At(t, "hosted_journal", func() { _, _ = f.start(t.Context(), false) })
+	f.check(f.CredentialRequests() > 0, "first origin never authenticated")
+	replacement := t3double.New(nil)
+	t.Cleanup(replacement.Close)
+	f.check(replacement.EnvironmentID() == f.EnvironmentID() && replacement.Origin() != f.Origin(),
+		"fixture must replace only the origin")
+	f.check(replacement.WriteRuntime(f.runtimeBase, "userdata") == nil, "replacement runtime publication failed")
+	f.expect(true, contract.CodeStateConflict, f.Counts())
+	f.check(replacement.CredentialRequests() == 0, "replacement origin received a credential")
 }
 
 func TestHostedCreateRecovery(t *testing.T) {

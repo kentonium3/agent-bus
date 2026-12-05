@@ -17,7 +17,7 @@ a353566efb0cb885a6d572a4b089d24ebd6088b47b29490f844553572d59ee94  docs/design/sl
 3a71890305e34b0622f36f45b7f1554f16eae42c1650c13215e8292e8f6f9767  docs/design/slice-1-contracts/vectors/join.json#join-unknown-launch
 1299479256a653ce4d2f445fbcec421d68b59e4b9deb1ec8448f04699a6a2796  docs/design/slice-4-contracts/README.md
 4545b2e090d662eddb2fb552af5eb5d82444d9d406191cd35feafa6096686393  docs/design/slice-4-contracts/catalogue.json
-b0fe8553ddb9950c351648d854f4f29f7a8a0201ab796f5b5c61ae92f76f4852  docs/design/slice-4-contracts/contract-tests.md
+5600943ac51f356d80ff4c08757bc8cf11d2f670c3ee9c54a78f5da5b839891c  docs/design/slice-4-contracts/contract-tests.md
 3917b899afdedc3cdcfde7258a9403e4bb4c30657cd884f23df45cff872c0a35  docs/design/slice-4-contracts/package.json
 d6493886957d16021055919ca856a1d9f717252daf4f02947770216e9262be83  docs/design/slice-4-contracts/schemas/cli/seat.configure.response.schema.json
 cf6f71280baf39e2ea1933a1afc1ad392790b189690bf095bdd800e61f749c99  docs/design/slice-4-contracts/schemas/cli/seat.pause.response.schema.json
@@ -44,7 +44,7 @@ e271b2bc52934399968ad7e6dfcfa3bb9b14b983fc61942aa4d18a11406ca138  docs/design/sl
 1054b904e7195d06465528328e3a6194e264dc54d813f24df7309dc7d33087a7  docs/design/slice-4-contracts/schemas/http/wake.handover_claim.response.schema.json
 b559211766b8701a1c92072b02211445367b7855cadf47799a50630b45f6e887  docs/design/slice-4-contracts/schemas/http/wake.handover_confirm.request.schema.json
 be0d5439a4f81ec3836177012b8d2902b9480df233a207704bb0cbad5d64d3b0  docs/design/slice-4-contracts/schemas/http/wake.handover_confirm.response.schema.json
-daeb0da844b990d6e691452919738ca81b58c0e7cde32ed191cb14dd252ac95d  docs/design/slice-4-contracts/schemas/local/launch-dispatch-journal.schema.json
+ca3f56874b322e88212f33f12ce0754c1fc4ef4d5775293ca17931d207a9d226  docs/design/slice-4-contracts/schemas/local/launch-dispatch-journal.schema.json
 c57b0e8c2017192793748e43514c3dcd6d1fb9ac646f6a03a4f0c11b18729d37  docs/design/slice-4-contracts/schemas/local/t3-pairing.schema.json
 be2ba88670f0bf26ffb216aa13425ae0b79456a88fa34370e12e89c7deac03fc  docs/design/slice-4-contracts/schemas/parked-4c-envelope.schema.json
 cedb6955ec4604e206e518e1accce6797c84472c2f05233be67a98c9e6dc1680  docs/design/slice-4-contracts/schemas/vector.schema.json
@@ -75,6 +75,7 @@ e801f0f2be84de33ccdf8a8bc791d1fcdccf3ee266fa8b96c30cf4e05cf97549  docs/design/sl
 0dbacd331ff42d7f43fcec06d53c6e7e0e0747a5ac51722fc7a14554e30f9e97  docs/design/slice-4-contracts/vectors/handover.json#ho-uncertain
 f267d0d65e5ff2cd76864dcf6baf63af7c2bb597c425d1a650064135ddfe7866  docs/design/slice-4-contracts/vectors/hosted.json
 8284a07542e0916881e632fc94d74eea2f6c2ff262dc05c77366fb2a77d62273  docs/design/slice-4-contracts/vectors/hosted.json#hc-hosted-create-closed-control
+6f9733692b22ea18888ce0619c7005d796c2a45e6a0e6ff3ff2f43439777594d  docs/design/slice-4-contracts/vectors/hosted.json#hc-hosted-origin-mismatch
 93e5fcb3dd5347d1f346e9d91306e0a5dce974ded0150ee482d088869ba31d51  docs/design/slice-4-contracts/vectors/hosted.json#hc-hosted-pairing-restore
 4d90ef7047dd6f4ce23cf6bcb104833c6910dc3bc3ef3269271cf4806f766171  docs/design/slice-4-contracts/vectors/hosted.json#hc-hosted-preflight
 1c5093a15005355d6d08e3629140fa7f4d6bcc30fc98882f26d0810f00eab356  docs/design/slice-4-contracts/vectors/hosted.json#hc-hosted-transport-pairing

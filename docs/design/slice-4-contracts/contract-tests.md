@@ -27,9 +27,9 @@ File `vectors/seat.json`, surface `http`, setup `team`.
 File `vectors/seat-ready.json`, surface `http`, setup `seated`.
 
 Seated fixtures echo a single-use handle through the attach channel.
-The raw challenge never leaves the bound attach.
 Seat lifecycle tests cover valid-MAC fixed nonces, binding and rotation,
-format-3 reopen, and the absence of the secret from status and request logs.
+format-3 reopen, and the absence of the raw challenge from status and
+controller request logs.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
@@ -187,6 +187,7 @@ test installs the hook. Action evidence uses fixed symbols and counts.
 | `hc-launch-lost-reply` | Both drivers via genuine `seatWrite`. Require 0 → 1 committed threads after caller-ID publication, marker publication or pre-commit drop. Require 1 → 1 after post-commit drop, kill after valid reply or confirmed or uncertain post-commit hook return. Read back open attempt state and marker, and recover the original IDs and exact bytes with one thread and zero messages, including concurrent reopen | `outcome_unknown`, `retry_key_reused` | D74 |
 | `hc-launch-lookup-reopen` | Same launch bytes before direct projection, typed miss and nested-ID mismatch, changed target or payload with zero writes, executable-upgrade reopen, fenced uncertainty, both legacy journal forms and malformed or unsafe D74 | `outcome_unknown`, `state_conflict`, `retry_key_reused`, `record_corrupt`, `unsafe_location`, `busy` | D74 |
 | `hc-hosted-create-closed-control` | Both providers on the same safely enabled fixture. Release and `contractclock` CLI and authenticated HTTP start and resume produce zero new reservations, child launches and T3 calls. The ordinary tagged command makes zero hosted writes and the harness creates from the same seeded owned reservation. Historical receipt replay is checked separately | `could_not_check` | D71, D74 |
+| `hc-hosted-origin-mismatch` | For both providers, the installed create hook succeeds at the bound origin, refuses a second listener advertising the same environment ID before sending credentials or writing, then succeeds at the original origin with the same thread | `state_conflict` | D74 |
 
 Before action registration, the 4d contract-first gate required 66 passes and
 five pending `harness:hosted_create_check` results, with zero product failures
@@ -198,3 +199,191 @@ the D75 handover step evidence.
 **Slice 4d known limit.** Separate CLI homes do not share local coordination.
 For the same operator and retry key, both can pin the same epoch and each
 create a hosted thread. The guard belongs to Slice 4e.2.
+
+## Claude hosted pre-allow setup
+
+Before launching a Claude hosted seat with pre-allow enabled, configure a
+dedicated provider instance in T3 with instance ID `agent-bus-claude-code` and
+driver `claudeAgent`. Set `config.launchArgs` to a single string and keep
+the double quotes around the path.
+
+```text
+--settings "<absolute agent-bus config dir>/claude-hosted-settings.json"
+```
+
+Replace the placeholder with the launching agent-bus CLI's absolute config
+directory. In the `launchArgs` string, escape each literal backslash in the
+path as `\\` and each literal double quote as `\"`. Keep the surrounding
+double quotes, including for paths with spaces. Use a path free of dollar
+signs, backticks, quotes, and newlines. When editing raw JSON, apply JSON
+string escaping to the entire `launchArgs` value as well. The config directory
+is `$XDG_CONFIG_HOME/agent-bus` when set and
+`$HOME/.config/agent-bus` by default. The CLI writes the settings file there
+with mode `0600` under owner-only directories. The file's `permissions.allow`
+contains exactly the seven rules below.
+
+- `Bash(agent-bus hosted attach:*)`
+- `Bash(agent-bus session refresh:*)`
+- `Bash(agent-bus message read:*)`
+- `Bash(agent-bus message ack:*)`
+- `Bash(agent-bus message send:*)`
+- `Bash(agent-bus message reply:*)`
+- `Bash(agent-bus work finish:*)`
+
+The offline tests verify the exact settings-file rule set, instance selection,
+and refusal before any T3 write.
+
+**4e.2b runbook.** Include this instance setup and the seven rules. Wire
+`InstallHostedPreallow` into the tagged live path before running the probes.
+
+- At first contact with the pinned T3 build, verify the `server.getConfig` response
+  path `settings.providerInstances[<instance ID>].config.launchArgs`. The
+  offline double models this path. The path is unverified at the pin, and
+  launch fails closed if the expected string cannot be read or does not match.
+- Verify Claude's effective permissions. Run attach exactly as the agent
+  runs it, including how it supplies stdin by pipe or redirection. Probe an
+  out-of-list command, a chained command, an alternate
+  `argv[0]` or `PATH` form, and a pre-existing user-level allow. Check whether
+  any of these cases grants permission beyond the seven rules.
+- For option (b) (narrow the three rules to the stdin form `--body-file -`), check whether the matcher can pin `--body-file` to `"-"`.
+
+## Slice 4e.2a1 known limits and boundary (2026-12-05)
+
+Hosted launch admission stays closed in the shipped binary. The offline attach
+flow uses the tagged controller and an explicit CLI hook installation.
+For both providers, `hc-hosted-origin-mismatch` exercises one installed create
+hook against two listeners with the same environment ID. The matching origin
+creates the thread and remains usable after the second origin is refused with
+`state_conflict`. The second listener gets zero credential-bearing requests and
+zero writes. The Slice-4 gate expects 79 passes, zero failures, zero gaps and
+zero exclusions on Linux and macOS.
+
+1. **Single-user hosts only.** C-003 limits hosted seats to single-user machines
+   pending the listener peer-identity work in kentonium3/agent-bus#119.
+2. **Turn visibility.** T3 guest share and orchestration MCP readers can see
+   turns. The turn's only secret is the single-use, expiring attach handle.
+3. **D1 first-reader residual.** A same-UID party holding the agent's matching
+   bus credential can redeem a copied handle first. D73 excludes that party.
+   The intended agent then receives `state_conflict`. There is no a1 recovery:
+   `agent-bus seat pause --seat <seat> --release` clears the hold and keeps the
+   reservation, so a fresh start returns `busy` before the deadline and
+   `could_not_check` after it. Slice 4e.2a2 adds release of an unbound hosted
+   reservation. Handles and proofs are never reused for another launch. Track
+   the residual in kentonium3/agent-bus#119.
+4. **Thread check.** `T3CODE_THREAD_ID` prevents crosstalk. Authentication uses
+   the agent's bus credential.
+5. **In-memory handle.** A controller restart loses an unredeemed handle.
+   Attach visibly refuses and the seat stays reserved until 4e.2a2 adds
+   release. This limit applies to the tagged a1 flow while admission is closed.
+6. **Origin binding.** The binding lasts for one hook installation in one
+   process. Persistence across reopen is deferred with kentonium3/agent-bus#119.
+   If T3 restarts on a new port, subsequent calls in the same installation
+   refuse with `EnvironmentChanged`.
+7. **Pre-allow scope.** Claude uses a dedicated instance with a `--settings`
+   file allowing only the bus commands (WP05). T3's own `mcp__t3-code__*` tools
+   stay available. Codex has no carrier in a1 and can still create subagents.
+   Slice 4e.2b probes both providers live, including Codex's carrier, and keeps
+   any failing provider closed.
+8. **Crash between redemption and acknowledgement.** The handle is consumed
+   and the proof is delivered before the session is bound. The agent can
+   acknowledge normally. Otherwise the seat stays reserved until 4e.2a2
+   adds release.
+9. **Controller restart or lost reply after consumption.** The redeemed state
+   is held in controller memory. A restart, or loss of the one live reply
+   with the proof, makes the proof unrecoverable and prevents acknowledgement.
+   The seat stays reserved and goes `uncertain` after the join deadline, with
+   the reservation retained (T011). Channel-confirmation replay also refuses
+   after restart. Release belongs to 4e.2a2.
+10. **Unsettled attach join.** For byte-identical replay the CLI retains the
+    full `session.join` request, including `attach_handle`, in the owner-only
+    `attempts/<ref>.json` until the join settles. After a lost reply or crash,
+    a usable handle can remain there until settlement or expiry. This is
+    inside the D73 same-UID boundary. Terminal join keeps its reusable proof
+    in its own attempt record. The hosted proof is confined to the live
+    redeem reply, the 0600 launch-proof file under owner-only directories,
+    and the channel-confirmation request body.
+11. **Crash after journal and before dispatch.** This window has no crash-point
+    test. The launch lock protects the journal write, and a journaled turn
+    blocks redispatch.
+12. **Definite dispatch refusal.** Even a refusal before a write leaves a
+    journaled turn. Retries return `outcome_unknown` under the no-reprobe rule.
+    The operator reconciles, or uses release when 4e.2a2 adds it.
+13. **Strict handle input.** `agent-bus hosted attach` accepts a 43-character
+    handle on stdin with an optional `\n`. A `\r\n` ending or trailing
+    whitespace yields `request_invalid`.
+14. **T019 confirmation and readiness.** T019's confirm and readiness checks
+    prove refusal. The tagged controller refuses the same requests on a copy
+    of the store after restart because its redeemed-proof registry is
+    process-local, so these checks cannot attribute the refusal to the build.
+    The mint and redeem `unknown_member` checks distinguish the builds.
+15. **Seeded reservation shape.** T019 seeds dispatch as `outstanding`, process
+    as `unknown`, and `launch_proof_sha256` as the digest of an empty proof.
+    This fixture may drift from what the product writes. The real tagged
+    bootstrap verifies the redeemed proof digest and reads back the ready seat's
+    bound session.
+16. **Redemption deadline lower bound.** `TestHostedAttachRedemptionReplyDeadline`
+    has no lower bound. A client that gives up immediately after sending the
+    request would also pass.
+
+17. **D66 status plant.** The planted control exercises only the fresh
+    challenge. Removing the minted-challenge check would still pass the
+    plant. The status check covers both challenges.
+18. **D66 assignment checks.** The controller-log and retry-receipt checks
+    have no planted controls of their own.
+19. **Claude pre-allow file bodies (L2).** Provisional option (a), pending
+    Kent's ruling (lead 2026-12-05 04:46Z). With `--body-file` on `message send`,
+    `message reply`, and `work finish`, any file readable by the user can be
+    sent to same-project bus peers without a prompt; the audience is bounded
+    by project membership; 4e.2b probes narrowing.
+    The options put to Kent (2026-12-05): (a) accept as this known limit; (b) narrow
+    the three rules to the stdin form `--body-file -`, if 4e.2b shows the matcher can
+    express it; (c) drop `message send`, `message reply` and `work finish` from the
+    allow set so they prompt. (a) is provisional (lead 2026-12-05 05:16Z); the PR to
+    main does not merge until Kent rules.
+20. **Claude settings path escaping (P4).** The CLI compares `launchArgs`
+    byte for byte with its quoted settings path. It escapes backslashes and
+    double quotes and leaves dollar signs, backticks, and newlines untouched.
+    The pinned T3 build's interpretation of those characters is unverified.
+21. **Claude settings check race (R1, D73).** The write and pre-dispatch
+    check are separate operations. The check reads the owner-only file and
+    compares its bytes. It does not re-verify the parent directory, leaving
+    a time-of-check/time-of-use race within the D73 same-UID boundary.
+22. **Claude provider configuration check (R2).** After selecting the
+    dedicated instance, the pre-allow configuration check compares only
+    `launchArgs`.
+23. **Claude pre-allow wiring (R3).** `InstallHostedPreallow` has no non-test
+    caller. Wiring the hook is a prerequisite in the 4e.2b runbook.
+24. **Claude settings write errors (R4).** Every settings write failure
+    reports `unsafe_location`.
+
+### Secret coverage
+
+Test names in the matrix refer to these owners.
+
+- **Create restore** is `TestHostedCreateVector/hc-hosted-pairing-restore`.
+- **Attach** is `TestHostedAttachTurnAndReadiness`.
+- **Wire** is `TestHostedAttachAgentWire`.
+- **Unsettled** is `TestHostedAttachUncertainJoinHandleOnlyInAttempt`.
+- **Receipt** is `TestHostedAttachRedemption`.
+- **D66 reopen** is `TestSeatLifecycleReopensAndFences`.
+- **D66 assignment** is `TestSeatHoldBetweenRosterAndAssignment`.
+
+| Secret | CLI output and process logs | Request log | Status | Snapshots | Evidence | Local files, journal and attempts | Double turn text | Controller retry receipts |
+|---|---|---|---|---|---|---|---|---|
+| Pairing code | Create restore, Attach | Create restore (controller), Attach (counters only) | Create restore | Create restore | Create restore | Attach | Attach | — |
+| Pairing bearer | Create restore, Attach | Create restore (controller), Attach (counters only) | Create restore | Create restore | Create restore | Attach | Attach | — |
+| Operator bearer | Create restore, Attach | Create restore (controller), Attach (counters only) | Create restore | Create restore | Create restore | Attach, allowed in the owner-only bearer store | Attach | — |
+| Base bearer | Attach | Attach (counters only) | — | — | — | Attach, allowed in the owner-only bearer store | Attach | — |
+| Session bearer | Attach | Attach (counters only) | — | — | — | Attach, allowed in the owner-only bearer store | Attach | — |
+| Attach handle | Attach, Wire, Unsettled | Attach (counters only) | — | — | — | Attach, Wire, Unsettled. Allowed in the owner-only unsettled join attempt | Attach, allowed in the attach turn | Receipt |
+| Raw launch proof | Attach, Wire | Attach (counters only) | — | — | — | Attach, Wire. Allowed in the 0600 proof file | Attach | Receipt |
+| D66 challenge | Attach, Wire | D66 assignment (controller), Attach (counters only) | D66 reopen (seat), D66 assignment (seat, session, wake) | — | — | Attach | Attach | Receipt, D66 assignment |
+
+Create restore covers the controller request log, maintenance and T3 process
+logs, snapshot database and manifest, HTTP and CLI controller status, and
+the status output converted to runner evidence. The double's request log
+contains counters only. Wire and Unsettled scan captured CLI output.
+Wire also checks that the hosted proof appears in the live redemption reply
+and the channel-confirmation request, and checks the process output and local
+files throughout the exchange. A dash denotes a channel without a check in
+the named tests.

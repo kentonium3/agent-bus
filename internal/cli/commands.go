@@ -2,10 +2,14 @@ package cli
 
 import (
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
 )
+
+// HostedAttachCommand is populated only in hosted integration builds.
+var HostedAttachCommand func([]string, io.Reader, io.Writer) int
 
 type bearerKind uint8
 

@@ -1,0 +1,191 @@
+{
+  "event_count": 51,
+  "last_event_id": "01M92AWB1NGA2EQMWA1MN4DXGH",
+  "materialized_at": "2026-12-05T05:29:54.997362+00:00",
+  "mission_number": "19",
+  "mission_slug": "slice-4e2a-hosted-lifecycle-01M919WP",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 5,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01M92AW6JKYHPKN0R7BEXNJ6WM",
+      "last_transition_at": "2026-12-05T05:29:50.419234+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Codex gpt-6.2-sol; driver ran loopback suites (hostedtransport, cli, install, cmd/agent-bus hosted steps) and the slice-4 vectorgate (60/78 passed, 0 failures/gaps/exclusions) outside the sandbox. Commit 32a9bbc2. Budgets: transport +89, t3double +99. One out-of-map line: cmd/agent-bus/hosted_create_test.go:162 (typed Runs compile follow-on).",
+        "APPROVE (Claude Sonnet 5.5, cross-vendor vs Codex gpt-6.2-sol). No likely findings. Carry-forward: WP03 routes the shipped hosted-create caller through OriginBinding.Discover with a test; WP04 docs state the binding does not survive a T3 restart. Review notes kept outside the repo."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a-hosted-lifecycle-01M919WP/WP01-transport-double-dispatch-projection-origin/review-cycle-1.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2267741,
+      "shell_pid_created_at": "1796435830.44",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M92AW7Q71HFB75FGT4W01404",
+      "last_transition_at": "2026-12-05T05:29:51.591044+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Codex gpt-6.2-sol under lead rulings 02:01Z (T011), 02:09Z (option a), 02:14Z (cap). Driver verification outside the sandbox: tagged and untagged vet; cli, install, hostedtransport, membership, api (tagged and untagged); cmd/agent-bus hosted steps; buildgate; slice-4 vectorgate 78 passed, 0 failures. Membership +203 (cap 5128).",
+        "Round 1: lean cleanup requested (lead 02:34Z)",
+        "Round 1 cleanup done (ee818f31): cuts 1-3 + checked assertion; membership +194 (cap 5119). Driver re-verification all green incl. vectorgate 78/0.",
+        "APPROVE (Claude Sonnet 5.5, cross-vendor vs Codex gpt-6.2-sol), 2 rounds: round 1 approve with lean cuts; round 2 confirmed ee818f31. Membership +194 (cap 5119). New rare item to lead: tagged-only in-memory tables do not prune."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a-hosted-lifecycle-01M919WP/WP02-membership-attach-handle-redemption/review-cycle-2.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
+      "subtasks": {
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M92AW8TAG89BF11FKTH6V80F",
+      "last_transition_at": "2026-12-05T05:29:52.714384+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "fb9eedcf: opt-in InstallHostedAttach; D76; agent entry point (stdin handle, 0600 proof). cli +198 (cap 6316; WP05 remainder +63). Four authorized out-of-map files named in the commit. Driver verification all green; shipped vectorgate 78/0.",
+        "Round 1: approve with small pass (lead 03:32Z)",
+        "Round 1 small pass done: uncertain-join handle scan, lean cuts, create-count assertion; cli +195 (cap 6313, WP05 +66). Driver re-verification green; vectorgate 78/0.",
+        "APPROVE (Claude Sonnet 5.5, cross-vendor vs Codex gpt-6.2-sol), 2 rounds: round 1 approve with P1 accepted as residual (lead 03:32Z); round 2 confirmed 240fb86a. cli +195 (cap 6313)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a-hosted-lifecycle-01M919WP/WP03-cli-attach-journal-entry-point/review-cycle-2.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
+      "subtasks": {
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M92AW9XX5MVSP08GD71GZ8TF",
+      "last_transition_at": "2026-12-05T05:29:53.853221+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP04 done: N=1 vector (passed 79), canaries with positive controls plus coverage map, shipped refusal on a bootstrapped store, CI, docs. Zero product delta. Driver verification green outside the sandbox.",
+        "Round 1 pass done (lead 04:11Z): D66 status assertion, map re-audit, T019 sameness control and limit 14, limits 15-16, package-seen gate, lean cuts. Driver verification green.",
+        "APPROVE (Claude Sonnet 5.5, cross-vendor vs Codex gpt-6.2-sol), 2 rounds: r1 approve-with-notes, small pass under lead 04:11Z; r2 confirmed 1202da6c. Product delta zero; vectorgate passed 79."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a-hosted-lifecycle-01M919WP/WP04-vectors-scan-shipped-refusal-docs/review-cycle-2.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
+      "subtasks": {
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done",
+        "T021": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M92AWB1NGA2EQMWA1MN4DXGH",
+      "last_transition_at": "2026-12-05T05:29:54.997362+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "WP05 done: Claude-only carrier, exact 7-rule set, exact-instance selection with zero-write refusals; caps at ceilings (+66/+10/+15). Driver verification green; vectorgate 79/0.",
+        "Round 1 pass done (lead 04:46Z): literal oracle, 4e.2b probes, limits 19-24; L2 provisional (a) pending Kent.",
+        "APPROVE (Claude Sonnet 5.5, cross-vendor vs Codex gpt-6.2-sol), 2 rounds: r1 approve-with-notes, pass under lead 04:46Z; r2 confirmed 55c82f68. L2 provisional (a) pending Kent (lead 05:16Z); doc definitions added. Caps at ceilings."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://slice-4e2a-hosted-lifecycle-01M919WP/WP05-preallow-gated/review-cycle-2.md",
+        "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
+      "subtasks": {
+        "T022": "done",
+        "T023": "done",
+        "T024": "done"
+      }
+    }
+  }
+}
