@@ -1,6 +1,6 @@
 ---
 work_package_id: WP01
-title: "Core policy and hosted guarantees keyed on the backend"
+title: Core policy and hosted guarantees keyed on the backend
 dependencies: []
 requirement_refs:
 - FR-001
@@ -11,6 +11,9 @@ requirement_refs:
 planning_base_branch: feat/slice-4e2b-hosted-live-flip
 merge_target_branch: feat/slice-4e2b-hosted-live-flip
 branch_strategy: Planning artifacts for this mission were generated on feat/slice-4e2b-hosted-live-flip. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-4e2b-hosted-live-flip unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-4e2b-hosted-live-flip-01M94920
+base_commit: 04e38ec4a55c86046b91b6b250884af1fdc28e66
+created_at: '2026-12-05T23:58:37.780696+00:00'
 subtasks:
 - T001
 - T002
