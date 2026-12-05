@@ -55,6 +55,9 @@
       "last_event_id": "01M93KWKW6952JP6088BSVEEJA",
       "last_transition_at": "2026-12-05T17:26:35.654475+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review. Implementer Codex gpt-6.2-sol; lane head cb4972d. Security-relevant (arm/abandon gate, launcher-only evidence)."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1845415,
