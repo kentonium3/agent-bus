@@ -256,3 +256,13 @@ IDs FR-004 to FR-013 keep a1's numbering so the trace to a1's appendix is direct
 - The exact freeze label for the two-homes claim, confirmed at the freeze commit (expected D77).
 - Whether resume needs operator-visible output beyond `uncertain` and the reconcile report.
 - Whether resume starts from release first, or from a defined tagged transition off the bound seat.
+
+## Mission record
+
+- **2026-12-05 16:15Z, spec-kitty build change (before plan).** The specify phase ran on build
+  `7d4680135` (line `spec-kitty/spec-kitty`). Office4 is now on build
+  `538f41cfcfec932069fdd65816f4958124aeda9b` (line `spec-kitty/spec-kitty`, installed by a pinned
+  `uv tool` install from git; `direct_url.json` records that commit as both `commit_id` and
+  `requested_revision`). The lead confirmed the install at 16:08Z and lifted the hold, Kent-approved,
+  at 16:09Z. Plan and every later step run on `538f41cfc`. The project upgrade
+  (`spec-kitty upgrade --project`) is deferred until this mission consolidates.
