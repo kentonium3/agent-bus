@@ -17,6 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/identity"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
@@ -242,6 +243,12 @@ func TestLongPollWaitsAfterWriteFreeReread(t *testing.T) {
 	const wait = 500 * time.Millisecond
 	store := storagetest.TempStore(t, nil, func(*storage.Store, *storage.Tx) error { return nil })
 	clock := gateClock{}
+	t0 := time.Unix(0, 0).UTC()
+	pollClock := &leadPollClock{
+		adjustableClock: &adjustableClock{at: t0},
+		armed:           make(chan time.Time, 1),
+		elapsed:         make(chan error, 1),
+	}
 	notifier := &gateNotifier{changed: make(chan struct{})}
 	sessionID, err := contract.NewID('s')
 	if err != nil {
@@ -291,14 +298,16 @@ func TestLongPollWaitsAfterWriteFreeReread(t *testing.T) {
 			},
 		}},
 	}
-	handler := newHandler(store, origin, clock, app)
+	handler := (Config{
+		Clock:     clock,
+		PollClock: func(*http.Request) platform.PollClock { return pollClock },
+	}).newHandler(store, origin, app)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	req := httptest.NewRequest(http.MethodGet, origin+"/v1/message/read", nil).WithContext(ctx)
 	req.Header.Set("Authorization", "Bearer example-reader")
 	rec := httptest.NewRecorder()
 	done := make(chan struct{})
-	start := time.Now()
 	go func() {
 		defer close(done)
 		handler.ServeHTTP(rec, req)
@@ -330,14 +339,36 @@ func TestLongPollWaitsAfterWriteFreeReread(t *testing.T) {
 	if got := renewals.Load(); got != 1 {
 		t.Fatalf("lease renewals after unrelated traffic = %d, want 1", got)
 	}
+	var deadline time.Time
+	select {
+	case deadline = <-pollClock.armed:
+		if want := t0.Add(wait); !deadline.Equal(want) {
+			t.Fatalf("poll deadline = %v, want %v", deadline, want)
+		}
+	case <-done:
+		t.Fatal("poll returned before release")
+	case <-ctx.Done():
+		t.Fatal("poll deadline was not armed")
+	}
+	checkStillWaiting := func() {
+		select {
+		case <-done:
+			t.Fatal("poll returned before release")
+		case <-time.After(30 * time.Millisecond):
+		}
+	}
+	checkStillWaiting()
 	// A match becomes visible after the empty reread without another notification.
 	matchVisible.Store(true)
+	checkStillWaiting()
+	pollClock.at = deadline
+	pollClock.elapsed <- nil
 	select {
 	case <-done:
 	case <-ctx.Done():
 		t.Fatal("final poll scan timed out")
 	}
-	if time.Since(start) < wait || scans.Load() != 3 || renewals.Load() != 2 {
+	if scans.Load() != 3 || renewals.Load() != 2 {
 		t.Fatalf("expected to wait until the deadline with three scans and two renewals, got %d scans and %d renewals",
 			scans.Load(), renewals.Load())
 	}

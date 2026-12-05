@@ -25,7 +25,9 @@ func TestCompactRehearsal(t *testing.T) {
 	const messages = 200
 	body := sendRequestBody(t, r.lead.id, r.worker.id, strings.Repeat("Example discussion. ", 800))
 	deliveries := make([]string, messages)
-	r.runPopulationWrites(t, t.Context(), messages, func(ctx context.Context, i int) error {
+	// Each request's 15 s budget must cover only its own durable commit (#149; Windows flushes can stall up to 6 s, #84).
+	const compactPopulationConcurrency = 1
+	r.runPopulationWrites(t, t.Context(), messages, compactPopulationConcurrency, func(ctx context.Context, i int) error {
 		reply, err := r.request(ctx, client, "message.send", bearer, fmt.Sprintf("compact-message-%06d", i), body, http.StatusCreated)
 		if err != nil {
 			return err
