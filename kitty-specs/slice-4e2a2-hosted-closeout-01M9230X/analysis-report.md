@@ -4,12 +4,12 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: slice-4e2a2-hosted-closeout-01M9230X
 mission_id: 01M9230XEF5GPFDQYZ6DPQVMKD
-generated_at: '2026-12-05T16:36:11.908482+00:00'
+generated_at: '2026-12-05T17:26:18.724983+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
     path: .worktrees/slice-4e2a2-hosted-closeout-01M9230X-coord/kitty-specs/slice-4e2a2-hosted-closeout-01M9230X/spec.md
-    sha256: d5e8479377c578aa5cf7de617a3a03d9e94969753d5f6c909f1d508667f0f504
+    sha256: 47f484a5f840517f95dd78c53b52821a4018f507425734e50aae1e164bc4c013
   plan.md:
     path: .worktrees/slice-4e2a2-hosted-closeout-01M9230X-coord/kitty-specs/slice-4e2a2-hosted-closeout-01M9230X/plan.md
     sha256: 08416884c2693d1e20634fcd3de73b27e7ec7e7dab13581e8017a58402f7cf91
