@@ -126,6 +126,9 @@
       "last_event_id": "01M93X5P3CR8VC9ZS0YRN0PJFT",
       "last_transition_at": "2026-12-05T20:08:50.028263+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review. Implementer Codex gpt-6.2-sol; lane head 39fb368. Security-relevant (arm only after own-run check). Lead asks a CLI lean pass."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 3286732,
