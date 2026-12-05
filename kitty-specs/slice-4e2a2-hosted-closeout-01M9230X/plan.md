@@ -270,6 +270,16 @@ Reviewers: paula-patterns and debugger-debbie, both Claude Sonnet 5.5 (`claude-s
 
 Product is now about 326–455 and test and support about 800–1,080, both still inside C-008. No split.
 
+## Post-plan review round 2 (confirmation, 2026-12-05)
+
+Reviewer: reviewer-renata (worker B), Claude Sonnet 5.5 (`claude-sonnet-5-5`), 2026-12-05, read-only, at plan `547f3866`. Verdict: **CONFIRM WITH NOTES, no blockers.** R1-1, R1-2, R1-3, R1-6 and known limit 6 are confirmed. The lead accepted known limit 6 at 16:20Z (charter section 4; it follows from Kent's same-UID option (2) of 2026-12-03 and D73). The notes are added here as plan wording and vectors:
+
+- **R2-1 (corrects R1-3 and the brief answer to question 2).** Abandon decides only from durable state, and the armed flag is not durable. So abandon after arm **succeeds** while the seat is still `starting`, unbound and on the placeholder proof: the handle is deleted and the seat becomes `uncertain`. Abandon is refused only once the handle has been redeemed. Abandon must not check an in-memory armed flag, because that would break after a restart. Arm after abandon is still refused, because the seat is no longer `starting`. The honest CLI never sends both.
+- **R2-2.** `seat.report` dispatches on `hosted_step` before the existing `thread_id == ""` fall-through to `reportSeat`. The shape check rejects `hosted_step` together with `thread_id`, and rejects any unknown `hosted_step` value.
+- **R2-3.** The R1-6 launcher check applies only to the case-1 evidence branch (`seat_evidence.go`). The case-2 lost-handle release stays off it. Vector: a case-2 stop from a non-launcher credential, or from another home (R1-13), still releases.
+- **R2-4.** Pin with one assertion or vector that no hosted launch is created with a non-placeholder proof (the `HostedStartSeat` path), so that `Proof != placeholder` means redeemed.
+- **R2-5 (known limit 2, extended).** The projection can change between the queue read and the interrupt (R1-2). An abandoned seat (uncertain, placeholder proof, unbound) is case-2 releasable while its T3 turn may still be running.
+
 ## Project Structure
 
 ### Documentation (this mission)
