@@ -24,6 +24,18 @@
       "verdict": "fixed",
       "wp": "WP01"
     },
+    "#154": {
+      "evidence_ref": "context: kentonium3/agent-bus#154 is owned by slice 4e.2b; a2 records the pointer only",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Present role instructions before the hosted acknowledgement (4e.2b)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#7": {
       "evidence_ref": "",
       "fr": null,
