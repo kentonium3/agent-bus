@@ -68,9 +68,11 @@ type seatLaunchView struct {
 
 type seatLaunch struct {
 	seatLaunchView
-	Launcher           string `json:"launcher"`
-	Proof              string `json:"launch_proof_sha256"`
-	ReadinessChallenge string `json:"readiness_challenge,omitempty"`
+	Launcher            string `json:"launcher"`
+	Proof               string `json:"launch_proof_sha256"`
+	ReadinessChallenge  string `json:"readiness_challenge,omitempty"`
+	HostedCreateClaim   string `json:"hosted_create_claim,omitempty"`
+	PredecessorLaunchID string `json:"predecessor_launch_id,omitempty"`
 }
 
 type seatView struct {

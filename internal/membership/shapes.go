@@ -95,7 +95,8 @@ func membershipFamilies() []storage.Family {
 		contract.RequiredMember("launch_proof_sha256", shaShape), contract.RequiredMember("mode", strEnum("new", "resume")), contract.RequiredMember("reserved_at", ts),
 		contract.RequiredMember("join_deadline", ts), contract.RequiredMember("dispatch", strEnum("outstanding", "completed", "abandoned", "unknown")),
 		contract.RequiredMember("process", strEnum("alive", "absent", "unknown")),
-		contract.Member{Name: "readiness_challenge", Shape: contract.PatternedString(`^[A-Za-z0-9_-]{43}$`)})
+		contract.Member{Name: "readiness_challenge", Shape: contract.PatternedString(`^[A-Za-z0-9_-]{43}$`)},
+		contract.Member{Name: "hosted_create_claim", Shape: shaShape}, contract.Member{Name: "predecessor_launch_id", Shape: launch})
 	offer := object(contract.RequiredMember("by", contract.PatternedString(`^(operator|s-[0-9a-z]{26})$`)),
 		contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape))
 	workspace := object(contract.RequiredMember("reference", workspaceReferenceShape), contract.RequiredMember("mapping_id", nullable(approval)))

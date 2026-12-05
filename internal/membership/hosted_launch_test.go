@@ -169,6 +169,9 @@ func TestHostedJoinAndAcknowledgementPreserveReservation(t *testing.T) {
 	seat := hostedSeatRecord("example-seat", "starting", "outstanding")
 	seat.Role = "worker"
 	seat.Reservation.Proof = hex.EncodeToString(digest[:])
+	if hostedAttachOpened != nil {
+		seat.Reservation.Proof = hostedPlaceholderDigest
+	}
 	intent := intentRecord{RecordMeta: storage.RecordMeta{ID: exampleID('j', 1)}, State: intentAck,
 		Principal: intentPrincipal{Agent: base.AgentID, Base: base.CredentialID}, Scope: &core.IntentScope{Project: exampleProject, Role: "worker"},
 		ConversationRef: seat.Reservation.Conversation, Hat: s.deps.Hat, Origin: s.deps.Origin, PresentedDigest: &presented,
@@ -251,6 +254,9 @@ func TestHostedContinuityAcknowledgementPreservesIntentUnderPolicyDrift(t *testi
 		t.Fatal("terminal acknowledgement did not refresh the policy digest")
 	}
 	seat.Backend = "hosted"
+	if hostedAttachOpened != nil {
+		seat.Reservation.Proof = hostedPlaceholderDigest
+	}
 	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
 		if err := s.saveSeat(tx, seat); err != nil {
 			return err

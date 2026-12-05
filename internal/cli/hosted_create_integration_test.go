@@ -39,6 +39,7 @@ type hostedFixture struct {
 	view                  map[string]any
 	launch                json.RawMessage
 	config                Config
+	ca                    []byte
 	journal, ref, receipt string
 	runtimeBase           string
 	fence                 sync.RWMutex
@@ -46,6 +47,9 @@ type hostedFixture struct {
 	configEpoch           atomic.Int32
 	lookup                func(string) (t3.Projection, error)
 	agent                 func(*http.Request) (int, []byte)
+	report                func(*http.Request, map[string]json.RawMessage) (int, []byte)
+	claim                 string
+	dropClaim             bool
 }
 
 func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
@@ -64,11 +68,28 @@ func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
 				f.view["hold"], f.view["hold_epoch"] = epoch == 4, epoch
 			}
 			return 200, wpOK("seat.status", map[string]any{"seat": f.view})
-		case hostedAttachHook != nil && req.URL.Path == "/v1/seat/report":
+		case req.URL.Path == "/v1/seat/report":
+			got := wpBody(t, req)
+			if fieldString(got, "hosted_step") == "claim" {
+				claim := fieldString(got, "claim")
+				f.check(len(got) == 6 && fieldString(got, "seat") == "seat" &&
+					fieldString(got, "launch_id") == evidenceLaunch && string(got["hold_epoch"]) == "3" &&
+					hexDigest.Pattern.MatchString(claim) && req.Header.Get("Idempotency-Key") != "" &&
+					req.Header.Get("Authorization") == "Bearer example-operator", "invalid hosted create claim")
+				if f.claim != "" && f.claim != claim {
+					return 409, wpRefused("seat.report", contract.CodeStateConflict)
+				}
+				f.claim = claim
+				if f.dropClaim {
+					return 0, nil
+				}
+				return 200, wpOK("seat.report", map[string]any{"seat": f.view})
+			}
+			if f.report != nil {
+				return f.report(req, got)
+			}
 			j, err := readDispatchJournal(f.journal, evidenceLaunch)
-			var got map[string]json.RawMessage
-			f.check(err == nil && j.Hosted != nil && j.HostedTurn == nil &&
-				json.NewDecoder(req.Body).Decode(&got) == nil && len(got) == 5 &&
+			f.check(hostedAttachHook != nil && err == nil && j.Hosted != nil && j.HostedTurn == nil && len(got) == 5 &&
 				fieldString(got, "seat") == "seat" && fieldString(got, "launch_id") == evidenceLaunch &&
 				string(got["hold_epoch"]) == "3" && fieldString(got, "thread_id") == j.Hosted.Thread &&
 				req.Header.Get("Idempotency-Key") != "" && req.Header.Get("Authorization") == "Bearer example-operator",
@@ -96,21 +117,24 @@ func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
 			return 200, wpOK("seat.start", map[string]any{"seat": f.view, "launch": f.launch, "current": nil})
 		case "lost":
 			return 0, nil
+		case "settled":
+			return 200, contract.Envelope("seat.start", contract.Result{Code: contract.CodeOK, Replayed: true,
+				Data: map[string]any{"seat": f.view, "launch": f.launch, "current": nil}})
 		}
 		return seatStartPending(f.launch)
 	})
 	oldRead, oldChild, oldHook, oldCrash, oldWrite := readDial, invokeSeatChild, hostedCreateHook, crashPoint, t3.AfterLaunchWrite
-	oldAttach := hostedAttachHook
+	oldAttach, oldEvidence := hostedAttachHook, hostedEvidenceHook
 	hostedAttachHook = nil
 	readDial, invokeSeatChild = writeDial, func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
 		t.Fatal("hosted intent invoked a terminal child")
 		return launcher.ChildResult{}
 	}
 	t.Cleanup(func() {
-		hostedAttachHook = oldAttach
+		hostedAttachHook, hostedEvidenceHook = oldAttach, oldEvidence
 		readDial, invokeSeatChild, hostedCreateHook, crashPoint, t3.AfterLaunchWrite = oldRead, oldChild, oldHook, oldCrash, oldWrite
 	})
-	f.Client, f.config = NewClient(bus.local, nil), bus.config
+	f.Client, f.config, f.ca = NewClient(bus.local, nil), bus.config, bus.ca
 	f.ref = sha256Hex([]byte("seat.start\x00" + bus.config.Origin + "\x00seat\x00" + hostedKey))[:16]
 	f.journal = filepath.Join(f.local.stateDir, "launches", evidenceLaunch+".journal")
 	f.Fixture = t3double.New(func(stage string) t3double.Action {

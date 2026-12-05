@@ -10,7 +10,7 @@ c2d21a0cd51e65f236e6eebeba2526127b46160f045aea8a7ca81200fcbcdeb2  docs/design/sl
 44c65ef2805a15a50e52b530cd1c7e014b3c8dbed09871fe67ade1e04a9e1a92  docs/design/slice-1-contracts/schemas/local/bearer-store.schema.json
 66a875326e876a5bee5fe23b9b81d438268f41a3044a82ceae30fa955c4aff9a  docs/design/slice-1-contracts/schemas/local/hosted-feature.schema.json
 dd92311b96a3301bb4d8f540823ab0cfba52dbb38928a6fe26f02a94cb2a041d  docs/design/slice-1-contracts/schemas/local/wake-config.schema.json
-bb4834c32e50dd75c3c6608f95cd072ecb7707b4bbf577a8925089ff7bda9096  docs/design/slice-1-contracts/schemas/store/membership-seats.schema.json
+7d137bd59d0aaade1ea37d3ff7211e56f6ad9b1d7e9b65fec4863fa999c51c72  docs/design/slice-1-contracts/schemas/store/membership-seats.schema.json
 1e5f6911f4f03e675e8a1ba8692de6227a7a01ec720cadba6fe37a445d184c58  docs/design/slice-1-contracts/schemas/store/status-observations.schema.json
 a353566efb0cb885a6d572a4b089d24ebd6088b47b29490f844553572d59ee94  docs/design/slice-1-contracts/vectors/cli-join.json#cli-join-launch-id-unsupported
 225623cddfaa4a6087dc109335f9f435534c7113bb6a624e8c0c279c9d0a5964  docs/design/slice-1-contracts/vectors/join.json#join-launch-and-scope
