@@ -131,13 +131,16 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 		return withAttempt(reply, cmd, ref, false), nil
 	}
 	reserved, owned := ownedReservation(reply)
-	if hosted && intent.Mode == "new" && owned && hostedCreateHook != nil {
+	if hosted && (intent.Mode == "new" || intent.Mode == "resume") && owned && hostedCreateHook != nil {
 		if err := c.record(&run.attempt, "pending_reconciliation"); err != nil {
 			return Reply{}, err
 		}
 		return hostedCreateHook(ctx, &run, w.Request.Root, intent, reserved), nil
 	}
 	if openHosted {
+		if hostedCreateHook != nil && reply.Code == contract.CodeOK && reply.Replayed {
+			return settledStartReply(reply, false), c.record(&run.attempt, "settled")
+		}
 		return withAttempt(localReply(run.attempt.Operation, contract.Refuse(contract.CodeStateConflict)), cmd, ref, false), nil
 	}
 	if hosted && owned && reply.Code == contract.CodeBusy {
@@ -242,7 +245,7 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 			return Reply{}, err
 		}
 		journal, _ := readDispatchJournal(path, view.Launch.ID)
-		probe := observeLaunch(ctx, child, "--probe", view, journal.Target, run.store.tuple())
+		_, probe := observeLaunch(ctx, child, "--probe", view, journal, w.Request.Root, run.store.tuple())
 		unlock()
 		body["probe"] = jsonValue(map[string]any{"launch_id": view.Launch.ID, "hold_epoch": view.Epoch,
 			"outcome": probe, "observed_at": contract.FormatTime(c.clock.Now())})
@@ -343,7 +346,7 @@ func (run *writeRun) dispatchSeat(ctx context.Context, root string, child launch
 			return Reply{}, err
 		}
 	}
-	probe := observeLaunch(ctx, child, "--probe", view, journal.Target, run.store.tuple())
+	_, probe := observeLaunch(ctx, child, "--probe", view, journal, root, run.store.tuple())
 	// A concurrent join or operator action can settle the original receipt
 	// even when this report fails. The waiter resolves that receipt.
 	_, _ = c.sendSeatReport(ctx, root, view, dispatch, probe)

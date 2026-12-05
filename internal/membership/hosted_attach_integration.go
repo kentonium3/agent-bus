@@ -25,7 +25,6 @@ type attachHandle struct {
 
 var attachMu sync.Mutex
 var attachHandles = map[string]attachHandle{}
-var redeemedProofDigests = map[string]struct{}{}
 
 type attachReplyKey string
 
@@ -33,16 +32,7 @@ func init() {
 	configureHostedAttach = hostedAttachOp
 	redeemHostedAttach = redeemAttach
 	hostedAttachOpened = func(launch *seatLaunch) bool {
-		if launch == nil || launch.Proof == hostedPlaceholderDigest {
-			return false
-		}
-		if launch.Mode == "resume" {
-			return true
-		}
-		attachMu.Lock()
-		defer attachMu.Unlock()
-		_, redeemed := redeemedProofDigests[launch.Proof]
-		return redeemed
+		return launch != nil && launch.Proof != hostedPlaceholderDigest
 	}
 }
 
@@ -188,7 +178,6 @@ func redeemAttach(s *Service, c *op.Call, r seatRecord, body joinBody) error {
 		attachMu.Lock()
 		defer attachMu.Unlock()
 		delete(attachHandles, launch.ID)
-		redeemedProofDigests[launch.Proof] = struct{}{}
 	})
 	c.Tx.Scratch()[attachReplyKey(launch.ID)] = proof
 	return nil

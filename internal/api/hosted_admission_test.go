@@ -506,7 +506,13 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 				}
 			}
 			if backend == "hosted" {
-				hostedSeatEdit(f, "example-seat", func(row map[string]any) { row["backend"] = backend })
+				hostedSeatEdit(f, "example-seat", func(row map[string]any) {
+					row["backend"] = backend
+					if hostedCloseoutTestBuild {
+						// The closed hosted launch still carries the unredeemed placeholder.
+						row["reservation"].(map[string]any)["launch_proof_sha256"] = wiringHash("")
+					}
+				})
 				before := readState()
 				if len(before.receipts) != 1 || before.receipts[0].State != storage.ReceiptPending {
 					t.Fatal("expected a pending start receipt")
@@ -569,6 +575,10 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 				hostedCode(t, f.post("seat/start", wiringOperator, "start", hostedStartBody("example-seat", "new")), contract.CodeBusy)
 				hostedCode(t, f.post("session/refresh", bearer, "still-current", map[string]any{}), contract.CodeSessionExpired)
 				if hostedCloseoutTestBuild {
+					// Seed a redeemed proof for the affirmative launcher-evidence control.
+					hostedSeatEdit(f, "example-seat", func(row map[string]any) {
+						row["reservation"].(map[string]any)["launch_proof_sha256"] = wiringHash(hostedTestProof)
+					})
 					hostedCode(t, f.post("session/stop", wiringOperator, "stop-evidence", map[string]any{
 						"seat": "example-seat", "launch_id": launch.ID, "hold_epoch": 0, "dispatch": "completed", "process": "absent",
 					}), contract.CodeOK)

@@ -162,17 +162,13 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 			f.stop()
 
 			control.start(tagged)
-			// These two checks prove refusal, not build discrimination. The tagged
-			// controller's redeemed-proof registry is process-local and is lost on
-			// restart. See known limit 14 in contract-tests.md.
-			taggedReadiness, _ := control.reportReadiness(readinessPath, session.Bearer, body)
-			if string(taggedReadiness) != string(shippedReadiness) {
-				t.Error("tagged readiness response data differs from the shipped refusal")
+			// F1 resolved a1 known limit 14 on 2026-12-05: the redeemed proof
+			// survives restart. Guard against both builds refusing on the same store.
+			taggedReadiness, taggedApplied := control.reportReadiness(readinessPath, session.Bearer, body)
+			if !taggedApplied || string(taggedReadiness) == string(shippedReadiness) {
+				t.Error("tagged controller did not apply hosted readiness after restart")
 			}
-			taggedConfirm := control.post("session/join", confirmKey, session.Bearer, confirm, contract.CodeStateConflict)
-			if string(taggedConfirm) != string(shippedConfirm) {
-				t.Error("tagged confirmation response data differs from the shipped refusal")
-			}
+			control.post("session/join", confirmKey, session.Bearer, confirm, contract.CodeOK)
 			control.stop()
 		})
 	}

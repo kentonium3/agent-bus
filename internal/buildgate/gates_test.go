@@ -33,13 +33,13 @@ var budgets = []budget{
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1302, []string{"internal/governance"}},
-	{"membership", 5119, []string{"internal/membership"}}, // WP02: measured 194-line increase for tagged hosted attach
+	{"membership", 5119, []string{"internal/membership"}}, // WP03: measured 5,107 lines after durable attach proof
 	{"messaging", 2421, []string{"internal/messaging"}},   // #143: min(2450, 2351 * 103 / 100)
 	{"roster", 357, []string{"internal/roster"}},
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2125, []string{"internal/api"}},                  // lead ruling 2026-12-03: 4c measured + ~3% (2,061)
-	{"cli", 6240, []string{"internal/cli", "cmd/agent-bus"}}, // WP05: measured +66 for Claude pre-allow
+	{"cli", 6388, []string{"internal/cli", "cmd/agent-bus"}}, // WP03: measured +148 for hosted stop, closeout and create claim
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
 	{"transport", 702, []string{hostedTransport}},            // WP01: measured +67 for exact-run stop and projection reads
 	{"t3double", 560, []string{hostedDouble}},                // WP01: measured +95 for exact-run stop fixtures

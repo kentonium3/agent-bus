@@ -24,7 +24,6 @@ func init() {
 			attachMu.Lock()
 			defer attachMu.Unlock()
 			delete(attachHandles, launch.ID)
-			delete(redeemedProofDigests, launch.Proof)
 		})
 	}
 }

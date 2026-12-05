@@ -30,7 +30,53 @@ func resetHostedAttachMaps() {
 	attachMu.Lock()
 	defer attachMu.Unlock()
 	clear(attachHandles)
-	clear(redeemedProofDigests)
+}
+
+func TestHostedNewSeatBindsAfterControllerRestart(t *testing.T) {
+	// Losing transient attach state must not strand a redeemed launch before
+	// acknowledgement, channel confirmation or readiness can bind it.
+	s, store, base := joinStore(t)
+	enableMint(s)
+	s.deps.ClearReadiness = func(*storage.Tx, string) error { return nil }
+	seat := hostedSeatRecord("example-seat", "starting", "outstanding")
+	seat.Role, seat.Reservation.Proof = "worker", hostedPlaceholderDigest
+	launch := seat.Reservation
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSeat(tx, seat) })
+
+	launcher := op.Principal{Kind: op.Operator, CredentialID: launch.Launcher}
+	mint := hostedReportBody(seat)
+	mint["thread_id"] = "example-thread"
+	minted, _, err := callAttach(t, store, hostedSeatOperation(s, "seat.report"), launcher, exampleTime, "restart-mint", mint, nil)
+	if err != nil || minted["attach_handle"] == "" {
+		t.Fatal("could not mint the test handle")
+	}
+	body := joinRequest("")
+	body["launch_id"], body["conversation_ref"] = launch.ID, launch.Conversation
+	body["thread_id"], body["attach_handle"] = mint["thread_id"], minted["attach_handle"]
+	join := s.joinOps()[0]
+	redeemed, _, err := callAttach(t, store, join, base, exampleTime, "restart-redeem", body, nil)
+	var intent struct{ ID string }
+	proof := redeemed["launch_proof"]
+	if err != nil || proof == "" || json.Unmarshal([]byte(redeemed["intent"]), &intent) != nil {
+		t.Fatal("could not redeem the new-mode launch")
+	}
+
+	resetHostedAttachMaps()
+	ack := mustAcknowledge(t, s, store, base, intent.ID).Data.(map[string]any)
+	session := op.Principal{Kind: op.Session, SessionID: ack["session"].(core.SessionView).ID, AgentID: base.AgentID}
+	at := exampleTime.Add(time.Second)
+	confirmed, _, err := callAttach(t, store, join, session, at, "restart-confirm", map[string]any{
+		"schema_version": 1, "conversation_ref": launch.Conversation, "launch_id": launch.ID,
+		"launch_proof": proof, "channel_confirmation": "current",
+	}, nil)
+	if err != nil || confirmed["readiness_challenge"] == "" {
+		t.Fatal("redeemed launch could not confirm its channel after restart")
+	}
+	verifyHostedAttachReadiness(t, s, store, session, launch.ID, proof, confirmed["readiness_challenge"], at)
+	saved := readHostedSeat(t, s, store, seat.ID)
+	if saved.State != "ready" || saved.BoundSession == nil || *saved.BoundSession != session.SessionID {
+		t.Fatal("redeemed launch lost its seat binding after restart")
+	}
 }
 
 func TestHostedStopAndCloseoutReleaseFromDurableEvidence(t *testing.T) {
@@ -100,19 +146,17 @@ func TestHostedStopOrdersReleaseAgainstAttachRedemption(t *testing.T) {
 			}
 			stop := hostedReportBody(seat)
 			stop["process"], stop["dispatch"] = "unknown", "unknown"
-			otherID, otherProof := exampleID('l', 2), exampleOtherHash
+			otherID := exampleID('l', 2)
 			other := attachHandle{thread: "other-thread"}
 			attachMu.Lock()
-			attachHandles[otherID], redeemedProofDigests[otherProof] = other, struct{}{}
+			attachHandles[otherID] = other
 			attachMu.Unlock()
 
-			var proof string
 			if i == 2 {
 				reply, err := redeem()
 				if err != nil || reply["launch_proof"] == "" {
 					t.Fatal("redemption did not precede stop")
 				}
-				proof = attachDigest(reply["launch_proof"])
 				_, err = callMembership(t, store, stopper, exampleTime, s.stopSeat, stop)
 				if err != nil || readHostedSeat(t, s, store, seat.ID).State != "uncertain" {
 					t.Fatal("lost-handle stop released an unbound seat with a redeemed proof")
@@ -130,14 +174,25 @@ func TestHostedStopOrdersReleaseAgainstAttachRedemption(t *testing.T) {
 			if i != 2 {
 				_, err := redeem()
 				requireRefusal(t, err, contract.CodeStateConflict, false)
+				start, err := json.Marshal(map[string]any{"schema_version": 1, "seat": seat.ID,
+					"mode": "new", "launch_proof_sha256": hostedPlaceholderDigest})
+				if err != nil {
+					t.Fatal(err)
+				}
+				mustView(t, store, func(tx *storage.Tx) error {
+					call := &op.Call{Tx: tx, Now: exampleTime, Principal: launcher, Body: start}
+					_, err := s.startSeat(call)
+					if err != nil || call.HostedStartSeat != seat.ID {
+						t.Fatal("released reservation still blocks a new start at membership admission")
+					}
+					return nil
+				})
 			}
 			attachMu.Lock()
 			_, handleLeft := attachHandles[launch.ID]
-			_, proofLeft := redeemedProofDigests[proof]
 			otherHandle, otherPresent := attachHandles[otherID]
-			_, otherProofPresent := redeemedProofDigests[otherProof]
 			attachMu.Unlock()
-			if handleLeft || proofLeft || !otherPresent || otherHandle != other || !otherProofPresent {
+			if handleLeft || !otherPresent || otherHandle != other {
 				t.Fatal("release failed to prune exactly one launch")
 			}
 		})
