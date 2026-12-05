@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"net/url"
 	"slices"
 	"strings"
@@ -9,6 +10,23 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
+
+var hostedAttachTestBuild bool
+
+func TestUntaggedHostedAttachUnavailable(t *testing.T) {
+	if hostedAttachTestBuild {
+		t.Skip("untagged build only")
+	}
+	if HostedAttachCommand != nil {
+		t.Fatal("untagged build populated the hosted attach slot")
+	}
+	if _, found := commandFor("hosted.attach"); found {
+		t.Fatal("untagged build registered hosted attach")
+	}
+	if exit := Main([]string{"hosted", "attach", "--help"}, nil, io.Discard, io.Discard); exit != contract.ExitCode(contract.CodeUsageInvalid) {
+		t.Fatalf("untagged hosted attach exited %d, want usage_invalid", exit)
+	}
+}
 
 func TestCommandTable(t *testing.T) {
 	rows := []string{

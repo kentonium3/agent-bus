@@ -1,0 +1,99 @@
+{
+  "mission_slug": "slice-4e2a-hosted-lifecycle-01M919WP",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedAttachRedemption, TestHostedAttachTurnAndReadiness (membership, cli; tagged)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T05:23:42.223746+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedAttachRedemption (refused-keeps-handle, duplicate, expired, D66/D65 ready), TestHostedAttachRedactedReplay",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T05:23:44.387532+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedAttachTurnAndReadiness canary+planted controls; TestHostedAttachUncertainJoinHandleOnlyInAttempt; receipt scans",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T05:23:46.575821+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Recording half: TestHostedAttachLostDispatchReply, TestHostedTurnJournalReopen D76; recovery half deferred to a2 (spec split 21:16Z)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T05:23:48.878229+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestOriginBindingRefusesCredentials, TestHostedCreateBindsOriginBeforeCredentials, vector hc-hosted-origin-mismatch; cross-reopen deferred",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T05:23:51.108994+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedPreallowExactFile, TestHostedPreallowSelection (Claude); Codex deferred to 4e.2b (Kent C-007 2. A/C)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T05:23:53.245308+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestHostedShippedRefusesAfterBootstrap, TestUntaggedHostedAttachUnavailable, TestShippedHostedAttachRefusals; vectorgate 79/0",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T05:23:55.471332+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestDispatchAndProject, TestDoubleRejectsDispatchShape, TestRunFor; interrupt/stop/force-stop deferred to a2",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T05:23:57.763557+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Both-provider subtests: TestHostedAttachTurnAndReadiness, hc-hosted-origin-mismatch; Codex pre-allow deferred to 4e.2b",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-sonnet-5-5:acceptance-auditor",
+      "verified_at": "2026-12-05T05:23:59.977637+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

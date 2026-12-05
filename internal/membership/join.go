@@ -20,6 +20,8 @@ type joinBody struct {
 	Role                string `json:"role"`
 	LaunchProof         string `json:"launch_proof"`
 	LaunchID            string `json:"launch_id"`
+	AttachHandle        string `json:"attach_handle"`
+	ThreadID            string `json:"thread_id"`
 	FromIntent          string `json:"from_intent"`
 	Choice              string `json:"choice"`
 	WorkspaceRef        string `json:"workspace_ref"`
@@ -67,11 +69,17 @@ func (s *Service) joinRetryScope(c *op.Call) ([]any, error) {
 	return []any{"base", c.Principal.AgentID, body.ConversationRef}, nil
 }
 
+var configureHostedAttach func(*Service, *op.Op)
+
 func (s *Service) joinOps() []op.Op {
+	join := op.Op{Name: "session.join", Method: "POST", Bearers: op.Base | op.Session, Owner: "membership",
+		OK: 200, Shape: joinShape, Policy: joinPolicy, Scope: s.joinRetryScope, Handle: s.join, Warnings: joinWarnings,
+		Project: s.projectLaunchChallenge}
+	if configureHostedAttach != nil {
+		configureHostedAttach(s, &join)
+	}
 	return []op.Op{
-		{Name: "session.join", Method: "POST", Bearers: op.Base | op.Session, Owner: "membership",
-			OK: 200, Shape: joinShape, Policy: joinPolicy, Scope: s.joinRetryScope, Handle: s.join, Warnings: joinWarnings,
-			Project: s.projectLaunchChallenge},
+		join,
 		{Name: "governance.acknowledge", Method: "POST", Bearers: op.Base | op.Session, Owner: "membership",
 			OK: 200, Shape: acknowledgeShape, Policy: sessionWritePolicy, Scope: s.acknowledgeRetryScope, Handle: s.acknowledge, Warnings: acknowledgementWarnings},
 	}

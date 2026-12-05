@@ -955,7 +955,7 @@ func handleHostedCreateCheck(ctx context.Context, x *executor, step model.Step, 
 		return errors.New("invalid hosted_create_check arguments")
 	}
 	switch x.vectorID {
-	case "hc-hosted-transport-pairing", "hc-hosted-pairing-restore", "hc-launch-lost-reply", "hc-launch-lookup-reopen", "hc-hosted-create-closed-control":
+	case "hc-hosted-transport-pairing", "hc-hosted-pairing-restore", "hc-launch-lost-reply", "hc-launch-lookup-reopen", "hc-hosted-create-closed-control", "hc-hosted-origin-mismatch":
 	default:
 		return errors.New("unsupported hosted_create_check vector")
 	}

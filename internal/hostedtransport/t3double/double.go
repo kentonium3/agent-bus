@@ -4,6 +4,7 @@ package t3double
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -18,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,7 +47,18 @@ type Action struct {
 }
 
 type Counts struct {
-	Descriptor, Exchange, Upgrade, Protocol2, Config, Launch, Projection, Threads int
+	Descriptor, Exchange, Upgrade, Protocol2, Config, Launch, Projection, Threads, Turns, Dispatch int
+}
+
+type run struct {
+	ID            string `json:"id"`
+	UserMessageID string `json:"userMessageId"`
+	Status        string `json:"status"`
+}
+
+type turn struct {
+	commandID, threadID string
+	run                 run
 }
 
 type Fixture struct {
@@ -53,11 +66,15 @@ type Fixture struct {
 	code, bearer string
 	fault        func(stage string) Action
 
-	mu         sync.Mutex
-	counts     Counts
-	used       bool
-	threads    map[string]string // command ID to committed thread ID
-	lastLaunch [32]byte
+	mu                 sync.Mutex
+	counts             Counts
+	providerConfig     string
+	used               bool
+	threads            map[string]string // command ID to committed thread ID
+	lastLaunch         [32]byte
+	turns              []turn
+	turnTexts          []string
+	credentialRequests int
 }
 
 func New(fault func(stage string) Action) *Fixture {
@@ -85,8 +102,17 @@ func (f *Fixture) Counts() Counts {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := f.counts
-	out.Threads = len(f.threads)
+	out.Threads, out.Turns = len(f.threads), len(f.turns)
 	return out
+}
+
+// SetClaudeInstance adds a second Claude instance with the ordinary model.
+func (f *Fixture) SetClaudeInstance(id, launchArgs string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.providerConfig = strings.TrimSuffix(config, `]}`) + `,{"driver":"claudeAgent","instanceId":` + jsonString(id) +
+		`,"enabled":true,"installed":true,"status":"ready","models":[{"slug":"claude-model"}],"auth":{"status":"authenticated"}}],"settings":{"providerInstances":{` +
+		jsonString(id) + `:{"driver":"claudeAgent","config":{"launchArgs":` + jsonString(launchArgs) + `}}}}}`
 }
 
 // Base publishes the fixture runtime in a new disposable test directory.
@@ -100,8 +126,32 @@ func (f *Fixture) Base(t testing.TB) string {
 	return base
 }
 
-// RequestLog contains only surface counters. The private oracle retains only a payload digest.
+// RequestLog contains only surface counters.
 func (f *Fixture) RequestLog() string { return fmt.Sprintf("%+v", f.Counts()) }
+
+func (f *Fixture) CredentialRequests() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.credentialRequests
+}
+
+func (f *Fixture) TurnTexts() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.turnTexts)
+}
+
+func (f *Fixture) SetRunState(runID, state string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.turns {
+		if f.turns[i].run.ID == runID {
+			f.turns[i].run.Status = state
+			return true
+		}
+	}
+	return false
+}
 
 func (f *Fixture) CleanText(capture string) bool { return CleanText(capture, f.code, f.bearer) }
 
@@ -163,6 +213,11 @@ func writeHTTP(ctx context.Context, w http.ResponseWriter, a Action, body string
 }
 
 func (f *Fixture) serve(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	if len(r.Header.Values("Authorization")) > 0 || (r.Method == "POST" && r.Body != http.NoBody) {
+		f.credentialRequests++
+	}
+	f.mu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	r = r.WithContext(ctx)
@@ -269,8 +324,12 @@ var decimalID = regexp.MustCompile(`^[0-9]+$`)
 
 func success(value string) string { return `{"_tag":"Success","value":` + value + `}` }
 
-func projection(id string) string {
-	return `{"thread":{"id":` + jsonString(id) + `},"messages":[],"runs":[]}`
+func projection(id string, runs ...run) string {
+	if runs == nil {
+		runs = []run{}
+	}
+	data, _ := json.Marshal(runs)
+	return `{"thread":{"id":` + jsonString(id) + `},"messages":[],"runs":` + string(data) + `}`
 }
 
 func jsonString(value string) string {
@@ -286,14 +345,60 @@ func (f *Fixture) dispatch(method string, payload []byte) (string, Action) {
 		}
 		f.mu.Lock()
 		f.counts.Config++
+		response := cmp.Or(f.providerConfig, config)
 		f.mu.Unlock()
-		return success(config), f.action("config")
+		return success(response), f.action("config")
 	case "orchestration.launchThread":
 		return f.launch(payload)
+	case "orchestration.dispatchCommand":
+		f.mu.Lock()
+		f.counts.Dispatch++
+		f.mu.Unlock()
+		if sequence := f.recordTurn(payload); sequence != 0 {
+			return success(`{"sequence":` + strconv.Itoa(sequence) + `}`), f.action("dispatch-after-commit")
+		}
 	case "orchestration.getThreadProjection":
 		return f.lookup(payload)
 	}
 	return "", Action{}
+}
+
+func (f *Fixture) recordTurn(payload []byte) int {
+	var fields map[string]json.RawMessage
+	var attachments []json.RawMessage
+	var mode map[string]string
+	if json.Unmarshal(payload, &fields) != nil || len(fields) != 9 ||
+		json.Unmarshal(fields["attachments"], &attachments) != nil || attachments == nil || len(attachments) != 0 ||
+		json.Unmarshal(fields["dispatchMode"], &mode) != nil || len(mode) != 1 || mode["type"] != "start_immediately" {
+		return 0
+	}
+	values := make(map[string]string, 7)
+	for _, key := range []string{"type", "commandId", "threadId", "messageId", "text", "createdBy", "creationSource"} {
+		var value *string
+		if json.Unmarshal(fields[key], &value) != nil || value == nil || *value == "" && key != "text" {
+			return 0
+		}
+		values[key] = *value
+	}
+	if values["type"] != "message.dispatch" || values["createdBy"] != "user" || values["creationSource"] != "web" {
+		return 0
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.turnTexts = append(f.turnTexts, values["text"])
+	for i, turn := range f.turns {
+		if turn.commandID == values["commandId"] {
+			return i + 1
+		}
+	}
+	thread := values["threadId"]
+	if !f.hasThread(thread) {
+		return 0
+	}
+	sequence := len(f.turns) + 1
+	f.turns = append(f.turns, turn{values["commandId"], thread,
+		run{"run-" + strconv.Itoa(sequence), values["messageId"], "running"}})
+	return sequence
 }
 
 func (f *Fixture) launch(payload []byte) (string, Action) {
@@ -334,11 +439,11 @@ func (f *Fixture) lookup(payload []byte) (string, Action) {
 	}
 	f.mu.Lock()
 	f.counts.Projection++
-	found := false
-	for _, id := range f.threads {
-		if id == req.ThreadID {
-			found = true
-			break
+	found := f.hasThread(req.ThreadID)
+	var runs []run
+	for _, turn := range f.turns {
+		if turn.threadID == req.ThreadID {
+			runs = append(runs, turn.run)
 		}
 	}
 	f.mu.Unlock()
@@ -347,5 +452,14 @@ func (f *Fixture) lookup(payload []byte) (string, Action) {
 		return `{"_tag":"Failure","cause":[{"_tag":"Fail","error":{"_tag":"OrchestrationV2GetThreadProjectionError","threadId":` +
 			jsonString(req.ThreadID) + `,"message":"thread missing"}}]}`, a
 	}
-	return success(projection(req.ThreadID)), a
+	return success(projection(req.ThreadID, runs...)), a
+}
+
+func (f *Fixture) hasThread(threadID string) bool {
+	for _, id := range f.threads {
+		if id == threadID {
+			return true
+		}
+	}
+	return false
 }

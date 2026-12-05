@@ -391,6 +391,18 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	if replayed := f.readinessChallenge(next, proof, "example-seat-session", "challenge-fresh", "fresh"); replayed != freshChallenge {
 		t.Fatal("retrying a fresh confirmation rotated again")
 	}
+	containsChallenge := func(body string) bool {
+		return strings.Contains(body, freshChallenge) || strings.Contains(body, minted) ||
+			strings.Contains(body, "readiness_challenge")
+	}
+	seatStatus := respond(f.h, request(http.MethodGet, "/v1/seat/status?seat=first", "", "example-seat-session"))
+	f.ok(seatStatus, http.StatusOK, nil)
+	if containsChallenge(seatStatus.Body.String()) {
+		t.Fatal("seat status exposed the readiness challenge")
+	}
+	if !containsChallenge(seatStatus.Body.String() + freshChallenge) {
+		t.Fatal("seat status scan missed the planted readiness challenge")
+	}
 	if base != "" {
 		// The candidate can reopen the new private reservation. The base strict
 		// reader must refuse the same widened store before opening a listener.
