@@ -194,3 +194,7 @@ The live run answers how a hosted Codex seat behaves under T3's approval and san
 - T3 v0.1.11 behaves live as its source at 59651c17 reads. The pre-run research covers the held queue, launch-argument parsing and settings resolution. What only a live instance can show is checked in the live run.
 - Kent's desk time is available for one live session per provider.
 - The 4e.2a lifecycle fixture and the 4e.1 live harness can be reused without a new fixture.
+
+## Mission record
+
+- **2026-12-05 23:5xZ, tasks on spec-kitty `538f41cfc`.** Seven WPs, serial (WP01 to WP07), finalized in `b17d1e07`: seven code lanes, no planning lane. Success criteria all referenced. The first real `finalize-tasks` refused with `TOPOLOGY_SETTLEMENT_REFUSED: create_return_branch 'feat/slice-4e2b-hosted-live-flip' does not exist`, because the mission was created from another checkout and the driver's checkout had only `origin/feat/slice-4e2b-hosted-live-flip` (`12bcbf2`). Following the message, the local branch was created tracking the remote, and the rerun succeeded. No state was changed by the refusal.
