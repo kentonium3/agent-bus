@@ -115,7 +115,7 @@
     },
     "WP04": {
       "actor": "claude",
-      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent": "claude:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
@@ -125,7 +125,8 @@
       "last_transition_at": "2026-12-06T08:37:38.835999+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review. Codex gpt-6.2-sol; lane head 8593a28."
+        "Ready for review. Codex gpt-6.2-sol; lane head 8593a28.",
+        "Approved 2026-12-06 by reviewer-renata (Claude Opus 5.5, claude-opus-5-5), cross-provider to Codex gpt-6.2-sol; posture lean-delivery@1 0a96fb54. Round 1 at 8593a28: approve with nits; FR-006 delivery before ACK sound (deliver-after-ACK mutant fails the owning test); FR-007 echo-off, restore on every exit, bounded /dev/tty read, no secret in output, owner-only atomic config; lead's lean condition holds. Round 2 at ab8a607: V1 live harness reads the pairing code via the shipped echo-off reader; V2 bare hosted pair refuses usage_invalid; V3 one shared D68 renderer (wake/instructions); V4 shared config decoder; input buffer cleared. B re-ran wake, buildgate, cmd/agent-bus and tagged TestHostedAttachAgentWire: green, gofmt clean; v-WP04b 0 FAIL, 11 TTY rows PASS, 0 SKIP. Harness realignment (project id, t3 pair) is WP05's per the lead; V5-V7 in WP05 known limits."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
