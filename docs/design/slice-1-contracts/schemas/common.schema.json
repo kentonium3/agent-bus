@@ -1102,6 +1102,9 @@
         "launch_id": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
         },
+        "predecessor_launch_id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+        },
         "conversation_ref": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
         },
