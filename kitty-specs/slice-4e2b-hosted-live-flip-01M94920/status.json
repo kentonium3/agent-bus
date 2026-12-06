@@ -20,7 +20,7 @@
   "work_packages": {
     "WP01": {
       "actor": "claude",
-      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent": "claude:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-06T00:59:30.795603+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review. Codex gpt-6.2-sol; lane head bcd8691. Security must-covers FR-002, P3."
+        "Ready for review. Codex gpt-6.2-sol; lane head bcd8691. Security must-covers FR-002, P3.",
+        "Approved 2026-12-05 by reviewer-renata (Claude Opus 5.5, claude-opus-5-5), cross-provider to Codex gpt-6.2-sol; posture lean-delivery@1 0a96fb54. Round 1 at bcd8691: approve with nits, no security miss (non-launcher release refused, handleless join refused, caller digest refused before the only writer, shipped runtime unchanged; non-vacuity spot checks pass). Round 2 at cf89273: W1 (frozen missing diagnostic for /attach_handle), W2 (literal shipped-closed and tagged-open tables), W3 folded; core untagged/tagged and tagged membership re-run green by B. Promotion of the tagged hosted handlers is owned by WP03 (lead ruling)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
