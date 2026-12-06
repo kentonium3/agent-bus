@@ -152,7 +152,7 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 		}
 	} else if r.Backend == "hosted" {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).
-			WithData(map[string]string{"reason": "attach_handle_required"})
+			WithData(map[string]string{"pointer": "/attach_handle", "reason": "missing"})
 	}
 	if gone.ID != "" {
 		return s.rejoin(c, body, &gone, intents)

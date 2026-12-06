@@ -249,8 +249,8 @@ func requireHostedHandleRefusal(t *testing.T, err error) {
 		return
 	}
 	data, _ := refusal.Data.(map[string]string)
-	if data["reason"] != "attach_handle_required" {
-		t.Error("hosted join refusal did not identify the missing attach handle")
+	if len(data) != 2 || data["pointer"] != "/attach_handle" || data["reason"] != "missing" {
+		t.Error("hosted join refusal must use the frozen missing-field diagnostic for /attach_handle")
 	}
 }
 

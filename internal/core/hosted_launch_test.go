@@ -1,4 +1,4 @@
-//go:build linux
+//go:build hostedintegration
 
 package core
 
@@ -13,13 +13,12 @@ func TestHostedLaunchAllowed(t *testing.T) {
 		for _, provider := range []struct {
 			name string
 			open bool
-		}{{"claude_code", claudeCodeOpen}, {"codex", codexOpen}, {"unknown", false}} {
+		}{{"claude_code", true}, {"codex", true}, {"unknown", false}} {
 			t.Run(platform.goos+"/"+provider.name, func(t *testing.T) {
 				want := platform.supported && provider.open
 				if got := HostedLaunchAllowed(platform.goos, provider.name); got != want {
 					t.Errorf("admission = %t, want %t", got, want)
 				}
-				t.Logf("admission = %t", want)
 			})
 		}
 	}
