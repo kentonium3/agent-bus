@@ -154,6 +154,9 @@
       "last_event_id": "01M95HNQFXD4QYWPYSYRZ90X8S",
       "last_transition_at": "2026-12-06T11:26:21.693817+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review. Codex gpt-6.2-sol; lane head 5001ebf."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1251743,
