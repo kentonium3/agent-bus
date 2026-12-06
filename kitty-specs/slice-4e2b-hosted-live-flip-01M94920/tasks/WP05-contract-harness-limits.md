@@ -18,6 +18,9 @@ requirement_refs:
 planning_base_branch: feat/slice-4e2b-hosted-live-flip
 merge_target_branch: feat/slice-4e2b-hosted-live-flip
 branch_strategy: Planning artifacts for this mission were generated on feat/slice-4e2b-hosted-live-flip. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/slice-4e2b-hosted-live-flip unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-slice-4e2b-hosted-live-flip-01M94920
+base_commit: e2a6b4976bec8e405f3bf7e85d614d824015c165
+created_at: '2026-12-06T08:38:13.559605+00:00'
 subtasks:
 - T018
 - T019
