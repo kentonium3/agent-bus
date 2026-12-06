@@ -31,15 +31,6 @@ var hostedResumeHook func(context.Context, *writeRun, string, string, seatLaunch
 
 type hostedCreateInputs func(context.Context, *Local, seatView, t3.Environment, t3.Credential) (project, model string, err error)
 
-// InstallHostedCreate configures the existing tagged fixture workers.
-func InstallHostedCreate(suiteRoot, base, cwd string, checkpoint func(string),
-	acquire func(root, hat, origin string) (func() error, contract.Code),
-	load func(root, hat, origin, environment string) (string, time.Time, contract.Code),
-) {
-	hostedAttachHook, hostedPreallow = nil, false
-	installHostedCreate(suiteRoot, base, cwd, checkpoint, acquire, load, nativeHostedCreateInputs)
-}
-
 func InstallNativeHostedCreate(
 	acquire func(root, hat, origin string) (func() error, contract.Code),
 	load func(root, hat, origin, environment string) (string, time.Time, contract.Code),

@@ -39,7 +39,7 @@ var budgets = []budget{
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2134, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction
-	{"cli", 6707, []string{"internal/cli", "cmd/agent-bus"}}, // WP03: measured +122 for hosted wiring, project/model selection and replay redaction
+	{"cli", 6716, []string{"internal/cli", "cmd/agent-bus"}}, // WP03: measured +122 for hosted wiring, project/model selection and replay redaction, +9 for the tagged fixture file header
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
 	{"transport", 736, []string{hostedTransport}},            // WP03: measured +34 for T3 project shells and build-selected crash callbacks
 	{"t3double", 579, []string{hostedDouble}},                // WP03: measured +19 for configurable project shells
@@ -391,6 +391,9 @@ func TestHostedIntegrationIsolation(t *testing.T) {
 					t.Errorf("unexpected hosted fixture selection in %s with tags %q", path, tag)
 				}
 			}
+			if path == "cmd/agent-bus" || path == "internal/cli" {
+				checkHostedCreateFixture(t, path, pkg, tagged)
+			}
 			return checkBuiltEdges(pkg, tag)
 		})
 		if native && len(sources) != 0 {
@@ -399,6 +402,26 @@ func TestHostedIntegrationIsolation(t *testing.T) {
 	}
 	if native {
 		checkListed(t, runGo(t, root, "list", "-mod=readonly", "-json", "-tags=hostedintegration", "./"+hostedTransport+"/..."), checkEdges)
+	}
+}
+
+func checkHostedCreateFixture(t *testing.T, path string, pkg listedPackage, tagged bool) {
+	t.Helper()
+	const fixture = "hosted_create_hostedintegration.go"
+	if path == "internal/cli" && slices.Contains(pkg.GoFiles, fixture) != tagged {
+		t.Error("unexpected hosted create fixture installer selection")
+	}
+	for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles, pkg.TestGoFiles, pkg.XTestGoFiles) {
+		want := 0
+		switch name {
+		case "hosted_create_test.go", "hosted_shipped_refusal_integration_test.go", fixture:
+			want = 1
+		}
+		src, err := os.ReadFile(filepath.Join(pkg.Dir, name))
+		if err != nil || bytes.Count(src, []byte("InstallHostedCreate(")) != want ||
+			name == "hosted_create_test.go" && !bytes.Contains(src, []byte("func TestMain(")) {
+			t.Errorf("unexpected hosted create fixture installation in %s/%s", path, name)
+		}
 	}
 }
 

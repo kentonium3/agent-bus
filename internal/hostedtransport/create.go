@@ -46,7 +46,7 @@ type Project struct {
 
 func (e Environment) Projects(ctx context.Context, c Credential) ([]Project, error) {
 	var snapshot struct{ Projects []Project }
-	// The pinned RPC includes every project shell alongside the archived threads.
+	// T3's getArchivedShellSnapshot/listShells returns every project (59651c17, apps/server/src/ws.ts:1938).
 	err := e.rpc(ctx, c, "orchestration.getArchivedShellSnapshot", []byte("{}"), &snapshot, "", nil)
 	return snapshot.Projects, err
 }

@@ -357,7 +357,7 @@ jobs:
       - name: Build Slice-4 managed command tests
         run: go test -mod=readonly -c -tags hostedintegration,contractclock -o "$RUNNER_TEMP/hosted-integration.test" ./cmd/agent-bus
       - name: Build Slice-4e.2a tagged candidate
-        run: go build -mod=readonly -tags hostedintegration,contractclock -o "$RUNNER_TEMP/agent-bus-tagged" ./cmd/agent-bus
+        run: go build -mod=readonly -tags hostedintegration -o "$RUNNER_TEMP/agent-bus-tagged" ./cmd/agent-bus
       - name: Test Slice-4 hosted integration
         env:
           AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN: ${{ runner.temp }}/agent-bus-tagged

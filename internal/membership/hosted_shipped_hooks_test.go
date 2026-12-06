@@ -63,7 +63,7 @@ func TestHostedShippedHooksPreserveClosedReplies(t *testing.T) {
 			return request("seat.report", operator, map[string]any{"seat": seat.ID, "launch_id": seat.Reservation.ID,
 				"hold_epoch": seat.HoldEpoch, "hosted_step": name})
 		}
-		return map[string][]byte{
+		replies := map[string][]byte{
 			"start": request("seat.start", operator, map[string]any{"seat": seat.ID, "mode": "new", "launch_proof_sha256": hostedPlaceholderDigest}),
 			"join": request("session.join", base, map[string]any{"launch_id": seat.Reservation.ID, "conversation_ref": seat.Reservation.Conversation,
 				"attach_handle": strings.Repeat("H", 43), "thread_id": "example-thread", "bearer_sha256": exampleJoinHash}),
@@ -72,6 +72,26 @@ func TestHostedShippedHooksPreserveClosedReplies(t *testing.T) {
 			"arm":     step("arm"),
 			"abandon": step("abandon"),
 		}
+		// Give the foreign claim an otherwise eligible reservation.
+		seat.Reservation.Proof, seat.Reservation.Launcher = hostedPlaceholderDigest, operator.CredentialID
+		mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSeat(tx, seat) })
+		claimBody := func() map[string]any {
+			return map[string]any{"seat": seat.ID, "launch_id": seat.Reservation.ID, "hold_epoch": seat.HoldEpoch, "claim": exampleJoinHash}
+		}
+		replies["unknown_step"] = step("foo")
+		replies["claim_without_step"] = request("seat.report", operator, claimBody())
+		replies["step_without_claim"] = step("claim")
+		malformed := claimBody()
+		malformed["hosted_step"], malformed["claim"] = "claim", "invalid"
+		replies["malformed_claim"] = request("seat.report", operator, malformed)
+		withDispatch := claimBody()
+		withDispatch["hosted_step"], withDispatch["dispatch"] = "claim", "completed"
+		replies["claim_with_dispatch"] = request("seat.report", operator, withDispatch)
+		foreign := op.Principal{Kind: op.Operator, CredentialID: exampleID('c', 9)}
+		foreignClaim := claimBody()
+		foreignClaim["hosted_step"] = "claim"
+		replies["foreign_claim"] = request("seat.report", foreign, foreignClaim)
+		return replies
 	}
 	configure, report, redeem, opened, gate := configureHostedAttach, configureHostedReport, redeemHostedAttach, hostedAttachOpened, hostedEvidenceGate
 	t.Cleanup(func() {
@@ -80,10 +100,24 @@ func TestHostedShippedHooksPreserveClosedReplies(t *testing.T) {
 	configureHostedAttach, configureHostedReport, redeemHostedAttach, hostedAttachOpened, hostedEvidenceGate = nil, nil, nil, nil, nil
 	before := closedReplies()
 	configureHostedAttach, configureHostedReport, redeemHostedAttach, hostedAttachOpened, hostedEvidenceGate = configure, report, redeem, opened, gate
+	// Risk: the shipped D79 shape drifts or a foreign launcher reaches the open-provider claim path.
+	for name, want := range map[string][2]string{
+		"unknown_step":        {"/hosted_step", "format"},
+		"claim_without_step":  {"/hosted_step", "missing"},
+		"step_without_claim":  {"/claim", "missing"},
+		"malformed_claim":     {"/claim", "format"},
+		"claim_with_dispatch": {"/dispatch", "not_allowed"},
+		"foreign_claim":       {"", "unknown_member"},
+	} {
+		before[name] = contract.RefusalEnvelope("seat.report", contract.Refuse(contract.CodeRequestInvalid).
+			WithData(map[string]string{"pointer": want[0], "reason": want[1]}))
+	}
 	for name, after := range closedReplies() {
-		if !bytes.Equal(before[name], after) {
-			t.Errorf("closed hosted %s reply changed", name)
-		}
+		t.Run(name, func(t *testing.T) {
+			if !bytes.Equal(before[name], after) {
+				t.Errorf("closed hosted %s reply = %s, want %s", name, after, before[name])
+			}
+		})
 	}
 
 	// An existing create reservation still needs its launcher claim before dispatch.
