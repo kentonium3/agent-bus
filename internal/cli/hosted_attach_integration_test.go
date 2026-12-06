@@ -140,6 +140,7 @@ func TestHostedAttachTurnAndReadiness(t *testing.T) {
 }
 
 func TestHostedAttachAgentWire(t *testing.T) {
+	// FR-006 guards against acknowledging a digest before the agent receives its instructions.
 	handle, proof, challenge := strings.Repeat("H", 43), strings.Repeat("P", 43), strings.Repeat("C", 43)
 	const thread = "example-thread"
 	var agent func(*http.Request) (int, []byte)
@@ -169,8 +170,16 @@ func TestHostedAttachAgentWire(t *testing.T) {
 			wantProof = ""
 			wantHandle = f.local.attemptFile(wpSingleAttempt(t, f.local).Ref)
 		}
-		if step == 2 && wpSingleAttempt(t, f.local).Operation != "governance.acknowledge" {
-			t.Fatal("acknowledgement attempt was unavailable for the proof scan")
+		if step == 2 {
+			if wpSingleAttempt(t, f.local).Operation != "governance.acknowledge" {
+				t.Fatal("acknowledgement attempt was unavailable for the proof scan")
+			}
+			output, err := os.ReadFile(os.Stderr.Name())
+			const quoted = "agent-bus: your instructions as worker in project are quoted below, one \"> \" prefix per line.\n" +
+				"> example\n> second line\n>\n\n(end of instructions)\n"
+			if err != nil || !bytes.Contains(output, []byte(quoted)) {
+				t.Error("role instructions were not delivered before acknowledgement of the joined digest")
+			}
 		}
 		assertHostedAttachFiles(t, f.local, proof, wantProof)
 		assertHostedAttachFiles(t, f.local, handle, wantHandle)
@@ -457,7 +466,7 @@ func hostedPendingJoin(proof string) map[string]any {
 		"schema_version": 1, "project": "project",
 		"expiry": core.Expiry{SessionLeaseSeconds: 60, HeartbeatSeconds: 5, RetirementSeconds: 120,
 			ObservationIntervalSeconds: 10, HandoverLeaseSeconds: 30, JoinIntentSeconds: 60, LaunchJoinSeconds: 30, StallNotBegunSeconds: 60},
-		"role": map[string]any{"role": "worker", "limit": 1, "capacity": 1, "needs_approval": false, "instructions": "example", "grants": []string{}},
+		"role": map[string]any{"role": "worker", "limit": 1, "capacity": 1, "needs_approval": false, "instructions": "example\r\nsecond line\u2028", "grants": []string{}},
 	}}
 	data := wpJoinResult("awaiting_acknowledgement", &JoinScope{Project: "project", Role: "worker"}, nil, policy)
 	if proof != "" {

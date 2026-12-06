@@ -10,6 +10,7 @@ import (
 )
 
 func init() {
+	hostedPair = cli.NativeHostedPair(install.PublishT3Pairing, pairGetMode, pairSetAndFlush)
 	if cli.HostedAttachCommand == nil {
 		return
 	}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/signal"
@@ -130,7 +131,11 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 		Proof  string `json:"launch_proof"`
 		Policy struct {
 			Digest string
-			Policy struct{ Expiry core.Expiry }
+			Policy struct {
+				Expiry  core.Expiry
+				Project string
+				Role    struct{ Role, Instructions string }
+			}
 		}
 	}
 	if json.Unmarshal(reply.Data, &joined) != nil {
@@ -151,6 +156,10 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	}
 	member, expiry := joined.membershipView, joined.Policy.Policy.Expiry
 	if pending {
+		policy := joined.Policy.Policy
+		if err := deliverHostedInstructions(os.Stderr, policy.Role.Role, policy.Project, policy.Role.Instructions); err != nil {
+			return fail(contract.Refuse(contract.CodeCouldNotCheck))
+		}
 		reply, err = c.Acknowledge(ctx, conversation, joined.Intent.ID, joined.Policy.Digest, nil)
 		if err := hostedAttachReply(reply, err); err != nil {
 			return fail(err)
@@ -192,6 +201,23 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 		return render(stdout, operation, Reply{Code: contract.CodeOK, Data: reply.Data}, nil, asJSON)
 	}
 	return fail(contract.Refuse(contract.CodeChannelNotReady))
+}
+
+func deliverHostedInstructions(out io.Writer, role, project, instructions string) error {
+	// D68 quotes every line, including Unicode line breaks and trailing blanks.
+	breaks := strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
+	var block strings.Builder
+	fmt.Fprintf(&block, "agent-bus: your instructions as %s in %s are quoted below, one \"> \" prefix per line.\n", role, project)
+	for line := range strings.SplitSeq(breaks.Replace(instructions), "\n") {
+		if line != "" {
+			block.WriteString("> " + line + "\n")
+		} else {
+			block.WriteString(">\n")
+		}
+	}
+	block.WriteString("\n(end of instructions)\n")
+	_, err := io.WriteString(out, block.String())
+	return err
 }
 
 func hostedAttachReply(reply Reply, err error) error {
