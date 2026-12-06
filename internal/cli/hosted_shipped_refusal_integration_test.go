@@ -186,20 +186,34 @@ func bootstrapHostedSeat(t *testing.T, tagged, driver, model string) (*shippedRe
 		"--expires-in-seconds", "120", "--secret-out", filepath.Join(f.home, "registration"))
 	f.call(tagged, nil, contract.CodeOK, "identity", "register", "--registration-secret-file",
 		filepath.Join(f.home, "registration"), "--provider", driver, "--model", model)
-	f.call(tagged, nil, contract.CodeCouldNotCheck, "start", "--seat", "fixture-seat", "--new", "--retry-key-file", f.keyFile)
 	f.stop()
 	f.pair()
-	launch, conversation, ref := f.seedReservation(shippedStartKey, "new", "")
 	f.start(tagged)
 
-	f.replay(ref, driver, model)
+	worker := f.hostedCommandWorker(driver, model, "start", "--seat", "fixture-seat", "--new", "--retry-key-file", f.keyFile)
+	if err := worker.Run(); err != nil {
+		t.Fatalf("tagged start worker failed: %v", err)
+	}
+	var status struct {
+		Seat struct {
+			Reservation struct {
+				Launch       string `json:"launch_id"`
+				Conversation string `json:"conversation_ref"`
+			}
+		}
+	}
+	shippedMust(t, json.Unmarshal(f.request(http.MethodGet, "seat/status?seat=fixture-seat", "", f.operator, nil, contract.CodeOK), &status))
+	launch, conversation := status.Seat.Reservation.Launch, status.Seat.Reservation.Conversation
+	if launch == "" || conversation == "" {
+		t.Fatal("tagged start did not reserve the hosted seat")
+	}
 	turns := f.double.TurnTexts()
 	if f.double.Counts().Launch != 1 || len(turns) != 1 {
 		t.Fatal("expected exactly one tagged create and one attach turn")
 	}
 	instruction, handle, ok := strings.Cut(turns[0], "\n")
 	if !ok || len(handle) != 43 || !strings.Contains(instruction, "agent-bus hosted attach "+conversation+" "+launch) {
-		t.Fatal("attach turn did not identify the seeded launch")
+		t.Fatal("attach turn did not identify the reserved launch")
 	}
 	thread := f.thread(launch)
 	controllerEnv := f.childEnv
@@ -364,11 +378,13 @@ func (f *shippedRefusalFixture) replayWorker(ref, provider, model string) *exec.
 	return cmd
 }
 
-func (f *shippedRefusalFixture) replay(ref, provider, model string) {
+func (f *shippedRefusalFixture) hostedCommandWorker(provider, model string, args ...string) *exec.Cmd {
 	f.t.Helper()
-	if output, err := f.replayWorker(ref, provider, model).CombinedOutput(); err != nil {
-		f.t.Fatalf("tagged replay worker failed: %v\n%s", err, output)
-	}
+	raw, err := json.Marshal(append(args, "--root", f.root, "--json"))
+	shippedMust(f.t, err)
+	cmd := f.replayWorker("", provider, model)
+	cmd.Env = append(cmd.Env, "AGENT_BUS_TEST_HOSTED_COMMAND="+string(raw))
+	return cmd
 }
 
 func TestHostedShippedReplayWorker(t *testing.T) {

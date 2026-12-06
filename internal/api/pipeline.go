@@ -19,14 +19,15 @@ import (
 )
 
 type reply struct {
-	status     int
-	result     contract.Result
-	body       []byte
-	pollUntil  time.Time
-	hostedSeat string
+	status         int
+	result         contract.Result
+	body           []byte
+	pollUntil      time.Time
+	hostedSeat     string
+	hostedProvider string
 }
 
-func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestInput, scanning bool) (reply, error) {
+func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestInput, scanning, admitted bool) (reply, error) {
 	var out reply
 	var outside *op.Call
 	var lockoutWrite func(*storage.Tx) error
@@ -88,7 +89,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 			return err
 		}
 		started := input.poll.Now()
-		call := &op.Call{Tx: tx, Now: tx.Now(), Body: input.body, CheckOnly: input.checkOnly}
+		call := &op.Call{Tx: tx, Now: tx.Now(), Body: input.body, CheckOnly: input.checkOnly, HostedAdmitted: admitted}
 		if operation.Bearers != 0 {
 			if err := h.authorize(operation, call, input, get && !scanning && !operation.PureRead, writable, &lockoutWrite); err != nil {
 				return err
@@ -123,7 +124,10 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 			return err
 		}
 		if call.HostedStartSeat != "" {
-			out.hostedSeat = call.HostedStartSeat
+			if admitted {
+				return hostedAdmissionRefusal(call.HostedStartSeat, nil)
+			}
+			out.hostedSeat, out.hostedProvider = call.HostedStartSeat, call.HostedStartProvider
 			return nil
 		}
 		if operation.Project != nil {

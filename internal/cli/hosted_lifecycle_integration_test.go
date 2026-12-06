@@ -139,15 +139,7 @@ func TestHostedLifecycle(t *testing.T) {
 				prior := launch
 				key := fmt.Sprintf("fixture-resume-attempt-%d", i)
 				shippedMust(t, os.WriteFile(f.keyFile, []byte(key+"\n"), 0600))
-				f.call(tagged, nil, contract.CodeCouldNotCheck, "start", "--seat", "fixture-seat", "--resume", "--retry-key-file", f.keyFile)
-				f.stop()
-				var resumedConversation, ref string
-				launch, resumedConversation, ref = f.seedReservation(key, "resume", prior)
-				if launch == prior || resumedConversation != conversation {
-					t.Fatal("resume fixture did not preserve conversation under a new launch")
-				}
-				f.start(tagged)
-				worker := f.replayWorker(ref, provider.driver, provider.model)
+				worker := f.hostedCommandWorker(provider.driver, provider.model, "start", "--seat", "fixture-seat", "--resume", "--retry-key-file", f.keyFile)
 				var workerOutput bytes.Buffer
 				worker.Stdout, worker.Stderr = &workerOutput, &workerOutput
 				shippedMust(t, worker.Start())
@@ -173,6 +165,20 @@ func TestHostedLifecycle(t *testing.T) {
 				}
 				timer.Stop()
 				tick.Stop()
+				var resumed struct {
+					Seat struct {
+						Reservation struct {
+							Launch       string `json:"launch_id"`
+							Conversation string `json:"conversation_ref"`
+						}
+					}
+				}
+				raw := f.request(http.MethodGet, "seat/status?seat=fixture-seat", "", f.operator, nil, contract.CodeOK)
+				shippedMust(t, json.Unmarshal(raw, &resumed))
+				launch = resumed.Seat.Reservation.Launch
+				if launch == "" || launch == prior || resumed.Seat.Reservation.Conversation != conversation {
+					t.Fatal("resume fixture did not preserve conversation under a new launch")
+				}
 				instructions, nextHandle, ok := strings.Cut(turn, "\n")
 				if !ok || len(nextHandle) != 43 || handle == nextHandle ||
 					instructions != "Run agent-bus hosted attach "+conversation+" "+launch+" with this handle on stdin:" {

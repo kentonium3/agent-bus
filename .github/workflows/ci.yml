@@ -365,7 +365,7 @@ jobs:
         shell: bash
         run: |
           for repeat in 1 2 3; do
-            go test -mod=readonly -count=1 -tags hostedintegration ./internal/cli ./internal/install ./internal/hostedtransport/... ./internal/membership
+            go test -mod=readonly -count=1 -tags hostedintegration ./internal/api ./internal/cli ./internal/install ./internal/hostedtransport/... ./internal/membership
           done
       - name: Repeat Slice-4 origin mismatch vector
         shell: bash
