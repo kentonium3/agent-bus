@@ -49,7 +49,7 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 		return contract.Result{}, missingSeat(err)
 	}
 	lostHandle := false
-	if r.Backend == "hosted" && !core.HostedLaunchAllowed() {
+	if r.Backend == "hosted" {
 		var allowed bool
 		if hostedEvidenceGate != nil {
 			allowed, lostHandle = hostedEvidenceGate(r, c, stop)

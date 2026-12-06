@@ -150,8 +150,9 @@ func (s *Service) joinLaunch(c *op.Call, body joinBody) (contract.Result, error)
 		if err := redeemHostedAttach(s, c, r, body); err != nil {
 			return contract.Result{}, err
 		}
-	} else if r.hostedLaunchClosed() {
-		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	} else if r.Backend == "hosted" {
+		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).
+			WithData(map[string]string{"reason": "attach_handle_required"})
 	}
 	if gone.ID != "" {
 		return s.rejoin(c, body, &gone, intents)
