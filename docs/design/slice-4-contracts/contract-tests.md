@@ -568,11 +568,18 @@ Draft for the pre-live checkpoint. WP06 and WP07 record final per-provider decis
 - 2026-12-06 V7. The `--model` slug is validated at create time. Pairing records the setting.
 - 2026-12-06 X5. With the hosted feature off on Windows, the operator is told to configure the hosted backend before reaching the OS refusal. No reservation is written.
 - 2026-12-06 Z6. P5 uses `filepath.Clean` for workspace matching, like `launcher.CheckWorkspace`. Symlinked roots and Darwin case aliases fail closed.
+- 2026-12-06 Y1: the pairing code and the attach handle never reach the harness; they are guarded by the TestHostedTTY pair rows and the agent-side attach audit.
+- 2026-12-06 Y6. W1 skips evidence reporting only for an unredeemed starting seat. An unredeemed uncertain seat still sends a report and surfaces `state_conflict`.
+- 2026-12-06 Y7. The shipped scan covers captured output streams and accepts empty channels. Store and receipt contents are outside its capture set. Receipts replay reply bytes already scanned.
 
 FR-008 is covered by a2's `TestHostedResumeRetryAfterClearingPausedWork`.
 Its `queueHeld` fixture verifies zero dispatch, immediate retry after clearing
 the held queue, one attach turn and readiness. Live O3 records the outcome of
 releasing work in T3.
+
+The live evidence uses O4 for NFR-002. The row records the own-run detection
+observation and measured maximum in milliseconds. O5 covers NFR-005 and
+records whether the redeemed new-mode seat bound after one controller restart.
 
 ### Slice 4e.2b lean audit (2026-12-06)
 
@@ -581,4 +588,4 @@ releasing work in T3.
 - CLI reached 6,923 lines after WP04 (+338 from 6,585, with +165 to +300 planned). WP03 added 131, including the nine-line Z3 file header. WP04 added 208 after review (+219 then −11). WP01 removed one. The total includes A16. At 06:54Z the lead raised the slice ceiling from 6,905 to 6,955 for the promoted echo-off reader and reused wiring. WP05 W1 added four lines for the redemption flag and status guard, bringing the CLI to 6,927 (+342).
 - X1 corrected P2/T008's “identical reply” wording, which had caused a still-pending same-key retry to replay `ok`. A pending retry now returns `busy` with the same owned reservation. Settled receipts still replay.
 - WP03 excluded `TestScope` instead of fixing it. The driver's verification caught the incident and the brief now prohibits excluding a failing test.
-- Z5 and Z7 are record-only. The re-pair vector builds its own tagged binary. WP06 will retarget it to the `--bin` candidate.
+- Z5 and Z7 are record-only. Z5 records transport +34 and T3 double +19 against the planned +10 ceiling. Z7 records that the re-pair vector builds its own tagged binary. WP06 will retarget it to the `--bin` candidate.

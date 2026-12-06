@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -233,11 +234,10 @@ type hostedEvidence struct {
 
 func hostedEvidenceRowValid(row hostedEvidenceRow) bool {
 	switch row.Checkpoint {
-	case "select", "create", "lookup", "changed_payload", "hosted_journal", "hosted_reply":
-		return row.Observation == "" && row.Measurement == 0 &&
-			slices.Contains([]contract.Code{contract.CodeOK, contract.CodeRetryKeyReused, contract.CodeOutcomeUnknown}, row.Outcome)
-	case "NFR-001", "NFR-002":
+	case "NFR-001":
 		return row.Observation == "" && row.Measurement > 0
+	case "O4":
+		return row.Measurement > 0 && slices.Contains(hostedObservationValues(row.Checkpoint), row.Observation)
 	default:
 		return row.Measurement == 0 && slices.Contains(hostedObservationValues(row.Checkpoint), row.Observation)
 	}
@@ -406,7 +406,7 @@ func TestHostedLiveGuardWitness(t *testing.T) {
 func TestHostedLiveGuardEvidence(t *testing.T) {
 	dir, code, bearer := hostedValue(os.MkdirTemp(t.TempDir(), "evidence-"))(t), "synthetic-pairing-code", "synthetic-bearer"
 	evidence := filepath.Join(dir, "evidence.json")
-	row := hostedEvidenceRow{Provider: "codex", Checkpoint: "hosted_journal", Outcome: contract.CodeOK}
+	row := hostedEvidenceRow{Provider: "codex", Checkpoint: "D2", Observation: "ok"}
 	record, captures := hostedEvidence{Rows: []hostedEvidenceRow{row}, Machine: "fixture-host", Accounts: map[string]string{"codex": "fixture-login"}}, map[string]string{}
 	write := func() string { return writeHostedEvidence(dir, record, captures, code, bearer) }
 	must(t, hostedCaptureChannels == [...]string{"argv", "env", "stdout", "stderr", "controller_log", "t3_stdout", "t3_stderr"}, "in-process capture set; worker args and IPC move to 4e.2")
@@ -455,6 +455,35 @@ func TestHostedLiveGuardControllerLogs(t *testing.T) {
 	check(false)
 	must(t, os.WriteFile(second, []byte("second"), 0600) == nil, "fixture second log")
 	check(true)
+}
+
+// TestHostedLiveGuardLaunchProof keeps a proof leak from producing clean live evidence.
+func TestHostedLiveGuardLaunchProof(t *testing.T) {
+	state, dir := t.TempDir(), t.TempDir()
+	const firstProof, secondProof = "synthetic-first-launch-proof", "synthetic-second-launch-proof"
+	for launch, proof := range map[string]string{"first": firstProof, "second": secondProof} {
+		launchDir := filepath.Join(state, "launches", launch)
+		must(t, os.MkdirAll(launchDir, 0700) == nil &&
+			os.WriteFile(filepath.Join(launchDir, "proof"), []byte(proof), 0600) == nil, "fixture owner-only proof")
+	}
+	captures := make(map[string]string)
+	for _, channel := range hostedCaptureChannels {
+		captures[channel] = ""
+	}
+	must(t, os.Chmod(dir, 0700) == nil, "private evidence directory")
+	write := func() string {
+		return writeHostedLiveEvidence(dir, state, hostedEvidence{Machine: "fixture-host"}, captures, "synthetic-bearer")
+	}
+	captures["stdout"], captures["controller_log"] = firstProof, secondProof
+	must(t, write() == "stdout_canary", "saved launch proof in stdout must refuse evidence")
+	captures["stdout"] = ""
+	must(t, write() == "controller_log_canary", "second saved launch proof in controller log must refuse evidence")
+	captures["controller_log"] = ""
+	path := filepath.Join(state, "launches", "first", "proof")
+	must(t, os.Chmod(path, 0644) == nil && write() == "evidence_secrets_unavailable" &&
+		os.Chmod(path, 0600) == nil, "non-owner-only proof leaves evidence unavailable")
+	_, err := os.Stat(filepath.Join(dir, "evidence.json"))
+	must(t, os.IsNotExist(err) && write() == "", "only clean captures produce evidence")
 }
 
 func TestHostedLiveGuardCaptureBounds(t *testing.T) {
@@ -541,41 +570,100 @@ func TestHostedLiveGuardCaseAlias(t *testing.T) {
 	}
 }
 
-// TestHostedLiveGuardPhaseRows guards against a Codex carrier decision based on
-// a missing probe, or accepting a live run that exceeded its turn budget.
+// TestHostedLiveGuardPhaseRows guards against missing acceptance observations
+// or accepting a run with a failed checkpoint or too many turns.
 func TestHostedLiveGuardPhaseRows(t *testing.T) {
+	checkEvidence := func(t *testing.T, rows []hostedEvidenceRow) {
+		t.Helper()
+		captures := make(map[string]string)
+		for _, channel := range hostedCaptureChannels {
+			captures[channel] = ""
+		}
+		dir := t.TempDir()
+		must(t, os.Chmod(dir, 0700) == nil, "private evidence directory")
+		record := hostedEvidence{Machine: "fixture-host", Rows: rows}
+		must(t, writeHostedEvidence(dir, record, captures, "synthetic-bearer") == "", "phase observations can be stored")
+	}
 	for _, row := range []struct {
 		name    string
-		answers []string
+		answers map[string]string
 		d3      string
 		green   bool
 	}{
-		{"no-baseline-prompt", []string{"no_prompt", "ok", "pass", "pass", "pass", "pass", "pass", "10", "1600", "bound"}, "inapplicable_no_baseline_prompt", true},
-		{"prompt-suppressed-over-budget", []string{"prompted", "sandbox_refused", "suppressed", "pass", "pass", "pass", "pass", "pass", "11", "1300", "bound"}, "suppressed", false},
+		{"no-baseline-prompt", map[string]string{"D1": "no_prompt", "D2": "ok", "NFR-001": "10"}, "inapplicable_no_baseline_prompt", true},
+		{"prompt-suppressed-over-budget", map[string]string{"D1": "prompted", "D2": "sandbox_refused", "D3": "suppressed", "NFR-001": "11"}, "suppressed", false},
+		{"restart-failed", map[string]string{"D1": "no_prompt", "D2": "ok", "O5": "fail", "NFR-001": "10"}, "inapplicable_no_baseline_prompt", false},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			answers := row.answers
-			rows, err := hostedPhaseRows("codex", func(string) string {
-				if len(answers) == 0 {
-					t.Fatal("unexpected observation prompt")
+			var oldPrompts []string
+			var latencyPrompts int
+			rows, err := hostedPhaseRows("codex", func(prompt string) string {
+				id, _, _ := strings.Cut(prompt, " ")
+				if answer, ok := row.answers[id]; ok {
+					return answer
 				}
-				answer := answers[0]
-				answers = answers[1:]
-				return answer
+				switch {
+				case id == "O4" && strings.Contains(prompt, "milliseconds"):
+					latencyPrompts++
+					return "1600"
+				case id == "NFR-002" || id == "NFR-005":
+					oldPrompts = append(oldPrompts, id)
+					return map[string]string{"NFR-002": "1600", "NFR-005": "bound"}[id]
+				}
+				return "pass"
 			})
-			must(t, err == nil && len(answers) == 0 && len(rows) == 11, "all required observations recorded")
-			must(t, rows[2].Checkpoint == "D3" && rows[2].Observation == row.d3 &&
-				rows[9].Checkpoint == "NFR-002" && rows[9].Measurement > 0 &&
-				rows[10].Checkpoint == "NFR-005" && rows[10].Observation == "bound", "record probe, latency and restart readback")
-			must(t, hostedObservationsGreen(rows) == row.green, "turn budget applied")
-			captures := make(map[string]string)
-			for _, channel := range hostedCaptureChannels {
-				captures[channel] = ""
+			must(t, err == nil, "all required observations recorded")
+			if len(rows) != 20 || len(oldPrompts) != 0 || latencyPrompts != 1 {
+				t.Fatalf("want 20 rows and one O4 latency prompt, got %d rows, %d O4 latency prompts, duplicate prompts %v", len(rows), latencyPrompts, oldPrompts)
 			}
-			dir := t.TempDir()
-			must(t, os.Chmod(dir, 0700) == nil, "private evidence directory")
-			record := hostedEvidence{Machine: "fixture-host", Rows: rows}
-			must(t, writeHostedEvidence(dir, record, captures, "synthetic-bearer") == "", "phase observations can be stored")
+			want := map[string]hostedEvidenceRow{
+				"D3": {Provider: "codex", Checkpoint: "D3", Observation: row.d3},
+				"O4": {Provider: "codex", Checkpoint: "O4", Observation: "pass", Measurement: 1600},
+				"O5": {Provider: "codex", Checkpoint: "O5", Observation: cmp.Or(row.answers["O5"], "pass")},
+			}
+			for _, got := range rows {
+				if expected, ok := want[got.Checkpoint]; ok {
+					must(t, got == expected, "wrong observation: "+got.Checkpoint)
+					delete(want, got.Checkpoint)
+				}
+			}
+			must(t, len(want) == 0, "probe, latency and restart readback recorded")
+			must(t, hostedObservationsGreen(rows) == row.green, "turn budget and restart outcome applied")
+			checkEvidence(t, rows)
 		})
 	}
+	t.Run("live-pass-criteria", func(t *testing.T) {
+		want := map[string]string{
+			"L-attach": "pass", "L-ready": "pass", "L-stop": "pass", "L-release": "pass", "L-resume": "pass",
+			"ACK-order": "pass", "C5": "pass", "C6": "inapplicable", "C7": "pass", "J2": "pass",
+			"launchArgs": "pass", "config-0600": "pass", "proof-0600": "pass", "E-clear": "fail",
+		}
+		rows, err := hostedPhaseRows("claude_code", func(prompt string) string {
+			id, _, _ := strings.Cut(prompt, " ")
+			if answer, ok := want[id]; ok {
+				return answer
+			}
+			switch id {
+			case "NFR-001":
+				return "11"
+			case "O4":
+				if !strings.Contains(prompt, "milliseconds") {
+					return "pass"
+				}
+				return "1000"
+			default:
+				return "pass"
+			}
+		})
+		must(t, err == nil, "live pass criteria accept recorded outcomes")
+		for _, row := range rows {
+			if answer, ok := want[row.Checkpoint]; ok {
+				must(t, row.Observation == answer, "wrong live observation: "+row.Checkpoint)
+				delete(want, row.Checkpoint)
+			}
+		}
+		must(t, len(want) == 0, "required live pass criteria missing from evidence")
+		must(t, !hostedObservationsGreen(rows), "failed Phase E must keep the live run red")
+		checkEvidence(t, rows)
+	})
 }

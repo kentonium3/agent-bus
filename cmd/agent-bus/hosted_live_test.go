@@ -24,6 +24,7 @@ import (
 // TestHostedLive runs only on Kent's go. The harness deletes nothing: Kent revokes, stops T3 and removes the base.
 func TestHostedLive(t *testing.T) {
 	base, environment, credential, dir, thread := hostedBase{}, t3.Environment{}, t3.Credential{}, "", ""
+	var state string
 	var controllerLogs []string
 	evidence := hostedEvidence{Machine: os.Getenv("AGENT_BUS_4E1_MACHINE"), Accounts: map[string]string{}}
 	ctx, _ := hostedRun(t, func(verify context.Context) {
@@ -55,7 +56,7 @@ func TestHostedLive(t *testing.T) {
 			t.Error(result)
 		}
 		captures := hostedLiveCaptures(dir, controllerLogs, os.Args, os.Environ(), map[string]*os.File{"stdout": os.Stdout, "stderr": os.Stderr})
-		failure := writeHostedEvidence(dir, evidence, captures, credential.AccessToken())
+		failure := writeHostedLiveEvidence(dir, state, evidence, captures, credential.AccessToken())
 		must(t, failure == "", failure)
 	})
 	if reason := hostedLivePrerequisite(ctx); reason != "" {
@@ -83,6 +84,7 @@ func TestHostedLive(t *testing.T) {
 	private := hostedValue(os.MkdirTemp(parent, "hosted-private-"))(t)
 	base = hostedValue(newHostedBase(parent))(t)
 	s := newHostedSuiteIn(t, ctx, p, private, controller, shipped)
+	state = s.state
 	s.controllerLogs = &controllerLogs
 	s.provision("127.0.0.1", nil)
 	must(t, hostedConfirmation(ctx, "Start pinned T3 in the dedicated base "+base.path+
@@ -112,6 +114,34 @@ func TestHostedLive(t *testing.T) {
 	s.stop()
 }
 
+func writeHostedLiveEvidence(dir, state string, record hostedEvidence, captures map[string]string, bearer string) string {
+	secrets := []string{bearer}
+	launches := filepath.Join(state, "launches")
+	if err := platform.CheckOwnerOnly(launches); os.IsNotExist(err) {
+		return writeHostedEvidence(dir, record, captures, secrets...)
+	} else if err != nil {
+		return "evidence_secrets_unavailable"
+	}
+	entries, err := os.ReadDir(launches)
+	if err != nil {
+		return "evidence_secrets_unavailable"
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue // Dispatch journals are siblings of the launch directories.
+		}
+		proof, err := hostedReadOwnerCapture(filepath.Join(launches, entry.Name(), "proof"), hostedCaptureLimit)
+		if os.IsNotExist(err) {
+			continue // A launch may have stopped before writing its proof.
+		}
+		if err != nil {
+			return "evidence_secrets_unavailable"
+		}
+		secrets = append(secrets, string(proof))
+	}
+	return writeHostedEvidence(dir, record, captures, secrets...)
+}
+
 func hostedLivePrompt(ctx context.Context, prompt string) (string, bool) {
 	return cli.ReadHostedTTY(ctx, os.Stdin, prompt, pairGetMode, pairSetAndFlush)
 }
@@ -129,10 +159,12 @@ func hostedObservationValues(id string) []string {
 		return []string{"ok", "prompted", "sandbox_refused", "failed"}
 	case "D3":
 		return []string{"suppressed", "still_prompted", "inapplicable_no_baseline_prompt"}
-	case "C1", "C2", "C3", "C4", "O1", "O2", "O3", "O4", "O5":
+	case "O5":
+		return []string{"pass", "fail"}
+	case "C1", "C2", "C3", "C4", "C5", "C6", "C7", "O1", "O2", "O3", "O4",
+		"L-attach", "L-ready", "L-stop", "L-release", "L-resume", "ACK-order", "J2",
+		"launchArgs", "config-0600", "proof-0600", "E-clear":
 		return []string{"pass", "fail", "inapplicable"}
-	case "NFR-005":
-		return []string{"bound", "failed"}
 	}
 	return nil
 }
@@ -170,26 +202,46 @@ func hostedPhaseRows(provider string, read func(string) string) ([]hostedEvidenc
 	}
 	var checks []string
 	if provider == "claude_code" {
-		checks = append(checks, "C1", "C2", "C3", "C4")
+		checks = append(checks, "C1", "C2", "C3", "C4", "C5", "C6", "C7")
 	}
-	checks = append(checks, "O1", "O2", "O3", "O4", "O5")
+	checks = append(checks, "O1", "O2", "O3")
 	for _, id := range checks {
 		if err := add(id, "Enter the runbook observation"); err != nil {
 			return rows, err
 		}
 	}
-	for _, metric := range []struct{ id, prompt string }{
-		{"NFR-001", "Total provider turns from the run log"},
-		{"NFR-002", "Maximum own-run detection latency in whole milliseconds"},
+	for _, check := range []struct{ id, prompt string }{
+		{"O4", "Enter the own-run detection observation (NFR-002)"},
+		{"O5", "Did the redeemed new-mode seat bind after one controller restart (NFR-005)?"},
+		{"L-attach", "Did the hosted agent attach?"},
+		{"L-ready", "Did the hosted seat become ready?"},
+		{"L-stop", "Did the operator stop the hosted seat?"},
+		{"L-release", "Was the hosted seat released?"},
+		{"L-resume", "Did the hosted seat resume?"},
+		{"ACK-order", "Were the role instructions presented to the agent before ACK?"},
+		{"J2", "Did the hosted join and release guards pass the J2 controls?"},
+		{"launchArgs", "Did first-contact launchArgs match the installed value?"},
+		{"config-0600", "Was the hosted config mode 0600 and limited to models?"},
+		{"proof-0600", "Was the launch proof file mode 0600?"},
+		{"E-clear", "Did Phase E leave zero seats starting or uncertain?"},
 	} {
-		value, err := strconv.Atoi(read(metric.id + " " + metric.prompt + ": "))
-		if err != nil || value <= 0 {
-			return rows, os.ErrInvalid
+		if err := add(check.id, check.prompt); err != nil {
+			return rows, err
 		}
-		rows = append(rows, hostedEvidenceRow{Provider: provider, Checkpoint: metric.id, Measurement: value})
+		if check.id == "O4" {
+			value, err := strconv.Atoi(read("O4 NFR-002 maximum own-run detection latency in whole milliseconds: "))
+			if err != nil || value <= 0 {
+				return rows, os.ErrInvalid
+			}
+			rows[len(rows)-1].Measurement = value
+		}
 	}
-	err := add("NFR-005", "Did the redeemed new-mode seat bind after the single controller restart?")
-	return rows, err
+	value, err := strconv.Atoi(read("NFR-001 Total provider turns from the run log: "))
+	if err != nil || value <= 0 {
+		return rows, os.ErrInvalid
+	}
+	rows = append(rows, hostedEvidenceRow{Provider: provider, Checkpoint: "NFR-001", Measurement: value})
+	return rows, nil
 }
 
 func hostedObservationsGreen(rows []hostedEvidenceRow) bool {
@@ -203,12 +255,8 @@ func hostedObservationsGreen(rows []hostedEvidenceRow) bool {
 			if row.Measurement > budget {
 				return false
 			}
-		case "NFR-005":
-			if row.Observation != "bound" {
-				return false
-			}
-		case "D1", "D2", "D3", "NFR-002":
-			// The probes and latency are observations for the carrier and bound decisions.
+		case "D1", "D2", "D3":
+			// The probes are observations for the carrier decision.
 		default:
 			if row.Observation != "pass" && row.Observation != "inapplicable" {
 				return false
