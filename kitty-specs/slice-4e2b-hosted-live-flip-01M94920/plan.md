@@ -222,7 +222,7 @@ Reviewer: reviewer-renata, Claude Opus 5.5 (`claude-opus-5-5`), read-only, cross
   - **Exactly one match** proceeds. **None, or more than one,** refuses with a next step naming the workspace, for example "create or select a T3 project for `<workspace>`".
   - **`--t3-project` is dropped.**
   - The provider is read from the **seat**, so one CLI home serves both providers and several bus projects.
-  - The per-provider `--model` stays in the owner-only local config, re-settable by `hosted pair`, validated against T3's advertised slugs. A missing model refuses with the exact `hosted pair --model provider=M` flag.
+  - The per-provider `--model` stays in the owner-only local config, re-settable by `hosted pair`, validated against T3's advertised slugs **at create, not at pair** (correction 2026-12-06, WP04 review V7). A missing model refuses with the exact `hosted pair --model provider=M` flag.
   - Reason: a seat must only ever run in its approved workspace.
   - **Owning test (WP03, cli against the double):** the resolution picks the one matching project, with the refusal cases (no match, ambiguous) on the same fixture.
   - `InstallHostedCreate` loses its fixed `project` and `provider` parameters (`hosted_create_integration.go:32, :180`).

@@ -85,13 +85,21 @@ Finish all pre-live work: vectors, shipped-build scans, the live-harness phases 
 - `cmd/agent-bus/hosted_live_test.go` Phase D records the FR-011 probe answers: does attach prompt under `untrusted`; the bus-call outcome under `readOnly`; whether a prefix allow suppresses the prompt (or why D3 was inapplicable).
 - Recording rows for O1–O5, NFR-001 turn counts, the NFR-002 maximum own-run latency and the NFR-005 restart trial, per worker B's runbook (`live-run-draft.md` is B's; read it through the driver).
 - Offline tests cover the harness logic only. **No live call in this WP.**
+### T020a — Live-harness realignment to the plan (lead ruling 2026-12-06 07:53Z)
+- **Phase A** uses the shipped `agent-bus hosted pair`: no `t3 pair` step, and the code is typed only at its no-echo prompt.
+- **Project selection is workspace-resolved** (P5): remove the T3 project-ID prompt (`cmd/agent-bus/hosted_live_test.go` around :81). No T3 project ID is typed.
+- Point the older `TestHostedTTY` rows and every other prompt at the shipped `cli.ReadHostedTTY`, so the shipped reader gets owning tests for EOF, SIGTERM, over-length and non-TTY. Then delete the old test reader `readHostedTTY`, `hostedFlushInput` and `hostedWaitReadable` (about −60 test lines).
+- Offline tests only; no live call.
+
 ### T021 — Docs
 - `contract-tests.md`: a dated "Slice 4e.2b known-limit reconciliation" draft. Each a1 and a2 known limit the flip affects is restated or retired, per `research.md`'s disposition list. a1 KL10 is retired citing WP03's PD-8 test. a1 KL14 is already retired by F1. The final per-provider dispositions are completed in WP06 and WP07.
 - `README.md`: D78 and D79 summary; mark the 4e.2b obligations J1, J2 and the predecessor writer as met by WP01–WP03.
 - FR-008: record that it is met by a2's `TestHostedResumeRetryAfterClearingPausedWork` (`queueHeld` fixture), and add no test.
 
 ## Definition of Done
-- [ ] T018–T021; slice-4 vectorgate 80 passed, 0 gaps; suites green; shipped admission still closed.
+- [ ] T018–T021 and T020a; slice-4 vectorgate **81** passed (80 + `hc-hosted-create-open-control`; WP03 added `hc-hosted-re-pair-required`), 0 gaps; suites green; shipped admission still closed.
+- [ ] The live harness pairs through the shipped `hosted pair` (no `t3 pair`, no typed T3 project ID); the old test reader is deleted (lead ruling 07:53Z).
+- [ ] Known-limit lines V5 (non-TTY stdin refused but reports `interrupted`), V6 (Ctrl-Z at the prompt suspends with echo off until `fg`), V7 (the `--model` slug is validated at create, not at pair), X5 and Z6, each dated.
 
 
 ## Implementation command
