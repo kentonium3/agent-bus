@@ -76,7 +76,7 @@ Build the real hosted reservation path (today it refuses or reaches "unimplement
 - Plumb `HostedStartSeat` and the admitted flag through `api/op/op.go:37` minimally.
 ### T008 — Tests (`TestHostedStartAdmission`, `api/hosted_admission_test.go:166`)
 - **Tagged, open:** a real reservation is created, and the reply has the `seat.start` shape. Shipped (closed): refused with zero writes. Same fixture.
-- **Same-key retry after success:** the identical reply is replayed, with **exactly one** reservation. Risk: a lost reply strands the seat.
+- **Same-key retry after success:** the identical reply is replayed, with **exactly one** reservation. Risk: a lost reply strands the seat. **Correction (2026-12-06, WP02 review X1; lead ruling 02:07Z):** a same-key retry of a still-PENDING hosted start must answer `busy` with `own_reservation: true` and the same `launch.launch_id` (frozen contract: `docs/design/state-machines.md:197`, `data-model.md:484`), never `ok` + `Replayed`. Only a SETTLED start replays its stored reply. Exactly one reservation either way.
 - **Hold set between the snapshot and the write:** refuses with `operator_stopped`. Risk: reserving against a stale snapshot.
 - **FR-009:** the Windows half is owned by WP01's policy table. Here, assert the api consults the policy with the real goos and provider.
 ### T009 — CI (P4)

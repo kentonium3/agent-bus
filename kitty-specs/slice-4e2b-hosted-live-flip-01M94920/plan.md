@@ -197,7 +197,7 @@ Reviewer: reviewer-renata, Claude Opus 5.5 (`claude-opus-5-5`), read-only, cross
   - Under the feature lock, the success write is a **second transaction that re-runs the full invoke/`startSeat` path with an "admitted" flag**. That covers hold, slot limit, continuity, seat and provider.
   - The same transaction **re-runs `findRetry` and `retry.reserve`**, so the outcome is reserved atomically with the reservation. A lost-reply retry with the same key then finds the outcome and replays it (`pipeline.go:121-127, 355, 364, 380-384`).
   - `TestHostedStartAdmission` gains two cases, each naming its risk:
-    - a same-key retry after success replays the identical reply with exactly one reservation;
+    - a same-key retry after success replays the identical reply with exactly one reservation; **Correction (2026-12-06, WP02 review X1; lead ruling 02:07Z):** a same-key retry of a still-PENDING hosted start must answer `busy` with `own_reservation: true` and the same `launch.launch_id` (frozen contract: `docs/design/state-machines.md:197`, `data-model.md:484`), never `ok` + `Replayed`. Only a SETTLED start replays its stored reply. Exactly one reservation either way.
     - a hold set between the snapshot and the write refuses with `operator_stopped`.
 - **P3 (security must-cover, B-verified): hosted start requires the placeholder digest.**
   - `startSeat` stores `launch_proof_sha256` from the request (`membership/seat_start.go:45-47, :124`), and `hostedAttachOpened` treats any non-placeholder digest as redeemed. So a raw hosted start with a chosen digest could be bound by a handleless join, skipping mint, arm and abandon.
