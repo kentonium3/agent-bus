@@ -35,6 +35,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
 	"github.com/kentonium3/agent-bus/internal/contracttest/fixture"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/core"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
@@ -1007,17 +1008,24 @@ func hostedOpenRows(t *testing.T, p hostedProvider) {
 	s.environment, s.credential = s.pair(s.double, s.base)
 	s.start(tagged)
 	s.call(s.worker, contract.CodeOK, s.workerArgs("", s.startArgs(s.key)...)...)
+	// The create-only worker leaves the reservation unredeemed. Read the
+	// controller view directly, since CLI status attempts a reconciliation report.
+	step := model.HTTPStep{Method: http.MethodGet, Path: "/v1/seat/status", Auth: fmt.Appendf(nil, `{"literal":%q}`, s.bearer)}
+	reply, err := fixture.SendHTTP(s.ctx, s.client, s.origin, &step, url.Values{"seat": {managedSeat}}.Encode(), false, nil, "")
+	must(t, err == nil && reply.Status == http.StatusOK, "controller seat status")
 	status := hostedDecode[struct {
+		Code contract.Code
 		Data struct {
 			Seat struct {
+				State       string
 				Reservation struct {
 					Launch string `json:"launch_id"`
 				}
 			}
 		}
-	}](t, s.call(tagged, contract.CodeOK, "seat", "status", "--seat", managedSeat))
+	}](t, reply.Body)
 	s.launchID = status.Data.Seat.Reservation.Launch
-	must(t, s.launchID != "", "real start wrote its reservation")
+	must(t, status.Code == contract.CodeOK && status.Data.Seat.State == "starting" && s.launchID != "", "real start wrote its reservation")
 	_, payload := s.launchPayload()
 	s.effects(1, 1, 1, payload)
 	must(t, len(s.read(s.childLog)) == 0, "hosted create launched no terminal child")
