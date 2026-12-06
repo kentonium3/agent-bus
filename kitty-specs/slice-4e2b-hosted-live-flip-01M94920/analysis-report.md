@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: slice-4e2b-hosted-live-flip-01M94920
 mission_id: 01M949209FTKMHMV2H3VA065M7
-generated_at: '2026-12-06T00:59:24.501647+00:00'
+generated_at: '2026-12-06T02:07:34.798586+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -12,7 +12,7 @@ input_artifacts:
     sha256: 8c74ab05ec9639a51b5355b0073c640ed262b0f09936e1ebc4e4d31ff2c0884a
   plan.md:
     path: .worktrees/slice-4e2b-hosted-live-flip-01M94920-coord/kitty-specs/slice-4e2b-hosted-live-flip-01M94920/plan.md
-    sha256: 9c3d6957d2590dd70e1192f8e17c0608dbcb09ab292f2bf04c955f0db01fd2e5
+    sha256: 55808c9a921ce9cc3a0aa51ba6f2226c1517bb531ac3c64bed9b75d6a977eea8
   tasks.md:
     path: .worktrees/slice-4e2b-hosted-live-flip-01M94920-coord/kitty-specs/slice-4e2b-hosted-live-flip-01M94920/tasks.md
     sha256: 130a3e79c2e2f26b356abbff3632d6367b618e5d0cd95926f191af846622e764
@@ -21,10 +21,10 @@ input_artifacts:
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
-  medium: 0
-  low: 4
   critical: 0
+  medium: 0
   high: 0
+  low: 4
   info: 0
 findings:
 - id: C1
@@ -47,7 +47,7 @@ findings:
 
 ## Specification Analysis Report
 
-Mission `slice-4e2b-hosted-live-flip-01M94920`, 2026-12-05, re-run 2026-12-06 after the lead added the membership hook promotion to WP03 (00:52Z). Analyst: Claude Opus 5.5 (driver), non-remediating. Inputs:
+Mission `slice-4e2b-hosted-live-flip-01M94920`, 2026-12-05, re-run 2026-12-06 after the membership hook promotion was added to WP03 (00:52Z) and the P2/T008 pending-retry correction (02:07Z). Analyst: Claude Opus 5.5 (driver), non-remediating. Inputs:
 - spec.md, with its mission record;
 - plan.md, with the PD rulings, the post-plan review amendments (round 1, P1 to P10) and the P5 ruling;
 - tasks.md and WP01 to WP07, research.md, data-model.md, quickstart.md;
