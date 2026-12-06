@@ -160,7 +160,7 @@ func (run *writeRun) consentCommand(ctx context.Context, root string, child laun
 	}
 	defer unlock()
 	_, view, err := seatStatus(ctx, c, root, seat)
-	if err != nil || view.Launch == nil || view.Launch.ID != id || view.Launch.Dispatch != "completed" || view.Bound != "" || view.Hold || view.hostedClosed() {
+	if err != nil || view.Launch == nil || view.Launch.ID != id || view.Launch.Dispatch != "completed" || view.Bound != "" || view.Hold || view.hosted() {
 		return ""
 	}
 	journal, _ := readDispatchJournal(path, id)
@@ -195,7 +195,7 @@ func (run *writeRun) sendStop(ctx context.Context, root string, child launcher.C
 		if err != nil || status.Code != contract.CodeOK {
 			return seatReplyFor(status, a.Operation), err
 		}
-		if view.hostedClosed() && hostedEvidenceHook == nil {
+		if view.hosted() && hostedEvidenceHook == nil {
 			return Reply{}, contract.Refuse(contract.CodeStateConflict)
 		}
 		if view.Launch != nil && view.Launch.ID == pin.ID && view.Epoch == pin.Epoch {
@@ -228,7 +228,7 @@ func (run *writeRun) sendStop(ctx context.Context, root string, child launcher.C
 func (c *Client) reconcileSeat(ctx context.Context, req Request) (Reply, error) {
 	id := req.Query["seat"]
 	reply, view, err := seatStatus(ctx, c, req.Root, id)
-	if err != nil || view.Launch == nil || view.hostedClosed() && hostedEvidenceHook == nil || view.State != "uncertain" && view.State != "starting" {
+	if err != nil || view.Launch == nil || view.hosted() && hostedEvidenceHook == nil || view.State != "uncertain" && view.State != "starting" {
 		return reply, err
 	}
 	cfg, err := c.local.ReadConfig()

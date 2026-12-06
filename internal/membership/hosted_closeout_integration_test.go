@@ -22,17 +22,16 @@ func hostedSeatOperation(s *Service, name string) op.Op {
 	panic("missing seat operation: " + name)
 }
 
-// Hosted admission stays closed. Tagged fixtures use the same joined intent
-// as resume validation to seed the predecessor for the CLI's journal lookup.
-func (s *Service) hostedPredecessorLaunchID(c *op.Call, r seatRecord, gone sessionRecord) (string, error) {
-	session, joined, err := s.resumeSeat(c, r)
-	if err == nil && session.ID != gone.ID {
-		err = errSeatContinuity
+// Exercise the writer after admission, with the API's feature fence owned by WP02.
+func admittedHostedStart(s *Service) func(*op.Call) (contract.Result, error) {
+	policies := s.deps.Policies.(*fakePolicies)
+	current := policies.CurrentFunc
+	policies.CurrentFunc = func(tx *storage.Tx, project string) (core.PolicyView, bool, error) {
+		policy, ok, err := current(tx, project)
+		policy.Expiry.LaunchJoinSeconds = 60
+		return policy, ok, err
 	}
-	if err != nil {
-		return "", err
-	}
-	return *joined.LaunchID, nil
+	return func(c *op.Call) (contract.Result, error) { return s.startSeatWithAdmission(c, true) }
 }
 
 func hostedReportBody(seat seatRecord) map[string]any {
@@ -320,22 +319,25 @@ func TestHostedResumeHandleArmAndAbandonGate(t *testing.T) {
 			}
 			resetHostedAttachMaps()
 			prior := seat.Reservation.ID
-			launch := *seat.Reservation
-			launch.ID, launch.Mode = exampleID('l', 2), "resume"
-			seat = readHostedSeat(t, s, store, seat.ID)
-			mustUpdate(t, store, at, func(tx *storage.Tx) error {
-				gone := readSession(t, s, tx, session.SessionID)
-				var err error
-				launch.PredecessorLaunchID, err = s.hostedPredecessorLaunchID(&op.Call{Tx: tx, Now: at}, seat, gone)
+			start := map[string]any{"schema_version": 1, "seat": seat.ID, "mode": "resume",
+				"launch_proof_sha256": hostedPlaceholderDigest}
+			result, err := callMembership(t, store, launcher, at, admittedHostedStart(s), start)
+			if err != nil || result.Code != contract.CodeOK {
+				t.Fatal("admitted resume did not reserve a hosted seat")
+			}
+			mustView(t, store, func(tx *storage.Tx) error {
+				status, err := s.seatStatus(&op.Call{Tx: tx, Principal: launcher, Now: at, Query: map[string]string{"seat": seat.ID}})
 				if err != nil {
 					return err
 				}
-				seat.State, seat.Reservation = "starting", &launch
-				return s.saveSeat(tx, seat)
+				view := status.Data.(map[string]any)["seat"].(seatView)
+				if view.Launch == nil || view.Launch.PredecessorLaunchID != prior || view.Launch.Dispatch != "outstanding" {
+					t.Fatal("seat status did not show the predecessor before dispatch")
+				}
+				return nil
 			})
-			if launch.PredecessorLaunchID != prior {
-				t.Fatal("resume did not retain the predecessor launch")
-			}
+			seat = readHostedSeat(t, s, store, seat.ID)
+			launch := seat.Reservation
 			handle := mint(at, "resume-mint")
 			body["launch_id"], body["attach_handle"], body["bearer_sha256"] = launch.ID, handle, exampleOtherHash
 			step := hostedReportBody(seat)

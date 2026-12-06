@@ -77,6 +77,18 @@ func hostedCode(t *testing.T, w *httptest.ResponseRecorder, code contract.Code) 
 	}
 }
 
+func assertHostedStarted(t *testing.T, f wiringFixture, response *httptest.ResponseRecorder, seat string) testSeatResult {
+	t.Helper()
+	hostedCode(t, response, contract.CodeOK)
+	var started testSeatResult
+	f.ok(response, 200, &started)
+	if started.Seat.ID != seat || started.Seat.State != "starting" || started.Launch.ID == "" ||
+		started.Seat.Reservation == nil || *started.Seat.Reservation != started.Launch {
+		t.Fatal("hosted start did not return the reservation in the seat.start shape")
+	}
+	return started
+}
+
 func hostedFixtureUpdate(f *hostedWiringFixture, edit func(*storage.Tx) error) {
 	f.t.Helper()
 	err := f.store.Update(func(tx *storage.Tx) error {
@@ -190,6 +202,9 @@ func TestHostedStartAdmission(t *testing.T) {
 					{"inconclusive", "ok", "agent-bus controller status --root ROOT", contract.CodeCouldNotCheck, errors.New("example private detail"), true},
 					{"closed policy", "ok", "agent-bus controller status --root ROOT", contract.CodeCouldNotCheck, nil, true},
 				} {
+					if tc.name == "closed policy" && hostedCloseoutTestBuild {
+						continue // The policy and lost reply subtest covers the tagged outcome.
+					}
 					t.Run(tc.name, func(t *testing.T) {
 						scoped := *f
 						f := &scoped
@@ -243,6 +258,90 @@ func TestHostedStartAdmission(t *testing.T) {
 						assertHostedUnreserved(f, "example-seat", prior)
 					})
 				}
+
+				const seat = "example-seat"
+				start := func(key string) *httptest.ResponseRecorder {
+					body := hostedStartBody(seat, mode)
+					body["launch_proof_sha256"] = wiringHash("")
+					return f.post("seat/start", wiringOperator, key, body)
+				}
+				f.h.app.Hosted = &HostedAdmission{Acquire: func() (HostedFeature, string, func() error, error) {
+					return hostedTestFeature, "ok", func() error { return nil }, nil
+				}}
+
+				t.Run("hold committed before reservation", func(t *testing.T) {
+					if !hostedCloseoutTestBuild {
+						t.Skip("requires tagged admission")
+					}
+					f.h.app.Hosted.CheckTarget = func(HostedFeature) error {
+						f.ok(f.post("seat/pause", wiringOperator, "hold", map[string]any{"seat": seat}), 200, nil)
+						return nil
+					}
+					defer func() {
+						f.h.app.Hosted.CheckTarget = nil
+						f.ok(f.post("seat/pause", wiringOperator, "release", map[string]any{"seat": seat, "release": true}), 200, nil)
+						assertHostedUnreserved(f, seat, prior)
+					}()
+					// A stale snapshot could allow a start against an operator hold.
+					hostedCode(t, start("hold-race"), contract.CodeOperatorStopped)
+				})
+				t.Run("policy and lost reply", func(t *testing.T) {
+					scoped := *f
+					f := &scoped
+					f.t = t
+					before := generation(t, f.store)
+					if !hostedCloseoutTestBuild {
+						// Staging a suite on a shipped build must leave admission closed.
+						hostedCode(t, start("lost-reply"), contract.CodeCouldNotCheck)
+						if generation(t, f.store) != before {
+							t.Fatal("closed admission wrote to the store")
+						}
+						assertHostedUnreserved(f, seat, prior)
+						return
+					}
+					var first *httptest.ResponseRecorder
+					f.h.app.Hosted.CheckTarget = func(HostedFeature) error {
+						// Another start can commit this key before the outer reservation transaction.
+						f.h.app.Hosted.CheckTarget = nil
+						first = start("lost-reply")
+						return nil
+					}
+					second := start("lost-reply")
+					// The API must check the real OS and stored provider before reserving.
+					started := assertHostedStarted(t, f.wiringFixture, first, seat)
+					// Reporting success before join verification would strand a launch after a lost reply.
+					f.h.app.Hosted = nil
+					for _, retry := range []*httptest.ResponseRecorder{second, start("lost-reply")} {
+						var replay struct {
+							Operation string
+							Code      contract.Code
+							Data      struct {
+								Own    bool `json:"own_reservation"`
+								Launch testSeatLaunch
+							}
+						}
+						attachMust(t, json.Unmarshal(retry.Body.Bytes(), &replay))
+						if replay.Code != contract.CodeBusy || retry.Code != http.StatusConflict {
+							t.Errorf("pending retry returned HTTP %d with %s, want HTTP 409 with busy", retry.Code, replay.Code)
+							continue
+						}
+						if replay.Operation != "seat.start" || !replay.Data.Own || replay.Data.Launch.ID != started.Launch.ID {
+							t.Error("same-key retry did not identify the original reservation as owned")
+						}
+					}
+					var current testSeatResult
+					f.ok(respond(f.h, request(http.MethodGet, "/v1/seat/status?seat="+seat, "", wiringOperator)), 200, &current)
+					if current.Seat.Reservation == nil || *current.Seat.Reservation != started.Launch {
+						t.Fatal("same-key retry replaced the stored reservation")
+					}
+					attachMust(t, f.store.View(func(tx *storage.Tx) error {
+						starts, err := tx.Receipts("seat.start")
+						if err == nil && len(starts) != prior+1 {
+							t.Errorf("got %d start receipts, want %d", len(starts), prior+1)
+						}
+						return err
+					}))
+				})
 			})
 		}
 	}
@@ -366,6 +465,13 @@ func TestHostedStartDisableFirst(t *testing.T) {
 	f.h.app.Hosted = &HostedAdmission{Acquire: func() (HostedFeature, string, func() error, error) {
 		return hostedTestFeature, "ok", func() error { return nil }, nil
 	}}
+	if hostedCloseoutTestBuild {
+		// Once the feature is enabled, the same key may reserve exactly once.
+		body := hostedStartBody("example-seat", "new")
+		body["launch_proof_sha256"] = wiringHash("")
+		assertHostedStarted(t, f.wiringFixture, f.post("seat/start", wiringOperator, "disable-race", body), "example-seat")
+		return
+	}
 	hostedCode(t, start(), contract.CodeCouldNotCheck)
 	assertHostedUnreserved(f, "example-seat", 0)
 }

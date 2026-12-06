@@ -20,6 +20,8 @@ type resultSchema struct {
 	Properties map[string]*resultSchema
 	Required   []string
 	Items      *resultSchema
+	Minimum    *int64
+	Maximum    *int64
 	OneOf      []*resultSchema
 	AllOf      []*resultSchema
 }
@@ -29,7 +31,6 @@ type schemaDefs map[string]*resultSchema
 var resultDefs = loadSchemaDefs()
 var resultShapes = loadResultShapes()
 var rosterResultShapes = loadRosterResultShapes()
-var expiryResult = resultDefs.shape(resultDefs["expiry"])
 
 func loadResultShapes() map[string][]*contract.Shape {
 	rows := make(map[string][]*contract.Shape)

@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,12 +62,36 @@ func TestHostedAttachRedemption(t *testing.T) {
 			s, store, base := joinStore(t)
 			enableMint(s)
 			s.deps.ClearReadiness = func(*storage.Tx, string) error { return nil }
-			seat := hostedSeatRecord("example-seat", "starting", "outstanding")
+			// A caller-chosen digest must not mark a new reservation redeemed.
+			seat := hostedSeatRecord("example-seat", "vacant", "")
 			seat.Role = "worker"
-			seat.Reservation.Proof = hostedPlaceholderDigest
-			launch := seat.Reservation
-			operator := op.Principal{Kind: op.Operator, CredentialID: launch.Launcher}
+			operator := op.Principal{Kind: op.Operator, CredentialID: exampleID('c', 1)}
+			start := admittedHostedStart(s)
+			bodyStart := map[string]any{"schema_version": 1, "seat": seat.ID, "mode": "new",
+				"launch_proof_sha256": strings.Repeat("a", 64)}
 			mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSeat(tx, seat) })
+			_, err := callMembership(t, store, operator, exampleTime, start, bodyStart)
+			if refusal, ok := errors.AsType[*contract.Refusal](err); !ok || refusal.Code != contract.CodeRequestInvalid {
+				t.Error("caller-chosen hosted start digest was not refused as request_invalid")
+				mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSeat(tx, seat) })
+			}
+			bodyStart["launch_proof_sha256"] = hostedPlaceholderDigest
+			if result, err := callMembership(t, store, operator, exampleTime, start, bodyStart); err != nil || result.Code != contract.CodeOK {
+				t.Fatal("placeholder start did not reserve a hosted seat")
+			}
+			seat = readHostedSeat(t, s, store, seat.ID)
+			launch := seat.Reservation
+			if launch == nil || launch.Proof != hostedPlaceholderDigest || launch.PredecessorLaunchID != "" {
+				t.Fatal("new start did not persist a placeholder reservation without a predecessor")
+			}
+			// At this layer the empty proof exactly matches the placeholder digest.
+			_ = runUpdate(store, exampleTime, func(tx *storage.Tx) error {
+				_, err := s.joinLaunch(&op.Call{Tx: tx, Now: exampleTime, Principal: base}, joinBody{
+					LaunchID: launch.ID, ConversationRef: launch.Conversation, BearerSHA256: exampleJoinHash,
+				})
+				requireHostedHandleRefusal(t, err)
+				return errors.New("roll back handleless join control")
+			})
 			join := s.joinOps()[0]
 			report := hostedSeatOperation(s, "seat.report")
 			const thread = "example-thread"
@@ -76,7 +101,7 @@ func TestHostedAttachRedemption(t *testing.T) {
 
 			otherOperator := operator
 			otherOperator.CredentialID = exampleID('c', 2)
-			_, _, err := callAttach(t, store, report, otherOperator, exampleTime, "foreign-mint", mint, nil)
+			_, _, err = callAttach(t, store, report, otherOperator, exampleTime, "foreign-mint", mint, nil)
 			requireRefusal(t, err, contract.CodeStateConflict, false)
 			mintHandle := func(key string) string {
 				t.Helper()
@@ -146,6 +171,11 @@ func TestHostedAttachRedemption(t *testing.T) {
 			if err != nil || proof == "" {
 				t.Fatal("redemption failed or returned no live proof")
 			}
+			// A valid, wire-shaped proof still cannot replace the handle.
+			withoutHandle := joinRequest("")
+			withoutHandle["launch_id"], withoutHandle["conversation_ref"], withoutHandle["launch_proof"] = launch.ID, launch.Conversation, proof
+			_, _, err = callAttach(t, store, join, base, exampleTime, "no-handle", withoutHandle, nil)
+			requireHostedHandleRefusal(t, err)
 			var intent struct {
 				ID, State string
 			}
@@ -208,6 +238,19 @@ func TestHostedAttachRedemption(t *testing.T) {
 			verifyHostedAttachReadiness(t, s, store, session, launch.ID, proof, challenge, at)
 			checkSeat(sessionID, "ready")
 		})
+	}
+}
+
+func requireHostedHandleRefusal(t *testing.T, err error) {
+	t.Helper()
+	refusal, ok := errors.AsType[*contract.Refusal](err)
+	if !ok || refusal.Code != contract.CodeStateConflict {
+		t.Error("hosted join with a matching digest did not refuse a missing attach handle")
+		return
+	}
+	data, _ := refusal.Data.(map[string]string)
+	if len(data) != 2 || data["pointer"] != "/attach_handle" || data["reason"] != "missing" {
+		t.Error("hosted join refusal must use the frozen missing-field diagnostic for /attach_handle")
 	}
 }
 

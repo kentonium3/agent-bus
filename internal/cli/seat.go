@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/launcher"
 )
 
@@ -60,8 +59,8 @@ type seatData struct {
 	Launch seatLaunch
 }
 
-func (view seatView) hostedClosed() bool {
-	return view.Backend == "hosted" && !core.HostedLaunchAllowed()
+func (view seatView) hosted() bool {
+	return view.Backend == "hosted"
 }
 
 func seatStatus(ctx context.Context, c *Client, root, seat string) (Reply, seatView, error) {

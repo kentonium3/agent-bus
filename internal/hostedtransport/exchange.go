@@ -1,4 +1,4 @@
-//go:build hostedintegration && (linux || darwin)
+//go:build linux || darwin
 
 package hostedtransport
 

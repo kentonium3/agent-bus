@@ -142,6 +142,20 @@ func (c *Client) replay(
 	} else if rotating.Session != "" {
 		reply = run.verifiedRotation(reply, attach...)
 	}
+	if cmd.operation == "session.join" && (len(attach) == 0 || !attach[0]) {
+		var data map[string]json.RawMessage
+		if json.Unmarshal(reply.Data, &data) == nil && data["launch_proof"] != nil {
+			delete(data, "launch_proof")
+			reply.Data = jsonValue(data)
+			var envelope map[string]json.RawMessage
+			if json.Unmarshal(reply.Raw, &envelope) != nil || envelope == nil {
+				reply = localReply(cmd.operation, contract.Refuse(contract.CodeResponseInvalid))
+			} else {
+				envelope["data"] = reply.Data
+				reply.Raw = jsonValue(envelope)
+			}
+		}
+	}
 	return run.finish(reply, sent, true)
 }
 

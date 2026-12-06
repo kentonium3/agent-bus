@@ -28,6 +28,7 @@
             "request_too_large",
             "version_unsupported",
             "method_not_allowed",
+            "re_pair_required",
             "unauthenticated",
             "internal_error",
             "retry_key_reused",

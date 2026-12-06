@@ -12,16 +12,18 @@ go run ./cmd/contract-test validate docs/design/slice-4-contracts
 ```
 
 [Surface contracts](surfaces.md) define the wire and lifecycle behavior.
-The [test index](contract-tests.md) identifies 79 active cases. The pin generator
+The [test index](contract-tests.md) identifies 80 active cases. The pin generator
 covers the D74 journal, suite-local pairing schema, managed action and six
 hosted create vectors, together with the seven D75 handover cases.
 
 The contract-first checkpoint runs strict validation, then expects exactly five
 `harness:hosted_create_check` gaps and 66 passes from the logical-time candidate.
-The combined candidate requires 79 passes with zero gaps, failures and OS exclusions
+The combined candidate requires 80 passes with zero gaps, failures and OS exclusions
 on Linux and macOS. The managed gate takes the untagged release helper from
 `AGENT_BUS_4D_PRODUCT_BIN` and the tagged command-test executable from
-`AGENT_BUS_4D_TEST_BIN`. The live test requires a separate operator run.
+`AGENT_BUS_4D_TEST_BIN`. The re-pair vector builds its own local candidate with
+`hostedintegration,contractclock` to reach T3 first contact while shipped admission is closed.
+The live test requires a separate operator run.
 
 | Launch harness action | Arguments | Effect |
 |---|---|---|

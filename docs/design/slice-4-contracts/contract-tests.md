@@ -1,7 +1,7 @@
 # Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. There are 79 active cases on Linux and macOS. The 66
+the repository root. There are 80 active cases on Linux and macOS. The 66
 Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
 D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
 Slice 4c amends `seat-configure` in place. `ho-guards` owns literal coverage of
@@ -188,10 +188,11 @@ test installs the hook. Action evidence uses fixed symbols and counts.
 | `hc-launch-lookup-reopen` | Same launch bytes before direct projection, typed miss and nested-ID mismatch, changed target or payload with zero writes, executable-upgrade reopen, fenced uncertainty, both legacy journal forms and malformed or unsafe D74 | `outcome_unknown`, `state_conflict`, `retry_key_reused`, `record_corrupt`, `unsafe_location`, `busy` | D74 |
 | `hc-hosted-create-closed-control` | Both providers on the same safely enabled fixture. Release and `contractclock` CLI and authenticated HTTP start and resume produce zero new reservations, child launches and T3 calls. The ordinary tagged command makes zero hosted writes and the harness creates from the same seeded owned reservation. Historical receipt replay is checked separately | `could_not_check` | D71, D74 |
 | `hc-hosted-origin-mismatch` | For both providers, the installed create hook succeeds at the bound origin, refuses a second listener advertising the same environment ID before sending credentials or writing, then succeeds at the original origin with the same thread | `state_conflict` | D74 |
+| `hc-hosted-re-pair-required` | A tagged start with a discoverable environment and missing pairing returns the literal refusal and re-pair guidance | `re_pair_required` | D79 |
 
 Before action registration, the 4d contract-first gate required 66 passes and
 five pending `harness:hosted_create_check` results, with zero product failures
-and OS exclusions. The combined candidate requires 79 passes and zero gaps,
+and OS exclusions. The combined candidate requires 80 passes and zero gaps,
 failures and exclusions. CI retains the separately pinned format-3 baseline
 of 60 passes and requires the `seat-http-pipeline` trace for steps 25–53 and
 the D75 handover step evidence.
@@ -261,7 +262,7 @@ For both providers, `hc-hosted-origin-mismatch` exercises one installed create
 hook against two listeners with the same environment ID. The matching origin
 creates the thread and remains usable after the second origin is refused with
 `state_conflict`. The second listener gets zero credential-bearing requests and
-zero writes. The Slice-4 gate expects 79 passes, zero failures, zero gaps and
+zero writes. At 4e.2a1 the Slice-4 gate expected 79 passes, zero failures, zero gaps and
 zero exclusions on Linux and macOS.
 
 1. **Single-user hosts only.** C-003 limits hosted seats to single-user machines

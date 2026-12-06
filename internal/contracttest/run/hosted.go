@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -195,6 +197,8 @@ func handleHostedFixture(ctx context.Context, x *executor, args hostedFixtureArg
 	switch args.Kind {
 	case "target":
 		return x.makeHostedTarget()
+	case "unpaired_environment":
+		return x.hostedUnpairedEnvironment(ctx)
 	case "legacy_readiness":
 		return x.hostedLegacyReadiness(ctx)
 	case "seed_other_suite", "assert_other_suite":
@@ -264,6 +268,49 @@ func handleHostedFixture(ctx context.Context, x *executor, args hostedFixtureArg
 	default:
 		return errors.New("unknown hosted fixture operation")
 	}
+}
+
+// The literal CLI expectation needs a real admitted start while the shipped
+// candidate is closed. Build the tagged helper locally for this vector.
+func (x *executor) hostedUnpairedEnvironment(ctx context.Context) error {
+	if x.vectorID != "hc-hosted-re-pair-required" || x.serverRunning() {
+		return errors.New("unpaired environment requires the stopped re-pair vector")
+	}
+	root, err := load.FindModuleRoot(x.pkgRoot)
+	if err != nil {
+		return errors.New("cannot locate the re-pair fixture module")
+	}
+	tagged := filepath.Join(x.tmp, "agent-bus-tagged")
+	cmd := exec.CommandContext(ctx, "go", "build", "-mod=readonly", "-tags=hostedintegration,contractclock", "-o", tagged, "./cmd/agent-bus")
+	cmd.Dir = root
+	cmd.Env = append(cmd.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off", "GOWORK=off", "GOTELEMETRY=off", "GOVCS=*:off")
+	if err := cmd.Run(); err != nil {
+		return errors.New("cannot build the tagged re-pair fixture")
+	}
+	const runtimeDir = "hosted-target/home/userdata"
+	if err := x.workspace.Mkdir(runtimeDir, 0700); err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return errors.New("cannot allocate hosted descriptor listener")
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/.well-known/t3/environment" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"environmentId":"example-environment"}`))
+	}))
+	server.Listener = listener
+	server.Start()
+	x.cleanup(func() error { server.Close(); return nil })
+	body := fmt.Appendf(nil, `{"version":1,"pid":%d,"origin":%q}`, os.Getpid(), server.URL)
+	if err := x.workspace.WriteFile(runtimeDir+"/server-runtime.json", body, 0600); err != nil {
+		return err
+	}
+	x.cli = tagged
+	return nil
 }
 
 func (x *executor) makeHostedTarget() error {

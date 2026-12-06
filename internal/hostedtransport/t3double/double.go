@@ -72,6 +72,11 @@ type turn struct {
 	sequence            int
 }
 
+type Project struct {
+	ID            string `json:"id"`
+	WorkspaceRoot string `json:"workspaceRoot"`
+}
+
 type Fixture struct {
 	server       *httptest.Server
 	code, bearer string
@@ -80,6 +85,7 @@ type Fixture struct {
 	mu                 sync.Mutex
 	counts             Counts
 	providerConfig     string
+	projects           []Project
 	used               bool
 	threads            map[string]string // command ID to committed thread ID
 	lastLaunch         [32]byte
@@ -117,6 +123,12 @@ func (f *Fixture) Counts() Counts {
 	out := f.counts
 	out.Threads = len(f.threads)
 	return out
+}
+
+func (f *Fixture) SetProjects(projects ...Project) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.projects = slices.Clone(projects)
 }
 
 // SetClaudeInstance adds a second Claude instance with the ordinary model.
@@ -376,6 +388,13 @@ func (f *Fixture) dispatch(method string, payload []byte) (string, Action) {
 		response := cmp.Or(f.providerConfig, config)
 		f.mu.Unlock()
 		return success(response), f.action("config")
+	case "orchestration.getArchivedShellSnapshot":
+		f.mu.Lock()
+		body, _ := json.Marshal(struct {
+			Projects []Project `json:"projects"`
+		}{append([]Project{}, f.projects...)})
+		f.mu.Unlock()
+		return success(string(body)), Action{}
 	case "orchestration.launchThread":
 		return f.launch(payload)
 	case "orchestration.dispatchCommand":

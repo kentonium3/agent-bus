@@ -48,21 +48,21 @@ import (
 // Workers run the CLI, or explicit attempt recovery, with the hosted hook installed.
 func TestMain(m *testing.M) {
 	args := os.Args
-	if len(args) < 8 || args[1] != "--hosted-worker" {
+	if len(args) < 6 || args[1] != "--hosted-worker" {
 		os.Exit(m.Run())
 	}
-	installHostedWorker(context.Background(), args[2], args[3], args[4], strings.TrimSuffix(args[4], "_code")+"-model", args[5], func(stage string) {
-		if stage == args[6] {
+	installHostedWorker(context.Background(), args[2], args[3], func(stage string) {
+		if stage == args[4] {
 			_, _ = os.Stdout.WriteString(stage)
 			time.Sleep(15 * time.Second)
 			os.Exit(125)
 		}
 	})
-	if args[7] != "replay" {
-		os.Exit(run(args[7:], nil, os.Stdout, os.Stderr, commandMain, attachMain))
+	if args[5] != "replay" {
+		os.Exit(run(args[5:], nil, os.Stdout, os.Stderr, commandMain, attachMain))
 	}
 	if local, err := cli.DefaultLocal(); err == nil {
-		if reply, err := cli.NewClient(local, commandClock).ReplayAttempt(context.Background(), args[8]); err == nil {
+		if reply, err := cli.NewClient(local, commandClock).ReplayAttempt(context.Background(), args[6]); err == nil {
 			fmt.Println(string(reply.Raw))
 			os.Exit(contract.ExitCode(reply.Code))
 		}
@@ -70,8 +70,8 @@ func TestMain(m *testing.M) {
 	os.Exit(125)
 }
 
-func installHostedWorker(ctx context.Context, root, base, driver, model, project string, checkpoint func(string)) {
-	cli.InstallHostedCreate(root, base, "", driver, model, project, checkpoint, func(root, hat, origin string) (func() error, contract.Code) {
+func installHostedWorker(ctx context.Context, root, base string, checkpoint func(string)) {
+	cli.InstallHostedCreate(root, base, "", checkpoint, func(root, hat, origin string) (func() error, contract.Code) {
 		if ctx.Err() != nil {
 			return nil, contract.CodeCouldNotCheck
 		}
@@ -144,26 +144,39 @@ func (s *hostedSuite) providerSequence(ctx context.Context, p hostedProvider, pr
 		thread, create = input.ThreadID, reply
 		return nil
 	}
-	replay := func(project string, want contract.Code) {
-		installHostedWorker(ctx, s.root, s.base, p.driver, p.model, project, nil)
+	replay := func(want contract.Code) {
+		installHostedWorker(ctx, s.root, s.base, nil)
 		reply, err := client.ReplayAttempt(ctx, s.attemptRef)
 		must(t, err == nil && reply.Code == want && string(reply.Attempt) == strconv.Quote(s.attemptRef), "provider attempt outcome: "+string(want))
 		must(t, s.double == nil || s.double.CleanText(string(reply.Raw)+s.double.RequestLog()), "provider reply and request log canary")
 	}
 	if f := s.double; f != nil {
 		armed = true
-		replay(project, contract.CodeCouldNotCheck)
+		replay(contract.CodeCouldNotCheck)
 		must(t, trips == 1 && f.Counts().Launch == 0 && f.Counts().Threads == 0, "tripwire positive control")
 		trips, armed = 0, false
 	}
-	replay(project, contract.CodeOK)
+	replay(contract.CodeOK)
 	projection, err := s.environment.Lookup(ctx, s.credential, thread)
 	// Match the double's projection and first launch result using this row's thread ID.
 	empty := t3.Projection{Thread: struct{ ID string }{thread}, Messages: []struct{}{}, Runs: []t3.Run{}}
 	must(t, err == nil && thread != "" && reflect.DeepEqual(projection, empty) && create != nil &&
 		reflect.DeepEqual(*create, launchReply{ThreadID: thread, Projection: empty, Resumed: new(bool)}), "create or exact lookup shape")
 	armed = true
-	replay(project+"-changed", contract.CodeRetryKeyReused)
+	if s.double != nil {
+		s.double.SetProjects(t3double.Project{ID: project + "-changed", WorkspaceRoot: s.dir})
+	} else {
+		// Compare with a different retained digest without changing the live project.
+		path := filepath.Join(s.state, "launches", s.launchID+".journal")
+		body := s.read(path)
+		journal := hostedDecode[map[string]json.RawMessage](t, body)
+		create := hostedDecode[map[string]json.RawMessage](t, journal["hosted_create"])
+		create["request_sha256"] = json.RawMessage(strconv.Quote(strings.Repeat("0", 64)))
+		journal["hosted_create"] = hostedValue(json.Marshal(create))(t)
+		must(t, os.WriteFile(path, hostedValue(json.Marshal(journal))(t), 0600) == nil, "changed request digest")
+		defer func() { must(t, os.WriteFile(path, body, 0600) == nil, "restore request digest") }()
+	}
+	replay(contract.CodeRetryKeyReused)
 	must(t, trips == 0, "changed payload reached the write")
 	return []hostedEvidenceRow{
 		{Provider: p.driver, Checkpoint: "select", Outcome: contract.CodeOK, Match: true},
@@ -232,13 +245,13 @@ func TestHostedCreateVector(t *testing.T) {
 				t.Skip("managed fixture executable missing")
 			}
 			if vector.id == "hc-hosted-create-closed-control" {
-				ordinary := filepath.Join(t.TempDir(), "ordinary-tagged")
+				ordinary := filepath.Join(t.TempDir(), "ordinary-shipped")
 				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 				defer cancel()
-				cmd := exec.CommandContext(ctx, "go", "build", "-mod=readonly", "-tags=hostedintegration", "-o", ordinary, "./cmd/agent-bus")
+				cmd := exec.CommandContext(ctx, "go", "build", "-mod=readonly", "-o", ordinary, "./cmd/agent-bus")
 				cmd.Dir = hostedModuleRoot()
 				cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off", "GOWORK=off", "GOTELEMETRY=off", "GOVCS=*:off")
-				must(t, cmd.Run() == nil, "ordinary tagged helper build")
+				must(t, cmd.Run() == nil, "ordinary shipped helper build")
 				t.Setenv("AGENT_BUS_4D_ORDINARY_BIN", ordinary)
 			}
 			for _, p := range hostedProviders {
@@ -251,7 +264,7 @@ func TestHostedCreateVector(t *testing.T) {
 func hostedOriginRows(t *testing.T, p hostedProvider) {
 	s := newHostedSuite(t, p, t3double.New(nil))
 	s.reserveFixture(nil)
-	installHostedWorker(s.ctx, s.root, s.base, p.driver, p.model, managedProject, nil)
+	installHostedWorker(s.ctx, s.root, s.base, nil)
 	client := cli.NewClient(cli.NewLocal(s.state, s.state), commandClock)
 	replay := func(want contract.Code) {
 		t.Helper()
@@ -347,7 +360,7 @@ func hostedTransportRows(t *testing.T, p hostedProvider) {
 		t.Run("stalled-worker", func(t *testing.T) {
 			s := newHostedSuite(t, p, hostedDouble("launch-after-commit", func(*t3double.Fixture) t3double.Action { return t3double.Action{Mode: "stall"} }))
 			s.reserveFixture(nil)
-			s.call(s.worker, contract.CodeOutcomeUnknown, s.workerArgs(managedProject, "", s.startArgs(s.key)...)...)
+			s.call(s.worker, contract.CodeOutcomeUnknown, s.workerArgs("", s.startArgs(s.key)...)...)
 			s.effects(1, 1, 0, nil)
 		})
 	}
@@ -502,6 +515,7 @@ func newHostedSuiteContext(t *testing.T, ctx context.Context, p hostedProvider, 
 	must(t, err == nil, "private fixture directory")
 	s := newHostedSuiteIn(t, ctx, p, dir, os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN"), os.Getenv("AGENT_BUS_4D_PRODUCT_BIN"))
 	s.double, s.base, s.worker = double, double.Base(t), hostedValue(os.Executable())(t)
+	double.SetProjects(t3double.Project{ID: managedProject, WorkspaceRoot: dir})
 	s.clock = clockwire.Wire(t.TempDir())
 	s.env = append(s.env, clockwire.Env+"="+string(s.clock))
 	host, _, err := net.SplitHostPort(strings.TrimPrefix(double.Origin(), "http://"))
@@ -537,6 +551,8 @@ func (s *hostedSuite) provision(host string, err error) *hostedSuite {
 	s.start(s.candidate)
 	setup := fixture.HostedSeat{Project: managedProject, Seat: managedSeat, Role: managedRole, Machine: managedMachine, Driver: p.driver, Workspace: dir, Instructions: "Fixture"}
 	must(t, setup.Provision(s.post) == nil, "provision hosted seat")
+	config := fmt.Appendf(nil, `{"models":{%q:%q}}`, p.driver, p.model)
+	must(t, os.WriteFile(filepath.Join(s.state, "hosted.json"), config, 0600) == nil, "fixture hosted model")
 	s.stop()
 	return s
 }
@@ -547,8 +563,8 @@ func (s *hostedSuite) command(ctx context.Context, binary string, args ...string
 	return cmd
 }
 
-func (s *hostedSuite) workerArgs(project, checkpoint string, args ...string) []string {
-	return append([]string{"--hosted-worker", s.root, s.base, s.driver, project, checkpoint}, args...)
+func (s *hostedSuite) workerArgs(checkpoint string, args ...string) []string {
+	return append([]string{"--hosted-worker", s.root, s.base, checkpoint}, args...)
 }
 
 func (s *hostedSuite) startArgs(key string) []string {
@@ -764,13 +780,18 @@ func (s *hostedSuite) id(prefix byte) string {
 	return hostedValue(contract.NewID(prefix))(s.t)
 }
 
-// launchPayload rebuilds the exact create payload from the retained launch journal.
-func (s *hostedSuite) launchPayload() (string, []byte) {
+func (s *hostedSuite) launchIdentity() (command, thread string) {
 	journal := hostedDecode[map[string]any](s.t, s.read(filepath.Join(s.state, "launches", s.launchID+".journal")))
 	ids, _ := journal["hosted_create"].(map[string]any)
-	command, _ := ids["command_id"].(string)
-	thread, _ := ids["thread_id"].(string)
+	command, _ = ids["command_id"].(string)
+	thread, _ = ids["thread_id"].(string)
 	must(s.t, journal["attempt"] == s.attemptRef && command != "" && thread != "", "retained launch identity")
+	return command, thread
+}
+
+// launchPayload rebuilds the exact create payload from the retained launch journal.
+func (s *hostedSuite) launchPayload() (string, []byte) {
+	command, thread := s.launchIdentity()
 	payload, err := t3.EncodeCreate(t3.CreateInput{CommandID: command, ThreadID: thread, ProjectID: managedProject,
 		Title:          launcher.SeatTitle(managedProject, managedRole, managedMachine, managedSeat),
 		ModelSelection: t3.ModelSelection{InstanceID: s.instance, Model: s.model}})
@@ -804,7 +825,7 @@ func hostedLostRows(t *testing.T, p hostedProvider) {
 			s.reserveFixture(nil)
 			if row.kill {
 				const point = "hosted_reply"
-				cmd := s.command(t.Context(), s.worker, s.workerArgs(managedProject, point, s.startArgs(s.key)...)...)
+				cmd := s.command(t.Context(), s.worker, s.workerArgs(point, s.startArgs(s.key)...)...)
 				pipe, err := cmd.StdoutPipe()
 				must(t, err == nil && cmd.Start() == nil, "start checkpoint worker")
 				t.Cleanup(func() { _, _ = cmd.Process.Kill(), cmd.Wait() })
@@ -814,7 +835,7 @@ func hostedLostRows(t *testing.T, p hostedProvider) {
 				_, err = io.ReadFull(pipe, marker[:])
 				must(t, err == nil && string(marker[:]) == point && cmd.Process.Kill() == nil && cmd.Wait() != nil, "kill after reply and before lookup")
 			} else {
-				s.call(s.worker, contract.CodeOutcomeUnknown, s.workerArgs(managedProject, "", s.startArgs(s.key)...)...)
+				s.call(s.worker, contract.CodeOutcomeUnknown, s.workerArgs("", s.startArgs(s.key)...)...)
 			}
 			thread, payload := s.launchPayload()
 			s.effects(1, map[bool]int{true: 1}[row.kill], 0, payload)
@@ -824,7 +845,7 @@ func hostedLostRows(t *testing.T, p hostedProvider) {
 			}
 			var waits []func(contract.Code) []byte
 			for _, args := range reopens {
-				waits = append(waits, s.spawn(s.worker, s.workerArgs(managedProject, "", args...)...))
+				waits = append(waits, s.spawn(s.worker, s.workerArgs("", args...)...))
 			}
 			for _, wait := range waits {
 				wait(contract.CodeOK)
@@ -850,7 +871,7 @@ func hostedLookupRows(t *testing.T, p hostedProvider) {
 				}
 				return nil
 			})
-			s.call(s.worker, contract.CodeOutcomeUnknown, s.workerArgs(managedProject, "", s.startArgs(s.key)...)...)
+			s.call(s.worker, contract.CodeOutcomeUnknown, s.workerArgs("", s.startArgs(s.key)...)...)
 			_, payload := s.launchPayload()
 			s.effects(1, 1, 1, payload)
 			attempt := hostedDecode[map[string]any](t, s.read(filepath.Join(s.state, "attempts", s.attemptRef+".json")))
@@ -858,6 +879,8 @@ func hostedLookupRows(t *testing.T, p hostedProvider) {
 			must(t, attempt["state"] == "pending_reconciliation" && dispatch["state"] == "dispatching" && dispatch["launch_id"] == s.launchID, "durable uncertain attempt evidence")
 			switch row {
 			case "lookup-mismatch":
+				command, _ := s.launchIdentity()
+				before[0].(map[string]any)["hosted_create_claim"] = fmt.Sprintf("%x", sha256.Sum256([]byte(command)))
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
 				must(t, s.clock.Mark(clockwire.Time, s.deadline) == nil && s.clock.Mark(clockwire.Sweep, s.deadline) == nil, "advance logical join deadline")
@@ -869,12 +892,13 @@ func hostedLookupRows(t *testing.T, p hostedProvider) {
 					return nil
 				})
 			case "changed-payload":
-				s.call(s.worker, contract.CodeRetryKeyReused, s.workerArgs("different-project", "", "replay", s.attemptRef)...)
+				s.double.SetProjects(t3double.Project{ID: "different-project", WorkspaceRoot: s.dir})
+				s.call(s.worker, contract.CodeRetryKeyReused, s.workerArgs("", "replay", s.attemptRef)...)
 				s.effects(1, 1, 1, payload)
 			case "changed-executable":
 				copied := filepath.Join(t.TempDir(), "copied-worker")
 				must(t, os.WriteFile(copied, s.read(s.worker), 0700) == nil, "copy executable")
-				s.call(copied, contract.CodeOK, s.workerArgs(managedProject, "", "replay", s.attemptRef)...)
+				s.call(copied, contract.CodeOK, s.workerArgs("", "replay", s.attemptRef)...)
 				s.effects(2, 1, 2, payload)
 			}
 		})
@@ -974,7 +998,7 @@ func hostedClosedRows(t *testing.T, p hostedProvider) {
 			must(t, os.WriteFile(key, []byte(row.key+"\n"), 0600) == nil, "control key")
 			bin, args := os.Getenv("AGENT_BUS_4D_ORDINARY_BIN"), s.startArgs(key)
 			if row.name != "nil-hook" {
-				bin, args = s.worker, s.workerArgs(managedProject, "", args...)
+				bin, args = s.worker, s.workerArgs("", args...)
 			}
 			receipt := hostedDecode[map[string]any](t, s.call(bin, row.want, args...))
 			if row.want == contract.CodeOK {
