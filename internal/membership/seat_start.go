@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -42,6 +43,11 @@ func seatStartScope(c *op.Call) ([]any, error) {
 }
 
 func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
+	return s.startSeatWithAdmission(c, false)
+}
+
+// The admitted path reruns start checks in the reservation transaction.
+func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Result, error) {
 	var body struct {
 		Seat, Mode string
 		Proof      string `json:"launch_proof_sha256"`
@@ -67,8 +73,9 @@ func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, missingSeat(err)
 	}
 	var resume sessionRecord
+	var predecessor intentRecord
 	if body.Mode == "resume" {
-		resume, _, err = s.resumeSeat(c, r)
+		resume, predecessor, err = s.resumeSeat(c, r)
 		if errors.Is(err, errSeatContinuity) {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithData(data)
 		}
@@ -101,11 +108,13 @@ func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, missingSeat(err)
 	}
 	if r.Backend == "hosted" {
-		if core.HostedLaunchAllowed() {
-			return contract.Result{}, errors.New("starting a hosted launch is unimplemented")
+		if !admitted || !core.HostedLaunchAllowed(runtime.GOOS, r.Provider) {
+			c.HostedStartSeat = r.ID
+			return contract.Result{}, nil
 		}
-		c.HostedStartSeat = r.ID
-		return contract.Result{}, nil
+		if body.Proof != hostedPlaceholderDigest {
+			return contract.Result{}, invalidSeatField("/launch_proof_sha256", "format")
+		}
 	}
 	if r.Backend == "terminal" && body.Proof == hostedPlaceholderDigest {
 		return contract.Result{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(data).
@@ -122,6 +131,9 @@ func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
 	at := c.Now.Add(time.Duration(policy.Expiry.LaunchJoinSeconds) * time.Second)
 	launch := seatLaunch{seatLaunchView: seatLaunchView{id, conversation, body.Mode, contract.FormatTime(c.Now),
 		contract.FormatTime(at), "outstanding", "unknown", ""}, Launcher: c.Principal.CredentialID, Proof: body.Proof}
+	if r.Backend == "hosted" && predecessor.LaunchID != nil {
+		launch.PredecessorLaunchID = *predecessor.LaunchID
+	}
 	r.State = "starting"
 	r.Reservation = &launch
 	if err := s.saveSeat(c.Tx, r); err != nil {

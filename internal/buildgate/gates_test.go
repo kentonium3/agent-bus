@@ -28,7 +28,7 @@ type budget struct {
 const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/slice-1-contracts", "internal/hostedtransport", "internal/hostedtransport/t3double", "internal/contracttest/clockwire"
 
 var budgets = []budget{
-	{"contract", 1327, []string{"internal/contract", "internal/core", embeddedContracts}}, // #143: exact receiver cap
+	{"contract", 1356, []string{"internal/contract", "internal/core", embeddedContracts}}, // WP01: per-provider hosted policy, measured +29
 	{"platform", 2005, []string{"internal/platform"}},                                     // kentonium3/agent-bus#88a: measured +95 for Windows service log
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 979, []string{"internal/identity"}},

@@ -101,7 +101,7 @@ func (h *handler) admitHosted(ctx context.Context, seat string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !core.HostedLaunchAllowed() {
+	if !core.HostedLaunchAllowed("", "" /* provider admission is wired in WP02 */) {
 		return hostedAdmissionRefusal(seat, nil)
 	}
 	return errors.New("hosted admission with launch enabled is unimplemented")

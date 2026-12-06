@@ -302,7 +302,7 @@ func (s *Service) HostedSeatSnapshot(tx *storage.Tx) ([]core.HostedSeat, error) 
 var hostedAttachOpened func(*seatLaunch) bool
 
 func (r seatRecord) hostedLaunchClosed() bool {
-	return r.Backend == "hosted" && !core.HostedLaunchAllowed() &&
+	return r.Backend == "hosted" &&
 		(hostedAttachOpened == nil || !hostedAttachOpened(r.Reservation))
 }
 
