@@ -30,6 +30,7 @@ func TestUntaggedHostedAttachUnavailable(t *testing.T) {
 
 func TestCommandTable(t *testing.T) {
 	rows := []string{
+		"hosted.pair root model",
 		"controller.compact root",
 		"controller.configure root hat origin listen hosted-backend hosted-program hosted-home",
 		"controller.migrate root plan journal",

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/install"
@@ -81,7 +82,9 @@ func TestHostedLive(t *testing.T) {
 	project := hostedValue(readHostedTTY(ctx, os.Stdin, "Create a disposable project in the dedicated T3 and type its id: "))(t) // the project can only exist once the base does
 	must(t, hostedProjectID.MatchString(project), "live_parameters_refused")
 	environment = hostedValue(base.witness(ctx))(t)
-	code = hostedValue(readHostedTTY(ctx, os.Stdin, "Run t3 pair for the dedicated base with read and operate scopes, then type its code: "))(t)
+	var readCode bool
+	code, readCode = cli.ReadHostedTTY(ctx, os.Stdin, "Run t3 pair for the dedicated base with read and operate scopes, then type its code: ", pairGetMode, pairSetAndFlush)
+	must(t, readCode, "pairing_code_input_refused")
 	credential = hostedValue(environment.Exchange(ctx, code))(t)
 	t.Cleanup(func() { hostedLoad = install.LoadT3Pairing })
 	hostedLoad = func(root, hat, origin, id string) (string, time.Time, contract.Code) {

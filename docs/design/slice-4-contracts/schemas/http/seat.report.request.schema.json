@@ -18,6 +18,18 @@
         "hold_epoch": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
         },
+        "thread_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "description": "Mint a private hosted attach handle for this thread."
+        },
+        "hosted_step": {
+          "enum": ["claim", "arm", "abandon"]
+        },
+        "claim": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256",
+          "description": "Digest of the journaled hosted create command ID."
+        },
         "dispatch": {
           "enum": [
             "outstanding",
@@ -42,16 +54,27 @@
       "additionalProperties": false
     },
     {
-      "anyOf": [
+      "oneOf": [
         {
-          "required": [
-            "dispatch"
-          ]
+          "anyOf": [{"required": ["dispatch"]}, {"required": ["process"]}],
+          "not": {
+            "anyOf": [{"required": ["thread_id"]}, {"required": ["hosted_step"]}, {"required": ["claim"]}]
+          }
         },
         {
-          "required": [
-            "process"
-          ]
+          "required": ["thread_id"],
+          "not": {
+            "anyOf": [{"required": ["dispatch"]}, {"required": ["process"]}, {"required": ["hosted_step"]}, {"required": ["claim"]}]
+          }
+        },
+        {
+          "required": ["hosted_step"],
+          "not": {
+            "anyOf": [{"required": ["thread_id"]}, {"required": ["dispatch"]}, {"required": ["process"]}]
+          },
+          "if": {"properties": {"hosted_step": {"const": "claim"}}},
+          "then": {"required": ["claim"]},
+          "else": {"not": {"required": ["claim"]}}
         }
       ]
     }

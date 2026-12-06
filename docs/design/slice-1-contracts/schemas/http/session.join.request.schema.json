@@ -28,6 +28,15 @@
         "launch_proof": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_proof"
         },
+        "attach_handle": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{43}$",
+          "description": "Private hosted attach handle. Redeem it with the launch and thread identifiers."
+        },
+        "thread_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+        },
         "channel_confirmation": {
           "enum": ["current", "fresh"],
           "description": "Private launch-bound attach form. The live bound session reads the current challenge or requests a fresh channel confirmation."
@@ -75,13 +84,22 @@
       }
     },
     {
-      "dependentRequired": {
-        "launch_proof": [
-          "launch_id"
-        ],
-        "launch_id": [
-          "launch_proof"
-        ]
+      "if": {"required": ["attach_handle"]},
+      "then": {
+        "required": ["launch_id", "thread_id", "bearer_sha256"],
+        "not": {
+          "anyOf": [
+            {"required": ["launch_proof"]},
+            {"required": ["channel_confirmation"]}
+          ]
+        }
+      },
+      "else": {
+        "not": {"required": ["thread_id"]},
+        "dependentRequired": {
+          "launch_proof": ["launch_id"],
+          "launch_id": ["launch_proof"]
+        }
       }
     },
     {

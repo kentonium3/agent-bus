@@ -1,4 +1,4 @@
-//go:build hostedintegration && (linux || darwin)
+//go:build linux || darwin
 
 package membership
 
@@ -8,7 +8,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-func init() {
+func installHostedCloseout() {
 	hostedEvidenceGate = func(r seatRecord, c *op.Call, stop bool) (bool, bool) {
 		if r.Reservation == nil {
 			return false, false
