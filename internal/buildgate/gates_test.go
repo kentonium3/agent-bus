@@ -33,7 +33,7 @@ var budgets = []budget{
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1302, []string{"internal/governance"}},
-	{"membership", 5123, []string{"internal/membership"}}, // WP02: measured +4 for the admitted start and pending hosted receipt replay
+	{"membership", 5120, []string{"internal/membership"}}, // WP02: measured +1 for the admitted start
 	{"messaging", 2421, []string{"internal/messaging"}},   // #143: min(2450, 2351 * 103 / 100)
 	{"roster", 357, []string{"internal/roster"}},
 	{"manager", 550, []string{"internal/manager"}},

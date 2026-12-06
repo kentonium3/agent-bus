@@ -309,20 +309,24 @@ func TestHostedStartAdmission(t *testing.T) {
 					second := start("lost-reply")
 					// The API must check the real OS and stored provider before reserving.
 					started := assertHostedStarted(t, f.wiringFixture, first, seat)
-					// A lost reply must replay the same reservation even if admission becomes unavailable.
+					// Reporting success before join verification would strand a launch after a lost reply.
 					f.h.app.Hosted = nil
-					var original, replay struct {
-						Operation string
-						Replayed  bool
-						Data      json.RawMessage
-					}
-					attachMust(t, json.Unmarshal(first.Body.Bytes(), &original))
 					for _, retry := range []*httptest.ResponseRecorder{second, start("lost-reply")} {
-						hostedCode(t, retry, contract.CodeOK)
+						var replay struct {
+							Operation string
+							Code      contract.Code
+							Data      struct {
+								Own    bool `json:"own_reservation"`
+								Launch testSeatLaunch
+							}
+						}
 						attachMust(t, json.Unmarshal(retry.Body.Bytes(), &replay))
-						if original.Operation != "seat.start" || replay.Operation != original.Operation || !replay.Replayed ||
-							!bytes.Equal(original.Data, replay.Data) {
-							t.Fatal("same-key retry did not replay the original seat.start outcome")
+						if replay.Code != contract.CodeBusy || retry.Code != http.StatusConflict {
+							t.Errorf("pending retry returned HTTP %d with %s, want HTTP 409 with busy", retry.Code, replay.Code)
+							continue
+						}
+						if replay.Operation != "seat.start" || !replay.Data.Own || replay.Data.Launch.ID != started.Launch.ID {
+							t.Error("same-key retry did not identify the original reservation as owned")
 						}
 					}
 					var current testSeatResult

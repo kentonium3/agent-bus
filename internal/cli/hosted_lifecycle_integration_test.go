@@ -38,7 +38,7 @@ func TestHostedLifecycle(t *testing.T) {
 	}
 	for _, provider := range []struct{ driver, model string }{{"claude_code", "claude-model"}, {"codex", "codex-model"}} {
 		t.Run(provider.driver, func(t *testing.T) {
-			f, launch, conversation, handle := bootstrapHostedSeat(t, tagged, provider.driver, provider.model)
+			f, launch, conversation, handle := bootstrapHostedSeat(t, tagged, provider.driver, provider.model, provider.driver == "codex")
 			thread := f.thread(launch)
 			type binding struct {
 				Session, Bearer string
@@ -100,10 +100,7 @@ func TestHostedLifecycle(t *testing.T) {
 
 			command := func(want contract.Code, args ...string) {
 				t.Helper()
-				raw, err := json.Marshal(append(args, "--root", f.root, "--json"))
-				shippedMust(t, err)
-				cmd := f.replayWorker("", provider.driver, provider.model)
-				cmd.Env = append(cmd.Env, "AGENT_BUS_TEST_HOSTED_COMMAND="+string(raw))
+				cmd := f.hostedCommandWorker(provider.driver, provider.model, args...)
 				var stderr bytes.Buffer
 				cmd.Stderr = &stderr
 				out, err := cmd.Output()

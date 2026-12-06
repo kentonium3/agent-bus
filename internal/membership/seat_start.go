@@ -268,9 +268,6 @@ func (s *Service) replaySeatResult(c *op.Call, result contract.Result) (contract
 		if launch == nil || launch.ID != launchViewID(data.Launch) {
 			return result, errors.New("pending seat receipt has no matching launch")
 		}
-		if data.Seat.Backend == "hosted" && core.HostedLaunchAllowed(runtime.GOOS, data.Seat.Provider) {
-			return result, nil
-		}
 		return result, busySeat(c.Now, r.ID, launch.seatLaunchView, true)
 	}
 	view := s.seatView(c, r)

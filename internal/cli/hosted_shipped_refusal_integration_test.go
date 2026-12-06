@@ -29,7 +29,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/core"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
-	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/install"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -45,7 +44,7 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 	}
 	for _, provider := range []struct{ driver, model string }{{"claude_code", "claude-model"}, {"codex", "codex-model"}} {
 		t.Run(provider.driver, func(t *testing.T) {
-			f, launch, conversation, handle := bootstrapHostedSeat(t, tagged, provider.driver, provider.model)
+			f, launch, conversation, handle := bootstrapHostedSeat(t, tagged, provider.driver, provider.model, false)
 			thread := f.thread(launch)
 			proof := string(f.readLocal("launches", launch, "proof"))
 			var bearers struct {
@@ -179,7 +178,7 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 }
 
 // Bootstrap a real tagged controller with the explicitly installed attach hook.
-func bootstrapHostedSeat(t *testing.T, tagged, driver, model string) (*shippedRefusalFixture, string, string, string) {
+func bootstrapHostedSeat(t *testing.T, tagged, driver, model string, dropFirstReply bool) (*shippedRefusalFixture, string, string, string) {
 	f := newShippedRefusalFixture(t, tagged, driver)
 	f.start(tagged)
 	f.call(tagged, nil, contract.CodeOK, "identity", "issue", "--max-registrations", "1",
@@ -190,7 +189,25 @@ func bootstrapHostedSeat(t *testing.T, tagged, driver, model string) (*shippedRe
 	f.pair()
 	f.start(tagged)
 
-	worker := f.hostedCommandWorker(driver, model, "start", "--seat", "fixture-seat", "--new", "--retry-key-file", f.keyFile)
+	start := []string{"start", "--seat", "fixture-seat", "--new", "--retry-key-file", f.keyFile}
+	if dropFirstReply {
+		// A lost reservation reply must leave the same keyed start able to create the thread.
+		worker := f.hostedCommandWorker(driver, model, start...)
+		worker.Env = append(worker.Env, "AGENT_BUS_TEST_DROP_HOSTED_START_REPLY=1")
+		output, err := worker.Output()
+		exit, ok := errors.AsType[*exec.ExitError](err)
+		var reply struct{ Code contract.Code }
+		if !ok || exit.ExitCode() != contract.ExitCode(contract.CodeOutcomeUnknown) ||
+			json.Unmarshal(output, &reply) != nil || reply.Code != contract.CodeOutcomeUnknown || f.double.Counts().Launch != 0 {
+			t.Fatal("lost start reply did not leave an uncertain attempt with zero creates")
+		}
+		var status struct{ Seat struct{ State string } }
+		shippedMust(t, json.Unmarshal(f.request(http.MethodGet, "seat/status?seat=fixture-seat", "", f.operator, nil, contract.CodeOK), &status))
+		if status.Seat.State != "starting" {
+			t.Fatal("controller did not commit the reservation before the reply was lost")
+		}
+	}
+	worker := f.hostedCommandWorker(driver, model, start...)
 	if err := worker.Run(); err != nil {
 		t.Fatalf("tagged start worker failed: %v", err)
 	}
@@ -367,34 +384,24 @@ func (f *shippedRefusalFixture) pair() {
 	}
 }
 
-func (f *shippedRefusalFixture) replayWorker(ref, provider, model string) *exec.Cmd {
-	f.t.Helper()
-	binary, err := os.Executable()
-	shippedMust(f.t, err)
-	// Keep the tagged CLI hooks inside the worker process.
-	cmd := f.command(f.ctx, binary, "-test.run=^TestHostedShippedReplayWorker$")
-	cmd.Env = append(cmd.Env, "AGENT_BUS_TEST_HOSTED_REPLAY="+ref, "AGENT_BUS_TEST_HOSTED_ROOT="+f.root,
-		"AGENT_BUS_TEST_HOSTED_BASE="+f.base, "AGENT_BUS_TEST_HOSTED_PROVIDER="+provider, "AGENT_BUS_TEST_HOSTED_MODEL="+model)
-	return cmd
-}
-
 func (f *shippedRefusalFixture) hostedCommandWorker(provider, model string, args ...string) *exec.Cmd {
 	f.t.Helper()
 	raw, err := json.Marshal(append(args, "--root", f.root, "--json"))
 	shippedMust(f.t, err)
-	cmd := f.replayWorker("", provider, model)
-	cmd.Env = append(cmd.Env, "AGENT_BUS_TEST_HOSTED_COMMAND="+string(raw))
+	binary, err := os.Executable()
+	shippedMust(f.t, err)
+	// Keep the tagged CLI hooks inside the worker process.
+	cmd := f.command(f.ctx, binary, "-test.run=^TestHostedCommandWorker$")
+	cmd.Env = append(cmd.Env, "AGENT_BUS_TEST_HOSTED_COMMAND="+string(raw), "AGENT_BUS_TEST_HOSTED_ROOT="+f.root,
+		"AGENT_BUS_TEST_HOSTED_BASE="+f.base, "AGENT_BUS_TEST_HOSTED_PROVIDER="+provider, "AGENT_BUS_TEST_HOSTED_MODEL="+model)
 	return cmd
 }
 
-func TestHostedShippedReplayWorker(t *testing.T) {
-	ref := os.Getenv("AGENT_BUS_TEST_HOSTED_REPLAY")
+func TestHostedCommandWorker(t *testing.T) {
 	command := os.Getenv("AGENT_BUS_TEST_HOSTED_COMMAND")
-	if ref == "" && command == "" {
-		t.Skip("requires the shipped refusal fixture")
+	if command == "" {
+		t.Skip("requires the hosted command fixture")
 	}
-	local, err := cli.DefaultLocal()
-	shippedMust(t, err)
 	cli.InstallHostedCreate(os.Getenv("AGENT_BUS_TEST_HOSTED_ROOT"), os.Getenv("AGENT_BUS_TEST_HOSTED_BASE"), "",
 		os.Getenv("AGENT_BUS_TEST_HOSTED_PROVIDER"), os.Getenv("AGENT_BUS_TEST_HOSTED_MODEL"), "fixture-project", nil,
 		func(root, hat, origin string) (func() error, contract.Code) {
@@ -408,16 +415,12 @@ func TestHostedShippedReplayWorker(t *testing.T) {
 			return release, contract.CodeOK
 		}, install.LoadT3Pairing)
 	cli.InstallHostedAttach()
-	if command != "" {
-		var args []string
-		shippedMust(t, json.Unmarshal([]byte(command), &args))
-		os.Exit(cli.Main(args, nil, os.Stdout, os.Stderr))
+	if os.Getenv("AGENT_BUS_TEST_DROP_HOSTED_START_REPLY") == "1" {
+		cli.DropHostedStartReply()
 	}
-	reply, err := cli.NewClient(local, nil).ReplayAttempt(t.Context(), ref)
-	shippedMust(t, err)
-	if reply.Code != contract.CodeOK {
-		t.Fatalf("tagged create and attach dispatch returned %s", reply.Code)
-	}
+	var args []string
+	shippedMust(t, json.Unmarshal([]byte(command), &args))
+	os.Exit(cli.Main(args, nil, os.Stdout, os.Stderr))
 }
 
 func (f *shippedRefusalFixture) command(ctx context.Context, bin string, args ...string) *exec.Cmd {
@@ -506,68 +509,6 @@ func (f *shippedRefusalFixture) request(method, path, key, bearer string, body m
 		f.t.Fatalf("%s returned HTTP %d and code %s, want %s", path, reply.Status, response.Code, want)
 	}
 	return response.Data
-}
-
-func (f *shippedRefusalFixture) seedReservation(key, mode, predecessor string) (string, string, string) {
-	f.t.Helper()
-	ref := shippedHash("seat.start\x00" + f.origin + "\x00fixture-seat\x00" + key)[:16]
-	var epoch *int
-	shippedMust(f.t, json.Unmarshal(f.readLocal(platform.AttemptLocksDir, ref+".base"), &epoch))
-	var attempt struct {
-		Intent struct{ Body json.RawMessage }
-	}
-	shippedMust(f.t, json.Unmarshal(f.readLocal("attempts", ref+".json"), &attempt))
-	launch, err := contract.NewID('l')
-	shippedMust(f.t, err)
-	conversation := contract.NewConversationRef()
-	now := time.Now().UTC().Truncate(time.Millisecond)
-	deadline := now.Add(30 * time.Second)
-	intent := map[string]any{"schema_version": 1, "seat": "fixture-seat", "mode": mode, "launch_proof_sha256": shippedHash("")}
-	raw, err := json.Marshal(intent)
-	shippedMust(f.t, err)
-	digest, err := contract.IntentSHA256("seat.start", raw)
-	shippedMust(f.t, err)
-	actualDigest, err := contract.IntentSHA256("seat.start", attempt.Intent.Body)
-	shippedMust(f.t, err)
-	if epoch == nil || *epoch != 0 || actualDigest != digest {
-		f.t.Fatal("hosted preflight did not pin the vacant epoch and empty-proof intent")
-	}
-	f.withStore(true, func(st *storage.Store, tx *storage.Tx, membership *storage.Bucket, seat map[string]any) error {
-		tx.SetNow(now)
-		tx.Change(storage.Change{By: "command", Name: "seat.start"})
-		operator, err := identity.New(st.Owner("identity"), nil, identity.Deps{}).OperatorID(tx)
-		if err != nil {
-			return err
-		}
-		if seat["state"] != "vacant" || seat["hold"] != false || seat["backend"] != "hosted" {
-			return errors.New("expected a vacant, unheld hosted seat before fixture reservation")
-		}
-		if predecessor != "" {
-			var ok bool
-			conversation, ok = seat["conversation_ref"].(string)
-			if !ok || conversation == "" {
-				return errors.New("released seat lost its conversation")
-			}
-		}
-		view := map[string]any{"launch_id": launch, "conversation_ref": conversation, "mode": mode, "reserved_at": contract.FormatTime(now),
-			"join_deadline": contract.FormatTime(deadline), "dispatch": "outstanding", "process": "unknown"}
-		if predecessor != "" {
-			view["predecessor_launch_id"] = predecessor
-		}
-		data, err := json.Marshal(map[string]any{"launch": view, "current": nil,
-			"seat": map[string]any{"id": "fixture-seat", "state": "starting", "hold_epoch": *epoch, "reservation": view}})
-		if err != nil {
-			return err
-		}
-		view["launcher"], view["launch_proof_sha256"] = operator, shippedHash("")
-		seat["state"], seat["reservation"] = "starting", view
-		return errors.Join(membership.PutRecord("seats", []any{"fixture-seat"}, seat),
-			membership.PutIndex("deadlines", []any{uint64(deadline.UnixMilli()), core.RuleIntentDeadline, "seat:fixture-seat"}, nil),
-			tx.ReservePending([]any{"operator", operator, "fixture-seat"}, key, storage.Reservation{
-				Operation: "seat.start", Owner: "membership", IntentSHA256: digest,
-				Result: storage.ReservedResult{Status: "ok", Code: "ok", HTTPStatus: 200, Data: data}}))
-	})
-	return launch, conversation, ref
 }
 
 func (f *shippedRefusalFixture) withStore(write bool, use func(*storage.Store, *storage.Tx, *storage.Bucket, map[string]any) error) {
