@@ -235,7 +235,7 @@ func TestHostedCreateVector(t *testing.T) {
 	}{
 		{"hc-hosted-transport-pairing", hostedTransportRows}, {"hc-hosted-pairing-restore", hostedRestoreRows},
 		{"hc-launch-lost-reply", hostedLostRows}, {"hc-launch-lookup-reopen", hostedLookupRows},
-		{"hc-hosted-create-closed-control", hostedClosedRows},
+		{"hc-hosted-create-closed-control", hostedClosedRows}, {"hc-hosted-create-open-control", hostedOpenRows},
 		{"hc-hosted-origin-mismatch", hostedOriginRows},
 	} {
 		t.Run(vector.id, func(t *testing.T) {
@@ -243,16 +243,6 @@ func TestHostedCreateVector(t *testing.T) {
 				requireHostedExecutables(t)
 			} else if vector.id != "hc-hosted-transport-pairing" && os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN") == "" {
 				t.Skip("managed fixture executable missing")
-			}
-			if vector.id == "hc-hosted-create-closed-control" {
-				ordinary := filepath.Join(t.TempDir(), "ordinary-shipped")
-				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-				defer cancel()
-				cmd := exec.CommandContext(ctx, "go", "build", "-mod=readonly", "-o", ordinary, "./cmd/agent-bus")
-				cmd.Dir = hostedModuleRoot()
-				cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off", "GOWORK=off", "GOTELEMETRY=off", "GOVCS=*:off")
-				must(t, cmd.Run() == nil, "ordinary shipped helper build")
-				t.Setenv("AGENT_BUS_4D_ORDINARY_BIN", ordinary)
 			}
 			for _, p := range hostedProviders {
 				t.Run(strings.TrimSuffix(p.driver, "_code"), func(t *testing.T) { vector.test(t, p) })
@@ -990,29 +980,47 @@ func hostedClosedRows(t *testing.T, p hostedProvider) {
 		want      contract.Code
 	}{
 		{"unowned", "fixture-unowned-create", contract.CodeBusy}, {"failed", failed, contract.CodeStateConflict},
-		{"nil-hook", managedKey, contract.CodeBusy}, {"positive", managedKey, contract.CodeOK},
+		{"closed-retry", managedKey, contract.CodeBusy},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			s.t = t
 			key := filepath.Join(s.dir, row.name+"-key")
 			must(t, os.WriteFile(key, []byte(row.key+"\n"), 0600) == nil, "control key")
-			bin, args := os.Getenv("AGENT_BUS_4D_ORDINARY_BIN"), s.startArgs(key)
-			if row.name != "nil-hook" {
+			bin, args := s.release, s.startArgs(key)
+			if row.name != "closed-retry" {
 				bin, args = s.worker, s.workerArgs("", args...)
 			}
 			receipt := hostedDecode[map[string]any](t, s.call(bin, row.want, args...))
-			if row.want == contract.CodeOK {
-				_, payload := s.launchPayload()
-				s.effects(before.Launch+1, 1, before.Projection+1, payload)
-				must(t, len(s.read(s.childLog)) == 0, "positive create without a terminal child")
-				return
-			}
 			data, _ := receipt["data"].(map[string]any)
 			must(t, (row.name != "unowned" || data["own_reservation"] == false) && (row.name != "failed" || receipt["replayed"] == true), "unowned or failed receipt evidence")
 			noWrites(t, before)
 		})
 		s.t = t
 	}
+}
+
+// hostedOpenRows guards against a fixture passing solely by seeding the reservation.
+func hostedOpenRows(t *testing.T, p hostedProvider) {
+	tagged := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
+	must(t, filepath.IsAbs(tagged), "tagged candidate required")
+	s := newHostedSuite(t, p, t3double.New(nil))
+	s.environment, s.credential = s.pair(s.double, s.base)
+	s.start(tagged)
+	s.call(s.worker, contract.CodeOK, s.workerArgs("", s.startArgs(s.key)...)...)
+	status := hostedDecode[struct {
+		Data struct {
+			Seat struct {
+				Reservation struct {
+					Launch string `json:"launch_id"`
+				}
+			}
+		}
+	}](t, s.call(tagged, contract.CodeOK, "seat", "status", "--seat", managedSeat))
+	s.launchID = status.Data.Seat.Reservation.Launch
+	must(t, s.launchID != "", "real start wrote its reservation")
+	_, payload := s.launchPayload()
+	s.effects(1, 1, 1, payload)
+	must(t, len(s.read(s.childLog)) == 0, "hosted create launched no terminal child")
 }
 
 func hostedRestoreRows(t *testing.T, p hostedProvider) {

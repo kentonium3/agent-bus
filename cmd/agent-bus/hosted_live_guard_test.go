@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
@@ -33,7 +34,6 @@ import (
 const hostedMarker, hostedDestinationRefused = ".hosted-run", "evidence_destination_refused"
 
 var hostedSymbol = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
-var hostedProjectID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`) // T3 project ids are opaque (often UUIDs), so not the symbol pattern
 var errHostedBase, errHostedWitness = errors.New("dedicated_base_refused"), errors.New("instance_witness_refused")
 
 // hostedGate returns the symbolic refusal, asking for the typed confirmation only after every other check passes.
@@ -53,8 +53,8 @@ func hostedGate(selector string, env func(string) string, confirm func() bool) s
 
 func hostedLivePrerequisite(ctx context.Context) string {
 	return hostedGate(flag.Lookup("test.run").Value.String(), os.Getenv, func() bool {
-		line, err := readHostedTTY(ctx, os.Stdin, "If this terminal is private and unrecorded, type private-unrecorded: ")
-		return err == nil && line == "private-unrecorded"
+		line, ok := cli.ReadHostedTTY(ctx, os.Stdin, "If this terminal is private and unrecorded, type private-unrecorded: ", pairGetMode, pairSetAndFlush)
+		return ok && line == "private-unrecorded"
 	})
 }
 
@@ -220,6 +220,8 @@ type hostedEvidenceRow struct {
 	Outcome                 contract.Code
 	Match, Dedup            bool
 	Threads, Messages, Runs int
+	Observation             string `json:",omitempty"`
+	Measurement             int    `json:",omitempty"`
 }
 
 type hostedEvidence struct {
@@ -229,17 +231,29 @@ type hostedEvidence struct {
 	Accounts                                map[string]string
 }
 
+func hostedEvidenceRowValid(row hostedEvidenceRow) bool {
+	switch row.Checkpoint {
+	case "select", "create", "lookup", "changed_payload", "hosted_journal", "hosted_reply":
+		return row.Observation == "" && row.Measurement == 0 &&
+			slices.Contains([]contract.Code{contract.CodeOK, contract.CodeRetryKeyReused, contract.CodeOutcomeUnknown}, row.Outcome)
+	case "NFR-001", "NFR-002":
+		return row.Observation == "" && row.Measurement > 0
+	default:
+		return row.Measurement == 0 && slices.Contains(hostedObservationValues(row.Checkpoint), row.Observation)
+	}
+}
+
 var hostedCaptureChannels = [...]string{"argv", "env", "stdout", "stderr", "controller_log", "t3_stdout", "t3_stderr"}
 
 // writeHostedEvidence scans every required capture and the record, then exclusively creates a 0600 file in the
 // harness-created 0700 directory. A missing capture leaves the criterion pending and the file unwritten.
-func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]string, code, bearer string) string {
-	if code == "" || bearer == "" {
+func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]string, secrets ...string) string {
+	if len(secrets) == 0 || slices.Contains(secrets, "") {
 		return "evidence_secrets_unavailable"
 	}
 	for _, channel := range hostedCaptureChannels {
 		capture, ok := captures[channel]
-		if failure := hostedCaptureFailure(channel, capture, ok, code, bearer); failure != "" {
+		if failure := hostedCaptureFailure(channel, capture, ok, secrets...); failure != "" {
 			return failure
 		}
 	}
@@ -247,13 +261,11 @@ func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]
 	if err != nil || len(data) > hostedCaptureLimit {
 		return "evidence_unavailable"
 	}
-	if failure := hostedCaptureFailure("evidence", string(data), true, code, bearer); failure != "" {
+	if failure := hostedCaptureFailure("evidence", string(data), true, secrets...); failure != "" {
 		return failure
 	}
 	for _, row := range record.Rows {
-		if !slices.ContainsFunc(hostedProviders[:], func(p hostedProvider) bool { return p.driver == row.Provider }) ||
-			!slices.Contains([]string{"select", "create", "lookup", "changed_payload", "hosted_journal", "hosted_reply"}, row.Checkpoint) ||
-			!slices.Contains([]contract.Code{contract.CodeOK, contract.CodeRetryKeyReused, contract.CodeOutcomeUnknown}, row.Outcome) {
+		if !slices.ContainsFunc(hostedProviders[:], func(p hostedProvider) bool { return p.driver == row.Provider }) || !hostedEvidenceRowValid(row) {
 			return "evidence_symbol_refused"
 		}
 	}
@@ -526,5 +538,44 @@ func TestHostedLiveGuardCaseAlias(t *testing.T) {
 		must(t, os.WriteFile(filepath.Join(path, hostedMarker), []byte(base.nonce), 0600) == nil, "fixture copied marker")
 		resolved := hostedValue(filepath.EvalSymlinks(path))(t)
 		must(t, hostedProtected(resolved) && !base.allows(path), "refuse differently cased protected path")
+	}
+}
+
+// TestHostedLiveGuardPhaseRows guards against a Codex carrier decision based on
+// a missing probe, or accepting a live run that exceeded its turn budget.
+func TestHostedLiveGuardPhaseRows(t *testing.T) {
+	for _, row := range []struct {
+		name    string
+		answers []string
+		d3      string
+		green   bool
+	}{
+		{"no-baseline-prompt", []string{"no_prompt", "ok", "pass", "pass", "pass", "pass", "pass", "10", "1600", "bound"}, "inapplicable_no_baseline_prompt", true},
+		{"prompt-suppressed-over-budget", []string{"prompted", "sandbox_refused", "suppressed", "pass", "pass", "pass", "pass", "pass", "11", "1300", "bound"}, "suppressed", false},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			answers := row.answers
+			rows, err := hostedPhaseRows("codex", func(string) string {
+				if len(answers) == 0 {
+					t.Fatal("unexpected observation prompt")
+				}
+				answer := answers[0]
+				answers = answers[1:]
+				return answer
+			})
+			must(t, err == nil && len(answers) == 0 && len(rows) == 11, "all required observations recorded")
+			must(t, rows[2].Checkpoint == "D3" && rows[2].Observation == row.d3 &&
+				rows[9].Checkpoint == "NFR-002" && rows[9].Measurement > 0 &&
+				rows[10].Checkpoint == "NFR-005" && rows[10].Observation == "bound", "record probe, latency and restart readback")
+			must(t, hostedObservationsGreen(rows) == row.green, "turn budget applied")
+			captures := make(map[string]string)
+			for _, channel := range hostedCaptureChannels {
+				captures[channel] = ""
+			}
+			dir := t.TempDir()
+			must(t, os.Chmod(dir, 0700) == nil, "private evidence directory")
+			record := hostedEvidence{Machine: "fixture-host", Rows: rows}
+			must(t, writeHostedEvidence(dir, record, captures, "synthetic-bearer") == "", "phase observations can be stored")
+		})
 	}
 }

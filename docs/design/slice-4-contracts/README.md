@@ -12,16 +12,17 @@ go run ./cmd/contract-test validate docs/design/slice-4-contracts
 ```
 
 [Surface contracts](surfaces.md) define the wire and lifecycle behavior.
-The [test index](contract-tests.md) identifies 80 active cases. The pin generator
-covers the D74 journal, suite-local pairing schema, managed action and six
-hosted create vectors, together with the seven D75 handover cases.
+The [test index](contract-tests.md) identifies 81 active cases. The pin generator
+covers the D74 journal, suite-local pairing schema, managed action and hosted
+create vectors, together with the seven D75 handover cases.
 
 The contract-first checkpoint runs strict validation, then expects exactly five
 `harness:hosted_create_check` gaps and 66 passes from the logical-time candidate.
-The combined candidate requires 80 passes with zero gaps, failures and OS exclusions
+The combined candidate requires 81 passes with zero gaps, failures and OS exclusions
 on Linux and macOS. The managed gate takes the untagged release helper from
 `AGENT_BUS_4D_PRODUCT_BIN` and the tagged command-test executable from
-`AGENT_BUS_4D_TEST_BIN`. The re-pair vector builds its own local candidate with
+`AGENT_BUS_4D_TEST_BIN`. The open control uses the tagged controller supplied by
+`AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN`. The re-pair vector builds its own local candidate with
 `hostedintegration,contractclock` to reach T3 first contact while shipped admission is closed.
 The live test requires a separate operator run.
 
@@ -36,12 +37,9 @@ The live test requires a separate operator run.
 | `write_cli_state` | `programs`, optional `launch_account` | Select synthetic terminal and provider binaries. With a distinct launch actor, install the non-prompting fixture switch. |
 | `hosted_create_check` | `{}` | Run the fixed test and mandatory subcases selected by the vector ID. The vector supplies no executable, RPC, credential or path, and captures only symbolic outcomes. |
 
-## 4e.2b obligations (2026-12-05)
+## 4e.2b obligations (2026-12-06)
 
-- Write `predecessor_launch_id` from the joined intent when hosted admission creates a resume reservation.
-- Enable the two-homes guard when hosted admission opens the attach-enabled lifecycle (lead ruling, 19:10Z).
-- Check live that work released in T3 runs cleanly in a thread the bus stopped (A4).
-- Use a tagged controller with the CLI's `cli.InstallHostedAttach` hook installed for the live harness (C-012).
-- Present the role instructions before the acknowledgement (kentonium3/agent-bus#154).
-- At the 4e.2b flip, re-key the hosted evidence gate (case-1 launcher-only, case-2 lost-handle release) and the attach-handle requirement in `joinLaunch` on backend == hosted, not on closed admission, or rule explicitly that they lapse. Today all three are keyed on `!core.HostedLaunchAllowed()`.
-- When 4e.2b writes `predecessor_launch_id`, a superseding freeze row adds it to the public `reservation_view` (slice-1 `common.schema.json`, `additionalProperties false`); today only the tagged test helper sets it, so shipped replies are byte-identical.
+- WP01 meets J1 and the predecessor-writer obligation. D78 widens the public `reservation_view` with the optional `predecessor_launch_id`, written from the joined intent when a hosted resume reserves the seat. New starts and existing reservations without a predecessor keep their original shape.
+- WP01–WP03 meet J2. The evidence gate and attach-handle requirement are keyed on hosted seats. WP02 fences real admission and WP03 claims every create, including create-only calls. D79 freezes mint, claim, arm, abandon and redeem, the private first replies and the `re_pair_required` catalogue and first-contact guidance. Replay output omits the handle and proof.
+- WP04 delivers role instructions ahead of acknowledgement (kentonium3/agent-bus#154) and ships `hosted pair`. The live harness uses tagged admission. The shipped build keeps both providers closed until their individual live gates.
+- A4 still needs a live observation that work released in T3 runs cleanly in a thread the bus stopped. FR-008's offline held-queue test is indexed in [the test index](contract-tests.md).

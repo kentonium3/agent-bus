@@ -23,8 +23,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-var errHostedTTY = errors.New("private_terminal_refused")
-
 func hostedStty(ctx context.Context, tty *os.File, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
@@ -34,60 +32,7 @@ func hostedStty(ctx context.Context, tty *os.File, args ...string) (string, erro
 	return strings.TrimSpace(string(out)), err
 }
 
-// readHostedTTY reads one bounded line with echo on the foreground controlling terminal.
-// Cancellation is registered first; the saved mode is restored, and partial input flushed, on every path.
-func readHostedTTY(ctx context.Context, stdin *os.File, prompt string) (line string, err error) {
-	if group, err := unix.IoctlGetInt(int(stdin.Fd()), unix.TIOCGPGRP); err != nil || group != unix.Getpgrp() {
-		return "", errHostedTTY
-	}
-	fd, err := unix.Open("/dev/tty", unix.O_RDWR|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
-	if err != nil {
-		return "", errHostedTTY
-	}
-	tty := os.NewFile(uintptr(fd), "private-terminal")
-	defer tty.Close()
-	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
-	defer stop()
-	mode, err := hostedStty(ctx, tty, "-g")
-	if err != nil || mode == "" {
-		return "", errHostedTTY
-	}
-	defer func() {
-		flushErr := hostedFlushInput(fd)
-		if _, restoreErr := hostedStty(context.Background(), tty, mode); flushErr != nil || restoreErr != nil || ctx.Err() != nil {
-			line, err = "", errHostedTTY
-		}
-	}()
-	if _, err := hostedStty(ctx, tty, "echo", "echonl", "icanon"); err != nil {
-		return "", errHostedTTY
-	}
-	if n, err := unix.Write(fd, []byte(prompt)); err != nil || n != len(prompt) {
-		return "", errHostedTTY
-	}
-	answered := false
-	defer func() {
-		if !answered {
-			_, _ = unix.Write(fd, []byte("\n"))
-		}
-	}()
-	var input [129]byte
-	for tries := 0; tries < 6000 && ctx.Err() == nil; tries++ { // 5 minutes per prompt (lead ruling 2026-12-04, live-run rehearsal)
-		readable, err := hostedWaitReadable(fd, 50)
-		if err != nil {
-			return "", errHostedTTY
-		}
-		if readable {
-			count, readErr := unix.Read(fd, input[:])
-			answered = count > 0 && input[count-1] == '\n'
-			if readErr != nil || count < 2 || !answered {
-				return "", errHostedTTY
-			}
-			return string(input[:count-1]), nil
-		}
-	}
-	return "", errHostedTTY
-}
-
+// TestHostedTTY guards secret input and terminal restoration after refusal or interruption.
 func TestHostedTTY(t *testing.T) {
 	const canary, prompt = "synthetic-terminal-input", "private input: "
 	const pairPrompt = "T3 pairing code: "
@@ -115,9 +60,8 @@ func TestHostedTTY(t *testing.T) {
 		} else {
 			ctx, stop := signal.NotifyContext(t.Context(), syscall.SIGUSR1)
 			defer stop()
-			input, err := readHostedTTY(ctx, os.Stdin, prompt)
-			must(t, (mode == "success") == (err == nil) && (err == nil || err == errHostedTTY) &&
-				input == map[bool]string{true: canary}[err == nil], "terminal read outcome")
+			input, ok := cli.ReadHostedTTY(ctx, os.Stdin, prompt, pairGetMode, pairSetAndFlush)
+			must(t, (mode == "success") == ok && input == map[bool]string{true: canary}[ok], "terminal read outcome")
 		}
 		must(t, release.SetReadDeadline(time.Now().Add(6*time.Second)) == nil, "set terminal release deadline")
 		n, err := done.Write([]byte{1})
@@ -174,7 +118,7 @@ func TestHostedTTY(t *testing.T) {
 		signal      syscall.Signal
 	}{
 		{"success", canary + "\n", 0}, {"eof", "\x04", 0}, {"cancel", canary[:9], syscall.SIGUSR1},
-		{"interrupt", "", syscall.SIGINT}, {"terminate", "", syscall.SIGTERM}, {"non-tty", "", 0},
+		{"over-length", strings.Repeat("x", 129) + "\n", 0}, {"interrupt", "", syscall.SIGINT}, {"terminate", "", syscall.SIGTERM}, {"non-tty", "", 0},
 		{"partial-interrupt", canary[:9], syscall.SIGINT},
 		{"pair-cancel", "", syscall.SIGINT}, {"pair-success", "", 0},
 	} {
@@ -208,11 +152,7 @@ func TestHostedTTY(t *testing.T) {
 			must(t, unix.SetNonblock(masterFD, true) == nil, "set terminal master nonblocking")
 			slave := hostedValue(os.OpenFile(hostedValue(hostedPTYName(masterFD))(t), os.O_RDWR|unix.O_NOCTTY, 0))(t)
 			defer slave.Close()
-			echo, echoNL := "-echo", "-echonl"
-			if pairing {
-				echo, echoNL = "echo", "echonl"
-			}
-			must(t, hostedValue(hostedStty(ctx, slave, echo, echoNL, "icanon", "eof", "^D"))(t) == "", "fixture terminal mode")
+			must(t, hostedValue(hostedStty(ctx, slave, "echo", "echonl", "icanon", "eof", "^D"))(t) == "", "fixture terminal mode")
 			mode := hostedValue(hostedStty(ctx, slave, "-g"))(t)
 			doneR, doneW, err := os.Pipe()
 			must(t, err == nil, "open terminal done pipe")
@@ -255,11 +195,7 @@ func TestHostedTTY(t *testing.T) {
 				n := hostedValue(unix.Poll([]unix.PollFd{{Fd: int32(masterFD), Events: unix.POLLIN}}, 3000))(t)
 				state := hostedValue(unix.IoctlGetTermios(int(slave.Fd()), hostedGetTermios))(t)
 				must(t, n == 1, "terminal prompt arrived before input")
-				if pairing {
-					must(t, state.Lflag&(unix.ECHO|unix.ECHONL) == 0, "pairing disabled echo before code input")
-				} else {
-					must(t, state.Lflag&unix.ECHO != 0, "live fixture enabled echo before input")
-				}
+				must(t, state.Lflag&(unix.ECHO|unix.ECHONL) == 0, "shipped reader disabled echo before input")
 			}
 			n, err := unix.Write(masterFD, []byte(input))
 			must(t, err == nil && n == len(input), "inject synthetic input")
@@ -313,7 +249,7 @@ func TestHostedTTY(t *testing.T) {
 				t.Fatalf("read terminal child outcome: %v", doneErr)
 			}
 			must(t, ctx.Err() == nil, "drain terminal output before deadline")
-			want := prompt + strings.TrimRight(row.input, "\n\x04") + "\n"
+			want := prompt + "\n"
 			if pairing {
 				want = pairPrompt + "\n"
 			}
@@ -321,10 +257,6 @@ func TestHostedTTY(t *testing.T) {
 				want = ""
 			}
 			output := strings.ReplaceAll(terminal.String(), "\r\n", "\n")
-			if row.name == "eof" {
-				// BSD ECHOCTL echoes EOF as ^D followed by two backspaces.
-				output = hostedStripEOFEcho(output, prompt)
-			}
 			must(t, output == want, "terminal output is limited to expected input and prompt display")
 			must(t, hostedValue(hostedStty(ctx, slave, "-g"))(t) == mode, "complete terminal mode restored")
 			_, err = unix.Write(masterFD, []byte("\n")) // unflushed input would precede this newline
@@ -369,18 +301,4 @@ func TestHostedTTY(t *testing.T) {
 			}
 		})
 	}
-}
-
-func hostedStripEOFEcho(output, prompt string) string {
-	if tail, ok := strings.CutPrefix(output, prompt+"^D\b\b"); ok {
-		return prompt + tail
-	}
-	return output
-}
-
-func TestHostedTTYEOFEcho(t *testing.T) {
-	const prompt, echo = "private input: ", "^D\b\b"
-	midLine := prompt + "input-" + echo + "-text\n"
-	must(t, hostedStripEOFEcho(prompt+echo+"\n", prompt) == prompt+"\n", "remove EOF echo after prompt")
-	must(t, hostedStripEOFEcho(midLine, prompt) == midLine, "keep mid-line EOF bytes")
 }

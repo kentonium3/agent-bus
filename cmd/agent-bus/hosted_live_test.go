@@ -9,11 +9,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -24,7 +23,7 @@ import (
 
 // TestHostedLive runs only on Kent's go. The harness deletes nothing: Kent revokes, stops T3 and removes the base.
 func TestHostedLive(t *testing.T) {
-	base, environment, credential, dir, private, code, thread := hostedBase{}, t3.Environment{}, t3.Credential{}, "", "", "", ""
+	base, environment, credential, dir, thread := hostedBase{}, t3.Environment{}, t3.Credential{}, "", ""
 	var controllerLogs []string
 	evidence := hostedEvidence{Machine: os.Getenv("AGENT_BUS_4E1_MACHINE"), Accounts: map[string]string{}}
 	ctx, _ := hostedRun(t, func(verify context.Context) {
@@ -39,7 +38,7 @@ func TestHostedLive(t *testing.T) {
 				before = nil
 			}
 		}
-		revoked, _ := readHostedTTY(verify, os.Stdin, "Revoke any unused grant and the session in the dedicated T3, leaving it running. Type revoked: ")
+		revoked, _ := hostedLivePrompt(verify, "Revoke any unused grant and the session in the dedicated T3, leaving it running. Type revoked: ")
 		pinned, err := base.witness(verify)
 		evidence.GrantResolved = revoked == "revoked"
 		matched, result := evidence.GrantResolved && err == nil && pinned == environment, "teardown_pending_operator_readback"
@@ -48,7 +47,7 @@ func TestHostedLive(t *testing.T) {
 			evidence.BearerRejected = err == t3.AuthRefused
 		}
 		if matched && (credential.AccessToken() == "" || evidence.BearerRejected) {
-			removed, _ := readHostedTTY(verify, os.Stdin, "Stop the dedicated T3 and remove the base. Type removed: ")
+			removed, _ := hostedLivePrompt(verify, "Stop the dedicated T3 and remove the base. Type removed: ")
 			_, err := os.Lstat(base.path)
 			evidence.BaseGone, result = removed == "removed" && os.IsNotExist(err), "teardown_incomplete"
 		}
@@ -56,7 +55,7 @@ func TestHostedLive(t *testing.T) {
 			t.Error(result)
 		}
 		captures := hostedLiveCaptures(dir, controllerLogs, os.Args, os.Environ(), map[string]*os.File{"stdout": os.Stdout, "stderr": os.Stderr})
-		failure := writeHostedEvidence(dir, evidence, captures, code, credential.AccessToken())
+		failure := writeHostedEvidence(dir, evidence, captures, credential.AccessToken())
 		must(t, failure == "", failure)
 	})
 	if reason := hostedLivePrerequisite(ctx); reason != "" {
@@ -66,51 +65,157 @@ func TestHostedLive(t *testing.T) {
 	parent, err := filepath.EvalSymlinks(os.Getenv("AGENT_BUS_4E1_EVIDENCE_PARENT"))
 	must(t, err == nil && hostedSymbol.MatchString(evidence.Machine) && filepath.IsAbs(controller) && hostedSafeParent(parent) && !hostedProtected(parent) &&
 		!strings.HasPrefix(parent+"/", hostedModuleRoot()+"/"), "live_parameters_refused")
-	selection := os.Getenv("AGENT_BUS_4E1_PROVIDERS")
-	selected, providers := strings.Split(selection, ","), []hostedProvider{}
-	for _, p := range hostedProviders {
-		if prefix := "AGENT_BUS_4E1_" + strings.ToUpper(p.driver); selection == "" || slices.Contains(selected, p.driver) {
-			p.model, p.instance, evidence.Accounts[p.driver] = os.Getenv(prefix+"_MODEL"), os.Getenv(prefix+"_INSTANCE"), os.Getenv(prefix+"_ACCOUNT")
-			must(t, p.model != "" && p.instance != "" && hostedSymbol.MatchString(evidence.Accounts[p.driver]), "live_parameters_refused")
-			providers = append(providers, p)
+	shipped := os.Getenv("AGENT_BUS_4D_PRODUCT_BIN")
+	must(t, filepath.IsAbs(shipped), "shipped_pair_binary_required")
+	provider := os.Getenv("AGENT_BUS_4E1_PROVIDERS")
+	var p hostedProvider
+	for _, candidate := range hostedProviders {
+		if candidate.driver == provider {
+			p = candidate
 		}
 	}
+	must(t, p.driver != "", "one_provider_required")
+	prefix := "AGENT_BUS_4E1_" + strings.ToUpper(p.driver)
+	p.model, evidence.Accounts[p.driver] = os.Getenv(prefix+"_MODEL"), os.Getenv(prefix+"_ACCOUNT")
+	must(t, p.model != "" && hostedSymbol.MatchString(evidence.Accounts[p.driver]), "live_parameters_refused")
+
 	dir = hostedValue(os.MkdirTemp(parent, "hosted-evidence-"))(t)
-	private = hostedValue(os.MkdirTemp(parent, "hosted-private-"))(t)
+	private := hostedValue(os.MkdirTemp(parent, "hosted-private-"))(t)
 	base = hostedValue(newHostedBase(parent))(t)
-	must(t, hostedValue(readHostedTTY(ctx, os.Stdin, "Start the pinned T3 with --base-dir "+base.path+" and sign in. Private captures go in "+dir+". Type ready: "))(t) == "ready", "setup_unconfirmed")
-	project := hostedValue(readHostedTTY(ctx, os.Stdin, "Create a disposable project in the dedicated T3 and type its id: "))(t) // the project can only exist once the base does
-	must(t, hostedProjectID.MatchString(project), "live_parameters_refused")
+	s := newHostedSuiteIn(t, ctx, p, private, controller, shipped)
+	s.controllerLogs = &controllerLogs
+	s.provision("127.0.0.1", nil)
+	must(t, hostedConfirmation(ctx, "Start pinned T3 in the dedicated base "+base.path+
+		". Put the private captures in "+dir+". Create a T3 project for the approved workspace "+s.dir+". Type ready: ", "ready"), "setup_unconfirmed")
 	environment = hostedValue(base.witness(ctx))(t)
-	var readCode bool
-	code, readCode = cli.ReadHostedTTY(ctx, os.Stdin, "Run t3 pair for the dedicated base with read and operate scopes, then type its code: ", pairGetMode, pairSetAndFlush)
-	must(t, readCode, "pairing_code_input_refused")
-	credential = hostedValue(environment.Exchange(ctx, code))(t)
-	t.Cleanup(func() { hostedLoad = install.LoadT3Pairing })
-	hostedLoad = func(root, hat, origin, id string) (string, time.Time, contract.Code) {
-		if current, _ := base.witness(ctx); current != environment {
-			return "", time.Time{}, contract.CodeStateConflict
+
+	// The shipped command owns the code input and exchange. Its cwd and home resolve only the dedicated base.
+	s.env = append(s.env, "T3CODE_HOME="+base.path)
+	pair := s.command(ctx, shipped, "hosted", "pair", "--model", p.driver+"="+p.model)
+	pair.Stdin, pair.Stdout, pair.Stderr = os.Stdin, os.Stdout, os.Stderr
+	must(t, pair.Run() == nil, "pairing_refused")
+	pinned := hostedValue(base.witness(ctx))(t)
+	must(t, pinned == environment, "instance_witness_refused")
+	bearer, expiry, code := install.LoadT3Pairing(s.root, managedHat, s.origin, environment.ID())
+	must(t, code == contract.CodeOK, "pairing_readback_refused")
+	credential = hostedValue(t3.NewCredential(environment.ID(), bearer, [2]string{t3.ReadGrant, t3.OperateGrant}, expiry))(t)
+	s.start(controller)
+	must(t, hostedConfirmation(ctx, "Use the tagged command and this suite for the live procedure. Type observed when ready to record: ", "observed"), "observations_unconfirmed")
+	evidence.Rows, err = hostedPhaseRows(provider, func(prompt string) string {
+		line, _ := hostedLivePrompt(ctx, prompt)
+		return line
+	})
+	must(t, err == nil, "observation_input_refused")
+	if !hostedObservationsGreen(evidence.Rows) {
+		t.Error("live_observation_failed")
+	}
+	s.stop()
+}
+
+func hostedLivePrompt(ctx context.Context, prompt string) (string, bool) {
+	return cli.ReadHostedTTY(ctx, os.Stdin, prompt, pairGetMode, pairSetAndFlush)
+}
+
+func hostedConfirmation(ctx context.Context, prompt, want string) bool {
+	line, ok := hostedLivePrompt(ctx, prompt)
+	return ok && line == want
+}
+
+func hostedObservationValues(id string) []string {
+	switch id {
+	case "D1":
+		return []string{"prompted", "no_prompt"}
+	case "D2":
+		return []string{"ok", "prompted", "sandbox_refused", "failed"}
+	case "D3":
+		return []string{"suppressed", "still_prompted", "inapplicable_no_baseline_prompt"}
+	case "C1", "C2", "C3", "C4", "O1", "O2", "O3", "O4", "O5":
+		return []string{"pass", "fail", "inapplicable"}
+	case "NFR-005":
+		return []string{"bound", "failed"}
+	}
+	return nil
+}
+
+func hostedPhaseRows(provider string, read func(string) string) ([]hostedEvidenceRow, error) {
+	var rows []hostedEvidenceRow
+	add := func(id, prompt string) error {
+		allowed := hostedObservationValues(id)
+		if id == "D3" {
+			allowed = allowed[:2] // The recorder derives inapplicability from D1.
 		}
-		return install.LoadT3Pairing(root, hat, origin, id)
+		answer := read(id + " " + prompt + " (" + strings.Join(allowed, "/") + "): ")
+		for _, want := range allowed {
+			if answer == want {
+				rows = append(rows, hostedEvidenceRow{Provider: provider, Checkpoint: id, Observation: answer})
+				return nil
+			}
+		}
+		return os.ErrInvalid
 	}
-	for _, p := range providers {
-		suite := hostedValue(os.MkdirTemp(private, "suite-"))(t)
-		s := newHostedSuiteIn(t, ctx, p, suite, controller, controller)
-		s.controllerLogs = &controllerLogs
-		s.base, s.environment, s.credential = base.path, environment, credential
-		s.provision("127.0.0.1", nil)
-		must(t, install.PublishT3Pairing(s.root, "", "", func() (string, string, time.Time, contract.Code) {
-			return environment.ID(), credential.AccessToken(), credential.ExpiresAt, contract.CodeOK
-		}, func() (string, contract.Code) {
-			return hostedValue(base.witness(ctx))(t).ID(), contract.CodeOK
-		}) == contract.CodeOK, "pairing_publication_refused")
-		s.reserveHostedAttempt(nil)
-		evidence.Rows = append(evidence.Rows, hostedEvidenceRow{Provider: p.driver, Checkpoint: "create", Outcome: contract.CodeOutcomeUnknown})
-		evidence.Rows = append(evidence.Rows[:len(evidence.Rows)-1], s.providerSequence(ctx, p, project)...)
-		thread, _ = s.launchPayload()
-		s.stop()
+	if provider == "codex" {
+		if err := add("D1", "Did attach prompt under untrusted?"); err != nil {
+			return rows, err
+		}
+		if err := add("D2", "What was the outcome of the bus call under readOnly?"); err != nil {
+			return rows, err
+		}
+		if rows[0].Observation == "prompted" {
+			if err := add("D3", "Did the prefix allow suppress the prompt?"); err != nil {
+				return rows, err
+			}
+		} else {
+			rows = append(rows, hostedEvidenceRow{Provider: provider, Checkpoint: "D3", Observation: "inapplicable_no_baseline_prompt"})
+		}
 	}
-	must(t, len(providers) == len(hostedProviders) && len(evidence.Rows) == 4*len(hostedProviders), "both_providers_required") // select, create, lookup, changed_payload per provider
+	var checks []string
+	if provider == "claude_code" {
+		checks = append(checks, "C1", "C2", "C3", "C4")
+	}
+	checks = append(checks, "O1", "O2", "O3", "O4", "O5")
+	for _, id := range checks {
+		if err := add(id, "Enter the runbook observation"); err != nil {
+			return rows, err
+		}
+	}
+	for _, metric := range []struct{ id, prompt string }{
+		{"NFR-001", "Total provider turns from the run log"},
+		{"NFR-002", "Maximum own-run detection latency in whole milliseconds"},
+	} {
+		value, err := strconv.Atoi(read(metric.id + " " + metric.prompt + ": "))
+		if err != nil || value <= 0 {
+			return rows, os.ErrInvalid
+		}
+		rows = append(rows, hostedEvidenceRow{Provider: provider, Checkpoint: metric.id, Measurement: value})
+	}
+	err := add("NFR-005", "Did the redeemed new-mode seat bind after the single controller restart?")
+	return rows, err
+}
+
+func hostedObservationsGreen(rows []hostedEvidenceRow) bool {
+	for _, row := range rows {
+		switch row.Checkpoint {
+		case "NFR-001":
+			budget := 10
+			if row.Provider == "claude_code" {
+				budget = 11
+			}
+			if row.Measurement > budget {
+				return false
+			}
+		case "NFR-005":
+			if row.Observation != "bound" {
+				return false
+			}
+		case "D1", "D2", "D3", "NFR-002":
+			// The probes and latency are observations for the carrier and bound decisions.
+		default:
+			if row.Observation != "pass" && row.Observation != "inapplicable" {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 const hostedCaptureLimit = 64 << 20
