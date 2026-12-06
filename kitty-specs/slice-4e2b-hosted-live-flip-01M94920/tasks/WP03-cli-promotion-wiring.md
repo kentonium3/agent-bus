@@ -96,6 +96,11 @@ Promote the hosted code into the shipped build and wire it natively, with shippe
   Keep the t3double, the restore checkpoint export, crash injection and the live harness test-only or tagged.
 - Install `InstallHostedCreate`, `InstallHostedAttach` and `InstallHostedPreallow` from `cmd/agent-bus/dispatch.go:17,53`.
 - Add the `re_pair_required` catalogue entry to the shipped catalogue. It is an out-of-map edit of the contract catalogue file that holds it; name it in your report.
+- **Membership hook promotion (lead ruling 2026-12-06 00:52Z, charter section 4).** `hostedEvidenceGate`, `redeemHostedAttach` and `hostedAttachOpened` are installed only under `//go:build hostedintegration` today (`internal/membership/hosted_attach_integration.go`, `hosted_closeout_integration.go`). A shipped flip would therefore fail closed on every hosted stop and join.
+  - WP03 promotes them to untagged code on linux and darwin, **with admission still closed**. This is an authorized out-of-map edit of WP01's membership files, rationale: promotion belongs to the promotion WP, and the flip WPs stay one-constant changes.
+  - Update the isolation gate to match.
+  - **Add one shipped (untagged) test** showing that, with both shipped constants closed, nothing changes: hosted start, join, stop and report answers are byte-identical to before. Name the risk ("promoting the hosted hooks changes shipped behaviour while admission is closed").
+
 ### T011 — P5 project resolution and model (lead ruling)
 - `InstallHostedCreate` loses its fixed `project` and `provider` (`hosted_create_integration.go:32,170-182`). The provider is read from the **seat**.
 - At first contact, resolve the T3 project whose `workspaceRoot` equals the seat's operator-approved workspace, path-normalised with the same rules as the existing workspace checks.
@@ -120,6 +125,7 @@ Promote the hosted code into the shipped build and wire it natively, with shippe
 ## Definition of Done
 - [ ] T010–T014; suites and vectorgates green; cli cap by measured delta (slice cli ceiling +320 over 6,585).
 - [ ] Shipped admission still closed; no secret in any shipped output.
+- [ ] The membership hosted hooks (`hostedEvidenceGate`, `redeemHostedAttach`, `hostedAttachOpened`) are untagged on linux and darwin; the isolation gate is updated; the shipped no-change test passes with both constants closed (lead ruling 00:52Z).
 
 
 ## Implementation command
