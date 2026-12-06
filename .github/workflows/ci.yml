@@ -357,7 +357,7 @@ jobs:
       - name: Build Slice-4 managed command tests
         run: go test -mod=readonly -c -tags hostedintegration,contractclock -o "$RUNNER_TEMP/hosted-integration.test" ./cmd/agent-bus
       - name: Build Slice-4e.2a tagged candidate
-        run: go build -mod=readonly -tags hostedintegration -o "$RUNNER_TEMP/agent-bus-tagged" ./cmd/agent-bus
+        run: go build -mod=readonly -tags hostedintegration,contractclock -o "$RUNNER_TEMP/agent-bus-tagged" ./cmd/agent-bus
       - name: Test Slice-4 hosted integration
         env:
           AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN: ${{ runner.temp }}/agent-bus-tagged
@@ -391,11 +391,11 @@ jobs:
           export AGENT_BUS_4D_PRODUCT_BIN="$RUNNER_TEMP/agent-bus-release"
           export AGENT_BUS_4D_TEST_BIN="$RUNNER_TEMP/hosted-integration.test"
           go run -mod=readonly ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4.txt"
-          grep -Fx 'passed (79)' "$RUNNER_TEMP/vectorgate-slice4.txt"
+          grep -Fx 'passed (80)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'product failures (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'harness gaps (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'declared OS exclusions (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
-          for id in hc-hosted-transport-pairing hc-hosted-pairing-restore hc-launch-lost-reply hc-launch-lookup-reopen hc-hosted-create-closed-control hc-hosted-origin-mismatch; do
+          for id in hc-hosted-transport-pairing hc-hosted-pairing-restore hc-launch-lost-reply hc-launch-lookup-reopen hc-hosted-create-closed-control hc-hosted-origin-mismatch hc-hosted-re-pair-required; do
             grep -Fx "  $id (vectors/hosted.json)" "$RUNNER_TEMP/vectorgate-slice4.txt"
           done
           # The gate verifies all pipeline assertions. Require the D64 lockout

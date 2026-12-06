@@ -1,4 +1,4 @@
-//go:build hostedintegration && (linux || darwin)
+//go:build linux || darwin
 
 package hostedtransport
 
@@ -38,6 +38,18 @@ type RPCError struct {
 }
 
 func (e RPCError) Unwrap() error { return e.Kind }
+
+type Project struct {
+	ID            string `json:"id"`
+	WorkspaceRoot string `json:"workspaceRoot"`
+}
+
+func (e Environment) Projects(ctx context.Context, c Credential) ([]Project, error) {
+	var snapshot struct{ Projects []Project }
+	// The pinned RPC includes every project shell alongside the archived threads.
+	err := e.rpc(ctx, c, "orchestration.getArchivedShellSnapshot", []byte("{}"), &snapshot, "", nil)
+	return snapshot.Projects, err
+}
 
 func (e Environment) SelectProvider(ctx context.Context, c Credential, provider, model string, dedicated ...DedicatedProvider) (string, error) {
 	driver := map[string]string{"claude_code": "claudeAgent", "codex": "codex"}[provider]

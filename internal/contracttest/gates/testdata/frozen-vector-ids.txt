@@ -586,6 +586,7 @@ start-workspace-unset
 start-workspace-unusable
 # slice 4c
 hc-hosted-preflight
+hc-hosted-re-pair-required
 hc-seat-configure-reopen
 hc-status-reopen
 hc-switch-disabled

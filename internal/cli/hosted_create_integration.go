@@ -1,4 +1,4 @@
-//go:build hostedintegration && (linux || darwin)
+//go:build linux || darwin
 
 package cli
 
@@ -9,8 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -29,9 +29,28 @@ var hostedRefusals = map[t3.Kind]contract.Code{
 
 var hostedResumeHook func(context.Context, *writeRun, string, string, seatLaunch, launchJournal, t3.Environment, t3.Credential) Reply
 
-func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, checkpoint func(string),
+type hostedCreateInputs func(context.Context, *Local, seatView, t3.Environment, t3.Credential) (project, model string, err error)
+
+// InstallHostedCreate configures the existing tagged fixture workers.
+func InstallHostedCreate(suiteRoot, base, cwd string, checkpoint func(string),
 	acquire func(root, hat, origin string) (func() error, contract.Code),
 	load func(root, hat, origin, environment string) (string, time.Time, contract.Code),
+) {
+	hostedAttachHook, hostedPreallow = nil, false
+	installHostedCreate(suiteRoot, base, cwd, checkpoint, acquire, load, nativeHostedCreateInputs)
+}
+
+func InstallNativeHostedCreate(
+	acquire func(root, hat, origin string) (func() error, contract.Code),
+	load func(root, hat, origin, environment string) (string, time.Time, contract.Code),
+) {
+	installHostedCreate("", "", "", nil, acquire, load, nativeHostedCreateInputs)
+}
+
+func installHostedCreate(suiteRoot, base, cwd string, checkpoint func(string),
+	acquire func(root, hat, origin string) (func() error, contract.Code),
+	load func(root, hat, origin, environment string) (string, time.Time, contract.Code),
+	inputs hostedCreateInputs,
 ) {
 	crashPoint = checkpoint
 	binding := new(t3.OriginBinding)
@@ -68,6 +87,9 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			ctx = deadline
 		}
 		rpcResult := func(err error, lookup bool) Reply {
+			if guidance, ok := errors.AsType[hostedCreateGuidance](err); ok {
+				return hostedNextStep(result(guidance.code), guidance.text, guidance.command)
+			}
 			if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
 				return result(refusal.Code)
 			}
@@ -135,15 +157,8 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 		if resume {
 			return hostedResumeHook(ctx, run, path, intent.Seat, launch, journal, env, credential)
 		}
-		var settings string
+		var project, model, provider, workspace, settings string
 		var dedicated []t3.DedicatedProvider
-		if hostedPreallow && provider == "claude_code" {
-			settings, err = writeClaudePreallow(c.local)
-			if err != nil {
-				return rpcResult(err, false)
-			}
-			dedicated = []t3.DedicatedProvider{{ID: claudePreallowInstance, LaunchArgs: `--settings "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(settings) + `"`}}
-		}
 		statusCmd, _ := commandFor("seat.status")
 		validate := func(ctx context.Context, instance string) ([]byte, error) {
 			current, cfg, err := c.writeTarget(ctx, run.cmd, optionalString(root), "", nil)
@@ -167,15 +182,29 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			if !fresh && view.State == "uncertain" {
 				view.State = "starting"
 			}
-			if view.ID != intent.Seat || view.Backend != "hosted" || view.Provider != provider || view.Bound != "" ||
+			if view.ID != intent.Seat || view.Backend != "hosted" || view.Bound != "" ||
 				dispatchFence(view, launch.ID, journal.Epoch) != contract.CodeOK || view.Launch.Mode != intent.Mode || launch.Mode != intent.Mode {
 				return nil, contract.Refuse(contract.CodeStateConflict)
 			}
 			if instance == "" {
+				provider, workspace = view.Provider, view.Workspace
+				project, model, err = inputs(ctx, c.local, view, env, credential)
+				if err != nil {
+					return nil, err
+				}
+				if hostedPreallow && provider == "claude_code" {
+					settings, err = writeClaudePreallow(c.local)
+					if err != nil {
+						return nil, err
+					}
+					dedicated = []t3.DedicatedProvider{{ID: claudePreallowInstance, LaunchArgs: claudePreallowArgs(settings)}}
+				}
 				instance, err = env.SelectProvider(ctx, credential, view.Provider, model, dedicated...)
 				if err != nil {
 					return nil, err
 				}
+			} else if view.Provider != provider || view.Workspace != workspace {
+				return nil, contract.Refuse(contract.CodeStateConflict)
 			}
 			payload, _ := t3.EncodeCreate(t3.CreateInput{CommandID: saved.Command, ThreadID: saved.Thread, ProjectID: project,
 				Title:          launcher.SeatTitle(view.Project, view.Role, view.Machine, view.ID),
@@ -196,15 +225,12 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 			}
 			published("hosted_journal")
 		}
-		// The claim belongs to the opt-in attach lifecycle, which requires a tagged controller (C-012).
-		if attach != nil {
-			claimed, err := hostedClaim(ctx, run, intent.Seat, journal)
-			if err != nil {
-				return result(contract.CodeOutcomeUnknown)
-			}
-			if claimed.Code != contract.CodeOK {
-				return result(claimed.Code)
-			}
+		claimed, err := hostedClaim(ctx, run, intent.Seat, journal)
+		if err != nil {
+			return result(contract.CodeOutcomeUnknown)
+		}
+		if claimed.Code != contract.CodeOK {
+			return result(claimed.Code)
 		}
 		if a.Dispatch == nil {
 			a.Dispatch = &dispatchJournal{launch.ID, "dispatching"}
@@ -243,6 +269,77 @@ func InstallHostedCreate(suiteRoot, base, cwd, provider, model, project string, 
 	}
 }
 
+const hostedConfigFile = "hosted.json"
+
+type localHostedConfig struct {
+	Models map[string]string `json:"models"`
+}
+
+type hostedCreateGuidance struct {
+	code          contract.Code
+	text, command string
+}
+
+func (e hostedCreateGuidance) Error() string { return contract.Message(e.code) }
+
+func nativeHostedCreateInputs(ctx context.Context, local *Local, seat seatView, env t3.Environment, credential t3.Credential) (string, string, error) {
+	path := filepath.Join(local.configDir, hostedConfigFile)
+	raw, err := platform.ReadOwnerFile(path)
+	var config localHostedConfig
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+	case err != nil:
+		return "", "", unsafeLocation("config")
+	case json.Unmarshal(raw, &config) != nil || config.Models == nil:
+		return "", "", contract.Refuse(contract.CodeRecordCorrupt)
+	}
+	model := config.Models[seat.Provider]
+	if model == "" {
+		return "", "", hostedCreateGuidance{contract.CodePrerequisiteMissing, "Set the hosted model for the seat provider.",
+			"agent-bus hosted pair --model " + seat.Provider + "=<model>"}
+	}
+	projects, err := env.Projects(ctx, credential)
+	if err != nil {
+		return "", "", err
+	}
+	if projects == nil {
+		return "", "", t3.ResponseInvalid
+	}
+	project := hostedProject(seat.Workspace, projects)
+	if project == "" {
+		return "", "", hostedCreateGuidance{code: contract.CodeChoiceRequired, text: "Create or select a T3 project for " + seat.Workspace + "."}
+	}
+	return project, model, nil
+}
+
+func hostedProject(workspace string, projects []t3.Project) string {
+	if !filepath.IsAbs(workspace) {
+		return ""
+	}
+	workspace = filepath.Clean(workspace)
+	var match string
+	for _, project := range projects {
+		if filepath.IsAbs(project.WorkspaceRoot) && filepath.Clean(project.WorkspaceRoot) == workspace {
+			if match != "" || project.ID == "" {
+				return ""
+			}
+			match = project.ID
+		}
+	}
+	return match
+}
+
+func hostedNextStep(reply Reply, text, command string) Reply {
+	var envelope map[string]json.RawMessage
+	_ = json.Unmarshal(reply.Raw, &envelope)
+	envelope["next_step"] = jsonValue(struct {
+		Text    string  `json:"text"`
+		Command *string `json:"command"`
+	}{text, optionalString(command)})
+	reply.Raw, reply.Command = jsonValue(envelope), command
+	return reply
+}
+
 func hostedReply(run *writeRun, code contract.Code, timedOut bool, successData ...map[string]json.RawMessage) Reply {
 	refusal := &contract.Refusal{Code: code, RetryAfter: map[contract.Code]int{contract.CodeBusy: 1}[code]}
 	if code == contract.CodeOK && len(successData) != 0 {
@@ -253,10 +350,7 @@ func hostedReply(run *writeRun, code contract.Code, timedOut bool, successData .
 	}
 	reply := withAttempt(localReply(run.attempt.Operation, refusal), run.cmd, run.attempt.Ref, false)
 	if code == contract.CodeVersionUnsupported {
-		var envelope map[string]json.RawMessage
-		_ = json.Unmarshal(reply.Raw, &envelope)
-		envelope["next_step"] = jsonValue(map[string]string{"text": "Check that T3 supports orchestration protocol 2.", "command": reply.Command})
-		reply.Raw = jsonValue(envelope)
+		return hostedNextStep(reply, "Check that T3 supports orchestration protocol 2.", reply.Command)
 	}
 	return reply
 }

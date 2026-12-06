@@ -24,14 +24,16 @@ var (
 		contract.Member{Name: "role", Shape: &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 256}})
 )
 
+var configureHostedReport func(*Service, *op.Op)
+
 func (s *Service) seatOps() []op.Op {
 	post := func(name string, shape *contract.Shape, handle func(*op.Call) (contract.Result, error)) op.Op {
 		return op.Op{Name: name, Method: "POST", Bearers: op.Operator, Owner: "membership",
 			OK: 200, Shape: shape, Handle: handle, Policy: joinPolicy}
 	}
 	report := post("seat.report", seatEvidenceShape(false), s.reportSeat)
-	if configureHostedAttach != nil {
-		configureHostedAttach(s, &report)
+	if configureHostedReport != nil {
+		configureHostedReport(s, &report)
 	}
 	stop := post("session.stop", seatEvidenceShape(true), s.stopSeat)
 	stop.Replay = s.replaySeatResult

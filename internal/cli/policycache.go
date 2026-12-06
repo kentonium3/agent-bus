@@ -29,24 +29,20 @@ func (l *Local) stateFile(role, conversation, suffix string, writing bool) (stri
 }
 
 var cacheExpiryShape = func() *contract.Shape {
-	members := make([]contract.Member, 0, len(expiryResult.Members))
-	for _, member := range expiryResult.Members {
-		maximum := int64(31536000)
-		if member.Name == "heartbeat_seconds" || member.Name == "observation_interval_seconds" {
-			maximum = 3600
+	expiry := resultDefs["expiry"]
+	shape := open()
+	for _, name := range expiry.Required {
+		field := expiry.Properties[name]
+		bounded := &contract.Shape{Kind: contract.Integer}
+		if field.Minimum != nil {
+			bounded.HasMin, bounded.Min = true, *field.Minimum
 		}
-		members = append(
-			members,
-			contract.RequiredMember(member.Name, &contract.Shape{
-				Kind:   contract.Integer,
-				HasMin: true,
-				Min:    1,
-				HasMax: true,
-				Max:    maximum,
-			}),
-		)
+		if field.Maximum != nil {
+			bounded.HasMax, bounded.Max = true, *field.Maximum
+		}
+		shape.Members = append(shape.Members, contract.RequiredMember(name, bounded))
 	}
-	return open(members...)
+	return shape
 }()
 
 func (l *Local) ReadPolicy(conversation string) (core.Expiry, error) {

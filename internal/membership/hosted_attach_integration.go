@@ -1,4 +1,4 @@
-//go:build hostedintegration && (linux || darwin)
+//go:build linux || darwin
 
 package membership
 
@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -29,6 +30,11 @@ var attachHandles = map[string]attachHandle{}
 type attachReplyKey string
 
 func init() {
+	configureHostedReport = hostedAttachOp
+	if !core.HostedLaunchAllowed(runtime.GOOS, "claude_code") && !core.HostedLaunchAllowed(runtime.GOOS, "codex") {
+		return
+	}
+	installHostedCloseout()
 	configureHostedAttach = hostedAttachOp
 	redeemHostedAttach = redeemAttach
 	hostedAttachOpened = func(launch *seatLaunch) bool {
@@ -39,8 +45,11 @@ func init() {
 func hostedAttachOp(s *Service, operation *op.Op) {
 	shape := *operation.Shape
 	check := shape.Check
-	shape.Members = append(slices.Clone(shape.Members), contract.Member{Name: "thread_id", Shape: contract.PatternedString(`^[A-Za-z0-9._:-]{1,128}$`)})
+	shape.Members = slices.Clone(shape.Members)
 	isJoin := operation.Name == "session.join"
+	if isJoin || configureHostedAttach != nil {
+		shape.Members = append(shape.Members, contract.Member{Name: "thread_id", Shape: contract.PatternedString(`^[A-Za-z0-9._:-]{1,128}$`)})
+	}
 	replyField := "launch_proof"
 	if isJoin {
 		shape.Members = append(shape.Members, contract.Member{Name: "attach_handle", Shape: contract.PatternedString(`^[A-Za-z0-9_-]{43}$`)})
@@ -62,6 +71,9 @@ func hostedAttachOp(s *Service, operation *op.Op) {
 			return nil
 		}
 		if obj.Has("hosted_step") || obj.Has("claim") {
+			if step, _ := obj.Get("hosted_step"); configureHostedAttach == nil && (step == "arm" || step == "abandon") {
+				return invalidSeatField("", "unknown_member")
+			}
 			return checkHostedStep(obj)
 		}
 		if obj.Has("thread_id") {
@@ -119,8 +131,13 @@ func (s *Service) reportOrMintAttach(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	launch := r.Reservation
-	if r.Backend != "hosted" || r.State != "starting" || r.BoundSession != nil || launch == nil || launch.ID != body.Launch ||
-		launch.Proof != hostedPlaceholderDigest || launch.Launcher != c.Principal.CredentialID || body.Epoch != r.HoldEpoch {
+	invalidReservation := r.Backend != "hosted" || r.State != "starting" || r.BoundSession != nil || launch == nil || launch.ID != body.Launch ||
+		launch.Proof != hostedPlaceholderDigest || launch.Launcher != c.Principal.CredentialID || body.Epoch != r.HoldEpoch
+	// A closed provider can fence an existing create without opening admission or attach.
+	if !core.HostedLaunchAllowed(runtime.GOOS, r.Provider) && (invalidReservation || body.Step != "claim" || launch.Mode != "new") {
+		return contract.Result{}, invalidSeatField("", "unknown_member")
+	}
+	if invalidReservation {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	if body.Step != "" {
@@ -154,7 +171,7 @@ func redeemAttach(s *Service, c *op.Call, r seatRecord, body joinBody) error {
 	entry := attachHandles[launch.ID]
 	attachMu.Unlock()
 	// Thread equality is an anti-crosstalk check, not authentication.
-	if r.Backend != "hosted" || launch.Proof != hostedPlaceholderDigest ||
+	if r.Backend != "hosted" || !core.HostedLaunchAllowed(runtime.GOOS, r.Provider) || launch.Proof != hostedPlaceholderDigest ||
 		!(launch.Mode == "new" && c.Principal.Kind == op.Base || launch.Mode == "resume" && c.Principal.Kind == op.Session) ||
 		!c.Now.Before(entry.expiry) || entry.thread != body.ThreadID ||
 		subtle.ConstantTimeCompare(entry.digest[:], digest[:]) != 1 {

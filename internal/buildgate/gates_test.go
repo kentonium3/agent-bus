@@ -28,21 +28,21 @@ type budget struct {
 const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/slice-1-contracts", "internal/hostedtransport", "internal/hostedtransport/t3double", "internal/contracttest/clockwire"
 
 var budgets = []budget{
-	{"contract", 1356, []string{"internal/contract", "internal/core", embeddedContracts}}, // WP01: per-provider hosted policy, measured +29
+	{"contract", 1354, []string{"internal/contract", "internal/core", embeddedContracts}}, // WP03: measured -2 after promoting the catalogue entry
 	{"platform", 2005, []string{"internal/platform"}},                                     // kentonium3/agent-bus#88a: measured +95 for Windows service log
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1302, []string{"internal/governance"}},
-	{"membership", 5120, []string{"internal/membership"}}, // WP02: measured +1 for the admitted start
+	{"membership", 5139, []string{"internal/membership"}}, // WP03: measured +19 for hosted hook promotion and retained create claims
 	{"messaging", 2421, []string{"internal/messaging"}},   // #143: min(2450, 2351 * 103 / 100)
 	{"roster", 357, []string{"internal/roster"}},
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2134, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction
-	{"cli", 6585, []string{"internal/cli", "cmd/agent-bus"}}, // WP05: measured +9; post-merge: measured +18 for resume settlement and write deadlines
+	{"cli", 6707, []string{"internal/cli", "cmd/agent-bus"}}, // WP03: measured +122 for hosted wiring, project/model selection and replay redaction
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
-	{"transport", 702, []string{hostedTransport}},            // WP01: measured +67 for exact-run stop and projection reads
-	{"t3double", 560, []string{hostedDouble}},                // WP01: measured +95 for exact-run stop fixtures
+	{"transport", 736, []string{hostedTransport}},            // WP03: measured +34 for T3 project shells and build-selected crash callbacks
+	{"t3double", 579, []string{hostedDouble}},                // WP03: measured +19 for configurable project shells
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 797, []string{"internal/launcher"}},         // #143: exact receiver cap
 	{"wake", 2280, []string{"internal/wake"}},                // #143: min(2288, 2214 * 103 / 100)
@@ -159,7 +159,7 @@ func runGo(t *testing.T, root string, args ...string) []byte {
 	return out
 }
 
-func checkModules(info []byte) error {
+func checkModules(info []byte, native bool) error {
 	var deps []string
 	scanner := bufio.NewScanner(bytes.NewReader(info))
 	for scanner.Scan() {
@@ -172,6 +172,9 @@ func checkModules(info []byte) error {
 		return err
 	}
 	want := []string{"go.etcd.io/bbolt", "golang.org/x/sys"}
+	if native {
+		want = append([]string{"github.com/coder/websocket"}, want...)
+	}
 	slices.Sort(deps)
 	if !slices.Equal(deps, want) {
 		return fmt.Errorf("linked modules = %v, want %v", deps, want)
@@ -186,7 +189,7 @@ func TestLinkedModules(t *testing.T) {
 		bin += ".exe"
 	}
 	runGo(t, root, "build", "-o", bin, "./cmd/agent-bus")
-	if err := checkModules(runGo(t, root, "version", "-m", bin)); err != nil {
+	if err := checkModules(runGo(t, root, "version", "-m", bin), runtime.GOOS == "linux" || runtime.GOOS == "darwin"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -346,57 +349,52 @@ func TestHostedIntegrationIsolation(t *testing.T) {
 	root, native := moduleRoot(t), runtime.GOOS == "linux" || runtime.GOOS == "darwin"
 	runGo(t, root, "build", "-mod=readonly", "-tags=hostedintegration", "-o", filepath.Join(t.TempDir(), "agent-bus"), "./cmd/agent-bus")
 	for _, tag := range []string{"", "contractclock", "hostedintegration"} {
-		missing := map[string]bool{module + "internal/membership": true, module + "internal/cli": true}
+		tagged := tag == "hostedintegration" && native
+		sources := map[string][]string{
+			"cmd/agent-bus": {"hosted_attach_integration.go"},
+			"internal/cli": {"hosted_attach_integration.go", "hosted_closeout_integration.go", "hosted_create_integration.go",
+				"hosted_preallow_integration.go", "hosted_resume_integration.go"},
+			"internal/install":    {"t3_pairing_integration.go"},
+			"internal/membership": {"hosted_attach_integration.go", "hosted_closeout_integration.go"},
+			hostedTransport:       {"create.go", "discovery.go", "dispatch.go", "exchange.go", "rpc.go", "stop.go"},
+		}
 		checkListed(t, runGo(t, root, "list", "-mod=readonly", "-deps", "-json", "-tags="+tag, "./cmd/agent-bus"), func(pkg listedPackage) error {
-			tagged := tag == "hostedintegration" && native
-			if isUnder(pkg.ImportPath, module+hostedDouble) || tag != "hostedintegration" && (isUnder(pkg.ImportPath, module+hostedTransport) || isUnder(pkg.ImportPath, "github.com/coder/websocket")) ||
-				pkg.ImportPath == module+"internal/install" && slices.Contains(pkg.GoFiles, "restore_hostedintegration.go") != tagged {
-				t.Errorf("unexpected hosted dependency or source selection in %s with tags %q", pkg.ImportPath, tag)
+			path := strings.TrimPrefix(pkg.ImportPath, module)
+			if isUnder(path, hostedDouble) || !native && (isUnder(path, hostedTransport) || isUnder(path, "github.com/coder/websocket")) {
+				t.Errorf("unexpected hosted dependency in %s with tags %q", path, tag)
 			}
-			var closeoutFiles []string
-			switch pkg.ImportPath {
-			case module + "internal/membership":
-				closeoutFiles = []string{"hosted_closeout_integration.go"}
-				if slices.Contains(pkg.TestGoFiles, "hosted_closeout_integration_test.go") != tagged {
-					t.Errorf("unexpected predecessor fixture selection with tags %q", tag)
-				}
-			case module + "internal/cli":
-				closeoutFiles = []string{"hosted_closeout_integration.go", "hosted_resume_integration.go"}
-			case module + hostedTransport:
-				closeoutFiles = []string{"stop.go"}
-			}
-			for _, file := range closeoutFiles {
-				if slices.Contains(pkg.GoFiles, file) != tagged {
-					t.Errorf("unexpected selection of %s in %s with tags %q", file, pkg.ImportPath, tag)
+			for _, file := range sources[path] {
+				if slices.Contains(pkg.GoFiles, file) != native {
+					t.Errorf("unexpected selection of %s in %s with tags %q", file, path, tag)
 				}
 			}
-			switch pkg.ImportPath {
-			case module + "internal/membership", module + "internal/cli":
-				delete(missing, pkg.ImportPath)
-				if slices.Contains(pkg.GoFiles, "hosted_attach_integration.go") != tagged ||
-					slices.Contains(pkg.TestGoFiles, "hosted_attach_integration_test.go") != tagged ||
-					pkg.ImportPath == module+"internal/cli" && (slices.Contains(pkg.XTestGoFiles, "hosted_shipped_refusal_integration_test.go") != tagged ||
+			delete(sources, path)
+			switch path {
+			case "cmd/agent-bus":
+				if slices.Contains(pkg.TestGoFiles, "hosted_create_test.go") != tagged {
+					t.Errorf("unexpected hosted worker selection with tags %q", tag)
+				}
+			case "internal/install":
+				if slices.Contains(pkg.GoFiles, "restore_hostedintegration.go") != tagged {
+					t.Errorf("unexpected restore checkpoint selection with tags %q", tag)
+				}
+			case hostedTransport:
+				if slices.Contains(pkg.GoFiles, "launch_hooks_hostedintegration.go") != tagged ||
+					slices.Contains(pkg.GoFiles, "launch_hooks_shipped.go") != (native && !tagged) {
+					t.Errorf("unexpected hosted crash callback selection with tags %q", tag)
+				}
+			case "internal/membership", "internal/cli":
+				if slices.Contains(pkg.TestGoFiles, "hosted_attach_integration_test.go") != tagged ||
+					path == "internal/membership" && slices.Contains(pkg.TestGoFiles, "hosted_closeout_integration_test.go") != tagged ||
+					path == "internal/cli" && (slices.Contains(pkg.XTestGoFiles, "hosted_shipped_refusal_integration_test.go") != tagged ||
 						slices.Contains(pkg.XTestGoFiles, "hosted_lifecycle_integration_test.go") != tagged) {
-					t.Errorf("unexpected hosted attach source selection in %s with tags %q", pkg.ImportPath, tag)
-				}
-			}
-			if pkg.ImportPath == module+"cmd/agent-bus" && tagged {
-				if !slices.Contains(pkg.TestGoFiles, "hosted_create_test.go") {
-					t.Error("tagged hook installer was not selected")
-				}
-				for _, name := range slices.Concat(pkg.GoFiles, pkg.CgoFiles, pkg.TestGoFiles, pkg.XTestGoFiles) {
-					src, err := os.ReadFile(filepath.Join(pkg.Dir, name))
-					if err != nil || (bytes.Count(src, []byte("cli.InstallHostedCreate(")) == 1 && bytes.Contains(src, []byte("func TestMain("))) != (name == "hosted_create_test.go") ||
-						name != "hosted_create_test.go" && bytes.Contains(src, []byte("InstallHostedCreate")) ||
-						bytes.Contains(src, []byte("InstallHostedAttach")) {
-						t.Errorf("unexpected hosted hook installation in %s", name)
-					}
+					t.Errorf("unexpected hosted fixture selection in %s with tags %q", path, tag)
 				}
 			}
 			return checkBuiltEdges(pkg, tag)
 		})
-		for pkg := range missing {
-			t.Errorf("missing hosted attach package %s in dependency listing with tags %q", pkg, tag)
+		if native && len(sources) != 0 {
+			t.Errorf("missing hosted packages with tags %q: %v", tag, sources)
 		}
 	}
 	if native {
@@ -427,7 +425,7 @@ func TestEmbeddedContractImports(t *testing.T) {
 func TestSeededViolations(t *testing.T) {
 	for name, err := range map[string]error{
 		"size":          checkBudget("example", 2, 1),
-		"module":        checkModules([]byte("dep go.etcd.io/bbolt v1\ndep golang.org/x/sys v1\ndep example.test/third v1\n")),
+		"module":        checkModules([]byte("dep go.etcd.io/bbolt v1\ndep golang.org/x/sys v1\ndep example.test/third v1\n"), false),
 		"dependency":    checkDependency(listedPackage{ImportPath: module + "internal/contracttest/run"}),
 		"platform edge": checkEdges(listedPackage{ImportPath: module + "internal/platform", Imports: []string{module + "internal/contract"}}),
 		"import edge":   checkEdges(listedPackage{ImportPath: module + "internal/cli", Imports: []string{module + "internal/api"}}),
