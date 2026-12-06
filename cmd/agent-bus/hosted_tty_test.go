@@ -134,6 +134,17 @@ func TestHostedTTY(t *testing.T) {
 	dir := hostedValue(filepath.EvalSymlinks(t.TempDir()))(t)
 	suite := newHostedSuiteIn(t, t.Context(), hostedProvider{}, dir, bin, bin)
 	modelPath := filepath.Join(suite.state, "hosted.json")
+	t.Run("missing-root-and-model", func(t *testing.T) {
+		// V2 guards against reporting success when no pairing or model update was requested.
+		cmd := exec.CommandContext(t.Context(), bin, "hosted", "pair", "--json")
+		cmd.Env, cmd.Dir = suite.env, suite.dir
+		out, err := cmd.Output()
+		got, failure := cliOutcome(nil, "hosted pair without options", out, nil, err, contract.CodeUsageInvalid)
+		must(t, failure == "", failure)
+		step, _ := got["next_step"].(map[string]any)
+		command, _ := step["command"].(string)
+		must(t, strings.Contains(command, "--root") && strings.Contains(command, "--model"), "next step names both pairing options")
+	})
 	t.Run("model-only", func(t *testing.T) {
 		checkModels := func(claude, codex string) {
 			info := hostedValue(os.Stat(modelPath))(t)

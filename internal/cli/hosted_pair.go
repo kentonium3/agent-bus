@@ -5,7 +5,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"maps"
 	"os"
@@ -78,17 +77,12 @@ func NativeHostedPair(
 			return contract.CodeUnsafeLocation
 		}
 		defer unlock()
-		config := localHostedConfig{Models: make(map[string]string)}
-		raw, err := platform.ReadOwnerFile(path)
-		switch {
-		case errors.Is(err, os.ErrNotExist):
-		case err != nil:
-			return contract.CodeUnsafeLocation
-		case json.Unmarshal(raw, &config) != nil || config.Models == nil:
-			return contract.CodeRecordCorrupt
+		config, refusal := readHostedConfig(path)
+		if refusal != nil {
+			return refusal.Code
 		}
 		maps.Copy(config.Models, updates)
-		raw, _ = json.Marshal(config)
+		raw, _ := json.Marshal(config)
 		if platform.WriteAtomicStrict(path, raw, 0600) != nil {
 			return contract.CodeCouldNotCheck
 		}

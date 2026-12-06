@@ -18,6 +18,9 @@ func HostedPairMain(args []string, stdin io.Reader, stdout io.Writer, pair Hoste
 	if inv.help {
 		return printHelp(stdout, inv.command)
 	}
+	if refusal == nil && len(inv.values["root"]) == 0 && len(inv.values["model"]) == 0 {
+		refusal = contract.Refuse(contract.CodeUsageInvalid).WithCommand("agent-bus hosted pair --root <root> [--model <provider>=<model>] or agent-bus hosted pair --model <provider>=<model>")
+	}
 	if refusal == nil {
 		code := contract.CodeUnsupported
 		if pair != nil {

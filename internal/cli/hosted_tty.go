@@ -43,6 +43,7 @@ func ReadHostedTTY(ctx context.Context, stdin *os.File, prompt string, get, setA
 	}
 	defer unix.Write(fd, []byte("\n"))
 	var input [129]byte
+	defer clear(input[:])
 	polls := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
 	for tries := 0; tries < 6000 && ctx.Err() == nil; tries++ {
 		ready, err := unix.Poll(polls, 50)
