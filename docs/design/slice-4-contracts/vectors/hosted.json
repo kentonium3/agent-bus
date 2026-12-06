@@ -5282,11 +5282,12 @@
       "id": "hc-hosted-create-open-control",
       "title": "Open hosted admission: an ordinary start reserves and creates for each provider",
       "cites": [
-        "D79"
+        "D79",
+        "D80"
       ],
       "ci": true,
       "setup": "",
-      "note": "The managed test exercises the real reservation writer on the tagged controller and checks one create, one thread and zero terminal children for each provider.",
+      "note": "The managed test exercises the real reservation writer on the tagged controller and checks one create, one thread and zero terminal children for each provider. Status projects the starting reservation as unredeemed, and a direct evidence report for that reservation is refused.",
       "steps": [
         {
           "harness": {

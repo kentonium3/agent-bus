@@ -47,7 +47,7 @@
                 "type": "object",
                 "properties": {
                   "seat": {
-                    "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
+                    "$ref": "urn:agent-bus:contract:op.seat.status.response:1#/$defs/seat_status_view"
                   }
                 },
                 "required": [
@@ -112,5 +112,121 @@
         }
       }
     }
-  ]
+  ],
+  "$defs": {
+    "seat_status_view": {
+      "anyOf": [
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
+        },
+        {
+          "$ref": "#/$defs/hosted_seat_status_view"
+        }
+      ]
+    },
+    "hosted_seat_status_view": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/id"
+        },
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/project"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/role"
+        },
+        "machine": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/machine"
+        },
+        "backend": {
+          "const": "hosted"
+        },
+        "provider": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/provider"
+        },
+        "workspace": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/workspace"
+        },
+        "state": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/state"
+        },
+        "hold": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/hold"
+        },
+        "hold_epoch": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/hold_epoch"
+        },
+        "reservation": {
+          "$ref": "#/$defs/redeemed_reservation_view"
+        },
+        "bound_session": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/bound_session"
+        },
+        "readiness": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/readiness"
+        }
+      },
+      "required": [
+        "id",
+        "project",
+        "role",
+        "machine",
+        "backend",
+        "provider",
+        "workspace",
+        "state",
+        "hold",
+        "hold_epoch",
+        "reservation",
+        "bound_session",
+        "readiness"
+      ],
+      "additionalProperties": false
+    },
+    "redeemed_reservation_view": {
+      "type": "object",
+      "properties": {
+        "launch_id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/reservation_view/properties/launch_id"
+        },
+        "predecessor_launch_id": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/reservation_view/properties/predecessor_launch_id"
+        },
+        "conversation_ref": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/reservation_view/properties/conversation_ref"
+        },
+        "mode": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/reservation_view/properties/mode"
+        },
+        "reserved_at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/reservation_view/properties/reserved_at"
+        },
+        "join_deadline": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/reservation_view/properties/join_deadline"
+        },
+        "dispatch": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/reservation_view/properties/dispatch"
+        },
+        "process": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/reservation_view/properties/process"
+        },
+        "redeemed": {
+          "type": "boolean",
+          "description": "Whether the hosted attach handle was redeemed."
+        }
+      },
+      "required": [
+        "launch_id",
+        "conversation_ref",
+        "mode",
+        "reserved_at",
+        "join_deadline",
+        "dispatch",
+        "process",
+        "redeemed"
+      ],
+      "additionalProperties": false
+    }
+  }
 }

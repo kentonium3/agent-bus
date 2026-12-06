@@ -42,6 +42,7 @@ type seatLaunch struct {
 	Conversation   string    `json:"conversation_ref"`
 	Deadline       time.Time `json:"join_deadline"`
 	Predecessor    string    `json:"predecessor_launch_id,omitempty"`
+	Redeemed       *bool     `json:"redeemed,omitempty"`
 	Mode, Dispatch string
 }
 

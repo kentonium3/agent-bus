@@ -67,6 +67,7 @@ type seatLaunchView struct {
 	Dispatch            string `json:"dispatch"`
 	Process             string `json:"process"`
 	PredecessorLaunchID string `json:"predecessor_launch_id,omitempty"`
+	Redeemed            *bool  `json:"redeemed,omitempty"`
 }
 
 type seatLaunch struct {
@@ -228,9 +229,13 @@ func (s *Service) seatStatus(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, seatForbidden("roster")
 		}
 	}
-	result, err := s.seatResult(c, r, contract.CodeOK)
-	result.Scope = &contract.Scope{Seat: r.ID}
-	return result, err
+	view := s.seatView(c, r)
+	if r.Backend == "hosted" && r.Reservation != nil {
+		launch := *view.Launch
+		launch.Redeemed = new(r.Reservation.Proof != hostedPlaceholderDigest)
+		view.Launch = &launch
+	}
+	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"seat": view}, Scope: &contract.Scope{Seat: r.ID}}, nil
 }
 
 func seatForbidden(capability string) error {

@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
+	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
@@ -371,6 +373,62 @@ func TestHostedStopBoundsBlockedDoubleReplyAndLaunchLock(t *testing.T) {
 		f.expectLifecycleReport("session.stop", "abandoned", "absent", false)
 		f.expectStop(f.Client, "fixture-locked-stop", "vacant")
 	})
+}
+
+func TestHostedStatusBeforeAttachAvoidsRefusedReport(t *testing.T) {
+	// A status check during create must succeed, and redemption must restore
+	// reconciliation even while the seat is unbound and awaiting acknowledgement.
+	oldRead, oldEvidence := readDial, hostedEvidenceHook
+	t.Cleanup(func() { readDial, hostedEvidenceHook = oldRead, oldEvidence })
+	hostedEvidenceHook = func(context.Context, string, ProvisioningTuple, launchJournal, bool) (string, launcher.Observation) {
+		return "completed", launcher.Alive
+	}
+	for _, row := range []struct {
+		name        string
+		redeemed    bool
+		wantReports int
+	}{
+		{"before_attach", false, 0},
+		{"redeemed_before_ack", true, 1},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			reports := 0
+			view := map[string]any{"id": "seat", "backend": "hosted", "state": "starting", "bound_session": nil,
+				"hold_epoch": 3, "reservation": map[string]any{"launch_id": evidenceLaunch, "redeemed": row.redeemed}}
+			wpFake(t, func(req *http.Request) (int, []byte) {
+				switch req.URL.Path {
+				case "/v1/seat/status":
+					return http.StatusOK, wpOK("seat.status", map[string]any{"seat": view})
+				case "/v1/seat/report":
+					reports++
+					if !row.redeemed {
+						return http.StatusConflict, wpRefused("seat.report", contract.CodeStateConflict)
+					}
+					body := wpBody(t, req)
+					if fieldString(body, "launch_id") != evidenceLaunch || string(body["hold_epoch"]) != "3" ||
+						fieldString(body, "process") != "alive" || fieldString(body, "dispatch") != "completed" {
+						t.Fatal("reconciliation did not report evidence for the current launch")
+					}
+					return http.StatusOK, wpOK("seat.report", map[string]any{"seat": view})
+				default:
+					t.Fatalf("unexpected controller operation: %s", req.URL.Path)
+					return 0, nil
+				}
+			})
+			readDial = writeDial
+			var stdout, stderr bytes.Buffer
+			exit := Main([]string{"seat", "status", "--seat", "seat", "--json"}, nil, &stdout, &stderr)
+			var response struct {
+				Code contract.Code
+				Data seatData
+			}
+			err := json.Unmarshal(stdout.Bytes(), &response)
+			if err != nil || exit != 0 || response.Code != contract.CodeOK || response.Data.Seat.State != "starting" || reports != row.wantReports {
+				t.Fatalf("status: exit=%d code=%s state=%q reports=%d, want exit=0 code=ok state=starting reports=%d",
+					exit, response.Code, response.Data.Seat.State, reports, row.wantReports)
+			}
+		})
+	}
 }
 
 func TestHostedCreateClaimFencesSecondHome(t *testing.T) {

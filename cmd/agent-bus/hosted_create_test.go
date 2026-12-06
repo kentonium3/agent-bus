@@ -1008,8 +1008,8 @@ func hostedOpenRows(t *testing.T, p hostedProvider) {
 	s.environment, s.credential = s.pair(s.double, s.base)
 	s.start(tagged)
 	s.call(s.worker, contract.CodeOK, s.workerArgs("", s.startArgs(s.key)...)...)
-	// The create-only worker leaves the reservation unredeemed. Read the
-	// controller view directly, since CLI status attempts a reconciliation report.
+	// The create-only worker leaves the reservation unredeemed. W1 requires
+	// the controller to project that fact while still refusing direct evidence.
 	step := model.HTTPStep{Method: http.MethodGet, Path: "/v1/seat/status", Auth: fmt.Appendf(nil, `{"literal":%q}`, s.bearer)}
 	reply, err := fixture.SendHTTP(s.ctx, s.client, s.origin, &step, url.Values{"seat": {managedSeat}}.Encode(), false, nil, "")
 	must(t, err == nil && reply.Status == http.StatusOK, "controller seat status")
@@ -1018,14 +1018,21 @@ func hostedOpenRows(t *testing.T, p hostedProvider) {
 		Data struct {
 			Seat struct {
 				State       string
+				HoldEpoch   uint64 `json:"hold_epoch"`
 				Reservation struct {
-					Launch string `json:"launch_id"`
+					Launch   string `json:"launch_id"`
+					Redeemed *bool
 				}
 			}
 		}
 	}](t, reply.Body)
 	s.launchID = status.Data.Seat.Reservation.Launch
 	must(t, status.Code == contract.CodeOK && status.Data.Seat.State == "starting" && s.launchID != "", "real start wrote its reservation")
+	redeemed := status.Data.Seat.Reservation.Redeemed
+	must(t, redeemed != nil && !*redeemed, "starting hosted reservation must project redeemed=false")
+	report := hostedValue(json.Marshal(map[string]any{"schema_version": 1, "seat": managedSeat,
+		"launch_id": s.launchID, "hold_epoch": status.Data.Seat.HoldEpoch, "process": "alive"}))(t)
+	s.http("POST", "seat/report", "fixture-unredeemed-report", string(report), contract.CodeStateConflict, "")
 	_, payload := s.launchPayload()
 	s.effects(1, 1, 1, payload)
 	must(t, len(s.read(s.childLog)) == 0, "hosted create launched no terminal child")

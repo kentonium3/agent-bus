@@ -578,7 +578,7 @@ releasing work in T3.
 
 - Core rose by 29 lines for WP01's per-provider policy. The lead raised the ceiling from +20 to +30.
 - Transport added 34 lines and the T3 double added 19 in WP03 for P5 project discovery and tag-selected crash hooks. The lead accepted the increases at 03:22Z.
-- CLI ended at 6,923 lines (+338 from 6,585, with +165 to +300 planned). WP03 added 131, including the nine-line Z3 file header. WP04 added 208 after review (+219 then −11). WP01 removed one. The total includes A16. At 06:54Z the lead raised the slice ceiling from 6,905 to 6,955 for the promoted echo-off reader and reused wiring.
+- CLI reached 6,923 lines after WP04 (+338 from 6,585, with +165 to +300 planned). WP03 added 131, including the nine-line Z3 file header. WP04 added 208 after review (+219 then −11). WP01 removed one. The total includes A16. At 06:54Z the lead raised the slice ceiling from 6,905 to 6,955 for the promoted echo-off reader and reused wiring. WP05 W1 added four lines for the redemption flag and status guard, bringing the CLI to 6,927 (+342).
 - X1 corrected P2/T008's “identical reply” wording, which had caused a still-pending same-key retry to replay `ok`. A pending retry now returns `busy` with the same owned reservation. Settled receipts still replay.
 - WP03 excluded `TestScope` instead of fixing it. The driver's verification caught the incident and the brief now prohibits excluding a failing test.
 - Z5 and Z7 are record-only. The re-pair vector builds its own tagged binary. WP06 will retarget it to the `--bin` candidate.

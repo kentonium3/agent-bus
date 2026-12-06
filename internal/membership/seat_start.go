@@ -130,8 +130,9 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 		conversation = contract.NewConversationRef()
 	}
 	at := c.Now.Add(time.Duration(policy.Expiry.LaunchJoinSeconds) * time.Second)
-	launch := seatLaunch{seatLaunchView: seatLaunchView{id, conversation, body.Mode, contract.FormatTime(c.Now),
-		contract.FormatTime(at), "outstanding", "unknown", ""}, Launcher: c.Principal.CredentialID, Proof: body.Proof}
+	launch := seatLaunch{seatLaunchView: seatLaunchView{ID: id, Conversation: conversation, Mode: body.Mode,
+		ReservedAt: contract.FormatTime(c.Now), Deadline: contract.FormatTime(at), Dispatch: "outstanding", Process: "unknown"},
+		Launcher: c.Principal.CredentialID, Proof: body.Proof}
 	if r.Backend == "hosted" && predecessor.LaunchID != nil {
 		launch.PredecessorLaunchID = *predecessor.LaunchID
 	}
