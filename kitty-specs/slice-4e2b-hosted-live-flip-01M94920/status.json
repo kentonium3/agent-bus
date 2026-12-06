@@ -29,6 +29,9 @@
       "last_event_id": "01M94D00EBSDHC0A67FACMGXJC",
       "last_transition_at": "2026-12-06T00:45:21.227224+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review. Codex gpt-6.2-sol; lane head bcd8691. Security must-covers FR-002, P3."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1441995,
