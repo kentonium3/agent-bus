@@ -39,7 +39,7 @@ Routing:
 | T015 | CLI FR-006: role instructions shown to the hosted agent before the acknowledgement | WP04 | |
 | T016 | CLI FR-007: `agent-bus hosted pair` with the promoted no-echo reader; `--model provider=M` re-settable | WP04 | |
 | T017 | WP04 PTY and wire tests: echo off, planted secrets absent, delivery before ACK | WP04 | |
-| T018 | Contract: `hc-hosted-create-open-control`, superseded tails, pins, count 80, CI | WP05 | |
+| T018 | Contract: `hc-hosted-create-open-control`, superseded tails, pins, count 80 (81 per the 2026-12-06 correction in plan.md PD-3), CI | WP05 | |
 | T019 | NFR-003 shipped-build scans with planted controls | WP05 | |
 | T020 | Live harness: Phase D probe recording (FR-011), O1–O5 and NFR-001/002/005 recording | WP05 | |
 | T021 | Docs: FR-012 known-limit reconciliation draft (a1 KL10 retired), D79 row text | WP05 | |
