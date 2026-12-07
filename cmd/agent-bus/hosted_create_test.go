@@ -92,14 +92,31 @@ type hostedProvider struct{ driver, model, instance string }
 var hostedProviders = [...]hostedProvider{{"claude_code", "claude-model", "claude-instance"}, {"codex", "codex-model", "codex-instance"}}
 var hostedLoad = install.LoadT3Pairing
 
-// hostedRun reserves the last two minutes for verification, even after a signal.
-func hostedRun(t *testing.T, verify func(context.Context)) (context.Context, context.CancelFunc) {
-	signals, stop := signal.NotifyContext(t.Context(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
-	deadline := time.Now().Add(15 * time.Minute)
-	if outer, ok := t.Deadline(); ok && outer.Add(-time.Second).Before(deadline) {
-		deadline = outer.Add(-time.Second)
+type hostedRunMode bool
+
+const (
+	hostedOfflineRun hostedRunMode = false
+	hostedLiveRun    hostedRunMode = true
+)
+
+func hostedRunDeadlines(now, outer time.Time, mode hostedRunMode) (work, teardown time.Time) {
+	runCap := 15 * time.Minute
+	if mode == hostedLiveRun {
+		runCap = 120 * time.Minute
 	}
-	ctx, cancel := context.WithDeadline(signals, deadline.Add(-2*time.Minute))
+	teardown = now.Add(runCap)
+	if cutoff := outer.Add(-time.Second); !outer.IsZero() && cutoff.Before(teardown) {
+		teardown = cutoff
+	}
+	return teardown.Add(-2 * time.Minute), teardown
+}
+
+// hostedRun reserves the last two minutes for verification, even after a signal.
+func hostedRun(t *testing.T, mode hostedRunMode, verify func(context.Context)) (context.Context, context.CancelFunc) {
+	signals, stop := signal.NotifyContext(t.Context(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+	outer, _ := t.Deadline()
+	work, deadline := hostedRunDeadlines(time.Now(), outer, mode)
+	ctx, cancel := context.WithDeadline(signals, work)
 	t.Cleanup(func() {
 		cancel()
 		defer stop()
@@ -197,7 +214,7 @@ func requireHostedExecutables(t *testing.T) {
 func TestHostedProviderSequence(t *testing.T) {
 	requireHostedExecutables(t)
 	var work context.Context
-	ctx, cancel := hostedRun(t, func(verify context.Context) {
+	ctx, cancel := hostedRun(t, hostedOfflineRun, func(verify context.Context) {
 		outer, outerOK := t.Deadline()
 		end, endOK := verify.Deadline()
 		cutoff, workOK := work.Deadline()
@@ -482,6 +499,7 @@ const (
 type hostedSuite struct {
 	t *testing.T
 	hostedProvider
+	workspace                                                                                                           string
 	dir, root, state, base, candidate, release, worker, childLog, key, origin, bearer, requestLog, launchID, attemptRef string
 	controllerLogs                                                                                                      *[]string
 	double                                                                                                              *t3double.Fixture
@@ -506,7 +524,7 @@ func newHostedSuiteContext(t *testing.T, ctx context.Context, p hostedProvider, 
 	must(t, err == nil, "private fixture directory")
 	s := newHostedSuiteIn(t, ctx, p, dir, os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN"), os.Getenv("AGENT_BUS_4D_PRODUCT_BIN"))
 	s.double, s.base, s.worker = double, double.Base(t), hostedValue(os.Executable())(t)
-	double.SetProjects(t3double.Project{ID: managedProject, WorkspaceRoot: dir})
+	double.SetProjects(t3double.Project{ID: managedProject, WorkspaceRoot: s.workspace})
 	s.clock = clockwire.Wire(t.TempDir())
 	s.env = append(s.env, clockwire.Env+"="+string(s.clock))
 	host, _, err := net.SplitHostPort(strings.TrimPrefix(double.Origin(), "http://"))
@@ -515,7 +533,7 @@ func newHostedSuiteContext(t *testing.T, ctx context.Context, p hostedProvider, 
 
 func newHostedSuiteIn(t *testing.T, ctx context.Context, p hostedProvider, dir, candidate, release string) *hostedSuite {
 	must(t, os.Chmod(dir, 0700) == nil, "private fixture directory")
-	return &hostedSuite{t: t, ctx: ctx, dir: dir, hostedProvider: p, stop: func() {}, root: filepath.Join(dir, "root"),
+	return &hostedSuite{t: t, ctx: ctx, dir: dir, workspace: dir, hostedProvider: p, stop: func() {}, root: filepath.Join(dir, "root"),
 		candidate: candidate, release: release, key: filepath.Join(dir, "key"), childLog: filepath.Join(dir, "children"),
 		state: filepath.Join(dir, "agent-bus"), clock: clockwire.Wire(dir), now: time.Now().UTC().Truncate(time.Millisecond),
 		env: []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "XDG_STATE_HOME=" + dir, "PATH=" + os.Getenv("PATH")}}
@@ -540,7 +558,7 @@ func (s *hostedSuite) provision(host string, err error) *hostedSuite {
 	s.client = hostedValue(fixture.HostedClient(trust))(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 	s.start(s.candidate)
-	setup := fixture.HostedSeat{Project: managedProject, Seat: managedSeat, Role: managedRole, Machine: managedMachine, Driver: p.driver, Workspace: dir, Instructions: "Fixture"}
+	setup := fixture.HostedSeat{Project: managedProject, Seat: managedSeat, Role: managedRole, Machine: managedMachine, Driver: p.driver, Workspace: s.workspace, Instructions: "Fixture"}
 	must(t, setup.Provision(s.post) == nil, "provision hosted seat")
 	config := fmt.Appendf(nil, `{"models":{%q:%q}}`, p.driver, p.model)
 	must(t, os.WriteFile(filepath.Join(s.state, "hosted.json"), config, 0600) == nil, "fixture hosted model")

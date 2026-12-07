@@ -27,7 +27,7 @@ func TestHostedLive(t *testing.T) {
 	var state string
 	var controllerLogs []string
 	evidence := hostedEvidence{Machine: os.Getenv("AGENT_BUS_4E1_MACHINE"), Accounts: map[string]string{}}
-	ctx, _ := hostedRun(t, func(verify context.Context) {
+	ctx, _ := hostedRun(t, hostedLiveRun, func(verify context.Context) {
 		if environment.ID() == "" {
 			return
 		}
@@ -83,12 +83,12 @@ func TestHostedLive(t *testing.T) {
 	dir = hostedValue(os.MkdirTemp(parent, "hosted-evidence-"))(t)
 	private := hostedValue(os.MkdirTemp(parent, "hosted-private-"))(t)
 	base = hostedValue(newHostedBase(parent))(t)
-	s := newHostedSuiteIn(t, ctx, p, private, controller, shipped)
+	s := newHostedLiveSuite(t, ctx, p, private, controller, shipped)
 	state = s.state
 	s.controllerLogs = &controllerLogs
 	s.provision("127.0.0.1", nil)
 	must(t, hostedConfirmation(ctx, "Start pinned T3 in the dedicated base "+base.path+
-		". Put the private captures in "+dir+". Create a T3 project for the approved workspace "+s.dir+". Type ready: ", "ready"), "setup_unconfirmed")
+		". Put the private captures in "+dir+". Create a T3 project for the approved workspace "+s.workspace+". Type ready: ", "ready"), "setup_unconfirmed")
 	environment = hostedValue(base.witness(ctx))(t)
 
 	// The shipped command owns the code input and exchange. Its cwd and home resolve only the dedicated base.
@@ -102,7 +102,9 @@ func TestHostedLive(t *testing.T) {
 	must(t, code == contract.CodeOK, "pairing_readback_refused")
 	credential = hostedValue(t3.NewCredential(environment.ID(), bearer, [2]string{t3.ReadGrant, t3.OperateGrant}, expiry))(t)
 	s.start(controller)
-	must(t, hostedConfirmation(ctx, "Use the tagged command and this suite for the live procedure. Type observed when ready to record: ", "observed"), "observations_unconfirmed")
+	must(t, s.confirmObservations(controller, func(prompt string) (string, bool) {
+		return hostedLivePrompt(ctx, prompt)
+	}), "observations_unconfirmed")
 	evidence.Rows, err = hostedPhaseRows(provider, func(prompt string) string {
 		line, _ := hostedLivePrompt(ctx, prompt)
 		return line
@@ -112,6 +114,40 @@ func TestHostedLive(t *testing.T) {
 		t.Error("live_observation_failed")
 	}
 	s.stop()
+}
+
+func newHostedLiveSuite(t *testing.T, ctx context.Context, p hostedProvider, private, controller, shipped string) *hostedSuite {
+	s := newHostedSuiteIn(t, ctx, p, private, controller, shipped)
+	s.workspace = hostedValue(os.MkdirTemp(filepath.Dir(private), "hosted-workspace-"))(t)
+	return s
+}
+
+func (s *hostedSuite) confirmObservations(controller string, read func(string) (string, bool)) bool {
+	return hostedConfirmObservations(read, func() {
+		s.stop()
+		s.start(controller)
+	})
+}
+
+func hostedConfirmObservations(read func(string) (string, bool), restart func()) bool {
+	const maxRestarts = 8
+	for restarts := 0; ; restarts++ {
+		answer, ok := read("Type restart to restart the suite controller, or observed when ready to record: ")
+		if !ok {
+			return false
+		}
+		switch answer {
+		case "observed":
+			return true
+		case "restart":
+			if restarts == maxRestarts {
+				return false
+			}
+			restart()
+		default:
+			return false
+		}
+	}
 }
 
 func writeHostedLiveEvidence(dir, state string, record hostedEvidence, captures map[string]string, bearer string) string {

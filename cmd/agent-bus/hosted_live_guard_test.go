@@ -17,13 +17,16 @@ import (
 	"go/parser"
 	"go/token"
 	"maps"
+	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -288,6 +291,77 @@ func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]
 		return "evidence_write_failed"
 	}
 	return ""
+}
+
+// TestHostedLiveGuardRunCap protects the live procedure's operator time and the offline suite's shorter budget.
+func TestHostedLiveGuardRunCap(t *testing.T) {
+	now := time.Now()
+	check := func(name string, mode hostedRunMode, cap time.Duration) {
+		t.Helper()
+		work, teardown := hostedRunDeadlines(now, time.Time{}, mode)
+		if got := teardown.Sub(now); got != cap {
+			t.Errorf("%s run cap = %v, want %v", name, got, cap)
+		}
+		if got := teardown.Sub(work); got != 2*time.Minute {
+			t.Errorf("%s teardown reserve = %v, want 2m", name, got)
+		}
+	}
+	check("live", hostedLiveRun, 120*time.Minute)
+	check("offline", hostedOfflineRun, 15*time.Minute)
+}
+
+// TestHostedLiveGuardRestart protects live observation recording from an unusable controller after restart.
+func TestHostedLiveGuardRestart(t *testing.T) {
+	t.Run("limit", func(t *testing.T) {
+		reads, restarts := 0, 0
+		confirmed := hostedConfirmObservations(func(string) (string, bool) {
+			reads++
+			return "restart", reads <= 9
+		}, func() { restarts++ })
+		if confirmed || reads != 9 || restarts != 8 {
+			t.Fatalf("ninth restart: confirmed=%v, reads=%d, restarts=%d, want false, 9, 8", confirmed, reads, restarts)
+		}
+	})
+	t.Run("controller", func(t *testing.T) {
+		bin := filepath.Join(t.TempDir(), "agent-bus")
+		build := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-o", bin, ".")
+		must(t, build.Run() == nil, "build offline controller")
+		t.Setenv("AGENT_BUS_4D_CANDIDATE_BIN", bin)
+		t.Setenv("AGENT_BUS_4D_PRODUCT_BIN", bin)
+		s := newHostedSuite(t, hostedProviders[0], t3double.New(nil))
+		var logs []string
+		s.controllerLogs = &logs
+		s.start(bin)
+		first := s.requestLog
+		answers := []string{"restart", "observed"}
+		confirmed := s.confirmObservations(bin, func(string) (string, bool) {
+			must(t, len(answers) > 0, "unexpected observation prompt")
+			answer := answers[0]
+			answers = answers[1:]
+			return answer, true
+		})
+		must(t, confirmed && len(answers) == 0 && s.running, "restart then observed leaves the controller running")
+		s.http(http.MethodGet, "health/ready", "", "", contract.CodeOK, "")
+		s.stop()
+		must(t, !s.running && s.requestLog != first && slices.Equal(logs, []string{first, s.requestLog}), "clean stop and both controller logs retained")
+		capture := hostedValue(hostedReadControllerLogs(logs))(t)
+		must(t, capture == string(s.read(first))+"\x00"+string(s.read(s.requestLog)), "evidence includes both controller logs")
+	})
+}
+
+// TestHostedLiveGuardWorkspace keeps suite state and credentials outside the seat's approved workspace.
+func TestHostedLiveGuardWorkspace(t *testing.T) {
+	parent := t.TempDir()
+	private := hostedValue(os.MkdirTemp(parent, "hosted-private-"))(t)
+	s := newHostedLiveSuite(t, t.Context(), hostedProviders[0], private, "", "")
+	must(t, s.workspace != private && filepath.Dir(s.workspace) == parent &&
+		strings.HasPrefix(filepath.Base(s.workspace), "hosted-workspace-"), "live seat workspace must be separate from the private suite directory")
+	info := hostedValue(os.Stat(s.workspace))(t)
+	entries := hostedValue(os.ReadDir(s.workspace))(t)
+	must(t, info.IsDir() && info.Mode().Perm() == 0700 && len(entries) == 0, "live workspace is owner-only and contains no suite files")
+	for _, path := range []string{s.root, s.state, s.key} {
+		must(t, filepath.Dir(path) == private, "suite root, state and key remain private")
+	}
 }
 
 func TestHostedLiveGuard(t *testing.T) {
