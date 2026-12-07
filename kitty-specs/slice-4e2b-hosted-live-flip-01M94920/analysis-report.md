@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: slice-4e2b-hosted-live-flip-01M94920
 mission_id: 01M949209FTKMHMV2H3VA065M7
-generated_at: '2026-12-06T07:54:02.773987+00:00'
+generated_at: '2026-12-06T11:33:56.789443+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -12,19 +12,19 @@ input_artifacts:
     sha256: 8c74ab05ec9639a51b5355b0073c640ed262b0f09936e1ebc4e4d31ff2c0884a
   plan.md:
     path: .worktrees/slice-4e2b-hosted-live-flip-01M94920-coord/kitty-specs/slice-4e2b-hosted-live-flip-01M94920/plan.md
-    sha256: 4eb1f35f5168b6f4f47f1e6cf0982faae09ac9eac8722d44ceca3d497f3acd45
+    sha256: a04ceafbe4f34ecee02edae1968cedce92ca8998519d9bf5e6786963b2d724bc
   tasks.md:
     path: .worktrees/slice-4e2b-hosted-live-flip-01M94920-coord/kitty-specs/slice-4e2b-hosted-live-flip-01M94920/tasks.md
-    sha256: 130a3e79c2e2f26b356abbff3632d6367b618e5d0cd95926f191af846622e764
+    sha256: 2347d934e46ab722d992510d6fd6da6893e78c6134afc68eb6f2d37ad1e8065f
   charter:
     path: .kittify/charter/charter.yaml
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
-  high: 0
-  low: 4
-  medium: 0
   critical: 0
+  low: 4
+  high: 0
+  medium: 0
   info: 0
 findings:
 - id: C1
@@ -47,7 +47,7 @@ findings:
 
 ## Specification Analysis Report
 
-Mission `slice-4e2b-hosted-live-flip-01M94920`, 2026-12-05, re-run 2026-12-06 after the membership hook promotion was added to WP03 (00:52Z) , the P2/T008 pending-retry correction (02:07Z) and the WP05 live-harness realignment (07:53Z). Analyst: Claude Opus 5.5 (driver), non-remediating. Inputs:
+Mission `slice-4e2b-hosted-live-flip-01M94920`, 2026-12-05, re-run 2026-12-06 after the membership hook promotion was added to WP03 (00:52Z) , the P2/T008 pending-retry correction (02:07Z), the WP05 live-harness realignment (07:53Z) and the 81-vector count correction (WP05 review Y8). Analyst: Claude Opus 5.5 (driver), non-remediating. Inputs:
 - spec.md, with its mission record;
 - plan.md, with the PD rulings, the post-plan review amendments (round 1, P1 to P10) and the P5 ruling;
 - tasks.md and WP01 to WP07, research.md, data-model.md, quickstart.md;

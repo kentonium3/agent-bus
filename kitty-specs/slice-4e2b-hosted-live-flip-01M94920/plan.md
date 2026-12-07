@@ -37,6 +37,7 @@ Three grounding facts shape the work:
 These are additions. Where they differ from the table above, they win.
 - **PD-2 confirmed:** `agent-bus hosted pair`.
 - **PD-3 confirmed:** 80 vectors (79 plus `hc-hosted-create-open-control`). The enabled tails are superseded, not added.
+  - *Count correction (2026-12-06, lead pre-ruling 03:22Z):* the final slice-4 count is **81**: WP03 added `hc-hosted-re-pair-required` (80) and WP05 adds `hc-hosted-create-open-control` (81). Where this plan says 80, read 81.
 - **PD-4 confirmed, with conditions.**
   - The CLI home's local hosted config holds the T3 project ID and the per-provider model, set by `hosted pair --t3-project ID --model provider=M`. No bus or contract change.
   - The config file is **owner-only**, like the other CLI-home state.
