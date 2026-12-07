@@ -145,7 +145,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent": "claude:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -161,7 +161,8 @@
         "Live-harness fold (a)(b)(c) at lane-e 43587b3; verify-a2 GREEN (v-WP05f)",
         "Fold review (cycle 2, test-only, 1 round) at 43587b3 approved (Claude Opus 5.5, 2026-12-07): run cap 120/15 min with 2-min reserve, typed restart (max 8, both controller logs kept), separate 0700 hosted-workspace. Re-ran TestHostedLiveGuard*, TestHostedProviderSequence, vet, gofmt: green. v-WP05f binaries vcs.revision=43587b3, vcs.modified=false.",
         "Lead ruling 2026-12-07 03:36Z: operator-read cap (a') after live run 1 red (setup_unconfirmed)",
-        "Fold 2 (operator-read cap) at lane-e da65eb2; targeted tests green; verify-a2 running (v-WP05g)"
+        "Fold 2 (operator-read cap) at lane-e da65eb2; targeted tests green; verify-a2 running (v-WP05g)",
+        "Fold 2 review (cycle 3, test-only, 1 round) at da65eb2 approved (Claude Opus 5.5, 2026-12-07): harness-only operator reader for 'ready' and restart/observed, bounded by the run cap and signals; termios restored on every exit; shipped non-test source unchanged vs 43587b3. Re-ran TestHostedLiveGuard*, TestHostedTTY, TestHostedLive (skip): green; vet darwin/windows ok; gofmt clean. Duplicate of the shipped reader accepted as rare (test-only, no secret read through it)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
