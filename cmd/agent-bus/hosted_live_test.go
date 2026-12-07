@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
@@ -103,7 +105,7 @@ func TestHostedLive(t *testing.T) {
 	credential = hostedValue(t3.NewCredential(environment.ID(), bearer, [2]string{t3.ReadGrant, t3.OperateGrant}, expiry))(t)
 	s.start(controller)
 	must(t, s.confirmObservations(controller, func(prompt string) (string, bool) {
-		return hostedLivePrompt(ctx, prompt)
+		return hostedOperatorPrompt(ctx, prompt)
 	}), "observations_unconfirmed")
 	evidence.Rows, err = hostedPhaseRows(provider, func(prompt string) string {
 		line, _ := hostedLivePrompt(ctx, prompt)
@@ -183,7 +185,7 @@ func hostedLivePrompt(ctx context.Context, prompt string) (string, bool) {
 }
 
 func hostedConfirmation(ctx context.Context, prompt, want string) bool {
-	line, ok := hostedLivePrompt(ctx, prompt)
+	line, ok := hostedOperatorPrompt(ctx, prompt)
 	return ok && line == want
 }
 
@@ -402,4 +404,63 @@ func hostedReadOwnStream(path string, own *os.File) ([]byte, error) {
 		return nil, err
 	}
 	return hostedReadCapture(f, hostedCaptureLimit)
+}
+
+// hostedOperatorPrompt mirrors the CLI reader's terminal handling for the two
+// long operator waits. Its work context carries the run deadline and signals.
+// The CLI reader's bool alone cannot distinguish an idle window from a failure.
+func hostedOperatorPrompt(ctx context.Context, prompt string) (line string, ok bool) {
+	if ctx.Err() != nil {
+		return "", false
+	}
+	if group, err := unix.IoctlGetInt(int(os.Stdin.Fd()), unix.TIOCGPGRP); err != nil || group != unix.Getpgrp() {
+		return "", false
+	}
+	fd, err := unix.Open("/dev/tty", unix.O_RDWR|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return "", false
+	}
+	defer unix.Close(fd)
+	saved, err := unix.IoctlGetTermios(fd, pairGetMode)
+	if err != nil {
+		return "", false
+	}
+	defer func() {
+		if unix.IoctlSetTermios(fd, pairSetAndFlush, saved) != nil || ctx.Err() != nil {
+			line, ok = "", false
+		}
+	}()
+	private := *saved
+	private.Lflag = (private.Lflag | unix.ICANON) &^ (unix.ECHO | unix.ECHONL)
+	if unix.IoctlSetTermios(fd, pairSetAndFlush, &private) != nil {
+		return "", false
+	}
+	if n, err := unix.Write(fd, []byte(prompt)); err != nil || n != len(prompt) {
+		return "", false
+	}
+	defer unix.Write(fd, []byte("\n"))
+	return hostedReadOperatorLine(ctx, int32(fd), unix.Poll, func(buf []byte) (int, error) {
+		return unix.Read(fd, buf)
+	})
+}
+
+func hostedReadOperatorLine(ctx context.Context, fd int32, poll func([]unix.PollFd, int) (int, error), read func([]byte) (int, error)) (string, bool) {
+	var input [129]byte
+	defer clear(input[:])
+	polls := []unix.PollFd{{Fd: fd, Events: unix.POLLIN}}
+	for ctx.Err() == nil {
+		ready, err := poll(polls, 50)
+		if err == unix.EINTR || ready == 0 && err == nil {
+			continue
+		}
+		if err != nil || polls[0].Revents&unix.POLLIN == 0 {
+			break
+		}
+		n, err := read(input[:])
+		if err == nil && n >= 2 && input[n-1] == '\n' {
+			return string(input[:n-1]), true
+		}
+		break
+	}
+	return "", false
 }

@@ -16,6 +16,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"io"
 	"maps"
 	"net/http"
 	"os"
@@ -27,6 +28,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -291,6 +294,43 @@ func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]
 		return "evidence_write_failed"
 	}
 	return ""
+}
+
+// TestHostedLiveGuardOperatorRead guards against aborting live setup or observation
+// while the operator is still working, or continuing after terminal EOF.
+func TestHostedLiveGuardOperatorRead(t *testing.T) {
+	t.Run("after-five-minutes", func(t *testing.T) {
+		polls := 0
+		line, ok := hostedReadOperatorLine(t.Context(), 0, func(fds []unix.PollFd, timeout int) (int, error) {
+			polls++
+			if polls*timeout <= int((5 * time.Minute).Milliseconds()) {
+				return 0, nil
+			}
+			fds[0].Revents = unix.POLLIN
+			return 1, nil
+		}, func(buf []byte) (int, error) {
+			return copy(buf, "ready\n"), nil
+		})
+		if !ok || line != "ready" {
+			t.Fatalf("operator input after five idle minutes was refused after %d polls", polls)
+		}
+	})
+	t.Run("eof", func(t *testing.T) {
+		polls := 0
+		_, ok := hostedReadOperatorLine(t.Context(), 0, func(fds []unix.PollFd, _ int) (int, error) {
+			polls++
+			if polls > 1 {
+				t.Fatal("polled again after EOF")
+			}
+			fds[0].Revents = unix.POLLIN
+			return 1, nil
+		}, func([]byte) (int, error) {
+			return 0, io.EOF
+		})
+		if ok || polls != 1 {
+			t.Fatalf("EOF: ok=%v, polls=%d, want false and one poll", ok, polls)
+		}
+	})
 }
 
 // TestHostedLiveGuardRunCap protects the live procedure's operator time and the offline suite's shorter budget.
