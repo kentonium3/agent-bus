@@ -157,7 +157,8 @@
       "notes": [
         "Ready for review. Codex gpt-6.2-sol; lane head 5001ebf.",
         "Round 2 at 1862678 approved (Claude Opus 5.5, 2026-12-06). Y1 proof scan, Y2 pass-criteria checkpoints, Y4-Y8 folds confirmed; targeted tests re-run green; evidence v-WP05e 0 FAIL, vcs.modified=false, vg4 81/0 gaps.",
-        "Lead ruling 2026-12-07 02:08Z: harness fold (a)(b)(c) before the live run"
+        "Lead ruling 2026-12-07 02:08Z: harness fold (a)(b)(c) before the live run",
+        "Live-harness fold (a)(b)(c) at lane-e 43587b3; verify-a2 GREEN (v-WP05f)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
