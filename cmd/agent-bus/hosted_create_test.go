@@ -1086,9 +1086,15 @@ func hostedOpenRows(t *testing.T, p hostedProvider) {
 }
 
 func TestHostedUnredeemedUncertainCloseout(t *testing.T) {
+	requireHostedExecutables(t)
+	// Skip only when a required fixture executable is absent.
+	tagged := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
+	if tagged == "" {
+		t.Skip("managed fixture executable missing: set AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
+	}
+
 	// After the join deadline the controller must refuse forced evidence on
 	// the unredeemed reservation and still let an operator stop release it.
-	tagged := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
 	s := newHostedSuite(t, hostedProviders[0], t3double.New(nil))
 	s.start(tagged)
 	started := hostedDecode[struct {

@@ -156,8 +156,14 @@ func TestHostedLiveGuardJoinWindow(t *testing.T) {
 }
 
 func TestHostedSuiteAttachJoin(t *testing.T) {
-	// A live-provisioned CLI home must have a Base identity for the agent's first join.
+	requireHostedExecutables(t)
+	// Skip only when a required fixture executable is absent.
 	tagged := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
+	if tagged == "" {
+		t.Skip("managed fixture executable missing: set AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
+	}
+
+	// A live-provisioned CLI home must have a Base identity for the agent's first join.
 	s := newHostedLiveSuite(t, t.Context(), hostedProviders[1], t.TempDir(), tagged, os.Getenv("AGENT_BUS_4D_PRODUCT_BIN"))
 	s.double = t3double.New(nil)
 	s.base = s.double.Base(t)

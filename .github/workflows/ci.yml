@@ -365,8 +365,12 @@ jobs:
           AGENT_BUS_4D_PRODUCT_BIN: ${{ runner.temp }}/agent-bus-release
         shell: bash
         run: |
-          "$RUNNER_TEMP/hosted-integration.test" -test.timeout=4m -test.run '^TestHostedSuiteAttachJoin$'
-          "$RUNNER_TEMP/hosted-integration.test" -test.timeout=4m -test.run '^TestHostedUnredeemedUncertainCloseout$'
+          out="$("$RUNNER_TEMP/hosted-integration.test" -test.timeout=4m -test.v -test.run '^TestHostedSuiteAttachJoin$')"
+          printf '%s\n' "$out"
+          grep -Fq -- '--- PASS: TestHostedSuiteAttachJoin' <<<"$out"
+          out="$("$RUNNER_TEMP/hosted-integration.test" -test.timeout=4m -test.v -test.run '^TestHostedUnredeemedUncertainCloseout$')"
+          printf '%s\n' "$out"
+          grep -Fq -- '--- PASS: TestHostedUnredeemedUncertainCloseout' <<<"$out"
           for repeat in 1 2 3; do
             go test -mod=readonly -count=1 -tags hostedintegration ./internal/api ./internal/cli ./internal/install ./internal/hostedtransport/... ./internal/membership
           done
