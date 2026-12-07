@@ -16,6 +16,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io"
 	"maps"
 	"net/http"
@@ -24,6 +25,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -31,7 +33,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
@@ -60,7 +61,7 @@ func hostedGate(selector string, env func(string) string, confirm func() bool) s
 
 func hostedLivePrerequisite(ctx context.Context) string {
 	return hostedGate(flag.Lookup("test.run").Value.String(), os.Getenv, func() bool {
-		line, ok := cli.ReadHostedTTY(ctx, os.Stdin, "If this terminal is private and unrecorded, type private-unrecorded: ", pairGetMode, pairSetAndFlush)
+		line, ok := hostedOperatorPrompt(ctx, "If this terminal is private and unrecorded, type private-unrecorded: ")
 		return ok && line == "private-unrecorded"
 	})
 }
@@ -296,10 +297,11 @@ func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]
 	return ""
 }
 
-// TestHostedLiveGuardOperatorRead guards against aborting live setup or observation
+// TestHostedLiveGuardOperatorRead guards against aborting live setup, observation or teardown
 // while the operator is still working, or continuing after terminal EOF.
 func TestHostedLiveGuardOperatorRead(t *testing.T) {
-	t.Run("after-five-minutes", func(t *testing.T) {
+	readAfterIdle := func(t *testing.T, answer string) string {
+		t.Helper()
 		polls := 0
 		line, ok := hostedReadOperatorLine(t.Context(), 0, func(fds []unix.PollFd, timeout int) (int, error) {
 			polls++
@@ -309,10 +311,61 @@ func TestHostedLiveGuardOperatorRead(t *testing.T) {
 			fds[0].Revents = unix.POLLIN
 			return 1, nil
 		}, func(buf []byte) (int, error) {
-			return copy(buf, "ready\n"), nil
+			return copy(buf, answer+"\n"), nil
 		})
-		if !ok || line != "ready" {
+		if !ok || line != answer || polls <= 6000 {
 			t.Fatalf("operator input after five idle minutes was refused after %d polls", polls)
+		}
+		return line
+	}
+	t.Run("phase-and-teardown-after-five-minutes", func(t *testing.T) {
+		// Inspect the live call sites so the injected terminal cannot pass by
+		// exercising the uncapped reader while the harness still selects another one.
+		calls := map[string]string{}
+		for _, name := range []string{"hosted_live_test.go", "hosted_live_guard_test.go"} {
+			file := hostedValue(parser.ParseFile(token.NewFileSet(), name, nil, 0))(t)
+			for _, decl := range file.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if !ok || fn.Name.Name != "TestHostedLive" && fn.Name.Name != "hostedLivePrerequisite" {
+					continue
+				}
+				ast.Inspect(fn.Body, func(node ast.Node) bool {
+					call, ok := node.(*ast.CallExpr)
+					if !ok {
+						return true
+					}
+					switch reader := call.Fun.(type) {
+					case *ast.Ident:
+						if reader.Name == "hostedOperatorPrompt" || reader.Name == "hostedLivePrompt" {
+							calls[types.ExprString(call.Args[0])+":"+types.ExprString(call.Args[1])] = reader.Name
+						}
+					case *ast.SelectorExpr:
+						if reader.Sel.Name == "ReadHostedTTY" {
+							calls[types.ExprString(call.Args[0])+":"+types.ExprString(call.Args[2])] = reader.Sel.Name
+						}
+					}
+					return true
+				})
+			}
+		}
+		read := func(site, answer string) string {
+			if reader := calls[site]; reader != "hostedOperatorPrompt" {
+				t.Errorf("%s uses %q, want hostedOperatorPrompt", site, reader)
+				return ""
+			}
+			return readAfterIdle(t, answer)
+		}
+		read("ctx:"+strconv.Quote("If this terminal is private and unrecorded, type private-unrecorded: "), "private-unrecorded")
+		read("verify:"+strconv.Quote("Revoke any unused grant and the session in the dedicated T3, leaving it running. Type revoked: "), "revoked")
+		read("verify:"+strconv.Quote("Stop the dedicated T3 and remove the base. Type removed: "), "removed")
+		rows, _ := hostedPhaseRows("codex", func(prompt string) string {
+			if strings.HasPrefix(prompt, "D1 ") {
+				return read("ctx:prompt", "no_prompt")
+			}
+			return ""
+		})
+		if len(rows) != 1 || rows[0].Checkpoint != "D1" || rows[0].Observation != "no_prompt" {
+			t.Error("phase row did not record the operator answer")
 		}
 	})
 	t.Run("eof", func(t *testing.T) {

@@ -16,7 +16,6 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/install"
@@ -41,7 +40,7 @@ func TestHostedLive(t *testing.T) {
 				before = nil
 			}
 		}
-		revoked, _ := hostedLivePrompt(verify, "Revoke any unused grant and the session in the dedicated T3, leaving it running. Type revoked: ")
+		revoked, _ := hostedOperatorPrompt(verify, "Revoke any unused grant and the session in the dedicated T3, leaving it running. Type revoked: ")
 		pinned, err := base.witness(verify)
 		evidence.GrantResolved = revoked == "revoked"
 		matched, result := evidence.GrantResolved && err == nil && pinned == environment, "teardown_pending_operator_readback"
@@ -50,7 +49,7 @@ func TestHostedLive(t *testing.T) {
 			evidence.BearerRejected = err == t3.AuthRefused
 		}
 		if matched && (credential.AccessToken() == "" || evidence.BearerRejected) {
-			removed, _ := hostedLivePrompt(verify, "Stop the dedicated T3 and remove the base. Type removed: ")
+			removed, _ := hostedOperatorPrompt(verify, "Stop the dedicated T3 and remove the base. Type removed: ")
 			_, err := os.Lstat(base.path)
 			evidence.BaseGone, result = removed == "removed" && os.IsNotExist(err), "teardown_incomplete"
 		}
@@ -108,7 +107,7 @@ func TestHostedLive(t *testing.T) {
 		return hostedOperatorPrompt(ctx, prompt)
 	}), "observations_unconfirmed")
 	evidence.Rows, err = hostedPhaseRows(provider, func(prompt string) string {
-		line, _ := hostedLivePrompt(ctx, prompt)
+		line, _ := hostedOperatorPrompt(ctx, prompt)
 		return line
 	})
 	must(t, err == nil, "observation_input_refused")
@@ -178,10 +177,6 @@ func writeHostedLiveEvidence(dir, state string, record hostedEvidence, captures 
 		secrets = append(secrets, string(proof))
 	}
 	return writeHostedEvidence(dir, record, captures, secrets...)
-}
-
-func hostedLivePrompt(ctx context.Context, prompt string) (string, bool) {
-	return cli.ReadHostedTTY(ctx, os.Stdin, prompt, pairGetMode, pairSetAndFlush)
 }
 
 func hostedConfirmation(ctx context.Context, prompt, want string) bool {
@@ -406,9 +401,8 @@ func hostedReadOwnStream(path string, own *os.File) ([]byte, error) {
 	return hostedReadCapture(f, hostedCaptureLimit)
 }
 
-// hostedOperatorPrompt mirrors the CLI reader's terminal handling for the two
-// long operator waits. Its work context carries the run deadline and signals.
-// The CLI reader's bool alone cannot distinguish an idle window from a failure.
+// hostedOperatorPrompt mirrors the CLI reader's terminal handling for live operator
+// prompts and waits until input, a terminal failure, or context cancellation.
 func hostedOperatorPrompt(ctx context.Context, prompt string) (line string, ok bool) {
 	if ctx.Err() != nil {
 		return "", false
