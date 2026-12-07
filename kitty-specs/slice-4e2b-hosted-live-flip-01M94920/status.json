@@ -1,7 +1,7 @@
 {
-  "event_count": 42,
-  "last_event_id": "01M979E70GD8DV13J6A9BJPPV1",
-  "materialized_at": "2026-12-07T03:40:55.696836+00:00",
+  "event_count": 43,
+  "last_event_id": "01M979GY7BSNSR6A7T6B3EYDE8",
+  "materialized_at": "2026-12-07T03:42:25.003612+00:00",
   "mission_number": "",
   "mission_slug": "slice-4e2b-hosted-live-flip-01M94920",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 2
   },
   "work_packages": {
@@ -144,15 +144,15 @@
       }
     },
     "WP05": {
-      "actor": "codex",
+      "actor": "claude",
       "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
-      "lane": "for_review",
-      "last_event_id": "01M979E70GD8DV13J6A9BJPPV1",
-      "last_transition_at": "2026-12-07T03:40:55.696836+00:00",
+      "lane": "in_review",
+      "last_event_id": "01M979GY7BSNSR6A7T6B3EYDE8",
+      "last_transition_at": "2026-12-07T03:42:25.003612+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review. Codex gpt-6.2-sol; lane head 5001ebf.",
@@ -171,7 +171,7 @@
         "reviewer": "claude:opus-5.5:driver-a",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
+      "role": "reviewer",
       "shell_pid": 265273,
       "shell_pid_created_at": "1796614636.18",
       "subtasks": {
