@@ -145,7 +145,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 5,
@@ -167,7 +167,8 @@
         "Fold 3 (every operator read uncapped) at lane-e 02923f5; targeted green; verify-a2 v-WP05h running",
         "Fold 3 review (cycle 4, test-only, 1 round) at 02923f5 approved (Claude Opus 5.5, 2026-12-07): every Kent-facing read uses hostedOperatorPrompt (private-unrecorded, phase rows, revoked/removed); hostedLivePrompt removed; shipped non-test source unchanged vs 43587b3. Re-ran TestHostedLiveGuard*, TestHostedTTY, TestHostedLive (skip): green; vet darwin/windows ok; gofmt clean. Teardown reads are bounded by the verify context (the 120-min end time), which is the ruled cap. v-WP05h must be green before WP06.",
         "Lead rulings 05:16-05:18Z: fold 4 (Base credential, uncertain status skip + D80 amendment, live join window)",
-        "Fold 4 at lane-e 0635b60; owning tests red->green; verify-a2 v-WP05i running"
+        "Fold 4 at lane-e 0635b60; owning tests red->green; verify-a2 v-WP05i running",
+        "Fold 4 round 1: changes requested; F1 owning tests not run in CI"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -178,13 +179,13 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 1210916,
-      "shell_pid_created_at": "1796620731.4",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T018": "done",
-        "T019": "done",
-        "T020": "done",
-        "T021": "done"
+        "T018": "planned",
+        "T019": "planned",
+        "T020": "planned",
+        "T021": "planned"
       }
     },
     "WP06": {
