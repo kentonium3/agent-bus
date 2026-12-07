@@ -168,7 +168,8 @@
         "Fold 3 review (cycle 4, test-only, 1 round) at 02923f5 approved (Claude Opus 5.5, 2026-12-07): every Kent-facing read uses hostedOperatorPrompt (private-unrecorded, phase rows, revoked/removed); hostedLivePrompt removed; shipped non-test source unchanged vs 43587b3. Re-ran TestHostedLiveGuard*, TestHostedTTY, TestHostedLive (skip): green; vet darwin/windows ok; gofmt clean. Teardown reads are bounded by the verify context (the 120-min end time), which is the ruled cap. v-WP05h must be green before WP06.",
         "Lead rulings 05:16-05:18Z: fold 4 (Base credential, uncertain status skip + D80 amendment, live join window)",
         "Fold 4 at lane-e 0635b60; owning tests red->green; verify-a2 v-WP05i running",
-        "Fold 4 round 1: changes requested; F1 owning tests not run in CI"
+        "Fold 4 round 1: changes requested; F1 owning tests not run in CI",
+        "Fold 4 review r1 F1 fixed at lane-e 787c8e5; verify-a2 v-WP05j running"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
