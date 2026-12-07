@@ -145,7 +145,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent": "claude:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 6,
@@ -172,7 +172,8 @@
         "Fold 4 review r1 F1 fixed at lane-e 787c8e5; verify-a2 v-WP05j running",
         "Fold 4 round 2 (787c8e5) approved by Claude Opus 5.5 cross-provider: F1 fixed (CLI row red on 26a4623 guard, green; both selectors CI-run); contractclock tagged candidate harmless (slice-4 vectorgate passed 81, 0 failures, 0 gaps, CI-mirrored)",
         "Lead ruling 06:23:57Z: skip-without-env fix for the two fold-4 cmd tests",
-        "Fold 4b skip fix at lane-e 8a81718; verify-a2 v-WP05k running"
+        "Fold 4b skip fix at lane-e 8a81718; verify-a2 v-WP05k running",
+        "Fold 4b (8a81718) approved by Claude Opus 5.5: both tests skip without 4D or 4E2A env, shared helper unchanged; CI asserts --- PASS under bash -e so a skip or fail breaks the step"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
