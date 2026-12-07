@@ -6,18 +6,23 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
+	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
 	"github.com/kentonium3/agent-bus/internal/install"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
@@ -25,7 +30,7 @@ import (
 // TestHostedLive runs only on Kent's go. The harness deletes nothing: Kent revokes, stops T3 and removes the base.
 func TestHostedLive(t *testing.T) {
 	base, environment, credential, dir, thread := hostedBase{}, t3.Environment{}, t3.Credential{}, "", ""
-	var state string
+	var state, baseBearer string
 	var controllerLogs []string
 	evidence := hostedEvidence{Machine: os.Getenv("AGENT_BUS_4E1_MACHINE"), Accounts: map[string]string{}}
 	ctx, _ := hostedRun(t, hostedLiveRun, func(verify context.Context) {
@@ -57,7 +62,7 @@ func TestHostedLive(t *testing.T) {
 			t.Error(result)
 		}
 		captures := hostedLiveCaptures(dir, controllerLogs, os.Args, os.Environ(), map[string]*os.File{"stdout": os.Stdout, "stderr": os.Stderr})
-		failure := writeHostedLiveEvidence(dir, state, evidence, captures, credential.AccessToken())
+		failure := writeHostedLiveEvidence(dir, state, evidence, captures, credential.AccessToken(), baseBearer)
 		must(t, failure == "", failure)
 	})
 	if reason := hostedLivePrerequisite(ctx); reason != "" {
@@ -88,6 +93,7 @@ func TestHostedLive(t *testing.T) {
 	state = s.state
 	s.controllerLogs = &controllerLogs
 	s.provision("127.0.0.1", nil)
+	baseBearer = s.baseBearer
 	must(t, hostedConfirmation(ctx, "Start pinned T3 in the dedicated base "+base.path+
 		". Put the private captures in "+dir+". Create a T3 project for the approved workspace "+s.workspace+". Type ready: ", "ready"), "setup_unconfirmed")
 	environment = hostedValue(base.witness(ctx))(t)
@@ -119,8 +125,68 @@ func TestHostedLive(t *testing.T) {
 
 func newHostedLiveSuite(t *testing.T, ctx context.Context, p hostedProvider, private, controller, shipped string) *hostedSuite {
 	s := newHostedSuiteIn(t, ctx, p, private, controller, shipped)
+	s.live = true
 	s.workspace = hostedValue(os.MkdirTemp(filepath.Dir(private), "hosted-workspace-"))(t)
 	return s
+}
+
+func TestHostedLiveGuardJoinWindow(t *testing.T) {
+	// Provider startup can exceed the offline join window before attach runs.
+	for _, row := range []struct {
+		name  string
+		suite *hostedSuite
+		want  int
+	}{
+		{"live", newHostedLiveSuite(t, t.Context(), hostedProviders[0], t.TempDir(), "", ""), 300},
+		{"offline", newHostedSuiteIn(t, t.Context(), hostedProviders[0], t.TempDir(), "", ""), 30},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			var got int
+			must(t, row.suite.hostedSeat().Provision(func(path, _ string, body map[string]any) []byte {
+				if path == "governance/publish" {
+					got = body["export"].(map[string]any)["expiry"].(core.Expiry).LaunchJoinSeconds
+				}
+				return []byte(`{"data":{"project_digest":"fixture"}}`)
+			}) == nil, "build hosted test policy")
+			if got != row.want {
+				t.Errorf("launch_join_seconds = %d, want %d", got, row.want)
+			}
+		})
+	}
+}
+
+func TestHostedSuiteAttachJoin(t *testing.T) {
+	// A live-provisioned CLI home must have a Base identity for the agent's first join.
+	tagged := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
+	s := newHostedLiveSuite(t, t.Context(), hostedProviders[1], t.TempDir(), tagged, os.Getenv("AGENT_BUS_4D_PRODUCT_BIN"))
+	s.double = t3double.New(nil)
+	s.base = s.double.Base(t)
+	s.double.SetProjects(t3double.Project{ID: managedProject, WorkspaceRoot: s.workspace})
+	s.provision("127.0.0.1", nil)
+	s.pair(s.double, s.base)
+	s.env = append(s.env, "T3CODE_HOME="+s.base)
+	s.start(tagged)
+	s.call(tagged, contract.CodeOK, s.startArgs(s.key)...)
+	turns := s.double.TurnTexts()
+	must(t, len(turns) == 1, "expected one hosted attach turn")
+	instruction, handle, ok := strings.Cut(turns[0], "\n")
+	args, okArgs := strings.CutPrefix(instruction, "Run agent-bus hosted attach ")
+	fields := strings.Fields(args)
+	must(t, ok && okArgs && len(fields) >= 2 && len(handle) == 43, "expected hosted attach instructions")
+	s.launchID = fields[1]
+	_, thread := s.launchIdentity()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, tagged, "hosted", "attach", fields[0], s.launchID, "--json")
+	cmd.Dir, cmd.Env, cmd.Stdin = s.dir, append(s.env, "T3CODE_THREAD_ID="+thread), strings.NewReader(handle+"\n")
+	output, err := cmd.Output()
+	if err != nil {
+		var result struct{ Code contract.Code }
+		if json.Unmarshal(output, &result) == nil && result.Code == contract.CodeCredentialMissing {
+			t.Fatal("hosted attach join: credential_missing")
+		}
+		t.Fatal("hosted attach did not complete")
+	}
 }
 
 func (s *hostedSuite) confirmObservations(controller string, read func(string) (string, bool)) bool {
@@ -151,8 +217,7 @@ func hostedConfirmObservations(read func(string) (string, bool), restart func())
 	}
 }
 
-func writeHostedLiveEvidence(dir, state string, record hostedEvidence, captures map[string]string, bearer string) string {
-	secrets := []string{bearer}
+func writeHostedLiveEvidence(dir, state string, record hostedEvidence, captures map[string]string, secrets ...string) string {
 	launches := filepath.Join(state, "launches")
 	if err := platform.CheckOwnerOnly(launches); os.IsNotExist(err) {
 		return writeHostedEvidence(dir, record, captures, secrets...)

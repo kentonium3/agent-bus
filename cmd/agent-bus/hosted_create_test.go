@@ -22,6 +22,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -499,6 +500,8 @@ const (
 type hostedSuite struct {
 	t *testing.T
 	hostedProvider
+	live                                                                                                                bool
+	baseBearer                                                                                                          string
 	workspace                                                                                                           string
 	dir, root, state, base, candidate, release, worker, childLog, key, origin, bearer, requestLog, launchID, attemptRef string
 	controllerLogs                                                                                                      *[]string
@@ -558,12 +561,38 @@ func (s *hostedSuite) provision(host string, err error) *hostedSuite {
 	s.client = hostedValue(fixture.HostedClient(trust))(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 	s.start(s.candidate)
-	setup := fixture.HostedSeat{Project: managedProject, Seat: managedSeat, Role: managedRole, Machine: managedMachine, Driver: p.driver, Workspace: s.workspace, Instructions: "Fixture"}
-	must(t, setup.Provision(s.post) == nil, "provision hosted seat")
+	must(t, s.hostedSeat().Provision(func(path, key string, body map[string]any) []byte {
+		if export, ok := body["export"].(map[string]any); s.live && ok {
+			// Hosted attach reports readiness. Plan and publish share this export.
+			if roles := export["roles"].([]core.RoleEntry); !slices.Contains(roles[0].Grants, "observe") {
+				roles[0].Grants = append(roles[0].Grants, "observe")
+			}
+		}
+		return s.post(path, key, body)
+	}) == nil, "provision hosted seat")
 	config := fmt.Appendf(nil, `{"models":{%q:%q}}`, p.driver, p.model)
 	must(t, os.WriteFile(filepath.Join(s.state, "hosted.json"), config, 0600) == nil, "fixture hosted model")
+	if s.live {
+		registration := filepath.Join(dir, "registration")
+		s.call(s.candidate, contract.CodeOK, "identity", "issue", "--max-registrations", "1", "--expires-in-seconds", "120", "--secret-out", registration)
+		s.call(s.candidate, contract.CodeOK, "identity", "register", "--registration-secret-file", registration, "--provider", p.driver, "--model", p.model)
+		// Read only the suite-generated bearer for the live evidence scan.
+		bearers := hostedValue(platform.ReadOwnerFile(filepath.Join(s.state, "bearers.json")))(t)
+		s.baseBearer = hostedDecode[struct{ Base struct{ Bearer string } }](t, bearers).Base.Bearer
+		must(t, s.baseBearer != "", "suite Base credential unavailable for evidence scan")
+	}
 	s.stop()
 	return s
+}
+
+func (s *hostedSuite) hostedSeat() fixture.HostedSeat {
+	seat := fixture.HostedSeat{Project: managedProject, Seat: managedSeat, Role: managedRole, Machine: managedMachine,
+		Driver: s.driver, Workspace: s.workspace, Instructions: "Fixture"}
+	if s.live {
+		// Production requires an explicit policy value. This window is live test policy.
+		seat.LaunchJoinSeconds = 300
+	}
+	return seat
 }
 
 func (s *hostedSuite) command(ctx context.Context, binary string, args ...string) *exec.Cmd {
@@ -1054,6 +1083,62 @@ func hostedOpenRows(t *testing.T, p hostedProvider) {
 	_, payload := s.launchPayload()
 	s.effects(1, 1, 1, payload)
 	must(t, len(s.read(s.childLog)) == 0, "hosted create launched no terminal child")
+}
+
+func TestHostedUnredeemedUncertainStatus(t *testing.T) {
+	// A status read after the join deadline must avoid reconciliation while
+	// direct reports remain fenced and an operator stop releases the seat.
+	tagged := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
+	s := newHostedSuite(t, hostedProviders[0], t3double.New(nil))
+	s.start(tagged)
+	started := hostedDecode[struct {
+		Data struct {
+			Launch struct {
+				ID       string `json:"launch_id"`
+				Deadline string `json:"join_deadline"`
+			}
+		}
+	}](t, s.http("POST", "seat/start", managedKey, hostedStartBody("new"), contract.CodeOK, ""))
+	launch := started.Data.Launch
+	deadline := hostedValue(contract.ParseTime(launch.Deadline))(t).Add(time.Millisecond)
+	must(t, s.clock.Mark(clockwire.Time, deadline) == nil && s.clock.Mark(clockwire.Sweep, deadline) == nil, "advance logical join deadline")
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err := s.clock.Wait(ctx, clockwire.Swept, deadline)
+	must(t, err == nil, "join deadline swept (tagged controller needs contractclock)")
+
+	const reportOperation = `"operation":"seat.report"`
+	must(t, !bytes.Contains(s.read(s.requestLog), []byte(reportOperation)), "no reports before status")
+	out, statusErr := s.command(t.Context(), tagged, "seat", "status", "--seat", managedSeat).Output()
+	status := hostedDecode[struct {
+		Code contract.Code
+		Data struct {
+			Seat struct {
+				State       string
+				Reservation struct{ Redeemed *bool }
+			}
+		}
+	}](t, out)
+	reports := bytes.Count(s.read(s.requestLog), []byte(reportOperation))
+	if statusErr != nil || status.Code != contract.CodeOK || status.Data.Seat.State != "uncertain" || reports != 0 {
+		t.Errorf("seat status: ok=%t state_conflict=%t uncertain=%t reports=%d, want ok and uncertain with zero reports",
+			statusErr == nil && status.Code == contract.CodeOK, status.Code == contract.CodeStateConflict, status.Data.Seat.State == "uncertain", reports)
+	} else {
+		redeemed := status.Data.Seat.Reservation.Redeemed
+		must(t, redeemed != nil && !*redeemed, "uncertain reservation must explicitly project redeemed=false")
+	}
+	report := fmt.Sprintf(`{"schema_version":1,"seat":%q,"launch_id":%q,"hold_epoch":0,"process":"alive"}`, managedSeat, launch.ID)
+	s.http("POST", "seat/report", "fixture-uncertain-report", report, contract.CodeStateConflict, "")
+	must(t, bytes.Count(s.read(s.requestLog), []byte(reportOperation)) == reports+1, "forced report appears in controller log")
+	stop := hostedDecode[struct {
+		Data struct {
+			Seat struct {
+				State       string
+				Reservation *struct{}
+			}
+		}
+	}](t, s.call(tagged, contract.CodeOK, "session", "stop", "--seat", managedSeat))
+	must(t, stop.Data.Seat.State == "vacant" && stop.Data.Seat.Reservation == nil, "session stop releases the unredeemed uncertain seat")
 }
 
 func hostedRestoreRows(t *testing.T, p hostedProvider) {

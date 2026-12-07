@@ -385,23 +385,28 @@ func TestHostedStatusBeforeAttachAvoidsRefusedReport(t *testing.T) {
 	}
 	for _, row := range []struct {
 		name        string
-		redeemed    bool
+		redeemed    any
 		wantReports int
 	}{
 		{"before_attach", false, 0},
 		{"redeemed_before_ack", true, 1},
+		{"older_controller", nil, 1},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			reports := 0
+			reservation := map[string]any{"launch_id": evidenceLaunch}
+			if row.redeemed != nil {
+				reservation["redeemed"] = row.redeemed
+			}
 			view := map[string]any{"id": "seat", "backend": "hosted", "state": "starting", "bound_session": nil,
-				"hold_epoch": 3, "reservation": map[string]any{"launch_id": evidenceLaunch, "redeemed": row.redeemed}}
+				"hold_epoch": 3, "reservation": reservation}
 			wpFake(t, func(req *http.Request) (int, []byte) {
 				switch req.URL.Path {
 				case "/v1/seat/status":
 					return http.StatusOK, wpOK("seat.status", map[string]any{"seat": view})
 				case "/v1/seat/report":
 					reports++
-					if !row.redeemed {
+					if row.redeemed == false {
 						return http.StatusConflict, wpRefused("seat.report", contract.CodeStateConflict)
 					}
 					body := wpBody(t, req)

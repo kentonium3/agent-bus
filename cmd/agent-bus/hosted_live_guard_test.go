@@ -638,14 +638,18 @@ func TestHostedLiveGuardLaunchProof(t *testing.T) {
 		captures[channel] = ""
 	}
 	must(t, os.Chmod(dir, 0700) == nil, "private evidence directory")
+	const baseBearer = "synthetic-base-bearer"
 	write := func() string {
-		return writeHostedLiveEvidence(dir, state, hostedEvidence{Machine: "fixture-host"}, captures, "synthetic-bearer")
+		return writeHostedLiveEvidence(dir, state, hostedEvidence{Machine: "fixture-host"}, captures, "synthetic-bearer", baseBearer)
 	}
 	captures["stdout"], captures["controller_log"] = firstProof, secondProof
 	must(t, write() == "stdout_canary", "saved launch proof in stdout must refuse evidence")
 	captures["stdout"] = ""
 	must(t, write() == "controller_log_canary", "second saved launch proof in controller log must refuse evidence")
 	captures["controller_log"] = ""
+	captures["stdout"] = baseBearer
+	must(t, write() == "stdout_canary", "Base bearer in stdout must refuse evidence")
+	captures["stdout"] = ""
 	path := filepath.Join(state, "launches", "first", "proof")
 	must(t, os.Chmod(path, 0644) == nil && write() == "evidence_secrets_unavailable" &&
 		os.Chmod(path, 0600) == nil, "non-owner-only proof leaves evidence unavailable")

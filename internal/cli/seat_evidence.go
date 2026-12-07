@@ -231,7 +231,7 @@ func (c *Client) reconcileSeat(ctx context.Context, req Request) (Reply, error) 
 	if err != nil || view.Launch == nil || view.hosted() && hostedEvidenceHook == nil || view.State != "uncertain" && view.State != "starting" {
 		return reply, err
 	}
-	if view.hosted() && view.State == "starting" && view.Launch.Redeemed != nil && !*view.Launch.Redeemed {
+	if view.hosted() && view.Launch.Redeemed != nil && !*view.Launch.Redeemed {
 		return reply, nil
 	}
 	cfg, err := c.local.ReadConfig()

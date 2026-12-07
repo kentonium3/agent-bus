@@ -583,6 +583,7 @@ records whether the redeemed new-mode seat bound after one controller restart.
 
 ### Slice 4e.2b lean audit (2026-12-06)
 
+- 2026-12-07. The offline gates never ran a hosted attach join through the live suite. Live run r6 found the missing Base credential.
 - Core rose by 29 lines for WP01's per-provider policy. The lead raised the ceiling from +20 to +30.
 - Transport added 34 lines and the T3 double added 19 in WP03 for P5 project discovery and tag-selected crash hooks. The lead accepted the increases at 03:22Z.
 - CLI reached 6,923 lines after WP04 (+338 from 6,585, with +165 to +300 planned). WP03 added 131, including the nine-line Z3 file header. WP04 added 208 after review (+219 then −11). WP01 removed one. The total includes A16. At 06:54Z the lead raised the slice ceiling from 6,905 to 6,955 for the promoted echo-off reader and reused wiring. WP05 W1 added four lines for the redemption flag and status guard, bringing the CLI to 6,927 (+342).
