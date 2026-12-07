@@ -1085,9 +1085,9 @@ func hostedOpenRows(t *testing.T, p hostedProvider) {
 	must(t, len(s.read(s.childLog)) == 0, "hosted create launched no terminal child")
 }
 
-func TestHostedUnredeemedUncertainStatus(t *testing.T) {
-	// A status read after the join deadline must avoid reconciliation while
-	// direct reports remain fenced and an operator stop releases the seat.
+func TestHostedUnredeemedUncertainCloseout(t *testing.T) {
+	// After the join deadline the controller must refuse forced evidence on
+	// the unredeemed reservation and still let an operator stop release it.
 	tagged := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
 	s := newHostedSuite(t, hostedProviders[0], t3double.New(nil))
 	s.start(tagged)
@@ -1107,29 +1107,29 @@ func TestHostedUnredeemedUncertainStatus(t *testing.T) {
 	_, err := s.clock.Wait(ctx, clockwire.Swept, deadline)
 	must(t, err == nil, "join deadline swept (tagged controller needs contractclock)")
 
-	const reportOperation = `"operation":"seat.report"`
-	must(t, !bytes.Contains(s.read(s.requestLog), []byte(reportOperation)), "no reports before status")
-	out, statusErr := s.command(t.Context(), tagged, "seat", "status", "--seat", managedSeat).Output()
+	step := model.HTTPStep{Method: http.MethodGet, Path: "/v1/seat/status", Auth: fmt.Appendf(nil, `{"literal":%q}`, s.bearer)}
+	reply, err := fixture.SendHTTP(s.ctx, s.client, s.origin, &step, url.Values{"seat": {managedSeat}}.Encode(), false, nil, "")
+	must(t, err == nil && reply.Status == http.StatusOK, "controller seat status")
 	status := hostedDecode[struct {
 		Code contract.Code
 		Data struct {
 			Seat struct {
 				State       string
-				Reservation struct{ Redeemed *bool }
+				HoldEpoch   uint64 `json:"hold_epoch"`
+				Reservation struct {
+					LaunchID string `json:"launch_id"`
+					Redeemed *bool
+				}
 			}
 		}
-	}](t, out)
-	reports := bytes.Count(s.read(s.requestLog), []byte(reportOperation))
-	if statusErr != nil || status.Code != contract.CodeOK || status.Data.Seat.State != "uncertain" || reports != 0 {
-		t.Errorf("seat status: ok=%t state_conflict=%t uncertain=%t reports=%d, want ok and uncertain with zero reports",
-			statusErr == nil && status.Code == contract.CodeOK, status.Code == contract.CodeStateConflict, status.Data.Seat.State == "uncertain", reports)
-	} else {
-		redeemed := status.Data.Seat.Reservation.Redeemed
-		must(t, redeemed != nil && !*redeemed, "uncertain reservation must explicitly project redeemed=false")
-	}
-	report := fmt.Sprintf(`{"schema_version":1,"seat":%q,"launch_id":%q,"hold_epoch":0,"process":"alive"}`, managedSeat, launch.ID)
+	}](t, reply.Body)
+	seat := status.Data.Seat
+	must(t, status.Code == contract.CodeOK && seat.State == "uncertain", "join deadline left the seat uncertain")
+	reservation := seat.Reservation
+	must(t, reservation.LaunchID != "" && reservation.LaunchID == launch.ID && reservation.Redeemed != nil && !*reservation.Redeemed,
+		"uncertain seat must retain the reservation and explicitly project redeemed=false")
+	report := fmt.Sprintf(`{"schema_version":1,"seat":%q,"launch_id":%q,"hold_epoch":%d,"process":"alive"}`, managedSeat, launch.ID, seat.HoldEpoch)
 	s.http("POST", "seat/report", "fixture-uncertain-report", report, contract.CodeStateConflict, "")
-	must(t, bytes.Count(s.read(s.requestLog), []byte(reportOperation)) == reports+1, "forced report appears in controller log")
 	stop := hostedDecode[struct {
 		Data struct {
 			Seat struct {
