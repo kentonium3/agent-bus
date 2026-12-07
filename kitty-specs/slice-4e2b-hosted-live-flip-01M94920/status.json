@@ -145,7 +145,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -156,9 +156,11 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review. Codex gpt-6.2-sol; lane head 5001ebf.",
-        "Round 2 at 1862678 approved (Claude Opus 5.5, 2026-12-06). Y1 proof scan, Y2 pass-criteria checkpoints, Y4-Y8 folds confirmed; targeted tests re-run green; evidence v-WP05e 0 FAIL, vcs.modified=false, vg4 81/0 gaps."
+        "Round 2 at 1862678 approved (Claude Opus 5.5, 2026-12-06). Y1 proof scan, Y2 pass-criteria checkpoints, Y4-Y8 folds confirmed; targeted tests re-run green; evidence v-WP05e 0 FAIL, vcs.modified=false, vg4 81/0 gaps.",
+        "Lead ruling 2026-12-07 02:08Z: harness fold (a)(b)(c) before the live run"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/slice-4e2b-hosted-live-flip-01M94920-coord/kitty-specs/slice-4e2b-hosted-live-flip-01M94920/tasks/WP05-contract-harness-limits/review-cycle-2.md",
         "reference": "review-cycle://slice-4e2b-hosted-live-flip-01M94920/WP05-contract-harness-limits/review-cycle-2.md",
@@ -166,13 +168,13 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1251743,
-      "shell_pid_created_at": "1796546288.42",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T018": "done",
-        "T019": "done",
-        "T020": "done",
-        "T021": "done"
+        "T018": "planned",
+        "T019": "planned",
+        "T020": "planned",
+        "T021": "planned"
       }
     },
     "WP06": {
