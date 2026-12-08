@@ -168,7 +168,7 @@ The live run answers how a hosted Codex seat behaves under T3's approval and san
 | C-002 | Single-user hosts | Hosted seats run on single-user hosts only. Peer-UID checking is deferred (Kent, 2026-12-04). | Security | High | Open |
 | C-003 | Same-UID limits stay known limits | The self-arm, the copied-home resume claim and the pre-allow file inputs stay known limits under D73, Kent's 2026-12-03 option (2) and his 2026-12-05 ruling (a). No new defence and no Kent gate. | Security | High | Open |
 | C-004 | No Codex pre-allow design | This mission does not design a Codex pre-allow. The Codex carrier is Kent's decision after the probe. | Scope | High | Open |
-| C-005 | Pinned T3 and harness safety | T3 is pinned at v0.1.14 (c0eed7328db2609e5a535be704e90638aef1c111). `OrchestrationV2RunStatus` is defined in `packages/contracts/src/orchestrationV2.ts:792` at that pin. The harness deletes nothing. Credentials go only to the bound origin. The attach handle comes from stdin only. The proof file is mode 0600. | Security | High | Open |
+| C-005 | Pinned T3 and harness safety | T3 is pinned at v0.1.11 (59651c17). The harness deletes nothing. Credentials go only to the bound origin. The attach handle comes from stdin only. The proof file is mode 0600. | Security | High | Open |
 | C-006 | Lean posture | lean-delivery@1 applies: one owning test per behaviour, and tests reuse the 4e.2a lifecycle fixture and the 4e.1 live harness. | Process | Medium | Open |
 | C-007 | Fold A16 for headroom | Fold the cli cleanup A16 from kentonium3/agent-bus#160 (about −7 lines, expiry bounds derived from field names) as headroom within the cli cap. | Scope | Medium | Open |
 
