@@ -145,7 +145,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent": "claude:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 7,
@@ -175,7 +175,8 @@
         "Fold 4b skip fix at lane-e 8a81718; verify-a2 v-WP05k running",
         "Fold 4b (8a81718) approved by Claude Opus 5.5: both tests skip without 4D or 4E2A env, shared helper unchanged; CI asserts --- PASS under bash -e so a skip or fail breaks the step",
         "Lead order 02:14Z: fold 5 part (ii), terminal turn on redeemed hosted seat = idle",
-        "Fold 5 (hosted lease keeper, item 6 A) at lane-e 151cad7 (+af1ef4d lane cleanup; C-005 on planning branch 7574725); B pre-merge r2 approve; verify v-WP05m GREEN"
+        "Fold 5 (hosted lease keeper, item 6 A) at lane-e 151cad7 (+af1ef4d lane cleanup; C-005 on planning branch 7574725); B pre-merge r2 approve; verify v-WP05m GREEN",
+        "Fold 5 pre-merge r2 approved (B, Claude Opus 5.5, cross-provider reviewer). Lane-e af1ef4d checked against the reviewed tree: code identical; surfaces.md carries the r2 wording fold; spec.md restore per lane guard. No likely findings."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
