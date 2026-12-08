@@ -231,6 +231,15 @@ Reviewer: reviewer-renata, Claude Opus 5.5 (`claude-opus-5-5`), read-only, cross
 
 **Revised WP dependencies:** WP01 (now with the core policy split, P3 and P6) → WP02 (admission path, P2, P4 CI) → WP03 → WP04 → WP05 → live run → WP06 → WP07.
 
+## Live-run amendments (2026-12-08, after r8)
+
+Dated additions; earlier text stands except where named. Lead rulings 2026-12-08 04:26Z, 04:34Z and 04:40Z (discussion-bf6547c7), after live run r8 (T3 v0.1.14).
+- **J2 (live) reworded.** Live J2 is now: "a join that lacks the attach handle, presented with a non-matching proof, is refused and the seat is unaffected"; the refusal reason is recorded as observed. The wire validator refuses an explicit launch join without `launch_proof` before the handle check, so WP01's offline `TestHostedAttachRedemption` stays the owner of the specific missing-handle diagnostic (known limit: the wire refuses earlier, on `launch_proof`). No join-contract change.
+- **O2 observability (D82).** Individual operator `seat.status` shows the stored `reservation.hosted_create_claim`; it is absent for session callers, menu reads and unclaimed reservations. Live O2 reads it while the reservation is live.
+- **NFR-002 applied.** r8 recorded a 3,325 ms upper bound (resume wall time) over 1.5 s, so the own-run detection bound at `cli/hosted_resume_integration.go:78` goes from 2 s to 4 s, and O4 records a direct monotonic measurement.
+- **Live recording.** The driver writes the observation rows, each with its source (driver-measured, or operator-observed quoting the chat); the harness prints them with a digest, and the operator confirms once with echo on. The `revoked` prompt is gated on Teardown A's observed effect (the run bearer rejected).
+- These land as WP05 fold 6 (Codex implements; B reviews; B's post-plan check covers J2, D82 and the NFR-002 bound before the build).
+
 ## Post-plan review brief (B)
 
 - **Security:** FR-002 on an open-admission build. Can a non-launcher release a redeemed hosted seat? Can a handleless join succeed? Does the re-key keep redeemed seats bindable?
