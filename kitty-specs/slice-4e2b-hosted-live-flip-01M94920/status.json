@@ -174,7 +174,8 @@
         "Lead ruling 06:23:57Z: skip-without-env fix for the two fold-4 cmd tests",
         "Fold 4b skip fix at lane-e 8a81718; verify-a2 v-WP05k running",
         "Fold 4b (8a81718) approved by Claude Opus 5.5: both tests skip without 4D or 4E2A env, shared helper unchanged; CI asserts --- PASS under bash -e so a skip or fail breaks the step",
-        "Lead order 02:14Z: fold 5 part (ii), terminal turn on redeemed hosted seat = idle"
+        "Lead order 02:14Z: fold 5 part (ii), terminal turn on redeemed hosted seat = idle",
+        "Fold 5 (hosted lease keeper, item 6 A) at lane-e 151cad7 (+af1ef4d lane cleanup; C-005 on planning branch 7574725); B pre-merge r2 approve; verify v-WP05m GREEN"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
