@@ -232,12 +232,24 @@ func (s *Service) seatStatus(c *op.Call) (contract.Result, error) {
 		}
 	}
 	view := s.seatView(c, r)
+	data := map[string]any{"seat": view}
 	if r.Backend == "hosted" && r.Reservation != nil {
 		launch := *view.Launch
 		launch.Redeemed = new(r.Reservation.Proof != hostedPlaceholderDigest)
 		view.Launch = &launch
+		data["seat"] = view
+		if claim := r.Reservation.HostedCreateClaim; claim != "" && c.Principal.Kind == op.Operator && r.Reservation.Launcher == c.Principal.CredentialID {
+			type claimedReservation struct {
+				seatLaunchView
+				Claim string `json:"hosted_create_claim"`
+			}
+			data["seat"] = struct {
+				seatView
+				Reservation claimedReservation `json:"reservation"`
+			}{view, claimedReservation{launch, claim}}
+		}
 	}
-	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"seat": view}, Scope: &contract.Scope{Seat: r.ID}}, nil
+	return contract.Result{Code: contract.CodeOK, Data: data, Scope: &contract.Scope{Seat: r.ID}}, nil
 }
 
 func seatForbidden(capability string) error {

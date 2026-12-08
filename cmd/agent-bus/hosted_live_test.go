@@ -3,15 +3,19 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -20,6 +24,8 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/fixture"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/core"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
@@ -29,7 +35,17 @@ import (
 
 // TestHostedLive runs only on Kent's go. The harness deletes nothing: Kent revokes, stops T3 and removes the base.
 func TestHostedLive(t *testing.T) {
-	base, environment, credential, dir, thread := hostedBase{}, t3.Environment{}, t3.Credential{}, "", ""
+	base, environment, credential, dir := hostedBase{}, t3.Environment{}, t3.Credential{}, ""
+	probe := "4e1-teardown-probe-" + rand.Text()
+	var baseline bool
+	lookupProbe := func(ctx context.Context) error {
+		pinned, err := base.witness(ctx)
+		if err != nil || pinned != environment {
+			return errHostedWitness
+		}
+		_, err = pinned.Lookup(ctx, credential, probe)
+		return err
+	}
 	var state, baseBearer string
 	var controllerLogs []string
 	evidence := hostedEvidence{Machine: os.Getenv("AGENT_BUS_4E1_MACHINE"), Accounts: map[string]string{}}
@@ -37,24 +53,15 @@ func TestHostedLive(t *testing.T) {
 		if environment.ID() == "" {
 			return
 		}
-		// HTTP 400/401/403 share one refusal, so rejection is proven by contrast with the same Lookup and bearer.
-		// Before any thread exists (an early failure), an absent ID still proves an authenticated read: a typed miss.
-		probe, before := cmp.Or(thread, "4e1-teardown-probe-"+rand.Text()), error(t3.AuthRefused)
-		if credential.AccessToken() != "" {
-			if _, before = environment.Lookup(verify, credential, probe); before == t3.ProjectionMissing && thread == "" {
-				before = nil
-			}
+		evidence.BearerRejected, evidence.GrantResolved = hostedConfirmTeardownA(verify, baseline, lookupProbe, func(prompt string) (string, bool) {
+			return hostedOperatorPrompt(verify, prompt, false)
+		})
+		result := "teardown_a_unverified"
+		if evidence.BearerRejected {
+			result = "teardown_pending_operator_readback"
 		}
-		revoked, _ := hostedOperatorPrompt(verify, "Revoke any unused grant and the session in the dedicated T3, leaving it running. Type revoked: ")
-		pinned, err := base.witness(verify)
-		evidence.GrantResolved = revoked == "revoked"
-		matched, result := evidence.GrantResolved && err == nil && pinned == environment, "teardown_pending_operator_readback"
-		if matched && before == nil {
-			_, err = environment.Lookup(verify, credential, probe)
-			evidence.BearerRejected = err == t3.AuthRefused
-		}
-		if matched && (credential.AccessToken() == "" || evidence.BearerRejected) {
-			removed, _ := hostedOperatorPrompt(verify, "Stop the dedicated T3 and remove the base. Type removed: ")
+		if evidence.GrantResolved {
+			removed, _ := hostedOperatorPrompt(verify, "Stop the dedicated T3 and remove the base. Type removed: ", false)
 			_, err := os.Lstat(base.path)
 			evidence.BaseGone, result = removed == "removed" && os.IsNotExist(err), "teardown_incomplete"
 		}
@@ -70,7 +77,8 @@ func TestHostedLive(t *testing.T) {
 	}
 	controller := os.Getenv("AGENT_BUS_4E1_CONTROLLER")
 	parent, err := filepath.EvalSymlinks(os.Getenv("AGENT_BUS_4E1_EVIDENCE_PARENT"))
-	must(t, err == nil && hostedSymbol.MatchString(evidence.Machine) && filepath.IsAbs(controller) && hostedSafeParent(parent) && !hostedProtected(parent) &&
+	must(t, err == nil && hostedSymbol.MatchString(evidence.Machine) && filepath.IsAbs(controller) && hostedSafeParent(parent) &&
+		platform.CheckOwnerOnly(parent) == nil && !hostedProtected(parent) &&
 		!strings.HasPrefix(parent+"/", hostedModuleRoot()+"/"), "live_parameters_refused")
 	shipped := os.Getenv("AGENT_BUS_4D_PRODUCT_BIN")
 	must(t, filepath.IsAbs(shipped), "shipped_pair_binary_required")
@@ -108,19 +116,37 @@ func TestHostedLive(t *testing.T) {
 	bearer, expiry, code := install.LoadT3Pairing(s.root, managedHat, s.origin, environment.ID())
 	must(t, code == contract.CodeOK, "pairing_readback_refused")
 	credential = hostedValue(t3.NewCredential(environment.ID(), bearer, [2]string{t3.ReadGrant, t3.OperateGrant}, expiry))(t)
+	// A typed miss proves this run-specific lookup authenticated before revocation.
+	err = lookupProbe(ctx)
+	baseline = err == nil || err == t3.ProjectionMissing
+	must(t, baseline, "teardown_a_unverified")
 	s.start(controller)
 	must(t, s.confirmObservations(controller, func(prompt string) (string, bool) {
-		return hostedOperatorPrompt(ctx, prompt)
+		return hostedOperatorPrompt(ctx, prompt, false)
 	}), "observations_unconfirmed")
-	evidence.Rows, err = hostedPhaseRows(provider, func(prompt string) string {
-		line, _ := hostedOperatorPrompt(ctx, prompt)
-		return line
+	rows, failure := hostedRecordObservations(parent, provider, func(prompt string, echo bool) (string, bool) {
+		return hostedOperatorPrompt(ctx, prompt, echo)
 	})
-	must(t, err == nil, "observation_input_refused")
+	must(t, failure == "", failure)
+	evidence.Rows = rows
 	if !hostedObservationsGreen(evidence.Rows) {
 		t.Error("live_observation_failed")
 	}
 	s.stop()
+}
+
+func hostedConfirmTeardownA(ctx context.Context, baseline bool, lookup func(context.Context) error, read func(string) (string, bool)) (bool, bool) {
+	for baseline && ctx.Err() == nil {
+		if lookup(ctx) == t3.AuthRefused && ctx.Err() == nil {
+			answer, ok := read("Teardown A verified. Confirm the unused grant is resolved and the session revoked. Type revoked: ")
+			return true, ok && answer == "revoked"
+		}
+		answer, ok := read("Teardown A is not yet verified. Revoke any unused grant and the session, leave T3 running, then press Enter to recheck: ")
+		if !ok || answer != "" {
+			break
+		}
+	}
+	return false, false
 }
 
 func newHostedLiveSuite(t *testing.T, ctx context.Context, p hostedProvider, private, controller, shipped string) *hostedSuite {
@@ -180,7 +206,7 @@ func TestHostedSuiteAttachJoin(t *testing.T) {
 	fields := strings.Fields(args)
 	must(t, ok && okArgs && len(fields) >= 2 && len(handle) == 43, "expected hosted attach instructions")
 	s.launchID = fields[1]
-	_, thread := s.launchIdentity()
+	command, thread := s.launchIdentity()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, tagged, "hosted", "attach", fields[0], s.launchID, "--json")
@@ -193,6 +219,55 @@ func TestHostedSuiteAttachJoin(t *testing.T) {
 		}
 		t.Fatal("hosted attach did not complete")
 	}
+
+	// D82 risk: an O2 read can miss the persisted claim, leak it across actors, or write the seat.
+	const claimKey = "hosted_create_claim"
+	want := fmt.Sprintf("%x", sha256.Sum256([]byte(command)))
+	seatBytes := func(rows hostedStore) []byte {
+		raw, found, err := rows.membership.Get("seats", []any{managedSeat})
+		must(t, err == nil && found && rows.seat["reservation"].(map[string]any)[claimKey] == want, "stored create claim")
+		return bytes.Clone(raw)
+	}
+	var before []byte
+	s.stop()
+	s.store(false, func(rows hostedStore) error {
+		before = seatBytes(rows)
+		return nil
+	})
+	s.start(tagged)
+	type statusData struct {
+		Seat struct{ Reservation map[string]any }
+	}
+	owner := hostedDecode[struct{ Data statusData }](t, s.call(tagged, contract.CodeOK, "seat", "status", "--seat", managedSeat))
+	must(t, owner.Data.Seat.Reservation[claimKey] == want, "launcher seat.status: stored hosted_create_claim missing or incorrect")
+	session := hostedDecode[struct{ Data statusData }](t, s.call(tagged, contract.CodeOK, "seat", "status", "--seat", managedSeat, "--conversation", fields[0]))
+	_, leaked := session.Data.Seat.Reservation[claimKey]
+	must(t, session.Data.Seat.Reservation != nil && !leaked, "session seat.status exposed hosted_create_claim")
+	checkOmission := func(query, label string) {
+		step := model.HTTPStep{Method: http.MethodGet, Path: "/v1/seat/status", Auth: fmt.Appendf(nil, `{"literal":%q}`, s.bearer)}
+		reply, err := fixture.SendHTTP(t.Context(), s.client, s.origin, &step, query, false, nil, "")
+		must(t, err == nil && reply.Status == http.StatusOK && bytes.Contains(reply.Body, []byte(s.launchID)) &&
+			!bytes.Contains(reply.Body, []byte(claimKey)), label+" exposed hosted_create_claim")
+	}
+	checkOmission("menu=true", "menu")
+	s.stop()
+	s.store(true, func(rows hostedStore) error {
+		must(t, bytes.Equal(before, seatBytes(rows)), "seat.status changed the stored seat bytes")
+		// A reservation may outlive its launcher credential. Keep the current operator valid.
+		rows.seat["reservation"].(map[string]any)["launcher"] = s.id('c')
+		if err := rows.membership.PutRecord("seats", []any{managedSeat}, rows.seat); err != nil {
+			return err
+		}
+		before = seatBytes(rows)
+		return nil
+	})
+	s.start(tagged)
+	checkOmission("seat="+managedSeat, "other operator seat.status")
+	s.stop()
+	s.store(false, func(rows hostedStore) error {
+		must(t, bytes.Equal(before, seatBytes(rows)), "foreign seat.status changed the stored seat bytes")
+		return nil
+	})
 }
 
 func (s *hostedSuite) confirmObservations(controller string, read func(string) (string, bool)) bool {
@@ -251,7 +326,7 @@ func writeHostedLiveEvidence(dir, state string, record hostedEvidence, captures 
 }
 
 func hostedConfirmation(ctx context.Context, prompt, want string) bool {
-	line, ok := hostedOperatorPrompt(ctx, prompt)
+	line, ok := hostedOperatorPrompt(ctx, prompt, false)
 	return ok && line == want
 }
 
@@ -273,79 +348,68 @@ func hostedObservationValues(id string) []string {
 	return nil
 }
 
-func hostedPhaseRows(provider string, read func(string) string) ([]hostedEvidenceRow, error) {
+func hostedRecordObservations(parent, provider string, read func(string, bool) (string, bool)) ([]hostedEvidenceRow, string) {
+	const invalid = "observation_rows_invalid"
+	if platform.CheckOwnerOnly(parent) != nil {
+		return nil, invalid
+	}
+	data, err := hostedReadOwnerCapture(filepath.Join(parent, "observations.json"), 64<<10)
 	var rows []hostedEvidenceRow
-	add := func(id, prompt string) error {
-		allowed := hostedObservationValues(id)
-		if id == "D3" {
-			allowed = allowed[:2] // The recorder derives inapplicability from D1.
+	if err != nil || json.Unmarshal(data, &rows) != nil {
+		return nil, invalid
+	}
+	required := strings.Fields("O1 O2 O3 O4 O5 L-attach L-ready L-stop L-release L-resume ACK-order J2 launchArgs config-0600 proof-0600 E-clear NFR-001")
+	switch provider {
+	case "claude_code":
+		required = append(required, "C1", "C2", "C3", "C4", "C5", "C6", "C7")
+	case "codex":
+		required = append(required, "D1", "D2", "D3")
+	default:
+		return nil, invalid
+	}
+	if len(rows) != len(required) {
+		return nil, invalid
+	}
+	seen := make(map[string]string, len(rows))
+	for i := range rows {
+		row := &rows[i]
+		if _, duplicate := seen[row.Checkpoint]; duplicate || !slices.Contains(required, row.Checkpoint) ||
+			row.Provider != "" && row.Provider != provider || !hostedEvidenceRowValid(*row) ||
+			(row.Source != "driver-measured" && row.Source != "operator-observed") || strings.TrimSpace(row.Provenance) == "" {
+			return nil, invalid
 		}
-		answer := read(id + " " + prompt + " (" + strings.Join(allowed, "/") + "): ")
-		for _, want := range allowed {
-			if answer == want {
-				rows = append(rows, hostedEvidenceRow{Provider: provider, Checkpoint: id, Observation: answer})
-				return nil
+		row.Provider = provider
+		seen[row.Checkpoint] = row.Observation
+	}
+	if provider == "codex" && (seen["D1"] == "no_prompt") != (seen["D3"] == "inapplicable_no_baseline_prompt") ||
+		(seen["O3"] == "inapplicable") != (provider == "claude_code") {
+		return nil, invalid
+	}
+	var display strings.Builder
+	for _, row := range rows {
+		display.WriteString(row.Checkpoint)
+		if row.Observation != "" {
+			fmt.Fprintf(&display, " %s", row.Observation)
+		}
+		if row.Measurement != nil {
+			fmt.Fprintf(&display, " %d", *row.Measurement)
+			if row.MeasurementMethod != "" {
+				fmt.Fprintf(&display, " ms (%s)", row.MeasurementMethod)
 			}
 		}
-		return os.ErrInvalid
+		fmt.Fprintf(&display, " [%s]\n", row.Source)
 	}
-	if provider == "codex" {
-		if err := add("D1", "Did attach prompt under untrusted?"); err != nil {
-			return rows, err
-		}
-		if err := add("D2", "What was the outcome of the bus call under readOnly?"); err != nil {
-			return rows, err
-		}
-		if rows[0].Observation == "prompted" {
-			if err := add("D3", "Did the prefix allow suppress the prompt?"); err != nil {
-				return rows, err
-			}
-		} else {
-			rows = append(rows, hostedEvidenceRow{Provider: provider, Checkpoint: "D3", Observation: "inapplicable_no_baseline_prompt"})
-		}
+	fmt.Fprintln(&display, "J2 checks that a join lacking both the attach handle and launch proof is refused at decode (request_invalid /launch_proof, reason missing) and leaves the seat unaffected.")
+	digest := fmt.Sprintf("%x", sha256.Sum256(data))[:8]
+	fmt.Fprintf(&display, "Type %s to confirm the observations, or no to decline: ", digest)
+	answer, ok := read(display.String(), true)
+	if !ok || answer == "no" {
+		return nil, "observation_confirmation_declined"
 	}
-	var checks []string
-	if provider == "claude_code" {
-		checks = append(checks, "C1", "C2", "C3", "C4", "C5", "C6", "C7")
+	if strings.ToLower(strings.TrimSpace(answer)) != digest {
+		return nil, "observation_confirmation_mismatch"
 	}
-	checks = append(checks, "O1", "O2", "O3")
-	for _, id := range checks {
-		if err := add(id, "Enter the runbook observation"); err != nil {
-			return rows, err
-		}
-	}
-	for _, check := range []struct{ id, prompt string }{
-		{"O4", "Enter the own-run detection observation (NFR-002)"},
-		{"O5", "Did the redeemed new-mode seat bind after one controller restart (NFR-005)?"},
-		{"L-attach", "Did the hosted agent attach?"},
-		{"L-ready", "Did the hosted seat become ready?"},
-		{"L-stop", "Did the operator stop the hosted seat?"},
-		{"L-release", "Was the hosted seat released?"},
-		{"L-resume", "Did the hosted seat resume?"},
-		{"ACK-order", "Were the role instructions presented to the agent before ACK?"},
-		{"J2", "Did the hosted join and release guards pass the J2 controls?"},
-		{"launchArgs", "Did first-contact launchArgs match the installed value?"},
-		{"config-0600", "Was the hosted config mode 0600 and limited to models?"},
-		{"proof-0600", "Was the launch proof file mode 0600?"},
-		{"E-clear", "Did Phase E leave zero seats starting or uncertain?"},
-	} {
-		if err := add(check.id, check.prompt); err != nil {
-			return rows, err
-		}
-		if check.id == "O4" {
-			value, err := strconv.Atoi(read("O4 NFR-002 maximum own-run detection latency in whole milliseconds: "))
-			if err != nil || value <= 0 {
-				return rows, os.ErrInvalid
-			}
-			rows[len(rows)-1].Measurement = value
-		}
-	}
-	value, err := strconv.Atoi(read("NFR-001 Total provider turns from the run log: "))
-	if err != nil || value <= 0 {
-		return rows, os.ErrInvalid
-	}
-	rows = append(rows, hostedEvidenceRow{Provider: provider, Checkpoint: "NFR-001", Measurement: value})
-	return rows, nil
+	return rows, ""
 }
 
 func hostedObservationsGreen(rows []hostedEvidenceRow) bool {
@@ -356,7 +420,7 @@ func hostedObservationsGreen(rows []hostedEvidenceRow) bool {
 			if row.Provider == "claude_code" {
 				budget = 11
 			}
-			if row.Measurement > budget {
+			if *row.Measurement > budget {
 				return false
 			}
 		case "D1", "D2", "D3":
@@ -474,7 +538,7 @@ func hostedReadOwnStream(path string, own *os.File) ([]byte, error) {
 
 // hostedOperatorPrompt mirrors the CLI reader's terminal handling for live operator
 // prompts and waits until input, a terminal failure, or context cancellation.
-func hostedOperatorPrompt(ctx context.Context, prompt string) (line string, ok bool) {
+func hostedOperatorPrompt(ctx context.Context, prompt string, echo bool) (line string, ok bool) {
 	if ctx.Err() != nil {
 		return "", false
 	}
@@ -497,6 +561,9 @@ func hostedOperatorPrompt(ctx context.Context, prompt string) (line string, ok b
 	}()
 	private := *saved
 	private.Lflag = (private.Lflag | unix.ICANON) &^ (unix.ECHO | unix.ECHONL)
+	if echo {
+		private.Lflag |= unix.ECHO
+	}
 	if unix.IoctlSetTermios(fd, pairSetAndFlush, &private) != nil {
 		return "", false
 	}
@@ -522,7 +589,7 @@ func hostedReadOperatorLine(ctx context.Context, fd int32, poll func([]unix.Poll
 			break
 		}
 		n, err := read(input[:])
-		if err == nil && n >= 2 && input[n-1] == '\n' {
+		if err == nil && n >= 1 && input[n-1] == '\n' {
 			return string(input[:n-1]), true
 		}
 		break

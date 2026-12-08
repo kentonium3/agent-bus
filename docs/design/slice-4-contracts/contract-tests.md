@@ -504,7 +504,7 @@ packages three times on Linux and macOS.
 12. Tagged `sendStop` applies the operation deadline and the 1 s launch-lock bound to non-hosted seats as well (lead ruling, 19:14Z).
 13. `TestHostedCreateVector/hc-launch-lookup-reopen/lookup-mismatch` can fail with `join deadline swept` when run directly with fixture inputs. Run it through `vectorgate --logical-time`, as with the two WP06 provisioned cases (lead ruling, 17:22Z).
 14. A lost abandon report leaves the seat starting. The unarmed handle expires without becoming redeemable.
-15. The 2 s own-run bound abandons a run that T3 starts later. The seat becomes uncertain and the late run can continue.
+15. The 4 s own-run bound abandons a run that T3 starts later. The seat becomes uncertain and the late run can continue. The bound increased after r8 recorded a 3,325 ms upper bound from resume wall time. Revisit if the direct maximum exceeds 3 s.
 16. Resume attach uses the launching home's operator bearer to read the seat deadline (attach runs on the launching CLI home).
 17. A copied CLI home (same operator credential, attempt and predecessor journal) defeats the resume claim: each copy can mint a handle, arm is keyed on the launch ID, and a copy's paused-work cleanup stop can demote a seat the other copy redeemed. Inside D73 same-UID; same-home concurrency is excluded by the launch lock held for the whole resume.
 
@@ -560,7 +560,7 @@ Draft for the pre-live checkpoint. WP06 and WP07 record final per-provider decis
 | KL11 | Retain uncertain-seat recovery after journal path repair. |
 | KL12 | The shipped stop applies the configured response deadline and the 1 s launch-lock bound, including to terminal seats. Hosted interruption writes use a 2 s bound. |
 | KL13, KL14 | Retain the logical-time requirement for the lookup fixture and the starting-seat outcome after a lost abandon. |
-| KL15 | Keep the 2 s own-run bound. Record the live maximum and revisit only if it exceeds 1.5 s. |
+| KL15 | Use the 4 s own-run bound after r8 recorded a 3,325 ms upper bound from resume wall time. Record the direct maximum from `hosted_resume_own_run_ms` on local stderr and revisit if it exceeds 3 s. |
 | KL16, KL17 | Retain the launching-home operator bearer and the copied-home claim limit under D73 and Kent's 2026-12-03 option (2). |
 
 - 2026-12-06 V5. Non-TTY pairing stdin is refused with `interrupted`.
@@ -569,6 +569,7 @@ Draft for the pre-live checkpoint. WP06 and WP07 record final per-provider decis
 - 2026-12-06 X5. With the hosted feature off on Windows, the operator is told to configure the hosted backend before reaching the OS refusal. No reservation is written.
 - 2026-12-06 Z6. P5 uses `filepath.Clean` for workspace matching, like `launcher.CheckWorkspace`. Symlinked roots and Darwin case aliases fail closed.
 - 2026-12-06 Y1: the pairing code and the attach handle never reach the harness; they are guarded by the TestHostedTTY pair rows and the agent-side attach audit.
+- 2026-12-08 J2. The live probe checks that a join lacking the attach handle and launch proof is refused at decode (`request_invalid`, `/launch_proof`, reason `missing`) and the seat is unaffected. WP01's offline `TestHostedAttachRedemption` owns the specific missing-handle diagnostic.
 - 2026-12-06 Y6. W1 skips evidence reporting only for an unredeemed starting seat. An unredeemed uncertain seat still sends a report and surfaces `state_conflict`.
 - 2026-12-06 Y7. The shipped scan covers captured output streams and accepts empty channels. Store and receipt contents are outside its capture set. Receipts replay reply bytes already scanned.
 - Hosted seats need `agent-bus hosted maintain` running on the launcher host (kentonium3/agent-bus#162).

@@ -214,6 +214,11 @@
         "redeemed": {
           "type": "boolean",
           "description": "Whether the hosted attach handle was redeemed."
+        },
+        "hosted_create_claim": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Stored SHA-256 of the journaled create command ID, visible only to the reservation launcher on individual hosted seat status."
         }
       },
       "required": [

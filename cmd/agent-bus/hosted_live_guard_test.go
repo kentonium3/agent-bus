@@ -4,7 +4,6 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -61,7 +60,7 @@ func hostedGate(selector string, env func(string) string, confirm func() bool) s
 
 func hostedLivePrerequisite(ctx context.Context) string {
 	return hostedGate(flag.Lookup("test.run").Value.String(), os.Getenv, func() bool {
-		line, ok := hostedOperatorPrompt(ctx, "If this terminal is private and unrecorded, type private-unrecorded: ")
+		line, ok := hostedOperatorPrompt(ctx, "If this terminal is private and unrecorded, type private-unrecorded: ", false)
 		return ok && line == "private-unrecorded"
 	})
 }
@@ -229,7 +228,10 @@ type hostedEvidenceRow struct {
 	Match, Dedup            bool
 	Threads, Messages, Runs int
 	Observation             string `json:",omitempty"`
-	Measurement             int    `json:",omitempty"`
+	Measurement             *int   `json:",omitempty"`
+	Source                  string `json:"source,omitempty"`
+	Provenance              string `json:"provenance,omitempty"`
+	MeasurementMethod       string `json:"measurement_method,omitempty"`
 }
 
 type hostedEvidence struct {
@@ -242,11 +244,15 @@ type hostedEvidence struct {
 func hostedEvidenceRowValid(row hostedEvidenceRow) bool {
 	switch row.Checkpoint {
 	case "NFR-001":
-		return row.Observation == "" && row.Measurement > 0
+		return row.Observation == "" && row.Measurement != nil && *row.Measurement > 0 && row.MeasurementMethod == ""
 	case "O4":
-		return row.Measurement > 0 && slices.Contains(hostedObservationValues(row.Checkpoint), row.Observation)
+		if row.Observation == "fail" && row.Measurement == nil {
+			return row.MeasurementMethod == ""
+		}
+		return slices.Contains(hostedObservationValues(row.Checkpoint), row.Observation) && row.Measurement != nil &&
+			*row.Measurement >= 0 && (row.MeasurementMethod == "direct" || row.MeasurementMethod == "upper_bound")
 	default:
-		return row.Measurement == 0 && slices.Contains(hostedObservationValues(row.Checkpoint), row.Observation)
+		return row.Measurement == nil && row.MeasurementMethod == "" && slices.Contains(hostedObservationValues(row.Checkpoint), row.Observation)
 	}
 }
 
@@ -356,17 +362,9 @@ func TestHostedLiveGuardOperatorRead(t *testing.T) {
 			return readAfterIdle(t, answer)
 		}
 		read("ctx:"+strconv.Quote("If this terminal is private and unrecorded, type private-unrecorded: "), "private-unrecorded")
-		read("verify:"+strconv.Quote("Revoke any unused grant and the session in the dedicated T3, leaving it running. Type revoked: "), "revoked")
 		read("verify:"+strconv.Quote("Stop the dedicated T3 and remove the base. Type removed: "), "removed")
-		rows, _ := hostedPhaseRows("codex", func(prompt string) string {
-			if strings.HasPrefix(prompt, "D1 ") {
-				return read("ctx:prompt", "no_prompt")
-			}
-			return ""
-		})
-		if len(rows) != 1 || rows[0].Checkpoint != "D1" || rows[0].Observation != "no_prompt" {
-			t.Error("phase row did not record the operator answer")
-		}
+		read("verify:prompt", "")
+		read("ctx:prompt", "a1b2c3d4")
 	})
 	t.Run("eof", func(t *testing.T) {
 		polls := 0
@@ -741,100 +739,119 @@ func TestHostedLiveGuardCaseAlias(t *testing.T) {
 	}
 }
 
-// TestHostedLiveGuardPhaseRows guards against missing acceptance observations
-// or accepting a run with a failed checkpoint or too many turns.
+// TestHostedLiveGuardPhaseRows guards against recording incomplete, unsafe or unconfirmed observations.
 func TestHostedLiveGuardPhaseRows(t *testing.T) {
-	checkEvidence := func(t *testing.T, rows []hostedEvidenceRow) {
-		t.Helper()
-		captures := make(map[string]string)
-		for _, channel := range hostedCaptureChannels {
-			captures[channel] = ""
-		}
-		dir := t.TempDir()
-		must(t, os.Chmod(dir, 0700) == nil, "private evidence directory")
-		record := hostedEvidence{Machine: "fixture-host", Rows: rows}
-		must(t, writeHostedEvidence(dir, record, captures, "synthetic-bearer") == "", "phase observations can be stored")
-	}
-	for _, row := range []struct {
-		name    string
-		answers map[string]string
-		d3      string
-		green   bool
-	}{
-		{"no-baseline-prompt", map[string]string{"D1": "no_prompt", "D2": "ok", "NFR-001": "10"}, "inapplicable_no_baseline_prompt", true},
-		{"prompt-suppressed-over-budget", map[string]string{"D1": "prompted", "D2": "sandbox_refused", "D3": "suppressed", "NFR-001": "11"}, "suppressed", false},
-		{"restart-failed", map[string]string{"D1": "no_prompt", "D2": "ok", "O5": "fail", "NFR-001": "10"}, "inapplicable_no_baseline_prompt", false},
-	} {
-		t.Run(row.name, func(t *testing.T) {
-			var oldPrompts []string
-			var latencyPrompts int
-			rows, err := hostedPhaseRows("codex", func(prompt string) string {
-				id, _, _ := strings.Cut(prompt, " ")
-				if answer, ok := row.answers[id]; ok {
-					return answer
-				}
-				switch {
-				case id == "O4" && strings.Contains(prompt, "milliseconds"):
-					latencyPrompts++
-					return "1600"
-				case id == "NFR-002" || id == "NFR-005":
-					oldPrompts = append(oldPrompts, id)
-					return map[string]string{"NFR-002": "1600", "NFR-005": "bound"}[id]
-				}
-				return "pass"
-			})
-			must(t, err == nil, "all required observations recorded")
-			if len(rows) != 20 || len(oldPrompts) != 0 || latencyPrompts != 1 {
-				t.Fatalf("want 20 rows and one O4 latency prompt, got %d rows, %d O4 latency prompts, duplicate prompts %v", len(rows), latencyPrompts, oldPrompts)
-			}
-			want := map[string]hostedEvidenceRow{
-				"D3": {Provider: "codex", Checkpoint: "D3", Observation: row.d3},
-				"O4": {Provider: "codex", Checkpoint: "O4", Observation: "pass", Measurement: 1600},
-				"O5": {Provider: "codex", Checkpoint: "O5", Observation: cmp.Or(row.answers["O5"], "pass")},
-			}
-			for _, got := range rows {
-				if expected, ok := want[got.Checkpoint]; ok {
-					must(t, got == expected, "wrong observation: "+got.Checkpoint)
-					delete(want, got.Checkpoint)
-				}
-			}
-			must(t, len(want) == 0, "probe, latency and restart readback recorded")
-			must(t, hostedObservationsGreen(rows) == row.green, "turn budget and restart outcome applied")
-			checkEvidence(t, rows)
-		})
-	}
-	t.Run("live-pass-criteria", func(t *testing.T) {
-		want := map[string]string{
-			"L-attach": "pass", "L-ready": "pass", "L-stop": "pass", "L-release": "pass", "L-resume": "pass",
-			"ACK-order": "pass", "C5": "pass", "C6": "inapplicable", "C7": "pass", "J2": "pass",
-			"launchArgs": "pass", "config-0600": "pass", "proof-0600": "pass", "E-clear": "fail",
-		}
-		rows, err := hostedPhaseRows("claude_code", func(prompt string) string {
-			id, _, _ := strings.Cut(prompt, " ")
-			if answer, ok := want[id]; ok {
-				return answer
-			}
+	ids := strings.Fields("D1 D2 D3 O1 O2 O3 O4 O5 L-attach L-ready L-stop L-release L-resume ACK-order J2 launchArgs config-0600 proof-0600 E-clear NFR-001")
+	makeRows := func() []hostedEvidenceRow {
+		var rows []hostedEvidenceRow
+		for _, id := range ids {
+			row := hostedEvidenceRow{Checkpoint: id, Observation: "pass", Source: "driver-measured", Provenance: "test log"}
 			switch id {
-			case "NFR-001":
-				return "11"
+			case "D1":
+				row.Observation, row.Source, row.Provenance = "no_prompt", "operator-observed", `chat: "no prompt"`
+			case "D2":
+				row.Observation = "ok"
+			case "D3":
+				row.Observation = "inapplicable_no_baseline_prompt"
 			case "O4":
-				if !strings.Contains(prompt, "milliseconds") {
-					return "pass"
+				row.Measurement, row.MeasurementMethod = new(2450), "direct"
+			case "NFR-001":
+				row.Observation, row.Measurement = "", new(10)
+			}
+			rows = append(rows, row)
+		}
+		return rows
+	}
+	for _, check := range []struct {
+		name, answer, reason string
+		green                bool
+	}{
+		{"confirmed", "digest", "", true},
+		{"confirmed_with_caps_and_trailing_space", "uppercase digest", "", true}, // Typing variation must not abort evidence recording.
+		{"duplicate", "", "observation_rows_invalid", false},
+		{"noninteger", "", "observation_rows_invalid", false},
+		{"unsafe", "", "observation_rows_invalid", false},
+		{"declined", "no", "observation_confirmation_declined", false},
+		{"mismatch", "bad", "observation_confirmation_mismatch", false},
+		{"red", "digest", "", false},
+	} {
+		t.Run(check.name, func(t *testing.T) {
+			rows := makeRows()
+			switch check.name {
+			case "duplicate":
+				rows[1].Checkpoint = rows[0].Checkpoint
+			case "red":
+				rows[7].Observation = "fail"
+			}
+			data := hostedValue(json.Marshal(rows))(t)
+			if check.name == "noninteger" {
+				data = bytes.Replace(data, []byte(`"Measurement":10`), []byte(`"Measurement":10.5`), 1)
+			}
+			parent := t.TempDir()
+			must(t, os.Chmod(parent, 0700) == nil, "private evidence parent")
+			mode := os.FileMode(0600)
+			if check.name == "unsafe" {
+				mode = 0644
+			}
+			must(t, os.WriteFile(filepath.Join(parent, "observations.json"), data, mode) == nil, "publish fixture rows")
+			digest := fmt.Sprintf("%x", sha256.Sum256(data))[:8]
+			var display string
+			reads := 0
+			got, reason := hostedRecordObservations(parent, "codex", func(prompt string, echo bool) (string, bool) {
+				reads++
+				display = prompt
+				if !echo || !strings.Contains(prompt, digest) {
+					t.Fatalf("expected one echoed digest confirmation, got %q with echo=%v", prompt, echo)
 				}
-				return "1000"
-			default:
-				return "pass"
+				switch check.answer {
+				case "digest":
+					return digest, true
+				case "uppercase digest":
+					return strings.ToUpper(digest) + " ", true
+				}
+				return check.answer, true
+			})
+			must(t, reason == check.reason, "unexpected observation result: "+reason)
+			if reason == "observation_rows_invalid" {
+				must(t, reads == 0, "invalid file reached operator confirmation")
+				return
+			}
+			must(t, reads == 1 && strings.Contains(display, "O4 pass 2450 ms (direct)") && strings.Contains(display, "NFR-001 10"), "show the rows before one confirmation")
+			for _, id := range ids {
+				must(t, strings.Contains(display, id+" "), "missing displayed row "+id)
+			}
+			if reason == "" {
+				must(t, len(got) == len(rows) && got[0].Provenance == rows[0].Provenance &&
+					hostedObservationsGreen(got) == check.green, "confirmed evidence retains provenance and applies acceptance criteria")
 			}
 		})
-		must(t, err == nil, "live pass criteria accept recorded outcomes")
-		for _, row := range rows {
-			if answer, ok := want[row.Checkpoint]; ok {
-				must(t, row.Observation == answer, "wrong live observation: "+row.Checkpoint)
-				delete(want, row.Checkpoint)
+	}
+}
+
+// TestHostedLiveGuardTeardownA guards against confirming revocation while the run bearer still works.
+func TestHostedLiveGuardTeardownA(t *testing.T) {
+	for _, complete := range []bool{true, false} {
+		lookups, reads := 0, 0
+		rejected, confirmed := hostedConfirmTeardownA(t.Context(), true, func(context.Context) error {
+			lookups++
+			if complete && lookups == 2 {
+				return t3.AuthRefused
 			}
+			return t3.ProjectionMissing
+		}, func(prompt string) (string, bool) {
+			reads++
+			if strings.Contains(prompt, "Type revoked:") {
+				if lookups != 2 || !complete {
+					t.Fatal("Type revoked: appeared before the same bearer was refused")
+				}
+				return "revoked", true
+			}
+			must(t, strings.Contains(prompt, "Teardown A is not yet verified"), "show that teardown is pending")
+			return "", complete
+		})
+		must(t, rejected == complete && confirmed == complete, "unverified teardown cannot be confirmed")
+		if complete {
+			must(t, lookups == 2 && reads == 2, "recheck the same probe once after Enter")
 		}
-		must(t, len(want) == 0, "required live pass criteria missing from evidence")
-		must(t, !hostedObservationsGreen(rows), "failed Phase E must keep the live run red")
-		checkEvidence(t, rows)
-	})
+	}
 }
