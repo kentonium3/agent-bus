@@ -177,7 +177,8 @@
         "Lead order 02:14Z: fold 5 part (ii), terminal turn on redeemed hosted seat = idle",
         "Fold 5 (hosted lease keeper, item 6 A) at lane-e 151cad7 (+af1ef4d lane cleanup; C-005 on planning branch 7574725); B pre-merge r2 approve; verify v-WP05m GREEN",
         "Fold 5 pre-merge r2 approved (B, Claude Opus 5.5, cross-provider reviewer). Lane-e af1ef4d checked against the reviewed tree: code identical; surfaces.md carries the r2 wording fold; spec.md restore per lane guard. No likely findings.",
-        "Lead rulings 04:26Z-04:40Z: fold 6 (O2 claim view D82, J2 (c), rows file + 8-hex confirm, teardown gate, O4 4 s + direct)"
+        "Lead rulings 04:26Z-04:40Z: fold 6 (O2 claim view D82, J2 (c), rows file + 8-hex confirm, teardown gate, O4 4 s + direct)",
+        "Fold 6 at lane-e bd4836d; B pre-merge r1+r2 approve; verify v-WP05o GREEN"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
