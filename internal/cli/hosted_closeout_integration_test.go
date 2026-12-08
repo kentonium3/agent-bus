@@ -380,7 +380,7 @@ func TestHostedStatusBeforeAttachAvoidsRefusedReport(t *testing.T) {
 	// Redemption must restore reconciliation while the seat awaits acknowledgement.
 	oldRead, oldEvidence := readDial, hostedEvidenceHook
 	t.Cleanup(func() { readDial, hostedEvidenceHook = oldRead, oldEvidence })
-	hostedEvidenceHook = func(context.Context, string, ProvisioningTuple, launchJournal, bool) (string, launcher.Observation) {
+	hostedEvidenceHook = func(context.Context, string, ProvisioningTuple, launchJournal, bool, bool) (string, launcher.Observation) {
 		return "completed", launcher.Alive
 	}
 	for _, row := range []struct {

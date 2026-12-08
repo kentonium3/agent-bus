@@ -208,7 +208,7 @@ func newHostedFixture(t *testing.T, driver, receipt string, inputs ...hostedCrea
 			}
 			f.check(env == f.EnvironmentID(), "pairing loaded for a different environment")
 			return pairing.AccessToken(), pairing.ExpiresAt, contract.CodeOK
-		}, selection)
+		}, selection, true)
 	f.lookup = func(thread string) (t3.Projection, error) {
 		f.check(f.fence.TryRLock(), "fixture fence acquisition failed")
 		defer f.fence.RUnlock()

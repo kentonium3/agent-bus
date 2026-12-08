@@ -25,6 +25,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
 	"github.com/kentonium3/agent-bus/internal/contracttest/fixture"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -192,7 +193,11 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 
 // Bootstrap a real tagged controller with the explicitly installed attach hook.
 func bootstrapHostedSeat(t *testing.T, tagged, driver, model string, dropFirstReply bool) (*shippedRefusalFixture, string, string, string) {
-	f := newShippedRefusalFixture(t, tagged, driver)
+	return bootstrapHostedSeatWith(t, tagged, driver, model, dropFirstReply, "", nil)
+}
+
+func bootstrapHostedSeatWith(t *testing.T, tagged, driver, model string, dropFirstReply bool, clock clockwire.Wire, fault func(string) t3double.Action) (*shippedRefusalFixture, string, string, string) {
+	f := newShippedRefusalFixtureWith(t, tagged, driver, clock, fault)
 	f.start(tagged)
 	f.call(tagged, nil, contract.CodeOK, "identity", "issue", "--max-registrations", "1",
 		"--expires-in-seconds", "120", "--secret-out", filepath.Join(f.home, "registration"))
@@ -324,13 +329,17 @@ func (f *shippedRefusalFixture) reportReadiness(path, bearer string, body map[st
 }
 
 func newShippedRefusalFixture(t *testing.T, bin, driver string) *shippedRefusalFixture {
+	return newShippedRefusalFixtureWith(t, bin, driver, "", nil)
+}
+
+func newShippedRefusalFixtureWith(t *testing.T, bin, driver string, clock clockwire.Wire, fault func(string) t3double.Action) *shippedRefusalFixture {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	t.Cleanup(cancel)
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	shippedMust(t, err)
 	shippedMust(t, os.Chmod(home, 0700))
 	f := &shippedRefusalFixture{t: t, ctx: ctx, home: home, root: filepath.Join(home, "root"), keyFile: filepath.Join(home, "key")}
-	f.double = t3double.New(nil)
+	f.double = t3double.New(fault)
 	f.base = f.double.Base(t)
 	host, _, err := net.SplitHostPort(strings.TrimPrefix(f.double.Origin(), "http://"))
 	shippedMust(t, err)
@@ -340,6 +349,9 @@ func newShippedRefusalFixture(t *testing.T, bin, driver string) *shippedRefusalF
 	f.origin = "https://" + listen
 	state := filepath.Join(home, "agent-bus")
 	f.childEnv = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + home, "XDG_STATE_HOME=" + home, "PATH=" + os.Getenv("PATH")}
+	if clock != "" {
+		f.childEnv = append(f.childEnv, clockwire.Env+"="+string(clock), "T3CODE_HOME="+f.base)
+	}
 	target := filepath.Join(home, "target")
 	shippedMust(t, os.WriteFile(target, []byte("#!/bin/sh\nprintf 'call\\n' >> \"${0%/*}/children\"\nexit 2\n"), 0700))
 	shippedMust(t, os.WriteFile(filepath.Join(home, "children"), nil, 0600))

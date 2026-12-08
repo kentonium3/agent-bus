@@ -943,7 +943,7 @@ func TestHostedVisibilityDeferralBoundary(t *testing.T) {
 			reservation["dispatch"] = "completed"
 			// A live hosted process must never offer a terminal attach command.
 			oldEvidence := hostedEvidenceHook
-			hostedEvidenceHook = func(context.Context, string, ProvisioningTuple, launchJournal, bool) (string, launcher.Observation) {
+			hostedEvidenceHook = func(context.Context, string, ProvisioningTuple, launchJournal, bool, bool) (string, launcher.Observation) {
 				return "completed", launcher.Alive
 			}
 			command := run.consentCommand(t.Context(), "", child, launch.ID, "seat")

@@ -114,8 +114,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 47 {
-		t.Errorf("got %d result shape rows, want 47", len(resultShapes))
+	if len(resultShapes) != 48 {
+		t.Errorf("got %d result shape rows, want 48", len(resultShapes))
 	}
 }
 

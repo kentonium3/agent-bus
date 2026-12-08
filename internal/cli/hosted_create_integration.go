@@ -34,36 +34,51 @@ type hostedCreateInputs func(context.Context, *Local, seatView, t3.Environment, 
 func InstallNativeHostedCreate(
 	acquire func(root, hat, origin string) (func() error, contract.Code),
 	load func(root, hat, origin, environment string) (string, time.Time, contract.Code),
+	enableLifecycle bool,
 ) {
-	installHostedCreate("", "", "", nil, acquire, load, nativeHostedCreateInputs)
+	installHostedCreate("", "", "", nil, acquire, load, nativeHostedCreateInputs, enableLifecycle)
 }
 
 func installHostedCreate(suiteRoot, base, cwd string, checkpoint func(string),
 	acquire func(root, hat, origin string) (func() error, contract.Code),
 	load func(root, hat, origin, environment string) (string, time.Time, contract.Code),
-	inputs hostedCreateInputs,
+	inputs hostedCreateInputs, enableLifecycle bool,
 ) {
 	crashPoint = checkpoint
 	binding := new(t3.OriginBinding)
-	hostedEvidenceHook = func(ctx context.Context, root string, suite ProvisioningTuple, journal launchJournal, interrupt bool) (string, launcher.Observation) {
-		if journal.Hosted == nil || journal.HostedTurn == nil {
-			return "unknown", launcher.Unknown
+	hostedLookup := func(ctx context.Context, root string, suite ProvisioningTuple, journal launchJournal,
+		probe func(t3.Environment, t3.Credential)) {
+		if journal.Hosted == nil {
+			return
 		}
 		release, code := acquire(cmp.Or(root, suiteRoot), suite.Hat, suite.Origin)
 		if code != contract.CodeOK {
-			return "unknown", launcher.Unknown
+			return
 		}
 		defer release()
 		env, err := binding.Discover(ctx, base, cwd)
 		if err != nil || env.ID() != journal.Hosted.Environment {
-			return "unknown", launcher.Unknown
+			return
 		}
 		bearer, expiry, code := load(cmp.Or(root, suiteRoot), suite.Hat, suite.Origin, env.ID())
 		credential, err := t3.NewCredential(env.ID(), bearer, [2]string{t3.ReadGrant, t3.OperateGrant}, expiry)
 		if code != contract.CodeOK || err != nil {
-			return "unknown", launcher.Unknown
+			return
 		}
-		return hostedEvidence(ctx, env, credential, journal, interrupt)
+		probe(env, credential)
+	}
+	hostedProbe = hostedLookup
+	if !enableLifecycle {
+		return
+	}
+	hostedEvidenceHook = func(ctx context.Context, root string, suite ProvisioningTuple, journal launchJournal, interrupt, redeemed bool) (string, launcher.Observation) {
+		dispatch, observation := "unknown", launcher.Unknown
+		if journal.HostedTurn != nil || !interrupt && redeemed {
+			hostedLookup(ctx, root, suite, journal, func(env t3.Environment, credential t3.Credential) {
+				dispatch, observation = hostedEvidence(ctx, env, credential, journal, interrupt, redeemed)
+			})
+		}
+		return dispatch, observation
 	}
 	hostedCreateHook = func(ctx context.Context, run *writeRun, root string, intent startIntent, launch seatLaunch) Reply {
 		c, a, suite, root := run.client, &run.attempt, run.store.tuple(), cmp.Or(root, suiteRoot)

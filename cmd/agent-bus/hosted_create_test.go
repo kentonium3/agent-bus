@@ -178,7 +178,9 @@ func (s *hostedSuite) providerSequence(ctx context.Context, p hostedProvider, pr
 	replay(contract.CodeOK)
 	projection, err := s.environment.Lookup(ctx, s.credential, thread)
 	// Match the double's projection and first launch result using this row's thread ID.
-	empty := t3.Projection{Thread: struct{ ID string }{thread}, Messages: []struct{}{}, Runs: []t3.Run{}}
+	empty := t3.Projection{Messages: []struct{}{}, Runs: []t3.Run{}}
+	empty.Thread.ID = thread
+	empty.Thread.ArchivedAt = json.RawMessage("null")
 	must(t, err == nil && thread != "" && reflect.DeepEqual(projection, empty) && create != nil &&
 		reflect.DeepEqual(*create, launchReply{ThreadID: thread, Projection: empty, Resumed: new(bool)}), "create or exact lookup shape")
 	armed = true

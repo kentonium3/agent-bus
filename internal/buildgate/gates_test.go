@@ -33,16 +33,16 @@ var budgets = []budget{
 	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1302, []string{"internal/governance"}},
-	{"membership", 5139, []string{"internal/membership"}}, // WP03: measured +19 for hosted hook promotion and retained create claims
+	{"membership", 5232, []string{"internal/membership"}}, // lead recalibration 2026-12-08: fold 5 hosted lease keeper (item 6 A)
 	{"messaging", 2421, []string{"internal/messaging"}},   // #143: min(2450, 2351 * 103 / 100)
 	{"roster", 357, []string{"internal/roster"}},
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2134, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction
-	{"cli", 6927, []string{"internal/cli", "cmd/agent-bus"}}, // WP05 W1: measured +4 for the redemption flag and status guard
+	{"cli", 7157, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-08 (2): fold 5 CLI after build, measured +167 before dispatch
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
-	{"transport", 736, []string{hostedTransport}},            // WP03: measured +34 for T3 project shells and build-selected crash callbacks
-	{"t3double", 579, []string{hostedDouble}},                // WP03: measured +19 for configurable project shells
+	{"transport", 749, []string{hostedTransport}},            // WP05: measured +13 for decoding the thread archive state
+	{"t3double", 583, []string{hostedDouble}},                // WP05: measured +4 for archived-thread projection fixtures
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 797, []string{"internal/launcher"}},         // #143: exact receiver cap
 	{"wake", 2280, []string{"internal/wake"}},                // #143: min(2288, 2214 * 103 / 100)

@@ -35,6 +35,8 @@ func (s *Service) seatOps() []op.Op {
 	if configureHostedReport != nil {
 		configureHostedReport(s, &report)
 	}
+	renew := post("seat.renew", hostedRenewShape, s.renewHostedSeat)
+	renew.Replay = s.replayHostedRenewal
 	stop := post("session.stop", seatEvidenceShape(true), s.stopSeat)
 	stop.Replay = s.replaySeatResult
 	start := post("seat.start", seatStartShape, s.startSeat)
@@ -44,7 +46,7 @@ func (s *Service) seatOps() []op.Op {
 			contract.RequiredMember("machine", slugShape), contract.RequiredMember("backend", strEnum("terminal", "hosted")), contract.RequiredMember("provider", strEnum("claude_code", "codex")),
 			contract.Member{Name: "workspace", Shape: seatPath}, contract.Member{Name: "remove", Shape: boolShape}), s.configureSeat),
 		post("seat.pause", versioned(seatMember, contract.Member{Name: "release", Shape: boolShape}), s.pauseSeat),
-		report, stop, start,
+		report, renew, stop, start,
 		{Name: "seat.status", Method: "GET", Bearers: op.Operator | op.Session, OK: 200, PureRead: true, Shape: seatQuery, Handle: s.seatStatus},
 	}
 }

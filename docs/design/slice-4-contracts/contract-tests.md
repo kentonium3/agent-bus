@@ -571,6 +571,9 @@ Draft for the pre-live checkpoint. WP06 and WP07 record final per-provider decis
 - 2026-12-06 Y1: the pairing code and the attach handle never reach the harness; they are guarded by the TestHostedTTY pair rows and the agent-side attach audit.
 - 2026-12-06 Y6. W1 skips evidence reporting only for an unredeemed starting seat. An unredeemed uncertain seat still sends a report and surfaces `state_conflict`.
 - 2026-12-06 Y7. The shipped scan covers captured output streams and accepts empty channels. Store and receipt contents are outside its capture set. Receipts replay reply bytes already scanned.
+- Hosted seats need `agent-bus hosted maintain` running on the launcher host (kentonium3/agent-bus#162).
+- A T3 outage longer than one lease leaves the seat uncertain and bound until stop and resume.
+- If the keeper fails, the next seat status read after lease expiry releases the seat when T3 supplies release evidence. Resume onto the same thread recovers it if the thread is available.
 
 FR-008 is covered by a2's `TestHostedResumeRetryAfterClearingPausedWork`.
 Its `queueHeld` fixture verifies zero dispatch, immediate retry after clearing

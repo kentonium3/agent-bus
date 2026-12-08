@@ -32,6 +32,8 @@ func init() {
 	for _, operation := range []string{"seat.configure", "seat.pause", "seat.report"} {
 		resultShapes[operation] = []*contract.Shape{open(contract.RequiredMember("seat", view))}
 	}
+	resultShapes["seat.renew"] = []*contract.Shape{open(contract.RequiredMember("lease_deadline", attemptTime),
+		contract.RequiredMember("heartbeat_seconds", integer), contract.RequiredMember("session", open(contract.RequiredMember("id", str))))}
 	for _, operation := range []string{"seat.start", "session.stop"} {
 		resultShapes[operation] = []*contract.Shape{open(contract.RequiredMember("seat", view), contract.RequiredMember("launch", launch), contract.RequiredMember("current", nullable(view)))}
 	}

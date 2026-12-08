@@ -14,5 +14,5 @@ func InstallHostedCreate(suiteRoot, base, cwd string, checkpoint func(string),
 	load func(root, hat, origin, environment string) (string, time.Time, contract.Code),
 ) {
 	hostedAttachHook, hostedPreallow = nil, false
-	installHostedCreate(suiteRoot, base, cwd, checkpoint, acquire, load, nativeHostedCreateInputs)
+	installHostedCreate(suiteRoot, base, cwd, checkpoint, acquire, load, nativeHostedCreateInputs, true)
 }
