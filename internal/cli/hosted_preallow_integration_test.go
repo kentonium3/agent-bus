@@ -86,6 +86,7 @@ func TestHostedPreallowExactFile(t *testing.T) {
 }
 
 func TestHostedPreallowSelection(t *testing.T) {
+	// Prevent a provider or mismatched launch argument from bypassing Claude pre-allow.
 	type selectionCase struct {
 		name, provider, instance string
 		wrongArgs                bool
@@ -130,9 +131,18 @@ func TestHostedPreallowSelection(t *testing.T) {
 				if n.Config == 0 || n.Launch != 0 || n.Threads != 0 || n.Dispatch != 0 || n.Turns != 0 {
 					t.Fatalf("expected a config read and zero T3 writes, got %+v", n)
 				}
-				return
+				if tc.name != "wrong-args" {
+					return
+				}
+				f.SetClaudeInstance(tc.instance, `--settings "`+path+`"`)
+				f.receipt = "" // The same start attempt still owns its pending reservation.
+				reply, err := f.start(t.Context(), true)
+				if err != nil || reply.Code != contract.CodeOK || !sameEffects(f.Counts(), hostedCreated) {
+					t.Fatal("matching launch arguments did not let the same start proceed once")
+				}
+			} else {
+				f.expect(false, contract.CodeOK, hostedCreated)
 			}
-			f.expect(false, contract.CodeOK, hostedCreated)
 			j := f.saved(true)
 			instance := claudePreallowInstance
 			if tc.provider == "codex" {
@@ -151,5 +161,16 @@ func TestHostedPreallowSelection(t *testing.T) {
 				t.Fatalf("expected a create for %s and one attach dispatch, got %+v", instance, n)
 			}
 		})
+	}
+}
+
+// The pinned T3 tokenizer (59651c17, packages/shared/src/cliArgs.ts) preserves
+// the quoted newline and decodes the escaped backslash and double quote.
+func TestHostedPreallowSettingsQuoting(t *testing.T) {
+	// Guard against passing T3 a different settings path for a legal filename.
+	const settings = "/example/$dollar`tick\n\\$escaped\"quote"
+	const want = "--settings \"/example/$dollar`tick\n\\\\$escaped\\\"quote\""
+	if got := claudePreallowArgs(settings); got != want {
+		t.Error("launch arguments differ from the pinned T3 tokenizer vector")
 	}
 }

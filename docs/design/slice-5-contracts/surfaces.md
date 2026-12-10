@@ -172,7 +172,7 @@ threshold. A record exactly at its threshold survives.
 |---|---|---|
 | `superseded_observation` | An ended session's observation and its exact committed receipt, deleted together | 7 days after the observation's `received_at` |
 | `replay_receipt` | A committed `observation.report` receipt whose observation is no longer stored or was never stored, with an ended-session scope identified by matching its receipt hash | 24 h after `committed_at` |
-| `settled_reservation` | A committed `session.refresh` receipt whose `data.session.id` names an ended session | 7 days after `committed_at` |
+| `settled_reservation` | A committed `session.refresh` receipt whose `data.session.id` names an ended session. D81 adds `seat.renew` receipts under the same rule. See [D81](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2) for the amendment. | 7 days after `committed_at` |
 
 For each rule, collect candidates, recheck eligibility, delete and increment
 `retention.<rule>` by the number deleted in the same write transaction.

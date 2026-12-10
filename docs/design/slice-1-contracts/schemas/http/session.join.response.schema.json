@@ -72,6 +72,10 @@
                 "pattern": "^[A-Za-z0-9_-]{43}$",
                 "description": "Secret returned only to the live bound session by the launch channel confirmation form."
               },
+              "launch_proof": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_proof",
+                "description": "Private value returned only on first hosted redemption."
+              },
               "session": {
                 "oneOf": [
                   {
@@ -98,6 +102,17 @@
           "data": {
             "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"replayed": {"const": true}},
+        "required": ["replayed"]
+      },
+      "then": {
+        "properties": {
+          "data": {"not": {"type": "object", "required": ["launch_proof"]}}
         }
       }
     }

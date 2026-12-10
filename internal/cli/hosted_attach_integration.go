@@ -1,4 +1,4 @@
-//go:build hostedintegration && (linux || darwin)
+//go:build linux || darwin
 
 package cli
 
@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -18,9 +19,14 @@ import (
 	"github.com/kentonium3/agent-bus/internal/core"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/wake/instructions"
 )
 
-func init() { HostedAttachCommand = hostedAttachMain }
+func init() {
+	if core.HostedLaunchAllowed(runtime.GOOS, "claude_code") || core.HostedLaunchAllowed(runtime.GOOS, "codex") {
+		HostedAttachCommand = hostedAttachMain
+	}
+}
 
 var hostedAttachHook func(context.Context, *writeRun, string, string, seatLaunch, *launchJournal, t3.Environment, t3.Credential) error
 
@@ -125,7 +131,11 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 		Proof  string `json:"launch_proof"`
 		Policy struct {
 			Digest string
-			Policy struct{ Expiry core.Expiry }
+			Policy struct {
+				Expiry  core.Expiry
+				Project string
+				Role    struct{ Role, Instructions string }
+			}
 		}
 	}
 	if json.Unmarshal(reply.Data, &joined) != nil {
@@ -146,6 +156,10 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	}
 	member, expiry := joined.membershipView, joined.Policy.Policy.Expiry
 	if pending {
+		policy := joined.Policy.Policy
+		if _, err := io.WriteString(os.Stderr, instructions.Quote(policy.Role.Role, policy.Project, policy.Role.Instructions)+"\n"); err != nil {
+			return fail(contract.Refuse(contract.CodeCouldNotCheck))
+		}
 		reply, err = c.Acknowledge(ctx, conversation, joined.Intent.ID, joined.Policy.Digest, nil)
 		if err := hostedAttachReply(reply, err); err != nil {
 			return fail(err)

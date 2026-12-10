@@ -496,6 +496,7 @@
             "seat.configure",
             "seat.pause",
             "seat.report",
+            "seat.renew",
             "seat.start",
             "seat.status",
             "session.stop"

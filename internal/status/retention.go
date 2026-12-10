@@ -16,6 +16,7 @@ const (
 	replayReceipt         = "replay_receipt"
 	settledReservation    = "settled_reservation"
 	sessionRefresh        = "session.refresh"
+	seatRenew             = "seat.renew"
 )
 
 func (s *Service) RetainRule(tx *storage.Tx, name string, now time.Time) (int, error) {
@@ -137,6 +138,13 @@ func (s *Service) retainReceipts(tx *storage.Tx, rule string, ended map[string]b
 	receipts, err := tx.Receipts(operation)
 	if err != nil {
 		return 0, err
+	}
+	if rule == settledReservation {
+		renewals, err := tx.Receipts(seatRenew)
+		if err != nil {
+			return 0, err
+		}
+		receipts = append(receipts, renewals...)
 	}
 	count, skipped := 0, 0
 	for _, receipt := range receipts {

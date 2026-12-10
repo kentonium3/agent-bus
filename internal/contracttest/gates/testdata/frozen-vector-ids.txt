@@ -586,6 +586,7 @@ start-workspace-unset
 start-workspace-unusable
 # slice 4c
 hc-hosted-preflight
+hc-hosted-re-pair-required
 hc-seat-configure-reopen
 hc-status-reopen
 hc-switch-disabled
@@ -593,6 +594,7 @@ hc-switch-refused
 hc-switch-unsafe
 # slice 4d
 hc-hosted-create-closed-control
+hc-hosted-create-open-control
 hc-hosted-pairing-restore
 hc-hosted-transport-pairing
 hc-launch-lookup-reopen

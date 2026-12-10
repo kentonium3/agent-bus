@@ -72,6 +72,11 @@ type turn struct {
 	sequence            int
 }
 
+type Project struct {
+	ID            string `json:"id"`
+	WorkspaceRoot string `json:"workspaceRoot"`
+}
+
 type Fixture struct {
 	server       *httptest.Server
 	code, bearer string
@@ -80,6 +85,7 @@ type Fixture struct {
 	mu                 sync.Mutex
 	counts             Counts
 	providerConfig     string
+	projects           []Project
 	used               bool
 	threads            map[string]string // command ID to committed thread ID
 	lastLaunch         [32]byte
@@ -117,6 +123,12 @@ func (f *Fixture) Counts() Counts {
 	out := f.counts
 	out.Threads = len(f.threads)
 	return out
+}
+
+func (f *Fixture) SetProjects(projects ...Project) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.projects = slices.Clone(projects)
 }
 
 // SetClaudeInstance adds a second Claude instance with the ordinary model.
@@ -357,7 +369,7 @@ func projection(id string, runs ...run) string {
 		runs = []run{}
 	}
 	data, _ := json.Marshal(runs)
-	return `{"thread":{"id":` + jsonString(id) + `},"messages":[],"runs":` + string(data) + `}`
+	return `{"thread":{"id":` + jsonString(id) + `,"archivedAt":null},"messages":[],"runs":` + string(data) + `}`
 }
 
 func jsonString(value string) string {
@@ -376,6 +388,13 @@ func (f *Fixture) dispatch(method string, payload []byte) (string, Action) {
 		response := cmp.Or(f.providerConfig, config)
 		f.mu.Unlock()
 		return success(response), f.action("config")
+	case "orchestration.getArchivedShellSnapshot":
+		f.mu.Lock()
+		body, _ := json.Marshal(struct {
+			Projects []Project `json:"projects"`
+		}{append([]Project{}, f.projects...)})
+		f.mu.Unlock()
+		return success(string(body)), Action{}
 	case "orchestration.launchThread":
 		return f.launch(payload)
 	case "orchestration.dispatchCommand":
@@ -547,7 +566,11 @@ func (f *Fixture) lookup(payload []byte) (string, Action) {
 		return `{"_tag":"Failure","cause":[{"_tag":"Fail","error":{"_tag":"OrchestrationV2GetThreadProjectionError","threadId":` +
 			jsonString(req.ThreadID) + `,"message":"thread missing"}}]}`, a
 	}
-	return success(projection(req.ThreadID, runs...)), a
+	body := projection(req.ThreadID, runs...)
+	if a.Mode == "archived" {
+		body = strings.Replace(body, `"archivedAt":null`, `"archivedAt":"2026-01-01T00:00:00.000Z"`, 1)
+	}
+	return success(body), a
 }
 
 func (f *Fixture) hasThread(threadID string) bool {

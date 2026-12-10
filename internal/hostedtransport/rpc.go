@@ -1,4 +1,4 @@
-//go:build hostedintegration && (linux || darwin)
+//go:build linux || darwin
 
 package hostedtransport
 
@@ -13,12 +13,6 @@ import (
 
 	"github.com/coder/websocket"
 )
-
-// AfterLaunchWrite is installed only by the tagged test harness.
-var AfterLaunchWrite func()
-
-// BeforeLaunchWrite lets the tagged test harness observe or refuse the launch write and retain the decode target.
-var BeforeLaunchWrite func([]byte, *createResult) error
 
 const launchMethod = "orchestration.launchThread"
 
@@ -96,16 +90,16 @@ func (e Environment) rpc(ctx context.Context, c Credential, method string, paylo
 	}
 	// Append the persisted payload verbatim.
 	frame := append([]byte(`{"_tag":"Request","id":"0","tag":"`+method+`","headers":[],"payload":`), payload...)
-	if launch && BeforeLaunchWrite != nil {
-		if err := BeforeLaunchWrite(payload, out.(*createResult)); err != nil {
+	if launch {
+		if err := beforeLaunchWrite(payload, out.(*createResult)); err != nil {
 			return err
 		}
 	}
 	if err := conn.Write(call, websocket.MessageText, append(frame, '}')); err != nil {
 		return RPCError{wireError(call, err), possibleWrite}
 	}
-	if launch && AfterLaunchWrite != nil {
-		AfterLaunchWrite()
+	if launch {
+		afterLaunchWrite()
 	}
 	typ, data, err := conn.Read(call)
 	if err != nil {

@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
+	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
@@ -373,22 +375,84 @@ func TestHostedStopBoundsBlockedDoubleReplyAndLaunchLock(t *testing.T) {
 	})
 }
 
+func TestHostedStatusBeforeAttachAvoidsRefusedReport(t *testing.T) {
+	// A status check before attach must succeed even after the join deadline.
+	// Redemption must restore reconciliation while the seat awaits acknowledgement.
+	oldRead, oldEvidence := readDial, hostedEvidenceHook
+	t.Cleanup(func() { readDial, hostedEvidenceHook = oldRead, oldEvidence })
+	hostedEvidenceHook = func(context.Context, string, ProvisioningTuple, launchJournal, bool, bool) (string, launcher.Observation) {
+		return "completed", launcher.Alive
+	}
+	for _, row := range []struct {
+		name        string
+		state       string
+		redeemed    any
+		wantReports int
+	}{
+		{"before_attach", "starting", false, 0},
+		{"uncertain_before_attach", "uncertain", false, 0},
+		{"redeemed_before_ack", "starting", true, 1},
+		{"older_controller", "starting", nil, 1},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			reports := 0
+			reservation := map[string]any{"launch_id": evidenceLaunch}
+			if row.redeemed != nil {
+				reservation["redeemed"] = row.redeemed
+			}
+			view := map[string]any{"id": "seat", "backend": "hosted", "state": row.state, "bound_session": nil,
+				"hold_epoch": 3, "reservation": reservation}
+			wpFake(t, func(req *http.Request) (int, []byte) {
+				switch req.URL.Path {
+				case "/v1/seat/status":
+					return http.StatusOK, wpOK("seat.status", map[string]any{"seat": view})
+				case "/v1/seat/report":
+					reports++
+					if row.redeemed == false {
+						return http.StatusConflict, wpRefused("seat.report", contract.CodeStateConflict)
+					}
+					body := wpBody(t, req)
+					if fieldString(body, "launch_id") != evidenceLaunch || string(body["hold_epoch"]) != "3" ||
+						fieldString(body, "process") != "alive" || fieldString(body, "dispatch") != "completed" {
+						t.Fatal("reconciliation did not report evidence for the current launch")
+					}
+					return http.StatusOK, wpOK("seat.report", map[string]any{"seat": view})
+				default:
+					t.Fatalf("unexpected controller operation: %s", req.URL.Path)
+					return 0, nil
+				}
+			})
+			readDial = writeDial
+			var stdout, stderr bytes.Buffer
+			exit := Main([]string{"seat", "status", "--seat", "seat", "--json"}, nil, &stdout, &stderr)
+			var response struct {
+				Code contract.Code
+				Data seatData
+			}
+			err := json.Unmarshal(stdout.Bytes(), &response)
+			if err != nil || exit != 0 || response.Code != contract.CodeOK || response.Data.Seat.State != row.state || reports != row.wantReports {
+				t.Fatalf("status: exit=%d code=%s state=%q reports=%d, want exit=0 code=ok state=%q reports=%d",
+					exit, response.Code, response.Data.Seat.State, reports, row.state, row.wantReports)
+			}
+		})
+	}
+}
+
 func TestHostedCreateClaimFencesSecondHome(t *testing.T) {
 	// A distinct command ID from the same reservation and retry key could
-	// create a second thread. A missing claim reply must never permit (Launch).
+	// create a second thread. A missing claim reply must never permit even a create-only launch.
 	forHostedProviders(t, func(t *testing.T, provider string) {
 		f := newHostedFixture(t, provider, "fresh")
-		InstallHostedAttach()
 		f.dropClaim = true
 		f.expect(false, contract.CodeOutcomeUnknown, t3double.Counts{})
 		j := f.saved(false)
 		f.check(f.claim == sha256Hex([]byte(j.Hosted.Command)), "claim did not use home A's journaled command")
 		f.dropClaim, f.receipt = false, ""
-		// A successful attach replay adds the turn to the existing create journal.
+		// A retry launches once using the journal already claimed by home A.
 		reply, err := f.start(t.Context(), true)
 		saved := f.saved(true)
 		f.check(err == nil && reply.Code == contract.CodeOK && sameEffects(f.Counts(), hostedCreated) &&
-			saved.Hosted.Command == j.Hosted.Command && saved.HostedTurn != nil, "home A did not attach to its one claimed thread")
+			saved.Hosted.Command == j.Hosted.Command && saved.HostedTurn == nil, "home A did not create its one claimed thread")
 
 		other := f.otherHome()
 		unlock, err := other.local.lockAttempt(f.ref, false)

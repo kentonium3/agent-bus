@@ -49,7 +49,7 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 		return contract.Result{}, missingSeat(err)
 	}
 	lostHandle := false
-	if r.Backend == "hosted" && !core.HostedLaunchAllowed() {
+	if r.Backend == "hosted" {
 		var allowed bool
 		if hostedEvidenceGate != nil {
 			allowed, lostHandle = hostedEvidenceGate(r, c, stop)
@@ -93,7 +93,7 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 			r.State = "uncertain"
 		}
 		switch {
-		case !stop && (r.State == "starting" || r.State == "uncertain") && process == "alive" && s.seatReadiness(c, r) == "ready":
+		case !stop && (r.State == "starting" || r.State == "uncertain" && (r.Backend != "hosted" || r.BoundSession == nil)) && process == "alive" && s.seatReadiness(c, r) == "ready":
 			err = s.readySeat(c, &r, launch)
 		default:
 			err = s.saveSeat(c.Tx, r)

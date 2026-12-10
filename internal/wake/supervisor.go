@@ -11,6 +11,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/wake/instructions"
 )
 
 type attachClient interface {
@@ -348,7 +349,7 @@ func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contra
 		return contract.CodeResponseInvalid
 	}
 	policy, digest := joined.Policy.Policy, joined.Policy.Digest
-	content := quoteInstructions(policy.Role.Role, policy.Project, policy.Role.Instructions)
+	content := instructions.Quote(policy.Role.Role, policy.Project, policy.Role.Instructions)
 	if !s.peer.notify(ctx, content, map[string]any{"intent": joined.Intent.ID, "digest": digest}) {
 		return ""
 	}

@@ -1,10 +1,12 @@
 # Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. There are 79 active cases on Linux and macOS. The 66
+the repository root. There are 81 active cases on Linux and macOS. The 66
 Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
 D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
-Slice 4c amends `seat-configure` in place. `ho-guards` owns literal coverage of
+WP03 added `hc-hosted-re-pair-required` (80). WP05 adds
+`hc-hosted-create-open-control` (81), superseding the enabled-policy tails
+under their existing IDs. `ho-guards` owns literal coverage of
 `lease_not_held`. See the
 [freeze decisions D69–D75](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
@@ -164,11 +166,11 @@ fixtures stay isolated in the runner workspace.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `hc-seat-configure-reopen` | Reopen a base terminal seat and keyed receipt, approve a workspace using the returned command for each hosted pair, then reopen both saved pairs | `ok`, `choice_required` | D69 |
-| `hc-switch-disabled` | First-use and configured-off refusals for new and resume across both entry points and pairs, followed by re-enabled policy refusal without reservation | `ok`, `disabled`, `could_not_check` | D71 |
+| `hc-switch-disabled` | First-use and configured-off refusals for new and resume across both entry points and pairs | `ok`, `disabled`, `could_not_check` | D71 |
 | `hc-switch-refused` | Admission and disable fence order, live-only and dispatch-only blockers, ordered operator choices, pause, repeated disable and an unchanged second suite | `ok`, `unchanged`, `busy`, `disabled`, `state_conflict`, `could_not_check` | D70 |
 | `hc-switch-unsafe` | Unsafe feature record and program/home link substitutions, independent target owner and launch UID, redacted refusal and zero rejected-target calls | `ok`, `unsafe_location`, `could_not_check` | D71 |
 | `hc-status-reopen` | Format-3 reopen preserves a terminal receipt and pending delivery. Verify omitted, on, off and degraded hosted status, disabled counter and log schemas, and CLI/HTTP parity | `ok`, `disabled`, `record_corrupt` | D70 |
-| `hc-hosted-preflight` | Closed-policy refusal for CLI and raw HTTP start and resume on both pairs, with zero child and T3 invocations, plus replay, legacy evidence and terminal rejoin controls | `ok`, `unchanged`, `busy`, `state_conflict`, `could_not_check` | D71 |
+| `hc-hosted-preflight` | Retained receipt replay, legacy evidence and terminal rejoin controls, with zero child and T3 invocations | `ok`, `unchanged`, `busy`, `state_conflict`, `could_not_check` | D71 |
 
 The fixture records any T3 executable or launch-child invocation. The
 closed-policy vector asserts that both logs stay empty on Linux and macOS.
@@ -186,12 +188,14 @@ test installs the hook. Action evidence uses fixed symbols and counts.
 | `hc-hosted-pairing-restore` | Authenticated canary, separate detection of all four encodings per collection channel, clean success and refusal captures, snapshot exclusion, real restore through invalidation and DB publication, unsafe or corrupt pairing and fresh exchange | `re_pair_required`, `state_conflict` | D74 |
 | `hc-launch-lost-reply` | Both drivers via genuine `seatWrite`. Require 0 → 1 committed threads after caller-ID publication, marker publication or pre-commit drop. Require 1 → 1 after post-commit drop, kill after valid reply or confirmed or uncertain post-commit hook return. Read back open attempt state and marker, and recover the original IDs and exact bytes with one thread and zero messages, including concurrent reopen | `outcome_unknown`, `retry_key_reused` | D74 |
 | `hc-launch-lookup-reopen` | Same launch bytes before direct projection, typed miss and nested-ID mismatch, changed target or payload with zero writes, executable-upgrade reopen, fenced uncertainty, both legacy journal forms and malformed or unsafe D74 | `outcome_unknown`, `state_conflict`, `retry_key_reused`, `record_corrupt`, `unsafe_location`, `busy` | D74 |
-| `hc-hosted-create-closed-control` | Both providers on the same safely enabled fixture. Release and `contractclock` CLI and authenticated HTTP start and resume produce zero new reservations, child launches and T3 calls. The ordinary tagged command makes zero hosted writes and the harness creates from the same seeded owned reservation. Historical receipt replay is checked separately | `could_not_check` | D71, D74 |
+| `hc-hosted-create-closed-control` | Both providers on the same safely enabled fixture. Release and `contractclock` CLI and authenticated HTTP start and resume produce zero new reservations, child launches and T3 calls. Historical receipt replay and refusal of unowned and failed retries remain covered | `could_not_check` | D71, D74 |
+| `hc-hosted-create-open-control` | The real start path writes a reservation on the tagged controller and creates one thread with the expected payload for each provider, with zero terminal children | `ok` | D79 |
 | `hc-hosted-origin-mismatch` | For both providers, the installed create hook succeeds at the bound origin, refuses a second listener advertising the same environment ID before sending credentials or writing, then succeeds at the original origin with the same thread | `state_conflict` | D74 |
+| `hc-hosted-re-pair-required` | A tagged start with a discoverable environment and missing pairing returns the literal refusal and re-pair guidance | `re_pair_required` | D79 |
 
 Before action registration, the 4d contract-first gate required 66 passes and
 five pending `harness:hosted_create_check` results, with zero product failures
-and OS exclusions. The combined candidate requires 79 passes and zero gaps,
+and OS exclusions. The combined candidate requires 81 passes and zero gaps,
 failures and exclusions. CI retains the separately pinned format-3 baseline
 of 60 passes and requires the `seat-http-pipeline` trace for steps 25–53 and
 the D75 handover step evidence.
@@ -261,7 +265,7 @@ For both providers, `hc-hosted-origin-mismatch` exercises one installed create
 hook against two listeners with the same environment ID. The matching origin
 creates the thread and remains usable after the second origin is refused with
 `state_conflict`. The second listener gets zero credential-bearing requests and
-zero writes. The Slice-4 gate expects 79 passes, zero failures, zero gaps and
+zero writes. At 4e.2a1 the Slice-4 gate expected 79 passes, zero failures, zero gaps and
 zero exclusions on Linux and macOS.
 
 1. **Single-user hosts only.** C-003 limits hosted seats to single-user machines
@@ -500,7 +504,7 @@ packages three times on Linux and macOS.
 12. Tagged `sendStop` applies the operation deadline and the 1 s launch-lock bound to non-hosted seats as well (lead ruling, 19:14Z).
 13. `TestHostedCreateVector/hc-launch-lookup-reopen/lookup-mismatch` can fail with `join deadline swept` when run directly with fixture inputs. Run it through `vectorgate --logical-time`, as with the two WP06 provisioned cases (lead ruling, 17:22Z).
 14. A lost abandon report leaves the seat starting. The unarmed handle expires without becoming redeemable.
-15. The 2 s own-run bound abandons a run that T3 starts later. The seat becomes uncertain and the late run can continue.
+15. The 4 s own-run bound abandons a run that T3 starts later. The seat becomes uncertain and the late run can continue. The bound increased after r8 recorded a 3,325 ms upper bound from resume wall time. Revisit if the direct maximum exceeds 3 s.
 16. Resume attach uses the launching home's operator bearer to read the seat deadline (attach runs on the launching CLI home).
 17. A copied CLI home (same operator credential, attempt and predecessor journal) defeats the resume claim: each copy can mint a handle, arm is keyed on the launch ID, and a copy's paused-work cleanup stop can demote a seat the other copy redeemed. Inside D73 same-UID; same-home concurrency is excluded by the launch lock held for the whole resume.
 
@@ -520,3 +524,73 @@ controller restart. A redeemed reservation needs affirmative teardown evidence.
 - The double's `SeedQueuedRun` ID can collide in rare cases.
 - The shared replay guard covers resume after a journaled turn. Resume has no separate replay-after-turn case.
 - Other pre-claim refusals can leave a starting reservation until its join deadline. A paused-work refusal sends a case-2 stop so the operator can retry after clearing the queue.
+
+
+## Slice 4e.2b known-limit reconciliation (2026-12-06)
+
+Draft for the pre-live checkpoint. WP06 and WP07 record final per-provider decisions after live evidence.
+
+### Slice 4e.2a1
+
+| Limits | Disposition |
+|---|---|
+| KL1–KL6 | Retain the single-user boundary (kentonium3/agent-bus#119), turn visibility, first-reader residual, thread check, loss of an unredeemed handle on restart and process-local origin binding. Use `agent-bus session stop --seat <seat>` to release an unbound reservation or a redeemed seat with affirmative launcher evidence. |
+| KL7 | Retain Claude pre-allow scope and the open Codex carrier decision pending live C1–C4 and Phase D. |
+| KL8, KL9, KL12, KL25 | A handle or proof lost before the proof file is written remains unrecoverable. Case-2 stop releases an unbound placeholder. Once redeemed, release requires affirmative launcher evidence. A journaled dispatch refusal may still require reconciliation. |
+| KL10 | Retire the proof-output exception under PD-8. WP03's `cli/recovery.go` strips `launch_proof` on replay. `TestHostedAttachUncertainJoinHandleOnlyInAttempt` checks the planted proof and normal attach's 0600 proof file. Retention of owner-only attempt material remains inside D73. |
+| KL11, KL16–KL18 | Retain the crash window, deadline-test lower bound, one-sided D66 status plant and assignment-check fixture limits. |
+| KL13 | Retain strict stdin and LF handling for the attach handle. |
+| KL14 | Already retired by F1. The tagged `TestHostedShippedRefusesAfterBootstrap` control applies readiness after restarting with the durable redeemed proof. |
+| KL15 | Retire the seeded-reservation uncertainty. `TestHostedShippedRefusesAfterBootstrap` now uses a real tagged start and reads back the bound seat and durable proof digest. |
+| KL19 | Retain the pre-allow file-input limit under D73 and Kent's 2026-12-05 option (a). |
+| KL20 | Narrow to T3 trimming leading and trailing whitespace. `TestHostedPreallowSettingsQuoting` covers the pinned tokenizer's handling of dollar signs, backticks, newlines, backslashes and double quotes. |
+| KL21, KL22, KL24 | Retain the settings-file race, first-contact comparison of `launchArgs` only and `unsafe_location` for settings write errors. |
+| KL23 | Retire the wiring gap. The native command installs the hook, with selection checked in `TestHostedPreallowSelection`. Effective permissions await C1–C4. |
+| KL26 | Retain the join-deadline readiness edge. |
+| KL27 | Retired by a2's settled-replay control in `hosted_closeout_integration_test.go`. |
+| KL28, KL29 | Readiness remains usable within its freshness window. The handle registry remains process-local and expired unreleased handles can accumulate until restart. Redeemed proof state is durable after F1. |
+| KL30 | Retire launcher-side acknowledgement. `TestHostedAttachAgentWire` observes agent-visible instructions before acknowledgement of the same digest. |
+
+### Slice 4e.2a2
+
+| Limits | Disposition |
+|---|---|
+| KL1–KL7 | Retain the paused-work projection race, possible orphaned run, launching-home journal dependency, exact-evidence stop, lost mint, self-arm under D73 and process-lifetime expiry of unredeemed handles. |
+| KL8–KL10 | Retire the missing writer and create-only gaps. `TestHostedStartAdmission` covers the real placeholder, `TestHostedResumeHandleArmAndAbandonGate` checks the predecessor before dispatch and `TestHostedCreateClaimFencesSecondHome` covers the unconditional claim. |
+| KL11 | Retain uncertain-seat recovery after journal path repair. |
+| KL12 | The shipped stop applies the configured response deadline and the 1 s launch-lock bound, including to terminal seats. Hosted interruption writes use a 2 s bound. |
+| KL13, KL14 | Retain the logical-time requirement for the lookup fixture and the starting-seat outcome after a lost abandon. |
+| KL15 | Use the 4 s own-run bound after r8 recorded a 3,325 ms upper bound from resume wall time. Record the direct maximum from `hosted_resume_own_run_ms` on local stderr and revisit if it exceeds 3 s. |
+| KL16, KL17 | Retain the launching-home operator bearer and the copied-home claim limit under D73 and Kent's 2026-12-03 option (2). |
+
+- 2026-12-06 V5. Non-TTY pairing stdin is refused with `interrupted`.
+- 2026-12-06 V6. Ctrl-Z at the pairing prompt suspends the process with echo off until `fg`.
+- 2026-12-06 V7. The `--model` slug is validated at create time. Pairing records the setting.
+- 2026-12-06 X5. With the hosted feature off on Windows, the operator is told to configure the hosted backend before reaching the OS refusal. No reservation is written.
+- 2026-12-06 Z6. P5 uses `filepath.Clean` for workspace matching, like `launcher.CheckWorkspace`. Symlinked roots and Darwin case aliases fail closed.
+- 2026-12-06 Y1: the pairing code and the attach handle never reach the harness; they are guarded by the TestHostedTTY pair rows and the agent-side attach audit.
+- 2026-12-08 J2. The live probe checks that a join lacking the attach handle and launch proof is refused at decode (`request_invalid`, `/launch_proof`, reason `missing`) and the seat is unaffected. WP01's offline `TestHostedAttachRedemption` owns the specific missing-handle diagnostic.
+- 2026-12-06 Y6. W1 skips evidence reporting only for an unredeemed starting seat. An unredeemed uncertain seat still sends a report and surfaces `state_conflict`.
+- 2026-12-06 Y7. The shipped scan covers captured output streams and accepts empty channels. Store and receipt contents are outside its capture set. Receipts replay reply bytes already scanned.
+- Hosted seats need `agent-bus hosted maintain` running on the launcher host (kentonium3/agent-bus#162).
+- A T3 outage longer than one lease leaves the seat uncertain and bound until stop and resume.
+- If the keeper fails, the next seat status read after lease expiry releases the seat when T3 supplies release evidence. Resume onto the same thread recovers it if the thread is available.
+
+FR-008 is covered by a2's `TestHostedResumeRetryAfterClearingPausedWork`.
+Its `queueHeld` fixture verifies zero dispatch, immediate retry after clearing
+the held queue, one attach turn and readiness. Live O3 records the outcome of
+releasing work in T3.
+
+The live evidence uses O4 for NFR-002. The row records the own-run detection
+observation and measured maximum in milliseconds. O5 covers NFR-005 and
+records whether the redeemed new-mode seat bound after one controller restart.
+
+### Slice 4e.2b lean audit (2026-12-06)
+
+- 2026-12-07. The offline gates never ran a hosted attach join through the live suite. Live run r6 found the missing Base credential.
+- Core rose by 29 lines for WP01's per-provider policy. The lead raised the ceiling from +20 to +30.
+- Transport added 34 lines and the T3 double added 19 in WP03 for P5 project discovery and tag-selected crash hooks. The lead accepted the increases at 03:22Z.
+- CLI reached 6,923 lines after WP04 (+338 from 6,585, with +165 to +300 planned). WP03 added 131, including the nine-line Z3 file header. WP04 added 208 after review (+219 then −11). WP01 removed one. The total includes A16. At 06:54Z the lead raised the slice ceiling from 6,905 to 6,955 for the promoted echo-off reader and reused wiring. WP05 W1 added four lines for the redemption flag and status guard, bringing the CLI to 6,927 (+342).
+- X1 corrected P2/T008's “identical reply” wording, which had caused a still-pending same-key retry to replay `ok`. A pending retry now returns `busy` with the same owned reservation. Settled receipts still replay.
+- WP03 excluded `TestScope` instead of fixing it. The driver's verification caught the incident and the brief now prohibits excluding a failing test.
+- Z5 and Z7 are record-only. Z5 records transport +34 and T3 double +19 against the planned +10 ceiling. Z7 records that the re-pair vector builds its own tagged binary. WP06 will retarget it to the `--bin` candidate.

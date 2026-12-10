@@ -5,32 +5,15 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/wake/instructions"
 )
 
 func matchesNonce(nonce, candidate string) bool {
 	return nonce != "" && subtle.ConstantTimeCompare([]byte(nonce), []byte(candidate)) == 1
-}
-
-var instructionLineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
-
-func quoteInstructions(role, project, instructions string) string {
-	var block strings.Builder
-	fmt.Fprintf(&block, "agent-bus: your instructions as %s in %s are quoted below, one \"> \" prefix per line.\n", role, project)
-	for line := range strings.SplitSeq(instructionLineBreaks.Replace(instructions), "\n") {
-		block.WriteByte('>')
-		if line != "" {
-			block.WriteByte(' ')
-			block.WriteString(line)
-		}
-		block.WriteByte('\n')
-	}
-	block.WriteString("\n(end of instructions)")
-	return block.String()
 }
 
 func (s *supervisor) instructions(ctx context.Context, joined joinResult) string {
@@ -41,7 +24,7 @@ func (s *supervisor) instructions(ctx context.Context, joined joinResult) string
 		return ""
 	}
 	policy, digest := joined.Policy.Policy, joined.Policy.Digest
-	content := quoteInstructions(policy.Role.Role, policy.Project, policy.Role.Instructions) +
+	content := instructions.Quote(policy.Role.Role, policy.Project, policy.Role.Instructions) +
 		fmt.Sprintf("\nAcknowledge them by running:\nagent-bus governance acknowledge --conversation %s --intent %s --digest %s --channel-nonce %s",
 			s.conversation, joined.Intent.ID, digest, nonce)
 	complete := s.peer.tools.present(joined.Intent.ID, digest, nonce)

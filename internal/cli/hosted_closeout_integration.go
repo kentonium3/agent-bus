@@ -1,4 +1,4 @@
-//go:build hostedintegration && (linux || darwin)
+//go:build linux || darwin
 
 package cli
 
@@ -11,11 +11,23 @@ import (
 	"github.com/kentonium3/agent-bus/internal/launcher"
 )
 
-func hostedEvidence(ctx context.Context, env t3.Environment, credential t3.Credential, journal launchJournal, interrupt bool) (string, launcher.Observation) {
-	thread, message := journal.Hosted.Thread, journal.HostedTurn.Message
+func hostedThreadGone(err error, archived, known bool) bool {
+	return err == t3.ProjectionMissing || err == nil && known && archived
+}
+
+func hostedEvidence(ctx context.Context, env t3.Environment, credential t3.Credential, journal launchJournal, interrupt, redeemed bool) (string, launcher.Observation) {
+	thread := journal.Hosted.Thread
 	p, err := env.Lookup(ctx, credential, thread)
+	archived, known := p.ArchiveState()
+	if !interrupt && redeemed && hostedThreadGone(err, archived, known) {
+		return "abandoned", launcher.Absent
+	}
+	if err != nil || journal.HostedTurn == nil {
+		return "unknown", launcher.Unknown
+	}
+	message := journal.HostedTurn.Message
 	run, ok := p.RunFor(message)
-	if err != nil || !ok {
+	if !ok {
 		return "unknown", launcher.Unknown
 	}
 	if interrupt && queuedBeside(p, run) {

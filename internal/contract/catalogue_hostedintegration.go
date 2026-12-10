@@ -1,5 +1,3 @@
-//go:build hostedintegration && (linux || darwin)
-
 package contract
 
 const CodeRePairRequired Code = "re_pair_required"

@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
@@ -902,9 +901,6 @@ func TestHostedVisibilityDeferralBoundary(t *testing.T) {
 	if os.Geteuid() < 0 {
 		t.Skip("hosted launch is a POSIX vector")
 	}
-	if core.HostedLaunchAllowed() {
-		t.Fatal("the hosted launch policy must be closed for this slice")
-	}
 	for _, provider := range []string{"claude_code", "codex"} {
 		t.Run(provider, func(t *testing.T) {
 			launch := seatLaunch{ID: evidenceLaunch, Conversation: wpConversation, Mode: "new",
@@ -915,7 +911,7 @@ func TestHostedVisibilityDeferralBoundary(t *testing.T) {
 				"provider": provider, "workspace": "/workspace", "machine": "machine", "reservation": reservation}
 			fixture := wpFake(t, func(req *http.Request) (int, []byte) {
 				if req.Method != http.MethodGet || req.URL.Path != "/v1/seat/status" || req.URL.Query().Get("seat") != "seat" {
-					t.Error("closed hosted policy attempted a non-status operation")
+					t.Error("hosted seat attempted a non-status operation")
 					return 500, nil
 				}
 				return 200, wpOK("seat.status", map[string]any{"seat": view})
@@ -923,7 +919,7 @@ func TestHostedVisibilityDeferralBoundary(t *testing.T) {
 			oldRead, oldChild := readDial, invokeSeatChild
 			readDial = writeDial
 			invokeSeatChild = func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
-				t.Error("closed hosted policy invoked the terminal child")
+				t.Error("hosted seat invoked the terminal child")
 				return launcher.ChildResult{}
 			}
 			t.Cleanup(func() { readDial, invokeSeatChild = oldRead, oldChild })
@@ -938,27 +934,34 @@ func TestHostedVisibilityDeferralBoundary(t *testing.T) {
 			child := launcher.Child{Account: "launch", SwitchProgram: "/example/switch"}
 			proof := startProof{Epoch: 3, Target: launchTarget{Account: child.Account, SwitchProgram: child.SwitchProgram, Endpoint: "/example/terminal"}}
 			if reply, err := run.dispatchSeat(t.Context(), "", child, launch, "seat", proof); err != nil || reply.Code != "" {
-				t.Fatal("closed policy did not preserve the hosted reservation")
+				t.Fatal("hosted routing did not preserve the hosted reservation")
 			}
 			status, err := client.reconcileSeat(t.Context(), Request{Operation: "seat.status", Query: map[string]string{"seat": "seat"}})
 			if err != nil || status.Code != contract.CodeOK {
-				t.Fatal("closed policy did not preserve hosted status reads")
+				t.Fatal("hosted routing did not preserve hosted status reads")
 			}
 			reservation["dispatch"] = "completed"
-			if command := run.consentCommand(t.Context(), "", child, launch.ID, "seat"); command != "" {
+			// A live hosted process must never offer a terminal attach command.
+			oldEvidence := hostedEvidenceHook
+			hostedEvidenceHook = func(context.Context, string, ProvisioningTuple, launchJournal, bool, bool) (string, launcher.Observation) {
+				return "completed", launcher.Alive
+			}
+			command := run.consentCommand(t.Context(), "", child, launch.ID, "seat")
+			hostedEvidenceHook = oldEvidence
+			if command != "" {
 				t.Fatal("hosted consent attempted to use a terminal")
 			}
 			stop := writeCommand{Request: Request{Operation: "session.stop"}, Options: map[string]string{"seat": "seat"}}
 			_, err = client.seatWrite(t.Context(), stop)
 			if refusal, ok := errors.AsType[*contract.Refusal](err); !ok || refusal.Code != contract.CodeStateConflict {
-				t.Fatal("closed hosted stop did not preserve the reservation")
+				t.Fatal("hosted stop without an evidence hook did not preserve the reservation")
 			}
 			path, err := fixture.local.stateFile("launches", launch.ID, ".journal", false)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(path); !os.IsNotExist(err) {
-				t.Fatal("closed policy reached the hosted dispatch write boundary")
+				t.Fatal("hosted routing reached the hosted dispatch write boundary")
 			}
 		})
 	}

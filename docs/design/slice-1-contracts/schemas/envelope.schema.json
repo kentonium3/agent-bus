@@ -44,6 +44,7 @@
         "interrupted",
         "credential_missing",
         "insecure_endpoint",
+        "re_pair_required",
         "unauthenticated",
         "session_expired",
         "forbidden",
@@ -696,6 +697,22 @@
     },
     {
       "if": {
+        "properties": {"code": {"const": "re_pair_required"}},
+        "required": ["code"]
+      },
+      "then": {
+        "properties": {
+          "status": {"const": "refused"},
+          "message": {"const": "The T3 pairing is missing or no longer valid."},
+          "next_step": {
+            "type": "object",
+            "properties": {"text": {"const": "Re-pair with T3."}}
+          }
+        }
+      }
+    },
+    {
+      "if": {
         "properties": {
           "code": {
             "const": "unauthenticated"
@@ -1132,23 +1149,31 @@
           },
           "message": {
             "const": "A required program is missing or below its minimum version."
-          },
-          "next_step": {
-            "type": "object",
+          }
+        },
+        "oneOf": [
+          {
             "properties": {
-              "text": {
-                "const": "Install data.program at version data.minimum or later."
-              }
+              "next_step": {
+                "type": "object",
+                "properties": {"text": {"const": "Install data.program at version data.minimum or later."}}
+              },
+              "data": {"type": "object", "required": ["program", "minimum"]}
             }
           },
-          "data": {
-            "type": "object",
-            "required": [
-              "program",
-              "minimum"
-            ]
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "text": {"const": "Set the hosted model for the seat provider."},
+                  "command": {"pattern": "^agent-bus hosted pair --model (claude_code|codex)=<model>$", "type": "string"}
+                }
+              },
+              "data": {"type": "null"}
+            }
           }
-        }
+        ]
       }
     },
     {
@@ -1296,16 +1321,30 @@
           },
           "message": {
             "const": "A decision is needed before this can go ahead; no session or launch was created."
-          },
-          "next_step": {
-            "type": "object",
+          }
+        },
+        "oneOf": [
+          {
             "properties": {
-              "text": {
-                "const": "Re-run with one of the commands in data.choices."
+              "next_step": {
+                "type": "object",
+                "properties": {"text": {"const": "Re-run with one of the commands in data.choices."}}
               }
             }
+          },
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "text": {"pattern": "^Create or select a T3 project for /.*[.]$"},
+                  "command": {"type": "null"}
+                }
+              },
+              "data": {"type": "null"}
+            }
           }
-        }
+        ]
       }
     },
     {

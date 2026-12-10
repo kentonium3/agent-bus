@@ -30,6 +30,7 @@ func TestUntaggedHostedAttachUnavailable(t *testing.T) {
 
 func TestCommandTable(t *testing.T) {
 	rows := []string{
+		"hosted.pair root model",
 		"controller.compact root",
 		"controller.configure root hat origin listen hosted-backend hosted-program hosted-home",
 		"controller.migrate root plan journal",
@@ -113,8 +114,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 47 {
-		t.Errorf("got %d result shape rows, want 47", len(resultShapes))
+	if len(resultShapes) != 48 {
+		t.Errorf("got %d result shape rows, want 48", len(resultShapes))
 	}
 }
 
