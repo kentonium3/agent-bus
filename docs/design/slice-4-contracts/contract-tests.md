@@ -585,13 +585,14 @@ The operator's default Claude Code configuration is pending live check (item 5 B
 3. `agent-bus hosted maintain` runs as a separate command and has no service integration yet (kentonium3/agent-bus#162).
 4. Account-level plugin MCP servers appear in the seat despite a private `CLAUDE_CONFIG_DIR` (kentonium3/agent-bus#163).
 5. A T3 outage longer than one lease leaves the seat uncertain and bound until stop and resume.
-6. A stopped seat can resume only within the project's retirement window. The test fixture uses 120 s.
+6. A stopped seat can resume only within the project's retirement window. The test fixture uses 120 s; the live Codex suite uses 600 s (test-only).
 7. The Claude pre-allow trusts the seat's PATH: a bare agent-bus runs whatever T3's environment finds first; start T3 with the intended agent-bus first on PATH. Follow-up: kentonium3/agent-bus#164 (absolute-path pre-allow).
 
 FR-008 is covered by a2's `TestHostedResumeRetryAfterClearingPausedWork`.
 Its `queueHeld` fixture verifies zero dispatch, immediate retry after clearing
 the held queue, one attach turn and readiness. Live O3 records the outcome of
 releasing work in T3.
+The live Codex suite publishes `retirement_seconds: 600` as test-only policy so the operator can release the O3 queue without a timed step. Production uses the project's retirement policy value.
 
 The live evidence uses O4 for NFR-002. The row records the own-run detection
 observation and measured maximum in milliseconds. O5 covers NFR-005 and

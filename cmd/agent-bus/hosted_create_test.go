@@ -597,6 +597,10 @@ func (s *hostedSuite) hostedSeat() fixture.HostedSeat {
 		// Production requires an explicit policy value. This window is live test policy.
 		seat.LaunchJoinSeconds = 300
 	}
+	if s.live && s.driver == "codex" {
+		// Extend the live test policy for the operator's O3 queue release. Production uses the project's policy value.
+		seat.RetirementSeconds = 600
+	}
 	return seat
 }
 
