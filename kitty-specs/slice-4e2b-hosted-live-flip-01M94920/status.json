@@ -1,7 +1,7 @@
 {
-  "event_count": 81,
-  "last_event_id": "01M9GS4DS31PHZ9Z8X7BHW3G82",
-  "materialized_at": "2026-12-10T20:08:22.051327+00:00",
+  "event_count": 82,
+  "last_event_id": "01M9GS65R1TS4BHDPP1HPD4NFE",
+  "materialized_at": "2026-12-10T20:09:19.361142+00:00",
   "mission_number": "",
   "mission_slug": "slice-4e2b-hosted-live-flip-01M94920",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 1
   },
   "work_packages": {
@@ -199,21 +199,21 @@
       }
     },
     "WP06": {
-      "actor": "codex",
+      "actor": "claude",
       "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
-      "lane": "for_review",
-      "last_event_id": "01M9GS4DS31PHZ9Z8X7BHW3G82",
-      "last_transition_at": "2026-12-10T20:08:22.051327+00:00",
+      "lane": "in_review",
+      "last_event_id": "01M9GS65R1TS4BHDPP1HPD4NFE",
+      "last_transition_at": "2026-12-10T20:09:19.361142+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "WP06 at 22f0cf2: claudeCodeOpen = true; Codex stays closed. Out-of-map edits per lead rulings: closed-path controls moved to Codex, the S1 provider gate in the CLI create hook (state_conflict, red without it), vectors/docs/pins for the shipped flip. Verify v-WP06c A2 GREEN (vg4 81/81); B pre-merge r1-r3 approve."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
+      "role": "reviewer",
       "shell_pid": 3416877,
       "shell_pid_created_at": "1796925062.42",
       "subtasks": {
