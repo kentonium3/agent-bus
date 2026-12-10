@@ -200,7 +200,7 @@
     },
     "WP06": {
       "actor": "claude",
-      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "agent": "claude:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
@@ -210,7 +210,8 @@
       "last_transition_at": "2026-12-10T20:09:20.574616+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "WP06 at 22f0cf2: claudeCodeOpen = true; Codex stays closed. Out-of-map edits per lead rulings: closed-path controls moved to Codex, the S1 provider gate in the CLI create hook (state_conflict, red without it), vectors/docs/pins for the shipped flip. Verify v-WP06c A2 GREEN (vg4 81/81); B pre-merge r1-r3 approve."
+        "WP06 at 22f0cf2: claudeCodeOpen = true; Codex stays closed. Out-of-map edits per lead rulings: closed-path controls moved to Codex, the S1 provider gate in the CLI create hook (state_conflict, red without it), vectors/docs/pins for the shipped flip. Verify v-WP06c A2 GREEN (vg4 81/81); B pre-merge r1-r3 approve.",
+        "Pre-merge r1-r3 approved (B, Claude Opus 5.5, cross-provider reviewer). Lane-f 22f0cf2 equals the pass-5 tree reviewed in r3 plus the r3 P1 fold (closed-control row codes and descriptor sentence; pin refreshed). Item 5 B merge gate met (byte-exact pre-allow check; plants refuse with zero T3 writes); S1 CLI provider guard verified red/green; C1 restored per HEAD. v-WP06c green per A."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
