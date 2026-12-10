@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: slice-4e2b-hosted-live-flip-01M94920
 mission_id: 01M949209FTKMHMV2H3VA065M7
-generated_at: '2026-12-08T04:42:06.833696+00:00'
+generated_at: '2026-12-10T17:50:58.211460+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -12,7 +12,7 @@ input_artifacts:
     sha256: 8f67ba9da2a7b589dde1210043e3cfb1387cbea73d3c08d59bf5d0dc8dd798cf
   plan.md:
     path: .worktrees/slice-4e2b-hosted-live-flip-01M94920-coord/kitty-specs/slice-4e2b-hosted-live-flip-01M94920/plan.md
-    sha256: 3252b1e4a9f32ccbeb2b26d7390cd0c9630828c8d75299c567f0c6a81fc0ef03
+    sha256: c0aa36da3034938099fa0f8ddfe32140d079807a874af8d902ff88dfdf5864a2
   tasks.md:
     path: .worktrees/slice-4e2b-hosted-live-flip-01M94920-coord/kitty-specs/slice-4e2b-hosted-live-flip-01M94920/tasks.md
     sha256: 2347d934e46ab722d992510d6fd6da6893e78c6134afc68eb6f2d37ad1e8065f
@@ -21,10 +21,10 @@ input_artifacts:
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
-  high: 0
   medium: 0
-  low: 7
   critical: 0
+  low: 9
+  high: 0
   info: 0
 findings:
 - id: C1
@@ -34,7 +34,7 @@ findings:
 - id: C2
   severity: low
   category: coverage
-  summary: FR-011 and NFR-001/002/005 are proven only in the gated live run; NFR-002's bound raise (2 s to 4 s) is now applied by the 2026-12-08 plan amendment.
+  summary: FR-011 and NFR-001/002/005 are proven only live; the Claude Code half is now recorded by r8 + r9 (O4 direct 26 ms) under Kent's waiver; the Codex half is still to run.
 - id: F1
   severity: low
   category: inconsistency
@@ -46,50 +46,60 @@ findings:
 - id: F2
   severity: low
   category: inconsistency
-  summary: spec.md (lines 25, 54, 71, 194) and plan.md line 12 still name T3 v0.1.11 while C-005 is amended to v0.1.14; the dated C-005 amendment wins.
+  summary: spec.md (lines 25, 54, 71, 194) and plan.md line 12 still name T3 v0.1.11 while C-005 is amended to v0.1.14; the dated amendment wins; tidy in WP06's docs.
 - id: C3
   severity: low
   category: coverage
-  summary: Fold 5's hosted lease keeper (D81, seat.renew, agent-bus hosted maintain) is recorded in the freeze row, slice-4 README and WP05 review cycle 8, but not named in plan.md.
+  summary: The hosted lease keeper (D81) is in the freeze row, README and WP05 review cycle 8, and known limits (1) and (3) now name it in plan.md, but there is no dated plan line describing it.
 - id: U2
   severity: low
   category: underspecification
-  summary: Fold 6 items (D82, J2 reword, NFR-002 bound, rows file, teardown gate) are in the 2026-12-08 plan amendment and WP05 review-cycle feedback, not as tasks.md subtasks.
+  summary: Fold 6 items are tracked in the 2026-12-08 plan amendment and the review-cycle feedback, not as tasks.md subtasks.
+- id: G1
+  severity: low
+  category: inconsistency
+  summary: WP06's GATE asks for a green live-run record; the record is r8 + r9 with harness verdict FAIL teardown_incomplete waived by Kent in session (2026-12-10 amendment). The amendment, not the WP text, carries the gate decision.
+- id: U3
+  severity: low
+  category: underspecification
+  summary: WP06 T022 names KL6 and KL19; the 2026-12-10 amendment adds six required known limits and item 5's check by B. The amendment governs; the WP06 brief must cite it.
 ---
 
 ## Specification Analysis Report
 
-Mission `slice-4e2b-hosted-live-flip-01M94920`, re-run 2026-12-08 because the 2026-12-06 report went stale. Analyst: Claude Opus 5.5 (driver A), non-remediating. Changed inputs since the last report:
-- spec.md: the C-005 pin moved to T3 v0.1.14 (7574725, lead ruling, Kent's stable-only rule);
-- plan.md: "Live-run amendments (2026-12-08, after r8)" (3f15ff0: lead rulings 04:26Z-04:40Z).
-tasks.md and the charter are unchanged. All earlier inputs were re-read for consistency with the deltas.
+Mission `slice-4e2b-hosted-live-flip-01M94920`, re-run 2026-12-10 because the 2026-12-08 report went stale. Analyst: Claude Opus 5.5 (driver A), non-remediating. Changed inputs since the last report: plan.md only:
+- 2d73ad1: J2 live wording and O4 local-only measurement (lead 2026-12-08 04:46Z);
+- f4c5ad5: r9 result, Kent's waiver ("yes, skip r10. We've proven the product behavior."), Kent's WP06 go ("Go: switch it on."), the six WP06 known limits, the live-sheet rules.
+spec.md, tasks.md and the charter are unchanged.
 
 | ID | Category | Severity | Location(s) | Summary | Recommendation |
 |----|----------|----------|-------------|---------|----------------|
-| C1 | Coverage | LOW | spec FR-008; WP05 T021 | Already met by an existing a2 test. | None. |
-| C2 | Coverage | LOW | spec FR-011, NFR-001/002/005 | Proven live only, by design (C-001). NFR-002's bound raise is applied by the amendment. | None. r9 records O4 directly. |
-| F1 | Inconsistency | LOW | plan.md PD-4 vs the P5 amendment | Superseded text kept as history. | None. |
+| C1 | Coverage | LOW | spec FR-008; WP05 T021 | Met by an existing a2 test. | None. |
+| C2 | Coverage | LOW | spec FR-011, NFR-001/002/005 | Live-only by design (C-001). Claude half recorded (r8 + r9). | None; Codex half in WP07's live run. |
+| F1 | Inconsistency | LOW | plan.md PD-4 vs P5 | Superseded text kept as history. | None. |
 | U1 | Underspecification | LOW | WP03 T010 | Catalogue file named by role. | None. |
-| F2 | Inconsistency | LOW | spec.md:25,54,71,194; plan.md:12 | Older lines still name v0.1.11. | None now. The dated C-005 amendment wins; tidy in the WP06 docs pass. |
-| C3 | Coverage | LOW | plan.md; freeze D81; WP05 review-cycle-8 | The keeper is documented outside plan.md. | Optional dated plan line in the WP06 docs pass. |
-| U2 | Underspecification | LOW | plan.md amendment; tasks.md WP05 | Fold 6 is tracked via the amendment and the review-cycle feedback, not subtasks. | None. This is the mission's established fold pattern. |
+| F2 | Inconsistency | LOW | spec.md:25,54,71,194; plan.md:12 | Older lines name v0.1.11. | Tidy in WP06's docs pass. |
+| C3 | Coverage | LOW | plan.md; freeze D81 | Keeper not described in a dated plan line. | Optional, WP06 docs pass. |
+| U2 | Underspecification | LOW | plan.md amendment; tasks.md WP05 | Fold pattern via amendments. | None. |
+| G1 | Inconsistency | LOW | WP06 GATE; plan.md 2026-12-10 | Gate met by Kent's in-session waiver plus go, recorded in the amendment. | WP06 brief and PR cite the amendment and evidence-r8/r9. |
+| U3 | Underspecification | LOW | WP06 T022; plan.md 2026-12-10 | Six known limits plus item 5's check are in the amendment, not T022. | WP06 brief lists all six; B checks them pre-merge. |
 
 **Coverage Summary Table:**
 
 | Requirement | WP(s) | Notes |
 |---|---|---|
 | FR-001 | WP01, WP02, WP06/WP07 | per provider |
-| FR-002 | WP01; WP05 fold 6 (live J2 reworded) | security must-cover; WP01 offline owns the missing-handle diagnostic |
+| FR-002 | WP01; WP05 fold 6 | live J2 passed in r9 |
 | FR-003 | WP01 | D78 |
 | FR-004, FR-005, FR-010, FR-013 | WP03 | |
 | FR-006, FR-007 | WP04 | |
 | FR-008 | WP05 (record) | |
 | FR-009 | WP01, WP02 | |
 | FR-011, FR-012 | WP05, WP06, WP07 | |
-| NFR-001 to NFR-005 | WP03, WP04, WP05 | NFR-002 bound now 4 s (fold 6) |
-| SC-001 to SC-005 | WP05, WP06 | |
+| NFR-001 to NFR-005 | WP03, WP04, WP05 | NFR-002: 4 s bound, r9 direct 26 ms |
+| SC-001 to SC-005 | WP05, WP06 | SC-002 is WP06's DoD |
 
-**Charter Alignment Issues:** none. Codex implements and Claude (B) reviews; the lean rule holds (J2 (c) avoids a contract widening); contracts first (D82 is a dated freeze row).
+**Charter Alignment Issues:** none. Codex implements, Claude (B) reviews, the lead merges; no red merge (the Claude-half acceptance is Kent's explicit in-session decision, recorded verbatim).
 
 **Unmapped Tasks:** none.
 
@@ -97,4 +107,4 @@ tasks.md and the charter are unchanged. All earlier inputs were re-read for cons
 
 ## Next Actions
 
-No critical or high findings. Proceed with WP05 fold 6. F2 and C3 can be tidied in the WP06 docs pass.
+No critical or high findings. Proceed with WP06; its brief cites the 2026-12-10 amendment (G1, U3) and tidies F2/C3 in the docs pass.
