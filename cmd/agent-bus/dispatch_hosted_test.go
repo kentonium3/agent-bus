@@ -92,7 +92,8 @@ func TestHostedSwitchFenceVector(t *testing.T) {
 			body   []byte
 			err    error
 		}
-		const seat = "example-hosted-claude"
+		// Use the shipped closed provider to check the fence without reserving a seat.
+		const seat = "example-hosted-codex"
 		start := func(key string) reply {
 			body := `{"schema_version":1,"seat":"` + seat + `","mode":"new","launch_proof_sha256":"` + strings.Repeat("0", 64) + `"}`
 			req, err := http.NewRequestWithContext(ctx, http.MethodPost, ep.Origin+"/v1/seat/start", strings.NewReader(body))
@@ -296,7 +297,7 @@ func TestHostedOwnershipVector(t *testing.T) {
 		}
 		const project, seat = "example-project", "example-seat"
 		setup := fixture.HostedSeat{Project: project, Seat: seat, Role: "worker", Machine: "example-machine",
-			Driver: "claude_code", Workspace: physical, Instructions: "Work on the fixture."}
+			Driver: "codex", Workspace: physical, Instructions: "Work on the fixture."}
 		hostedVectorOK(t, setup.Provision(func(path, key string, body map[string]any) []byte {
 			return post(t, path, key, body, contract.CodeOK, "")
 		}))

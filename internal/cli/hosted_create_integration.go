@@ -10,10 +10,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -185,6 +187,9 @@ func installHostedCreate(suiteRoot, base, cwd string, checkpoint func(string),
 				return nil, contract.Refuse(contract.CodeCouldNotCheck)
 			}
 			view := data.Seat
+			if !core.HostedLaunchAllowed(runtime.GOOS, view.Provider) {
+				return nil, contract.Refuse(contract.CodeStateConflict)
+			}
 			if !fresh && view.State == "uncertain" {
 				view.State = "starting"
 			}

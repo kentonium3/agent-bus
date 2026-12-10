@@ -2,4 +2,4 @@
 
 package core
 
-const claudeCodeOpen = false
+const claudeCodeOpen = true

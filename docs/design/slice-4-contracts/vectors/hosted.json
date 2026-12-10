@@ -4891,25 +4891,80 @@
             "/http/body/launch_id": "launch.1"
           },
           "expect": {
-            "status": 409,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.seat.report.response:1",
             "body": {
               "schema_version": 1,
               "operation": "seat.report",
-              "status": "refused",
-              "code": "state_conflict",
-              "message": "The object's current state does not allow this change.",
-              "data": null,
-              "next_step": {
-                "text": "Read the current state, decide, and send a new request.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "hosted",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "ready",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": {
+                    "launch_id": "l-example0000000000000000032",
+                    "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                    "mode": "new",
+                    "reserved_at": "2000-01-01T00:00:00.000Z",
+                    "join_deadline": "2000-01-01T00:00:00.000Z",
+                    "dispatch": "completed",
+                    "process": "alive"
+                  },
+                  "bound_session": "s-example0000000000000000036",
+                  "readiness": {
+                    "value": "ready",
+                    "observed_at": "2000-01-01T00:00:00.000Z",
+                    "received_at": "2000-01-01T00:00:00.000Z",
+                    "fresh": true
+                  }
+                }
               },
+              "next_step": null,
               "warnings": [],
               "exclusions": []
             },
             "ignore": [
-              "/data"
-            ]
+              "/data/seat/reservation/reserved_at",
+              "/data/seat/reservation/join_deadline",
+              "/data/seat/readiness"
+            ],
+            "vars": {
+              "/data/seat/workspace": "workspace.dir",
+              "/data/seat/reservation/launch_id": "launch.1",
+              "/data/seat/reservation/conversation_ref": "launch.1.conv",
+              "/data/seat/bound_session": "worker2.session"
+            }
+          },
+          "note": "The original launcher can report on a redeemed hosted reservation."
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "hosted_store",
+            "args": {
+              "kind": "mark_unredeemed"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
           }
         },
         {
@@ -5269,11 +5324,11 @@
     },
     {
       "id": "hc-hosted-create-closed-control",
-      "title": "Keep ordinary hosted admission closed",
+      "title": "Keep ordinary hosted Codex admission closed",
       "cites": ["D74"],
       "ci": true,
       "setup": "",
-      "note": "Run CLI and authenticated raw HTTP start and resume for both providers on the same safely enabled fixture against the untagged release and contractclock candidate. Require the existing refusal and zero new reservations, child launches and T3 calls. Check historical receipt replay and refusal of unowned and failed retries.",
+      "note": "Run Codex CLI and authenticated raw HTTP start and resume on the same safely enabled fixture against the untagged release and contractclock candidate. Require the existing refusal and zero new reservations, child launches and T3 calls. Check historical receipt replay and refusal of unowned and failed retries.",
       "steps": [
         { "harness": { "action": "hosted_create_check", "args": {} } }
       ]

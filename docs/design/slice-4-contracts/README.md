@@ -22,8 +22,8 @@ The combined candidate requires 81 passes with zero gaps, failures and OS exclus
 on Linux and macOS. The managed gate takes the untagged release helper from
 `AGENT_BUS_4D_PRODUCT_BIN` and the tagged command-test executable from
 `AGENT_BUS_4D_TEST_BIN`. The open control uses the tagged controller supplied by
-`AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN`. The re-pair vector builds its own local candidate with
-`hostedintegration,contractclock` to reach T3 first contact while shipped admission is closed.
+`AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN`. The re-pair vector uses the `--bin` candidate
+to reach T3 first contact through shipped Claude Code admission.
 The live test requires a separate operator run.
 
 | Launch harness action | Arguments | Effect |
@@ -44,5 +44,10 @@ The live test requires a separate operator run.
 - D80 adds optional `reservation.redeemed` to individual hosted seat status in the CLI and HTTP `seat.status` response so the CLI can skip evidence reporting for an unredeemed starting seat. **2026-12-07 addition (lead ruling 05:18:35Z, live runs r5/r6).** The CLI skips evidence for `starting` or `uncertain` when the hosted reservation explicitly reports `redeemed: false`.
 - D81 adds `agent-bus hosted maintain` and keyed operator `seat.renew`. The launcher renews a live binding on its current redeemed, ready or paused hosted launch after a fresh projection confirms the thread exists and is unarchived. After expiry, CLI reconciliation treats definitive missing or decoded archived threads as absence on redeemed seats. Inconclusive probes skip renewal and leave release evidence unknown. Exact replay rechecks eligibility without extending the lease. The server does not check the request’s `thread_id` attestation. The reply includes the bound session’s `session.id`. The slice-5 `controller.status` response operation enum and log-line operation enum gain `seat.renew`. `settled_reservation` also covers `seat.renew` receipts.
 - D82 exposes the stored `reservation.hosted_create_claim` to the launcher on individual hosted seat status. Session callers, other operators, menu reads and unclaimed reservations omit it. Resume removes it from both copies of the reservation in the `seat.start` reply. O4 measures own-run detection against a 4 s bound and records whole milliseconds locally on stderr.
-- WP04 delivers role instructions ahead of acknowledgement (kentonium3/agent-bus#154) and ships `hosted pair`. The live harness uses tagged admission. The shipped build keeps both providers closed until their individual live gates.
+- WP04 delivers role instructions ahead of acknowledgement (kentonium3/agent-bus#154) and ships `hosted pair`. The live harness uses tagged admission.
+- WP06 opens shipped Claude Code admission on Linux and macOS, with Codex still closed. See the [known-limit reconciliation](contract-tests.md#slice-4e2b-known-limit-reconciliation-2026-12-06) for the T3 v0.1.14 live evidence and accepted limits.
+  Use a private `CLAUDE_CONFIG_DIR` per seat (live runs r8 + r9). The operator's default Claude Code configuration is pending live check (item 5 B).
+  Keep the seat workspace free of project permission rules in `.claude/settings*.json`. Claude Code merges these rules even with a private `CLAUDE_CONFIG_DIR`.
+  Before starting T3 for hosted seats, check that `command -v agent-bus` in the agent's login shell (the environment T3 will run with) names the intended install, as in r8 and r9.
+  Known limit 7. The Claude pre-allow trusts the seat's PATH: a bare agent-bus runs whatever T3's environment finds first; start T3 with the intended agent-bus first on PATH. Follow-up: kentonium3/agent-bus#164 (absolute-path pre-allow).
 - A4 still needs a live observation that work released in T3 runs cleanly in a thread the bus stopped. FR-008's offline held-queue test is indexed in [the test index](contract-tests.md).

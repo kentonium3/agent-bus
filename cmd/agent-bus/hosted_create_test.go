@@ -266,6 +266,9 @@ func TestHostedCreateVector(t *testing.T) {
 				t.Skip("managed fixture executable missing")
 			}
 			for _, p := range hostedProviders {
+				if vector.id == "hc-hosted-create-closed-control" && p.driver != "codex" {
+					continue
+				}
 				t.Run(strings.TrimSuffix(p.driver, "_code"), func(t *testing.T) { vector.test(t, p) })
 			}
 		})
@@ -776,8 +779,8 @@ func (s *hostedSuite) receipt(rows hostedStore) *storage.Reservation {
 	return saved
 }
 
-// reserveFixture runs CLI preflight on the vacant, unheld seat so the epoch pin exists, then seeds a
-// genuine owned hosted reservation and pending keyed receipt and restarts the controller.
+// reserveFixture pins the vacant seat's epoch through shipped CLI preflight.
+// The isolated CLI home has no T3 descriptor, so preflight cannot dispatch.
 func (s *hostedSuite) reserveFixture(seedMore func(hostedStore) error) {
 	s.environment, s.credential = s.pair(s.double, s.base)
 	s.reserveHostedAttempt(seedMore)
@@ -795,10 +798,26 @@ func (s *hostedSuite) reserveHostedAttempt(seedMore func(hostedStore) error) {
 	must(s.t, epoch == 0 && err == nil && actualErr == nil && digest == actual, "vacant hosted preflight and exact empty-input intent")
 	s.stop()
 	s.deadline = s.now.Add(time.Minute)
-	s.store(true, func(rows hostedStore) error {
+	s.store(s.driver == "codex" || seedMore != nil, func(rows hostedStore) error {
 		seat := rows.seat
-		s.scope, s.launchID = []any{"operator", rows.operator, managedSeat}, s.id('l')
+		s.scope = []any{"operator", rows.operator, managedSeat}
+		if s.driver == "claude_code" {
+			launch, _ := seat["reservation"].(map[string]any)
+			s.launchID, _ = launch["launch_id"].(string)
+			deadline, _ := launch["join_deadline"].(string)
+			s.deadline = hostedValue(contract.ParseTime(deadline))(s.t)
+			must(s.t, seat["state"] == "starting" && seat["backend"] == "hosted" && seat["hold"] == false &&
+				contract.ValidLaunchID(s.launchID) && launch["launcher"] == rows.operator && launch["launch_proof_sha256"] == managedDigest &&
+				s.receipt(rows).IntentSHA256 == digest, "open Claude preflight retained an owned pending start")
+			if seedMore == nil {
+				return nil
+			}
+			return seedMore(rows)
+		}
+		// Closed Codex only pins the CLI intent. Seed the pending receipt
+		// needed to exercise recovery without enabling Codex admission.
 		must(s.t, seat["state"] == "vacant" && seat["hold"] == false && seat["backend"] == "hosted", "starting state")
+		s.launchID = s.id('l')
 		launch := map[string]any{"launch_id": s.launchID, "conversation_ref": contract.NewConversationRef(), "mode": "new",
 			"reserved_at": contract.FormatTime(s.now), "join_deadline": contract.FormatTime(s.deadline), "dispatch": "outstanding", "process": "unknown"}
 		saved := hostedValue(json.Marshal(map[string]any{"seat": map[string]any{"id": managedSeat, "state": "starting", "reservation": launch}, "launch": launch, "current": nil}))(s.t)
@@ -1025,28 +1044,45 @@ func hostedClosedRows(t *testing.T, p hostedProvider) {
 	})
 	must(t, hostedDecode[struct{ Replayed bool }](t, s.http("POST", "seat/start", history, hostedStartBody("new"), contract.CodeOK, "")).Replayed, "authenticated historical receipt replay")
 	before := s.double.Counts()
+	pending := hostedDecode[struct {
+		Data struct {
+			Owned  bool `json:"own_reservation"`
+			Launch struct {
+				ID string `json:"launch_id"`
+			}
+		}
+	}](t, s.http("POST", "seat/start", managedKey, hostedStartBody("new"), contract.CodeBusy, ""))
+	must(t, pending.Data.Owned && pending.Data.Launch.ID == s.launchID, "closed admission preserves ownership of a retained pending receipt")
 	for _, row := range []struct {
 		name, key string
 		want      contract.Code
 	}{
 		{"unowned", "fixture-unowned-create", contract.CodeBusy}, {"failed", failed, contract.CodeStateConflict},
-		{"closed-retry", managedKey, contract.CodeBusy},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			s.t = t
 			key := filepath.Join(s.dir, row.name+"-key")
 			must(t, os.WriteFile(key, []byte(row.key+"\n"), 0600) == nil, "control key")
-			bin, args := s.release, s.startArgs(key)
-			if row.name != "closed-retry" {
-				bin, args = s.worker, s.workerArgs("", args...)
-			}
-			receipt := hostedDecode[map[string]any](t, s.call(bin, row.want, args...))
+			receipt := hostedDecode[map[string]any](t, s.call(s.worker, row.want, s.workerArgs("", s.startArgs(key)...)...))
 			data, _ := receipt["data"].(map[string]any)
 			must(t, (row.name != "unowned" || data["own_reservation"] == false) && (row.name != "failed" || receipt["replayed"] == true), "unowned or failed receipt evidence")
 			noWrites(t, before)
 		})
 		s.t = t
 	}
+	t.Run("closed-retry", func(t *testing.T) {
+		s.t = t
+		// An owned receipt must not let the shipped retry create for closed Codex.
+		// Pairing is already installed by reserveFixture. Make native discovery succeed.
+		must(t, s.double.WriteRuntime(filepath.Join(s.dir, ".t3"), "userdata") == nil, "release CLI runtime setup")
+		s.call(s.release, contract.CodeStateConflict, s.startArgs(s.key)...)
+		want := before
+		want.Descriptor++
+		_, err := os.Stat(filepath.Join(s.state, "launches", s.launchID+".journal"))
+		must(t, os.IsNotExist(err) && len(s.read(s.childLog)) == 0 && s.double.Counts() == want,
+			"closed retry only discovers T3 and writes no dispatch journal or child log")
+	})
+	s.t = t
 }
 
 // hostedOpenRows guards against a fixture passing solely by seeding the reservation.

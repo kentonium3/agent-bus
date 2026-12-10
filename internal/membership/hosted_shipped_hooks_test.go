@@ -6,25 +6,18 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 func TestHostedShippedHooksPreserveClosedReplies(t *testing.T) {
-	// Risk: promoting the hosted hooks changes shipped behaviour while admission is closed.
+	// Risk: shipped hosted hooks change refusal replies for closed Codex seats.
 	s, store, base := joinStore(t)
 	operator := op.Principal{Kind: op.Operator, CredentialID: base.CredentialID}
-	for _, provider := range []string{"claude_code", "codex"} {
-		if core.HostedLaunchAllowed(runtime.GOOS, provider) {
-			t.Skip("requires both shipped providers to be closed")
-		}
-	}
 	closedReplies := func() map[string][]byte {
 		seat := hostedSeatRecord("hosted-seat", "starting", "outstanding")
 		mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSeat(tx, seat) })
@@ -53,12 +46,6 @@ func TestHostedShippedHooksPreserveClosedReplies(t *testing.T) {
 			}
 			return contract.Envelope(name, reply)
 		}
-		evidence := func() map[string]any {
-			return map[string]any{"seat": seat.ID, "launch_id": seat.Reservation.ID, "hold_epoch": seat.HoldEpoch,
-				"dispatch": "completed", "process": "absent"}
-		}
-		report := evidence()
-		report["dispatch"], report["process"] = "outstanding", "alive"
 		step := func(name string) []byte {
 			return request("seat.report", operator, map[string]any{"seat": seat.ID, "launch_id": seat.Reservation.ID,
 				"hold_epoch": seat.HoldEpoch, "hosted_step": name})
@@ -67,8 +54,6 @@ func TestHostedShippedHooksPreserveClosedReplies(t *testing.T) {
 			"start": request("seat.start", operator, map[string]any{"seat": seat.ID, "mode": "new", "launch_proof_sha256": hostedPlaceholderDigest}),
 			"join": request("session.join", base, map[string]any{"launch_id": seat.Reservation.ID, "conversation_ref": seat.Reservation.Conversation,
 				"attach_handle": strings.Repeat("H", 43), "thread_id": "example-thread", "bearer_sha256": exampleJoinHash}),
-			"report":  request("seat.report", operator, report),
-			"stop":    request("session.stop", operator, evidence()),
 			"arm":     step("arm"),
 			"abandon": step("abandon"),
 		}
@@ -100,6 +85,8 @@ func TestHostedShippedHooksPreserveClosedReplies(t *testing.T) {
 	configureHostedAttach, configureHostedReport, redeemHostedAttach, hostedAttachOpened, hostedEvidenceGate = nil, nil, nil, nil, nil
 	before := closedReplies()
 	configureHostedAttach, configureHostedReport, redeemHostedAttach, hostedAttachOpened, hostedEvidenceGate = configure, report, redeem, opened, gate
+	// The shared attach shape now decodes the request. Codex redemption still refuses.
+	before["join"] = contract.RefusalEnvelope("session.join", contract.Refuse(contract.CodeStateConflict))
 	// Risk: the shipped D79 shape drifts or a foreign launcher reaches the open-provider claim path.
 	for name, want := range map[string][2]string{
 		"unknown_step":        {"/hosted_step", "format"},

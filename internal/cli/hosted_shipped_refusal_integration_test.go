@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -32,12 +31,11 @@ import (
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
 	"github.com/kentonium3/agent-bus/internal/install"
-	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-// TestHostedShippedRefusesAfterBootstrap guards against a closed build acting on
-// a retained hosted seat or disclosing its attach and pairing material.
+// TestHostedShippedRefusesAfterBootstrap guards a retained Codex seat against
+// fresh attach and secret disclosure while its redeemed binding still works.
 func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 	tagged, shipped := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN"), os.Getenv("AGENT_BUS_4D_PRODUCT_BIN")
 	if tagged == "" || shipped == "" {
@@ -46,149 +44,106 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 	if !filepath.IsAbs(tagged) || !filepath.IsAbs(shipped) {
 		t.Fatal("both agent-bus binary paths must be absolute")
 	}
-	for _, provider := range []struct{ driver, model string }{{"claude_code", "claude-model"}, {"codex", "codex-model"}} {
-		t.Run(provider.driver, func(t *testing.T) {
-			f, launch, conversation, handle := bootstrapHostedSeat(t, tagged, provider.driver, provider.model, false)
-			thread := f.thread(launch)
-			proof := string(f.readLocal("launches", launch, "proof"))
-			var bearers struct {
-				Base     struct{ Bearer string }
-				Sessions []struct{ Session, Bearer string }
+	t.Run("codex", func(t *testing.T) {
+		f, launch, conversation, handle := bootstrapHostedSeat(t, tagged, "codex", "codex-model", false)
+		thread := f.thread(launch)
+		proof := string(f.readLocal("launches", launch, "proof"))
+		var bearers struct {
+			Base     struct{ Bearer string }
+			Sessions []struct{ Session, Bearer string }
+		}
+		shippedMust(t, json.Unmarshal(f.readLocal("bearers.json"), &bearers))
+		if len(proof) != 43 || bearers.Base.Bearer == "" || len(bearers.Sessions) != 1 ||
+			bearers.Sessions[0].Bearer == "" || bearers.Sessions[0].Session == "" {
+			t.Fatal("tagged attach did not write the private proof and bound session")
+		}
+		session := bearers.Sessions[0]
+		confirm := map[string]any{"conversation_ref": conversation, "launch_id": launch,
+			"launch_proof": proof, "channel_confirmation": "fresh"}
+		var channel struct {
+			ReadinessChallenge string `json:"readiness_challenge"`
+		}
+		shippedMust(t, json.Unmarshal(f.post("session/join", "fixture-tagged-confirm", session.Bearer, confirm, contract.CodeOK), &channel))
+		if channel.ReadinessChallenge == "" {
+			t.Fatal("tagged channel confirmation returned no challenge")
+		}
+		state := f.request(http.MethodGet, "seat/status?seat=fixture-seat", "", f.operator, nil, contract.CodeOK)
+		var status struct {
+			Seat struct {
+				State     string
+				Bound     string `json:"bound_session"`
+				Readiness *core.ReadinessView
 			}
-			shippedMust(t, json.Unmarshal(f.readLocal("bearers.json"), &bearers))
-			if len(proof) != 43 || bearers.Base.Bearer == "" || len(bearers.Sessions) != 1 ||
-				bearers.Sessions[0].Bearer == "" || bearers.Sessions[0].Session == "" {
-				t.Fatal("tagged attach did not write the private proof and bound session")
+		}
+		shippedMust(t, json.Unmarshal(state, &status))
+		if status.Seat.State != "ready" || status.Seat.Bound != session.Session {
+			t.Fatal("tagged bootstrap did not leave the hosted seat ready and bound")
+		}
+		if status.Seat.Readiness != nil {
+			t.Fatal("fresh confirmation did not clear the prior observation for the refusal control")
+		}
+		f.stop()
+		f.withStore(false, func(_ *storage.Store, _ *storage.Tx, _ *storage.Bucket, seat map[string]any) error {
+			reservation, _ := seat["reservation"].(map[string]any)
+			if reservation["launch_id"] != launch || reservation["launch_proof_sha256"] != shippedHash(proof) {
+				return errors.New("ready store did not contain the redeemed proof digest")
 			}
-			session := bearers.Sessions[0]
-			confirm := map[string]any{"conversation_ref": conversation, "launch_id": launch,
-				"launch_proof": proof, "channel_confirmation": "fresh"}
-			var channel struct {
-				ReadinessChallenge string `json:"readiness_challenge"`
-			}
-			shippedMust(t, json.Unmarshal(f.post("session/join", "fixture-tagged-confirm", session.Bearer, confirm, contract.CodeOK), &channel))
-			if channel.ReadinessChallenge == "" {
-				t.Fatal("tagged channel confirmation returned no challenge")
-			}
-			state := f.request(http.MethodGet, "seat/status?seat=fixture-seat", "", f.operator, nil, contract.CodeOK)
-			var status struct {
-				Seat struct {
-					State     string
-					Bound     string `json:"bound_session"`
-					Readiness *core.ReadinessView
-				}
-			}
-			shippedMust(t, json.Unmarshal(state, &status))
-			if status.Seat.State != "ready" || status.Seat.Bound != session.Session {
-				t.Fatal("tagged bootstrap did not leave the hosted seat ready and bound")
-			}
-			if status.Seat.Readiness != nil {
-				t.Fatal("fresh confirmation did not clear the prior observation for the refusal control")
-			}
-			f.stop()
-			f.withStore(false, func(_ *storage.Store, _ *storage.Tx, _ *storage.Bucket, seat map[string]any) error {
-				reservation, _ := seat["reservation"].(map[string]any)
-				if reservation["launch_id"] != launch || reservation["launch_proof_sha256"] != shippedHash(proof) {
-					return errors.New("ready store did not contain the redeemed proof digest")
-				}
-				return nil
-			})
-			control := f.copyForTaggedControl()
-
-			f.captures = map[string]*bytes.Buffer{
-				"cli stdout": {}, "cli stderr": {}, "http replies": {},
-				"controller stdout": {}, "controller stderr": {}, "child log": {},
-			}
-			f.start(shipped)
-			before := f.double.Counts()
-			f.rejectAttachBody("session/join", "fixture-shipped-redeem", bearers.Base.Bearer, map[string]any{
-				"conversation_ref": conversation, "launch_id": launch, "thread_id": thread, "attach_handle": handle,
-				"bearer_sha256": shippedHash(strings.Repeat("S", 43))})
-			f.rejectAttachBody("seat/report", "fixture-shipped-mint", f.operator, map[string]any{"seat": "fixture-seat",
-				"launch_id": launch, "hold_epoch": 0, "thread_id": thread})
-			const confirmKey = "fixture-shipped-confirm"
-			// The closed launch binding returns a bare state_conflict.
-			shippedConfirm := f.post("session/join", confirmKey, session.Bearer, confirm, contract.CodeStateConflict)
-			if string(shippedConfirm) != "null" {
-				t.Error("shipped confirmation should refuse without a reason payload")
-			}
-
-			id, err := contract.NewID('o')
-			shippedMust(t, err)
-			body := map[string]any{"schema_version": 1, "observation_id": id, "subject": "wake_readiness",
-				"value": "ready", "observed_at": contract.FormatTime(time.Now()), "interval_seconds": 10}
-			raw, err := json.Marshal(body)
-			shippedMust(t, err)
-			mac, err := core.LaunchReadinessConfirmation(shippedHash(proof), launch, session.Session, channel.ReadinessChallenge, raw)
-			shippedMust(t, err)
-			query := url.Values{"launch_id": {launch}, "launch_confirmation": {mac}, "launch_nonce": {channel.ReadinessChallenge}}
-			readinessPath := "observation/report?" + query.Encode()
-			_, applied := f.reportReadiness(readinessPath, session.Bearer, body)
-			if applied {
-				t.Fatal("shipped controller applied hosted readiness")
-			}
-			var start map[string]string
-			shippedMust(t, json.Unmarshal(f.post("seat/start", "fixture-shipped-start", f.operator, map[string]any{
-				"seat": "fixture-seat", "mode": "new", "launch_proof_sha256": shippedHash(""),
-			}, contract.CodeCouldNotCheck), &start))
-			if len(start) != 1 || start["seat"] != "fixture-seat" {
-				t.Error("shipped start should refuse with only the occupied seat identifier")
-			}
-			f.call(shipped, nil, contract.CodeStateConflict, "session", "stop", "--seat", "fixture-seat")
-			f.call(shipped, nil, contract.CodeCouldNotCheck, "start", "--seat", "fixture-seat", "--resume")
-			f.rejectAttachBody("seat/report", "fixture-shipped-step", f.operator, map[string]any{"seat": "fixture-seat",
-				"launch_id": launch, "hold_epoch": 0, "hosted_step": "arm"})
-			if after := f.request(http.MethodGet, "seat/status?seat=fixture-seat", "", f.operator, nil, contract.CodeOK); string(after) != string(state) {
-				t.Fatal("shipped lifecycle commands changed the ready seat")
-			}
-
-			if f.double.Counts() != before || len(f.double.TurnTexts()) != 1 {
-				t.Fatal("shipped refusals caused T3 calls")
-			}
-			f.stop()
-			f.withStore(true, func(_ *storage.Store, tx *storage.Tx, membership *storage.Bucket, seat map[string]any) error {
-				tx.SetNow(time.Now().UTC().Truncate(time.Millisecond))
-				tx.Change(storage.Change{By: "command", Name: "session.stop"})
-				seat["state"] = "uncertain"
-				return membership.PutRecord("seats", []any{"fixture-seat"}, seat)
-			})
-			f.start(shipped)
-			// Reconcile would normally run on an uncertain seat. A shipped status
-			// returns it as-is and the shipped controller refuses the evidence.
-			before = f.double.Counts()
-			var projection struct {
-				Data struct{ Seat struct{ State string } }
-			}
-			shippedMust(t, json.Unmarshal(f.call(shipped, nil, contract.CodeOK, "seat", "status", "--seat", "fixture-seat"), &projection))
-			if projection.Data.Seat.State != "uncertain" || f.double.Counts() != before {
-				t.Fatal("shipped status reconciled the uncertain hosted seat")
-			}
-			f.post("seat/report", "fixture-shipped-evidence", f.operator, map[string]any{"seat": "fixture-seat", "launch_id": launch,
-				"hold_epoch": 0, "dispatch": "completed", "process": "absent"}, contract.CodeStateConflict)
-			f.stop()
-
-			if f.double.Counts() != before {
-				t.Fatal("shipped status or evidence caused T3 calls")
-			}
-			children, err := os.ReadFile(filepath.Join(f.home, "children"))
-			shippedMust(t, err)
-			f.capture("child log", children)
-			f.scanCaptures(f.double.Code(), f.double.Bearer(), f.operator, bearers.Base.Bearer, session.Bearer, handle, proof)
-			if len(children) != 0 {
-				t.Fatal("hosted commands invoked the fixture provider program")
-			}
-
-			control.start(tagged)
-			// F1 resolved a1 known limit 14 on 2026-12-05: the redeemed proof
-			// survives restart. Guard against both builds refusing on the same store.
-			_, taggedApplied := control.reportReadiness(readinessPath, session.Bearer, body)
-			if !taggedApplied {
-				t.Error("tagged controller did not apply hosted readiness after restart")
-			}
-			control.post("session/join", confirmKey, session.Bearer, confirm, contract.CodeOK)
-			control.stop()
+			return nil
 		})
-	}
+		f.captures = map[string]*bytes.Buffer{
+			"cli stdout": {}, "cli stderr": {}, "http replies": {},
+			"controller stdout": {}, "controller stderr": {}, "child log": {},
+		}
+		f.start(shipped)
+		before := f.double.Counts()
+		f.post("session/join", "fixture-shipped-redeem", bearers.Base.Bearer, map[string]any{
+			"conversation_ref": conversation, "launch_id": launch, "thread_id": thread, "attach_handle": handle,
+			"bearer_sha256": shippedHash(strings.Repeat("S", 43))}, contract.CodeStateConflict)
+		f.rejectAttachBody("seat/report", "fixture-shipped-mint", f.operator, map[string]any{"seat": "fixture-seat",
+			"launch_id": launch, "hold_epoch": 0, "thread_id": thread})
+		f.rejectAttachBody("seat/report", "fixture-shipped-step", f.operator, map[string]any{"seat": "fixture-seat",
+			"launch_id": launch, "hold_epoch": 0, "hosted_step": "arm"})
+		// Starting an occupied seat must still refuse through both entry points.
+		var start map[string]string
+		shippedMust(t, json.Unmarshal(f.post("seat/start", "fixture-shipped-start", f.operator, map[string]any{
+			"seat": "fixture-seat", "mode": "new", "launch_proof_sha256": shippedHash(""),
+		}, contract.CodeCouldNotCheck), &start))
+		if len(start) != 1 || start["seat"] != "fixture-seat" {
+			t.Error("shipped start should refuse with only the occupied seat identifier")
+		}
+		f.call(shipped, nil, contract.CodeCouldNotCheck, "start", "--seat", "fixture-seat", "--resume")
+		if after := f.request(http.MethodGet, "seat/status?seat=fixture-seat", "", f.operator, nil, contract.CodeOK); string(after) != string(state) {
+			t.Fatal("shipped refusals changed the ready seat")
+		}
+
+		id, err := contract.NewID('o')
+		shippedMust(t, err)
+		body := map[string]any{"schema_version": 1, "observation_id": id, "subject": "wake_readiness",
+			"value": "ready", "observed_at": contract.FormatTime(time.Now()), "interval_seconds": 10}
+		raw, err := json.Marshal(body)
+		shippedMust(t, err)
+		mac, err := core.LaunchReadinessConfirmation(shippedHash(proof), launch, session.Session, channel.ReadinessChallenge, raw)
+		shippedMust(t, err)
+		query := url.Values{"launch_id": {launch}, "launch_confirmation": {mac}, "launch_nonce": {channel.ReadinessChallenge}}
+		readinessPath := "observation/report?" + query.Encode()
+		_, applied := f.reportReadiness(readinessPath, session.Bearer, body)
+		if !applied {
+			t.Fatal("shipped controller lost the redeemed binding after restart")
+		}
+		f.post("session/join", "fixture-shipped-confirm", session.Bearer, confirm, contract.CodeOK)
+		f.stop()
+
+		if f.double.Counts() != before || len(f.double.TurnTexts()) != 1 {
+			t.Fatal("shipped requests caused T3 calls")
+		}
+		children, err := os.ReadFile(filepath.Join(f.home, "children"))
+		shippedMust(t, err)
+		f.capture("child log", children)
+		f.scanCaptures(f.double.Code(), f.double.Bearer(), f.operator, bearers.Base.Bearer, session.Bearer, handle, proof)
+		if len(children) != 0 {
+			t.Fatal("hosted commands invoked the fixture provider program")
+		}
+	})
 }
 
 // Bootstrap a real tagged controller with the explicitly installed attach hook.
@@ -273,43 +228,6 @@ type shippedRefusalFixture struct {
 }
 
 const shippedStartKey = "fixture-hosted-start"
-
-func (f *shippedRefusalFixture) copyForTaggedControl() shippedRefusalFixture {
-	f.t.Helper()
-	root, err := fixture.StoreRoot(f.home, f.root, os.ErrNotExist)
-	shippedMust(f.t, err)
-	dir, err := filepath.EvalSymlinks(f.t.TempDir())
-	shippedMust(f.t, err)
-	shippedMust(f.t, os.Chmod(dir, 0700))
-	copyRoot := filepath.Join(dir, "root")
-	shippedMust(f.t, os.CopyFS(copyRoot, os.DirFS(root)))
-	shippedMust(f.t, fs.WalkDir(os.DirFS(root), ".", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		return os.Chmod(filepath.Join(copyRoot, path), info.Mode().Perm())
-	}))
-	// Keep the TLS identity and origin, with credential paths inside the copy.
-	endpointFile := filepath.Join(copyRoot, "endpoint.json")
-	raw, err := os.ReadFile(endpointFile)
-	shippedMust(f.t, err)
-	var endpoint contract.EndpointFile
-	shippedMust(f.t, json.Unmarshal(raw, &endpoint))
-	for _, path := range []*string{&endpoint.TrustRoot, &endpoint.Certificate, &endpoint.PrivateKey} {
-		*path = platform.ToContractPath(filepath.Join(copyRoot, filepath.Base(*path)))
-	}
-	raw, err = json.Marshal(endpoint)
-	shippedMust(f.t, err)
-	shippedMust(f.t, os.WriteFile(endpointFile, append(raw, '\n'), 0600))
-
-	control := *f
-	control.root = copyRoot
-	return control
-}
 
 func (f *shippedRefusalFixture) reportReadiness(path, bearer string, body map[string]any) (json.RawMessage, bool) {
 	f.t.Helper()
@@ -538,7 +456,7 @@ func (f *shippedRefusalFixture) rejectAttachBody(path, key, bearer string, body 
 	var data struct{ Reason string }
 	shippedMust(f.t, json.Unmarshal(f.post(path, key, bearer, body, contract.CodeRequestInvalid), &data))
 	if data.Reason != "unknown_member" {
-		f.t.Fatalf("%s did not reject the tagged-only request fields", path)
+		f.t.Fatalf("%s did not reject the closed-provider request fields", path)
 	}
 }
 
