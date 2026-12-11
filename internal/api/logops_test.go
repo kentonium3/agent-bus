@@ -360,8 +360,18 @@ func TestHostedRefusedRequestLog(t *testing.T) {
 				feature.Enabled = tc.enabled
 				return feature, "ok", func() error { return nil }, nil
 			}}
-			w := f.post("seat/start", wiringOperator, "log-"+tc.name, hostedStartBody("example-seat", "new"))
-			hostedCode(t, w, tc.code)
+			body := hostedStartBody("example-seat", "new")
+			admitted := tc.name == "closed-policy" && hostedCloseoutTestBuild
+			if admitted {
+				body["launch_proof_sha256"] = wiringHash("")
+				tc.code, tc.status = contract.CodeOK, contract.Status(contract.CodeOK)
+			}
+			w := f.post("seat/start", wiringOperator, "log-"+tc.name, body)
+			if admitted {
+				assertHostedStarted(t, f, w, "example-seat")
+			} else {
+				hostedCode(t, w, tc.code)
+			}
 			var line struct{ Operation, Status, Code string }
 			if err := json.Unmarshal(logs.Bytes(), &line); err != nil || line.Operation != "seat.start" || line.Status != tc.status || line.Code != string(tc.code) {
 				t.Fatalf("expected exactly one seat.start request log with status %s: %s", tc.status, logs.Bytes())

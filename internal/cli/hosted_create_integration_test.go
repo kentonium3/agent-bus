@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/user"
@@ -30,6 +31,40 @@ const hostedKey = "fixture-hosted-start-key"
 const hostedHandle = "fixture-attach-handle"
 
 var hostedCreated = t3double.Counts{Launch: 1, Threads: 1, Projection: 1}
+
+// DropHostedStartReply lets the lifecycle worker lose the initial start reply
+// after the real controller responds. Status and evidence requests pass through.
+func DropHostedStartReply() {
+	dial := writeDial
+	writeDial = func(ctx context.Context, dst target) (net.Conn, error) {
+		conn, err := dial(ctx, dst)
+		if err != nil {
+			return nil, err
+		}
+		return &hostedLostStartReply{Conn: conn}, nil
+	}
+}
+
+type hostedLostStartReply struct {
+	net.Conn
+	drop bool
+}
+
+func (c *hostedLostStartReply) Write(p []byte) (int, error) {
+	c.drop = c.drop || bytes.HasPrefix(p, []byte("POST /v1/seat/start "))
+	return c.Conn.Write(p)
+}
+
+func (c *hostedLostStartReply) Read(p []byte) (int, error) {
+	if !c.drop {
+		return c.Conn.Read(p)
+	}
+	var discard [1]byte
+	if _, err := io.ReadFull(c.Conn, discard[:]); err != nil {
+		return 0, err
+	}
+	return 0, io.EOF
+}
 
 type hostedFault map[string]func() t3double.Action
 type hostedFixture struct {

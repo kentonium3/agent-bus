@@ -43,7 +43,7 @@ func seatStartScope(c *op.Call) ([]any, error) {
 }
 
 func (s *Service) startSeat(c *op.Call) (contract.Result, error) {
-	return s.startSeatWithAdmission(c, false)
+	return s.startSeatWithAdmission(c, c.HostedAdmitted)
 }
 
 // The admitted path reruns start checks in the reservation transaction.
@@ -110,6 +110,7 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 	if r.Backend == "hosted" {
 		if !admitted || !core.HostedLaunchAllowed(runtime.GOOS, r.Provider) {
 			c.HostedStartSeat = r.ID
+			c.HostedStartProvider = r.Provider
 			return contract.Result{}, nil
 		}
 		if body.Proof != hostedPlaceholderDigest {
