@@ -231,12 +231,21 @@
     },
     "WP07": {
       "actor": "claude",
+      "agent": "claude:claude-opus-5-5",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "cancellation_reason": "Canceled per Kent option 1 (2026-12-11 19:2xZ, relayed by the lead): hosted Codex parked; admission stays closed in 4e.2b (FR-001 and C-001 allow it); carrier undecided, reason B study impl/codex-t3-requirements.md plus Codex live r1 (D1 prompted, D2 prompted, D3 still_prompted). The Codex flip moves to a follow-up mission.",
       "force_count": 0,
       "lane": "canceled",
       "last_event_id": "01M9KA72BB35XBCNX9XNEWM5F4",
       "last_transition_at": "2026-12-11T19:45:23.307153+00:00",
-      "reason_source": "operator"
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Canceled per Kent option 1 (2026-12-11 19:2xZ, relayed by the lead): hosted Codex parked; admission stays closed in 4e.2b (FR-001 and C-001 allow it); carrier undecided, reason B study impl/codex-t3-requirements.md plus Codex live r1 (D1 prompted, D2 prompted, D3 still_prompted). The Codex flip moves to a follow-up mission."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "reason_source": "operator",
+      "role": "implementer"
     }
   }
 }
