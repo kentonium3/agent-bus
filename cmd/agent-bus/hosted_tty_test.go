@@ -266,6 +266,13 @@ func TestHostedTTY(t *testing.T) {
 			must(t, err == nil && ready == 1 && polls[0].Revents&unix.POLLIN != 0 && unix.SetNonblock(fd, true) == nil, "newline readable")
 			n, _ = unix.Read(fd, chunk[:])
 			must(t, string(chunk[:max(n, 0)]) == "\n", "partial input discarded")
+			// Darwin exit drains tty output, including the restored terminal's echoed newline.
+			for {
+				n, err := unix.Read(masterFD, chunk[:])
+				if err != nil || n == 0 {
+					break
+				}
+			}
 			must(t, releaseW.Close() == nil, "release terminal child")
 			select {
 			case <-exited.Done():

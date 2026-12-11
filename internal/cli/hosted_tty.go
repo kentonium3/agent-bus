@@ -12,7 +12,7 @@ import (
 )
 
 // ReadHostedTTY reads one bounded line from the foreground terminal with echo disabled.
-// setAndFlush restores the terminal and discards unread input in one native operation.
+// setAndFlush applies terminal modes; unread input is flushed by it on Linux and separately on Darwin.
 func ReadHostedTTY(ctx context.Context, stdin *os.File, prompt string, get, setAndFlush uint) (line string, ok bool) {
 	if group, err := unix.IoctlGetInt(int(stdin.Fd()), unix.TIOCGPGRP); err != nil || group != unix.Getpgrp() {
 		return "", false
@@ -29,13 +29,17 @@ func ReadHostedTTY(ctx context.Context, stdin *os.File, prompt string, get, setA
 		return "", false
 	}
 	defer func() {
-		if unix.IoctlSetTermios(fd, setAndFlush, saved) != nil || ctx.Err() != nil {
+		setErr := unix.IoctlSetTermios(fd, setAndFlush, saved)
+		flushErr := flushTTYInput(fd)
+		if setErr != nil || flushErr != nil || ctx.Err() != nil {
 			line, ok = "", false
 		}
 	}()
 	private := *saved
 	private.Lflag = (private.Lflag | unix.ICANON) &^ (unix.ECHO | unix.ECHONL)
-	if unix.IoctlSetTermios(fd, setAndFlush, &private) != nil {
+	setErr := unix.IoctlSetTermios(fd, setAndFlush, &private)
+	flushErr := flushTTYInput(fd)
+	if setErr != nil || flushErr != nil {
 		return "", false
 	}
 	if n, err := unix.Write(fd, []byte(prompt)); err != nil || n != len(prompt) {
@@ -44,13 +48,12 @@ func ReadHostedTTY(ctx context.Context, stdin *os.File, prompt string, get, setA
 	defer unix.Write(fd, []byte("\n"))
 	var input [129]byte
 	defer clear(input[:])
-	polls := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
 	for tries := 0; tries < 6000 && ctx.Err() == nil; tries++ {
-		ready, err := unix.Poll(polls, 50)
-		if err == unix.EINTR || ready == 0 && err == nil {
+		ready, err := waitTTYReadable(fd, 50)
+		if !ready && err == nil {
 			continue
 		}
-		if err != nil || polls[0].Revents&unix.POLLIN == 0 {
+		if err != nil {
 			break
 		}
 		n, err := unix.Read(fd, input[:])

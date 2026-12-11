@@ -39,7 +39,7 @@ var budgets = []budget{
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2134, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction
-	{"cli", 7157, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-08 (2): fold 5 CLI after build, measured +167 before dispatch
+	{"cli", 7199, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-11: post-merge keeper fold +21 and macOS TTY fix +48, measured (was 7157 on 2026-12-08)
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
 	{"transport", 749, []string{hostedTransport}},            // WP05: measured +13 for decoding the thread archive state
 	{"t3double", 583, []string{hostedDouble}},                // WP05: measured +4 for archived-thread projection fixtures
