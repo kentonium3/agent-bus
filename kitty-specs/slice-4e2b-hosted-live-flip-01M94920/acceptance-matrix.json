@@ -107,12 +107,12 @@
     {
       "criterion_id": "FR-011",
       "description": "Verify FR-011 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "manual_verification",
+      "evidence": "CI-mirror verify-a2 at d13e0d6 (code = 4eef811) A2 OVERALL GREEN 2026-12-11 (~/agent-bus-work/da71c6be/p1fix/s4e2b/v-final.log)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5",
+      "verified_at": "2026-12-11T20:23:37.657672+00:00",
+      "notes": "Codex live r1 2026-12-11 recorded D1 prompted, D2 prompted (read-only sandbox path not reached), D3 still_prompted (rows digest 43b12212, Kent-confirmed; evidence-codex-r1); offline row check TestHostedLiveGuardPhaseRows cmd/agent-bus/hosted_live_guard_test.go:743."
     },
     {
       "criterion_id": "FR-012",
