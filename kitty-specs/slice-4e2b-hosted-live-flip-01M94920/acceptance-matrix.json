@@ -88,11 +88,11 @@
       "criterion_id": "FR-009",
       "description": "Verify FR-009 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "CI-mirror verify-a2 at d13e0d6 (code = 4eef811) A2 OVERALL GREEN 2026-12-11 (~/agent-bus-work/da71c6be/p1fix/s4e2b/v-final.log)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5",
+      "verified_at": "2026-12-11T20:23:31.787604+00:00",
+      "notes": "TestHostedLaunchAllowed internal/core/hosted_launch_shipped_test.go:7 and hosted_launch_test.go:7: windows and unknown refused for every provider in both build variants."
     },
     {
       "criterion_id": "FR-010",
