@@ -528,14 +528,14 @@ controller restart. A redeemed reservation needs affirmative teardown evidence.
 
 ## Slice 4e.2b known-limit reconciliation (2026-12-06)
 
-Claude Code ships on Linux and macOS following live runs r8 + r9 (2026-12-08, 2026-12-10), accepted by Kent with the r9 Teardown B operator-step miss waived. The live pin is T3 v0.1.14 under the 2026-12-08 C-005 amendment. Codex admission remains closed. The Codex live run of 2026-12-11 recorded D1 prompted, D2 prompted with the read-only sandbox path not reached, and D3 still_prompted. Kent then chose carrier A (approve each attach). Source review showed that an approved attach still runs in T3's read-only, no-network sandbox, so A alone cannot work, and Kent parked hosted Codex.
+Claude Code ships on Linux and macOS following live runs r8 + r9 (2026-12-08, 2026-12-10), accepted by Kent with the r9 Teardown B operator-step miss waived. The live pin is T3 v0.1.14 under the 2026-12-08 C-005 amendment. Codex admission remains closed. The Codex live run of 2026-12-11 recorded D1 prompted, D2 prompted with the read-only sandbox path not reached, and D3 still_prompted. Kent then chose carrier A (approve each attach). Source review showed that an approved attach still runs in T3's read-only, no-network sandbox, so A alone most likely cannot work (source review, verified by Codex; the denial-retry and escalation routes are not live-tested), and Kent parked hosted Codex.
 
 ### Slice 4e.2a1
 
 | Limits | Disposition |
 |---|---|
 | KL1–KL6 | Retain the single-user boundary (kentonium3/agent-bus#119), turn visibility, first-reader residual, thread check, loss of an unredeemed handle on restart and process-local origin binding. Use `agent-bus session stop --seat <seat>` to release an unbound reservation or a redeemed seat with affirmative launcher evidence. |
-| KL7 | Retain the Claude pre-allow scope confirmed by live C1–C4. The Codex probe ran on 2026-12-11. Carrier A alone cannot work under T3's read-only, no-network sandbox, so hosted Codex is parked. |
+| KL7 | Retain the Claude pre-allow scope confirmed by live C1–C4. The Codex probe ran on 2026-12-11. Carrier A alone most likely cannot work under T3's read-only, no-network sandbox (source review, verified by Codex; the denial-retry and escalation routes are not live-tested), so hosted Codex is parked. |
 | KL8, KL9, KL12, KL25 | A handle or proof lost before the proof file is written remains unrecoverable. Case-2 stop releases an unbound placeholder. Once redeemed, release requires affirmative launcher evidence. A journaled dispatch refusal may still require reconciliation. |
 | KL10 | Retire the proof-output exception under PD-8. WP03's `cli/recovery.go` strips `launch_proof` on replay. `TestHostedAttachUncertainJoinHandleOnlyInAttempt` checks the planted proof and normal attach's 0600 proof file. Retention of owner-only attempt material remains inside D73. |
 | KL11, KL16–KL18 | Retain the crash window, deadline-test lower bound, one-sided D66 status plant and assignment-check fixture limits. |
