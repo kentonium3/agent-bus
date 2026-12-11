@@ -27,7 +27,7 @@
   "mission_base_sha": "12bcbf244f835e0bcad41cec892046d968a59587",
   "mission_branch": "kitty/mission-slice-4e2b-hosted-live-flip-01M94920",
   "mission_id": "01M949209FTKMHMV2H3VA065M7",
-  "mission_number": null,
+  "mission_number": 21,
   "mission_slug": "slice-4e2b-hosted-live-flip-01M94920",
   "mission_type": "software-dev",
   "pr_bound": true,
