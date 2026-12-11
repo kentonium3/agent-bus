@@ -2,7 +2,7 @@
   "mission_slug": "slice-4e2b-hosted-live-flip-01M94920",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
@@ -128,11 +128,11 @@
       "criterion_id": "FR-013",
       "description": "Verify FR-013 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "CI-mirror verify-a2 at d13e0d6 (code = 4eef811) A2 OVERALL GREEN 2026-12-11 (~/agent-bus-work/da71c6be/p1fix/s4e2b/v-final.log)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5",
+      "verified_at": "2026-12-11T20:23:43.446620+00:00",
+      "notes": "TestHostedPreallowSettingsQuoting internal/cli/hosted_preallow_integration_test.go:178 ($, backtick, newline, backslash-dollar, double quote); KL20 narrowed (contract-tests.md:546)."
     }
   ],
   "negative_invariants": []
