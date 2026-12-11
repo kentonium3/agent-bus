@@ -196,7 +196,7 @@ func TestHostedSuiteAttachJoin(t *testing.T) {
 	}
 
 	// A live-provisioned CLI home must have a Base identity for the agent's first join.
-	s := newHostedLiveSuite(t, t.Context(), hostedProviders[1], t.TempDir(), tagged, os.Getenv("AGENT_BUS_4D_PRODUCT_BIN"))
+	s := newHostedLiveSuite(t, t.Context(), hostedProviders[1], hostedValue(filepath.EvalSymlinks(t.TempDir()))(t), tagged, os.Getenv("AGENT_BUS_4D_PRODUCT_BIN"))
 	s.double = t3double.New(nil)
 	s.base = s.double.Base(t)
 	s.double.SetProjects(t3double.Project{ID: managedProject, WorkspaceRoot: s.workspace})

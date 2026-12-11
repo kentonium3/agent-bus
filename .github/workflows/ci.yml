@@ -365,13 +365,13 @@ jobs:
           AGENT_BUS_4D_PRODUCT_BIN: ${{ runner.temp }}/agent-bus-release
         shell: bash
         run: |
-          out="$("$RUNNER_TEMP/hosted-integration.test" -test.timeout=4m -test.v -test.run '^TestHostedSuiteAttachJoin$')"
+          out="$("$RUNNER_TEMP/hosted-integration.test" -test.timeout=4m -test.v -test.run '^TestHostedSuiteAttachJoin$')" || { printf '%s\n' "$out"; exit 1; }
           printf '%s\n' "$out"
           grep -Fq -- '--- PASS: TestHostedSuiteAttachJoin' <<<"$out"
-          out="$(go test -mod=readonly -count=1 -v -tags hostedintegration,contractclock -run '^TestHostedMaintain$' ./internal/cli)"
+          out="$(go test -mod=readonly -count=1 -v -tags hostedintegration,contractclock -run '^TestHostedMaintain$' ./internal/cli)" || { printf '%s\n' "$out"; exit 1; }
           printf '%s\n' "$out"
           grep -Fq -- '--- PASS: TestHostedMaintain' <<<"$out"
-          out="$("$RUNNER_TEMP/hosted-integration.test" -test.timeout=4m -test.v -test.run '^TestHostedUnredeemedUncertainCloseout$')"
+          out="$("$RUNNER_TEMP/hosted-integration.test" -test.timeout=4m -test.v -test.run '^TestHostedUnredeemedUncertainCloseout$')" || { printf '%s\n' "$out"; exit 1; }
           printf '%s\n' "$out"
           grep -Fq -- '--- PASS: TestHostedUnredeemedUncertainCloseout' <<<"$out"
           for repeat in 1 2 3; do
