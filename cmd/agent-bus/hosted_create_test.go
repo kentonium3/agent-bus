@@ -22,6 +22,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,6 +36,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
 	"github.com/kentonium3/agent-bus/internal/contracttest/fixture"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/core"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
@@ -91,14 +93,31 @@ type hostedProvider struct{ driver, model, instance string }
 var hostedProviders = [...]hostedProvider{{"claude_code", "claude-model", "claude-instance"}, {"codex", "codex-model", "codex-instance"}}
 var hostedLoad = install.LoadT3Pairing
 
-// hostedRun reserves the last two minutes for verification, even after a signal.
-func hostedRun(t *testing.T, verify func(context.Context)) (context.Context, context.CancelFunc) {
-	signals, stop := signal.NotifyContext(t.Context(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
-	deadline := time.Now().Add(15 * time.Minute)
-	if outer, ok := t.Deadline(); ok && outer.Add(-time.Second).Before(deadline) {
-		deadline = outer.Add(-time.Second)
+type hostedRunMode bool
+
+const (
+	hostedOfflineRun hostedRunMode = false
+	hostedLiveRun    hostedRunMode = true
+)
+
+func hostedRunDeadlines(now, outer time.Time, mode hostedRunMode) (work, teardown time.Time) {
+	runCap := 15 * time.Minute
+	if mode == hostedLiveRun {
+		runCap = 120 * time.Minute
 	}
-	ctx, cancel := context.WithDeadline(signals, deadline.Add(-2*time.Minute))
+	teardown = now.Add(runCap)
+	if cutoff := outer.Add(-time.Second); !outer.IsZero() && cutoff.Before(teardown) {
+		teardown = cutoff
+	}
+	return teardown.Add(-2 * time.Minute), teardown
+}
+
+// hostedRun reserves the last two minutes for verification, even after a signal.
+func hostedRun(t *testing.T, mode hostedRunMode, verify func(context.Context)) (context.Context, context.CancelFunc) {
+	signals, stop := signal.NotifyContext(t.Context(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
+	outer, _ := t.Deadline()
+	work, deadline := hostedRunDeadlines(time.Now(), outer, mode)
+	ctx, cancel := context.WithDeadline(signals, work)
 	t.Cleanup(func() {
 		cancel()
 		defer stop()
@@ -159,7 +178,9 @@ func (s *hostedSuite) providerSequence(ctx context.Context, p hostedProvider, pr
 	replay(contract.CodeOK)
 	projection, err := s.environment.Lookup(ctx, s.credential, thread)
 	// Match the double's projection and first launch result using this row's thread ID.
-	empty := t3.Projection{Thread: struct{ ID string }{thread}, Messages: []struct{}{}, Runs: []t3.Run{}}
+	empty := t3.Projection{Messages: []struct{}{}, Runs: []t3.Run{}}
+	empty.Thread.ID = thread
+	empty.Thread.ArchivedAt = json.RawMessage("null")
 	must(t, err == nil && thread != "" && reflect.DeepEqual(projection, empty) && create != nil &&
 		reflect.DeepEqual(*create, launchReply{ThreadID: thread, Projection: empty, Resumed: new(bool)}), "create or exact lookup shape")
 	armed = true
@@ -196,7 +217,7 @@ func requireHostedExecutables(t *testing.T) {
 func TestHostedProviderSequence(t *testing.T) {
 	requireHostedExecutables(t)
 	var work context.Context
-	ctx, cancel := hostedRun(t, func(verify context.Context) {
+	ctx, cancel := hostedRun(t, hostedOfflineRun, func(verify context.Context) {
 		outer, outerOK := t.Deadline()
 		end, endOK := verify.Deadline()
 		cutoff, workOK := work.Deadline()
@@ -235,7 +256,7 @@ func TestHostedCreateVector(t *testing.T) {
 	}{
 		{"hc-hosted-transport-pairing", hostedTransportRows}, {"hc-hosted-pairing-restore", hostedRestoreRows},
 		{"hc-launch-lost-reply", hostedLostRows}, {"hc-launch-lookup-reopen", hostedLookupRows},
-		{"hc-hosted-create-closed-control", hostedClosedRows},
+		{"hc-hosted-create-closed-control", hostedClosedRows}, {"hc-hosted-create-open-control", hostedOpenRows},
 		{"hc-hosted-origin-mismatch", hostedOriginRows},
 	} {
 		t.Run(vector.id, func(t *testing.T) {
@@ -243,16 +264,6 @@ func TestHostedCreateVector(t *testing.T) {
 				requireHostedExecutables(t)
 			} else if vector.id != "hc-hosted-transport-pairing" && os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN") == "" {
 				t.Skip("managed fixture executable missing")
-			}
-			if vector.id == "hc-hosted-create-closed-control" {
-				ordinary := filepath.Join(t.TempDir(), "ordinary-shipped")
-				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-				defer cancel()
-				cmd := exec.CommandContext(ctx, "go", "build", "-mod=readonly", "-o", ordinary, "./cmd/agent-bus")
-				cmd.Dir = hostedModuleRoot()
-				cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off", "GOWORK=off", "GOTELEMETRY=off", "GOVCS=*:off")
-				must(t, cmd.Run() == nil, "ordinary shipped helper build")
-				t.Setenv("AGENT_BUS_4D_ORDINARY_BIN", ordinary)
 			}
 			for _, p := range hostedProviders {
 				t.Run(strings.TrimSuffix(p.driver, "_code"), func(t *testing.T) { vector.test(t, p) })
@@ -491,6 +502,9 @@ const (
 type hostedSuite struct {
 	t *testing.T
 	hostedProvider
+	live                                                                                                                bool
+	baseBearer                                                                                                          string
+	workspace                                                                                                           string
 	dir, root, state, base, candidate, release, worker, childLog, key, origin, bearer, requestLog, launchID, attemptRef string
 	controllerLogs                                                                                                      *[]string
 	double                                                                                                              *t3double.Fixture
@@ -515,7 +529,7 @@ func newHostedSuiteContext(t *testing.T, ctx context.Context, p hostedProvider, 
 	must(t, err == nil, "private fixture directory")
 	s := newHostedSuiteIn(t, ctx, p, dir, os.Getenv("AGENT_BUS_4D_CANDIDATE_BIN"), os.Getenv("AGENT_BUS_4D_PRODUCT_BIN"))
 	s.double, s.base, s.worker = double, double.Base(t), hostedValue(os.Executable())(t)
-	double.SetProjects(t3double.Project{ID: managedProject, WorkspaceRoot: dir})
+	double.SetProjects(t3double.Project{ID: managedProject, WorkspaceRoot: s.workspace})
 	s.clock = clockwire.Wire(t.TempDir())
 	s.env = append(s.env, clockwire.Env+"="+string(s.clock))
 	host, _, err := net.SplitHostPort(strings.TrimPrefix(double.Origin(), "http://"))
@@ -524,7 +538,7 @@ func newHostedSuiteContext(t *testing.T, ctx context.Context, p hostedProvider, 
 
 func newHostedSuiteIn(t *testing.T, ctx context.Context, p hostedProvider, dir, candidate, release string) *hostedSuite {
 	must(t, os.Chmod(dir, 0700) == nil, "private fixture directory")
-	return &hostedSuite{t: t, ctx: ctx, dir: dir, hostedProvider: p, stop: func() {}, root: filepath.Join(dir, "root"),
+	return &hostedSuite{t: t, ctx: ctx, dir: dir, workspace: dir, hostedProvider: p, stop: func() {}, root: filepath.Join(dir, "root"),
 		candidate: candidate, release: release, key: filepath.Join(dir, "key"), childLog: filepath.Join(dir, "children"),
 		state: filepath.Join(dir, "agent-bus"), clock: clockwire.Wire(dir), now: time.Now().UTC().Truncate(time.Millisecond),
 		env: []string{"HOME=" + dir, "XDG_CONFIG_HOME=" + dir, "XDG_STATE_HOME=" + dir, "PATH=" + os.Getenv("PATH")}}
@@ -549,12 +563,38 @@ func (s *hostedSuite) provision(host string, err error) *hostedSuite {
 	s.client = hostedValue(fixture.HostedClient(trust))(t)
 	t.Cleanup(s.client.CloseIdleConnections)
 	s.start(s.candidate)
-	setup := fixture.HostedSeat{Project: managedProject, Seat: managedSeat, Role: managedRole, Machine: managedMachine, Driver: p.driver, Workspace: dir, Instructions: "Fixture"}
-	must(t, setup.Provision(s.post) == nil, "provision hosted seat")
+	must(t, s.hostedSeat().Provision(func(path, key string, body map[string]any) []byte {
+		if export, ok := body["export"].(map[string]any); s.live && ok {
+			// Hosted attach reports readiness. Plan and publish share this export.
+			if roles := export["roles"].([]core.RoleEntry); !slices.Contains(roles[0].Grants, "observe") {
+				roles[0].Grants = append(roles[0].Grants, "observe")
+			}
+		}
+		return s.post(path, key, body)
+	}) == nil, "provision hosted seat")
 	config := fmt.Appendf(nil, `{"models":{%q:%q}}`, p.driver, p.model)
 	must(t, os.WriteFile(filepath.Join(s.state, "hosted.json"), config, 0600) == nil, "fixture hosted model")
+	if s.live {
+		registration := filepath.Join(dir, "registration")
+		s.call(s.candidate, contract.CodeOK, "identity", "issue", "--max-registrations", "1", "--expires-in-seconds", "120", "--secret-out", registration)
+		s.call(s.candidate, contract.CodeOK, "identity", "register", "--registration-secret-file", registration, "--provider", p.driver, "--model", p.model)
+		// Read only the suite-generated bearer for the live evidence scan.
+		bearers := hostedValue(platform.ReadOwnerFile(filepath.Join(s.state, "bearers.json")))(t)
+		s.baseBearer = hostedDecode[struct{ Base struct{ Bearer string } }](t, bearers).Base.Bearer
+		must(t, s.baseBearer != "", "suite Base credential unavailable for evidence scan")
+	}
 	s.stop()
 	return s
+}
+
+func (s *hostedSuite) hostedSeat() fixture.HostedSeat {
+	seat := fixture.HostedSeat{Project: managedProject, Seat: managedSeat, Role: managedRole, Machine: managedMachine,
+		Driver: s.driver, Workspace: s.workspace, Instructions: "Fixture"}
+	if s.live {
+		// Production requires an explicit policy value. This window is live test policy.
+		seat.LaunchJoinSeconds = 300
+	}
+	return seat
 }
 
 func (s *hostedSuite) command(ctx context.Context, binary string, args ...string) *exec.Cmd {
@@ -990,29 +1030,123 @@ func hostedClosedRows(t *testing.T, p hostedProvider) {
 		want      contract.Code
 	}{
 		{"unowned", "fixture-unowned-create", contract.CodeBusy}, {"failed", failed, contract.CodeStateConflict},
-		{"nil-hook", managedKey, contract.CodeBusy}, {"positive", managedKey, contract.CodeOK},
+		{"closed-retry", managedKey, contract.CodeBusy},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			s.t = t
 			key := filepath.Join(s.dir, row.name+"-key")
 			must(t, os.WriteFile(key, []byte(row.key+"\n"), 0600) == nil, "control key")
-			bin, args := os.Getenv("AGENT_BUS_4D_ORDINARY_BIN"), s.startArgs(key)
-			if row.name != "nil-hook" {
+			bin, args := s.release, s.startArgs(key)
+			if row.name != "closed-retry" {
 				bin, args = s.worker, s.workerArgs("", args...)
 			}
 			receipt := hostedDecode[map[string]any](t, s.call(bin, row.want, args...))
-			if row.want == contract.CodeOK {
-				_, payload := s.launchPayload()
-				s.effects(before.Launch+1, 1, before.Projection+1, payload)
-				must(t, len(s.read(s.childLog)) == 0, "positive create without a terminal child")
-				return
-			}
 			data, _ := receipt["data"].(map[string]any)
 			must(t, (row.name != "unowned" || data["own_reservation"] == false) && (row.name != "failed" || receipt["replayed"] == true), "unowned or failed receipt evidence")
 			noWrites(t, before)
 		})
 		s.t = t
 	}
+}
+
+// hostedOpenRows guards against a fixture passing solely by seeding the reservation.
+func hostedOpenRows(t *testing.T, p hostedProvider) {
+	tagged := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
+	must(t, filepath.IsAbs(tagged), "tagged candidate required")
+	s := newHostedSuite(t, p, t3double.New(nil))
+	s.environment, s.credential = s.pair(s.double, s.base)
+	s.start(tagged)
+	s.call(s.worker, contract.CodeOK, s.workerArgs("", s.startArgs(s.key)...)...)
+	// The create-only worker leaves the reservation unredeemed. W1 requires
+	// the controller to project that fact while still refusing direct evidence.
+	step := model.HTTPStep{Method: http.MethodGet, Path: "/v1/seat/status", Auth: fmt.Appendf(nil, `{"literal":%q}`, s.bearer)}
+	reply, err := fixture.SendHTTP(s.ctx, s.client, s.origin, &step, url.Values{"seat": {managedSeat}}.Encode(), false, nil, "")
+	must(t, err == nil && reply.Status == http.StatusOK, "controller seat status")
+	status := hostedDecode[struct {
+		Code contract.Code
+		Data struct {
+			Seat struct {
+				State       string
+				HoldEpoch   uint64 `json:"hold_epoch"`
+				Reservation struct {
+					Launch   string `json:"launch_id"`
+					Redeemed *bool
+				}
+			}
+		}
+	}](t, reply.Body)
+	s.launchID = status.Data.Seat.Reservation.Launch
+	must(t, status.Code == contract.CodeOK && status.Data.Seat.State == "starting" && s.launchID != "", "real start wrote its reservation")
+	redeemed := status.Data.Seat.Reservation.Redeemed
+	must(t, redeemed != nil && !*redeemed, "starting hosted reservation must project redeemed=false")
+	report := hostedValue(json.Marshal(map[string]any{"schema_version": 1, "seat": managedSeat,
+		"launch_id": s.launchID, "hold_epoch": status.Data.Seat.HoldEpoch, "process": "alive"}))(t)
+	s.http("POST", "seat/report", "fixture-unredeemed-report", string(report), contract.CodeStateConflict, "")
+	_, payload := s.launchPayload()
+	s.effects(1, 1, 1, payload)
+	must(t, len(s.read(s.childLog)) == 0, "hosted create launched no terminal child")
+}
+
+func TestHostedUnredeemedUncertainCloseout(t *testing.T) {
+	requireHostedExecutables(t)
+	// Skip only when a required fixture executable is absent.
+	tagged := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
+	if tagged == "" {
+		t.Skip("managed fixture executable missing: set AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
+	}
+
+	// After the join deadline the controller must refuse forced evidence on
+	// the unredeemed reservation and still let an operator stop release it.
+	s := newHostedSuite(t, hostedProviders[0], t3double.New(nil))
+	s.start(tagged)
+	started := hostedDecode[struct {
+		Data struct {
+			Launch struct {
+				ID       string `json:"launch_id"`
+				Deadline string `json:"join_deadline"`
+			}
+		}
+	}](t, s.http("POST", "seat/start", managedKey, hostedStartBody("new"), contract.CodeOK, ""))
+	launch := started.Data.Launch
+	deadline := hostedValue(contract.ParseTime(launch.Deadline))(t).Add(time.Millisecond)
+	must(t, s.clock.Mark(clockwire.Time, deadline) == nil && s.clock.Mark(clockwire.Sweep, deadline) == nil, "advance logical join deadline")
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	_, err := s.clock.Wait(ctx, clockwire.Swept, deadline)
+	must(t, err == nil, "join deadline swept (tagged controller needs contractclock)")
+
+	step := model.HTTPStep{Method: http.MethodGet, Path: "/v1/seat/status", Auth: fmt.Appendf(nil, `{"literal":%q}`, s.bearer)}
+	reply, err := fixture.SendHTTP(s.ctx, s.client, s.origin, &step, url.Values{"seat": {managedSeat}}.Encode(), false, nil, "")
+	must(t, err == nil && reply.Status == http.StatusOK, "controller seat status")
+	status := hostedDecode[struct {
+		Code contract.Code
+		Data struct {
+			Seat struct {
+				State       string
+				HoldEpoch   uint64 `json:"hold_epoch"`
+				Reservation struct {
+					LaunchID string `json:"launch_id"`
+					Redeemed *bool
+				}
+			}
+		}
+	}](t, reply.Body)
+	seat := status.Data.Seat
+	must(t, status.Code == contract.CodeOK && seat.State == "uncertain", "join deadline left the seat uncertain")
+	reservation := seat.Reservation
+	must(t, reservation.LaunchID != "" && reservation.LaunchID == launch.ID && reservation.Redeemed != nil && !*reservation.Redeemed,
+		"uncertain seat must retain the reservation and explicitly project redeemed=false")
+	report := fmt.Sprintf(`{"schema_version":1,"seat":%q,"launch_id":%q,"hold_epoch":%d,"process":"alive"}`, managedSeat, launch.ID, seat.HoldEpoch)
+	s.http("POST", "seat/report", "fixture-uncertain-report", report, contract.CodeStateConflict, "")
+	stop := hostedDecode[struct {
+		Data struct {
+			Seat struct {
+				State       string
+				Reservation *struct{}
+			}
+		}
+	}](t, s.call(tagged, contract.CodeOK, "session", "stop", "--seat", managedSeat))
+	must(t, stop.Data.Seat.State == "vacant" && stop.Data.Seat.Reservation == nil, "session stop releases the unredeemed uncertain seat")
 }
 
 func hostedRestoreRows(t *testing.T, p hostedProvider) {

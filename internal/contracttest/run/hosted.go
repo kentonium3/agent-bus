@@ -1002,7 +1002,8 @@ func handleHostedCreateCheck(ctx context.Context, x *executor, step model.Step, 
 		return errors.New("invalid hosted_create_check arguments")
 	}
 	switch x.vectorID {
-	case "hc-hosted-transport-pairing", "hc-hosted-pairing-restore", "hc-launch-lost-reply", "hc-launch-lookup-reopen", "hc-hosted-create-closed-control", "hc-hosted-origin-mismatch":
+	case "hc-hosted-transport-pairing", "hc-hosted-pairing-restore", "hc-launch-lost-reply", "hc-launch-lookup-reopen", "hc-hosted-create-closed-control",
+		"hc-hosted-create-open-control", "hc-hosted-origin-mismatch":
 	default:
 		return errors.New("unsupported hosted_create_check vector")
 	}
@@ -1011,7 +1012,15 @@ func handleHostedCreateCheck(ctx context.Context, x *executor, step model.Step, 
 		return errors.New("hosted create requires absolute helper paths")
 	}
 	const pkg, test = "cmd/agent-bus", "TestHostedCreateVector"
-	return x.runHostedTest(ctx, pkg, test, x.vectorID, []string{"AGENT_BUS_4D_CANDIDATE_BIN=" + x.cli, "AGENT_BUS_4D_PRODUCT_BIN=" + release},
+	fixtureEnv := []string{"AGENT_BUS_4D_CANDIDATE_BIN=" + x.cli, "AGENT_BUS_4D_PRODUCT_BIN=" + release}
+	if x.vectorID == "hc-hosted-create-open-control" {
+		tagged := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
+		if !filepath.IsAbs(tagged) {
+			return errors.New("hosted open control requires an absolute tagged candidate path")
+		}
+		fixtureEnv = append(fixtureEnv, "AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN="+tagged)
+	}
+	return x.runHostedTest(ctx, pkg, test, x.vectorID, fixtureEnv,
 		[]string{"tool", "test2json", "-p", "github.com/kentonium3/agent-bus/" + pkg, testBin, "-test.v=test2json", "-test.timeout=4m",
 			"-test.run=^" + test + "$/^" + x.vectorID + "$"}, "claude", "codex")
 }

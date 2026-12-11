@@ -38,7 +38,7 @@ func seedReceipt(tx *storage.Tx, operation, session, key string, at time.Time) e
 	tx.Change(storage.Change{By: "command", Name: operation})
 	owner, data := "status", fmt.Sprintf(`{"observation":{"id":%q,"applied":true},"readiness":null}`, key)
 	switch operation {
-	case sessionRefresh:
+	case sessionRefresh, "seat.renew":
 		owner, data = "membership", fmt.Sprintf(`{"session":{"id":%q}}`, session)
 	case "message.send":
 		owner, data = "messaging", "{}"
@@ -188,6 +188,34 @@ func TestRetentionStrictAgeAndAtomicAccounting(t *testing.T) {
 			checkCounter(t, f.store, s, "requests.refused", 3)
 		})
 	}
+}
+
+func TestRetentionSettlesHostedRenewalReceipts(t *testing.T) {
+	// Risk: recurring renewals could accumulate after a session ends or lose replay receipts while it lives.
+	f := newStatusFixture(t)
+	live := fmt.Sprintf("s-%026d", 2)
+	clock := &statusClock{testTime.Add(8 * 24 * time.Hour)}
+	s := New(f.store.Owner("status"), clock, Deps{
+		Ended: func(*storage.Tx) ([]string, error) { return []string{testSession}, nil },
+	})
+	requireNoStatusError(t, f.store.Update(func(tx *storage.Tx) error {
+		requireNoStatusError(t, seedReceipt(tx, "seat.renew", testSession, "ended-renewal", testTime))
+		return seedReceipt(tx, "seat.renew", live, "live-renewal", testTime)
+	}))
+	requireNoStatusError(t, f.store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(clock.Now())
+		count, err := s.RetainRule(tx, settledReservation, clock.Now())
+		requireNoStatusError(t, err)
+		if count != 1 {
+			t.Errorf("reclaimed %d renewal receipts, want 1", count)
+		}
+		return nil
+	}))
+	requireNoStatusError(t, f.store.View(func(tx *storage.Tx) error {
+		checkReceipt(t, tx, testSession, "ended-renewal", false)
+		checkReceipt(t, tx, live, "live-renewal", true)
+		return nil
+	}))
 }
 
 func TestRetentionPreservesProtectedObservationsAndReceipts(t *testing.T) {

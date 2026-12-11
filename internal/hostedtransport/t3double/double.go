@@ -369,7 +369,7 @@ func projection(id string, runs ...run) string {
 		runs = []run{}
 	}
 	data, _ := json.Marshal(runs)
-	return `{"thread":{"id":` + jsonString(id) + `},"messages":[],"runs":` + string(data) + `}`
+	return `{"thread":{"id":` + jsonString(id) + `,"archivedAt":null},"messages":[],"runs":` + string(data) + `}`
 }
 
 func jsonString(value string) string {
@@ -566,7 +566,11 @@ func (f *Fixture) lookup(payload []byte) (string, Action) {
 		return `{"_tag":"Failure","cause":[{"_tag":"Fail","error":{"_tag":"OrchestrationV2GetThreadProjectionError","threadId":` +
 			jsonString(req.ThreadID) + `,"message":"thread missing"}}]}`, a
 	}
-	return success(projection(req.ThreadID, runs...)), a
+	body := projection(req.ThreadID, runs...)
+	if a.Mode == "archived" {
+		body = strings.Replace(body, `"archivedAt":null`, `"archivedAt":"2026-01-01T00:00:00.000Z"`, 1)
+	}
+	return success(body), a
 }
 
 func (f *Fixture) hasThread(threadID string) bool {

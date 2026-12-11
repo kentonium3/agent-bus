@@ -35,6 +35,8 @@ func (s *Service) seatOps() []op.Op {
 	if configureHostedReport != nil {
 		configureHostedReport(s, &report)
 	}
+	renew := post("seat.renew", hostedRenewShape, s.renewHostedSeat)
+	renew.Replay = s.replayHostedRenewal
 	stop := post("session.stop", seatEvidenceShape(true), s.stopSeat)
 	stop.Replay = s.replaySeatResult
 	start := post("seat.start", seatStartShape, s.startSeat)
@@ -44,7 +46,7 @@ func (s *Service) seatOps() []op.Op {
 			contract.RequiredMember("machine", slugShape), contract.RequiredMember("backend", strEnum("terminal", "hosted")), contract.RequiredMember("provider", strEnum("claude_code", "codex")),
 			contract.Member{Name: "workspace", Shape: seatPath}, contract.Member{Name: "remove", Shape: boolShape}), s.configureSeat),
 		post("seat.pause", versioned(seatMember, contract.Member{Name: "release", Shape: boolShape}), s.pauseSeat),
-		report, stop, start,
+		report, renew, stop, start,
 		{Name: "seat.status", Method: "GET", Bearers: op.Operator | op.Session, OK: 200, PureRead: true, Shape: seatQuery, Handle: s.seatStatus},
 	}
 }
@@ -67,6 +69,7 @@ type seatLaunchView struct {
 	Dispatch            string `json:"dispatch"`
 	Process             string `json:"process"`
 	PredecessorLaunchID string `json:"predecessor_launch_id,omitempty"`
+	Redeemed            *bool  `json:"redeemed,omitempty"`
 }
 
 type seatLaunch struct {
@@ -228,9 +231,25 @@ func (s *Service) seatStatus(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, seatForbidden("roster")
 		}
 	}
-	result, err := s.seatResult(c, r, contract.CodeOK)
-	result.Scope = &contract.Scope{Seat: r.ID}
-	return result, err
+	view := s.seatView(c, r)
+	data := map[string]any{"seat": view}
+	if r.Backend == "hosted" && r.Reservation != nil {
+		launch := *view.Launch
+		launch.Redeemed = new(r.Reservation.Proof != hostedPlaceholderDigest)
+		view.Launch = &launch
+		data["seat"] = view
+		if claim := r.Reservation.HostedCreateClaim; claim != "" && c.Principal.Kind == op.Operator && r.Reservation.Launcher == c.Principal.CredentialID {
+			type claimedReservation struct {
+				seatLaunchView
+				Claim string `json:"hosted_create_claim"`
+			}
+			data["seat"] = struct {
+				seatView
+				Reservation claimedReservation `json:"reservation"`
+			}{view, claimedReservation{launch, claim}}
+		}
+	}
+	return contract.Result{Code: contract.CodeOK, Data: data, Scope: &contract.Scope{Seat: r.ID}}, nil
 }
 
 func seatForbidden(capability string) error {

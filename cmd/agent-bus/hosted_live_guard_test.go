@@ -15,14 +15,22 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"go/types"
+	"io"
 	"maps"
+	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
@@ -33,7 +41,6 @@ import (
 const hostedMarker, hostedDestinationRefused = ".hosted-run", "evidence_destination_refused"
 
 var hostedSymbol = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
-var hostedProjectID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`) // T3 project ids are opaque (often UUIDs), so not the symbol pattern
 var errHostedBase, errHostedWitness = errors.New("dedicated_base_refused"), errors.New("instance_witness_refused")
 
 // hostedGate returns the symbolic refusal, asking for the typed confirmation only after every other check passes.
@@ -53,8 +60,8 @@ func hostedGate(selector string, env func(string) string, confirm func() bool) s
 
 func hostedLivePrerequisite(ctx context.Context) string {
 	return hostedGate(flag.Lookup("test.run").Value.String(), os.Getenv, func() bool {
-		line, err := readHostedTTY(ctx, os.Stdin, "If this terminal is private and unrecorded, type private-unrecorded: ")
-		return err == nil && line == "private-unrecorded"
+		line, ok := hostedOperatorPrompt(ctx, "If this terminal is private and unrecorded, type private-unrecorded: ", false)
+		return ok && line == "private-unrecorded"
 	})
 }
 
@@ -220,6 +227,11 @@ type hostedEvidenceRow struct {
 	Outcome                 contract.Code
 	Match, Dedup            bool
 	Threads, Messages, Runs int
+	Observation             string `json:",omitempty"`
+	Measurement             *int   `json:",omitempty"`
+	Source                  string `json:"source,omitempty"`
+	Provenance              string `json:"provenance,omitempty"`
+	MeasurementMethod       string `json:"measurement_method,omitempty"`
 }
 
 type hostedEvidence struct {
@@ -229,17 +241,32 @@ type hostedEvidence struct {
 	Accounts                                map[string]string
 }
 
+func hostedEvidenceRowValid(row hostedEvidenceRow) bool {
+	switch row.Checkpoint {
+	case "NFR-001":
+		return row.Observation == "" && row.Measurement != nil && *row.Measurement > 0 && row.MeasurementMethod == ""
+	case "O4":
+		if row.Observation == "fail" && row.Measurement == nil {
+			return row.MeasurementMethod == ""
+		}
+		return slices.Contains(hostedObservationValues(row.Checkpoint), row.Observation) && row.Measurement != nil &&
+			*row.Measurement >= 0 && (row.MeasurementMethod == "direct" || row.MeasurementMethod == "upper_bound")
+	default:
+		return row.Measurement == nil && row.MeasurementMethod == "" && slices.Contains(hostedObservationValues(row.Checkpoint), row.Observation)
+	}
+}
+
 var hostedCaptureChannels = [...]string{"argv", "env", "stdout", "stderr", "controller_log", "t3_stdout", "t3_stderr"}
 
 // writeHostedEvidence scans every required capture and the record, then exclusively creates a 0600 file in the
 // harness-created 0700 directory. A missing capture leaves the criterion pending and the file unwritten.
-func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]string, code, bearer string) string {
-	if code == "" || bearer == "" {
+func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]string, secrets ...string) string {
+	if len(secrets) == 0 || slices.Contains(secrets, "") {
 		return "evidence_secrets_unavailable"
 	}
 	for _, channel := range hostedCaptureChannels {
 		capture, ok := captures[channel]
-		if failure := hostedCaptureFailure(channel, capture, ok, code, bearer); failure != "" {
+		if failure := hostedCaptureFailure(channel, capture, ok, secrets...); failure != "" {
 			return failure
 		}
 	}
@@ -247,13 +274,11 @@ func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]
 	if err != nil || len(data) > hostedCaptureLimit {
 		return "evidence_unavailable"
 	}
-	if failure := hostedCaptureFailure("evidence", string(data), true, code, bearer); failure != "" {
+	if failure := hostedCaptureFailure("evidence", string(data), true, secrets...); failure != "" {
 		return failure
 	}
 	for _, row := range record.Rows {
-		if !slices.ContainsFunc(hostedProviders[:], func(p hostedProvider) bool { return p.driver == row.Provider }) ||
-			!slices.Contains([]string{"select", "create", "lookup", "changed_payload", "hosted_journal", "hosted_reply"}, row.Checkpoint) ||
-			!slices.Contains([]contract.Code{contract.CodeOK, contract.CodeRetryKeyReused, contract.CodeOutcomeUnknown}, row.Outcome) {
+		if !slices.ContainsFunc(hostedProviders[:], func(p hostedProvider) bool { return p.driver == row.Provider }) || !hostedEvidenceRowValid(row) {
 			return "evidence_symbol_refused"
 		}
 	}
@@ -276,6 +301,158 @@ func writeHostedEvidence(dir string, record hostedEvidence, captures map[string]
 		return "evidence_write_failed"
 	}
 	return ""
+}
+
+// TestHostedLiveGuardOperatorRead guards against aborting live setup, observation or teardown
+// while the operator is still working, or continuing after terminal EOF.
+func TestHostedLiveGuardOperatorRead(t *testing.T) {
+	readAfterIdle := func(t *testing.T, answer string) string {
+		t.Helper()
+		polls := 0
+		line, ok := hostedReadOperatorLine(t.Context(), 0, func(fds []unix.PollFd, timeout int) (int, error) {
+			polls++
+			if polls*timeout <= int((5 * time.Minute).Milliseconds()) {
+				return 0, nil
+			}
+			fds[0].Revents = unix.POLLIN
+			return 1, nil
+		}, func(buf []byte) (int, error) {
+			return copy(buf, answer+"\n"), nil
+		})
+		if !ok || line != answer || polls <= 6000 {
+			t.Fatalf("operator input after five idle minutes was refused after %d polls", polls)
+		}
+		return line
+	}
+	t.Run("phase-and-teardown-after-five-minutes", func(t *testing.T) {
+		// Inspect the live call sites so the injected terminal cannot pass by
+		// exercising the uncapped reader while the harness still selects another one.
+		calls := map[string]string{}
+		for _, name := range []string{"hosted_live_test.go", "hosted_live_guard_test.go"} {
+			file := hostedValue(parser.ParseFile(token.NewFileSet(), name, nil, 0))(t)
+			for _, decl := range file.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if !ok || fn.Name.Name != "TestHostedLive" && fn.Name.Name != "hostedLivePrerequisite" {
+					continue
+				}
+				ast.Inspect(fn.Body, func(node ast.Node) bool {
+					call, ok := node.(*ast.CallExpr)
+					if !ok {
+						return true
+					}
+					switch reader := call.Fun.(type) {
+					case *ast.Ident:
+						if reader.Name == "hostedOperatorPrompt" || reader.Name == "hostedLivePrompt" {
+							calls[types.ExprString(call.Args[0])+":"+types.ExprString(call.Args[1])] = reader.Name
+						}
+					case *ast.SelectorExpr:
+						if reader.Sel.Name == "ReadHostedTTY" {
+							calls[types.ExprString(call.Args[0])+":"+types.ExprString(call.Args[2])] = reader.Sel.Name
+						}
+					}
+					return true
+				})
+			}
+		}
+		read := func(site, answer string) string {
+			if reader := calls[site]; reader != "hostedOperatorPrompt" {
+				t.Errorf("%s uses %q, want hostedOperatorPrompt", site, reader)
+				return ""
+			}
+			return readAfterIdle(t, answer)
+		}
+		read("ctx:"+strconv.Quote("If this terminal is private and unrecorded, type private-unrecorded: "), "private-unrecorded")
+		read("verify:"+strconv.Quote("Stop the dedicated T3 and remove the base. Type removed: "), "removed")
+		read("verify:prompt", "")
+		read("ctx:prompt", "a1b2c3d4")
+	})
+	t.Run("eof", func(t *testing.T) {
+		polls := 0
+		_, ok := hostedReadOperatorLine(t.Context(), 0, func(fds []unix.PollFd, _ int) (int, error) {
+			polls++
+			if polls > 1 {
+				t.Fatal("polled again after EOF")
+			}
+			fds[0].Revents = unix.POLLIN
+			return 1, nil
+		}, func([]byte) (int, error) {
+			return 0, io.EOF
+		})
+		if ok || polls != 1 {
+			t.Fatalf("EOF: ok=%v, polls=%d, want false and one poll", ok, polls)
+		}
+	})
+}
+
+// TestHostedLiveGuardRunCap protects the live procedure's operator time and the offline suite's shorter budget.
+func TestHostedLiveGuardRunCap(t *testing.T) {
+	now := time.Now()
+	check := func(name string, mode hostedRunMode, cap time.Duration) {
+		t.Helper()
+		work, teardown := hostedRunDeadlines(now, time.Time{}, mode)
+		if got := teardown.Sub(now); got != cap {
+			t.Errorf("%s run cap = %v, want %v", name, got, cap)
+		}
+		if got := teardown.Sub(work); got != 2*time.Minute {
+			t.Errorf("%s teardown reserve = %v, want 2m", name, got)
+		}
+	}
+	check("live", hostedLiveRun, 120*time.Minute)
+	check("offline", hostedOfflineRun, 15*time.Minute)
+}
+
+// TestHostedLiveGuardRestart protects live observation recording from an unusable controller after restart.
+func TestHostedLiveGuardRestart(t *testing.T) {
+	t.Run("limit", func(t *testing.T) {
+		reads, restarts := 0, 0
+		confirmed := hostedConfirmObservations(func(string) (string, bool) {
+			reads++
+			return "restart", reads <= 9
+		}, func() { restarts++ })
+		if confirmed || reads != 9 || restarts != 8 {
+			t.Fatalf("ninth restart: confirmed=%v, reads=%d, restarts=%d, want false, 9, 8", confirmed, reads, restarts)
+		}
+	})
+	t.Run("controller", func(t *testing.T) {
+		bin := filepath.Join(t.TempDir(), "agent-bus")
+		build := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-o", bin, ".")
+		must(t, build.Run() == nil, "build offline controller")
+		t.Setenv("AGENT_BUS_4D_CANDIDATE_BIN", bin)
+		t.Setenv("AGENT_BUS_4D_PRODUCT_BIN", bin)
+		s := newHostedSuite(t, hostedProviders[0], t3double.New(nil))
+		var logs []string
+		s.controllerLogs = &logs
+		s.start(bin)
+		first := s.requestLog
+		answers := []string{"restart", "observed"}
+		confirmed := s.confirmObservations(bin, func(string) (string, bool) {
+			must(t, len(answers) > 0, "unexpected observation prompt")
+			answer := answers[0]
+			answers = answers[1:]
+			return answer, true
+		})
+		must(t, confirmed && len(answers) == 0 && s.running, "restart then observed leaves the controller running")
+		s.http(http.MethodGet, "health/ready", "", "", contract.CodeOK, "")
+		s.stop()
+		must(t, !s.running && s.requestLog != first && slices.Equal(logs, []string{first, s.requestLog}), "clean stop and both controller logs retained")
+		capture := hostedValue(hostedReadControllerLogs(logs))(t)
+		must(t, capture == string(s.read(first))+"\x00"+string(s.read(s.requestLog)), "evidence includes both controller logs")
+	})
+}
+
+// TestHostedLiveGuardWorkspace keeps suite state and credentials outside the seat's approved workspace.
+func TestHostedLiveGuardWorkspace(t *testing.T) {
+	parent := t.TempDir()
+	private := hostedValue(os.MkdirTemp(parent, "hosted-private-"))(t)
+	s := newHostedLiveSuite(t, t.Context(), hostedProviders[0], private, "", "")
+	must(t, s.workspace != private && filepath.Dir(s.workspace) == parent &&
+		strings.HasPrefix(filepath.Base(s.workspace), "hosted-workspace-"), "live seat workspace must be separate from the private suite directory")
+	info := hostedValue(os.Stat(s.workspace))(t)
+	entries := hostedValue(os.ReadDir(s.workspace))(t)
+	must(t, info.IsDir() && info.Mode().Perm() == 0700 && len(entries) == 0, "live workspace is owner-only and contains no suite files")
+	for _, path := range []string{s.root, s.state, s.key} {
+		must(t, filepath.Dir(path) == private, "suite root, state and key remain private")
+	}
 }
 
 func TestHostedLiveGuard(t *testing.T) {
@@ -394,7 +571,7 @@ func TestHostedLiveGuardWitness(t *testing.T) {
 func TestHostedLiveGuardEvidence(t *testing.T) {
 	dir, code, bearer := hostedValue(os.MkdirTemp(t.TempDir(), "evidence-"))(t), "synthetic-pairing-code", "synthetic-bearer"
 	evidence := filepath.Join(dir, "evidence.json")
-	row := hostedEvidenceRow{Provider: "codex", Checkpoint: "hosted_journal", Outcome: contract.CodeOK}
+	row := hostedEvidenceRow{Provider: "codex", Checkpoint: "D2", Observation: "ok"}
 	record, captures := hostedEvidence{Rows: []hostedEvidenceRow{row}, Machine: "fixture-host", Accounts: map[string]string{"codex": "fixture-login"}}, map[string]string{}
 	write := func() string { return writeHostedEvidence(dir, record, captures, code, bearer) }
 	must(t, hostedCaptureChannels == [...]string{"argv", "env", "stdout", "stderr", "controller_log", "t3_stdout", "t3_stderr"}, "in-process capture set; worker args and IPC move to 4e.2")
@@ -443,6 +620,39 @@ func TestHostedLiveGuardControllerLogs(t *testing.T) {
 	check(false)
 	must(t, os.WriteFile(second, []byte("second"), 0600) == nil, "fixture second log")
 	check(true)
+}
+
+// TestHostedLiveGuardLaunchProof keeps a proof leak from producing clean live evidence.
+func TestHostedLiveGuardLaunchProof(t *testing.T) {
+	state, dir := t.TempDir(), t.TempDir()
+	const firstProof, secondProof = "synthetic-first-launch-proof", "synthetic-second-launch-proof"
+	for launch, proof := range map[string]string{"first": firstProof, "second": secondProof} {
+		launchDir := filepath.Join(state, "launches", launch)
+		must(t, os.MkdirAll(launchDir, 0700) == nil &&
+			os.WriteFile(filepath.Join(launchDir, "proof"), []byte(proof), 0600) == nil, "fixture owner-only proof")
+	}
+	captures := make(map[string]string)
+	for _, channel := range hostedCaptureChannels {
+		captures[channel] = ""
+	}
+	must(t, os.Chmod(dir, 0700) == nil, "private evidence directory")
+	const baseBearer = "synthetic-base-bearer"
+	write := func() string {
+		return writeHostedLiveEvidence(dir, state, hostedEvidence{Machine: "fixture-host"}, captures, "synthetic-bearer", baseBearer)
+	}
+	captures["stdout"], captures["controller_log"] = firstProof, secondProof
+	must(t, write() == "stdout_canary", "saved launch proof in stdout must refuse evidence")
+	captures["stdout"] = ""
+	must(t, write() == "controller_log_canary", "second saved launch proof in controller log must refuse evidence")
+	captures["controller_log"] = ""
+	captures["stdout"] = baseBearer
+	must(t, write() == "stdout_canary", "Base bearer in stdout must refuse evidence")
+	captures["stdout"] = ""
+	path := filepath.Join(state, "launches", "first", "proof")
+	must(t, os.Chmod(path, 0644) == nil && write() == "evidence_secrets_unavailable" &&
+		os.Chmod(path, 0600) == nil, "non-owner-only proof leaves evidence unavailable")
+	_, err := os.Stat(filepath.Join(dir, "evidence.json"))
+	must(t, os.IsNotExist(err) && write() == "", "only clean captures produce evidence")
 }
 
 func TestHostedLiveGuardCaptureBounds(t *testing.T) {
@@ -526,5 +736,122 @@ func TestHostedLiveGuardCaseAlias(t *testing.T) {
 		must(t, os.WriteFile(filepath.Join(path, hostedMarker), []byte(base.nonce), 0600) == nil, "fixture copied marker")
 		resolved := hostedValue(filepath.EvalSymlinks(path))(t)
 		must(t, hostedProtected(resolved) && !base.allows(path), "refuse differently cased protected path")
+	}
+}
+
+// TestHostedLiveGuardPhaseRows guards against recording incomplete, unsafe or unconfirmed observations.
+func TestHostedLiveGuardPhaseRows(t *testing.T) {
+	ids := strings.Fields("D1 D2 D3 O1 O2 O3 O4 O5 L-attach L-ready L-stop L-release L-resume ACK-order J2 launchArgs config-0600 proof-0600 E-clear NFR-001")
+	makeRows := func() []hostedEvidenceRow {
+		var rows []hostedEvidenceRow
+		for _, id := range ids {
+			row := hostedEvidenceRow{Checkpoint: id, Observation: "pass", Source: "driver-measured", Provenance: "test log"}
+			switch id {
+			case "D1":
+				row.Observation, row.Source, row.Provenance = "no_prompt", "operator-observed", `chat: "no prompt"`
+			case "D2":
+				row.Observation = "ok"
+			case "D3":
+				row.Observation = "inapplicable_no_baseline_prompt"
+			case "O4":
+				row.Measurement, row.MeasurementMethod = new(2450), "direct"
+			case "NFR-001":
+				row.Observation, row.Measurement = "", new(10)
+			}
+			rows = append(rows, row)
+		}
+		return rows
+	}
+	for _, check := range []struct {
+		name, answer, reason string
+		green                bool
+	}{
+		{"confirmed", "digest", "", true},
+		{"confirmed_with_caps_and_trailing_space", "uppercase digest", "", true}, // Typing variation must not abort evidence recording.
+		{"duplicate", "", "observation_rows_invalid", false},
+		{"noninteger", "", "observation_rows_invalid", false},
+		{"unsafe", "", "observation_rows_invalid", false},
+		{"declined", "no", "observation_confirmation_declined", false},
+		{"mismatch", "bad", "observation_confirmation_mismatch", false},
+		{"red", "digest", "", false},
+	} {
+		t.Run(check.name, func(t *testing.T) {
+			rows := makeRows()
+			switch check.name {
+			case "duplicate":
+				rows[1].Checkpoint = rows[0].Checkpoint
+			case "red":
+				rows[7].Observation = "fail"
+			}
+			data := hostedValue(json.Marshal(rows))(t)
+			if check.name == "noninteger" {
+				data = bytes.Replace(data, []byte(`"Measurement":10`), []byte(`"Measurement":10.5`), 1)
+			}
+			parent := t.TempDir()
+			must(t, os.Chmod(parent, 0700) == nil, "private evidence parent")
+			mode := os.FileMode(0600)
+			if check.name == "unsafe" {
+				mode = 0644
+			}
+			must(t, os.WriteFile(filepath.Join(parent, "observations.json"), data, mode) == nil, "publish fixture rows")
+			digest := fmt.Sprintf("%x", sha256.Sum256(data))[:8]
+			var display string
+			reads := 0
+			got, reason := hostedRecordObservations(parent, "codex", func(prompt string, echo bool) (string, bool) {
+				reads++
+				display = prompt
+				if !echo || !strings.Contains(prompt, digest) {
+					t.Fatalf("expected one echoed digest confirmation, got %q with echo=%v", prompt, echo)
+				}
+				switch check.answer {
+				case "digest":
+					return digest, true
+				case "uppercase digest":
+					return strings.ToUpper(digest) + " ", true
+				}
+				return check.answer, true
+			})
+			must(t, reason == check.reason, "unexpected observation result: "+reason)
+			if reason == "observation_rows_invalid" {
+				must(t, reads == 0, "invalid file reached operator confirmation")
+				return
+			}
+			must(t, reads == 1 && strings.Contains(display, "O4 pass 2450 ms (direct)") && strings.Contains(display, "NFR-001 10"), "show the rows before one confirmation")
+			for _, id := range ids {
+				must(t, strings.Contains(display, id+" "), "missing displayed row "+id)
+			}
+			if reason == "" {
+				must(t, len(got) == len(rows) && got[0].Provenance == rows[0].Provenance &&
+					hostedObservationsGreen(got) == check.green, "confirmed evidence retains provenance and applies acceptance criteria")
+			}
+		})
+	}
+}
+
+// TestHostedLiveGuardTeardownA guards against confirming revocation while the run bearer still works.
+func TestHostedLiveGuardTeardownA(t *testing.T) {
+	for _, complete := range []bool{true, false} {
+		lookups, reads := 0, 0
+		rejected, confirmed := hostedConfirmTeardownA(t.Context(), true, func(context.Context) error {
+			lookups++
+			if complete && lookups == 2 {
+				return t3.AuthRefused
+			}
+			return t3.ProjectionMissing
+		}, func(prompt string) (string, bool) {
+			reads++
+			if strings.Contains(prompt, "Type revoked:") {
+				if lookups != 2 || !complete {
+					t.Fatal("Type revoked: appeared before the same bearer was refused")
+				}
+				return "revoked", true
+			}
+			must(t, strings.Contains(prompt, "Teardown A is not yet verified"), "show that teardown is pending")
+			return "", complete
+		})
+		must(t, rejected == complete && confirmed == complete, "unverified teardown cannot be confirmed")
+		if complete {
+			must(t, lookups == 2 && reads == 2, "recheck the same probe once after Enter")
+		}
 	}
 }

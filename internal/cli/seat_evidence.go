@@ -111,11 +111,12 @@ func (j launchJournal) dispatchEvidence(launch seatLaunch) string {
 	return "unknown"
 }
 
-var hostedEvidenceHook func(context.Context, string, ProvisioningTuple, launchJournal, bool) (string, launcher.Observation)
+var hostedEvidenceHook func(context.Context, string, ProvisioningTuple, launchJournal, bool, bool) (string, launcher.Observation)
 
 func observeLaunch(ctx context.Context, child launcher.Child, mode string, view seatView, journal launchJournal, root string, bus ProvisioningTuple) (string, launcher.Observation) {
 	if view.Backend == "hosted" && hostedEvidenceHook != nil {
-		return hostedEvidenceHook(ctx, root, bus, journal, mode == "--stop")
+		redeemed := view.Launch.Redeemed != nil && *view.Launch.Redeemed
+		return hostedEvidenceHook(ctx, root, bus, journal, mode == "--stop", redeemed)
 	}
 	dispatch, pin := journal.dispatchEvidence(*view.Launch), journal.Target
 	if view.Backend != "hosted" && pin.matches(child) {
@@ -230,6 +231,9 @@ func (c *Client) reconcileSeat(ctx context.Context, req Request) (Reply, error) 
 	reply, view, err := seatStatus(ctx, c, req.Root, id)
 	if err != nil || view.Launch == nil || view.hosted() && hostedEvidenceHook == nil || view.State != "uncertain" && view.State != "starting" {
 		return reply, err
+	}
+	if view.hosted() && view.Launch.Redeemed != nil && !*view.Launch.Redeemed {
+		return reply, nil
 	}
 	cfg, err := c.local.ReadConfig()
 	if err != nil {

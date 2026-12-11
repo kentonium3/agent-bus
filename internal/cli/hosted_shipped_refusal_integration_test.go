@@ -3,6 +3,7 @@
 package cli_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -24,6 +25,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/clockwire"
 	"github.com/kentonium3/agent-bus/internal/contracttest/fixture"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -34,6 +36,8 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+// TestHostedShippedRefusesAfterBootstrap guards against a closed build acting on
+// a retained hosted seat or disclosing its attach and pairing material.
 func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 	tagged, shipped := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN"), os.Getenv("AGENT_BUS_4D_PRODUCT_BIN")
 	if tagged == "" || shipped == "" {
@@ -91,6 +95,10 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 			})
 			control := f.copyForTaggedControl()
 
+			f.captures = map[string]*bytes.Buffer{
+				"cli stdout": {}, "cli stderr": {}, "http replies": {},
+				"controller stdout": {}, "controller stderr": {}, "child log": {},
+			}
 			f.start(shipped)
 			before := f.double.Counts()
 			f.rejectAttachBody("session/join", "fixture-shipped-redeem", bearers.Base.Bearer, map[string]any{
@@ -137,11 +145,6 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 			if f.double.Counts() != before || len(f.double.TurnTexts()) != 1 {
 				t.Fatal("shipped refusals caused T3 calls")
 			}
-			children, err := os.ReadFile(filepath.Join(f.home, "children"))
-			shippedMust(t, err)
-			if len(children) != 0 {
-				t.Fatal("hosted commands invoked the fixture provider program")
-			}
 			f.stop()
 			f.withStore(true, func(_ *storage.Store, tx *storage.Tx, membership *storage.Bucket, seat map[string]any) error {
 				tx.SetNow(time.Now().UTC().Truncate(time.Millisecond))
@@ -164,6 +167,17 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 				"hold_epoch": 0, "dispatch": "completed", "process": "absent"}, contract.CodeStateConflict)
 			f.stop()
 
+			if f.double.Counts() != before {
+				t.Fatal("shipped status or evidence caused T3 calls")
+			}
+			children, err := os.ReadFile(filepath.Join(f.home, "children"))
+			shippedMust(t, err)
+			f.capture("child log", children)
+			f.scanCaptures(f.double.Code(), f.double.Bearer(), f.operator, bearers.Base.Bearer, session.Bearer, handle, proof)
+			if len(children) != 0 {
+				t.Fatal("hosted commands invoked the fixture provider program")
+			}
+
 			control.start(tagged)
 			// F1 resolved a1 known limit 14 on 2026-12-05: the redeemed proof
 			// survives restart. Guard against both builds refusing on the same store.
@@ -179,7 +193,11 @@ func TestHostedShippedRefusesAfterBootstrap(t *testing.T) {
 
 // Bootstrap a real tagged controller with the explicitly installed attach hook.
 func bootstrapHostedSeat(t *testing.T, tagged, driver, model string, dropFirstReply bool) (*shippedRefusalFixture, string, string, string) {
-	f := newShippedRefusalFixture(t, tagged, driver)
+	return bootstrapHostedSeatWith(t, tagged, driver, model, dropFirstReply, "", nil)
+}
+
+func bootstrapHostedSeatWith(t *testing.T, tagged, driver, model string, dropFirstReply bool, clock clockwire.Wire, fault func(string) t3double.Action) (*shippedRefusalFixture, string, string, string) {
+	f := newShippedRefusalFixtureWith(t, tagged, driver, clock, fault)
 	f.start(tagged)
 	f.call(tagged, nil, contract.CodeOK, "identity", "issue", "--max-registrations", "1",
 		"--expires-in-seconds", "120", "--secret-out", filepath.Join(f.home, "registration"))
@@ -251,6 +269,7 @@ type shippedRefusalFixture struct {
 	client                                      *http.Client
 	double                                      *t3double.Fixture
 	stop                                        func()
+	captures                                    map[string]*bytes.Buffer
 }
 
 const shippedStartKey = "fixture-hosted-start"
@@ -310,13 +329,17 @@ func (f *shippedRefusalFixture) reportReadiness(path, bearer string, body map[st
 }
 
 func newShippedRefusalFixture(t *testing.T, bin, driver string) *shippedRefusalFixture {
+	return newShippedRefusalFixtureWith(t, bin, driver, "", nil)
+}
+
+func newShippedRefusalFixtureWith(t *testing.T, bin, driver string, clock clockwire.Wire, fault func(string) t3double.Action) *shippedRefusalFixture {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	t.Cleanup(cancel)
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	shippedMust(t, err)
 	shippedMust(t, os.Chmod(home, 0700))
 	f := &shippedRefusalFixture{t: t, ctx: ctx, home: home, root: filepath.Join(home, "root"), keyFile: filepath.Join(home, "key")}
-	f.double = t3double.New(nil)
+	f.double = t3double.New(fault)
 	f.base = f.double.Base(t)
 	host, _, err := net.SplitHostPort(strings.TrimPrefix(f.double.Origin(), "http://"))
 	shippedMust(t, err)
@@ -326,6 +349,9 @@ func newShippedRefusalFixture(t *testing.T, bin, driver string) *shippedRefusalF
 	f.origin = "https://" + listen
 	state := filepath.Join(home, "agent-bus")
 	f.childEnv = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + home, "XDG_STATE_HOME=" + home, "PATH=" + os.Getenv("PATH")}
+	if clock != "" {
+		f.childEnv = append(f.childEnv, clockwire.Env+"="+string(clock), "T3CODE_HOME="+f.base)
+	}
 	target := filepath.Join(home, "target")
 	shippedMust(t, os.WriteFile(target, []byte("#!/bin/sh\nprintf 'call\\n' >> \"${0%/*}/children\"\nexit 2\n"), 0700))
 	shippedMust(t, os.WriteFile(filepath.Join(home, "children"), nil, 0600))
@@ -432,14 +458,39 @@ func (f *shippedRefusalFixture) command(ctx context.Context, bin string, args ..
 	return cmd
 }
 
+func (f *shippedRefusalFixture) capture(channel string, data []byte) {
+	if output := f.captures[channel]; output != nil {
+		output.Write(data)
+		output.WriteByte(0)
+	}
+}
+
+func (f *shippedRefusalFixture) scanCaptures(secrets ...string) {
+	f.t.Helper()
+	for channel, output := range f.captures {
+		captured := output.String()
+		if !t3double.CleanText(captured, secrets...) {
+			f.t.Fatalf("%s disclosed hosted material", channel)
+		}
+		for _, secret := range secrets {
+			if secret == "" || t3double.CleanText(captured+"\x00"+secret, secrets...) {
+				f.t.Fatalf("%s scan missed its planted control", channel)
+			}
+		}
+	}
+}
+
 func (f *shippedRefusalFixture) call(bin string, input io.Reader, want contract.Code, args ...string) []byte {
 	f.t.Helper()
 	if args[0] != "hosted" {
 		args = append(args, "--root", f.root)
 	}
 	cmd := f.command(f.ctx, bin, append(args, "--json")...)
-	cmd.Stdin = input
+	var stderr bytes.Buffer
+	cmd.Stdin, cmd.Stderr = input, &stderr
 	out, err := cmd.Output()
+	f.capture("cli stdout", out)
+	f.capture("cli stderr", stderr.Bytes())
 	var response struct{ Code contract.Code }
 	exit := 0
 	if failed, ok := errors.AsType[*exec.ExitError](err); ok {
@@ -456,6 +507,8 @@ func (f *shippedRefusalFixture) call(bin string, input io.Reader, want contract.
 func (f *shippedRefusalFixture) start(bin string) {
 	f.t.Helper()
 	cmd := f.command(context.Background(), bin, "controller", "run", "--root", f.root, "--json")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	done := make(chan struct{})
 	shippedMust(f.t, fixture.StartServer(cmd, done, false))
 	stopped := false
@@ -463,6 +516,8 @@ func (f *shippedRefusalFixture) start(bin string) {
 		if !stopped {
 			stopped = true
 			shippedMust(f.t, fixture.StopServer(cmd, done))
+			f.capture("controller stdout", stdout.Bytes())
+			f.capture("controller stderr", stderr.Bytes())
 			if !cmd.ProcessState.Success() {
 				f.t.Error("controller did not exit cleanly")
 			}
@@ -503,6 +558,7 @@ func (f *shippedRefusalFixture) request(method, path, key, bearer string, body m
 	}
 	reply, err := fixture.SendHTTP(f.ctx, f.client, f.origin, &step, query, false, nil, "")
 	shippedMust(f.t, err)
+	f.capture("http replies", reply.Body)
 	var response struct {
 		Code contract.Code
 		Data json.RawMessage

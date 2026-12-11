@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"time"
 )
 
 type Kind string
@@ -141,7 +142,10 @@ func EncodeCreate(input CreateInput) ([]byte, error) {
 }
 
 type Projection struct {
-	Thread   struct{ ID string }
+	Thread struct {
+		ID         string
+		ArchivedAt json.RawMessage `json:"archivedAt"`
+	}
 	Messages []struct{}
 	Runs     []Run
 }
@@ -153,13 +157,22 @@ type Run struct {
 	QueueHeld     bool   `json:"queueHeld"`
 }
 
-// Terminal follows OrchestrationV2RunStatus in packages/contracts/src/orchestrationV2.ts:680 at 59651c17.
+// Terminal follows OrchestrationV2RunStatus in packages/contracts/src/orchestrationV2.ts:792 at v0.1.14 (c0eed73).
 func (r Run) Terminal() bool {
 	switch r.State {
 	case "completed", "interrupted", "failed", "cancelled", "rolled_back":
 		return true
 	}
 	return false
+}
+
+// ArchiveState follows archivedAt (Schema.NullOr(Schema.DateTimeUtc)) in packages/contracts/src/orchestrationV2.ts:600 at v0.1.14 (c0eed73).
+func (p Projection) ArchiveState() (archived, known bool) {
+	if string(p.Thread.ArchivedAt) == "null" {
+		return false, true
+	}
+	var at time.Time
+	return true, len(p.Thread.ArchivedAt) != 0 && json.Unmarshal(p.Thread.ArchivedAt, &at) == nil
 }
 
 func (p Projection) RunFor(messageID string) (Run, bool) {
