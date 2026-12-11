@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -177,6 +178,9 @@ func seedHostedResume(f *hostedWiringFixture, provider string) {
 
 func TestHostedStartAdmission(t *testing.T) {
 	for _, provider := range []string{"claude_code", "codex"} {
+		// Risk: shipping the flip still refuses Claude Code or also admits Codex.
+		wantAdmission := (runtime.GOOS == "linux" || runtime.GOOS == "darwin") &&
+			(provider == "claude_code" || hostedCloseoutTestBuild)
 		for _, mode := range []string{"new", "resume"} {
 			t.Run(provider+"/"+mode, func(t *testing.T) {
 				f := newHostedWiringFixture(t)
@@ -202,8 +206,8 @@ func TestHostedStartAdmission(t *testing.T) {
 					{"inconclusive", "ok", "agent-bus controller status --root ROOT", contract.CodeCouldNotCheck, errors.New("example private detail"), true},
 					{"closed policy", "ok", "agent-bus controller status --root ROOT", contract.CodeCouldNotCheck, nil, true},
 				} {
-					if tc.name == "closed policy" && hostedCloseoutTestBuild {
-						continue // The policy and lost reply subtest covers the tagged outcome.
+					if tc.name == "closed policy" && wantAdmission {
+						continue // The policy and lost reply subtest covers open admission.
 					}
 					t.Run(tc.name, func(t *testing.T) {
 						scoped := *f
@@ -290,8 +294,8 @@ func TestHostedStartAdmission(t *testing.T) {
 					f := &scoped
 					f.t = t
 					before := generation(t, f.store)
-					if !hostedCloseoutTestBuild {
-						// Staging a suite on a shipped build must leave admission closed.
+					if !wantAdmission {
+						// Staging a suite must leave a closed provider without a reservation.
 						hostedCode(t, start("lost-reply"), contract.CodeCouldNotCheck)
 						if generation(t, f.store) != before {
 							t.Fatal("closed admission wrote to the store")
@@ -560,6 +564,8 @@ func TestHostedSeatSnapshotRunningAndStopped(t *testing.T) {
 }
 
 func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
+	// Risk: the flip weakens the continuity fence or prevents launcher closeout.
+	closeoutAvailable := runtime.GOOS == "linux" || runtime.GOOS == "darwin"
 	for _, backend := range []string{"terminal", "hosted"} {
 		t.Run(backend, func(t *testing.T) {
 			f := newHostedWiringFixture(t)
@@ -614,7 +620,7 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 			if backend == "hosted" {
 				hostedSeatEdit(f, "example-seat", func(row map[string]any) {
 					row["backend"] = backend
-					if hostedCloseoutTestBuild {
+					if closeoutAvailable {
 						// The closed hosted launch still carries the unredeemed placeholder.
 						row["reservation"].(map[string]any)["launch_proof_sha256"] = wiringHash("")
 					}
@@ -624,7 +630,7 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 					t.Fatal("expected a pending start receipt")
 				}
 				for _, path := range []string{"seat/report", "session/stop"} {
-					if hostedCloseoutTestBuild {
+					if closeoutAvailable {
 						break
 					}
 					hostedCode(t, f.post(path, wiringOperator, path[:4]+"-evidence", map[string]any{
@@ -632,8 +638,8 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 					}), contract.CodeStateConflict)
 					assertUnchanged(path, before)
 				}
-				if !hostedCloseoutTestBuild {
-					// Shipped seat.report must reject the tagged create claim shape.
+				if !closeoutAvailable {
+					// Without native closeout, the create claim is refused.
 					hostedCode(t, f.post("seat/report", wiringOperator, "hosted-step", map[string]any{
 						"seat": "example-seat", "launch_id": launch.ID, "hold_epoch": 0,
 						"hosted_step": "claim", "claim": wiringHash("example-claim"),
@@ -680,7 +686,7 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 				}
 				hostedCode(t, f.post("seat/start", wiringOperator, "start", hostedStartBody("example-seat", "new")), contract.CodeBusy)
 				hostedCode(t, f.post("session/refresh", bearer, "still-current", map[string]any{}), contract.CodeSessionExpired)
-				if hostedCloseoutTestBuild {
+				if closeoutAvailable {
 					// Seed a redeemed proof for the affirmative launcher-evidence control.
 					hostedSeatEdit(f, "example-seat", func(row map[string]any) {
 						row["reservation"].(map[string]any)["launch_proof_sha256"] = wiringHash(hostedTestProof)

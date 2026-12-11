@@ -2,8 +2,8 @@ package cli
 
 import (
 	"encoding/json"
-	"io"
 	"net/url"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -13,18 +13,14 @@ import (
 
 var hostedAttachTestBuild bool
 
-func TestUntaggedHostedAttachUnavailable(t *testing.T) {
+func TestShippedHostedAttachAvailability(t *testing.T) {
+	// Risk: shipped Claude Code admission lacks its attach entry point.
 	if hostedAttachTestBuild {
 		t.Skip("untagged build only")
 	}
-	if HostedAttachCommand != nil {
-		t.Fatal("untagged build populated the hosted attach slot")
-	}
-	if _, found := commandFor("hosted.attach"); found {
-		t.Fatal("untagged build registered hosted attach")
-	}
-	if exit := Main([]string{"hosted", "attach", "--help"}, nil, io.Discard, io.Discard); exit != contract.ExitCode(contract.CodeUsageInvalid) {
-		t.Fatalf("untagged hosted attach exited %d, want usage_invalid", exit)
+	want := runtime.GOOS == "linux" || runtime.GOOS == "darwin"
+	if got := HostedAttachCommand != nil; got != want {
+		t.Errorf("shipped hosted attach available = %t, want %t", got, want)
 	}
 }
 

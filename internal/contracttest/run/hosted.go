@@ -198,7 +198,7 @@ func handleHostedFixture(ctx context.Context, x *executor, args hostedFixtureArg
 	case "target":
 		return x.makeHostedTarget()
 	case "unpaired_environment":
-		return x.hostedUnpairedEnvironment(ctx)
+		return x.hostedUnpairedEnvironment()
 	case "legacy_readiness":
 		return x.hostedLegacyReadiness(ctx)
 	case "seed_other_suite", "assert_other_suite":
@@ -270,22 +270,9 @@ func handleHostedFixture(ctx context.Context, x *executor, args hostedFixtureArg
 	}
 }
 
-// The literal CLI expectation needs a real admitted start while the shipped
-// candidate is closed. Build the tagged helper locally for this vector.
-func (x *executor) hostedUnpairedEnvironment(ctx context.Context) error {
+func (x *executor) hostedUnpairedEnvironment() error {
 	if x.vectorID != "hc-hosted-re-pair-required" || x.serverRunning() {
 		return errors.New("unpaired environment requires the stopped re-pair vector")
-	}
-	root, err := load.FindModuleRoot(x.pkgRoot)
-	if err != nil {
-		return errors.New("cannot locate the re-pair fixture module")
-	}
-	tagged := filepath.Join(x.tmp, "agent-bus-tagged")
-	cmd := exec.CommandContext(ctx, "go", "build", "-mod=readonly", "-tags=hostedintegration,contractclock", "-o", tagged, "./cmd/agent-bus")
-	cmd.Dir = root
-	cmd.Env = append(cmd.Environ(), "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off", "GOWORK=off", "GOTELEMETRY=off", "GOVCS=*:off")
-	if err := cmd.Run(); err != nil {
-		return errors.New("cannot build the tagged re-pair fixture")
 	}
 	const runtimeDir = "hosted-target/home/userdata"
 	if err := x.workspace.Mkdir(runtimeDir, 0700); err != nil {
@@ -309,7 +296,6 @@ func (x *executor) hostedUnpairedEnvironment(ctx context.Context) error {
 	if err := x.workspace.WriteFile(runtimeDir+"/server-runtime.json", body, 0600); err != nil {
 		return err
 	}
-	x.cli = tagged
 	return nil
 }
 
@@ -643,7 +629,7 @@ func handleHostedStore(ctx context.Context, x *executor, args hostedStoreArgs) e
 			}
 			return nil
 		})
-	case "resume_pair", "clear_blockers", "seed_blockers", "mark_pending_hosted", "retain_gone", "clear_live_blocker", "restore_live_blocker", "clear_dispatch_blocker":
+	case "resume_pair", "clear_blockers", "seed_blockers", "mark_pending_hosted", "mark_unredeemed", "retain_gone", "clear_live_blocker", "restore_live_blocker", "clear_dispatch_blocker":
 		if x.vectorID != "hc-switch-disabled" && x.vectorID != "hc-switch-refused" && x.vectorID != "hc-hosted-preflight" {
 			return errors.New("seat seeding requires a hosted admission vector")
 		}
@@ -815,11 +801,25 @@ func (x *executor) changeHostedFixtureSeats(h storeHandle, args hostedStoreArgs)
 		seat["backend"], seat["provider"] = "hosted", args.Provider
 		if args.Provider == "terminal" {
 			seat["backend"], seat["provider"] = "terminal", "claude_code"
+			if x.vectorID == "hc-hosted-preflight" {
+				launch, ok := seat["reservation"].(map[string]any)
+				proof := x.vars.storedString("launch.1.proof")
+				if !ok || proof == "" {
+					return errors.New("terminal continuity requires the original launch proof")
+				}
+				launch["launch_proof_sha256"] = fmt.Sprintf("%x", sha256.Sum256([]byte(proof)))
+			}
 		}
 		agent["provider"] = seat["provider"]
 		if err := x.putHostedFixtureRow(h, "agents", agentID, agent); err != nil {
 			return err
 		}
+	case "mark_unredeemed":
+		launch, ok := seat["reservation"].(map[string]any)
+		if x.vectorID != "hc-hosted-preflight" || seat["backend"] != "hosted" || seat["bound_session"] == nil || !ok {
+			return errors.New("unredeemed continuity control requires the bound hosted fixture")
+		}
+		launch["launch_proof_sha256"] = fmt.Sprintf("%x", sha256.Sum256(nil))
 	case "retain_gone":
 		sessionID := x.vars.storedString("worker2.session")
 		session, err := fixtureHostedRow(h, "sessions", sessionID)
@@ -1013,6 +1013,10 @@ func handleHostedCreateCheck(ctx context.Context, x *executor, step model.Step, 
 	}
 	const pkg, test = "cmd/agent-bus", "TestHostedCreateVector"
 	fixtureEnv := []string{"AGENT_BUS_4D_CANDIDATE_BIN=" + x.cli, "AGENT_BUS_4D_PRODUCT_BIN=" + release}
+	controls := []string{"claude", "codex"}
+	if x.vectorID == "hc-hosted-create-closed-control" {
+		controls = []string{"codex"}
+	}
 	if x.vectorID == "hc-hosted-create-open-control" {
 		tagged := os.Getenv("AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN")
 		if !filepath.IsAbs(tagged) {
@@ -1022,5 +1026,5 @@ func handleHostedCreateCheck(ctx context.Context, x *executor, step model.Step, 
 	}
 	return x.runHostedTest(ctx, pkg, test, x.vectorID, fixtureEnv,
 		[]string{"tool", "test2json", "-p", "github.com/kentonium3/agent-bus/" + pkg, testBin, "-test.v=test2json", "-test.timeout=4m",
-			"-test.run=^" + test + "$/^" + x.vectorID + "$"}, "claude", "codex")
+			"-test.run=^" + test + "$/^" + x.vectorID + "$"}, controls...)
 }

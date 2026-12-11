@@ -158,24 +158,30 @@ func newHostedLiveSuite(t *testing.T, ctx context.Context, p hostedProvider, pri
 
 func TestHostedLiveGuardJoinWindow(t *testing.T) {
 	// Provider startup can exceed the offline join window before attach runs.
+	// Codex O3 needs time for the operator to clear the held queue before retirement.
 	for _, row := range []struct {
-		name  string
-		suite *hostedSuite
-		want  int
+		name           string
+		suite          *hostedSuite
+		wantJoin       int
+		wantRetirement int
 	}{
-		{"live", newHostedLiveSuite(t, t.Context(), hostedProviders[0], t.TempDir(), "", ""), 300},
-		{"offline", newHostedSuiteIn(t, t.Context(), hostedProviders[0], t.TempDir(), "", ""), 30},
+		{"live_claude_code", newHostedLiveSuite(t, t.Context(), hostedProviders[0], t.TempDir(), "", ""), 300, 120},
+		{"live_codex", newHostedLiveSuite(t, t.Context(), hostedProviders[1], t.TempDir(), "", ""), 300, 600},
+		{"offline", newHostedSuiteIn(t, t.Context(), hostedProviders[1], t.TempDir(), "", ""), 30, 120},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			var got int
+			var got core.Expiry
 			must(t, row.suite.hostedSeat().Provision(func(path, _ string, body map[string]any) []byte {
 				if path == "governance/publish" {
-					got = body["export"].(map[string]any)["expiry"].(core.Expiry).LaunchJoinSeconds
+					got = body["export"].(map[string]any)["expiry"].(core.Expiry)
 				}
 				return []byte(`{"data":{"project_digest":"fixture"}}`)
 			}) == nil, "build hosted test policy")
-			if got != row.want {
-				t.Errorf("launch_join_seconds = %d, want %d", got, row.want)
+			if got.LaunchJoinSeconds != row.wantJoin {
+				t.Errorf("launch_join_seconds = %d, want %d", got.LaunchJoinSeconds, row.wantJoin)
+			}
+			if got.RetirementSeconds != row.wantRetirement {
+				t.Errorf("retirement_seconds = %d, want %d", got.RetirementSeconds, row.wantRetirement)
 			}
 		})
 	}

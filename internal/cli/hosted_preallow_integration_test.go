@@ -34,6 +34,15 @@ var claudeRulePlants = []struct {
 	{"missing", func(rules []string) []string { return rules[1:] }},
 	{"any-shell", func(rules []string) []string { rules[0] = "Bash(*)"; return rules }},
 	{"any-bus-command", func(rules []string) []string { rules[0] = "Bash(agent-bus:*)"; return rules }},
+	// Guard against steering through shell wrappers, env, alternate binaries, or broader bus commands.
+	{"sh-wrapper", func(rules []string) []string { return append(rules, "Bash(sh -c:*)") }},
+	{"bash-wrapper", func(rules []string) []string { return append(rules, "Bash(bash -lc:*)") }},
+	{"env-wrapper", func(rules []string) []string { return append(rules, "Bash(env:*)") }},
+	{"absolute-bus-path", func(rules []string) []string {
+		return append(rules, "Bash(/opt/agent-bus/bin/agent-bus message read:*)")
+	}},
+	{"relative-bus-path", func(rules []string) []string { return append(rules, "Bash(./agent-bus message read:*)") }},
+	{"broader-bus-prefix", func(rules []string) []string { return append(rules, "Bash(agent-bus message:*)") }},
 }
 
 func plantClaudeRules(t *testing.T, path string, rules []string) {
