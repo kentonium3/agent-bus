@@ -200,7 +200,7 @@
     },
     "WP06": {
       "actor": "claude",
-      "agent": "claude:reviewer-renata",
+      "agent": "claude:claude-opus-5-5:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -213,7 +213,8 @@
         "WP06 at 22f0cf2: claudeCodeOpen = true; Codex stays closed. Out-of-map edits per lead rulings: closed-path controls moved to Codex, the S1 provider gate in the CLI create hook (state_conflict, red without it), vectors/docs/pins for the shipped flip. Verify v-WP06c A2 GREEN (vg4 81/81); B pre-merge r1-r3 approve.",
         "Pre-merge r1-r3 approved (B, Claude Opus 5.5, cross-provider reviewer). Lane-f 22f0cf2 equals the pass-5 tree reviewed in r3 plus the r3 P1 fold (closed-control row codes and descriptor sentence; pin refreshed). Item 5 B merge gate met (byte-exact pre-allow check; plants refuse with zero T3 writes); S1 CLI provider guard verified red/green; C1 restored per HEAD. v-WP06c green per A.",
         "Reopened for the lead's 20:26Z test-only fold (live Codex retirement override 600 s); prior approval of 22f0cf2 stands for the product change.",
-        "Fold 7 at 4eef811: test-only live Codex retirement 600 s (lead 20:26Z, Kent item 8). No product code. Verify v-WP06d A2 GREEN; B fold-7 r1 GO, P1 docs folded."
+        "Fold 7 at 4eef811: test-only live Codex retirement 600 s (lead 20:26Z, Kent item 8). No product code. Verify v-WP06d A2 GREEN; B fold-7 r1 GO, P1 docs folded.",
+        "Approved 4eef811 (fold 7, test-only live Codex retirement 600 s) on review r1 by Claude Opus 5.5: 0 likely; P1 docs folded (known limit 6); pin verified; red/green and live-gate mutation checked. Prior approval of 22f0cf2 stands for the product change. Report: fold7-r1.md. Reopen at 22:59Z misrecorded the reviewer as implementer; fold 7 implemented by codex:gpt-6.2-sol:implementer-ivan; full ID per Kent's item 9."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
