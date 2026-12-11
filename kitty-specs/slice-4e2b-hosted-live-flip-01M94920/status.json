@@ -2,10 +2,9 @@
   "event_count": 94,
   "last_event_id": "01M9KCGCJ4N2EAT30B395DMP8E",
   "materialized_at": "2026-12-11T20:25:25.828493+00:00",
-  "mission_number": "21",
+  "mission_number": "",
   "mission_slug": "slice-4e2b-hosted-live-flip-01M94920",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,232 +19,108 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9KCFW7WH37G0EK4M6MN9NN5",
       "last_transition_at": "2026-12-11T20:25:09.116322+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review. Codex gpt-6.2-sol; lane head bcd8691. Security must-covers FR-002, P3.",
-        "Approved 2026-12-05 by reviewer-renata (Claude Opus 5.5, claude-opus-5-5), cross-provider to Codex gpt-6.2-sol; posture lean-delivery@1 0a96fb54. Round 1 at bcd8691: approve with nits, no security miss (non-launcher release refused, handleless join refused, caller digest refused before the only writer, shipped runtime unchanged; non-vacuity spot checks pass). Round 2 at cf89273: W1 (frozen missing diagnostic for /attach_handle), W2 (literal shipped-closed and tagged-open tables), W3 folded; core untagged/tagged and tagged membership re-run green by B. Promotion of the tagged hosted handlers is owned by WP03 (lead ruling)."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-4e2b-hosted-live-flip-01M94920/WP01-core-policy-hosted-guarantees/review-cycle-1.md",
         "reviewer": "claude:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 1441995,
-      "shell_pid_created_at": "1796515113.39",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done",
-        "T006": "done"
-      }
+      "shell_pid_created_at": "1796515113.39"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "claude:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9KCFZF6BAYY62CDB1KRXX71",
       "last_transition_at": "2026-12-11T20:25:12.423023+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review. Codex gpt-6.2-sol; lane head ca70403.",
-        "Approved 2026-12-05 by reviewer-renata (Claude Opus 5.5, claude-opus-5-5), cross-provider to Codex gpt-6.2-sol; posture lean-delivery@1 0a96fb54. Round 1 at ca70403: admission transaction sound (reservation and outcome in one locked transaction; every check re-run in the second transaction; no double reserve; Windows refused pre-reservation; shipped closed path unchanged); REQUEST CHANGES on X1 (pending same-key replay answered ok+Replayed, breaking the own_reservation contract and settling the CLI without a T3 create). Round 2 at 88275e1: X1 lines removed, api test asserts 409 busy own_reservation with the original launch id in all 4 provider/mode cases; CLI loss case (lost first reply -> outcome_unknown, zero creates; same-key retry -> exactly one create and one attach turn); X2 dead fixture removed; X4 evidence re-run green (v-WP02b). B re-ran membership and api untagged and tagged: green, gofmt clean. X3/X5 recorded for WP05 known limits."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-4e2b-hosted-live-flip-01M94920/WP02-api-admission-path/review-cycle-1.md",
         "reviewer": "claude:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 2092154,
-      "shell_pid_created_at": "1796518789.91",
-      "subtasks": {
-        "T007": "done",
-        "T008": "done",
-        "T009": "done"
-      }
+      "shell_pid_created_at": "1796518789.91"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9KCG2RAHB71BRXV43VXNV4K",
       "last_transition_at": "2026-12-11T20:25:15.786084+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review. Codex gpt-6.2-sol; lane head a8d9c1d.",
-        "Approved 2026-12-06 by reviewer-renata (two parallel lenses, Claude Opus 5.5, claude-opus-5-5), cross-provider to Codex gpt-6.2-sol; posture lean-delivery@1 0a96fb54. Round 1 at a8d9c1d: approve with nits; shipped admission stays closed, replay never prints the proof, P5 fails closed, second-home/foreign claims refused, claim on every create, no test seams in the untagged binary, D79 consistent, vectors 80 (+1 in WP05 = 81). Round 2 at 94f5e1a: Z1 D79 sentence and five validation pins plus owner claim; Z2 foreign-launcher claim pinned (guard now owned); Z3 InstallHostedCreate tagged with caller gate restored; Z4 evidence v-WP03e from a clean 94f5e1a build (vcs.modified=false), 0 FAIL, contractclock tag reverted; Z8 T3 cite. B re-ran membership, buildgate and contracttest/gates: green, gofmt clean. Z5-Z7 recorded for WP05/WP06."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-4e2b-hosted-live-flip-01M94920/WP03-cli-promotion-wiring/review-cycle-1.md",
         "reviewer": "claude:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 2705749,
-      "shell_pid_created_at": "1796525532.38",
-      "subtasks": {
-        "T010": "done",
-        "T011": "done",
-        "T012": "done",
-        "T013": "done",
-        "T014": "done"
-      }
+      "shell_pid_created_at": "1796525532.38"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "claude:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9KCG618525BTFEEKBMSTPTV",
       "last_transition_at": "2026-12-11T20:25:19.144054+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review. Codex gpt-6.2-sol; lane head 8593a28.",
-        "Approved 2026-12-06 by reviewer-renata (Claude Opus 5.5, claude-opus-5-5), cross-provider to Codex gpt-6.2-sol; posture lean-delivery@1 0a96fb54. Round 1 at 8593a28: approve with nits; FR-006 delivery before ACK sound (deliver-after-ACK mutant fails the owning test); FR-007 echo-off, restore on every exit, bounded /dev/tty read, no secret in output, owner-only atomic config; lead's lean condition holds. Round 2 at ab8a607: V1 live harness reads the pairing code via the shipped echo-off reader; V2 bare hosted pair refuses usage_invalid; V3 one shared D68 renderer (wake/instructions); V4 shared config decoder; input buffer cleared. B re-ran wake, buildgate, cmd/agent-bus and tagged TestHostedAttachAgentWire: green, gofmt clean; v-WP04b 0 FAIL, 11 TTY rows PASS, 0 SKIP. Harness realignment (project id, t3 pair) is WP05's per the lead; V5-V7 in WP05 known limits."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-4e2b-hosted-live-flip-01M94920/WP04-role-delivery-pairing/review-cycle-1.md",
         "reviewer": "claude:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 670310,
-      "shell_pid_created_at": "1796539724.34",
-      "subtasks": {
-        "T015": "done",
-        "T016": "done",
-        "T017": "done"
-      }
+      "shell_pid_created_at": "1796539724.34"
     },
     "WP05": {
       "actor": "merge",
-      "agent": "claude:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 8,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9KCG986M17XA1NRH9AHSC6W",
       "last_transition_at": "2026-12-11T20:25:22.438071+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Ready for review. Codex gpt-6.2-sol; lane head 5001ebf.",
-        "Round 2 at 1862678 approved (Claude Opus 5.5, 2026-12-06). Y1 proof scan, Y2 pass-criteria checkpoints, Y4-Y8 folds confirmed; targeted tests re-run green; evidence v-WP05e 0 FAIL, vcs.modified=false, vg4 81/0 gaps.",
-        "Lead ruling 2026-12-07 02:08Z: harness fold (a)(b)(c) before the live run",
-        "Live-harness fold (a)(b)(c) at lane-e 43587b3; verify-a2 GREEN (v-WP05f)",
-        "Fold review (cycle 2, test-only, 1 round) at 43587b3 approved (Claude Opus 5.5, 2026-12-07): run cap 120/15 min with 2-min reserve, typed restart (max 8, both controller logs kept), separate 0700 hosted-workspace. Re-ran TestHostedLiveGuard*, TestHostedProviderSequence, vet, gofmt: green. v-WP05f binaries vcs.revision=43587b3, vcs.modified=false.",
-        "Lead ruling 2026-12-07 03:36Z: operator-read cap (a') after live run 1 red (setup_unconfirmed)",
-        "Fold 2 (operator-read cap) at lane-e da65eb2; targeted tests green; verify-a2 running (v-WP05g)",
-        "Fold 2 review (cycle 3, test-only, 1 round) at da65eb2 approved (Claude Opus 5.5, 2026-12-07): harness-only operator reader for 'ready' and restart/observed, bounded by the run cap and signals; termios restored on every exit; shipped non-test source unchanged vs 43587b3. Re-ran TestHostedLiveGuard*, TestHostedTTY, TestHostedLive (skip): green; vet darwin/windows ok; gofmt clean. Duplicate of the shipped reader accepted as rare (test-only, no secret read through it).",
-        "Lead ruling 03:57Z (2) / B O1: no 5-min reader on any operator prompt",
-        "Fold 3 (every operator read uncapped) at lane-e 02923f5; targeted green; verify-a2 v-WP05h running",
-        "Fold 3 review (cycle 4, test-only, 1 round) at 02923f5 approved (Claude Opus 5.5, 2026-12-07): every Kent-facing read uses hostedOperatorPrompt (private-unrecorded, phase rows, revoked/removed); hostedLivePrompt removed; shipped non-test source unchanged vs 43587b3. Re-ran TestHostedLiveGuard*, TestHostedTTY, TestHostedLive (skip): green; vet darwin/windows ok; gofmt clean. Teardown reads are bounded by the verify context (the 120-min end time), which is the ruled cap. v-WP05h must be green before WP06.",
-        "Lead rulings 05:16-05:18Z: fold 4 (Base credential, uncertain status skip + D80 amendment, live join window)",
-        "Fold 4 at lane-e 0635b60; owning tests red->green; verify-a2 v-WP05i running",
-        "Fold 4 round 1: changes requested; F1 owning tests not run in CI",
-        "Fold 4 review r1 F1 fixed at lane-e 787c8e5; verify-a2 v-WP05j running",
-        "Fold 4 round 2 (787c8e5) approved by Claude Opus 5.5 cross-provider: F1 fixed (CLI row red on 26a4623 guard, green; both selectors CI-run); contractclock tagged candidate harmless (slice-4 vectorgate passed 81, 0 failures, 0 gaps, CI-mirrored)",
-        "Lead ruling 06:23:57Z: skip-without-env fix for the two fold-4 cmd tests",
-        "Fold 4b skip fix at lane-e 8a81718; verify-a2 v-WP05k running",
-        "Fold 4b (8a81718) approved by Claude Opus 5.5: both tests skip without 4D or 4E2A env, shared helper unchanged; CI asserts --- PASS under bash -e so a skip or fail breaks the step",
-        "Lead order 02:14Z: fold 5 part (ii), terminal turn on redeemed hosted seat = idle",
-        "Fold 5 (hosted lease keeper, item 6 A) at lane-e 151cad7 (+af1ef4d lane cleanup; C-005 on planning branch 7574725); B pre-merge r2 approve; verify v-WP05m GREEN",
-        "Fold 5 pre-merge r2 approved (B, Claude Opus 5.5, cross-provider reviewer). Lane-e af1ef4d checked against the reviewed tree: code identical; surfaces.md carries the r2 wording fold; spec.md restore per lane guard. No likely findings.",
-        "Lead rulings 04:26Z-04:40Z: fold 6 (O2 claim view D82, J2 (c), rows file + 8-hex confirm, teardown gate, O4 4 s + direct)",
-        "Fold 6 at lane-e bd4836d; B pre-merge r1+r2 approve; verify v-WP05o GREEN",
-        "Fold 6 pre-merge r1+r2 approved (B, Claude Opus 5.5, cross-provider reviewer). Lane-e bd4836d: all 11 files byte-identical to the reviewed tree. No likely findings; finding 1 (digest casefold) folded in r2."
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
       "review_result": {
         "reference": "review-cycle://slice-4e2b-hosted-live-flip-01M94920/WP05-contract-harness-limits/review-cycle-1.md",
         "reviewer": "claude:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
       "shell_pid": 3280873,
-      "shell_pid_created_at": "1796704931.39",
-      "subtasks": {
-        "T018": "done",
-        "T019": "done",
-        "T020": "done",
-        "T021": "done"
-      }
+      "shell_pid_created_at": "1796704931.39"
     },
     "WP06": {
       "actor": "merge",
-      "agent": "claude:claude-opus-5-5:reviewer-renata",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9KCGCJ4N2EAT30B395DMP8E",
       "last_transition_at": "2026-12-11T20:25:25.828493+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "WP06 at 22f0cf2: claudeCodeOpen = true; Codex stays closed. Out-of-map edits per lead rulings: closed-path controls moved to Codex, the S1 provider gate in the CLI create hook (state_conflict, red without it), vectors/docs/pins for the shipped flip. Verify v-WP06c A2 GREEN (vg4 81/81); B pre-merge r1-r3 approve.",
-        "Pre-merge r1-r3 approved (B, Claude Opus 5.5, cross-provider reviewer). Lane-f 22f0cf2 equals the pass-5 tree reviewed in r3 plus the r3 P1 fold (closed-control row codes and descriptor sentence; pin refreshed). Item 5 B merge gate met (byte-exact pre-allow check; plants refuse with zero T3 writes); S1 CLI provider guard verified red/green; C1 restored per HEAD. v-WP06c green per A.",
-        "Reopened for the lead's 20:26Z test-only fold (live Codex retirement override 600 s); prior approval of 22f0cf2 stands for the product change.",
-        "Fold 7 at 4eef811: test-only live Codex retirement 600 s (lead 20:26Z, Kent item 8). No product code. Verify v-WP06d A2 GREEN; B fold-7 r1 GO, P1 docs folded.",
-        "Approved 4eef811 (fold 7, test-only live Codex retirement 600 s) on review r1 by Claude Opus 5.5: 0 likely; P1 docs folded (known limit 6); pin verified; red/green and live-gate mutation checked. Prior approval of 22f0cf2 stands for the product change. Report: fold7-r1.md. Reopen at 22:59Z misrecorded the reviewer as implementer; fold 7 implemented by codex:gpt-6.2-sol:implementer-ivan; full ID per Kent's item 9."
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "auto-approval:WP06:20261211",
         "reviewer": "Kent Gale",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 879492,
-      "shell_pid_created_at": "1796946072.58",
-      "subtasks": {
-        "T022": "done"
-      }
+      "shell_pid": 3416877,
+      "shell_pid_created_at": "1796925062.42"
     },
     "WP07": {
       "actor": "claude",
-      "agent": "claude:claude-opus-5-5",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
       "cancellation_reason": "Canceled per Kent option 1 (2026-12-11 19:2xZ, relayed by the lead): hosted Codex parked; admission stays closed in 4e.2b (FR-001 and C-001 allow it); carrier undecided, reason B study impl/codex-t3-requirements.md plus Codex live r1 (D1 prompted, D2 prompted, D3 still_prompted). The Codex flip moves to a follow-up mission.",
       "force_count": 0,
       "lane": "canceled",
       "last_event_id": "01M9KA72BB35XBCNX9XNEWM5F4",
       "last_transition_at": "2026-12-11T19:45:23.307153+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Canceled per Kent option 1 (2026-12-11 19:2xZ, relayed by the lead): hosted Codex parked; admission stays closed in 4e.2b (FR-001 and C-001 allow it); carrier undecided, reason B study impl/codex-t3-requirements.md plus Codex live r1 (D1 prompted, D2 prompted, D3 still_prompted). The Codex flip moves to a follow-up mission."
-      ],
-      "provider": "__resolved_provider_absent__",
-      "reason_source": "operator",
-      "role": "implementer"
+      "reason_source": "operator"
     }
   }
 }
