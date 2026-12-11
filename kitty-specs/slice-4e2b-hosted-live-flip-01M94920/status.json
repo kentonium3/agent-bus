@@ -1,7 +1,7 @@
 {
-  "event_count": 87,
-  "last_event_id": "01M9K5A43Y4SPV1K75HRBY8S5B",
-  "materialized_at": "2026-12-11T18:19:40.542995+00:00",
+  "event_count": 88,
+  "last_event_id": "01M9KA72BB35XBCNX9XNEWM5F4",
+  "materialized_at": "2026-12-11T19:45:23.307153+00:00",
   "mission_number": "",
   "mission_slug": "slice-4e2b-hosted-live-flip-01M94920",
   "mission_type": "software-dev",
@@ -9,13 +9,13 @@
   "summary": {
     "approved": 6,
     "blocked": 0,
-    "canceled": 0,
+    "canceled": 1,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 1
+    "planned": 0
   },
   "work_packages": {
     "WP01": {
@@ -230,11 +230,13 @@
       }
     },
     "WP07": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "cancellation_reason": "Canceled per Kent option 1 (2026-12-11 19:2xZ, relayed by the lead): hosted Codex parked; admission stays closed in 4e.2b (FR-001 and C-001 allow it); carrier undecided, reason B study impl/codex-t3-requirements.md plus Codex live r1 (D1 prompted, D2 prompted, D3 still_prompted). The Codex flip moves to a follow-up mission.",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M94A93WJHJVWPVA6J7PNEJDS",
-      "last_transition_at": "2026-12-05T23:57:53.938755+00:00"
+      "lane": "canceled",
+      "last_event_id": "01M9KA72BB35XBCNX9XNEWM5F4",
+      "last_transition_at": "2026-12-11T19:45:23.307153+00:00",
+      "reason_source": "operator"
     }
   }
 }
