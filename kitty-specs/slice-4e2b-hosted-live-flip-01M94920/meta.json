@@ -1,4 +1,19 @@
 {
+  "acceptance_history": [
+    {
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-11T20:24:11.410743+00:00",
+      "accepted_by": "claude:claude-opus-5-5",
+      "accepted_from_commit": "e976b17c3509da367979596a6a375bbe13c69182",
+      "path_conventions_waived": {
+        "reason": "agent-bus is a Go module: code under cmd/ and internal/, tests beside the code (*_test.go); there is no src/ or tests/ directory. Waived as on earlier agent-bus missions (lead ruling 2026-12-11)."
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-11T20:24:11.410743+00:00",
+  "accepted_by": "claude:claude-opus-5-5",
+  "accepted_from_commit": "e976b17c3509da367979596a6a375bbe13c69182",
   "contracts": "none",
   "contracts_rationale": "The contract surfaces this mission changes live in the repository's frozen design tree, not in contracts/: superseding freeze rows D78 (public reservation_view predecessor_launch_id) and D79 (promoted hosted request and reply surfaces) in docs/design/slice-1-contracts/freeze.md, the slice-1 common schema, the hosted vectors (docs/design/slice-4-contracts/vectors/hosted.json) and the contract pins, each enforced by the contract gates.",
   "coordination_branch": "kitty/mission-slice-4e2b-hosted-live-flip-01M94920",
