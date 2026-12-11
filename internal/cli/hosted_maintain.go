@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -48,9 +49,10 @@ func HostedMaintain(args []string, stdout, stderr io.Writer) int {
 	client, interval := NewClient(local, nil), 30*time.Second
 	for {
 		started := time.Now()
-		interval = client.maintainHosted(ctx, *root, stdout, interval)
+		var exit int
+		interval, exit = client.maintainHosted(ctx, *root, stdout, stderr, interval)
 		if *once {
-			return 0
+			return exit
 		}
 		select {
 		case <-ctx.Done():
@@ -60,10 +62,22 @@ func HostedMaintain(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-func (c *Client) maintainHosted(ctx context.Context, root string, out io.Writer, interval time.Duration) time.Duration {
+func maintainFailureCode(err error) contract.Code {
+	if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
+		return refusal.Code
+	}
+	return contract.CodeInternalError
+}
+
+func (c *Client) maintainHosted(ctx context.Context, root string, out, stderr io.Writer, interval time.Duration) (time.Duration, int) {
 	run, _, err := c.writeTarget(ctx, renewSeat, &root, "", nil)
-	if err != nil || hostedProbe == nil {
-		return interval
+	if err != nil {
+		code := maintainFailureCode(err)
+		fmt.Fprintf(stderr, "hosted maintain: controller target failed (%s)\n", code)
+		return interval, contract.ExitCode(code)
+	}
+	if hostedProbe == nil {
+		return interval, 0
 	}
 	dir := filepath.Join(c.local.stateDir, "launches")
 	entries, _ := os.ReadDir(dir)
@@ -88,11 +102,18 @@ func (c *Client) maintainHosted(ctx context.Context, root string, out io.Writer,
 		}
 		candidates[intent.Seat][launch] = journal
 	}
-	next := time.Hour
+	next, exit := time.Hour, 0 // Seat-status failures also make --once fail; continuous mode keeps ticking.
 	for seat, launches := range candidates {
 		probe, cancel := context.WithTimeout(ctx, interval/2)
-		_, view, err := seatStatus(probe, c, root, seat)
-		if err == nil && view.Launch != nil && launches[view.Launch.ID].Hosted != nil {
+		reply, view, err := seatStatus(probe, c, root, seat)
+		if err != nil || reply.Code != contract.CodeOK {
+			code := reply.Code
+			if err != nil {
+				code = maintainFailureCode(err)
+			}
+			fmt.Fprintf(stderr, "hosted maintain: seat=%s status failed (%s)\n", seat, code)
+			exit = contract.ExitCode(code)
+		} else if view.Launch != nil && launches[view.Launch.ID].Hosted != nil {
 			decision, cadence := run.maintainLaunch(probe, root, view, launches[view.Launch.ID])
 			fmt.Fprintf(out, "seat=%s launch=%s decision=%s\n", seat, view.Launch.ID, decision)
 			if cadence > 0 {
@@ -102,9 +123,9 @@ func (c *Client) maintainHosted(ctx context.Context, root string, out io.Writer,
 		cancel()
 	}
 	if next == time.Hour {
-		return interval
+		return interval, exit
 	}
-	return next
+	return next, exit
 }
 
 func (run *writeRun) maintainLaunch(ctx context.Context, root string, view seatView, journal launchJournal) (string, time.Duration) {

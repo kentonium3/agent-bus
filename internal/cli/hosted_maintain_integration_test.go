@@ -3,6 +3,7 @@
 package cli_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -26,6 +27,33 @@ func TestHostedMaintain(t *testing.T) {
 		cmd := exec.Command("go", "build", "-tags", "hostedintegration,contractclock", "-o", bin, "../../cmd/agent-bus")
 		shippedMust(t, cmd.Run())
 	}
+	t.Run("target_failure_is_visible_and_sanitized", func(t *testing.T) {
+		t.Log("A misconfigured keeper could silently let leases lapse or disclose local paths.")
+		home := t.TempDir()
+		cmd := exec.Command(bin, "hosted", "maintain", "--root", filepath.Join(home, "missing-root"), "--once")
+		cmd.Env = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + home, "XDG_STATE_HOME=" + home}
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		failed, ok := err.(*exec.ExitError)
+		want := "hosted maintain: controller target failed (credential_missing)\n"
+		if !ok || failed.ExitCode() != contract.ExitCode(contract.CodeCredentialMissing) || stdout.Len() != 0 || stderr.String() != want || strings.Contains(stderr.String(), home) {
+			t.Fatalf("target failure: err=%v stdout=%q stderr=%q", err, stdout.String(), stderr.String())
+		}
+	})
+	t.Run("controller_outage_makes_seat_status_failure_visible", func(t *testing.T) {
+		t.Log("A controller outage after bootstrap could leave a one-shot keeper looking healthy.")
+		f, _, _, _ := bootstrapHostedSeat(t, bin, "claude_code", "claude-model", false)
+		f.stop()
+		cmd := f.command(f.ctx, bin, "hosted", "maintain", "--root", f.root, "--once")
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		failed, ok := err.(*exec.ExitError)
+		if !ok || failed.ExitCode() != contract.ExitCode(contract.CodeBusUnreachable) || stdout.Len() != 0 || stderr.String() != "hosted maintain: seat=fixture-seat status failed (bus_unreachable)\n" {
+			t.Fatalf("seat status failure: err=%v stdout=%q stderr=%q", err, stdout.String(), stderr.String())
+		}
+	})
 	for _, tc := range []struct{ name, risk, decision string }{
 		{"idle", "An idle attached seat could expire despite healthy T3.", "renewed"},
 		{"deleted", "A deleted thread could retain its lease or strand its seat.", "skipped:missing"},
