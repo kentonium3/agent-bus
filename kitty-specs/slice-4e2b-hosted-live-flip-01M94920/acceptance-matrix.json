@@ -117,12 +117,12 @@
     {
       "criterion_id": "FR-012",
       "description": "Verify FR-012 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "document_review",
+      "evidence": "CI-mirror verify-a2 at d13e0d6 (code = 4eef811) A2 OVERALL GREEN 2026-12-11 (~/agent-bus-work/da71c6be/p1fix/s4e2b/v-final.log)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5",
+      "verified_at": "2026-12-11T20:23:40.562135+00:00",
+      "notes": "docs/design/slice-4-contracts/contract-tests.md:529 'Slice 4e.2b known-limit reconciliation' dispositions every affected 4e.2a limit with its ruling or a named test; README.md known limit 7. The new 4e.2b leg 2 finding (item 5 B) is added in the post-consolidate commit (lead ruling (C) 2026-12-11)."
     },
     {
       "criterion_id": "FR-013",
