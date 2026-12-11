@@ -35,6 +35,7 @@
   "purpose_tldr": "Prove the hosted seat lifecycle once against real T3, then open hosted seat admission in shipped builds.",
   "slug": "slice-4e2b-hosted-live-flip-01M94920",
   "source_description": "Worker B's 4e.2b mission brief (2026-12-05) via brief intake, confirmed by the lead 2026-12-05 23:37Z (DM 01M9492PWZPFKWRJYAQ2VB0KKW).",
+  "status_phase": "1",
   "target_branch": "feat/slice-4e2b-hosted-live-flip",
   "topology": "lanes_with_coord",
   "topology_decision": {
