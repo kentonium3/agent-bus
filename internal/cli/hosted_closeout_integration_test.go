@@ -375,20 +375,19 @@ func TestHostedStopBoundsBlockedDoubleReplyAndLaunchLock(t *testing.T) {
 
 func TestHostedCreateClaimFencesSecondHome(t *testing.T) {
 	// A distinct command ID from the same reservation and retry key could
-	// create a second thread. A missing claim reply must never permit (Launch).
+	// create a second thread. A missing claim reply must never permit even a create-only launch.
 	forHostedProviders(t, func(t *testing.T, provider string) {
 		f := newHostedFixture(t, provider, "fresh")
-		InstallHostedAttach()
 		f.dropClaim = true
 		f.expect(false, contract.CodeOutcomeUnknown, t3double.Counts{})
 		j := f.saved(false)
 		f.check(f.claim == sha256Hex([]byte(j.Hosted.Command)), "claim did not use home A's journaled command")
 		f.dropClaim, f.receipt = false, ""
-		// A successful attach replay adds the turn to the existing create journal.
+		// A retry launches once using the journal already claimed by home A.
 		reply, err := f.start(t.Context(), true)
 		saved := f.saved(true)
 		f.check(err == nil && reply.Code == contract.CodeOK && sameEffects(f.Counts(), hostedCreated) &&
-			saved.Hosted.Command == j.Hosted.Command && saved.HostedTurn != nil, "home A did not attach to its one claimed thread")
+			saved.Hosted.Command == j.Hosted.Command && saved.HostedTurn == nil, "home A did not create its one claimed thread")
 
 		other := f.otherHome()
 		unlock, err := other.local.lockAttempt(f.ref, false)

@@ -100,7 +100,7 @@ func TestHostedLifecycle(t *testing.T) {
 
 			command := func(want contract.Code, args ...string) {
 				t.Helper()
-				cmd := f.hostedCommandWorker(provider.driver, provider.model, args...)
+				cmd := f.hostedCommandWorker(args...)
 				var stderr bytes.Buffer
 				cmd.Stderr = &stderr
 				out, err := cmd.Output()
@@ -136,7 +136,7 @@ func TestHostedLifecycle(t *testing.T) {
 				prior := launch
 				key := fmt.Sprintf("fixture-resume-attempt-%d", i)
 				shippedMust(t, os.WriteFile(f.keyFile, []byte(key+"\n"), 0600))
-				worker := f.hostedCommandWorker(provider.driver, provider.model, "start", "--seat", "fixture-seat", "--resume", "--retry-key-file", f.keyFile)
+				worker := f.hostedCommandWorker("start", "--seat", "fixture-seat", "--resume", "--retry-key-file", f.keyFile)
 				var workerOutput bytes.Buffer
 				worker.Stdout, worker.Stderr = &workerOutput, &workerOutput
 				shippedMust(t, worker.Start())
@@ -167,14 +167,16 @@ func TestHostedLifecycle(t *testing.T) {
 						Reservation struct {
 							Launch       string `json:"launch_id"`
 							Conversation string `json:"conversation_ref"`
+							Predecessor  string `json:"predecessor_launch_id"`
 						}
 					}
 				}
 				raw := f.request(http.MethodGet, "seat/status?seat=fixture-seat", "", f.operator, nil, contract.CodeOK)
 				shippedMust(t, json.Unmarshal(raw, &resumed))
 				launch = resumed.Seat.Reservation.Launch
-				if launch == "" || launch == prior || resumed.Seat.Reservation.Conversation != conversation {
-					t.Fatal("resume fixture did not preserve conversation under a new launch")
+				if launch == "" || launch == prior || resumed.Seat.Reservation.Conversation != conversation ||
+					resumed.Seat.Reservation.Predecessor != prior {
+					t.Fatal("real resume did not reserve a new launch linked to its predecessor and conversation")
 				}
 				instructions, nextHandle, ok := strings.Cut(turn, "\n")
 				if !ok || len(nextHandle) != 43 || handle == nextHandle ||

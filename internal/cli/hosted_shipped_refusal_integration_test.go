@@ -187,12 +187,15 @@ func bootstrapHostedSeat(t *testing.T, tagged, driver, model string, dropFirstRe
 		filepath.Join(f.home, "registration"), "--provider", driver, "--model", model)
 	f.stop()
 	f.pair()
+	f.double.SetProjects(t3double.Project{ID: "fixture-project", WorkspaceRoot: f.home})
+	config := fmt.Appendf(nil, `{"models":{%q:%q}}`, driver, model)
+	shippedMust(t, os.WriteFile(filepath.Join(f.home, "agent-bus", "hosted.json"), config, 0600))
 	f.start(tagged)
 
 	start := []string{"start", "--seat", "fixture-seat", "--new", "--retry-key-file", f.keyFile}
 	if dropFirstReply {
 		// A lost reservation reply must leave the same keyed start able to create the thread.
-		worker := f.hostedCommandWorker(driver, model, start...)
+		worker := f.hostedCommandWorker(start...)
 		worker.Env = append(worker.Env, "AGENT_BUS_TEST_DROP_HOSTED_START_REPLY=1")
 		output, err := worker.Output()
 		exit, ok := errors.AsType[*exec.ExitError](err)
@@ -207,7 +210,7 @@ func bootstrapHostedSeat(t *testing.T, tagged, driver, model string, dropFirstRe
 			t.Fatal("controller did not commit the reservation before the reply was lost")
 		}
 	}
-	worker := f.hostedCommandWorker(driver, model, start...)
+	worker := f.hostedCommandWorker(start...)
 	if err := worker.Run(); err != nil {
 		t.Fatalf("tagged start worker failed: %v", err)
 	}
@@ -384,7 +387,7 @@ func (f *shippedRefusalFixture) pair() {
 	}
 }
 
-func (f *shippedRefusalFixture) hostedCommandWorker(provider, model string, args ...string) *exec.Cmd {
+func (f *shippedRefusalFixture) hostedCommandWorker(args ...string) *exec.Cmd {
 	f.t.Helper()
 	raw, err := json.Marshal(append(args, "--root", f.root, "--json"))
 	shippedMust(f.t, err)
@@ -393,7 +396,7 @@ func (f *shippedRefusalFixture) hostedCommandWorker(provider, model string, args
 	// Keep the tagged CLI hooks inside the worker process.
 	cmd := f.command(f.ctx, binary, "-test.run=^TestHostedCommandWorker$")
 	cmd.Env = append(cmd.Env, "AGENT_BUS_TEST_HOSTED_COMMAND="+string(raw), "AGENT_BUS_TEST_HOSTED_ROOT="+f.root,
-		"AGENT_BUS_TEST_HOSTED_BASE="+f.base, "AGENT_BUS_TEST_HOSTED_PROVIDER="+provider, "AGENT_BUS_TEST_HOSTED_MODEL="+model)
+		"AGENT_BUS_TEST_HOSTED_BASE="+f.base)
 	return cmd
 }
 
@@ -403,7 +406,7 @@ func TestHostedCommandWorker(t *testing.T) {
 		t.Skip("requires the hosted command fixture")
 	}
 	cli.InstallHostedCreate(os.Getenv("AGENT_BUS_TEST_HOSTED_ROOT"), os.Getenv("AGENT_BUS_TEST_HOSTED_BASE"), "",
-		os.Getenv("AGENT_BUS_TEST_HOSTED_PROVIDER"), os.Getenv("AGENT_BUS_TEST_HOSTED_MODEL"), "fixture-project", nil,
+		nil,
 		func(root, hat, origin string) (func() error, contract.Code) {
 			_, _, release, err := install.AcquireHostedFeature(root, hat, origin)
 			if refusal, ok := errors.AsType[*contract.Refusal](err); ok {

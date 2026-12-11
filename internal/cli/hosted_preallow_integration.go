@@ -1,10 +1,11 @@
-//go:build hostedintegration && (linux || darwin)
+//go:build linux || darwin
 
 package cli
 
 import (
 	"bytes"
 	"path/filepath"
+	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -24,7 +25,7 @@ var claudeBusRules = []string{
 	"Bash(agent-bus work finish:*)",
 }
 
-// InstallHostedPreallow enables the dedicated Claude instance in the tagged harness.
+// InstallHostedPreallow enables selection of the dedicated Claude instance.
 func InstallHostedPreallow() { hostedPreallow = true }
 
 var claudePreallowJSON = jsonValue(map[string]any{"permissions": map[string][]string{"allow": claudeBusRules}})
@@ -36,6 +37,10 @@ func writeClaudePreallow(local *Local) (string, error) {
 		return "", unsafeLocation("config")
 	}
 	return path, nil
+}
+
+func claudePreallowArgs(settings string) string {
+	return `--settings "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(settings) + `"`
 }
 
 func checkClaudePreallow(path string) error {

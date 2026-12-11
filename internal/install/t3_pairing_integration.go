@@ -1,4 +1,4 @@
-//go:build hostedintegration && (linux || darwin)
+//go:build linux || darwin
 
 package install
 
@@ -15,6 +15,18 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
+
+// AcquireHostedLaunch holds the installed suite fence for a hosted CLI operation.
+func AcquireHostedLaunch(root, hat, origin string) (func() error, contract.Code) {
+	_, _, release, err := AcquireHostedFeature(root, hat, origin)
+	if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
+		return nil, refusal.Code
+	}
+	if err != nil {
+		return nil, contract.CodeCouldNotCheck
+	}
+	return release, contract.CodeOK
+}
 
 // LoadT3Pairing requires the shared feature fence and an independently verified environment.
 func LoadT3Pairing(root, hat, origin, environment string) (string, time.Time, contract.Code) {

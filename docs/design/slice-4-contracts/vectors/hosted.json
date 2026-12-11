@@ -6012,6 +6012,195 @@
       "steps": [
         { "harness": { "action": "hosted_create_check", "args": {} } }
       ]
+    },
+    {
+      "id": "hc-hosted-re-pair-required",
+      "title": "Refuse a hosted start whose environment has no valid pairing",
+      "cites": [
+        "D79"
+      ],
+      "ci": true,
+      "setup": "seated",
+      "note": "Risk: the CLI returns generic recovery guidance when a discoverable T3 environment needs pairing.",
+      "steps": [
+        {
+          "harness": {
+            "action": "hosted_fixture",
+            "args": {
+              "kind": "target"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "configure",
+              "--root",
+              "/example/root",
+              "--hosted-backend",
+              "on",
+              "--hosted-program",
+              "/example/program",
+              "--hosted-home",
+              "/example/home",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "hosted_backend": {
+                  "setting": "on",
+                  "source": "feature_record",
+                  "health": "ok"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "root",
+            "/cli/argv/8": "hosted.program",
+            "/cli/argv/10": "hosted.home"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-4c-0032",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-hosted-claude",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker3",
+              "backend": "hosted",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {
+            "/http/body/workspace": "workspace.dir"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-hosted-claude",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker3",
+                  "backend": "hosted",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "hosted_fixture",
+            "args": {
+              "kind": "unpaired_environment"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "start",
+              "--root",
+              "/example/root",
+              "--seat",
+              "example-hosted-claude",
+              "--new",
+              "--json"
+            ],
+            "env": {
+              "T3CODE_HOME": "/example/home"
+            }
+          },
+          "subst": {
+            "/cli/argv/3": "root",
+            "/cli/env/T3CODE_HOME": "hosted.home"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "re_pair_required",
+              "message": "The T3 pairing is missing or no longer valid.",
+              "data": null,
+              "next_step": {
+                "text": "Re-pair with T3.",
+                "command": "agent-bus start --attempt 0000000000000000"
+              },
+              "warnings": [],
+              "exclusions": [],
+              "attempt": "0000000000000000"
+            },
+            "ignore": [
+              "/attempt",
+              "/next_step/command"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

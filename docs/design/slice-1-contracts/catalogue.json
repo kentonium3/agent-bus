@@ -149,6 +149,16 @@
       "owner": "credentials"
     },
     {
+      "code": "re_pair_required",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The T3 pairing is missing or no longer valid.",
+      "next_step": "Re-pair with T3.",
+      "owner": "any"
+    },
+    {
       "code": "unauthenticated",
       "status": "refused",
       "exit": 2,
