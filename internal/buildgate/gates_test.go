@@ -39,7 +39,7 @@ var budgets = []budget{
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2134, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction
-	{"cli", 6716, []string{"internal/cli", "cmd/agent-bus"}}, // WP03: measured +122 for hosted wiring, project/model selection and replay redaction, +9 for the tagged fixture file header
+	{"cli", 6923, []string{"internal/cli", "cmd/agent-bus"}}, // WP04 fold: measured -11 after sharing instruction rendering and hosted config decoding
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
 	{"transport", 736, []string{hostedTransport}},            // WP03: measured +34 for T3 project shells and build-selected crash callbacks
 	{"t3double", 579, []string{hostedDouble}},                // WP03: measured +19 for configurable project shells
@@ -205,11 +205,11 @@ var allowedEdges = map[string][]string{
 	"internal/api/op": {"internal/core", "internal/storage", "internal/contract"},
 	"internal/api": {"internal/api/op", "internal/storage/migrate", "internal/core", "internal/storage", "internal/contract", "internal/platform",
 		"internal/identity", "internal/governance", "internal/membership", "internal/messaging", "internal/roster", "internal/manager", "internal/status"},
-	"internal/cli":      {"internal/core", "internal/contract", "internal/platform", "internal/launcher", embeddedContracts},
+	"internal/cli":      {"internal/core", "internal/contract", "internal/platform", "internal/launcher", "internal/wake/instructions", embeddedContracts},
 	"internal/install":  {"internal/storage", "internal/storage/migrate", "internal/identity", "internal/cli", "internal/launcher", "internal/platform", "internal/contract", "internal/service"},
 	"internal/service":  {"internal/cli", "internal/storage", "internal/platform", "internal/contract"},
 	"internal/launcher": {"internal/contract"},
-	"internal/wake":     {"internal/cli", "internal/launcher", "internal/contract"},
+	"internal/wake":     {"internal/cli", "internal/launcher", "internal/contract", "internal/wake/instructions"},
 	"cmd/agent-bus":     {"internal/api", "internal/cli", "internal/install", "internal/wake"},
 }
 

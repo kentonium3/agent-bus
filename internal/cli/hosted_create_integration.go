@@ -266,6 +266,20 @@ type localHostedConfig struct {
 	Models map[string]string `json:"models"`
 }
 
+func readHostedConfig(path string) (localHostedConfig, *contract.Refusal) {
+	raw, err := platform.ReadOwnerFile(path)
+	var config localHostedConfig
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		config.Models = make(map[string]string)
+	case err != nil:
+		return localHostedConfig{}, unsafeLocation("config")
+	case json.Unmarshal(raw, &config) != nil || config.Models == nil:
+		return localHostedConfig{}, contract.Refuse(contract.CodeRecordCorrupt)
+	}
+	return config, nil
+}
+
 type hostedCreateGuidance struct {
 	code          contract.Code
 	text, command string
@@ -274,15 +288,9 @@ type hostedCreateGuidance struct {
 func (e hostedCreateGuidance) Error() string { return contract.Message(e.code) }
 
 func nativeHostedCreateInputs(ctx context.Context, local *Local, seat seatView, env t3.Environment, credential t3.Credential) (string, string, error) {
-	path := filepath.Join(local.configDir, hostedConfigFile)
-	raw, err := platform.ReadOwnerFile(path)
-	var config localHostedConfig
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-	case err != nil:
-		return "", "", unsafeLocation("config")
-	case json.Unmarshal(raw, &config) != nil || config.Models == nil:
-		return "", "", contract.Refuse(contract.CodeRecordCorrupt)
+	config, refusal := readHostedConfig(filepath.Join(local.configDir, hostedConfigFile))
+	if refusal != nil {
+		return "", "", refusal
 	}
 	model := config.Models[seat.Provider]
 	if model == "" {

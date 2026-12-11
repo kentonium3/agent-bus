@@ -11,6 +11,27 @@ import (
 // HostedAttachCommand is populated only in hosted integration builds.
 var HostedAttachCommand func([]string, io.Reader, io.Writer) int
 
+type HostedPairHandler func(string, []string, io.Reader) contract.Code
+
+func HostedPairMain(args []string, stdin io.Reader, stdout io.Writer, pair HostedPairHandler) int {
+	inv, refusal := parseArgs(args)
+	if inv.help {
+		return printHelp(stdout, inv.command)
+	}
+	if refusal == nil && len(inv.values["root"]) == 0 && len(inv.values["model"]) == 0 {
+		refusal = contract.Refuse(contract.CodeUsageInvalid).WithCommand("agent-bus hosted pair --root <root> [--model <provider>=<model>] or agent-bus hosted pair --model <provider>=<model>")
+	}
+	if refusal == nil {
+		code := contract.CodeUnsupported
+		if pair != nil {
+			root := inv.values["root"]
+			code = pair(strings.Join(root, ""), inv.values["model"], stdin)
+		}
+		return render(stdout, inv.operation, Reply{Code: code}, nil, inv.json)
+	}
+	return render(stdout, inv.operation, Reply{}, refusal, inv.json)
+}
+
 type bearerKind uint8
 
 const (
@@ -110,6 +131,7 @@ const installApprovalOptions = " [approve:DIGEST] [yes]"
 const evidence = " [evidence:K] [effect-key:E] [reference:R] [note-file:F]"
 
 var commands = slices.Concat([]command{
+	define("hosted.pair", "", noBearer, 0, false, "[root:P] [model:PROVIDER=MODEL]...", ""),
 	define("controller.compact", "", noBearer, 0, false, "root:P", ""),
 	define("controller.configure", "", noBearer, 0, false, "root:P [hat:H] [origin:URL] [listen:HOST:PORT] [hosted-backend:on|off] [hosted-program:P] [hosted-home:P]", ""),
 	define("controller.migrate", "", noBearer, 0, false, "root:P [plan] [journal]", ""),
