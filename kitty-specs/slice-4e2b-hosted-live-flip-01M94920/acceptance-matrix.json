@@ -28,11 +28,11 @@
       "criterion_id": "FR-003",
       "description": "Verify FR-003 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "CI-mirror verify-a2 at d13e0d6 (code = 4eef811) A2 OVERALL GREEN 2026-12-11 (~/agent-bus-work/da71c6be/p1fix/s4e2b/v-final.log)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5",
+      "verified_at": "2026-12-11T20:23:14.302345+00:00",
+      "notes": "TestHostedResumeHandleArmAndAbandonGate internal/membership/hosted_closeout_integration_test.go:274; TestHostedLifecycle internal/cli/hosted_lifecycle_integration_test.go:29 (:170-179); D78 freeze row."
     },
     {
       "criterion_id": "FR-004",
