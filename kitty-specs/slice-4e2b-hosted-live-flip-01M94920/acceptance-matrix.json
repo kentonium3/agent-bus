@@ -8,11 +8,11 @@
       "criterion_id": "FR-001",
       "description": "Verify FR-001 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "CI-mirror verify-a2 at d13e0d6 (code = 4eef811) A2 OVERALL GREEN 2026-12-11 (~/agent-bus-work/da71c6be/p1fix/s4e2b/v-final.log)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5",
+      "verified_at": "2026-12-11T20:23:08.460745+00:00",
+      "notes": "TestHostedLaunchAllowed internal/core/hosted_launch_shipped_test.go:7; TestHostedStartAdmission internal/api/hosted_admission_test.go:179; TestHostedShippedRefusesAfterBootstrap codex internal/cli/hosted_shipped_refusal_integration_test.go:47; vectors hc-hosted-create-closed-control, hc-hosted-create-open-control. Claude Code open after live r8+r9 (Kent go). Codex stays closed, FR-001's own pre-flip state: the Codex flip is parked with no follow-up scheduled (Kent option 1, 2026-12-11; B study impl/codex-t3-requirements.md); WP07 canceled."
     },
     {
       "criterion_id": "FR-002",
