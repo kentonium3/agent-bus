@@ -68,11 +68,11 @@
       "criterion_id": "FR-007",
       "description": "Verify FR-007 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "CI-mirror verify-a2 at d13e0d6 (code = 4eef811) A2 OVERALL GREEN 2026-12-11 (~/agent-bus-work/da71c6be/p1fix/s4e2b/v-final.log)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5",
+      "verified_at": "2026-12-11T20:23:25.999314+00:00",
+      "notes": "TestHostedTTY cmd/agent-bus/hosted_tty_test.go:36 (FR-007 rows from :74): hosted pair no-echo, no code/bearer/token path, config 0600; used live in r8/r9 and Codex r1."
     },
     {
       "criterion_id": "FR-008",
