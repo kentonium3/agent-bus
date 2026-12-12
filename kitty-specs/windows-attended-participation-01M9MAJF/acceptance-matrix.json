@@ -28,10 +28,10 @@
       "criterion_id": "FR-003",
       "description": "Verify FR-003 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "Ratchet TestRestart (internal/wake) passes unchanged; N1 resume case; vector cl-launch-resume; WP06 R1-1 fold publishes a replacement wake file when the program moved.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-12T09:37:35.456272+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
