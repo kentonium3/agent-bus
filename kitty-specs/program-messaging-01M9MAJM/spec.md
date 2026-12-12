@@ -2,7 +2,7 @@
 
 **Mission Branch**: `kitty/mission-program-messaging-01M9MAJM` (lands on `feat/program-messaging`, PR into `main`)
 **Created**: 2026-12-12
-**Status**: Draft
+**Status**: Approved at `f8f4eff` (the plan builds on it); amended below
 **Input**: Lead request (2026-12-12T05:10Z): run the program-messaging mission from worker B's brief, "parity with the Python program messaging we use daily, driven continuously to cutover-ready".
 
 ## Intent Summary (brief-intake, discovery minimized)
@@ -151,7 +151,7 @@ Kent's live program is leads-only by his choice (2026-11-23). The operator confi
 
 - **Program**: an operator-configured group of projects with a directive and its digest; gains a per-project role filter.
 - **Program message**: a discussion message published to one program; carries author, kind, body, optional `reply_to`, original recipient entries and resolved recipients; shared with every eligible program member.
-- **Program delivery**: one recipient's copy of a program message, with notification outcome kept separate from consumption.
+- **Program delivery**: one recipient's copy of a program message, with its consumption state (`pending` → `acknowledged`) and a handover facet that stays `not_handed`; no per-delivery notification state is recorded (FR-012 amendment).
 - **Program acknowledgement**: a session's acknowledgement of the current program directive digest (exists today).
 - **Retry key**: the sender's idempotency key for one logical program send, scoped to sender and program.
 
@@ -196,3 +196,4 @@ Added during planning by worker B, from the plan research (`research.md`). The r
 - **NFR-001 / FR-013 (round 2):** a saved result never bypasses revocation: replaying an accepted `message ack` releases nothing for a program delivery the caller can no longer access, and replaying an accepted program `governance acknowledge` is refused once the session is filtered out or its project removed. Program content also needs a current project acknowledgement; a missing grant is still refused first, as the frozen write contract requires.
 - **Edge case, stale acknowledgement (round 2):** supersedes the inspect-command wording of the earlier edge-case bullet: the program notice names both commands with the recipient's conversation, `agent-bus governance inspect --conversation <C> --scope program:<id>` and `agent-bus governance acknowledge --conversation <C> --scope program:<id> --digest <D>`; the project notice text is unchanged.
 - **NFR-004:** the server's wait-plus-one-second bound is owned by the existing long-poll deadline test (program listen uses the same long poll); the CLI test owns only the client socket headroom.
+- **Analyze round 1 (mission owner, worker B, 2026-12-12):** FR-003's "a send with no recipients" means the `to` member is absent; an explicit `to: []` is refused as malformed (`request_invalid`, reason `format`) and publishes nothing. The expired-but-unswept lease clause of "eligible" is owned by one unit test of the eligibility predicate, because no CI vector can expire a lease before the sweep. WP judgment reviews run on Claude Opus, at or above the implementer's tier and from another vendor.
