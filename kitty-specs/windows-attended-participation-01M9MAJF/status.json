@@ -67,7 +67,8 @@
       "last_transition_at": "2026-12-12T07:22:00.835737+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "EnrollJoin extraction keeping boundJoinRequest (F-02). Orchestrator CI outside the sandbox on a quiet host: go test -count=1 ./... all pass, contractclock api and clockwire pass, hostedintegration pass, gofmt and vet clean, buildgate pass (cli 7209, +6 measured). One internal/api failure seen once while WP05 Codex ran concurrently did not reproduce on two reruns; treated as load flake, noted."
+        "EnrollJoin extraction keeping boundJoinRequest (F-02). Orchestrator CI outside the sandbox on a quiet host: go test -count=1 ./... all pass, contractclock api and clockwire pass, hostedintegration pass, gofmt and vet clean, buildgate pass (cli 7209, +6 measured). One internal/api failure seen once while WP05 Codex ran concurrently did not reproduce on two reruns; treated as load flake, noted.",
+        "Approved (claude-opus-5-5, independent of Codex implementer). EnrollJoin = join with fromIntent on firstAttachJoin via boundJoinRequest+executeWriteMode; AttachJoin request byte-identical (same boundJoinRequest args, intent \"\", includeWorkspace true); launch ID/proof kept (F-02); state_conflict refusal on existing session retained (attempts.go:362); Join and AttachRejoin unchanged. cli 7209/7209, +6 matches join.go net delta. cli/wake/api(Attach|Launch|Join) green; gofmt/vet linux+windows clean. Nit: budget comment dropped the prior recalibration history."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
