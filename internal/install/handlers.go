@@ -15,6 +15,7 @@ const (
 
 func Handlers() cli.Handlers {
 	return cli.Handlers{
+		"launch.print":     launchPrint,
 		"controller.start": controllerStart,
 		"controller.stop":  controllerStop,
 		"install.plan":     planHandler,

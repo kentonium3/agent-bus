@@ -47,6 +47,9 @@ func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, han
 		result, err := handler(ctx, options, stdin)
 		var reply Reply
 		if err == nil {
+			if text, ok := result.Data.(interface{ TextOutput() string }); ok && !inv.json {
+				return writeOutput(stdout, []byte(text.TextOutput()+"\n"), contract.ExitCode(result.Code))
+			}
 			reply = resultReply(inv.operation, result)
 		}
 		return render(stdout, inv.operation, reply, err, inv.json)
