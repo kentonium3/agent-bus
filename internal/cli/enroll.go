@@ -126,6 +126,9 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		return c.enrollSession(ctx, conversation, state.Session, 0)
 	}
 	// Step 2 (retained acknowledgement replay): WP04.
+	if result, handled, err := c.enrollRecover(ctx, conversation, rerun); handled {
+		return result, err
+	}
 	var reply Reply
 	if state.Intent != "" {
 		reply, err = c.enrollPoll(ctx, conversation, state.Intent)
