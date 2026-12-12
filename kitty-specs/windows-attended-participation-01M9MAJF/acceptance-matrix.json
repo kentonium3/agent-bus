@@ -108,10 +108,10 @@
       "criterion_id": "FR-011",
       "description": "Verify FR-011 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "N3 rows a, b (explicit --role lead required), c (wait never self-approves; no project.configure or session.cancel in the request log).",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-12T09:37:58.782244+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
