@@ -32,6 +32,7 @@
   "purpose_context": "Kent ruled on 2026-12-12 to drive the Go bus to cutover-ready. Office3 (Windows) runs the lead, and a Windows worker is needed. Go's managed launcher is Unix-only, but its operator-run attach path is platform-neutral. This mission proves and hardens that path on Windows, adds a printed launch and resume line, and adds a resumable enroll advance command so Windows participants can join the way they do on the Python bus.",
   "purpose_tldr": "Let the Windows lead and a Windows worker take part in the Go bus: launch, wake, restart and one-command enrollment.",
   "slug": "windows-attended-participation-01M9MAJF",
+  "status_phase": "1",
   "target_branch": "feat/windows-attended-participation",
   "topology": "lanes_with_coord",
   "topology_decision": {
