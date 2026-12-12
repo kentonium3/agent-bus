@@ -260,19 +260,20 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 		requireEnrollBoundary(t, runEnrollAdvance(t, f, attachConversation, "--digest", shown.Data.Instructions.Digest), "channel")
 		check() // existing session
 	})
-	t.Run("i_expired_pending_join_does_not_trap_restarts", func(t *testing.T) {
+	t.Run("i_expired_acknowledgement_preserves_lead_scope_on_restart", func(t *testing.T) {
+		// Risk: copying acknowledgement flags loses the explicitly chosen lead role.
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
-		options := []string{"--project", wiringProject, "--role", "worker"}
+		publishEnrollRoles(t, f, false)
+		options := []string{"--project", wiringProject, "--role", "lead"}
 		first := runEnrollAdvance(t, f, attachConversation, options...)
 		requireEnrollBoundary(t, first, "acknowledgement")
 		f.clock.step.Add(int64(attachExpiry.JoinIntentSeconds + 1))
 		attachMust(t, f.h.app.Sweeper.Sweep(f.clock.Now()))
-		ended := runEnrollAdvance(t, f, attachConversation, options...)
+		ended := runEnrollAdvance(t, f, attachConversation, "--digest", first.Data.Instructions.Digest, "--wait", "30")
 		requireEnrollBoundary(t, ended, "restart")
-		command := "agent-bus enroll advance --conversation " + attachConversation + " --project " + wiringProject + " --role worker"
+		command := "agent-bus enroll advance --conversation " + attachConversation + " --project " + wiringProject + " --role lead --wait 30"
 		if ended.Data.Actor != "agent" || ended.Data.Intent == nil || ended.Data.Intent.State != "expired" || ended.Data.Next == nil || *ended.Data.Next != command {
-			t.Fatalf("expired join did not preserve the agent's restart inputs: %s", ended)
+			t.Fatalf("expired acknowledgement did not preserve the ended intent's scope without its digest: %s", ended)
 		}
 		state, err := f.local.ReadConversation(attachConversation)
 		attachMust(t, err)

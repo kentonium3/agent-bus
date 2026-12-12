@@ -218,10 +218,11 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		case "cancelled", "expired", "superseded":
 			data.Boundary = "restart"
 			command := rerun
-			for _, key := range []string{"project", "role", "digest", "wait"} {
-				if value := opts[key]; value != "" {
-					command += " --" + key + " " + value
-				}
+			if scope := joined.Intent.Scope; scope != nil {
+				command += " --project " + scope.Project + " --role " + scope.Role
+			}
+			if value := opts["wait"]; value != "" {
+				command += " --wait " + value
 			}
 			data.Next = &command
 		default:
@@ -243,11 +244,12 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 				data.Waited = seconds
 				return contract.Result{Code: contract.CodeOK, Data: data}, nil
 			}
+			// The wait deadline bounds sleep; an in-flight poll keeps its request budget.
 			waited = int(c.clock.Now().Sub(start) / time.Second)
 			if data.Boundary == "workspace" {
-				reply, err = c.EnrollJoin(waitCtx, conversation, joined.Intent.Scope, "")
+				reply, err = c.EnrollJoin(ctx, conversation, joined.Intent.Scope, "")
 			} else {
-				reply, err = c.enrollPoll(waitCtx, conversation, joined.Intent.ID)
+				reply, err = c.enrollPoll(ctx, conversation, joined.Intent.ID)
 			}
 			continue
 		}
