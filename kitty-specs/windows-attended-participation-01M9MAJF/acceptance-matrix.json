@@ -48,10 +48,10 @@
       "criterion_id": "FR-005",
       "description": "Verify FR-005 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "N2 TestLaunchPrintOutputHasNoSecrets (planted markers, positive control, both modes, wake file checked); N3 row g secret scanner with positive control across enroll output.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-12T09:37:41.179210+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
