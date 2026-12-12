@@ -127,7 +127,7 @@
     },
     "WP04": {
       "actor": "user",
-      "agent": "claude:opus:reviewer",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -141,6 +141,7 @@
         "Approved (Claude Opus 5.5, independent of Codex implementer). Same-hash adoption keeps the base-credential filter and needs an equal bearer_sha256, so it reaches nothing the existing same-scope path could not. Replay resends only the retained, agent-presented digest; stale entries are refused by the server and settled. d2 fails and e fails on pre-fix code (checked in a scratch worktree); d is a real count-based barrier race. Existing-test edits are setup-only; cli 7709 equals the measured count. Rare R1-1: a transient refused reply (busy) on replay settles the retained ack, which matches the slice-1 attempt table; known-limitations line suggested. Nits R1-2..R1-4, no action."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/windows-attended-participation-01M9MAJF-coord/kitty-specs/windows-attended-participation-01M9MAJF/tasks/WP04-convergence-and-recovery/review-cycle-2.md",
         "reference": "review-cycle://windows-attended-participation-01M9MAJF/WP04-convergence-and-recovery/review-cycle-2.md",
@@ -148,15 +149,15 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 2952263,
-      "shell_pid_created_at": "1797065884.78",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done",
-        "T021": "done",
-        "T022": "done"
+        "T017": "planned",
+        "T018": "planned",
+        "T019": "planned",
+        "T020": "planned",
+        "T021": "planned",
+        "T022": "planned"
       }
     },
     "WP05": {
