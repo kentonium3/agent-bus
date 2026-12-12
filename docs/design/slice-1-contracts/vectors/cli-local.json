@@ -1319,6 +1319,1107 @@
           "note": "The original configuration is unchanged after both refusals. Under the old contract the first attempt would have changed the hat and returned ok."
         }
       ]
+    },
+    {
+      "id": "cl-launch-new",
+      "title": "A fresh launch line uses the reference published into its wake file",
+      "cites": [
+        "NFR-001",
+        "NFR-002",
+        "FR-002"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "/example/path",
+              "mode": "0700"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}.launch"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "version": "1.0.0"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--hat",
+              "example-hat",
+              "--machine",
+              "example-machine-operator",
+              "--trust-root-file",
+              "/example/path",
+              "--operator-bearer-file",
+              "/example/path",
+              "--connect",
+              "localhost:1",
+              "--provider-program",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/10": "trust_root_file",
+            "/cli/argv/12": "operator_bearer_file",
+            "/cli/argv/14": "relay.connect",
+            "/cli/argv/16": "provider.program"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "config_file": "/example/path",
+                "origin": "https://bus.example.test:8443",
+                "hat": "example-hat",
+                "machine": "example-machine-operator"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/config_file"
+            ]
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/path",
+              "--workspace",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{root}.launch/wake.json",
+            "/cli/argv/6": "workspace.dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "conversation_ref": "00000000-0000-4000-8000-000000000012",
+                "mode": "new",
+                "wake_config_file": "/example/path",
+                "workspace": "/example/path",
+                "executable": "/example/path",
+                "argv": [
+                  "--session-id",
+                  "00000000-0000-4000-8000-000000000012",
+                  "--strict-mcp-config",
+                  "--mcp-config",
+                  "/example/path",
+                  "--dangerously-load-development-channels",
+                  "server:agent-bus"
+                ],
+                "command": "example command"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/workspace": "workspace.dir",
+              "/data/executable": "provider.program",
+              "/data/argv/4": "launch.wake",
+              "/data/argv/1": "launch.conv"
+            },
+            "ignore": [
+              "/data/command"
+            ],
+            "bind": {
+              "/data/conversation_ref": "launch.conv",
+              "/data/wake_config_file": "launch.wake"
+            },
+            "templates": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "channel": "consent_pending",
+              "wake_config": "/example/path",
+              "into": "launch.file"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{root}.launch/wake.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "00000000-0000-4000-8000-000000000012"
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config_args/2": "launch.conv"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "version": "0.9.0"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/path",
+              "--workspace",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{root}.launch/wake.json",
+            "/cli/argv/6": "workspace.dir"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "refused",
+              "code": "unsupported",
+              "message": "This build does not support the requested option, platform or provider.",
+              "data": {
+                "supported": [
+                  "claude >= 1.0.0"
+                ]
+              },
+              "next_step": {
+                "text": "Choose a supported value from data.supported.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "note": "The version-floor refusal preserves the catalogued unsupported result; provider guidance is implementation-defined."
+        }
+      ]
+    },
+    {
+      "id": "cl-launch-resume",
+      "title": "Resume preserves the wake file conversation and switches only the selector",
+      "cites": [
+        "NFR-001",
+        "FR-003"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "/example/path",
+              "mode": "0700"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}.launch"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "version": "1.0.0"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--hat",
+              "example-hat",
+              "--machine",
+              "example-machine-operator",
+              "--trust-root-file",
+              "/example/path",
+              "--operator-bearer-file",
+              "/example/path",
+              "--connect",
+              "localhost:1",
+              "--provider-program",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/10": "trust_root_file",
+            "/cli/argv/12": "operator_bearer_file",
+            "/cli/argv/14": "relay.connect",
+            "/cli/argv/16": "provider.program"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "config_file": "/example/path",
+                "origin": "https://bus.example.test:8443",
+                "hat": "example-hat",
+                "machine": "example-machine-operator"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/config_file"
+            ]
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/path",
+              "--workspace",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{root}.launch/wake.json",
+            "/cli/argv/6": "workspace.dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "conversation_ref": "00000000-0000-4000-8000-000000000012",
+                "mode": "new",
+                "wake_config_file": "/example/path",
+                "workspace": "/example/path",
+                "executable": "/example/path",
+                "argv": [
+                  "--session-id",
+                  "00000000-0000-4000-8000-000000000012",
+                  "--strict-mcp-config",
+                  "--mcp-config",
+                  "/example/path",
+                  "--dangerously-load-development-channels",
+                  "server:agent-bus"
+                ],
+                "command": "example command"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/workspace": "workspace.dir",
+              "/data/executable": "provider.program",
+              "/data/argv/4": "launch.wake",
+              "/data/argv/1": "launch.conv"
+            },
+            "ignore": [
+              "/data/command"
+            ],
+            "bind": {
+              "/data/conversation_ref": "launch.conv",
+              "/data/wake_config_file": "launch.wake"
+            },
+            "templates": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/path",
+              "--workspace",
+              "/example/path",
+              "--resume",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{root}.launch/wake.json",
+            "/cli/argv/6": "workspace.dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "conversation_ref": "00000000-0000-4000-8000-000000000012",
+                "mode": "resume",
+                "wake_config_file": "/example/path",
+                "workspace": "/example/path",
+                "executable": "/example/path",
+                "argv": [
+                  "--resume",
+                  "00000000-0000-4000-8000-000000000012",
+                  "--strict-mcp-config",
+                  "--mcp-config",
+                  "/example/path",
+                  "--dangerously-load-development-channels",
+                  "server:agent-bus"
+                ],
+                "command": "example command"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/workspace": "workspace.dir",
+              "/data/executable": "provider.program",
+              "/data/conversation_ref": "launch.conv",
+              "/data/argv/1": "launch.conv",
+              "/data/argv/4": "launch.wake"
+            },
+            "ignore": [
+              "/data/command"
+            ],
+            "templates": {},
+            "bind": {
+              "/data/wake_config_file": "launch.wake"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "actor": "operator",
+              "channel": "consent_pending",
+              "wake_config": "/example/path",
+              "into": "launch.file"
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config": "template:{root}.launch/wake.json"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "wake_config_args": [
+                "attach",
+                "--conversation",
+                "00000000-0000-4000-8000-000000000012"
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/wake_config_args/2": "launch.conv"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cl-launch-unsafe",
+      "title": "A group-readable wake configuration is refused without printing a launch line",
+      "cites": [
+        "FR-006",
+        "NFR-002"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "/example/path",
+              "mode": "0700"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}.launch"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "version": "1.0.0"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--hat",
+              "example-hat",
+              "--machine",
+              "example-machine-operator",
+              "--trust-root-file",
+              "/example/path",
+              "--operator-bearer-file",
+              "/example/path",
+              "--connect",
+              "localhost:1",
+              "--provider-program",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/10": "trust_root_file",
+            "/cli/argv/12": "operator_bearer_file",
+            "/cli/argv/14": "relay.connect",
+            "/cli/argv/16": "provider.program"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "config_file": "/example/path",
+                "origin": "https://bus.example.test:8443",
+                "hat": "example-hat",
+                "machine": "example-machine-operator"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/config_file"
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/path",
+              "content": "{\"mcpServers\": {\"agent-bus\": {\"command\": \"agent-bus\", \"args\": [\"attach\", \"--conversation\", \"00000000-0000-4000-8000-000000000012\"], \"env\": {}}}}",
+              "mode": "0640"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}.launch/wake.json"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/path",
+              "--workspace",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "template:{root}.launch/wake.json",
+            "/cli/argv/6": "workspace.dir"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "refused",
+              "code": "unsafe_location",
+              "message": "A path is not safe to use: ownership, permissions, link or location.",
+              "data": {
+                "role": "wake_config",
+                "path": "/example/path"
+              },
+              "next_step": {
+                "text": "Repair or move data.path, then re-run.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {},
+            "templates": {
+              "/data/path": "{root}.launch/wake.json"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cl-enroll-wait-range",
+      "title": "Out-of-range enrollment wait refuses before sending a request",
+      "cites": [
+        "FR-013",
+        "NFR-002"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000012",
+              "--wait",
+              "31",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "refused",
+              "code": "usage_invalid",
+              "message": "The command line is not valid for this command.",
+              "data": null,
+              "next_step": {
+                "text": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved.",
+                "command": "agent-bus enroll advance --help"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cl-enroll-boundary",
+      "title": "An open worker role yields the acknowledgement shape without leaking a prospective bearer",
+      "setup": "project",
+      "cites": [
+        "FR-005",
+        "FR-009",
+        "NFR-002"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker",
+              "conversation": null,
+              "include": [
+                "base"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "POST",
+                "path": "/v1/session/join"
+              },
+              "times": 1,
+              "response": {
+                "status": 404,
+                "body": {
+                  "schema_version": 1,
+                  "operation": "session.join",
+                  "status": "refused",
+                  "code": "not_found",
+                  "message": "The named object does not exist in the scope examined.",
+                  "data": null,
+                  "next_step": {
+                    "text": "List the scope with the matching read command and check the id.",
+                    "command": null
+                  },
+                  "warnings": [],
+                  "exclusions": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000013",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Pass-through refusal shape: preserve the bus code and data."
+        },
+        {
+          "harness": {
+            "action": "relay",
+            "args": {
+              "mode": "respond",
+              "match": {
+                "method": "POST",
+                "path": "/v1/session/join"
+              },
+              "times": 1,
+              "response": {
+                "status": 409,
+                "body": {
+                  "schema_version": 1,
+                  "operation": "session.join",
+                  "status": "refused",
+                  "code": "choice_required",
+                  "message": "A decision is needed before this can go ahead; no session or launch was created.",
+                  "data": {
+                    "choices": []
+                  },
+                  "next_step": {
+                    "text": "Re-run with one of the commands in data.choices.",
+                    "command": null
+                  },
+                  "warnings": [],
+                  "exclusions": []
+                }
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000014",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "refused",
+              "code": "choice_required",
+              "message": "A decision is needed before this can go ahead; no session or launch was created.",
+              "data": {
+                "choices": []
+              },
+              "next_step": {
+                "text": "Re-run with one of the commands in data.choices.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Pass-through refusal shape: preserve the bus code and data."
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "00000000-0000-4000-8000-000000000012",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "conversation_ref": "00000000-0000-4000-8000-000000000012",
+                "boundary": "acknowledgement",
+                "actor": "agent",
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  }
+                },
+                "session": null,
+                "choices": [
+                  {
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --digest 0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "agent"
+                  }
+                ],
+                "instructions": {
+                  "project": "example-project",
+                  "role": "worker",
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "quoted": "agent-bus: your instructions as worker in example-project are quoted below, one \"> \" prefix per line.\n> Example worker instructions.\n\n(end of instructions)"
+                },
+                "waited_seconds": 0,
+                "next_command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --digest 0000000000000000000000000000000000000000000000000000000000000000"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/intent/id": "enroll.intent"
+            },
+            "vars": {
+              "/data/instructions/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --digest {worker.digest}",
+              "/data/next_command": "agent-bus enroll advance --conversation 00000000-0000-4000-8000-000000000012 --digest {worker.digest}"
+            },
+            "ignore": []
+          },
+          "note": "Exact comparison of every output field (including quoted instructions) rejects any prospective bearer in stdout; no output data field is ignored."
+        }
+      ]
+    },
+    {
+      "id": "join-late-unscoped-same-hash",
+      "title": "A late unscoped join adopts the pending scoped intent on the same bearer hash",
+      "setup": "project",
+      "cites": [
+        "FR-010",
+        "SM-join"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-scoped-before-late",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "worker",
+              "workspace_ref": "example-workspace-worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "worker.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.intent} --digest {worker.digest}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-late-unscoped-adopt",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "worker",
+                      "limit": 3,
+                      "capacity": 2,
+                      "needs_approval": false,
+                      "instructions": "Example worker instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "work",
+                        "observe",
+                        "wake",
+                        "reconcile"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "vars": {
+              "/data/policy/digest": "worker.digest",
+              "/data/intent/id": "worker.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.intent} --digest {worker.digest}"
+            }
+          }
+        }
+      ]
     }
   ]
 }
