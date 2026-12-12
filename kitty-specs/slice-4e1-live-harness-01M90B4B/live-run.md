@@ -89,6 +89,8 @@ Expect no output: the parent is empty.
 private-unrecorded
 ```
 
+> **Superseded 2026-12-11 (Kent's ruling; agent-bus#166):** the harness no longer asks for this; skip Step 4. The automatic refusals stay: a terminal multiplexer session (TMUX/STY) and a non-foreground terminal are still refused before any setup, with nothing typed.
+
 **Prompt: the line ends with `Type ready:`.** It names the base and the evidence directory. Don't answer yet.
 
 **Step 5. Terminal 2.** Paste:
