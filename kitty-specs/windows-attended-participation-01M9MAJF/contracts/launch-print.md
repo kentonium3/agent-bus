@@ -69,3 +69,8 @@ The command reads no bearer store, registration secret, launch proof or channel 
 | `cl-launch-new` | absent `F` → `ok`, `mode` `new`, `argv[0]` `--session-id`, `argv[1]` equals `F`'s reference, and the schema validates |
 | `cl-launch-resume` | rerun with `--resume` → `unchanged`, `argv[0..1]` = `--resume C` with the same `C` |
 | `cl-launch-unsafe` | a group-readable `F` (POSIX fixture) → `unsafe_location`, `data.role` `wake_config`, stdout is one JSON document |
+
+
+## Correction 2026-12-12 (WP01 implementation finding; orchestrator ruling, reported to the lead)
+
+The frozen envelope (`docs/design/slice-1-contracts/schemas/envelope.schema.json`, the `code: ok` branch) requires `next_step: null` on `ok`, and the same holds for `unchanged`. Wherever this contract puts a command in `next_step.command` on an `ok` or `unchanged` result, that command goes in `data` instead: `data.command` for `launch print`, and `data.next_command` for `enroll advance`. `next_step` stays null on those results. Non-ok results (refusals, `outcome_unknown`, and boundary codes the envelope allows a next step on) keep `next_step.command` as written. The frozen envelope is not amended.

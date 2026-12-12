@@ -85,3 +85,8 @@ No bearer, prospective secret, registration secret, launch proof or channel nonc
 | `cl-enroll-boundary` | a project with an open worker role → `ok`, `boundary` `acknowledgement`, `instructions` present, the schema validates, and no prospective bearer appears in the output |
 
 The vectors own the result shape and the usage refusal. The behaviours (auto-worker, explicit lead, bounded wait, exact digest, scope mismatch, ready in three runs, one join per conversation in either order or overlapping, lost-acknowledgement recovery) are owned by the Go acceptance tests in the plan's test budget, not repeated here.
+
+
+## Correction 2026-12-12 (WP01 implementation finding; orchestrator ruling, reported to the lead)
+
+The frozen envelope (`docs/design/slice-1-contracts/schemas/envelope.schema.json`, the `code: ok` branch) requires `next_step: null` on `ok`, and the same holds for `unchanged`. Wherever this contract puts a command in `next_step.command` on an `ok` or `unchanged` result, that command goes in `data` instead: `data.command` for `launch print`, and `data.next_command` for `enroll advance`. `next_step` stays null on those results. Non-ok results (refusals, `outcome_unknown`, and boundary codes the envelope allows a next step on) keep `next_step.command` as written. The frozen envelope is not amended.
