@@ -250,7 +250,7 @@ func attach(conversation string, b behavior) {
 		notify(content, meta)
 	}
 	if len(b.Deliveries) > 0 {
-		notify("A delivery arrived.", map[string]any{"deliveries": b.Deliveries})
+		notify("A delivery arrived.", map[string]any{"deliveries": strings.Join(b.Deliveries, ",")})
 	}
 	if !b.ExitAfterNotifications {
 		_, _ = io.Copy(io.Discard, os.Stdin)

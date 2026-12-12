@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.program.read.request:1",
+  "title": "program.read request query, version 1",
+  "type": "object",
+  "properties": {
+    "program": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/program_id"
+    },
+    "limit": {
+      "type": "string",
+      "pattern": "^([1-9]|[1-9][0-9]|1[0-9][0-9]|200)$"
+    },
+    "wait_seconds": {
+      "type": "string",
+      "pattern": "^([0-9]|[1-5][0-9]|60)$"
+    },
+    "after": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,18})$",
+      "description": "Return only program messages whose sequence is greater than this non-consuming page token."
+    }
+  },
+  "required": [
+    "program"
+  ],
+  "additionalProperties": false
+}

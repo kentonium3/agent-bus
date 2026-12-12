@@ -1,6 +1,7 @@
 package governance
 
 import (
+	"cmp"
 	"encoding/json"
 	"slices"
 
@@ -8,6 +9,18 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
+
+func (p ProgramView) admits(project, role string) bool {
+	if !slices.Contains(p.Projects, project) {
+		return false
+	}
+	for _, entry := range p.RoleFilter {
+		if entry.Project == project {
+			return slices.Contains(entry.Roles, role)
+		}
+	}
+	return true
+}
 
 func (s *Service) Program(tx *storage.Tx, id string) (ProgramView, bool, error) {
 	var view ProgramView
@@ -21,9 +34,10 @@ func (s *Service) Program(tx *storage.Tx, id string) (ProgramView, bool, error) 
 
 func (s *Service) configureProgram(c *op.Call) (contract.Result, error) {
 	var req struct {
-		Program    string   `json:"program"`
-		Projects   []string `json:"projects"`
-		Directives []string `json:"directives"`
+		Program    string            `json:"program"`
+		Projects   []string          `json:"projects"`
+		Directives []string          `json:"directives"`
+		RoleFilter []RoleFilterEntry `json:"role_filter,omitempty"`
 	}
 	if err := json.Unmarshal(c.Body, &req); err != nil {
 		return contract.Result{}, err
@@ -38,6 +52,13 @@ func (s *Service) configureProgram(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 		}
 	}
+	if len(req.RoleFilter) == 0 {
+		req.RoleFilter = nil
+	}
+	slices.SortFunc(req.RoleFilter, func(a, b RoleFilterEntry) int { return cmp.Compare(a.Project, b.Project) })
+	for _, entry := range req.RoleFilter {
+		slices.Sort(entry.Roles)
+	}
 	digest, err := digestOf(req)
 	if err != nil {
 		return contract.Result{}, err
@@ -49,9 +70,44 @@ func (s *Service) configureProgram(c *op.Call) (contract.Result, error) {
 	if exists && previous.Digest == digest {
 		return contract.Result{Code: contract.CodeUnchanged, Data: map[string]any{"program": previous}}, nil
 	}
-	next := ProgramView{ID: req.Program, Projects: req.Projects, Directives: req.Directives, Digest: digest, Revision: previous.Revision + 1}
+	next := ProgramView{ID: req.Program, Projects: req.Projects, Directives: req.Directives, Digest: digest, Revision: previous.Revision + 1, RoleFilter: req.RoleFilter}
 	if err := s.owned.In(c.Tx).PutRecord("programs", []any{req.Program}, next); err != nil {
 		return contract.Result{}, err
 	}
+	if exists && s.deps.ProgramStanding != nil && s.deps.Notifier != nil {
+		if err := s.notifyProgramChange(c, next); err != nil {
+			return contract.Result{}, err
+		}
+	}
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"program": next}}, nil
+}
+
+func (s *Service) notifyProgramChange(c *op.Call, program ProgramView) error {
+	holders, err := s.deps.ProgramStanding.ProgramHolders(c.Tx, program.ID)
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(holders, func(a, b ProgramHolder) int { return cmp.Compare(a.Session, b.Session) })
+	for _, holder := range holders {
+		if holder.Digest == program.Digest || !program.admits(holder.Project, holder.Role) {
+			continue
+		}
+		deadline, err := contract.ParseTime(holder.LeaseDeadline)
+		if err != nil {
+			return err
+		}
+		if !deadline.After(c.Now) {
+			continue
+		}
+		current, err := s.deps.ProgramStanding.Current(c.Tx, holder.Session)
+		if err != nil {
+			return err
+		}
+		if current {
+			if _, err := s.deps.Notifier.PublishInstructionChanged(c.Tx, holder.Project, holder.Session, "program:"+program.ID, program.Digest); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

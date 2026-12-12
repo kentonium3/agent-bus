@@ -110,9 +110,11 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	governanceService.SetBases(identityService)
 	governanceService.SetWorkspaceIntents(membershipViews{memberService})
 	governanceService.SetAcknowledgements(memberService)
+	governanceService.SetProgramStanding(membershipViews{memberService})
 	governanceService.SetNotifier(messageService)
 	memberService.SetEffective(governanceService)
 	messageService.SetStanding(messageStanding{memberService})
+	messageService.SetPrograms(messagePrograms{governanceService, memberService})
 	memberService.SetCredentials(identityService)
 	memberService.SetHolds(messageService)
 	memberService.SetLeadHook(managerService)
@@ -144,6 +146,10 @@ type (
 	membershipViews struct{ members *membership.Service }
 	programViews    struct{ governance *governance.Service }
 	messageStanding struct{ members *membership.Service }
+	messagePrograms struct {
+		governance *governance.Service
+		members    *membership.Service
+	}
 )
 
 func (a membershipViews) SessionScope(tx *storage.Tx, id string) (string, string, string, bool, error) {
@@ -156,6 +162,17 @@ func (a membershipViews) Standing(tx *storage.Tx, project string) ([]governance.
 		out[i] = governance.SessionStanding(row)
 	}
 	return out, err
+}
+func (a membershipViews) ProgramHolders(tx *storage.Tx, programID string) ([]governance.ProgramHolder, error) {
+	rows, err := a.members.ProgramHolders(tx, programID)
+	out := make([]governance.ProgramHolder, len(rows))
+	for i, row := range rows {
+		out[i] = governance.ProgramHolder(row)
+	}
+	return out, err
+}
+func (a membershipViews) Current(tx *storage.Tx, id string) (bool, error) {
+	return a.members.Current(tx, id)
 }
 func (a membershipViews) WorkspaceIntent(tx *storage.Tx, project, id string) (governance.WorkspaceIntent, bool, error) {
 	base, reference, found, err := a.members.WorkspaceIntent(tx, project, id)
@@ -179,11 +196,28 @@ func (a membershipViews) Waiting(tx *storage.Tx, project string) ([]roster.Waiti
 }
 func (a programViews) Program(tx *storage.Tx, id string) (membership.ProgramView, bool, error) {
 	view, found, err := a.governance.Program(tx, id)
-	return membership.ProgramView{ID: view.ID, Projects: view.Projects, Directives: view.Directives, Digest: view.Digest, Revision: int(view.Revision)}, found, err
+	var filter []membership.RoleFilterEntry
+	for _, entry := range view.RoleFilter {
+		filter = append(filter, membership.RoleFilterEntry(entry))
+	}
+	return membership.ProgramView{ID: view.ID, Projects: view.Projects, Directives: view.Directives,
+		Digest: view.Digest, Revision: int(view.Revision), RoleFilter: filter}, found, err
 }
 func (a messageStanding) Standing(tx *storage.Tx, id string) (messaging.SessionStanding, error) {
 	current, grants, err := a.members.EffectiveStanding(tx, id)
 	return messaging.SessionStanding{Current: current, Grants: grants}, err
+}
+func (a messagePrograms) Program(tx *storage.Tx, id string) (messaging.ProgramPolicy, bool, error) {
+	view, found, err := a.governance.Program(tx, id)
+	policy := messaging.ProgramPolicy{ID: view.ID, Digest: view.Digest, Projects: view.Projects}
+	for _, entry := range view.RoleFilter {
+		policy.RoleFilter = append(policy.RoleFilter, messaging.ProgramRoles(entry))
+	}
+	return policy, found, err
+}
+func (a messagePrograms) ProgramAcknowledgement(tx *storage.Tx, sessionID, programID string) (string, bool, error) {
+	_, digest, ok, err := a.members.Standing(tx, sessionID, "program:"+programID)
+	return digest, ok, err
 }
 
 var (

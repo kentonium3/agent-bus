@@ -752,7 +752,7 @@ func applyFrozenFamilyChanges(id string, vector map[string]any) {
 	applyFrozenCapacityChange(id, vector)
 }
 
-// D83 (2026-12-12) inserts only messaging/capacity in the D29 status
+// D89 (2026-12-12) inserts only messaging/capacity in the D29 status
 // surfaces. Apply the exact row and count-pointer shifts to the baseline;
 // the full comparison still rejects changes to this row or any sibling.
 func applyFrozenCapacityChange(id string, vector map[string]any) {
@@ -1565,7 +1565,7 @@ func TestFrozenFieldsRejectsSliceFiveChange(t *testing.T) {
 	}
 }
 
-// D83 adds begin activity facts to these exact frozen delivery records.
+// D89 adds begin activity facts to these exact frozen delivery records.
 func applyFrozenWorkActivity(id string, vector map[string]any) {
 	sites := map[string][2]int{"st-c1": {1, 11}, "st-g": {4, 10}, "st-request-expiry": {2, 10}}
 	site, ok := sites[id]
@@ -1582,7 +1582,7 @@ func applyFrozenWorkActivity(id string, vector map[string]any) {
 	replaceFrozenField(vector, site[1], "/store/records/0/vars/~1last_activity_at", nil, "activity."+id)
 }
 
-// Slice 3 freeze row D83 replaces only the begun-cancel expectation and inserts
+// Slice 3 freeze row D89 replaces only the begun-cancel expectation and inserts
 // one assignee notice read. Pin both complete additions before normalizing;
 // every original request, final read and sibling vector remains compared.
 func applyFrozenBegunCancellation(id string, old, current map[string]any) {

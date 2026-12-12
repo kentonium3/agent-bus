@@ -161,6 +161,7 @@ var commands = slices.Concat([]command{
 	define("install.verify", "", noBearer, 0, false, installRootOption, ""),
 	define("install.rollback", "", noBearer, 0, false, installRootOption+installApprovalOptions, ""),
 	define("attach", "", noBearer, 0, false, "conversation:C [channel-nonce:NONCE] [launch-id:L]", ""),
+	define("launch.print", "", noBearer, 0, false, "wake-config:F [resume] [workspace:P]", ""),
 	define("identity.issue", post, operatorBearer, 201, true, "max-registrations:N expires-in-seconds:S secret-out:F", ""),
 	define(
 		"identity.register",
@@ -192,6 +193,7 @@ var commands = slices.Concat([]command{
 		"conversation:C [project:P] [role:R] [from-intent:J] [choice:accept_offer|decline_offer] [launch-id:L] [workspace-ref:REF]",
 		"",
 	),
+	define("enroll.advance", "", noBearer, 0, false, "conversation:C [project:P] [role:R] [digest:D] [wait:S]", ""),
 	define(
 		"governance.acknowledge",
 		post,
@@ -221,7 +223,7 @@ var commands = slices.Concat([]command{
 		"[conversation:C] session:ID [dry-run] [confirm]",
 		"dry-run confirm",
 	),
-	define("message.send", post, sessionBearer, 201, true, "conversation:C kind:K [to:A]... [relates-to:M] [subject:T] body-file:F|-", ""),
+	define("message.send", post, sessionBearer, 201, true, "conversation:C kind:K [to:A]... [program:P] [relates-to:M] [subject:T] body-file:F|-", ""),
 	define("message.reply", post, sessionBearer, 201, true, "conversation:C reply-to:M body-file:F|-", ""),
 	define("message.read", get, sessionBearer, 200, false, "conversation:C [kind:K] [limit:N] [after:SEQ] [wait:S]", ""),
 	define("message.ack", post, sessionBearer, 200, true, "conversation:C [delivery:D]... [cursor:N]", ""),
@@ -264,6 +266,8 @@ var commands = slices.Concat([]command{
 }, append(slice2Commands, seatCommands...))
 
 var commandDescriptions = map[string]string{
+	"launch.print":     "Print the attended provider command for a new or resumed conversation.",
+	"enroll.advance":   "Advance one conversation to its next enrollment boundary.",
 	"controller.start": "Start the bus controller as a supervised service for --root (the bus service; to start an agent, use agent-bus start).",
 	"controller.stop":  "Stop the bus controller service for --root and wait until its store is free.",
 }

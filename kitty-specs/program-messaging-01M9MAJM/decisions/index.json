@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-12T05:11:06.066908Z",
+      "decision_id": "01M9MAJXJJXXDBE99M7HP2JD00",
+      "final_answer": "brief-intake, discovery minimized: the lead (office3, 2026-12-12T05:10Z) relayed Kent's intent (parity with the Python program messaging used daily, driven continuously to cutover-ready) and directed minimized discovery. Source brief: worker B's program-messaging brief (Codex draft, Claude reviewed). Lead rulings recorded in spec Assumptions: Q1 access, reply-to-author, wake, retry-key scope.",
+      "input_key": "discovery_mode",
+      "mission_id": "01M9MAJMD5J3H0KMGQX2D3SQ4B",
+      "mission_slug": "program-messaging-01M9MAJM",
+      "opened_by": "cli",
+      "options": [
+        "brief-intake, discovery minimized",
+        "full interview",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Discovery mode for this mission: full interview, or brief-intake with discovery minimized?",
+      "rationale": null,
+      "resolved_at": "2026-12-12T05:11:17.265612Z",
+      "resolved_by": null,
+      "slot_key": "specify.intent.discovery-mode",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M9MAJMD5J3H0KMGQX2D3SQ4B",
+  "version": 1
+}

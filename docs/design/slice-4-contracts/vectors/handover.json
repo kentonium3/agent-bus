@@ -3926,6 +3926,559 @@
         }
       ],
       "ci": true
+    },
+    {
+      "id": "ho-program-excluded",
+      "title": "likely: Hosted handover can expose a program delivery and record evidence",
+      "cites": [
+        "D84",
+        "PD-11",
+        "NFR-001"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-pm-handover-04",
+            "body": {
+              "schema_version": 1,
+              "program": "example-program",
+              "projects": [
+                "example-project"
+              ],
+              "directives": [
+                "Example program instruction."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "example-program",
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/program/digest": "p.v1"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-handover-05",
+            "body": {
+              "schema_version": 1,
+              "scope": "program:example-program",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/digest": "p.v1"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "scope": "program:example-program",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "state": "current",
+                "acknowledged_at": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/digest": "p.v1"
+            },
+            "ignore": [
+              "/data/acknowledged_at"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-pm-handover-06",
+            "body": {
+              "schema_version": 1,
+              "scope": "program:example-program",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/digest": "p.v1"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "scope": "program:example-program",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "state": "current",
+                "acknowledged_at": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/digest": "p.v1"
+            },
+            "ignore": [
+              "/data/acknowledged_at"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-handover-01",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "P: Hosted handover must exclude this delivery.",
+              "program": "example-program",
+              "to": [
+                "s-example0000000000000000001"
+              ]
+            }
+          },
+          "subst": {
+            "/http/body/session": "lead.session",
+            "/http/body/to/0": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000001",
+                  "sequence": 1,
+                  "conversation": "program:example-program",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000001",
+                    "session": "s-example0000000000000000001",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000001"
+                  ],
+                  "subject": null,
+                  "body": "P: Hosted handover must exclude this delivery.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/message/id": "m.ho-program",
+              "/data/message/sequence": "seq.ho-program",
+              "/data/message/created_at": "t.ho-program",
+              "/data/deliveries/0/id": "d.ho-program.worker"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-handover-02",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "project: The ordinary handover claim succeeds.",
+              "to": [
+                "s-example0000000000000000001"
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/session": "lead.session",
+            "/http/body/to/0": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000001",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000001",
+                    "session": "s-example0000000000000000001",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000001"
+                  ],
+                  "subject": null,
+                  "body": "project: The ordinary handover claim succeeds.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/message/id": "m.ho-project",
+              "/data/message/sequence": "seq.ho-project",
+              "/data/message/created_at": "t.ho-project",
+              "/data/deliveries/0/id": "d.ho-project.worker"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-pm-handover-03",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000055"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.handover_claim.request:1",
+          "subst": {
+            "/http/body/delivery": "d.ho-project.worker"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "pending",
+                  "handover": "handing",
+                  "claim_epoch": 0,
+                  "handover_epoch": 1,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "handover_lease": {
+                  "epoch": 1,
+                  "deadline": "2000-01-01T00:00:00.000Z"
+                },
+                "effect_key": "0000000000000000000000000000000000000000000000000000000000000038"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/updated_at",
+              "/data/handover_lease/deadline"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.ho-project.worker",
+              "/data/delivery/message": "m.ho-project",
+              "/data/delivery/recipient": "worker.session",
+              "/data/delivery/effect_key": "eff.r"
+            },
+            "bind": {
+              "/data/effect_key": "eff.r"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-claim",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-pm-handover-07",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000001"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.handover_claim.request:1",
+          "subst": {
+            "/http/body/delivery": "d.ho-program.worker"
+          },
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.wake.handover_claim.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_claim",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wake/handover-confirm",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-pm-handover-08",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000001",
+              "handover_epoch": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.handover_confirm.request:1",
+          "subst": {
+            "/http/body/delivery": "d.ho-program.worker"
+          },
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.wake.handover_confirm.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.handover_confirm",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/message/delivery",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "message": "m-example0000000000000000001"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.delivery.request:1",
+          "subst": {
+            "/http/query/message": "m.ho-program"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.delivery.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.delivery",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000001",
+                  "sequence": 1,
+                  "conversation": "program:example-program",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000001",
+                    "session": "s-example0000000000000000001",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000001"
+                  ],
+                  "subject": null,
+                  "body": "P: Hosted handover must exclude this delivery.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000001",
+                    "message": "m-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001",
+                    "consumption": "pending",
+                    "handover": "not_handed",
+                    "claim_epoch": 0,
+                    "handover_epoch": 0,
+                    "effect_key": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "evidence": [],
+                    "external_effect": null,
+                    "updated_at": "2000-01-01T00:00:00.000Z"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000001"
+              }
+            },
+            "vars": {
+              "/data/message/id": "m.ho-program",
+              "/data/message/sequence": "seq.ho-program",
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/message/created_at": "t.ho-program",
+              "/data/deliveries/0/id": "d.ho-program.worker",
+              "/data/deliveries/0/message": "m.ho-program",
+              "/data/deliveries/0/recipient": "worker.session",
+              "/scope/session": "lead.session"
+            },
+            "ignore": [
+              "/data/deliveries/0/effect_key",
+              "/data/deliveries/0/updated_at"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

@@ -76,9 +76,47 @@
         }
       },
       "else": {
-        "properties": {
-          "data": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+        "if": {
+          "properties": {
+            "code": {
+              "const": "unsafe_location"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "oneOf": [
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "role": {
+                      "enum": [
+                        "wake_config"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "role",
+                    "path"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            }
           }
         }
       }

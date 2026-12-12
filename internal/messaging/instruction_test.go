@@ -14,7 +14,7 @@ import (
 
 func TestPublishInstructionChanged(t *testing.T) {
 	f := newMessagingTest(t)
-	scope, digest := "program:example", strings.Repeat("a", 64)
+	scope, digest := "project", strings.Repeat("a", 64)
 	ids := make(map[string]string)
 	recipients := []string{leadID, workerID, otherID}
 	f.update(func(tx *storage.Tx) error {
@@ -36,7 +36,7 @@ func TestPublishInstructionChanged(t *testing.T) {
 		t.Fatal("three publishes must create three messages, deliveries and inbox entries")
 	}
 	setCurrent(f, false)
-	wantBody := `The instructions for program:example changed (digest ` + digest +
+	wantBody := `The instructions for project changed (digest ` + digest +
 		`). Run "agent-bus governance inspect" to read them, then acknowledge with "agent-bus governance acknowledge".`
 	for _, recipient := range recipients {
 		result := f.ok("message.read", principal(recipient), nil, nil)

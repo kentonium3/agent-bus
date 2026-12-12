@@ -89,7 +89,9 @@ func scanIntents(bucket *storage.Bucket, visit func(intentRecord) error) error {
 func newestIntent(intents []intentRecord) intentRecord {
 	var newest intentRecord
 	for _, r := range intents {
-		if r.CreatedAt > newest.CreatedAt || r.CreatedAt == newest.CreatedAt && r.ID > newest.ID {
+		if r.CreatedAt > newest.CreatedAt || r.CreatedAt == newest.CreatedAt &&
+			(r.pending() && !newest.pending() || r.pending() == newest.pending() &&
+				(r.State != "superseded" && newest.State == "superseded" || (r.State == "superseded") == (newest.State == "superseded") && r.ID > newest.ID)) {
 			newest = r
 		}
 	}

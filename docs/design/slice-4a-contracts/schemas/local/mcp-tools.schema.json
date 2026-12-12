@@ -176,6 +176,37 @@
           }
         },
         {
+          "operation": "message.reply",
+          "name": "reply_to_bus",
+          "description": "Reply to a delivered program message by its decision id.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "decision_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "body": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/text"
+              }
+            },
+            "required": [
+              "decision_id",
+              "body"
+            ],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.message.reply.response:1"
+              }
+            ]
+          }
+        },
+        {
           "operation": "message.read",
           "name": "message_read",
           "description": "Read the session inbox.",

@@ -149,7 +149,7 @@ func callTarget(ctx context.Context, cmd command, input Request, destination tar
 		path += "?" + query.Encode()
 	}
 	var wait time.Duration
-	if cmd.operation == "message.read" {
+	if cmd.operation == "message.read" || cmd.operation == "program.read" {
 		seconds, _ := strconv.ParseInt(input.Query["wait_seconds"], 10, 64)
 		if seconds > 0 && seconds <= int64((time.Duration(1<<63-1)-destination.timeout)/time.Second) {
 			wait = time.Duration(seconds) * time.Second

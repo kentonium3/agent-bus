@@ -277,14 +277,17 @@ func ProviderLaunch(input ChildInput, program, config string) (Launch, error) {
 	if err != nil {
 		return Launch{}, err
 	}
+	return Launch{ID: input.ID, Program: path, Directory: input.Workspace, Title: input.Title, Args: ProviderArgs(input.Mode, input.Conversation, config)}, nil
+}
+
+// ProviderArgs is the shared attended and managed Claude launch argument vector.
+func ProviderArgs(mode, conversation, config string) []string {
 	selector := "--session-id"
-	if input.Mode == "resume" {
+	if mode == "resume" {
 		selector = "--resume"
 	}
-	return Launch{ID: input.ID, Program: path, Directory: input.Workspace, Title: input.Title, Args: []string{
-		selector, input.Conversation, "--strict-mcp-config", "--mcp-config", config,
-		"--dangerously-load-development-channels", "server:agent-bus",
-	}}, nil
+	return []string{selector, conversation, "--strict-mcp-config", "--mcp-config", config,
+		"--dangerously-load-development-channels", "server:agent-bus"}
 }
 
 func ChildMain(args []string, stdin io.Reader, stdout, stderr io.Writer,

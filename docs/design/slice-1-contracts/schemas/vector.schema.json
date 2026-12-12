@@ -847,6 +847,37 @@
                       },
                       "notification_deliveries_exclude": {
                         "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                      },
+                      "notifications_mark": {
+                        "const": true,
+                        "description": "Record the current frame position without comparing notifications."
+                      },
+                      "notifications_exact": {
+                        "type": "array",
+                        "description": "Wait up to the promise timeout until at least this many frames have been recorded since the last mark or exact assertion, then compare the complete ordered list after variable substitution. Compare message as parsed JSON, with null for a generic hint. A mismatch reports the frame index and member pointer only, never frame content.",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "line": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": [
+                                "object",
+                                "null"
+                              ]
+                            },
+                            "meta": {
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "line",
+                            "message",
+                            "meta"
+                          ],
+                          "additionalProperties": false
+                        }
                       }
                     },
                     "additionalProperties": false

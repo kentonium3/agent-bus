@@ -17,11 +17,29 @@ const projectScope = "project"
 func programScope(id string) string { return "program:" + id }
 
 type ProgramView struct {
-	ID         string   `json:"id"`
-	Projects   []string `json:"projects"`
-	Directives []string `json:"directives"`
-	Digest     string   `json:"digest"`
-	Revision   int      `json:"revision"`
+	ID         string            `json:"id"`
+	Projects   []string          `json:"projects"`
+	Directives []string          `json:"directives"`
+	Digest     string            `json:"digest"`
+	Revision   int               `json:"revision"`
+	RoleFilter []RoleFilterEntry `json:"role_filter,omitempty"`
+}
+
+type RoleFilterEntry struct {
+	Project string   `json:"project"`
+	Roles   []string `json:"roles"`
+}
+
+func (p ProgramView) admits(project, role string) bool {
+	if !slices.Contains(p.Projects, project) {
+		return false
+	}
+	for _, entry := range p.RoleFilter {
+		if entry.Project == project {
+			return slices.Contains(entry.Roles, role)
+		}
+	}
+	return true
 }
 
 func (s *Service) loadAcknowledgement(tx *storage.Tx, sessionID, scope string) (acknowledgementRecord, bool, error) {
@@ -62,6 +80,30 @@ func (s *Service) Standing(tx *storage.Tx, sessionID, scope string) (state, dige
 		return "none", "", false, nil
 	}
 	return ack.State, ack.Digest, ok, err
+}
+
+type ProgramHolder struct {
+	Session, Project, Role, LeaseDeadline, Digest string
+}
+
+// ProgramHolders returns live-state sessions with a stored program acknowledgement.
+func (s *Service) ProgramHolders(tx *storage.Tx, programID string) ([]ProgramHolder, error) {
+	records, err := s.sessions(tx, sessionRecord.live)
+	if err != nil {
+		return nil, err
+	}
+	scope := programScope(programID)
+	var holders []ProgramHolder
+	for _, r := range records {
+		_, digest, ok, err := s.Standing(tx, r.ID, scope)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			holders = append(holders, ProgramHolder{Session: r.ID, Project: r.Project, Role: r.Role, LeaseDeadline: r.LeaseDeadline, Digest: digest})
+		}
+	}
+	return holders, nil
 }
 
 // MarkStale updates project standing and records the digest for each notice owed.
@@ -119,7 +161,7 @@ func (s *Service) MarkStale(tx *storage.Tx, project, scope string, digestFor fun
 	return recipients, nil
 }
 
-func (s *Service) programForProject(tx *storage.Tx, id, project string) (ProgramView, error) {
+func (s *Service) programForProject(tx *storage.Tx, id, project, role string) (ProgramView, error) {
 	if s.deps.Programs == nil {
 		return ProgramView{}, contract.Refuse(contract.CodeNotFound)
 	}
@@ -130,10 +172,18 @@ func (s *Service) programForProject(tx *storage.Tx, id, project string) (Program
 	if !ok {
 		return ProgramView{}, contract.Refuse(contract.CodeNotFound)
 	}
-	if project != "" && !slices.Contains(program.Projects, project) {
+	if project != "" && !program.admits(project, role) {
 		return ProgramView{}, contract.Refuse(contract.CodeNotMember)
 	}
 	return program, nil
+}
+
+func (s *Service) programForAcknowledgement(tx *storage.Tx, id string, r sessionRecord) (ProgramView, error) {
+	program, err := s.programForProject(tx, id, r.Project, r.Role)
+	if refusal, ok := err.(*contract.Refusal); ok && refusal.Code == contract.CodeNotMember {
+		return ProgramView{}, contract.Refuse(contract.CodeForbidden)
+	}
+	return program, err
 }
 
 func (s *Service) acknowledgeSession(c *op.Call, body acknowledgeBody) (contract.Result, error) {
@@ -165,11 +215,8 @@ func (s *Service) acknowledgeSession(c *op.Call, body acknowledgeBody) (contract
 		}
 		digest = policy.Digest
 	} else {
-		program, err := s.programForProject(c.Tx, strings.TrimPrefix(body.Scope, "program:"), r.Project)
+		program, err := s.programForAcknowledgement(c.Tx, strings.TrimPrefix(body.Scope, "program:"), r)
 		if err != nil {
-			if refusal, ok := err.(*contract.Refusal); ok && refusal.Code == contract.CodeNotMember {
-				err = contract.Refuse(contract.CodeForbidden)
-			}
 			return contract.Result{}, err
 		}
 		digest = program.Digest
@@ -192,7 +239,7 @@ type programSession struct {
 }
 
 func (s *Service) programStatus(c *op.Call) (contract.Result, error) {
-	var project string
+	var project, role string
 	if c.Principal.Kind == op.Session {
 		caller, ok, err := s.loadSession(c.Tx, c.Principal.SessionID)
 		if err != nil {
@@ -201,14 +248,14 @@ func (s *Service) programStatus(c *op.Call) (contract.Result, error) {
 		if !ok || caller.departed() {
 			return contract.Result{}, contract.Refuse(contract.CodeNotMember)
 		}
-		project = caller.Project
+		project, role = caller.Project, caller.Role
 	}
-	program, err := s.programForProject(c.Tx, c.Query["program"], project)
+	program, err := s.programForProject(c.Tx, c.Query["program"], project, role)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	sessions, err := s.sessions(c.Tx, func(r sessionRecord) bool {
-		return !r.departed() && slices.Contains(program.Projects, r.Project)
+		return !r.departed() && program.admits(r.Project, r.Role)
 	})
 	if err != nil {
 		return contract.Result{}, err

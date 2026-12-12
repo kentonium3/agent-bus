@@ -436,10 +436,10 @@ func TestContinuityResumesOnOriginalBinding(t *testing.T) {
 				for {
 					select {
 					case line := <-s.peer.out:
-						meta := line.message.Params.(object)["meta"].(object)
+						meta := line.message.Params.(object)["meta"].(map[string]string)
 						close(line.written)
 						if nonce, confirmed := meta["channel_nonce"]; confirmed {
-							if !nonceForm.MatchString(nonce.(string)) {
+							if !nonceForm.MatchString(nonce) {
 								t.Fatal("live challenge has an invalid nonce")
 							}
 							synctest.Wait()
@@ -469,7 +469,7 @@ func TestContinuityResumesOnOriginalBinding(t *testing.T) {
 							}
 							return
 						}
-						got, _ := meta["digest"].(string)
+						got := meta["digest"]
 						if len(meta) != 2 || meta["intent"] != scopedIntent || got == "" {
 							t.Fatalf("unexpected continuity metadata %v", meta)
 						}

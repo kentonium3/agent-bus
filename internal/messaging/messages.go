@@ -33,6 +33,11 @@ var (
 	subjectShape    = boundedText(1, 200)
 	kindShape       = enum("request", "question", "progress", "blocker", "reply", "note", "proposal", "decision", "alert", "instruction_changed")
 
+	programIDShape           = contract.PatternedString(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	messageToEntryShape      = contract.PatternedString(`^(s-[0-9a-z]{26}|[a-z][a-z0-9-]{0,47}:[a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$`)
+	messageConversationShape = contract.PatternedString(`^([a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$`)
+	programAddressRoles      = []string{"lead", "worker"}
+
 	senderShape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
 		contract.RequiredMember("kind", enum("session", "system")), optional("agent", agentIDShape),
 		optional("session", sessionIDShape), optional("role", slugShape), optional("component", enum("manager", "governance")),
@@ -47,8 +52,8 @@ var (
 	}}
 	alertShape = object(contract.RequiredMember("rule", enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone")),
 		contract.RequiredMember("delivery", deliveryIDShape), contract.RequiredMember("request", nullable(messageIDShape)), contract.RequiredMember("episode", sequenceShape))
-	messageStoreShape = record(contract.RequiredMember("sequence", sequenceShape), contract.RequiredMember("conversation", slugShape),
-		contract.RequiredMember("kind", kindShape), contract.RequiredMember("sender", senderShape), contract.RequiredMember("to", array(addressShape)),
+	messageStoreShape = record(contract.RequiredMember("sequence", sequenceShape), contract.RequiredMember("conversation", messageConversationShape),
+		contract.RequiredMember("kind", kindShape), contract.RequiredMember("sender", senderShape), contract.RequiredMember("to", array(messageToEntryShape)),
 		contract.RequiredMember("recipients", array(sessionIDShape)), contract.RequiredMember("subject", nullable(subjectShape)), contract.RequiredMember("body", bodyShape),
 		contract.RequiredMember("reply_to", nullable(messageIDShape)), contract.RequiredMember("outcome", nullable(enum("completed", "failed", "cancelled"))),
 		contract.RequiredMember("work_ref", nullable(textShape)), contract.RequiredMember("alert", nullable(alertShape)), contract.RequiredMember("intent_sha256", nullable(hashShape)), optional("relates_to", object(contract.RequiredMember("request", messageIDShape))))
@@ -56,13 +61,64 @@ var (
 		contract.RequiredMember("requester", sessionIDShape), contract.RequiredMember("state", enum("open", "completed", "failed", "cancelled")),
 		contract.RequiredMember("delivery", deliveryIDShape), contract.RequiredMember("cancel_requested", boolShape), contract.RequiredMember("reply", nullable(messageIDShape)), optional("cancel_requested_by", sessionIDShape), optional("cancel_requested_at", timeShape), optional("cancel_reason", boundedText(1, 2000)))
 
-	sendKinds = []string{"question", "progress", "blocker"}
-	sendShape = relatedSendShape(versioned(contract.RequiredMember("kind", enum(append(slices.Clone(kindShape.Enum), "blocked", "response")...)),
-		optional("to", &contract.Shape{Kind: contract.Array, Items: addressShape, Unique: true, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32}),
-		optional("relates_to", object(contract.RequiredMember("request", messageIDShape))),
-		optional("subject", subjectShape), contract.RequiredMember("body", bodyShape), contract.RequiredMember("session", sessionIDShape), contract.RequiredMember("project", slugShape)))
+	sendKinds        = []string{"question", "progress", "blocker"}
+	programSendKinds = []string{"question", "blocker", "note", "proposal", "decision"}
+	sendShape        = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
+		contract.RequiredMember("kind", enum(append(slices.Clone(kindShape.Enum), "blocked", "response")...)),
+		optional("to", &contract.Shape{Kind: contract.Array, Items: messageToEntryShape, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32}),
+		optional("program", programIDShape), optional("relates_to", object(contract.RequiredMember("request", messageIDShape))), optional("subject", subjectShape), contract.RequiredMember("body", bodyShape),
+		contract.RequiredMember("session", sessionIDShape), contract.RequiredMember("project", slugShape),
+	}, Check: checkSendAddresses}
 	replyShape = versioned(contract.RequiredMember("reply_to", messageIDShape), contract.RequiredMember("body", bodyShape))
 )
+
+func checkSendAddresses(obj *contract.Object) *contract.Refusal {
+	program := obj.Has("program")
+	raw, present := obj.Get("to")
+	if obj.Has("relates_to") {
+		if program {
+			return contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": "/relates_to", "reason": "program_address"})
+		}
+		if !present {
+			return nil
+		}
+	}
+	if !present {
+		if program {
+			return nil
+		}
+		return contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": "/to", "reason": "missing"})
+	}
+	seen := make(map[string]bool)
+	for i, entry := range raw.([]any) {
+		address := entry.(string)
+		project, role, qualified := strings.Cut(address, ":")
+		reason, command := "", ""
+		if program {
+			switch {
+			case project == "role":
+				reason = "qualified_role_required"
+			case qualified && (project == "program" || !slices.Contains(programAddressRoles, role)):
+				reason = "format"
+			}
+		} else {
+			switch {
+			case project == "program":
+				reason = "program_address"
+				command = "agent-bus message send --program " + role
+			case !addressShape.Pattern.MatchString(address):
+				reason = "format"
+			case seen[address]:
+				reason = "duplicate_item"
+			}
+			seen[address] = true
+		}
+		if reason != "" {
+			return contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": fmt.Sprintf("/to/%d", i), "reason": reason}).WithCommand(command)
+		}
+	}
+	return nil
+}
 
 func boundedText(min, max int64) *contract.Shape {
 	return &contract.Shape{Kind: contract.String, HasMinLen: min > 0, MinLen: min, HasMaxLen: true, MaxLen: max}
@@ -110,10 +166,10 @@ func readPolicy(json.RawMessage, op.Principal) op.Policy {
 
 func (s *Service) messageOps() []op.Op {
 	return []op.Op{
-		{Name: "message.send", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "send", OK: 201, Shape: sendShape, Handle: s.send, Warnings: sendWarnings},
-		{Name: "message.reply", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "respond", OK: 201, Shape: replyShape, Handle: s.reply},
+		{Name: "message.send", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "send", OK: 201, Shape: sendShape, Handle: s.send, Warnings: sendWarnings, Scope: s.sendRetryScope, Replay: s.replayDiscussion},
+		{Name: "message.reply", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "respond", OK: 201, Shape: replyShape, Handle: s.reply, Scope: s.replyRetryScope, Replay: s.replayDiscussion},
 		{Name: "message.read", Method: "GET", Bearers: op.Session, Owner: "messaging", Policy: readPolicy, OK: 200, Shape: readShape, Handle: s.read, Wait: readWait},
-		{Name: "message.ack", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, OK: 200, Shape: ackShape, Handle: s.ack},
+		{Name: "message.ack", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, OK: 200, Shape: ackShape, Handle: s.ack, Replay: s.replayAck},
 		{Name: "message.plan", Method: "GET", Bearers: op.Session, Owner: "messaging", Policy: readPolicy, OK: 200, Shape: planShape, Handle: s.plan},
 		{Name: "message.delivery", Method: "GET", Bearers: op.Session | op.Operator, Owner: "messaging", Policy: readPolicy, OK: 200, Shape: deliveryShape, Handle: s.delivery},
 		{Name: "message.reconcile", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "reconcile", OK: 200, Shape: reconcileShape, Handle: s.reconcile, Replay: s.replayReconcile},
@@ -236,15 +292,15 @@ func messageHeader(m messageRecord) data {
 }
 
 type sendRequest struct {
-	RelatesTo                    *requestRelation `json:"relates_to"`
-	Kind, Body, Session, Project string
-	To                           []string
-	Subject                      *string
+	RelatesTo                             *requestRelation `json:"relates_to"`
+	Kind, Body, Session, Project, Program string
+	To                                    []string
+	Subject                               *string
 }
 
 func sendWarnings(body json.RawMessage, _ any) []contract.Code {
 	var request sendRequest
-	if json.Unmarshal(body, &request) == nil && request.Kind == "blocked" {
+	if json.Unmarshal(body, &request) == nil && (request.Kind == "blocked" || request.Program != "" && request.Kind == "progress") {
 		return []contract.Code{contract.WarnKindSynonym}
 	}
 	return nil
@@ -269,38 +325,133 @@ func (s *Service) send(c *op.Call) (contract.Result, error) {
 		return s.sendRelated(c, caller, request)
 	}
 
-	kind := request.Kind
-	switch {
-	case kind == "blocked":
-		kind = "blocker"
-	case !slices.Contains(sendKinds, kind):
-		command := ""
-		switch kind {
-		case "request":
-			command = "agent-bus work assign"
-		case "reply", "response":
-			command = "agent-bus message reply"
-		}
-		return contract.Result{}, contract.Refuse(contract.CodeRequestInvalid).WithData(data{
-			"pointer": "/kind", "reason": "kind_not_allowed", "valid_kinds": sendKinds,
-		}).WithCommand(command)
-	}
-	var recipients []string
-	for i, address := range request.To {
-		resolved, err := s.resolveRecipients(c.Tx, caller, address, fmt.Sprintf("/to/%d", i))
+	conversation, validKinds, kind := caller.Project, sendKinds, request.Kind
+	var program ProgramPolicy
+	if request.Program != "" {
+		program, err = s.access(c, request.Program, false)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		recipients = append(recipients, resolved...)
+		conversation, validKinds = "program:"+request.Program, programSendKinds
+		if kind == "progress" {
+			kind = "note"
+		}
+	}
+	if kind == "blocked" {
+		kind = "blocker"
+	}
+	if !slices.Contains(validKinds, kind) {
+		return contract.Result{}, sendKindRefusal(kind, validKinds)
+	}
+	var recipients []string
+	if request.Program != "" && request.To == nil {
+		recipients, err = s.programSnapshot(c, program)
+		if err != nil {
+			return contract.Result{}, err
+		}
+	} else {
+		for i, address := range request.To {
+			pointer := fmt.Sprintf("/to/%d", i)
+			var resolved []string
+			if request.Program != "" {
+				resolved, err = s.resolveProgramRecipients(c, program, address, pointer)
+			} else {
+				resolved, err = s.resolveRecipients(c.Tx, caller, address, pointer)
+			}
+			if err != nil {
+				return contract.Result{}, err
+			}
+			recipients = append(recipients, resolved...)
+		}
 	}
 	result, err := s.publishDiscussion(c, "message.send", core.NewMessage{
-		Project: caller.Project, Kind: kind, Sender: sessionSender(caller),
+		Project: conversation, Kind: kind, Sender: sessionSender(caller),
 		To: request.To, Recipients: recipients, Subject: request.Subject, Body: request.Body,
 	})
 	if err == nil {
 		result.Warnings = sendWarnings(c.Body, nil)
 	}
 	return result, err
+}
+
+func sendKindRefusal(kind string, validKinds []string) error {
+	command := ""
+	switch kind {
+	case "request":
+		command = "agent-bus work assign"
+	case "reply", "response":
+		command = "agent-bus message reply"
+	}
+	return contract.Refuse(contract.CodeRequestInvalid).WithData(data{
+		"pointer": "/kind", "reason": "kind_not_allowed", "valid_kinds": validKinds,
+	}).WithCommand(command)
+}
+
+func (s *Service) resolveProgramRecipients(c *op.Call, p ProgramPolicy, address, pointer string) ([]string, error) {
+	unknown := contract.Refuse(contract.CodeRecipientUnknown).WithData(data{"pointer": pointer})
+	project, role, qualified := strings.Cut(address, ":")
+	if !qualified {
+		if address == c.Principal.SessionID {
+			return nil, contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": pointer, "reason": "self_address"})
+		}
+		ok, err := s.eligible(c.Tx, address, p, c.Now)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, unknown
+		}
+		return []string{address}, nil
+	}
+	if !p.admits(project, role) {
+		return nil, unknown
+	}
+	_, known, err := s.deps.Policy.Role(c.Tx, project, role)
+	if err != nil {
+		return nil, err
+	}
+	if !known {
+		return nil, unknown
+	}
+	live, err := s.deps.Members.LiveInRole(c.Tx, project, role)
+	if err != nil {
+		return nil, err
+	}
+	resolved, err := s.eligibleProgramRecipients(c, p, live)
+	if err == nil && len(resolved) == 0 {
+		err = contract.Refuse(contract.CodeRoleVacant).WithData(data{"pointer": pointer})
+	}
+	return resolved, err
+}
+
+func (s *Service) programSnapshot(c *op.Call, p ProgramPolicy) ([]string, error) {
+	var candidates []string
+	for _, project := range p.Projects {
+		live, err := s.deps.Members.LiveInProject(c.Tx, project)
+		if err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, live...)
+	}
+	return s.eligibleProgramRecipients(c, p, candidates)
+}
+
+func (s *Service) eligibleProgramRecipients(c *op.Call, p ProgramPolicy, candidates []string) ([]string, error) {
+	var recipients []string
+	for _, id := range candidates {
+		if id == c.Principal.SessionID {
+			continue
+		}
+		ok, err := s.eligible(c.Tx, id, p, c.Now)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			recipients = append(recipients, id)
+		}
+	}
+	slices.Sort(recipients)
+	return recipients, nil
 }
 
 func (s *Service) resolveRecipients(tx *storage.Tx, caller core.SessionView, address, pointer string) ([]string, error) {
@@ -361,14 +512,23 @@ func (s *Service) reply(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	invalid := contract.Refuse(contract.CodeReplyTargetInvalid)
-	if !ok || !slices.Contains(target.Recipients, c.Principal.SessionID) || target.Kind == "alert" {
+	if !ok {
 		return contract.Result{}, invalid
 	}
-	if target.Kind == "request" {
-		return contract.Result{}, invalid.WithCommand("agent-bus work finish")
-	}
-	if target.Sender.Session == "" {
-		return contract.Result{}, invalid
+	if program, isProgram := programOf(target.Conversation); isProgram {
+		if err := s.checkProgramReplyTarget(c, program, target); err != nil {
+			return contract.Result{}, err
+		}
+	} else {
+		if !slices.Contains(target.Recipients, c.Principal.SessionID) || target.Kind == "alert" {
+			return contract.Result{}, invalid
+		}
+		if target.Kind == "request" {
+			return contract.Result{}, invalid.WithCommand("agent-bus work finish")
+		}
+		if target.Sender.Session == "" {
+			return contract.Result{}, invalid
+		}
 	}
 	caller, err := s.caller(c)
 	if err != nil {
@@ -379,6 +539,75 @@ func (s *Service) reply(c *op.Call) (contract.Result, error) {
 		Project: target.Conversation, Kind: "reply", Sender: sessionSender(caller),
 		To: to, Recipients: to, Body: request.Body, ReplyTo: &request.ReplyTo,
 	})
+}
+
+func (s *Service) checkProgramReplyTarget(c *op.Call, program string, target messageRecord) error {
+	invalid := contract.Refuse(contract.CodeReplyTargetInvalid)
+	p, err := s.access(c, program, false)
+	if err != nil {
+		var refusal *contract.Refusal
+		if errors.As(err, &refusal) {
+			return invalid
+		}
+		return err
+	}
+	author := target.Sender.Session
+	if target.Kind == "alert" || target.Kind == "instruction_changed" || author == "" || author == c.Principal.SessionID {
+		return invalid
+	}
+	ok, err := s.eligible(c.Tx, author, p, c.Now)
+	if err == nil && !ok {
+		return invalid
+	}
+	return err
+}
+
+func (s *Service) sendRetryScope(c *op.Call) ([]any, error) {
+	var request sendRequest
+	if err := json.Unmarshal(c.Body, &request); err != nil {
+		return nil, err
+	}
+	return discussionRetryScope(c, request.Program), nil
+}
+
+func (s *Service) replyRetryScope(c *op.Call) ([]any, error) {
+	var request struct {
+		ReplyTo string `json:"reply_to"`
+	}
+	if err := json.Unmarshal(c.Body, &request); err != nil {
+		return nil, err
+	}
+	parent, _, err := s.loadMessageByID(c.Tx, request.ReplyTo)
+	if program, isProgram := programOf(parent.Conversation); isProgram {
+		return discussionRetryScope(c, program), err
+	}
+	return discussionRetryScope(c, ""), err
+}
+
+func discussionRetryScope(c *op.Call, program string) []any {
+	if program != "" {
+		return []any{"session", c.Principal.SessionID, "program", program}
+	}
+	return []any{"session", c.Principal.SessionID}
+}
+
+func (s *Service) replayDiscussion(c *op.Call, saved contract.Result) (contract.Result, error) {
+	var receipt struct {
+		Message struct{ Conversation string }
+	}
+	raw, err := json.Marshal(saved.Data)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if err := json.Unmarshal(raw, &receipt); err != nil {
+		return contract.Result{}, err
+	}
+	if program, isProgram := programOf(receipt.Message.Conversation); isProgram {
+		if _, err := s.access(c, program, false); err != nil {
+			return contract.Result{}, err
+		}
+	}
+	return saved, nil
 }
 
 func (s *Service) caller(c *op.Call) (core.SessionView, error) {

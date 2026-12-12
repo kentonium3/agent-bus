@@ -116,13 +116,3 @@ func (s *Service) onActivity(c *op.Call, d *deliveryRecord) error {
 	}
 	return s.armInactive(c.Tx, *d)
 }
-
-func relatedSendShape(shape *contract.Shape) *contract.Shape {
-	shape.Check = func(obj *contract.Object) *contract.Refusal {
-		if !obj.Has("relates_to") && !obj.Has("to") {
-			return contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": "/to", "reason": "missing"})
-		}
-		return nil
-	}
-	return shape
-}

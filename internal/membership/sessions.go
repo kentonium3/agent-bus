@@ -17,6 +17,19 @@ import (
 func (r sessionRecord) live() bool     { return r.State == "idle" || r.State == "working" }
 func (r sessionRecord) departed() bool { return r.State == "left" || r.State == "retired" }
 
+// LiveInProject lists candidates by session state. The caller checks lease expiry.
+func (s *Service) LiveInProject(tx *storage.Tx, project string) ([]string, error) {
+	records, err := s.sessions(tx, func(r sessionRecord) bool { return r.Project == project && r.live() })
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(records))
+	for _, r := range records {
+		ids = append(ids, r.ID)
+	}
+	return ids, nil
+}
+
 func (s *Service) loadSession(tx *storage.Tx, id string) (sessionRecord, bool, error) {
 	return loadMembershipRecord[sessionRecord](s, tx, "sessions", id)
 }

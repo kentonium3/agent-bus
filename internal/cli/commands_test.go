@@ -46,6 +46,7 @@ func TestCommandTable(t *testing.T) {
 		"install.verify install-root",
 		"install.rollback install-root approve yes",
 		"attach conversation channel-nonce launch-id",
+		"launch.print wake-config resume workspace",
 		"identity.issue max-registrations expires-in-seconds secret-out",
 		"identity.register registration-secret-file provider model capability",
 		"identity.revoke agent registration-key",
@@ -53,12 +54,13 @@ func TestCommandTable(t *testing.T) {
 		"governance.publish export-file digest expected-revision",
 		"project.configure project create approve-intent approve-workspace role",
 		"session.join conversation project role from-intent choice launch-id workspace-ref",
+		"enroll.advance conversation project role digest wait",
 		"governance.acknowledge conversation intent digest scope channel-nonce",
 		"session.refresh conversation presence",
 		"session.leave conversation",
 		"session.status project conversation session include-departed",
 		"session.remove conversation session dry-run confirm",
-		"message.send conversation kind to relates-to subject body-file",
+		"message.send conversation kind to program relates-to subject body-file",
 		"message.reply conversation reply-to body-file",
 		"message.read conversation kind limit after wait",
 		"message.ack conversation delivery cursor",
@@ -79,6 +81,7 @@ func TestCommandTable(t *testing.T) {
 		"governance.inspect conversation project role scope base",
 		"governance.status conversation project",
 		"program.configure export-file",
+		"program.read conversation program after limit wait",
 		"program.status conversation program",
 		"identity.renew conversation",
 		"identity.list",
@@ -111,8 +114,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 49 {
-		t.Errorf("got %d result shape rows, want 49", len(resultShapes))
+	if len(resultShapes) != 50 {
+		t.Errorf("got %d result shape rows, want 50", len(resultShapes))
 	}
 }
 

@@ -6,6 +6,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"syscall"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -43,6 +45,9 @@ type wakePublication struct {
 var linkWakeConfig = os.Link
 
 func prepareWake(path string) (wakePublication, error) {
+	if err := checkWakeParent(path); err != nil {
+		return wakePublication{}, err
+	}
 	var cfg wakeConfig
 	var publication wakePublication
 	conflict := contract.Refuse(contract.CodeStateConflict)
@@ -53,6 +58,8 @@ func prepareWake(path string) (wakePublication, error) {
 		if decodeMachine(raw, wakeShape, &cfg) != nil || len(entry.Args) != 3 || entry.Args[0] != "attach" || entry.Args[1] != "--conversation" {
 			return publication, conflict
 		}
+	case errors.Is(err, os.ErrPermission), errors.Is(err, syscall.ELOOP):
+		return publication, unsafeWake(path)
 	case errors.Is(err, os.ErrNotExist):
 		// A missing parent is created owner-only at publication.
 		if parent, statErr := os.Stat(filepath.Dir(path)); statErr == nil && !parent.IsDir() ||
@@ -90,6 +97,22 @@ func prepareWake(path string) (wakePublication, error) {
 	return publication, nil
 }
 
+func unsafeWake(path string) *contract.Refusal {
+	return contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{
+		"role": "wake_config", "path": platform.ToContractPath(path),
+	})
+}
+
+func checkWakeParent(path string) error {
+	if runtime.GOOS == "windows" {
+		parent := filepath.Dir(path)
+		if err := platform.CheckOwnerOnly(parent); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return unsafeWake(parent)
+		}
+	}
+	return nil
+}
+
 // makeParents creates the missing directories above a wake file owner-only.
 // Existing directories keep their mode.
 func makeParents(dir string) error {
@@ -111,8 +134,18 @@ func (p wakePublication) publish(path string) error {
 	if err := makeParents(filepath.Dir(path)); err != nil {
 		return err
 	}
+	if err := checkWakeParent(path); err != nil {
+		return err
+	}
 	if !p.fresh {
-		return platform.WriteAtomic(path, p.content, 0600)
+		err := platform.WriteAtomicStrict(path, p.content, 0600)
+		// ERROR_SHARING_VIOLATION is 32 on Windows; keep this shared file portable.
+		if runtime.GOOS == "windows" && (errors.Is(err, os.ErrPermission) || errors.Is(err, syscall.Errno(32))) {
+			refusal := contract.Refuse(contract.CodeBusy)
+			refusal.RetryAfter = 1
+			return refusal
+		}
+		return err
 	}
 	// Publish the first reference without replacing one installed concurrently.
 	dir := filepath.Join(filepath.Dir(path), ".wake-"+rand.Text())

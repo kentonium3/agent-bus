@@ -46,7 +46,9 @@ func TestConfigureProgram(t *testing.T) {
 	}
 
 	first := run(contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView)
-	if first.Revision != 1 || first.Digest == "" || !reflect.DeepEqual(first.Projects, []string{"example-other", project}) {
+	// Preserve acknowledgements against the digest from before role filters.
+	const legacyDigest = "8ccc2d028df0d1a17f1dabad0081bc4aca195d90fa4a107a6d681c11af5fb7be"
+	if first.Revision != 1 || first.Digest != legacyDigest || !reflect.DeepEqual(first.Projects, []string{"example-other", project}) {
 		t.Fatalf("first program = %+v", first)
 	}
 	body["projects"] = []string{project, "example-other"}
@@ -61,6 +63,22 @@ func TestConfigureProgram(t *testing.T) {
 	changed := run(contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView)
 	if changed.Revision != 2 || changed.Digest == first.Digest {
 		t.Fatalf("updated program = %+v", changed)
+	}
+
+	// Reordering a filter must never invalidate acknowledgements.
+	body["role_filter"] = []RoleFilterEntry{{project, []string{"worker", "lead"}}, {"example-other", []string{"lead"}}}
+	filtered := run(contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView)
+	canonical := []RoleFilterEntry{{"example-other", []string{"lead"}}, {project, []string{"lead", "worker"}}}
+	if filtered.Digest == changed.Digest || !reflect.DeepEqual(filtered.RoleFilter, canonical) {
+		t.Fatalf("filtered program = %+v", filtered)
+	}
+	body["role_filter"] = canonical
+	if got := run(contract.CodeUnchanged, false).Data.(map[string]any)["program"].(ProgramView); !reflect.DeepEqual(got, filtered) {
+		t.Fatalf("reordered program = %+v", got)
+	}
+	body["role_filter"] = []RoleFilterEntry{}
+	if got := run(contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView); got.Digest != changed.Digest || got.RoleFilter != nil {
+		t.Fatalf("program with filter cleared = %+v", got)
 	}
 }
 

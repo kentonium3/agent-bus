@@ -43,6 +43,29 @@ func (b *Bucket) ScanTo(family string, upper []any, fn func([]any, []byte) error
 	return b.scan(family, upper, true, fn)
 }
 
+// ScanFrom reads in ascending order from the inclusive leading-part bound.
+// Collect entries before writing to the scanned family.
+func (b *Bucket) ScanFrom(family string, lower []any, fn func([]any, []byte) error) error {
+	if _, err := b.family(family); err != nil {
+		return err
+	}
+	if len(lower) == 0 {
+		return errors.New("invalid storage scan key length")
+	}
+	owner := b.owner.name
+	start, err := keylayout.EncodeLeading(owner, family, lower)
+	if err != nil {
+		return err
+	}
+	return b.tx.engine.Scan(owner, family, start, func(key, value []byte) (bool, error) {
+		parts, err := keylayout.Decode(owner, family, key)
+		if err != nil {
+			return false, err
+		}
+		return true, fn(parts, value)
+	})
+}
+
 func (b *Bucket) scan(family string, bound []any, through bool, fn func([]any, []byte) error) error {
 	if _, err := b.family(family); err != nil {
 		return err

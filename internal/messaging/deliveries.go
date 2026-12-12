@@ -101,6 +101,17 @@ func deliveryDetail(d deliveryRecord, party bool) data {
 	return detail
 }
 
+func (s *Service) eligibleInProgram(c *op.Call, program string) (bool, error) {
+	if s.deps.Programs == nil {
+		return false, errors.New("programs not wired")
+	}
+	policy, found, err := s.deps.Programs.Program(c.Tx, program)
+	if err != nil || !found {
+		return false, err
+	}
+	return s.eligible(c.Tx, c.Principal.SessionID, policy, c.Now)
+}
+
 func (s *Service) delivery(c *op.Call) (contract.Result, error) {
 	m, ok, err := s.loadMessageByID(c.Tx, c.Query["message"])
 	if err != nil {
@@ -114,7 +125,30 @@ func (s *Service) delivery(c *op.Call) (contract.Result, error) {
 	sender := session && m.Sender.Session == id
 	recipient := session && slices.Contains(m.Recipients, id)
 	all := sender || c.Principal.Kind == op.Operator
-	if session && !all && slices.Contains(c.Principal.Grants, "roster") {
+	scope := &contract.Scope{}
+	program, isProgram := programOf(m.Conversation)
+	if isProgram {
+		if session {
+			if !sender && !recipient {
+				return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+			}
+			eligible, err := s.eligibleInProgram(c, program)
+			if err != nil {
+				return contract.Result{}, err
+			}
+			if !eligible {
+				return contract.Result{}, contract.Refuse(contract.CodeNotFound)
+			}
+			caller, err := s.caller(c)
+			if err != nil {
+				return contract.Result{}, err
+			}
+			scope.Project, scope.Session = caller.Project, id
+		}
+	} else {
+		scope.Project = m.Conversation
+	}
+	if session && !isProgram && !all && slices.Contains(c.Principal.Grants, "roster") {
 		caller, found, err := s.deps.Members.Session(c.Tx, id)
 		if err != nil {
 			return contract.Result{}, err
@@ -155,5 +189,5 @@ func (s *Service) delivery(c *op.Call) (contract.Result, error) {
 		message = messageView(m)
 	}
 	return contract.Result{Code: contract.CodeOK, Data: data{"message": message, "deliveries": deliveries},
-		Scope: &contract.Scope{Project: m.Conversation}}, nil
+		Scope: scope}, nil
 }

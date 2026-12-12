@@ -471,6 +471,7 @@
             "assignee_gone",
             "observation.report",
             "program.configure",
+            "program.read",
             "program.status",
             "project.configure",
             "project.roster",

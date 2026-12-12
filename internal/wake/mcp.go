@@ -48,7 +48,8 @@ func (p mcpPeer) send(ctx context.Context, line outputLine) bool {
 	}
 }
 
-func (p mcpPeer) notify(ctx context.Context, content string, meta map[string]any) bool {
+// notify requires identifier meta keys (letters, digits and underscore).
+func (p mcpPeer) notify(ctx context.Context, content string, meta map[string]string) bool {
 	line := outputLine{
 		message: rpcMessage{Version: "2.0", Method: launcher.ClaudeCode{}.ChannelMethod(),
 			Params: map[string]any{"content": content, "meta": meta}},

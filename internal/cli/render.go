@@ -47,6 +47,9 @@ func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, han
 		result, err := handler(ctx, options, stdin)
 		var reply Reply
 		if err == nil {
+			if text, ok := result.Data.(interface{ TextOutput() string }); ok && !inv.json {
+				return writeOutput(stdout, []byte(text.TextOutput()+"\n"), contract.ExitCode(result.Code))
+			}
 			reply = resultReply(inv.operation, result)
 		}
 		return render(stdout, inv.operation, reply, err, inv.json)
@@ -154,6 +157,10 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 		return writeOutput(w, line, exit)
 	}
 
+	if operation == "enroll.advance" {
+		return renderEnroll(w, reply, exit)
+	}
+
 	var decoded decodedReply
 	if err := jsonv2.Unmarshal(reply.Raw, &decoded); err != nil {
 		return writeOutput(w, []byte(contract.Message(reply.Code)+"\n"), exit)
@@ -217,6 +224,7 @@ func LocalHandlers(configure func() Handler, run func(context.Context, string) e
 		"controller.restore": restore,
 		"controller.compact": compact,
 		"install.configure":  install,
+		"enroll.advance":     enrollAdvance,
 	}
 	for _, group := range additional {
 		for operation, handler := range group {

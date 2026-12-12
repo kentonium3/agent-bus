@@ -222,6 +222,18 @@ func TestApproveIntentReplacesPointer(t *testing.T) {
 }
 
 func TestIntentPendingTransitions(t *testing.T) {
+	t.Run("scoped_intent_wins_same_timestamp_over_superseded_menu", func(t *testing.T) {
+		// Risk: the terminal menu's larger ID hides the scoped intent, even after expiry.
+		for _, state := range []string{intentAck, "expired"} {
+			scoped := intentRecord{RecordMeta: storage.RecordMeta{ID: exampleID('j', 1), CreatedAt: contract.FormatTime(exampleTime)}, State: state}
+			terminal := intentRecord{RecordMeta: storage.RecordMeta{ID: exampleID('j', 2), CreatedAt: scoped.CreatedAt}, State: "superseded"}
+			for _, intents := range [][]intentRecord{{scoped, terminal}, {terminal, scoped}} {
+				if got := newestIntent(intents); got.ID != scoped.ID {
+					t.Fatalf("newest intent = %s (%s), want scoped %s (%s)", got.ID, got.State, scoped.ID, state)
+				}
+			}
+		}
+	})
 	for _, state := range []string{intentAvailable, intentOffered, intentWorkspace, intentApproval, intentAck, intentJoined, "cancelled", "expired", "superseded"} {
 		t.Run(state, func(t *testing.T) {
 			for _, transition := range []string{"expired", "superseded"} {

@@ -52,6 +52,7 @@ func TestGrammar(t *testing.T) {
 		{"empty value", "message read --conversation=", "message.read", ""},
 		{"two stdin readers", "message send --body-file - --to a --kind raw --conversation c --retry-key-file -", "message.send", contract.CodeUsageInvalid},
 		{"repeatable", "message send --json --to a --body-file=- --conversation c --kind raw --to=b", "message.send", ""},
+		{"program send without recipients", "message send --conversation c --kind note --program p --body-file -", "message.send", ""},
 		{"attempt without required options", "message send --attempt ref --discard --json", "message.send", ""},
 		{"attempt with other options", "message send --attempt ref --conversation c", "message.send", contract.CodeUsageInvalid},
 		{"attempt with retry key file", "message send --attempt ref --retry-key-file -", "message.send", contract.CodeUsageInvalid},

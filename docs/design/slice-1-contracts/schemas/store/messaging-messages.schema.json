@@ -58,7 +58,7 @@
       "$ref": "urn:agent-bus:contract:common:1#/$defs/sequence"
     },
     "conversation": {
-      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/message_conversation"
     },
     "kind": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/kind"
@@ -69,7 +69,7 @@
     "to": {
       "type": "array",
       "items": {
-        "$ref": "urn:agent-bus:contract:common:1#/$defs/address"
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/message_to_entry"
       }
     },
     "recipients": {

@@ -291,12 +291,12 @@ type membershipView struct {
 
 func (run *writeRun) dropCancelledJoin(reply Reply) error {
 	a := &run.attempt
-	if reply.Code != contract.CodeStateConflict || a.Scope.Conversation == nil ||
+	if (reply.Code != contract.CodeStateConflict && reply.Code != contract.CodeChoiceRequired) || a.Scope.Conversation == nil ||
 		(a.Operation != "session.join" && (a.Operation != "governance.acknowledge" || a.Scope.Session != nil)) {
 		return nil
 	}
 	var result membershipView
-	if json.Unmarshal(reply.Data, &result) != nil || result.Intent.State != "cancelled" {
+	if json.Unmarshal(reply.Data, &result) != nil || (result.Intent.State != "cancelled" && result.Intent.State != "expired") {
 		return nil
 	}
 	dropped := false
@@ -319,7 +319,7 @@ func (run *writeRun) dropCancelledJoin(reply Reply) error {
 		return dropped, nil
 	})
 	if err == nil && dropped && run.stderr != nil {
-		_, _ = io.WriteString(run.stderr, "agent-bus: the join was cancelled. Run session join to start a new join.\n")
+		_, _ = io.WriteString(run.stderr, "agent-bus: the join ended (cancelled or expired). Run session join to start a new join.\n")
 	}
 	return err
 }

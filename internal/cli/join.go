@@ -17,11 +17,17 @@ import (
 )
 
 func (c *Client) Join(ctx context.Context, conversation string, scope *JoinScope) (Reply, error) {
-	return c.join(ctx, conversation, scope, ordinaryWrite)
+	return c.join(ctx, conversation, scope, "", ordinaryWrite)
 }
 
-func (c *Client) join(ctx context.Context, conversation string, scope *JoinScope, mode attachJoinMode) (Reply, error) {
-	req, err := c.boundJoinRequest(ctx, conversation, scope, "", mode != continuityAttachJoin)
+// EnrollJoin sends the first join for a conversation with no session: attach's first join
+// and every enroll advance join. It is the only first-join writer.
+func (c *Client) EnrollJoin(ctx context.Context, conversation string, scope *JoinScope, fromIntent string) (Reply, error) {
+	return c.join(ctx, conversation, scope, fromIntent, firstAttachJoin)
+}
+
+func (c *Client) join(ctx context.Context, conversation string, scope *JoinScope, fromIntent string, mode attachJoinMode) (Reply, error) {
+	req, err := c.boundJoinRequest(ctx, conversation, scope, fromIntent, mode != continuityAttachJoin)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -295,7 +301,7 @@ const (
 
 // AttachJoin starts or resumes a join before a session has been minted.
 func (c *Client) AttachJoin(ctx context.Context, conversation string, scope *JoinScope) (Reply, error) {
-	return c.join(ctx, conversation, scope, firstAttachJoin)
+	return c.EnrollJoin(ctx, conversation, scope, "")
 }
 
 // AttachRecover replays a pending session rotation before attach reconnects.
@@ -325,7 +331,7 @@ func (c *Client) AttachRejoin(ctx context.Context, conversation string) (Reply, 
 			return reply, err
 		}
 	}
-	return c.join(ctx, conversation, nil, continuityAttachJoin)
+	return c.join(ctx, conversation, nil, "", continuityAttachJoin)
 }
 
 func (c *Client) Acknowledge(

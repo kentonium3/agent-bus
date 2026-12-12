@@ -255,6 +255,18 @@ func TestProviderProgramSeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(closeRelay)
+	// Risk: Windows executable contract paths must match the native provider seed.
+	if !x.pathVars["provider.program"] {
+		t.Fatal("provider.program is not classified as a path variable")
+	}
+	// Risk: Windows wake paths need native separators and an absent parent so
+	// the product creates that parent owner-only instead of inheriting temp ACLs.
+	if got, want := x.vars.storedString("launch.wakefile"), filepath.Join(x.tmp, "launch", "wake.json"); got != want || !x.pathVars["launch.wakefile"] {
+		t.Fatalf("launch.wakefile = %q (path: %t), want %q", got, x.pathVars["launch.wakefile"], want)
+	}
+	if _, err := os.Stat(filepath.Join(x.tmp, "launch")); !os.IsNotExist(err) {
+		t.Fatalf("launch parent must not exist: %v", err)
+	}
 	if got, want := x.vars.storedString("provider.program"), x.providerPath(); got != want {
 		t.Fatalf("initial provider.program = %q, want %q", got, want)
 	}
@@ -876,10 +888,10 @@ func testDelayedRestartDelivery(t *testing.T, steps []model.Step, pointer string
 			_ = wire.Encode(fakeprovider.Event{Kind: "handshake_done"})
 			time.Sleep(3500 * time.Millisecond)
 			_ = wire.Encode(fakeprovider.Event{Kind: "notification", Params: json.RawMessage(
-				`{"meta":{"deliveries":["d-other00000000000000000001"]}}`)})
+				`{"meta":{"deliveries":"d-other00000000000000000001"}}`)})
 			time.Sleep(500 * time.Millisecond)
 			_ = wire.Encode(fakeprovider.Event{Kind: "notification", Params: json.RawMessage(
-				`{"meta":{"deliveries":["` + delivery + `"]}}`)})
+				`{"meta":{"deliveries":"` + delivery + `"}}`)})
 			<-finished
 		}()
 		if err := p.start(t.Context(), x, fakeprovider.Control{Op: "restart", Mode: "consented", Args: wakeArgs}); err != nil {
@@ -917,7 +929,7 @@ func TestCachedWakeDeliveryMustArriveDuringFault(t *testing.T) {
 		p := &providerInstance{changed: make(chan struct{})}
 		x.provider().latest = p
 		lateEvent := providerJSON(t, fakeprovider.Event{Kind: "notification", Params: json.RawMessage(
-			`{"meta":{"deliveries":["` + delivery + `"]}}`)})
+			`{"meta":{"deliveries":"` + delivery + `"}}`)})
 		finished := make(chan struct{})
 		defer func() { <-finished }()
 		go func() {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -81,8 +82,33 @@ func (s *Service) joinOps() []op.Op {
 	return []op.Op{
 		join,
 		{Name: "governance.acknowledge", Method: "POST", Bearers: op.Base | op.Session, Owner: "membership",
-			OK: 200, Shape: acknowledgeShape, Policy: sessionWritePolicy, Scope: s.acknowledgeRetryScope, Handle: s.acknowledge, Warnings: acknowledgementWarnings},
+			OK: 200, Shape: acknowledgeShape, Policy: sessionWritePolicy, Scope: s.acknowledgeRetryScope, Handle: s.acknowledge, Replay: s.replayAcknowledge, Warnings: acknowledgementWarnings},
 	}
+}
+
+func (s *Service) replayAcknowledge(c *op.Call, saved contract.Result) (contract.Result, error) {
+	if c.Principal.Kind != op.Session {
+		return saved, nil
+	}
+	var body acknowledgeBody
+	if err := json.Unmarshal(c.Body, &body); err != nil {
+		return contract.Result{}, err
+	}
+	id, program := strings.CutPrefix(body.Scope, "program:")
+	if !program {
+		return saved, nil
+	}
+	r, ok, err := s.loadSession(c.Tx, c.Principal.SessionID)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if !ok {
+		return contract.Result{}, contract.Refuse(contract.CodeForbidden)
+	}
+	if _, err := s.programForAcknowledgement(c.Tx, id, r); err != nil {
+		return contract.Result{}, err
+	}
+	return saved, nil
 }
 
 func (s *Service) checkJoinHash(tx *storage.Tx, hash string) error {
@@ -181,7 +207,7 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 		if c.Principal.Kind == op.Base && r.Principal.Base != c.Principal.CredentialID {
 			continue
 		}
-		if r.pending() && (body.Project == "" && (r.Scope == nil || r.State == intentOffered) ||
+		if r.pending() && (body.Project == "" && (r.Scope == nil || r.State == intentOffered || r.BearerSHA256 == body.BearerSHA256) ||
 			r.Scope != nil && *r.Scope == scope) {
 			if r.BearerSHA256 != body.BearerSHA256 {
 				return contract.Result{}, contract.Refuse(contract.CodeStateConflict).
