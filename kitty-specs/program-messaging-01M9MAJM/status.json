@@ -2,10 +2,9 @@
   "event_count": 59,
   "last_event_id": "01M9N1VCCSMA73F9DJNX000EZG",
   "materialized_at": "2026-12-12T11:57:40.633698+00:00",
-  "mission_number": "22",
+  "mission_number": "",
   "mission_slug": "program-messaging-01M9MAJM",
-  "mission_type": "software-dev",
-  "schema_version": 2,
+  "mission_type": "",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -20,215 +19,105 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "claude:claude-opus-5-5:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9N1V6T1EC6GKYHCRX8WQPC1",
       "last_transition_at": "2026-12-12T11:57:34.914013+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Contracts in 9306399; untagged suite green apart from pre-existing attach timing flakes (also fail on base 98388b5)",
-        "Review passed (Claude Opus 5.5, 2026-12-12): no likely findings; plausible notes carried: reply-replay positive control and surfaces.md reply-code sentence to WP03 (sanctioned edits to WP01 files), presentation-once rule to WP05; rare grant-first vector gap to known limitations (WP06). Report: agent-notes pm-impl/wp01-review-r1.md"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/program-messaging-01M9MAJM-coord/kitty-specs/program-messaging-01M9MAJM/tasks/WP01-contracts-first/review-cycle-1.md",
         "reference": "review-cycle://program-messaging-01M9MAJM/WP01-contracts-first/review-cycle-1.md",
         "reviewer": "claude:claude-opus-5-5:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 1797705,
-      "shell_pid_created_at": "1797059524.54",
-      "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done",
-        "T006": "done",
-        "T007": "done",
-        "T008": "done",
-        "T009": "done"
-      }
+      "shell_pid": 1416787,
+      "shell_pid_created_at": "1797057937.85"
     },
     "WP02": {
       "actor": "merge",
-      "agent": "claude:claude-opus-5-5:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9N1V7Y01S8WMZM98VYVPHV0",
       "last_transition_at": "2026-12-12T11:57:36.064301+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Role filter/eligibility/access/notice; 5 program vectors green on real binary; untagged suite green apart from known attach flake",
-        "Review passed (Claude Opus 5.5, 2026-12-12): access control verified; no likely findings in WP02. WP01 fixture defect (bound conversation_ref echo, OI-44 reserved infix) routed to WP03 as a sanctioned fix; replay-negative owned by msg-program-role-filter; WP04 held read must recheck lease. Report: agent-notes pm-impl/wp02-review-r1.md"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/program-messaging-01M9MAJM-coord/kitty-specs/program-messaging-01M9MAJM/tasks/WP02-role-filter-eligibility-access/review-cycle-1.md",
         "reference": "review-cycle://program-messaging-01M9MAJM/WP02-role-filter-eligibility-access/review-cycle-1.md",
         "reviewer": "claude:claude-opus-5-5:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 2414147,
-      "shell_pid_created_at": "1797062451.87",
-      "subtasks": {
-        "T010": "done",
-        "T011": "done",
-        "T012": "done",
-        "T013": "done",
-        "T014": "done",
-        "T015": "done"
-      }
+      "shell_pid": 1976120,
+      "shell_pid_created_at": "1797060174.07"
     },
     "WP03": {
       "actor": "merge",
-      "agent": "claude:claude-opus-5-5:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9N1VA5VRX87R8J3G82K91YP",
       "last_transition_at": "2026-12-12T11:57:38.363161+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Send/reply/gates/handover exclusion/retry scope; 7 WP03 vectors + ho-program-excluded green on real binary",
-        "Review passed (Claude Opus 5.5, 2026-12-12): delivery security property verified (address check, eligibility, inbox/delivery/ack fresh+replay gates, reply rule, retry scope, handover/reconcile exclusion, rollback atomicity, in-place format-3 widening); no likely findings. Rare notes to known limitations. Report: agent-notes pm-impl/wp03-review-r1.md"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/program-messaging-01M9MAJM-coord/kitty-specs/program-messaging-01M9MAJM/tasks/WP03-program-send-reply-gates-retry/review-cycle-1.md",
         "reference": "review-cycle://program-messaging-01M9MAJM/WP03-program-send-reply-gates-retry/review-cycle-1.md",
         "reviewer": "claude:claude-opus-5-5:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 3064234,
-      "shell_pid_created_at": "1797066771.85",
-      "subtasks": {
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done",
-        "T021": "done",
-        "T022": "done"
-      }
+      "shell_pid": 2800762,
+      "shell_pid_created_at": "1797064438.63"
     },
     "WP04": {
       "actor": "merge",
-      "agent": "claude:claude-opus-5-5:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9N1VB9NC12SNYMHDSRJXBS3",
       "last_transition_at": "2026-12-12T11:57:39.509493+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "program.read/CLI/harness hold; slice-1 336/0, slice-5 76/0, slice-4 only hosted hc-* gaps locally",
-        "Review passed (Claude Opus 5.5, 2026-12-12): held-read revocation verified non-vacuous by mutant; paging, bounds, non-consumption, route/enums/pins, CLI, caps checked; two rare notes for the lean audit. Report: agent-notes pm-impl/wp04-review-r1.md"
-      ],
-      "provider": "__resolved_provider_absent__",
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/program-messaging-01M9MAJM-coord/kitty-specs/program-messaging-01M9MAJM/tasks/WP04-history-listen-route-cli/review-cycle-1.md",
         "reference": "review-cycle://program-messaging-01M9MAJM/WP04-history-listen-route-cli/review-cycle-1.md",
         "reviewer": "claude:claude-opus-5-5:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 3581788,
-      "shell_pid_created_at": "1797071789.99",
-      "subtasks": {
-        "T023": "done",
-        "T024": "done",
-        "T025": "done",
-        "T026": "done",
-        "T027": "done",
-        "T028": "done"
-      }
+      "shell_pid": 3346897,
+      "shell_pid_created_at": "1797069437.89"
     },
     "WP05": {
       "actor": "merge",
-      "agent": "claude:claude-opus-5-5:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9N1V91ZQHWJ6RKWFFPF0MFD",
       "last_transition_at": "2026-12-12T11:57:37.215191+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Wake/reply_to_bus in 67cdb99; T034 joined candidate (WP05 67cdb99 + lane-c 7c3a69a5 with WP02/WP03): slice-4a passed (29), wake-program-event passed",
-        "Review passed (Claude Opus 5.5, 2026-12-12): advisory code review r1 found no likely or security findings (agent-notes pm-impl/wp05-review-r1.md); binding T034 condition met: wake-program-event passed on joined candidate WP05 67cdb99 + lane-c 7c3a69a5 (WP02 310f777, WP03 95d428e), slice-4a passed (29), evidence pm-impl/t034-evidence.md. Known limitations carried to WP06: rebind re-emits pending program events; unpruned presented/replies maps.",
-        "Incorporated lane-d (merge bc6670c) for spec-kitty#7800 file overlap; untagged suite green; slice-1 336/0 and slice-4a 29/0 on the merged lane",
-        "Re-approved (Claude Opus 5.5, 2026-12-12): no WP05 code change since the r1 approval; the merge of lane-d (bc6670c) is clean; on the merged lane the untagged suite is green, slice-1 passed (336) and slice-4a passed (29) with 0 gaps and 0 failures, wake-program-event included."
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/program-messaging-01M9MAJM-coord/kitty-specs/program-messaging-01M9MAJM/tasks/WP05-program-wake-reply-to-bus/review-cycle-1.md",
         "reference": "review-cycle://program-messaging-01M9MAJM/WP05-program-wake-reply-to-bus/review-cycle-1.md",
         "reviewer": "claude:claude-opus-5-5:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 3838524,
-      "shell_pid_created_at": "1797073821.58",
-      "subtasks": {
-        "T029": "done",
-        "T030": "done",
-        "T031": "done",
-        "T032": "done",
-        "T033": "done",
-        "T034": "done"
-      }
+      "shell_pid": 3623752,
+      "shell_pid_created_at": "1797072152.94"
     },
     "WP06": {
       "actor": "merge",
-      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
-      "agent_profile": "reviewer-renata",
-      "agent_profile_version": "1.0",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
       "lane": "done",
       "last_event_id": "01M9N1VCCSMA73F9DJNX000EZG",
       "last_transition_at": "2026-12-12T11:57:40.633698+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Doc + grammar test (2fb659be); T037 upgrade run 9/9 pass; T039 joined gate green (slice-4 passed (82)), one slice-1 attach-timing flake under load, 3/3 on rerun; lean audit reported to lead",
-        "Round 2: added internal/messaging/send_selector_test.go per the lead's ruling. That test was written by the orchestrator (Claude Opus 5.5), not Codex; the claim identity is unchanged by the sandbox constraint.",
-        "Review passed: round 1 doc and grammar test (Claude Opus 5.5, 2026-12-12, 8 doc mutants), round 2 selector test (Claude Sonnet 5.5, 2026-12-12, mutant fails it); T037 9/9; T039 joined gate green. Reports: agent-notes pm-impl/wp06-review-r1.md, wp06-review-r2.md"
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/src/agent-bus/.worktrees/program-messaging-01M9MAJM-coord/kitty-specs/program-messaging-01M9MAJM/tasks/WP06-agent-instructions-upgrade-audit/review-cycle-2.md",
         "reference": "review-cycle://program-messaging-01M9MAJM/WP06-agent-instructions-upgrade-audit/review-cycle-2.md",
         "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 4179481,
-      "shell_pid_created_at": "1797076497.95",
-      "subtasks": {
-        "T035": "done",
-        "T036": "done",
-        "T037": "done",
-        "T038": "done",
-        "T039": "done"
-      }
+      "shell_pid": 4174908,
+      "shell_pid_created_at": "1797076478.86"
     }
   }
 }
