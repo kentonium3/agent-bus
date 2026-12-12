@@ -172,3 +172,14 @@ Kent's live program is leads-only by his choice (2026-11-23). The operator confi
 - **SC-002**: Every daily-use Python program action named in the brief (send, addressed send, program-wide send, read, listen, reply, delivery check, wake, reply_to_bus, retry recovery) has a passing Go equivalent vector. — [build] · no-op passable: no
 - **SC-003**: 0 leaks across the refusal vectors for non-members, role-filtered members, other programs and project views. — [build] · no-op passable: yes — paired with SC-001's admitted members on the same fixture
 - **SC-004**: All pre-existing frozen vectors still pass, apart from rows amended with a recorded freeze delta. — [ratchet] · no-op passable: yes — paired with SC-002's new vectors in the same gate run
+
+## Amendments (plan phase, 2026-12-12)
+
+Added during planning by worker B, from the plan research (`research.md`). The rows above are unchanged; these notes govern where they differ.
+
+- **FR-001:** `reply` is published only through the reply command (FR-007), per target-design M5; FR-001's send kinds are the other five plus the synonyms.
+- **FR-012:** the Go bus records no per-delivery "notified" state. The sender's view shows each recipient's consumption and handover state; Python's pending/notified/uncertain labels are not reproduced.
+- **NFR-001:** "project read" means project conversation views. A program delivery may appear in its recipient's own inbox only while that recipient currently has program access (plan PD-3, pending the lead's confirmation).
+- **NFR-002:** the check is closed exact-body matching in every new vector, plus the wake event framing test; no separate secret scanner exists.
+- **SC-002:** "vector" reads "vector or owning Go test"; `reply_to_bus` is owned by a Go test, because the harness cannot drive MCP tool calls.
+- **FR-016:** the Go bus installs no participation skill today. Proposed (plan PD-9, pending the lead's ruling): a committed agent instruction text checked against the CLI grammar, with packaging out of scope.
