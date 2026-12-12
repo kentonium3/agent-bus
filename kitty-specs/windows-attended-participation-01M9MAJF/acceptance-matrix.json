@@ -58,10 +58,10 @@
       "criterion_id": "FR-006",
       "description": "Verify FR-006 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "E1 TestInstallACLWindows extended (permissive file, reparse file, permissive parent, parent junction, busy) proven on windows-latest CI; vector cl-launch-unsafe; replacement via WriteAtomicStrict (WP06 1e893ee).",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-12T09:37:44.042660+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
