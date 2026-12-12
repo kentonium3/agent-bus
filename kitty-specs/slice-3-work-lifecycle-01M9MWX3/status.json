@@ -2,9 +2,9 @@
   "event_count": 59,
   "last_event_id": "01M9NYQ6GBJ636MP5XFMPK5S4K",
   "materialized_at": "2026-12-12T20:22:12.235734+00:00",
-  "mission_number": "",
+  "mission_number": "22",
   "mission_slug": "slice-3-work-lifecycle-01M9MWX3",
-  "mission_type": "",
+  "mission_type": "software-dev",
   "summary": {
     "approved": 0,
     "blocked": 0,
@@ -19,124 +19,241 @@
   "work_packages": {
     "WP01": {
       "actor": "merge",
-      "agent": "codex:gpt-6.1-sol:implementer",
+      "agent": "claude:opus-5.5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "implementer_of_record": "codex:gpt-6.1-sol:implementer",
       "lane": "done",
       "last_event_id": "01M9NYP6EA9MS6KCM3SM5N3RXD",
       "last_transition_at": "2026-12-12T20:21:39.402785+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-12T12:03:16Z – codex:gpt-6.1-sol:implementer – shell_pid=3694780 – Out-of-map edits sanctioned by orchestrator 2026-12-12: internal/wake/tools.go frozen schema literal and internal/wake/testdata/tool-schema-bundles.json carry copies of the widened shared definitions (TestToolSchemaBundles, TestToolSchemaDefinitionsMatchContracts). Scope narrowed by re-plan (see tasks commit 5d276c8). CI mirror green.",
+        "Approved by Claude Opus 5.5 (reviewer-renata), 2026-12-12, cross-vendor (Codex implemented). No likely findings. Plausible wording findings F1-F4 carried to their owning WPs. F5 recorded as a known limitation."
+      ],
+      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-3-work-lifecycle-01M9MWX3/WP01-contracts-and-freeze/review-cycle-1.md",
         "reviewer": "claude:opus-5.5:reviewer-renata",
         "verdict": "approved"
       },
+      "role": "reviewer",
       "shell_pid": 3694780,
-      "shell_pid_created_at": "1797072574.78"
+      "shell_pid_created_at": "1797072574.78",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
     },
     "WP02": {
       "actor": "merge",
-      "agent": "codex:gpt-6.1-sol:implementer",
+      "agent": "claude:opus-5.5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "implementer_of_record": "codex:gpt-6.1-sol:implementer",
       "lane": "done",
       "last_event_id": "01M9NYPBQ41RNZXN38M0DYQN6W",
       "last_transition_at": "2026-12-12T20:21:44.804443+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-12T14:52:41Z – claude:opus-5.5:orchestrator – shell_pid=116193 – Implemented by Codex (codex:gpt-6.1-sol:implementer) in lane-b, commit 79cc512. Store format 3 widened in place per the plan amendment (lead ruling 2026-12-12); additive messaging/capacity family per lead ruling 13:43Z. Local CI mirror (contractclock, --logical-time, format-2 secondary; slices 1/4a/5/6; go test ./...; e2e with pinned format-2/pre-6b binaries): green except the 18 slice-6 environmental opt-in/os exclusions identical to the WP01 baseline. Out-of-map edits are listed in the commit message.",
+        "Opus review r1 APPROVE (claude-opus-5-5, 2026-12-12; s3/review/WP02-review-r1.md). No likely findings; F1/F2 wording and F3 known-limitation carried to WP08."
+      ],
+      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-3-work-lifecycle-01M9MWX3/WP02-store-format-4-and-policy/review-cycle-1.md",
         "reviewer": "claude:opus-5.5:reviewer-renata",
         "verdict": "approved"
       },
+      "role": "reviewer",
       "shell_pid": 116193,
-      "shell_pid_created_at": "1797077303.68"
+      "shell_pid_created_at": "1797077303.68",
+      "subtasks": {
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T038": "done"
+      }
     },
     "WP03": {
       "actor": "merge",
-      "agent": "codex:gpt-6.1-sol:implementer",
+      "agent": "claude:opus-5.5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
-      "implementer_of_record": "codex:gpt-6.1-sol:implementer",
       "lane": "done",
       "last_event_id": "01M9NYPH1MAM2GEMVB7XFPBSGR",
       "last_transition_at": "2026-12-12T20:21:50.260844+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-12T16:51:57Z – claude:opus-5.5:orchestrator – shell_pid=1171454 – Implemented by Codex (codex:gpt-6.1-sol:implementer) in lane-c, commit fccdf41. Owning vector msg-work-related passes against the real contractclock binary (2 vector bugs fixed: replay member, third party lacked send capability). CI mirror green except baseline slice-6 environmental exclusions and attach timing flakes under host load (live Python controller ~1 core): TestRunningAttachAcceptance, TestAttach*Continuity*, attach-wake-hint all pass when rerun alone; internal/api passes whole on lane-c and lane-b.",
+        "- 2026-12-12T17:02:39Z – claude:opus-5.5:orchestrator – shell_pid=2116261 – Review r1 fixes (F1 required, F2 folded) committed dbf8745 by Codex. msg-work-related, st-c1, st-g pass on the contractclock binary; messaging, gates and buildgate tests pass.",
+        "Opus review r2 APPROVE (claude-opus-5-5, 2026-12-12; s3/review/WP03-review-r1.md Round 2). Optional plausible step (non-party not_found while requester side vacant) and rare note (left/retired assignee) not folded; same default branch as step 24."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "reference": "review-cycle://slice-3-work-lifecycle-01M9MWX3/WP03-request-relation-and-activity/review-cycle-2.md",
         "reviewer": "claude:opus-5.5:reviewer-renata",
         "verdict": "approved"
       },
+      "role": "reviewer",
       "shell_pid": 2116261,
-      "shell_pid_created_at": "1797094657.52"
+      "shell_pid_created_at": "1797094657.52",
+      "subtasks": {
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done"
+      }
     },
     "WP04": {
       "actor": "merge",
-      "agent": "codex:gpt-6.1-sol:implementer",
+      "agent": "claude:opus-5.5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "implementer_of_record": "codex:gpt-6.1-sol:implementer",
       "lane": "done",
       "last_event_id": "01M9NYPPB3N5QD16CAKAPCC6T2",
       "last_transition_at": "2026-12-12T20:21:55.683755+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-12T18:49:38Z – codex:gpt-6.1-sol:implementer – shell_pid=2165738 – Implemented in lane-d commit b4c8368 (Codex gpt-6.1-sol). Full CI mirror green except the 18 known slice-6 environmental exclusions; owning vectors pass on the real binary.",
+        "Round 1 APPROVE (Claude Opus 5.5, cross-vendor to Codex implementer), review ~/agent-bus-work/da71c6be/s3/review/WP04-review-r1.md. Both carry items verified with vectors. F1 (plausible: left/retired assignee -> not_found on cooperative cancel; return state_conflict) and F3 (stale related.go comment) carried to WP05; F2, F4-F7 rare."
+      ],
+      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-3-work-lifecycle-01M9MWX3/WP04-cooperative-cancellation/review-cycle-1.md",
         "reviewer": "claude:opus-5.5:reviewer-renata",
         "verdict": "approved"
       },
+      "role": "reviewer",
       "shell_pid": 2165738,
-      "shell_pid_created_at": "1797095045.42"
+      "shell_pid_created_at": "1797095045.42",
+      "subtasks": {
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T039": "done"
+      }
     },
     "WP05": {
       "actor": "merge",
-      "agent": "codex:gpt-6.1-sol:implementer",
+      "agent": "claude:opus-5.5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
-      "implementer_of_record": "codex:gpt-6.1-sol:implementer",
       "lane": "done",
       "last_event_id": "01M9NYPVNDRHQD4CS1D9RK2VBB",
       "last_transition_at": "2026-12-12T20:22:01.133923+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-12T19:14:34Z – codex:gpt-6.1-sol:implementer – shell_pid=3150717 – Implemented in lane-e (Codex gpt-6.1-sol), real vectors 11/11; CI mirror running.",
+        "Round 2 APPROVE (Claude Opus 5.5, cross-vendor), ~/agent-bus-work/da71c6be/s3/review/WP05-review-r1.md. F1 fixed in 2eac97a; rare F2-F6 noted for known limitations."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "reference": "review-cycle://slice-3-work-lifecycle-01M9MWX3/WP05-holder-defer/review-cycle-2.md",
         "reviewer": "claude:opus-5.5:reviewer-renata",
         "verdict": "approved"
       },
-      "shell_pid": 3150717,
-      "shell_pid_created_at": "1797101791.97"
+      "role": "reviewer",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
+      "subtasks": {
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T040": "done"
+      }
     },
     "WP06": {
       "actor": "merge",
-      "agent": "codex:gpt-6.1-sol:implementer",
+      "agent": "claude:opus-5.5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "implementer_of_record": "codex:gpt-6.1-sol:implementer",
       "lane": "done",
       "last_event_id": "01M9NYQ14NVTY9RXKRKA147ED7",
       "last_transition_at": "2026-12-12T20:22:06.741796+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-12T19:59:54Z – codex:gpt-6.1-sol:implementer – shell_pid=3397239 – Implemented in lane-f (Codex gpt-6.1-sol); real vectors 7/7; CI mirror running.",
+        "Round 1 APPROVE (Claude Opus 5.5, cross-vendor), ~/agent-bus-work/da71c6be/s3/review/WP06-review-r1.md. No likely findings. F1 (worker read in work-inactive + contract-tests.md:629 wording) and F3 (compile-time interface assertions at api/wire.go:206) folded into WP08; F2 to known limitations; F4-F6 rare."
+      ],
+      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-3-work-lifecycle-01M9MWX3/WP06-stall-rules/review-cycle-1.md",
         "reviewer": "claude:opus-5.5:reviewer-renata",
         "verdict": "approved"
       },
+      "role": "reviewer",
       "shell_pid": 3397239,
-      "shell_pid_created_at": "1797103377.69"
+      "shell_pid_created_at": "1797103377.69",
+      "subtasks": {
+        "T024": "done",
+        "T025": "done",
+        "T026": "done",
+        "T027": "done"
+      }
     },
     "WP07": {
       "actor": "claude",
+      "agent": "claude:opus-5.5:orchestrator",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "cancellation_reason": "Descoped by lead ruling 2026-12-12 19:04Z (lead-a-slice3-smaller-cut, under Kent's D4/D5): FR-006 to a follow-up mission; amendment efb60c4.",
       "force_count": 0,
       "lane": "canceled",
       "last_event_id": "01M9NTA5ZDZGPWFR6HM4ECM9Y8",
       "last_transition_at": "2026-12-12T19:05:11.405273+00:00",
-      "reason_source": "operator"
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Descoped by lead ruling 2026-12-12 19:04Z (lead-a-slice3-smaller-cut, under Kent's D4/D5): FR-006 to a follow-up mission; amendment efb60c4."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "reason_source": "operator",
+      "role": "implementer"
     },
     "WP08": {
       "actor": "merge",
-      "agent": "codex:gpt-6.1-sol:implementer",
+      "agent": "claude:opus-5.5:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "implementer_of_record": "codex:gpt-6.1-sol:implementer",
       "lane": "done",
       "last_event_id": "01M9NYQ6GBJ636MP5XFMPK5S4K",
       "last_transition_at": "2026-12-12T20:22:12.235734+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-12T20:15:06Z – codex:gpt-6.1-sol:implementer – shell_pid=3697297 – Smaller cut: T036/T037 plus WP06 review folds F1/F3, in lane-h (Codex gpt-6.1-sol).",
+        "Round 1 APPROVE (Claude Opus 5.5, cross-vendor), ~/agent-bus-work/da71c6be/s3/review/WP08-review-r1.md. Wording findings F1-F5 folded in the follow-up docs commit; F6 no action."
+      ],
+      "provider": "__resolved_provider_absent__",
       "review_result": {
         "reference": "review-cycle://slice-3-work-lifecycle-01M9MWX3/WP08-projections-tools-docs/review-cycle-1.md",
         "reviewer": "claude:opus-5.5:reviewer-renata",
         "verdict": "approved"
       },
+      "role": "reviewer",
       "shell_pid": 3697297,
-      "shell_pid_created_at": "1797105984.63"
+      "shell_pid_created_at": "1797105984.63",
+      "subtasks": {
+        "T033": "skipped",
+        "T034": "skipped",
+        "T035": "skipped",
+        "T036": "done",
+        "T037": "done"
+      }
     }
   }
 }
