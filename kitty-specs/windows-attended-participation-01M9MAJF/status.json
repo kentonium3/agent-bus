@@ -88,7 +88,7 @@
     },
     "WP03": {
       "actor": "claude",
-      "agent": "claude:opus:reviewer",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -101,6 +101,7 @@
         "enroll advance, 5 Codex implementation rounds (sandbox cannot run socket tests; orchestrator ran them out of sandbox each round). Out-of-map edits per lead rulings: secrets.go dropCancelledJoin (expired), membership/intents.go newestIntent tie rank + deterministic row, render.go usage help. Session join after expiry is covered by N3 row j (lead condition). Orchestrator CI: go test -count=1 ./... clean; N3 5/5 consecutive passes; contractclock, hostedintegration, buildgate ok; validate 0 errors; real binary cl-configure, cl-enroll-wait-range, cl-enroll-boundary PASS. Follow-up: agent-bus#170."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/windows-attended-participation-01M9MAJF-coord/kitty-specs/windows-attended-participation-01M9MAJF/tasks/WP03-enroll-advance-command/review-cycle-1.md",
         "reference": "review-cycle://windows-attended-participation-01M9MAJF/WP03-enroll-advance-command/review-cycle-1.md",
@@ -108,16 +109,16 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 2526597,
-      "shell_pid_created_at": "1797062727.47",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T010": "done",
-        "T011": "done",
-        "T012": "done",
-        "T013": "done",
-        "T014": "done",
-        "T015": "done",
-        "T016": "done"
+        "T010": "planned",
+        "T011": "planned",
+        "T012": "planned",
+        "T013": "planned",
+        "T014": "planned",
+        "T015": "planned",
+        "T016": "planned"
       }
     },
     "WP04": {
