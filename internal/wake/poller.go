@@ -63,14 +63,8 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 	var episode bool
 	for ctx.Err() == nil {
 		candidates, nonempty, code := s.readInbox(ctx, presented)
-		if sessionFailure(code) {
-			reportFailure(ctx, failures, code)
-			return
-		}
-		if code != contract.CodeOK {
-			s.logTransport(ctx, &episode, code)
-		} else {
-			episode = false
+		var notified bool
+		if code == contract.CodeOK {
 			var ids []string
 			var programs []deliveryCandidate
 			if len(candidates) > 0 {
@@ -94,18 +88,25 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 				}
 			}
 			if len(ids)+len(programs) > 0 && !s.held(ctx, session) {
-				notified, complete := s.notifyPending(ctx, session.ID, programs, ids, presented)
+				var complete bool
+				notified, code, complete = s.notifyPending(ctx, session.ID, programs, ids, presented)
 				if notified {
 					s.observe(ctx, timing, "wake_notification", "notified", session, "")
 				}
 				if !complete {
 					return
 				}
-				if notified {
-					continue
-				}
 			}
-			if !nonempty {
+		}
+		if sessionFailure(code) {
+			reportFailure(ctx, failures, code)
+			return
+		}
+		if code != contract.CodeOK {
+			s.logTransport(ctx, &episode, code)
+		} else {
+			episode = false
+			if notified || !nonempty {
 				continue
 			}
 		}

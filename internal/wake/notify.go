@@ -20,22 +20,23 @@ type deliveryCandidate struct {
 	sequence                                      int64
 }
 
-func (s *supervisor) notifyPending(ctx context.Context, session string, programs []deliveryCandidate, ids []string, presented map[string]bool) (notified, complete bool) {
+// A false complete result means the peer write failed.
+func (s *supervisor) notifyPending(ctx context.Context, session string, programs []deliveryCandidate, ids []string, presented map[string]bool) (notified bool, code contract.Code, complete bool) {
 	// A project hint follows any program events from the same poll.
 	for _, candidate := range programs {
 		// Program access can change after the inbox scan.
 		reply, err := s.client.Call(ctx, cli.Request{Operation: "message.read", Conversation: s.conversation,
 			Query: map[string]string{"after": strconv.FormatInt(candidate.sequence-1, 10), "limit": "1", "wait_seconds": "0"}})
 		code := codeOf(reply, err)
-		if err != nil && !sessionFailure(code) {
-			return notified, false
+		if err != nil || sessionFailure(code) {
+			return notified, code, true
 		}
 		if code != contract.CodeOK {
 			continue
 		}
 		var page readPage
 		if json.Unmarshal(reply.Data, &page) != nil {
-			return notified, false
+			return notified, contract.CodeResponseInvalid, true
 		}
 		if len(page.Items) == 0 || page.Items[0].Delivery.ID != candidate.id || page.Items[0].Delivery.Consumption != "pending" {
 			continue
@@ -47,21 +48,21 @@ func (s *supervisor) notifyPending(ctx context.Context, session string, programs
 		written := s.peer.notify(ctx, content, map[string]any{"decision_id": decision, "delivery": candidate.id})
 		finish(written)
 		if !written {
-			return notified, false
+			return notified, contract.CodeOK, false
 		}
 		presented[candidate.id] = true
 		notified = true
 	}
 	if len(ids) == 0 {
-		return notified, true
+		return notified, contract.CodeOK, true
 	}
 	if !s.peer.notify(ctx, "agent-bus: new deliveries are pending; run agent-bus message read.", map[string]any{"deliveries": ids}) {
-		return notified, false
+		return notified, contract.CodeOK, false
 	}
 	for _, id := range ids {
 		s.hinted[id] = true
 	}
-	return true, true
+	return true, contract.CodeOK, true
 }
 
 type notifyPreferences struct {

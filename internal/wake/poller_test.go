@@ -1,6 +1,7 @@
 package wake
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -209,17 +210,13 @@ func TestProgramWakeSkipsDeliveryWithoutPendingRecheck(t *testing.T) {
 	item["message"].(object)["conversation"] = "program:example-program"
 	inbox := page(item)
 	for _, tc := range []struct {
-		name     string
-		reply    cli.Reply
-		err      error
-		complete bool
+		name  string
+		reply cli.Reply
 	}{
-		{"absent", cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"items":[]}`)}, nil, true},
-		{"different delivery", page(itemFixture(anotherDelivery, "pending", 8)), nil, true},
-		{"no longer pending", page(itemFixture(deliveryID, "leased", 7)), nil, true},
-		{"server refusal", cli.Reply{Code: contract.CodeForbidden}, nil, true},
-		{"session binding refusal", cli.Reply{}, contract.Refuse(contract.CodeNotMember), true},
-		{"transport failure", cli.Reply{}, errors.New("transport failed"), false},
+		{"absent", cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"items":[]}`)}},
+		{"different delivery", page(itemFixture(anotherDelivery, "pending", 8))},
+		{"no longer pending", page(itemFixture(deliveryID, "leased", 7))},
+		{"server refusal", cli.Reply{Code: contract.CodeForbidden}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, cancel := testContext(t, t.Context())
@@ -228,7 +225,7 @@ func TestProgramWakeSkipsDeliveryWithoutPendingRecheck(t *testing.T) {
 				if req.Query["wait_seconds"] == "30" {
 					return inbox, nil
 				}
-				return tc.reply, tc.err
+				return tc.reply, nil
 			}}
 			tools := &channelTools{}
 			s := supervisor{client: client, conversation: conversation, peer: mcpPeer{out: make(chan outputLine), tools: tools}}
@@ -238,8 +235,8 @@ func TestProgramWakeSkipsDeliveryWithoutPendingRecheck(t *testing.T) {
 				t.Fatalf("inbox returned %d candidates with code %s", len(candidates), code)
 			}
 			w := startWorker(ctx, func(ctx context.Context) {
-				if notified, complete := s.notifyPending(ctx, sessionID, candidates, nil, presented); notified || complete != tc.complete {
-					t.Errorf("recheck yielded notified=%t, complete=%t", notified, complete)
+				if notified, code, complete := s.notifyPending(ctx, sessionID, candidates, nil, presented); notified || code != contract.CodeOK || !complete {
+					t.Errorf("recheck yielded notified=%t, code=%s, complete=%t", notified, code, complete)
 				}
 			})
 			defer w.stop()
@@ -253,6 +250,109 @@ func TestProgramWakeSkipsDeliveryWithoutPendingRecheck(t *testing.T) {
 			}
 			if len(tools.replies) != 0 || len(presented) != 0 {
 				t.Error("delivery was registered for reply or marked presented without a matching pending recheck")
+			}
+		})
+	}
+}
+
+// A failed recheck must withhold queued hints and allow the binding to retry
+// temporary failures, or report that the session has been refused.
+func TestProgramWakeRecheckFailure(t *testing.T) {
+	page := func(items ...object) cli.Reply {
+		t.Helper()
+		raw, err := json.Marshal(object{"items": items})
+		must(t, err)
+		return cli.Reply{Code: contract.CodeOK, Data: raw}
+	}
+	program := itemFixture(deliveryID, "pending", 7)
+	program["message"].(object)["conversation"] = "program:example-program"
+	inbox := page(program, itemFixture(anotherDelivery, "pending", 8))
+	programPage := page(program)
+	for _, tc := range []struct {
+		name  string
+		reply cli.Reply
+		err   error
+		code  contract.Code
+	}{
+		{"transport failure", cli.Reply{}, errors.New("transport failed"), contract.CodeInternalError},
+		{"invalid page", cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"items":false}`)}, nil, contract.CodeResponseInvalid},
+		{"session binding refusal", cli.Reply{}, contract.Refuse(contract.CodeNotMember), contract.CodeNotMember},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := testContext(t, t.Context())
+			defer cancel()
+			retrying, recovered := make(chan struct{}), make(chan struct{})
+			failures := make(chan contract.Code)
+			var reads int
+			client := wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
+				switch req.Operation {
+				case "message.read":
+					if req.Query["wait_seconds"] == "0" {
+						if reads == 1 {
+							return tc.reply, tc.err
+						}
+						return programPage, nil
+					}
+					reads++
+					switch reads {
+					case 1:
+						return inbox, nil
+					case 2:
+						close(retrying)
+						select {
+						case <-recovered:
+							return programPage, nil
+						case <-ctx.Done():
+						}
+					}
+					<-ctx.Done()
+					return cli.Reply{}, ctx.Err()
+				case "wake.status":
+					return cli.Reply{Code: contract.CodeOK, Data: fmt.Appendf(nil,
+						`{"sessions":[{"session":%q,"preferences":{"wake":"on"}}]}`, sessionID)}, nil
+				case "observation.report":
+					return cli.Reply{Code: contract.CodeOK}, nil
+				}
+				t.Errorf("unexpected operation %s", req.Operation)
+				return cli.Reply{Code: contract.CodeInternalError}, nil
+			}}
+			var log bytes.Buffer
+			s := supervisor{client: client, conversation: conversation, peer: mcpPeer{out: make(chan outputLine)},
+				log: &diagnostic{out: &log}, hinted: make(map[string]bool)}
+			w := startWorker(ctx, func(ctx context.Context) {
+				s.poll(ctx, sessionView{ID: sessionID}, intervals{heartbeat: time.Millisecond}, failures, &preferenceCache{})
+			})
+			defer w.stop()
+			select {
+			case <-s.peer.out:
+				t.Fatal("failed program recheck emitted a wake notification")
+			case <-retrying:
+				if tc.code == contract.CodeNotMember {
+					t.Fatal("poller retried after session refusal")
+				}
+				close(recovered)
+				line := awaitEvent(t, ctx, s.peer.out, "program wake after recovery")
+				close(line.written)
+				meta := line.message.Params.(map[string]any)["meta"].(map[string]any)
+				if meta["delivery"] != deliveryID {
+					t.Fatalf("recovered poll emitted unexpected notification metadata %v", meta)
+				}
+			case code := <-failures:
+				if code != contract.CodeNotMember || code != tc.code {
+					t.Fatalf("unexpected session failure %s for %s", code, tc.name)
+				}
+				awaitEvent(t, ctx, w.done, "poller exit after session refusal")
+			case <-w.done:
+				t.Fatal("poller stopped after failed recheck without reporting failure or retrying")
+			case <-ctx.Done():
+				t.Fatal("poller did not handle the failed recheck")
+			}
+			w.stop()
+			if len(s.hinted) != 0 {
+				t.Errorf("failed recheck marked project deliveries hinted: %v", s.hinted)
+			}
+			if tc.code != contract.CodeNotMember && !strings.Contains(log.String(), string(tc.code)+", retrying.") {
+				t.Errorf("missing retry diagnostic for %s, got %q", tc.code, log.String())
 			}
 		})
 	}
