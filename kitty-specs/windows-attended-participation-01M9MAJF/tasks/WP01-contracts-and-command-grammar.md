@@ -8,6 +8,9 @@ requirement_refs:
 planning_base_branch: feat/windows-attended-participation
 merge_target_branch: feat/windows-attended-participation
 branch_strategy: Planning artifacts for this mission were generated on feat/windows-attended-participation. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/windows-attended-participation unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-windows-attended-participation-01M9MAJF
+base_commit: 62d3db7f673c887d28111db92677e34d1850c1d9
+created_at: '2026-12-12T05:57:09.814469+00:00'
 subtasks:
 - T001
 - T002
