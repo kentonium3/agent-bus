@@ -17,7 +17,7 @@ var (
 	alertTime  = contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
 	positive   = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}
 	alertShape = storage.RecordShape(nil,
-		contract.RequiredMember("rule", &contract.Shape{Kind: contract.String, Enum: []string{core.RuleDeliveryStalled, "handover_uncertain", core.RuleNotBegun}}),
+		contract.RequiredMember("rule", &contract.Shape{Kind: contract.String, Enum: []string{core.RuleDeliveryStalled, "handover_uncertain", core.RuleNotBegun, core.RuleInactive, core.RuleAssigneeGone}}),
 		contract.RequiredMember("subject", contract.PatternedString(`^d-[0-9a-z]{26}$`)),
 		contract.RequiredMember("episode", positive),
 		contract.RequiredMember("raised_at", alertTime),
@@ -66,16 +66,20 @@ func (s *Service) Stalled(tx *storage.Tx, ref core.DeliveryRef, rule string, at 
 }
 
 func (s *Service) stall(tx *storage.Tx, ref core.DeliveryRef, rule, change string, at time.Time) error {
-	if rule != core.RuleNotBegun && rule != core.RuleDeliveryStalled {
+	if rule != core.RuleNotBegun && rule != core.RuleDeliveryStalled && rule != core.RuleInactive && rule != core.RuleAssigneeGone {
 		return errors.New("unsupported stall alert rule")
 	}
 	state, err := s.deps.Publisher.DeliveryState(tx, ref.ID)
 	if err != nil {
 		return err
 	}
+	episode, _, err := s.workStallState(tx, ref.ID, state, rule)
+	if err != nil {
+		return err
+	}
 	record := alertRecord{
-		ID:   fmt.Sprintf("%s/%s/%d", rule, ref.ID, state.Episode),
-		Rule: rule, Subject: ref.ID, Episode: state.Episode, RaisedAt: contract.FormatTime(at),
+		ID:   fmt.Sprintf("%s/%s/%d", rule, ref.ID, episode),
+		Rule: rule, Subject: ref.ID, Episode: episode, RaisedAt: contract.FormatTime(at),
 	}
 	_, exists, err := s.owned.In(tx).Get(alertsFamily, record.key())
 	if err != nil || exists {

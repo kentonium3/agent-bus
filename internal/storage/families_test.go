@@ -12,7 +12,7 @@ import (
 )
 
 func projectFamily() Family {
-	return Family{"governance/projects", Record, recordShape(contract.RequiredMember("enabled", &contract.Shape{Kind: contract.Boolean}))}
+	return Family{"governance/projects", Record, recordShape(contract.RequiredMember("enabled", &contract.Shape{Kind: contract.Boolean})), false}
 }
 
 func indexShape(target *contract.Shape) *contract.Shape {
@@ -29,12 +29,12 @@ func TestFamilyRegistration(t *testing.T) {
 		name     string
 		families []Family
 	}{
-		{"unknown owner", []Family{{"example/projects", Record, project.Shape}}},
-		{"unknown layout", []Family{{"governance/example", Record, project.Shape}}},
+		{"unknown owner", []Family{{"example/projects", Record, project.Shape, false}}},
+		{"unknown layout", []Family{{"governance/example", Record, project.Shape, false}}},
 		{"duplicate", []Family{project, project}},
-		{"duplicate built-in", []Family{{"storage/meta", Record, metaShape}}},
-		{"missing shape", []Family{{"governance/projects", Record, nil}}},
-		{"unknown kind", []Family{{"governance/projects", FamilyKind(9), project.Shape}}},
+		{"duplicate built-in", []Family{{"storage/meta", Record, metaShape, false}}},
+		{"missing shape", []Family{{"governance/projects", Record, nil, false}}},
+		{"unknown kind", []Family{{"governance/projects", FamilyKind(9), project.Shape, false}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, _, err := newStore(tc.families); err == nil {

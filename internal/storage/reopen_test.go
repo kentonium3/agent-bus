@@ -71,7 +71,7 @@ func TestReopenTypedIndexes(t *testing.T) {
 	assertShapesWithExamples(t, examples...)
 	var families []Family
 	for _, example := range examples {
-		families = append(families, Family{strings.Replace(example.family, ".", "/", 1), Index, example.shape})
+		families = append(families, Family{strings.Replace(example.family, ".", "/", 1), Index, example.shape, false})
 	}
 	root := t.TempDir()
 	key := []any{"example"}
@@ -216,6 +216,7 @@ func TestOpenRefusals(t *testing.T) {
 		code                            contract.Code
 		data                            any
 	}{
+		{"an additive family absent from an older store reads as empty; a missing frozen family stays record_corrupt", "", "", "", "", "", nil},
 		{"st-older-format", "storage", "meta", "meta", `{"format_version":0}`, contract.CodeMigrationRequired, map[string]any{"from_version": 0}},
 		{"st-newer-format", "storage", "meta", "meta", `{"format_version":4}`, contract.CodeMigrationRequired, map[string]any{"from_version": 4}},
 		{"st-corrupt", "governance", "projects", "example", `{"schema_version":1,"id":"example","revision":1,"generation":1,"created_at":"2000-01-01T00:00:00Z","updated_at":"2000-01-01T00:00:00Z","last_change":{"by":"command","name":"project.configure","actor":null},"enabled":true,"example_extra":true}`, contract.CodeRecordCorrupt, projectData},
@@ -231,6 +232,10 @@ func TestOpenRefusals(t *testing.T) {
 		{"bad current meta", "storage", "meta", "meta", `{"format_version":3,"identity_epoch":1}`, contract.CodeRecordCorrupt, metaData},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.code == "" {
+				assertAdditiveFamily(t)
+				return
+			}
 			root := t.TempDir()
 			families := []Family{projectFamily()}
 			s, err := Create(root, exampleMeta(), families, nil)
@@ -304,4 +309,98 @@ func TestOpenIgnoresUnregisteredFamily(t *testing.T) {
 	mustOK(t, err)
 	defer reopened.Close()
 	assertGeneration(t, reopened, 2)
+}
+
+// The absent-family case owns compatibility, read-only stability and lazy writes.
+func assertAdditiveFamily(t *testing.T) {
+	t.Helper()
+	root := t.TempDir()
+	s, err := Create(root, exampleMeta(), nil, nil)
+	mustOK(t, err)
+	mustOK(t, s.Close())
+	path := filepath.Join(root, storeFile)
+	before, err := os.ReadFile(path)
+	mustOK(t, err)
+	family := Family{Name: "messaging/capacity", Kind: Record, Shape: projectFamily().Shape, Additive: true}
+	families := []Family{family}
+	for _, readOnly := range []bool{true, false} {
+		reopened, err := Open(root, []Family{projectFamily()}, Options{ReadOnly: readOnly})
+		if reopened != nil {
+			mustOK(t, reopened.Close())
+			t.Fatal("missing frozen family returned a store")
+		}
+		requireRefusal(t, err, contract.CodeRecordCorrupt, map[string]any{"bucket": "governance", "family": "projects"}, 0)
+	}
+	key := []any{"example", "worker", "session"}
+	for _, readOnly := range []bool{true, false} {
+		s, err = Open(root, families, Options{ReadOnly: readOnly})
+		mustOK(t, err)
+		owner := s.Owner("messaging")
+		mustOK(t, s.View(func(tx *Tx) error {
+			b := owner.In(tx)
+			_, found, err := b.Get("capacity", key)
+			mustOK(t, err)
+			if found {
+				t.Fatal("absent family returned a record")
+			}
+			mustOK(t, b.Scan("capacity", nil, func([]any, []byte) error {
+				t.Fatal("absent family returned a scan row")
+				return nil
+			}))
+			last, err := b.LastKey("capacity")
+			mustOK(t, err)
+			if last != nil {
+				t.Fatal("absent family returned a last key")
+			}
+			stats, err := tx.FamilyStats()
+			mustOK(t, err)
+			for _, stat := range stats {
+				if stat.Name == "messaging/capacity" && stat.Records != 0 {
+					t.Fatal("absent family has a nonzero count")
+				}
+			}
+			return nil
+		}))
+		mustOK(t, s.Close())
+		after, err := os.ReadFile(path)
+		mustOK(t, err)
+		if sha256.Sum256(after) != sha256.Sum256(before) {
+			t.Fatal("reopen or reads changed the store bytes")
+		}
+	}
+	s, err = Open(root, families, Options{})
+	mustOK(t, err)
+	defer s.Close()
+	owner := s.Owner("messaging")
+	write := func(tx *Tx) error {
+		stampTestTx(tx)
+		return owner.In(tx).PutRecord("capacity", key, map[string]any{"id": "example", "enabled": true})
+	}
+	rollback := errors.New("rollback first family write")
+	if err := s.Update(func(tx *Tx) error {
+		mustOK(t, write(tx))
+		return rollback
+	}); !errors.Is(err, rollback) {
+		t.Fatalf("first write rollback = %v", err)
+	}
+	mustOK(t, s.View(func(tx *Tx) error {
+		b, err := tx.engine.(*boltTx).bucket("messaging", "capacity")
+		mustOK(t, err)
+		if b != nil {
+			t.Fatal("rolled-back first write left a bucket")
+		}
+		return nil
+	}))
+	mustOK(t, s.Update(write))
+	mustOK(t, s.Close())
+	s, err = Open(root, families, Options{})
+	mustOK(t, err)
+	defer s.Close()
+	owner = s.Owner("messaging")
+	mustOK(t, s.View(func(tx *Tx) error {
+		if got := readRecordMeta(t, owner.In(tx), "capacity", key); got.Revision != 1 {
+			t.Fatalf("first family record revision = %d", got.Revision)
+		}
+		return nil
+	}))
 }

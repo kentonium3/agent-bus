@@ -24,11 +24,17 @@ func sendShape() *contract.Shape {
 	return &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
 		{Name: "schema_version", Shape: &contract.Shape{Kind: contract.Integer}, Required: true},
 		{Name: "kind", Shape: &contract.Shape{Kind: contract.String, Enum: []string{"question", "progress", "blocker", "blocked", "request", "reply", "response", "note", "proposal", "decision", "alert", "instruction_changed"}}, Required: true},
-		{Name: "to", Shape: &contract.Shape{Kind: contract.Array, Unique: true, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32, Items: pattern(`^(s-[0-9a-z]{26}|role:[a-z][a-z0-9-]{0,47})$`)}, Required: true},
+		{Name: "to", Shape: &contract.Shape{Kind: contract.Array, Unique: true, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32, Items: pattern(`^(s-[0-9a-z]{26}|role:[a-z][a-z0-9-]{0,47})$`)}},
 		{Name: "subject", Shape: boundedText(200)},
 		{Name: "body", Shape: boundedText(65536), Required: true},
 		{Name: "session", Shape: pattern(`^s-[0-9a-z]{26}$`), Required: true},
 		{Name: "project", Shape: pattern(`^[a-z][a-z0-9-]{0,47}$`), Required: true},
+		{Name: "relates_to", Shape: &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{contract.RequiredMember("request", pattern(`^m-[0-9a-z]{26}$`))}}},
+	}, Check: func(obj *contract.Object) *contract.Refusal {
+		if !obj.Has("relates_to") && !obj.Has("to") {
+			return contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{"pointer": "/to", "reason": "missing"})
+		}
+		return nil
 	}}
 }
 

@@ -39,6 +39,24 @@ type Holds interface {
 	StallHeldBy(tx *storage.Tx, sessionID string, at time.Time) ([]contract.Effect, error)
 }
 
+// AssigneeHolds extends claim tracking for implementations that own pending work.
+type AssigneeHolds interface {
+	Holds
+	NoteAssigneeGone(tx *storage.Tx, sessionID string, at time.Time) error
+	NoteAssigneeReturn(tx *storage.Tx, sessionID string, at time.Time) error
+}
+
+func (s *Service) noteAssignee(tx *storage.Tx, id string, at time.Time, returned bool) error {
+	work, ok := s.deps.Holds.(AssigneeHolds)
+	if !ok {
+		return nil
+	}
+	if returned {
+		return work.NoteAssigneeReturn(tx, id, at)
+	}
+	return work.NoteAssigneeGone(tx, id, at)
+}
+
 type LeadHook interface {
 	LeadArrived(tx *storage.Tx, project, sessionID string, at time.Time) error
 }

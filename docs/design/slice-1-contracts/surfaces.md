@@ -106,9 +106,10 @@ Every CLI result under `--json` and every HTTP response body uses
 | `message.delivery` | `GET /v1/message/delivery` | session or operator | | 200 |
 | `message.reconcile` | `POST /v1/message/reconcile` | session (grant `reconcile`) | yes | 200 |
 | `work.assign` | `POST /v1/work/assign` | session (grant `assign`) | yes | 201 |
+| `work.defer` | `POST /v1/work/defer` | session (grant `work`) | yes | 200 |
 | `work.begin` | `POST /v1/work/begin` | session (grant `work`) | yes | 200 |
 | `work.finish` | `POST /v1/work/finish` | session (grant `work`) | yes | 201 |
-| `work.cancel` | `POST /v1/work/cancel` | session (grant `assign`) | yes | 200 |
+| `work.cancel` | `POST /v1/work/cancel` | session (grant `assign`; current requester or current lead) | yes | 200 |
 | `work.read` | `GET /v1/work/read` | session | | 200 |
 | `project.roster` | `GET /v1/project/roster` | session (grant `roster`) or operator (requires `project`) | | 200 |
 | `identity.renew` | `POST /v1/identity/renew` | base or session (own credential) | yes | 200 |
@@ -326,7 +327,7 @@ create no session and consume no approval. It writes no other domain changes.
 Expiry values come from the project's published policy (`expiry` in the
 governance export). An intent with no project scope, and anything before a
 policy exists, uses the production defaults of session lease 90 s, heartbeat
-30 s, retirement 7 days, join intent 1800 s and work not begun 900 s. The
+30 s, retirement 7 days, join intent 1800 s and work not begun 900 s, with work inactivity 3600 s when its optional key is omitted. The
 handover lease (300 s) and launch join deadline (120 s) remain policy members
 for later slices. Freshness uses the reporter's stated interval. Deadlines are
 absolute server times.
@@ -1174,6 +1175,23 @@ including the message header (`common#/$defs/message_header`, which omits
 `gone`) changes no visibility. A recipient still gets the full message of its
 delivery at any consumption state. `scope`: origin, project.
 
+**Request-related discussion.** `message.send` accepts optional
+`relates_to: {request: <message id>}` only for `question`, `progress` or
+`blocker`. Other kinds, including `request` and `note`, are `request_invalid`.
+The parties are the assignee and the requester side: the requesting session
+while current, otherwise the current successor lead. The caller must be a
+party, and the bus resolves the recipient to exactly the other party. `to`
+may be omitted, or name exactly that party; any other recipient list is
+`request_invalid` with pointer `/to` and reason `relates_to_recipients`.
+Unknown requests, another project's requests and nonparty callers uniformly
+receive `not_found`, revealing no out-of-scope existence. Without a relation,
+`to` remains required. Message read and stored-message projections retain
+the relation. Related discussion never closes an obligation. Only related
+`progress` from the assignee while leased counts as work activity; questions,
+blockers, lead messages, heartbeats, reads and unrelated traffic do not.
+Known limitation: while no requester side is current, assignee progress returns
+`role_vacant` and does not reset the inactivity clock.
+
 **Effect key and reconciliation.** Every delivery has a stable **effect
 key**: the hex SHA-256 of the RFC 8785 form of `["handover", <delivery id>]`
 (the literal keeps its name so keys stay stable across slices). Every external
@@ -1377,23 +1395,78 @@ the destination's failure receipt. Claiming `destination_idempotent` for such
 a destination is false evidence; the reconcile rule's demand for the
 destination's own `reference` makes that claim checkable.
 
-**`work.cancel`** (grant `assign`). The request must be one the caller
-requested, or the caller must be a [current lead](#transport) of the
-request's project (a successor lead can dispose of its predecessor's work).
-Anyone else receives `not_found`. Its obligation must be `open` (else
-`state_conflict`). **Without
-`force`** (K-18): allowed only while the delivery is `pending` and was never
-begun (`claim_epoch` 0); nothing external can have happened, so
-`external_effect` stays null. A delivery ever begun (`leased`, `stalled`, or
-`pending` again after a reconcile) is `state_conflict`. **With `force: true`:**
-allowed when the delivery is `pending` and never begun, the assignee session
-is `gone`, `left` or `retired`, or the delivery is `stalled`; otherwise
-`state_conflict`. In one transaction: the obligation becomes `cancelled`,
-the delivery `withdrawn`, and `external_effect` `unknown` when the delivery
-had been begun (else null). `effects`: `obligation` (`<request>/<assignee>`), then
-`delivery`, each `applied`. The obligation keeps its original `requester`
-and assignee, whoever cancels. A withdrawn delivery can never be begun,
-finished, reconciled or cancelled again (`state_conflict`).
+**`work.cancel`** (grant `assign`, still required but not sufficient). The request must belong to the caller's project (else
+`not_found`). The caller must be the requesting session while current, or
+that project's [current lead](#transport), including a successor lead.
+Anyone else receives `forbidden`; a delegated `assign` grant alone is not
+enough. The obligation must be `open` (else `state_conflict`).
+
+With omitted `force` or `force: false`, a `pending` delivery is withdrawn and
+its obligation cancelled immediately (D11/O4). This includes a begun delivery
+returned to pending by `work defer`, whose holder declared no external effect
+(PP-4). For `leased` or `stalled` work, one
+transaction records `cancel_requested`, `cancel_requested_by`,
+`cancel_requested_at` and optional `cancel_reason` (1–2000 characters), and
+publishes an owner-composed `question` notice from the canceller to the
+assignee only, with `relates_to: {request: <request id>}`. A left or retired
+assignee gives `state_conflict`; use `--force`. The notice names
+`work finish` and the `completed`, `failed` and `cancelled` outcomes. The
+obligation stays `open`; the existing result adds
+`data.cancellation_requested: true`. A second request with a new retry key
+returns `unchanged` without changing the first request or sending another
+notice; replay with the same key returns the original result without effects.
+
+**With `force: true`:** the existing guard is unchanged: allowed when the
+delivery is pending and never begun, the assignee session is `gone`, `left`
+or `retired`, or the delivery is `stalled`; otherwise `state_conflict`.
+One transaction closes the obligation as `cancelled` and withdraws the
+delivery. `external_effect` is `unknown` if force closes ever-begun work,
+otherwise null. Closing cancellation returns `effects`: `obligation`
+(`<request>/<assignee>`), then `delivery`, each `applied`. The obligation
+keeps its original requester and assignee. A withdrawn delivery can never
+be begun, finished, reconciled or cancelled again (`state_conflict`).
+Cancel and finish serialize: whichever terminal commits first wins.
+
+**Cancelled finish.** `work.finish` accepts `completed`, `failed` or
+`cancelled`. `cancelled` requires a recorded cancellation request, otherwise
+`state_conflict` with `data.reason: cancel_not_requested`. Its holder and
+stalled-recovery evidence guards are the same as `failed`. A cancellation
+request still permits an honest `completed` or `failed` finish, and the
+reported terminal outcome is the actual outcome.
+
+**`work.defer`** (D5), keyed `POST /v1/work/defer` (HTTP 200). Request: `{schema_version, delivery,
+no_external_effect: true}`. Only the holder of a currently `leased` delivery
+at its current claim epoch may defer. A nonholder, nonleased or stalled
+delivery is `state_conflict`; unknown delivery is `not_found`. A missing or
+false declaration is `request_invalid`. One transaction returns the delivery
+to `pending`, records `last_defer {at, by}`, resets `pending_since`, removes
+the inactive deadline and arms a fresh not-begun deadline with the project
+threshold captured at arming. It keeps the obligation open and capacity
+reserved, clears the claim without resetting its epoch, and leaves the
+session idle when it holds no other claim. Result: `ok` with
+`data {delivery: <delivery id>, state: "pending"}`; keyed replay repeats no
+effect. Work can then be begun again.
+
+**Inspection.** These work-read inspection facts are descoped from slice 3 to a follow-up (#182); not implemented. The existing nonconsuming `work.read` projections add optional
+`cancellation {requested_by, requested_at, reason?}`, `last_defer {at}` and
+`stall {rule, since}`. Stall is computed from messaging facts and membership
+status, without reading manager alerts. Assignees and authorized leads,
+including successor leads, use the existing work-read then message-read flow.
+
+**Capacity proposals.** Capacity proposals are descoped from slice 3 to a follow-up (#182); not implemented. The keyed `POST /v1/capacity/request` (HTTP 200),
+`capacity.request`, takes `{schema_version, role,
+proposed_capacity, reason}` from a ready project member. The role must exist,
+`proposed_capacity` is an integer 0–64 and `reason` has 1–2000 characters;
+invalid input is `request_invalid`, and lack of membership or readiness is
+`forbidden`. The keyed write returns `ok` with `data.proposal` containing
+`id` (`cp-` plus 26 lowercase alphanumeric characters), `role`, `proposer`
+(session id), `proposed_capacity`, `reason` and server time `at`. One live
+proposal is kept per (project, role, proposer); a new proposal replaces it.
+`capacity.read` (`GET /v1/capacity/read`, HTTP 200) takes `{schema_version}` and returns `data {proposals,
+effective: [{role, capacity}]}` within the caller's project, readable by
+ready project members including the current lead; an outsider is refused.
+Proposals are advisory only: neither operation changes effective capacity, roster
+eligibility or assignments. Existing configuration authority applies changes.
 
 **Only `work finish` discharges**, apart from a cancel. A discussion reply,
 a read, an acknowledgement, an external-effect submission or a finish of
@@ -1467,16 +1540,35 @@ Republishing `lead` alone leaves held alerts undelivered and can send
 `instruction_changed` messages.
 
 There is one alert per rule, delivery and episode. An episode ends when
-the delivery leaves the condition, and the next episode's number is the
-previous one plus 1.
+the delivery leaves the condition. For `inactive` and `assignee_gone`, the
+persisted positive `episode_seq` starts at 1 on assign or migration and is
+never reset. Begin, defer, related progress from the assignee and assignee
+return each increment it. Existing rules keep their episode values:
+`not_begun = claim_epoch + 1`, `delivery_stalled = claim_epoch`.
+Retained alerts publish only while their rule-specific episode remains open:
+not-begun requires pending and a current assignee; delivery-stalled requires
+stalled; inactive requires leased at the same episode_seq; assignee-gone
+requires pending, a noncurrent assignee and the same episode_seq. A gone to
+retired transition raises no second alert. Assignee return re-arms pending
+not-begun detection and increments episode_seq.
 
 | Rule | Condition | Subject and body |
 |---|---|---|
 | `not_begun` | a work delivery still `pending` the stall window after its request, while the assignee is live | `Work not begun` / `Assigned work has not been begun within the stall window.` |
 | `delivery_stalled` | a work delivery becomes `stalled` | `Stalled delivery` / `A work delivery stalled because its holder lost live authority. Let the assignee resume or finish it, reconcile it, or cancel the work.` |
+| `inactive` | leased work with no assignee-related progress for `stall_inactive_seconds` (optional, default 3600; range 1–31536000) | `Work inactive` / `Begun work has had no related activity within the stall window.` |
+| `assignee_gone` | pending work with an open obligation whose assignee becomes gone, left or retired | `Assignee gone` / `Assigned work has not been begun and its assignee is no longer current.` |
 
 The rule value `handover_uncertain` is reserved for the deferred handover
 facet and is never raised in slice 1.
+
+Begin sets `last_activity_at`; related progress from the assignee updates it
+and re-arms the inactive deadline atomically. Finish, defer, stall and closing
+cancellation remove the inactive deadline. Not-begun uses the deadline captured at assign, defer
+or assignee return; later policy changes do not reschedule it. Leased work
+whose holder disappears uses the existing `delivery_stalled` path, so it
+never also raises `assignee_gone`. Retained alerts survive restart and wait
+for a current lead. No stall rule reassigns or re-executes work.
 
 `alert.request` is the work request's id when the delivery belongs to one,
 else null. Alerts never assign, reassign or change any other record.
@@ -1525,7 +1617,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus session leave` | `session.leave` | `--conversation C` |
 | `agent-bus session status` | `session.status` | `--project P [--conversation C] [--session S] [--include-departed]` |
 | `agent-bus session remove` | `session.remove` | `[--conversation C] --session S` and one of `--dry-run`, `--confirm` |
-| `agent-bus message send` | `message.send` | `--conversation C --kind K [--program P] [--to A]... [--subject T] --body-file F\|-`. Omit `--to` only with `--program`. |
+| `agent-bus message send` | `message.send` | `--conversation C --kind K [--program P] [--to A]... [--relates-to M] [--subject T] --body-file F\|-`. Omit `--to` only with `--program` or `--relates-to`; `--program` and `--relates-to` exclude each other. |
 | `agent-bus message reply` | `message.reply` | `--conversation C --reply-to M --body-file F\|-` |
 | `agent-bus message read` | `message.read` | `--conversation C [--kind K] [--limit N] [--after SEQ] [--wait SECONDS]` |
 | `agent-bus program read` | `program.read` | `--conversation C --program P [--after SEQ] [--limit N] [--wait S]` |
@@ -1536,7 +1628,10 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus work assign` | `work.assign` | `--conversation C --assignee S --subject T --body-file F\|- [--work-ref R] [--allow-not-wake-ready]` |
 | `agent-bus work begin` | `work.begin` | `--conversation C --delivery D [--evidence K [--effect-key E] [--reference R] [--note-file F]]` |
 | `agent-bus work finish` | `work.finish` | `--conversation C --request M --outcome O --body-file F\|- [--evidence K [--effect-key E] [--reference R] [--note-file F]]` |
-| `agent-bus work cancel` | `work.cancel` | `--conversation C --request M [--force]` |
+| `agent-bus work cancel` | `work.cancel` | `--conversation C --request M [--force] [--reason T]` |
+| `agent-bus work defer` | `work.defer` | `--conversation C --delivery D --no-external-effect` |
+| `agent-bus capacity request` | `capacity.request` | `--conversation C --role R --proposed-capacity N --reason T`. This command is descoped from slice 3 to a follow-up (#182); not implemented. |
+| `agent-bus capacity read` | `capacity.read` | `--conversation C`. This command is descoped from slice 3 to a follow-up (#182); not implemented. |
 | `agent-bus work read` | `work.read` | `--conversation C --view requested\|assigned` |
 | `agent-bus project roster` | `project.roster` | `--role R [--machine M] [--provider P] [--capability C]` and one of `--conversation C`, `--project P` |
 
@@ -2006,7 +2101,18 @@ A negative or non-integer `format_version` is corrupt metadata. Both
 `controller run` and `controller migrate` return `record_corrupt` with
 `data.bucket` `storage` and `data.family` `meta`. Formats 1 and 2 require an
 offline `controller migrate`. Format 4 and later are newer than this reader.
-Format 3 requires a positive `identity_epoch` in `storage/meta` and a
+Per the 2026-12-12 slice 3 plan amendment, the store stays at format 3,
+widened in place with optional lifecycle and inactivity-policy fields, two
+alert rules and the advisory messaging/capacity family. An older binary ignores
+the `messaging/capacity` bucket because it validates only its own families, but
+refuses any store holding a slice 3 member or value in an existing family with
+`record_corrupt`, including `inactive` and `assignee_gone` alerts and a policy
+carrying `stall_inactive_seconds`.
+An omitted `episode_seq` reads as 1. Existing leased deliveries without
+`last_activity_at` have no inactive deadline until their next begin or related
+progress (PP-1 known limitation); there is no startup backfill.
+Existing policy digests remain unchanged when the inactivity member is omitted.
+Format 3 and later require a positive `identity_epoch` in `storage/meta` and a
 positive `epoch` on every stored credential and registration key. Epochs
 are canonical JSON safe integers, at most 9,007,199,254,740,991. A fresh
 store starts at epoch 1 before minting its first operator. New credentials
@@ -2136,6 +2242,9 @@ openers coordinate through the stable owner-only `<root>/store.lock` file.
 `governance`, `membership`, `messaging`, `manager`, `status`), and inside it
 one nested bucket per family, named as in the schema file
 `schemas/store/<bucket>-<family>.schema.json`.
+Only explicitly additive families outside the frozen format-3 list (currently
+`messaging/capacity`) may be absent and read as empty until their first write.
+A missing non-additive family bucket is `record_corrupt` with its owner and family.
 
 **Values** are RFC 8785 canonical JSON objects. Records carry `schema_version`
 1, `id`, `revision` (1 on create, + 1 on every write), `generation` (the store
@@ -2224,8 +2333,8 @@ program messaging amendments.
 Other behavior built in later slices includes policy republication and
 stale acknowledgements (`acknowledgement_required`); workspace mapping in the join flow (a seat's
 workspace is its only approved workspace in slice 1); `session offer` and
-`session cancel`; cooperative `work cancel` of begun work and `work defer`;
-authentication lockouts; the inactivity stall rule; the
+`session cancel`;
+authentication lockouts; the
 hosted-seat backend and the Codex adapter (`unsupported`); MCP tools on the
 wake channel; streaming reads; store migrations, snapshots and restore.
 

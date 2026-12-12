@@ -75,6 +75,7 @@ type RoleEntry struct {
 	Grants        []string `json:"grants"`
 }
 type Expiry struct {
+	StallInactiveSeconds       int `json:"stall_inactive_seconds,omitempty"`
 	SessionLeaseSeconds        int `json:"session_lease_seconds"`
 	HeartbeatSeconds           int `json:"heartbeat_seconds"`
 	RetirementSeconds          int `json:"retirement_seconds"`
@@ -199,4 +200,12 @@ type SeatReport struct {
 	Dispatch  *string `json:"dispatch"`
 	Process   *string `json:"process"`
 	Applied   bool    `json:"applied"`
+}
+
+// InactiveSeconds supplies the default even when an existing policy omits the member.
+func InactiveSeconds(e Expiry, found bool) int {
+	if !found || e.StallInactiveSeconds == 0 {
+		return 3600
+	}
+	return e.StallInactiveSeconds
 }

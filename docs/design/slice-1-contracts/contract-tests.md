@@ -246,7 +246,7 @@ File `vectors/work.json`, surface `http`, setup `team`.
 | `work-requested-current-lead` | Removing and restoring lead changes the same session's requested view | `ok` | #50, FR-002, FR-005 |
 | `work-stalled-alert-lead-unpublished` | A stall alert is held through lead restoration until a new lead mints | `ok` | #50, FR-003, FR-006 |
 | `work-cancel-pending` | A pending request nobody has begun is cancelled without force: withdrawn, no external effect | `ok`, `state_conflict` | K-18, OI-62, O6 |
-| `work-cancel-begun` | Once begun, a cancel without force is refused | `ok`, `state_conflict` | K-18, OI-62 |
+| `work-cancel-begun` | Begun cancellation notifies the assignee while the obligation stays open | `ok` | K-18, OI-62 |
 | `work-assign-override` | A poll-only worker is refused without the override and assigned with it | `ok`, `state_conflict` | F3, K-19, FR-007 |
 | `work-assign-override-ineligible` | The override waives readiness only: lead, grant, target and capacity still refuse | `ok`, `forbidden`, `recipient_unknown`, `state_conflict` | A12, OI-53, SEM-5 |
 | `work-destination-no-dedup` | A destination that does not deduplicate: accepted once, finished as failed from its failure receipt, executed once | `ok`, `state_conflict` | R-06, R-11, XV-16 |
@@ -627,3 +627,38 @@ File `vectors/store-migrate.json`, surface `store`, default setup `root`.
 | `st-migrate-corrupt-identity-rollback` | A corrupt credential rolls back an earlier valid rewrite and preserves the original store, generation, journal and snapshot. After repair the retry starts at format 2. | `record_corrupt`, `ok` | CR-S5-7 |
 | `st-migrate-legacy-approval` | A legacy intent approval survives migration byte-for-byte. | `ok` | CR-S5-7 |
 | `st-migrate-scoped-approval` | Migration refuses a half-scoped intent approval. After repair, the legacy and scoped rows survive 2 to 3 byte-for-byte, with their revisions and generations intact, and the store strictly reopens. | `record_corrupt`, `ok` | CR-S5-7, D36, D37 |
+
+## Request-related discussion
+
+File `vectors/work-related.json`, surface `http`, setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `msg-work-related` | Related discussion excludes third parties, preserves open work, replays once and reaches a successor lead. | `ok`, `not_found`, `request_invalid` | M5, SC-004, O1 |
+
+## Cooperative cancellation (slice 3)
+
+File `vectors/work-cancel.json`, surface `http`, setup `team` (includes a CLI repeat).
+
+| Vector | Risk guarded | Codes | Cites |
+|---|---|---|---|
+| `work-cancel-cooperative-finish` | Lost outcomes, duplicate notices, delegated authority and gone-assignee notice delivery | `ok`, `unchanged`, `forbidden`, `state_conflict` | O3, O5, FR-002, FR-003 |
+
+### Holder defer (slice 3, WP05)
+
+File `vectors/work-defer.json`, surface `http`, setup `team` (includes CLI transport coverage).
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `work-defer` | Nonholders or missing declarations cannot return work; a defer re-arms exactly one alert and remains cancellable without force. | `ok`, `state_conflict`, `request_invalid`, `not_found`, `forbidden`, `busy`, `acknowledgement_required` | D5, FR-004, PP-4, PP-7 |
+| `work-defer-two-open` | Deferring one request retains its open obligation when another finishes. | `ok` | D5, SC-002 |
+| `cli-work-defer` | The flag-only declaration reaches the server, and server refusals keep their shape through the CLI. | `ok`, `state_conflict`, `request_invalid`, `not_found`, `forbidden`, `busy`, `acknowledgement_required` | D5, FR-004 |
+
+## Slice 3 advisory stall episodes
+
+File `vectors/work-stall.json`, surface `http`, setup `team`. It runs on the contract clock (`--logical-time` with a `contractclock` candidate). The configured 10 s threshold is tested by the vector; `internal/governance/digest_test.go` covers the 3600 s default.
+
+| Vector | Risk guarded | Result codes | Cites |
+|---|---|---|---|
+| `work-inactive` | Heartbeats and reads cannot hide inactivity; related progress resets its clock under a configured 10 s threshold (the accessor table covers the 3600 s default); a retained current episode publishes once after restart, preserving open work. | `ok` | stall-detection, SEM-4 |
+| `work-assignee-gone` | Gone pending work alerts without reassignment; return starts a new episode; retirement cannot duplicate it; held work uses only delivery_stalled and stale not_begun is suppressed after restart. | `ok` | stall-detection, SM-obligation |

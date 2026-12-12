@@ -14,6 +14,7 @@
         "code": {
           "enum": [
             "ok",
+            "unchanged",
             "state_conflict",
             "not_found",
             "session_expired",
@@ -68,6 +69,9 @@
                   },
                   "delivery": {
                     "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_detail"
+                  },
+                  "cancellation_requested": {
+                    "const": true
                   },
                   "effects": {
                     "type": "array",

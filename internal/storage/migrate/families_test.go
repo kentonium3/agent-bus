@@ -32,6 +32,13 @@ func TestFrozenFormat3MatchesLiveFamilies(t *testing.T) {
 		byName[family.Name] = family
 	}
 	for _, want := range live {
+		// Capacity is additive on first write, not produced by the 2→3 migration.
+		if want.Additive {
+			if _, exists := byName[want.Name]; exists {
+				t.Errorf("additive family %s appears in frozen format 3", want.Name)
+			}
+			continue
+		}
 		got, ok := byName[want.Name]
 		if !ok {
 			t.Errorf("missing frozen family %s", want.Name)

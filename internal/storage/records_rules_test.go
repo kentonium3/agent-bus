@@ -8,7 +8,7 @@ import (
 func TestRulesAfterCommit(t *testing.T) {
 	s := tempStore(t, []Family{
 		projectFamily(),
-		{"governance/policy_current", Index, indexShape(nil)},
+		{"governance/policy_current", Index, indexShape(nil), false},
 	}, nil)
 	owner := s.Owner("governance")
 	var rules []string

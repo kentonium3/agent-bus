@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -77,7 +78,12 @@ func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 func (s *Service) Ops() []op.Op {
 	return slices.Concat(s.messageOps(), s.workOps(), s.handoverOps(), s.programReadOps())
 }
-func Families() []storage.Family              { return messagingFamilies() }
+func Families() []storage.Family {
+	return append(messagingFamilies(), storage.Family{Name: "messaging/capacity", Additive: true, Kind: storage.Record, Shape: storage.RecordShape(contract.PatternedString(`^cp-[0-9a-z]{26}$`),
+		contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape), contract.RequiredMember("proposer", sessionIDShape),
+		contract.RequiredMember("proposed_capacity", &contract.Shape{Kind: contract.Integer, HasMin: true, HasMax: true, Max: 64}),
+		contract.RequiredMember("reason", boundedText(1, 2000)), contract.RequiredMember("at", timeShape))})
+}
 func (s *Service) Families() []storage.Family { return Families() }
 
 // These setters complete wiring before use.
@@ -97,6 +103,7 @@ type Notifier struct {
 }
 
 type messageRecord struct {
+	RelatesTo *requestRelation `json:"relates_to,omitempty"`
 	storage.RecordMeta
 	Sequence     uint64             `json:"sequence"`
 	Conversation string             `json:"conversation"`
@@ -112,6 +119,13 @@ type messageRecord struct {
 	Alert        *core.AlertEvent   `json:"alert"`
 	IntentSHA256 *string            `json:"intent_sha256"`
 }
+type requestRelation struct {
+	Request string `json:"request"`
+}
+type deferRecord struct {
+	At string `json:"at"`
+	By string `json:"by"`
+}
 type messagePointer struct {
 	ID       string `json:"id"`
 	Sequence uint64 `json:"sequence"`
@@ -126,6 +140,9 @@ type handoverLease struct {
 	Deadline      string `json:"deadline"`
 }
 type deliveryRecord struct {
+	LastActivityAt string       `json:"last_activity_at,omitempty"`
+	EpisodeSeq     uint64       `json:"episode_seq,omitempty"`
+	LastDefer      *deferRecord `json:"last_defer,omitempty"`
 	storage.RecordMeta
 	Message        messagePointer    `json:"message"`
 	Recipient      string            `json:"recipient"`
@@ -140,11 +157,23 @@ type deliveryRecord struct {
 	Evidence       []json.RawMessage `json:"evidence"`
 	ExternalEffect *string           `json:"external_effect"`
 }
+
+// episode treats records written before slice 3 as the first episode.
+func (d deliveryRecord) episode() uint64 {
+	if d.EpisodeSeq == 0 {
+		return 1
+	}
+	return d.EpisodeSeq
+}
+
 type cursorRecord struct {
 	storage.RecordMeta
 	Sequence uint64 `json:"sequence"`
 }
 type obligationRecord struct {
+	CancelRequestedBy string `json:"cancel_requested_by,omitempty"`
+	CancelRequestedAt string `json:"cancel_requested_at,omitempty"`
+	CancelReason      string `json:"cancel_reason,omitempty"`
 	storage.RecordMeta
 	Request         string  `json:"request"`
 	Assignee        string  `json:"assignee"`
@@ -159,6 +188,7 @@ type messageIDRecord struct {
 	Target        uint64 `json:"target"`
 }
 type messageProjection struct {
+	RelatesTo    *requestRelation   `json:"relates_to,omitempty"`
 	ID           string             `json:"id"`
 	Sequence     uint64             `json:"sequence"`
 	Conversation string             `json:"conversation"`

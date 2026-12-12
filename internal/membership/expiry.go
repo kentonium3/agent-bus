@@ -84,7 +84,11 @@ func (s *Service) endLease(tx *storage.Tx, r *sessionRecord, at time.Time, stopp
 		}
 	}
 	s.recordIdle(tx, r.ID, time.Time{}, false)
-	return s.deps.Holds.StallHeldBy(tx, r.ID, ended)
+	effects, err := s.deps.Holds.StallHeldBy(tx, r.ID, ended)
+	if err != nil {
+		return nil, err
+	}
+	return effects, s.noteAssignee(tx, r.ID, ended, false)
 }
 
 func (s *Service) retire(tx *storage.Tx, r *sessionRecord, at time.Time) error {

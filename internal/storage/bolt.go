@@ -86,23 +86,30 @@ func (tx *boltTx) CreateFamily(owner, family string) error {
 func (tx *boltTx) bucket(owner, family string) (*bbolt.Bucket, error) {
 	if tx.DB() != nil {
 		if b := tx.Bucket([]byte(owner)); b != nil {
-			if nested := b.Bucket([]byte(family)); nested != nil {
-				return nested, nil
-			}
+			// For every family, reads of a missing bucket are empty and Put creates it; strict open and migration must refuse missing non-additive families.
+			return b.Bucket([]byte(family)), nil
 		}
 	}
 	return nil, fmt.Errorf("storage family %s/%s unavailable", owner, family)
 }
 
+func (tx *boltTx) HasFamily(owner, family string) (bool, error) {
+	b, err := tx.bucket(owner, family)
+	return b != nil, err
+}
+
 func (tx *boltTx) Get(owner, family string, key []byte) ([]byte, error) {
 	b, err := tx.bucket(owner, family)
-	if err != nil {
+	if err != nil || b == nil {
 		return nil, err
 	}
 	return bytes.Clone(b.Get(key)), nil
 }
 
 func (tx *boltTx) Put(owner, family string, key, value []byte) error {
+	if err := tx.CreateFamily(owner, family); err != nil {
+		return err
+	}
 	b, err := tx.bucket(owner, family)
 	if err != nil {
 		return err
@@ -112,7 +119,7 @@ func (tx *boltTx) Put(owner, family string, key, value []byte) error {
 
 func (tx *boltTx) Delete(owner, family string, key []byte) error {
 	b, err := tx.bucket(owner, family)
-	if err != nil {
+	if err != nil || b == nil {
 		return err
 	}
 	return b.Delete(key)
@@ -120,7 +127,7 @@ func (tx *boltTx) Delete(owner, family string, key []byte) error {
 
 func (tx *boltTx) Scan(owner, family string, start []byte, fn func([]byte, []byte) (bool, error)) error {
 	b, err := tx.bucket(owner, family)
-	if err != nil {
+	if err != nil || b == nil {
 		return err
 	}
 	cursor := b.Cursor()
@@ -134,7 +141,7 @@ func (tx *boltTx) Scan(owner, family string, start []byte, fn func([]byte, []byt
 
 func (tx *boltTx) LastKey(owner, family string) ([]byte, error) {
 	b, err := tx.bucket(owner, family)
-	if err != nil {
+	if err != nil || b == nil {
 		return nil, err
 	}
 	key, _ := b.Cursor().Last()

@@ -28,18 +28,18 @@ type budget struct {
 const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/slice-1-contracts", "internal/hostedtransport", "internal/hostedtransport/t3double", "internal/contracttest/clockwire"
 
 var budgets = []budget{
-	{"contract", 1354, []string{"internal/contract", "internal/core", embeddedContracts}}, // WP03: measured -2 after promoting the catalogue entry
+	{"contract", 1369, []string{"internal/contract", "internal/core", embeddedContracts}}, // WP02: measured +15 for inactivity policy default and rule constants
 	{"platform", 2005, []string{"internal/platform"}},                                     // kentonium3/agent-bus#88a: measured +95 for Windows service log
-	{"storage", 3373, []string{"internal/storage"}},                                       // WP04: measured +23 for the inclusive history scan
+	{"storage", 3409, []string{"internal/storage"}},                                       // WP04: measured +23 for the inclusive history scan; slice 3 WP02: +34 format-3 shapes and capacity layout; merge with main: measured 3,409
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1396, []string{"internal/governance"}}, // program-messaging WP02: role filter and stale notice, +94 measured
-	{"membership", 5318, []string{"internal/membership"}}, // program-messaging WP02: role admission, replay and holder reads, +86 measured
-	{"messaging", 2943, []string{"internal/messaging"}},   // WP04: measured +86 for program history, paging and per-snapshot access
+	{"membership", 5346, []string{"internal/membership"}}, // program-messaging WP02: role admission, replay and holder reads, +86 measured; slice 3 WP06: +28 departure and continuity hooks
+	{"messaging", 3387, []string{"internal/messaging"}},   // WP04: measured +86 for program history, paging and per-snapshot access; slice 3: +444 related discussion, cancel, defer and stall rules
 	{"roster", 357, []string{"internal/roster"}},
-	{"manager", 550, []string{"internal/manager"}},
+	{"manager", 603, []string{"internal/manager"}},           // WP06: measured +53 for rule-specific episode retention and queued-alert guards
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2134, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction
-	{"cli", 7714, []string{"internal/cli", "cmd/agent-bus"}}, // program-messaging WP04: measured +1 for the program read command (merge with #172); post-merge review P-1: measured +1; lane merge for WP07: WP04 retained acknowledgement replay +78; WP03 review R1 +2; WP03 enroll advance and terminal-intent restart +420; WP05 command-only text output +3; WP02 EnrollJoin +6; WP01 grammar +4 (all measured); prior: lead recalibration 2026-12-11: post-merge keeper fold +21 and macOS TTY fix +48 (was 7157 on 2026-12-08)
+	{"cli", 7728, []string{"internal/cli", "cmd/agent-bus"}}, // program-messaging WP04: measured +1 for the program read command (merge with #172); post-merge review P-1: measured +1; lane merge for WP07: WP04 retained ack; slice 3: +14 relates-to and lifecycle helpnowledgement replay +78; WP03 review R1 +2; WP03 enroll advance and terminal-intent restart +420; WP05 command-only text output +3; WP02 EnrollJoin +6; WP01 grammar +4 (all measured); prior: lead recalibration 2026-12-11: post-merge keeper fold +21 and macOS TTY fix +48 (was 7157 on 2026-12-08)
 	{"transport", 749, []string{hostedTransport}},            // WP05: measured +13 for decoding the thread archive state
 	{"t3double", 583, []string{hostedDouble}},                // WP05: measured +4 for archived-thread projection fixtures
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)

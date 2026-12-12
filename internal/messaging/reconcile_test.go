@@ -366,7 +366,7 @@ func TestSuccessorLeadMutationRedactsEvidence(t *testing.T) {
 			switch name {
 			case "work.cancel":
 				body := data{"request": delivery.MessageID, "force": true}
-				f.refuse(name, otherID, body, contract.CodeNotFound, nil)
+				f.refuse(name, otherID, body, contract.CodeForbidden, data{"capability": "lead"})
 				current = true
 				result = f.ok(name, otherID, body)
 			case "message.reconcile":

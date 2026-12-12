@@ -42,6 +42,21 @@ func (s *Service) publishQueued(tx *storage.Tx, queue *alertQueue, at *time.Time
 		if record.Message != nil {
 			continue
 		}
+		// A membership expiry and a continuity return can occur in one call.
+		// Check the final episode before publishing its queued departure alert.
+		if _, tracksWork := s.deps.Publisher.(WorkPublisher); tracksWork {
+			state, err := s.deps.Publisher.DeliveryState(tx, record.Subject)
+			if err != nil {
+				return err
+			}
+			episode, current, err := s.workStallState(tx, record.Subject, state, record.Rule)
+			if err != nil {
+				return err
+			}
+			if episode != record.Episode || !episodeOpen(record.Rule, state.Consumption, current) {
+				continue
+			}
+		}
 		lead, ok, err := s.deps.Leads.LiveLeadAt(tx, item.project, item.at)
 		if err != nil {
 			return err
@@ -104,7 +119,11 @@ func (s *Service) publishOpen(tx *storage.Tx, at time.Time, recipient func(proje
 		if err != nil {
 			return err
 		}
-		if state.Episode != record.Episode || !episodeOpen(record.Rule, state.Consumption) {
+		episode, current, err := s.workStallState(tx, record.Subject, state, record.Rule)
+		if err != nil {
+			return err
+		}
+		if episode != record.Episode || !episodeOpen(record.Rule, state.Consumption, current) {
 			continue
 		}
 		lead, ok, err := recipient(state.Project)
@@ -125,7 +144,16 @@ func (s *Service) publishOpen(tx *storage.Tx, at time.Time, recipient func(proje
 	return nil
 }
 
-func episodeOpen(rule, consumption string) bool {
-	return rule == core.RuleNotBegun && consumption == "pending" ||
-		rule == core.RuleDeliveryStalled && consumption == "stalled"
+func episodeOpen(rule, consumption string, current bool) bool {
+	switch rule {
+	case core.RuleNotBegun:
+		return consumption == "pending" && current
+	case core.RuleDeliveryStalled:
+		return consumption == "stalled"
+	case core.RuleInactive:
+		return consumption == "leased"
+	case core.RuleAssigneeGone:
+		return consumption == "pending" && !current
+	}
+	return false
 }

@@ -20,7 +20,11 @@ func printHelp(w io.Writer, c command) int {
 			help.WriteString("Provisioned suite: --root P --hosted-backend on|off\n")
 			help.WriteString("First enable also requires --hosted-program P and --hosted-home P.\n\n")
 		}
-		if description := commandDescriptions[c.operation]; description != "" {
+		description := workDescriptions[c.operation]
+		if description == "" {
+			description = commandDescriptions[c.operation]
+		}
+		if description != "" {
 			fmt.Fprintf(&help, "%s\n\n", description)
 		}
 		help.WriteString("Options\n")
@@ -42,4 +46,11 @@ func printHelp(w io.Writer, c command) int {
 		}
 	}
 	return writeOutput(w, []byte(help.String()), 0)
+}
+
+var workDescriptions = map[string]string{
+	"work.defer":   "The current claim holder returns leased work to pending with --no-external-effect, declaring no external effect started. The obligation stays open and capacity stays reserved; the not-begun clock restarts.",
+	"work.cancel":  "The current requester or current lead may cancel. Without --force, pending work closes immediately; leased or stalled work gets a cooperative cancellation request and stays open. --force closes never-begun pending work immediately; after a begin, it requires the assignee to be gone, left or retired, or the delivery to be stalled, and records the external effect as unknown. Add --reason to explain the cancellation.",
+	"work.finish":  "The assignee closes the obligation with an honest outcome: completed, failed or cancelled. --outcome cancelled requires a recorded cancellation request. A cancellation request still permits completed or failed. Existing claim and recovery-evidence guards apply.",
+	"message.send": "Use --relates-to M with kind question, progress or blocker to discuss a work request with its other party. Omit --to for automatic routing, or name exactly that party. Discussion never closes the obligation. Only related progress from the assignee on leased work resets the inactivity clock.",
 }
