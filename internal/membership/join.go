@@ -181,7 +181,7 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 		if c.Principal.Kind == op.Base && r.Principal.Base != c.Principal.CredentialID {
 			continue
 		}
-		if r.pending() && (body.Project == "" && (r.Scope == nil || r.State == intentOffered) ||
+		if r.pending() && (body.Project == "" && (r.Scope == nil || r.State == intentOffered || r.BearerSHA256 == body.BearerSHA256) ||
 			r.Scope != nil && *r.Scope == scope) {
 			if r.BearerSHA256 != body.BearerSHA256 {
 				return contract.Result{}, contract.Refuse(contract.CodeStateConflict).

@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -68,6 +69,7 @@ func TestInstallACLWindows(t *testing.T) {
 		auditWindowsTree(t, stage, "wake", wakeDir, "", "private", filepath.Join("private", "wake.json"))
 	}
 	auditConfig("install configure")
+	auditWakeRefusals(t, a, wake)
 
 	scope := []string{"--install-root", a.rootDir, "--root", a.root}
 	a.requireAllocation(t)
@@ -410,5 +412,105 @@ func widenWindowsDACL(t *testing.T, path string) {
 	if windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
 		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, dacl, nil) != nil {
 		t.Fatal("could not widen the fixture DACL")
+	}
+}
+
+// E1 owns the Windows wake boundary: unsafe paths and busy must never mutate it.
+func auditWakeRefusals(t *testing.T, a *smokeAllocation, protected string) {
+	t.Helper()
+	original := readRehearsalFile(t, protected)
+	for _, command := range []string{"configure", "print"} {
+		for _, risk := range []string{"protected-file-accepted", "permissive-file-refused", "reparse-file-refused", "permissive-parent-refused", "junction-parent-refused", "busy-replacement-unchanged"} {
+			t.Run(command+"/"+risk, func(t *testing.T) {
+				root := physicalTempDir(t)
+				parent := filepath.Join(root, "private")
+				if err := platform.CreateOwnerOnlyDir(parent); err != nil {
+					t.Fatal("could not create private wake parent")
+				}
+				wake := filepath.Join(parent, "wake.json")
+				raw := original
+				if risk == "busy-replacement-unchanged" {
+					var cfg struct {
+						Servers map[string]map[string]any `json:"mcpServers"`
+					}
+					if json.Unmarshal(raw, &cfg) != nil {
+						t.Fatal("could not decode wake fixture")
+					}
+					cfg.Servers["agent-bus"]["command"] = filepath.Join(parent, "other-bus.exe")
+					var err error
+					raw, err = json.Marshal(cfg)
+					if err != nil {
+						t.Fatal("could not encode replacement fixture")
+					}
+				}
+				if err := platform.WriteAtomic(wake, raw, 0600); err != nil {
+					t.Fatal("could not write protected wake fixture")
+				}
+				code, refusedPath := contract.CodeUnsafeLocation, wake
+				switch risk {
+				case "protected-file-accepted":
+					code = contract.CodeUnchanged
+				case "permissive-file-refused":
+					widenWindowsDACL(t, wake)
+				case "reparse-file-refused":
+					if os.Remove(wake) != nil || platform.SwapPointer(parent, "wake.json", ".") != nil {
+						t.Fatal("could not create wake reparse fixture")
+					}
+					defer os.Remove(wake)
+				case "permissive-parent-refused":
+					widenWindowsDACL(t, parent)
+					refusedPath = parent
+				case "junction-parent-refused":
+					if os.Rename(parent, filepath.Join(root, "target")) != nil || platform.SwapPointer(root, "private", "target") != nil {
+						t.Fatal("could not create wake parent junction")
+					}
+					defer os.Remove(parent)
+					refusedPath = parent
+				case "busy-replacement-unchanged":
+					code = contract.CodeBusy
+					path, err := windows.UTF16PtrFromString(wake)
+					if err != nil {
+						t.Fatal("could not encode locked wake path")
+					}
+					handle, err := windows.CreateFile(path, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+					if err != nil {
+						t.Fatal("could not hold wake without share-delete")
+					}
+					defer windows.CloseHandle(handle)
+				}
+				args := []string{"launch", "print", "--wake-config", wake}
+				if command == "configure" {
+					args = []string{"install", "configure", "--wake-config", wake,
+						"--origin", origin, "--hat", hat, "--machine", "example-operator",
+						"--trust-root-file", filepath.Join(a.root, "trust-root.crt"), "--connect", a.listen}
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+				defer cancel()
+				cmd := a.command(ctx, a.head, append(args, "--json")...)
+				out, _ := cmd.Output()
+				if cmd.ProcessState == nil {
+					t.Fatal("wake command did not complete")
+				}
+				reply := checkReply(t, "wake ACL", args[0]+"."+args[1], nil, out, cmd.ProcessState.ExitCode(), contract.ExitCode(code), code)
+				if code == contract.CodeUnsafeLocation {
+					var data struct{ Role, Path string }
+					decodeData(t, reply, &data)
+					if data.Role != "wake_config" || data.Path != platform.ToContractPath(refusedPath) {
+						t.Fatal("unsafe wake refusal did not name the refused path")
+					}
+				}
+				if code == contract.CodeBusy {
+					var retry struct {
+						Seconds int `json:"retry_after_seconds"`
+					}
+					if json.Unmarshal(out, &retry) != nil || retry.Seconds != 1 {
+						t.Fatal("busy wake refusal has no bounded retry")
+					}
+					if !bytes.Equal(readRehearsalFile(t, wake), raw) {
+						t.Fatal("busy wake replacement changed the destination")
+					}
+				}
+			})
+		}
 	}
 }

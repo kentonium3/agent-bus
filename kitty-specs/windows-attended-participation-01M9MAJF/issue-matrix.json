@@ -1,0 +1,29 @@
+{
+  "rows": {
+    "#119": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#119; spec C-007 known limitation",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#132": {
+      "evidence_ref": "Context only: known Windows CI timing flake, unchanged by this mission",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}
