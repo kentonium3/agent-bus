@@ -74,3 +74,8 @@ The command reads no bearer store, registration secret, launch proof or channel 
 ## Correction 2026-12-12 (WP01 implementation finding; orchestrator ruling, reported to the lead)
 
 The frozen envelope (`docs/design/slice-1-contracts/schemas/envelope.schema.json`, the `code: ok` branch) requires `next_step: null` on `ok`, and the same holds for `unchanged`. Wherever this contract puts a command in `next_step.command` on an `ok` or `unchanged` result, that command goes in `data` instead: `data.command` for `launch print`, and `data.next_command` for `enroll advance`. `next_step` stays null on those results. Non-ok results (refusals, `outcome_unknown`, and boundary codes the envelope allows a next step on) keep `next_step.command` as written. The frozen envelope is not amended.
+
+
+## Correction 2026-12-12 (WP01 review cycle 1, finding R1-2)
+
+On a `busy` refusal, `retry_after_seconds` goes in the top-level envelope field, where `contract.Refusal.RetryAfter` already puts it. `data` uses the shared `refusal_data` shape and does not repeat it.
