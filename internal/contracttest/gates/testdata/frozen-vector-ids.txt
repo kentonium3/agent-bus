@@ -601,3 +601,10 @@ hc-launch-lookup-reopen
 hc-launch-lost-reply
 # slice 4e.2a1
 hc-hosted-origin-mismatch
+# Windows attended participation (WP01)
+cl-enroll-boundary
+cl-enroll-wait-range
+cl-launch-new
+cl-launch-resume
+cl-launch-unsafe
+join-late-unscoped-same-hash
