@@ -20,7 +20,7 @@
   "work_packages": {
     "WP01": {
       "actor": "codex",
-      "agent": "codex",
+      "agent": "codex:gpt-6.1-sol:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
@@ -29,6 +29,9 @@
       "last_event_id": "01M9MF25H16DDDT9M9G6EJKZKS",
       "last_transition_at": "2026-12-12T06:29:20.033096+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Codex gpt-6.1-sol (edit-only in lane-a); orchestrator (Claude Opus 5.5) committed 683fbcb and ran CI outside the sandbox: gofmt, build, vet, go test ./..., hostedintegration contract, contractclock api+clockwire, buildgate gates, slice-1 validate (156 schemas, 331 vectors, 0 errors) all green. Six new vectors (cl-enroll-boundary, cl-enroll-wait-range, cl-launch-new, cl-launch-resume, cl-launch-unsafe, join-late-unscoped-same-hash) go green in WP03-WP06. Envelope ruling: ok/unchanged keep next_step null, commands in data. Decision D83. cli cap 7199 to 7203 (+4 measured). Out-of-map: commands_test.go, vectorgate exclusion pin cl-launch-unsafe/windows. Analysis A1 (separated cli/install rows) and A2 (same-hash vector) folded."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1003457,
