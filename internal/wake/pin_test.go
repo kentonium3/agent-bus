@@ -313,13 +313,13 @@ func TestAttachNotifiesReofferAfterAcceptance(t *testing.T) {
 		s.join(ctx, cli.Conversation{Intent: intentID, Pending: true})
 	}()
 	var notifications []string
-	var first object
+	var first map[string]string
 	for {
 		select {
 		case line := <-s.peer.out:
 			params := line.message.Params.(object)
 			notifications = append(notifications, params["content"].(string))
-			meta := params["meta"].(object)
+			meta := params["meta"].(map[string]string)
 			if meta["intent"] != intentID {
 				t.Error("notification changed the intent ID")
 			}
@@ -426,7 +426,7 @@ func TestAttachMintRefusalsRetainDisplayedNonce(t *testing.T) {
 				watchdog, stop := context.WithTimeout(ctx, 3*heartbeatSeconds*second)
 				defer stop()
 				line := awaitEvent(t, watchdog, s.peer.out, "policy notification")
-				nonce := line.message.Params.(object)["meta"].(object)["channel_nonce"].(string)
+				nonce := line.message.Params.(object)["meta"].(map[string]string)["channel_nonce"]
 				close(line.written)
 				awaitEvent(t, watchdog, mintRace, "mint reconciliation poll")
 				// Publish after the first ticker reread and before reconciliation

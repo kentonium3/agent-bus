@@ -118,7 +118,7 @@ func attach(inv *invocation) int {
 	}
 	notify("agent-bus session join --conversation "+conversation+" --project fixture --role worker --from-intent "+wakeIntent,
 		map[string]any{"intent": wakeIntent})
-	notify("A delivery arrived.", map[string]any{"deliveries": []string{"d-synthetic00000000000000001"}})
+	notify("A delivery arrived.", map[string]any{"deliveries": strings.Join([]string{"d-synthetic00000000000000001"}, ",")})
 	digest := hash([]byte("instructions"))
 	content := "Acknowledge the instructions:\nagent-bus governance acknowledge --conversation " +
 		conversation + " --intent " + wakeIntent + " --digest " + digest + " --channel-nonce " + script.Nonce

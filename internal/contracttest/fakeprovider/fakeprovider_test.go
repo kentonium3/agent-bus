@@ -51,7 +51,7 @@ func TestLoginProbe(t *testing.T) {
 
 const channelParams = `{"content":"example notification","meta":{"intent":"example intent"}}`
 
-func runScriptedExchange(t *testing.T, mode string, emit func(Event)) {
+func runScriptedExchange(t *testing.T, mode, params string, emit func(Event)) {
 	t.Helper()
 	input, toProvider := io.Pipe()
 	fromProvider, output := io.Pipe()
@@ -64,7 +64,7 @@ func runScriptedExchange(t *testing.T, mode string, emit func(Event)) {
 	go func() {
 		defer toProvider.Close()
 		defer fromProvider.Close()
-		script <- scriptedServer(fromProvider, toProvider)
+		script <- scriptedServer(fromProvider, toProvider, params)
 	}()
 	exchanged := make(chan bool, 1)
 	go func() {
@@ -93,7 +93,7 @@ func runScriptedExchange(t *testing.T, mode string, emit func(Event)) {
 	}
 }
 
-func scriptedServer(input io.Reader, output io.Writer) error {
+func scriptedServer(input io.Reader, output io.Writer, params string) error {
 	wire := json.NewDecoder(input)
 	var initialize struct {
 		JSONRPC string
@@ -127,13 +127,13 @@ func scriptedServer(input io.Reader, output io.Writer) error {
 		initialized.Method != "notifications/initialized" || initialized.ID != nil {
 		return errors.New("expected initialized notification after the initialize result")
 	}
-	_, err := io.WriteString(output, `{"jsonrpc":"2.0","method":"notifications/claude/channel","params":`+channelParams+"}\n")
+	_, err := io.WriteString(output, `{"jsonrpc":"2.0","method":"notifications/claude/channel","params":`+params+"}\n")
 	return err
 }
 
 func TestHandshakeWithScriptedServer(t *testing.T) {
 	var events []Event
-	runScriptedExchange(t, "consented", func(event Event) { events = append(events, event) })
+	runScriptedExchange(t, "consented", channelParams, func(event Event) { events = append(events, event) })
 	want := []Event{{Kind: "handshake_done"}, {Kind: "notification", Params: json.RawMessage(channelParams)}}
 	if !reflect.DeepEqual(events, want) {
 		t.Fatalf("events = %#v, want handshake followed by the original notification", events)
@@ -192,14 +192,17 @@ func TestModesOverPipes(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		mode   string
+		params string
 		args   []string
 		launch bool
 		events []Event
 	}{
-		{"consented", "consented", args, true, []Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}, {Kind: "notification", Params: json.RawMessage(channelParams)}}},
-		{"declined", "declined", args, true, []Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}}},
-		{"consent_pending", "consent_pending", args, false, []Event{{Kind: "config_read", Args: args}}},
-		{"wake args changed", "consented", []string{"attach", "--conversation", "example-other-conv"}, false, []Event{{Kind: "handshake_failed"}}},
+		{"consented", "consented", channelParams, args, true, []Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}, {Kind: "notification", Params: json.RawMessage(channelParams)}}},
+		{"array meta silently drops wake hint", "consented", `{"content":"hint","meta":{"deliveries":["d-example"]}}`, args, true,
+			[]Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}, {Kind: "notification_rejected", Reason: "meta values must be strings"}}},
+		{"declined", "declined", channelParams, args, true, []Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}}},
+		{"consent_pending", "consent_pending", channelParams, args, false, []Event{{Kind: "config_read", Args: args}}},
+		{"wake args changed", "consented", channelParams, []string{"attach", "--conversation", "example-other-conv"}, false, []Event{{Kind: "handshake_failed"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cli := filepath.Join(t.TempDir(), "cli")
@@ -217,7 +220,7 @@ func TestModesOverPipes(t *testing.T) {
 				if !reflect.DeepEqual(got, control) || !reflect.DeepEqual(attachArgs, args) || version != "0.9.0" {
 					t.Fatal("launch did not forward the control, wake arguments, and version")
 				}
-				runScriptedExchange(t, got.Mode, emit)
+				runScriptedExchange(t, got.Mode, tc.params, emit)
 				return nil
 			}
 			var output bytes.Buffer

@@ -52,6 +52,7 @@ type Control struct {
 }
 
 type Event struct {
+	Reason string          `json:"reason,omitempty"`
 	Kind   string          `json:"event"`
 	Args   []string        `json:"args,omitempty"`
 	Params json.RawMessage `json:"params,omitempty"`

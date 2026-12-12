@@ -28,7 +28,7 @@ func (s *supervisor) instructions(ctx context.Context, joined joinResult) string
 		fmt.Sprintf("\nAcknowledge them by running:\nagent-bus governance acknowledge --conversation %s --intent %s --digest %s --channel-nonce %s",
 			s.conversation, joined.Intent.ID, digest, nonce)
 	complete := s.peer.tools.present(joined.Intent.ID, digest, nonce)
-	written := s.peer.notify(ctx, content, map[string]any{"intent": joined.Intent.ID, "digest": digest, "channel_nonce": nonce})
+	written := s.peer.notify(ctx, content, map[string]string{"intent": joined.Intent.ID, "digest": digest, "channel_nonce": nonce})
 	complete(written)
 	if !written {
 		return ""
@@ -78,7 +78,7 @@ func (s *supervisor) challenge(ctx context.Context, session sessionView, current
 		confirmation.challenge = data.Challenge
 	}
 	if !s.peer.notify(ctx, "Confirm this wake channel by running: agent-bus attach --conversation "+s.conversation+" --channel-nonce "+handle,
-		map[string]any{"channel_nonce": handle}) {
+		map[string]string{"channel_nonce": handle}) {
 		return channelConfirmation{}, ""
 	}
 	s.nonceDeadline = time.Now().Add(defaultSeconds * s.second)

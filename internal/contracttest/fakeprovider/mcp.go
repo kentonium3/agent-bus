@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os/exec"
+	"regexp"
 	"strings"
 	"time"
 
@@ -107,6 +108,34 @@ func startAttach(control Control, args []string, version string, emit func(Event
 	return process
 }
 
+var metaIdentifier = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
+
+func notificationRejection(raw json.RawMessage) string {
+	var params map[string]any
+	if json.Unmarshal(raw, &params) != nil {
+		return "params must be an object"
+	}
+	if _, ok := params["content"].(string); !ok {
+		return "content must be a string"
+	}
+	if value, present := params["meta"]; present {
+		meta, ok := value.(map[string]any)
+		if !ok {
+			return "meta must be an object"
+		}
+		for key, value := range meta {
+			// Stricter than Claude, which drops only the non-identifier key.
+			if !metaIdentifier.MatchString(key) {
+				return "meta keys must be identifiers"
+			}
+			if _, ok := value.(string); !ok {
+				return "meta values must be strings"
+			}
+		}
+	}
+	return ""
+}
+
 func exchangeMCP(input io.Reader, output io.Writer, version, mode string, emit func(Event)) bool {
 	wire := json.NewDecoder(input)
 	if handshake(wire, output, version) != nil {
@@ -119,8 +148,12 @@ func exchangeMCP(input io.Reader, output io.Writer, version, mode string, emit f
 		if wire.Decode(&event) != nil {
 			return true
 		}
-		if event.Method == "notifications/claude/channel" && mode != "declined" {
-			emit(Event{Kind: "notification", Params: event.Params})
+		if event.Method == "notifications/claude/channel" {
+			if reason := notificationRejection(event.Params); reason != "" {
+				emit(Event{Kind: "notification_rejected", Reason: reason})
+			} else if mode != "declined" {
+				emit(Event{Kind: "notification", Params: event.Params})
+			}
 		}
 	}
 }

@@ -70,7 +70,7 @@ func TestSingleWriter(t *testing.T) {
 	for range senders {
 		group.Go(func() {
 			for range count {
-				p.notify(ctx, "example", object{})
+				p.notify(ctx, "example", map[string]string{})
 			}
 		})
 	}

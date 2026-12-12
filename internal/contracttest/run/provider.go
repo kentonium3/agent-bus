@@ -792,8 +792,9 @@ func (x *executor) assertProviderEvents(p *providerInstance, args providerAssert
 		case "notification":
 			n := notification(event)
 			menu = menu || (args.MenuChoice != nil && n.menuChoice(*args.MenuChoice))
-			var deliveries []string
-			if json.Unmarshal(n.Meta["deliveries"], &deliveries) == nil {
+			var joined string
+			if json.Unmarshal(n.Meta["deliveries"], &joined) == nil {
+				deliveries := strings.Split(joined, ",")
 				included = included || (args.Include != nil && slices.Contains(deliveries, *args.Include))
 				excluded = excluded || (args.Exclude != nil && slices.Contains(deliveries, *args.Exclude))
 			}
