@@ -28,14 +28,13 @@ Invariants:
 - its project acknowledgement is current (`Standing.Current`);
 - its `program:P` acknowledgement digest equals `P.digest`.
 
-`access(caller, P)` is `eligible` for the authorized caller (whose lease `Authorize` already checked) plus, for send and reply, the effective grant `send` or `respond`. Refusals, checked in this order:
-- unknown program: `not_found`;
-- project outside the program or role filtered: `not_member`;
-- project acknowledgement stale: `acknowledgement_required` (unchanged);
-- program acknowledgement stale or none: `acknowledgement_required`, data `null`, command `agent-bus governance inspect --conversation <C> --scope program:<P>`;
-- missing grant: `forbidden` (existing `checkGrant`).
+`access(caller, P)` is `eligible` for the authorized caller (whose lease `Authorize` already checked) plus, for send and reply, the effective grant `send` or `respond`. Refusal order (contracts plan "Authority order"; the frozen grant-first rule of `state-machines.md` is kept):
+- writes, fresh or replayed: missing grant → `forbidden` (the pipeline's existing first check, also before a saved receipt); project acknowledgement stale → `acknowledgement_required` (existing); then the program checks below;
+- program checks: unknown program → `not_found`; project outside the program or role filtered → `not_member`; for reads, project acknowledgement stale → `acknowledgement_required`; program acknowledgement stale or none → `acknowledgement_required`, data `null`, command `agent-bus governance inspect --conversation <C> --scope program:<P>`.
 
-Expansion order: entries in input order; each role expansion and the snapshot sorted by session id; first occurrence wins.
+Qualified role entries accept only `lead` and `worker` (FR-002); explicit sessions and the snapshot accept any admitted role.
+
+Expansion order: entries in input order; each role expansion and the snapshot sorted by session id; first occurrence wins. Session ids are random, so vectors assert room-wide membership per inbox, not array order.
 
 ### Program message (`messaging/messages`, owner messaging)
 | Field | Program value |
@@ -61,20 +60,21 @@ Unchanged records, one per recipient. Consumption runs `pending → acknowledged
 |---|---|
 | `message.read` (recipient inbox) | item returned only while `eligible(recipient, P)`; hidden items stay `pending` |
 | `message.delivery` | session caller must be the sender or a recipient **and** currently eligible for P, else `not_found`; no roster branch; operator: header and all rows |
-| `message.ack` | recipient must be currently eligible for P, else `not_found` with no change |
-| `wake.handover_claim`, its replay, `wake.handover_confirm` | `not_found` for every caller |
+| `message.ack`, fresh **or replayed** | every program delivery in the batch: recipient must be currently eligible for P, else `not_found` with no change and no saved effects released (a `Replay` hook on `message.ack`) |
+| hosted handover claim, its replay, and confirm (slice-4 operations) | `not_found` for every caller |
 | `message.reconcile` | `not_found` for every caller |
 
 ### Retry reservation (`storage/retry_keys`, owner storage)
 - **Scope:** program send `["session", sid, "program", P]`; reply whose persisted parent is in `program:P`: the same; project send and project reply keep `["session", sid]`.
 - **Key:** client-supplied, or the deterministic `reply_to_bus` key (research R-j).
-- **Commit:** the reservation commits in the send transaction, as today. Replay rechecks caller access for program messages.
+- **Commit:** the reservation commits in the send transaction, as today.
+- **Replay rechecks** (the pipeline skips the handler on a key match, `pipeline.go:353`): `message.send` and `message.reply` recheck caller access for program messages; `message.ack` rechecks eligibility for each program delivery in the saved batch; `governance.acknowledge` with `scope=program:P` rechecks current admission (project in P, role admitted) and refuses `forbidden` like the live path.
 
 ### Program acknowledgement (`membership/acknowledgements`, scope `program:P`, owner membership)
-The record is unchanged. A role-filtered session gets `forbidden` from `governance acknowledge --scope program:P` and `not_member` from `governance inspect --scope program:P` and `program status`. `program.status` lists only admitted sessions.
+The record is unchanged. A role-filtered or removed session gets `forbidden` from `governance acknowledge --scope program:P` (fresh or replayed) and `not_member` from `governance inspect --scope program:P` and `program status`. `program.status` lists only admitted sessions.
 
 ### Stale notice (`instruction_changed`, owner governance → messaging)
-On a digest change, one content-free `instruction_changed` system message in the session's own project conversation for each session that held a `program:P` acknowledgement and is still eligible apart from it (research R-l). Body names the scope `program:P` and the new digest only.
+On a digest change, one content-free `instruction_changed` system message in the session's own project conversation for each session that holds a `program:P` acknowledgement not current for the new digest and is still eligible apart from it (research R-l). The body names the scope, the new digest and the two session commands (`governance inspect` and `governance acknowledge` with `--conversation <C> --scope program:<P>`); the project notice text is unchanged.
 
 ### Wake event (attach process memory, not stored)
 Content line plus message view, `meta {decision_id: "program:P:m-…", delivery: "d-…"}` (research R-i). The channel keeps `decision_id → {message id, output signal}` for the live binding; an id is replyable only after its notification line was written (research R-j).
@@ -86,9 +86,10 @@ send (program)  : [access(sender,P) ∧ entries resolve] → message + N deliver
                 : [any entry refused] → refusal, nothing written
 read  (program) : [access] → page;  [¬access at any snapshot, incl. held] → refusal, no content
 inbox (session) : program item visible ⇔ eligible(recipient,P) now
-ack             : [eligible(recipient,P)] pending → acknowledged;  else not_found, unchanged
+ack (fresh/replay) : [eligible(recipient,P)] pending → acknowledged / saved effects;  else not_found, unchanged
 delivery view   : [party ∧ eligible(party,P)] → view;  operator → header + rows;  else not_found
 handover/reconcile : program delivery → not_found (excluded)
+gov ack replay  : [project in P ∧ role admitted] → saved result;  else forbidden
 reply (program) : [access(caller,P) ∧ parent in P ∧ author ≠ caller ∧ eligible(author,P)] → reply to author (one tx)
 replay          : [saved receipt ∧ project standing ∧ access(caller,P)] → saved result;  else live refusal
 reconfigure P   : digest changes ⇒ program acks stale ⇒ notice to still-admitted holders ⇒ access false until re-ack; pending deliveries stay pending
@@ -107,4 +108,4 @@ In-place format-3 widening with no step, confined to the format-3 overrides:
 
 Live shapes, `internal/storage/migrate/frozen.go` (format-3 overrides) and the slice-1 store schemas change together in one commit per family.
 
-**Upgrade:** a `98388b5` store reopens with all records valid; proven by the baseline upgrade run (research R-k). **Downgrade:** after the first program message or filter is written, a `98388b5` binary refuses the store with `record_corrupt`. Recovery is a restore of a snapshot taken **before** the first candidate write; every later write is lost and identity resets as the restore rules say.
+**Upgrade:** a `98388b5` store reopens with all records valid; proven by the baseline upgrade run (research R-k, PD-14 ruled). **Downgrade:** after the first program message or filter is written, a `98388b5` binary refuses the store with `record_corrupt`. The recovery input is a `controller snapshot` pair (database and manifest under `<root>/snapshots/`) taken with the baseline before the first candidate write; restore it with the baseline's `controller restore`. Every later write is lost and identity resets as the restore rules say (slice-5 `surfaces.md:189-290`).

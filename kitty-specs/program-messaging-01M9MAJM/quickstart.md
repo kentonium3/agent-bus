@@ -23,6 +23,8 @@ go build -tags contractclock -o $PMBIN/agent-bus ./cmd/agent-bus          # cand
 go run ./internal/buildgate/vectorgate --bin $PMBIN/agent-bus --secondary-bin $PMBIN/agent-bus-format2 \
   --select all-ci --require-zero-gaps docs/design/slice-1-contracts      # msg-program-*
 go run ./internal/buildgate/vectorgate --bin $PMBIN/agent-bus --secondary-bin $PMBIN/agent-bus-format2 \
+  --select all-ci --require-zero-gaps docs/design/slice-4-contracts      # ho-program-excluded
+go run ./internal/buildgate/vectorgate --bin $PMBIN/agent-bus --secondary-bin $PMBIN/agent-bus-format2 \
   --select all-ci --require-zero-gaps docs/design/slice-4a-contracts     # wake-program-event
 go run ./internal/buildgate/vectorgate --bin $PMBIN/agent-bus --secondary-bin $PMBIN/agent-bus-format2 \
   --select all-ci --require-zero-gaps docs/design/slice-5-contracts      # D86 enums
@@ -30,19 +32,20 @@ go run ./internal/buildgate/vectorgate --bin $PMBIN/agent-bus --secondary-bin $P
 
 `$PMBIN` is a 0700 directory under `~/agent-notes/agent-bus-go-p5/` (durable files stay out of /tmp). Each vector runs on its own temporary root and port. `msg-program-three-projects` is the SC-001 owning check.
 
-**When:** WP03 runs the slice-1 gate early and requires green only for its own vectors (`msg-program-send-addressed`, `-room-wide`, `-kinds`, `-reply`, `-replay`, `-delivery-view`, `-inbox`); every other `msg-program-*` failure at that point is expected. The full slice-1 and slice-5 gates must be green after WP04; the slice-4a gate after WP05.
+**When:** WP03 runs the slice-1 gate early and requires green only for its own vectors (`msg-program-send-addressed`, `-room-wide`, `-kinds`, `-reply`, `-replay`, `-delivery-view`, `-inbox`) and slice-4 `ho-program-excluded`; every other new-vector failure at that point is expected. The full slice-1, slice-4 and slice-5 gates must be green after WP04; the slice-4a gate after WP05.
 
 ## Baseline upgrade run (NFR-005 owner, WP06, once)
 
-The `98388b5` binary never changes, so one recorded run on the final candidate is the owning check (plan PD-14). Isolated root, fresh hat and port; never a live root.
+The `98388b5` binary never changes, so one recorded run on the final candidate is the owning check (plan PD-14, ruled by the mission owner 2026-12-12). Isolated root, fresh hat and port; never a live root.
 
 1. Build the baseline from an exported tree, not a worktree: `git archive 98388b5 | tar -x -C <base-src>`, then `go build -o $PMBIN/agent-bus-98388b5 ./cmd/agent-bus` there.
 2. With the **baseline** binary, follow `scripts/live-check.sh --dry-run` steps for a root with projects `pa` (`lead`, `worker`) and `pb` (`lead`). Then: `pa` lead assigns work to `pa` worker and the worker does not begin it (open obligation and pending request delivery); `pa` lead sends a `question` to the worker (pending delivery); the operator configures program `pm` over `pa`, `pb` with no filter and both leads acknowledge it. Record `program status --program pm`, the worker's `message read` and `work read --view assigned`.
-3. Stop the controller. Copy the stopped root to `<root>.pre` (the pre-write snapshot the upgrade note requires).
+3. Still on the baseline, with the server running: `agent-bus controller snapshot --root <root> --json`. Keep the returned database and its `.manifest.json` under `<root>/snapshots/`; this pair is the **recovery input** the upgrade note names. Then stop the controller.
 4. Start the **candidate** on the root. Without re-joining, the same reads as step 2 return the same deliveries, obligation and binding, and both leads are still `current` in `program status`.
-5. With the candidate: configure `pm` with a leads-only `role_filter`, re-acknowledge, and send one program message. Stop the controller and copy the root to `<root>.widened`.
+5. With the candidate: configure `pm` with a leads-only `role_filter`, re-acknowledge, and send one program message. Stop the controller and copy the stopped root to `<root>.widened`. This copy is the **refusal-test clone** only; it is never a recovery input.
 6. The baseline binary's server start on `<root>.widened` is refused with `record_corrupt` and writes nothing; the candidate starts on `<root>.widened` and serves `program read`.
-7. Archive the step envelopes after the key-name scan below. Remove the roots.
+7. Recovery check: on `<root>.widened` with the server stopped, the baseline's `agent-bus controller restore --root <root>.widened --snapshot <name>` (with the `--confirm` digest it asks for) accepts the snapshot pair from step 3 (copy it into the clone's `snapshots/` first), after which the baseline starts and step 2's records are back and the candidate's program write is gone.
+8. Archive the step envelopes after the key-name scan below. Remove the roots.
 
 ## Reviewer walk-through on an isolated root (optional evidence, outside the acceptance budget)
 
@@ -68,7 +71,9 @@ This uses Kent's standing go for the Go bus on isolated roots, hats and ports on
 - The `deliveries.go` scope fix, and that no `program:` conversation reaches a project equality check (`git grep -n "Conversation" internal/messaging`).
 - One `eligible()` used by explicit entries, role expansion, snapshot, reply author and reads; lease deadline included.
 - Program gates on `message.delivery` and `message.ack`; `not_found` on handover claim, its replay, confirm and reconcile.
-- `Scope` and `Replay` hooks on both `message.send` and `message.reply`; the reply scope comes from the stored parent.
+- `Scope` and `Replay` hooks on both `message.send` and `message.reply`; the reply scope comes from the stored parent. `Replay` hooks on `message.ack` and on `governance.acknowledge` for program scopes.
+- Program writes keep grant-first order; qualified role addresses are `lead`/`worker` only.
+- The program notice names `--conversation` and `--scope program:<P>`; the project notice text is unchanged.
 - The inbox gate is evaluated per read snapshot (held reads included).
 - `reply_to_bus` ids are armed only by a written notification line.
 - `role_filter` is absent from the digest when it is unset (`program-configure-unchanged` stays green).

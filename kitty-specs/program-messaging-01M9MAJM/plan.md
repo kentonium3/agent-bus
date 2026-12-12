@@ -5,7 +5,7 @@
 - the spec, worker B's design brief, and the lead rulings Q1, reply, wake and retry scope;
 - lead context, 2026-12-12: drain-and-start-fresh cutover, so there is no Python import or forwarding adapter, and NFR-005 is a Go-to-Go reopen only;
 - merge target before 2026-12-18;
-- the independent Codex post-plan review (NO-GO, 15 findings; dispositions in `research.md`) and the lead rulings of 2026-12-12 05:28Z on PD-2, PD-3 and PD-9 (revision of 2026-12-12).
+- the independent Codex post-plan reviews (round 1 NO-GO, 15 findings; round 2 NO-GO, items 2, 5, 7, 8, 10, 11, 13, 14 and findings 16-26; dispositions in `research.md`), the lead rulings of 2026-12-12 05:28Z on PD-2, PD-3 and PD-9, and the mission owner's rulings on PD-14, PD-16 and file ownership (revision 3 of 2026-12-12).
 
 Design draft: Claude Opus 5.5 (read-only), grounding in `research.md`. Implementation: Codex (sol), reviews: Claude (Sonnet, per the 2026-12-03 routing), so implementer and reviewer are always different models. Every reviewer, test-author and implementer prompt carries the lean posture block below, verbatim.
 
@@ -37,8 +37,11 @@ Program members of different projects can send, read, listen, reply, be woken an
 | PD-11 | Program deliveries are **excluded** from hosted handover (claim, replay, confirm) and reconcile: `not_found` for every caller. Chosen over gating four handlers: program wake runs on the attach channel, hosted dispatch has no program use, and no party evidence can then exist (R-h) | proposed (Codex finding 2 allowed either) |
 | PD-12 | One eligibility predicate, lease-deadline aware, for explicit targets, role expansion, snapshot, reply author and read access; expansion sorted by session id, first occurrence wins (R-e) | proposed |
 | PD-13 | Stale program acknowledgement: content-free `instruction_changed` notice to still-admitted holders on a digest change, reusing the project publish path; chosen over a scope note because it keeps Python parity for about +25 lines and no new schema (R-l) | proposed |
-| PD-14 | NFR-005 is owned by a one-time recorded baseline upgrade run (the `98388b5` binary is immutable), not a gated vector; `st-program-widened-reopen` dropped (R-k) | **for the lead** |
+| PD-14 | NFR-005 is owned by a one-time recorded baseline upgrade run (the `98388b5` binary is immutable), not a gated vector; `st-program-widened-reopen` dropped; the recovery input is a `controller snapshot` taken with the baseline (R-k) | **ruled** (worker B, mission owner, 2026-12-12) |
 | PD-15 | Schema edits mirrored by Go tests land with their Go change (staging rule, contracts plan); no red intermediate | proposed |
+| PD-16 | Qualified role addresses are `<project>:lead` and `<project>:worker` only (FR-002, Python parity); other roles are `request_invalid` format | **ruled** (mission owner, 2026-12-12) |
+| PD-17 | Program write authority keeps the frozen grant-first order; reads and writes require current project **and** program acknowledgements | **ruled** (mission owner, 2026-12-12; security folds from Codex r2) |
+| PD-18 | Replays of `message.ack` and `governance.acknowledge` recheck program access (replay hooks) | **ruled** (mission owner, 2026-12-12; security folds from Codex r2) |
 
 ## Technical Context
 
@@ -58,7 +61,7 @@ Program members of different projects can send, read, listen, reply, be woken an
 **Constraints**: C-001 to C-005; contracts first; no live host changes; lean-delivery@1.
 **Scale/Scope**:
 - 16 FRs and 6 NFRs;
-- 16 new vectors (15 slice-1, 1 wake), 2 new Go owning tests, 2 extended Go tests, 1 recorded upgrade run;
+- 17 new vectors (15 slice-1, 1 slice-4, 1 wake) and 1 amended (`identity-lockout-all-routes`), 2 new Go owning tests, 2 extended Go tests, 1 recorded upgrade run;
 - product about +520 to +760 lines: messaging +300 to +400, wake +130 to +180, governance +40 to +60, membership +20 to +35, storage +10, cli +20 to +35, api +5; harness (`internal/contracttest/run`) +40 to +70.
 
 ## Charter Check
@@ -94,24 +97,25 @@ flowchart LR
 
 ## Implementation Concern Map
 
-| IC | Concern | Files | FR/NFR |
+| IC | Concern | FR/NFR | WP |
 |---|---|---|---|
-| IC-01 | Contracts text and vectors | `docs/design/slice-1-contracts/**` (only the WP01 schema rows of the contracts plan), `slice-4a-contracts/{surfaces.md,contract-tests.md,vectors/**}`, `internal/contracttest/gates/testdata/**`, `internal/contracttest/gates/active_ids_test.go` | all (C-002) |
-| IC-02 | Role filter, eligibility, access port, stale notice, governance store widening | `internal/governance/{programs,shapes,api,inspect}.go`, `internal/membership/{standing,sessions}.go`, `internal/api/wire.go`, `internal/storage/migrate/frozen.go` (programs override), `internal/messaging/{program_access.go (new),api.go}`; the WP02 schema rows (program configure request, export input, governance-programs store) | FR-013, FR-014, NFR-005 |
-| IC-03 | Program send and reply, grammar check, inbox gate, delivery-operation gates, handover exclusion, retry scope and replay, messaging store widening, rollback test | `internal/messaging/{messages,deliveries,read,ack,handover,handover_reconcile}.go`, `frozen.go` (messages override), `internal/api/program_rollback_test.go` (new); the WP03 schema rows (message send request, messaging-messages store) | FR-001-4, 7, 11, 12, 15, NFR-001, 003 |
-| IC-04 | History and listen; route; CLI; harness hold | `internal/messaging/program_read.go` (new), `internal/storage/scan.go`, `internal/api/{op/op.go,routes_test.go}`, `internal/cli/{commands,slice2,client,client_test}.go`, `internal/contracttest/run/{timing,harness}.go`, slice-5 schemas | FR-005, FR-006, NFR-004 |
-| IC-05 | Wake event, handover skip and `reply_to_bus` | `internal/wake/{poller,notify,tools,mcp}.go`, `internal/wake/testdata/tool-schema-bundles.json`, `internal/contracttest/run/provider.go`, `slice-4a-contracts/schemas/local/mcp-tools.schema.json` | FR-008-10, NFR-002 |
-| IC-06 | Agent instructions, upgrade run, known limits, audit | `docs/agents/program-messaging.md` (new), `internal/cli/program_messaging_doc_test.go` (new) | FR-016, NFR-005, SC-001 evidence |
+| IC-01 | Contracts text, schemas without Go mirrors, vectors and fixtures | all (C-002) | WP01 |
+| IC-02 | Role filter, eligibility, access port, program stale notice, governance-ack replay, governance store widening | FR-013, FR-014, NFR-005 | WP02 |
+| IC-03 | Program send and reply, grammar check, inbox gate, delivery-operation gates (ack replay included), handover and reconcile exclusion, retry scope and replay, messaging store widening, rollback test | FR-001-4, 7, 11, 12, 15, NFR-001, 003 | WP03 |
+| IC-04 | History and listen; route; CLI; harness hold | FR-005, FR-006, NFR-004 | WP04 |
+| IC-05 | Wake event, handover skip and `reply_to_bus` | FR-008-10, NFR-002 | WP05 |
+| IC-06 | Agent instructions, upgrade run, known limits, audit | FR-016, NFR-005, SC-001 evidence | WP06 |
 
 ## Test budget (posture rule 3)
 
 **Layers:**
-- black-box HTTP vectors on the real binary own routing, grammar, eligibility, authority, history, replay and isolation;
-- one fake-provider vector owns the wake event (exact sequence, framing, secret exclusion, stale notice wake);
+- black-box HTTP vectors on the real binary own routing, grammar, eligibility, authority, history, replay and isolation; `ho-program-excluded` (slice-4) owns the hosted handover exclusion;
+- one fake-provider vector owns the wake event (exact sequence after enrollment, framing, secret exclusion, revoked-never-presented, stale notice wake);
 - `internal/wake` `TestReplyToBus` owns `reply_to_bus`;
 - `internal/api` `TestProgramSendRollback` owns NFR-003 (one forced rollback of a real multi-recipient program send);
-- `internal/cli` `TestLongPollDeadline` (extended) owns the CLI wait deadline; a CLI grammar test owns FR-016;
-- a one-time recorded baseline upgrade run owns NFR-005 (PD-14).
+- NFR-004: the existing `internal/api` `TestLongPollDeadlineWithEmptyResult` owns the server's wait-plus-one-second bound on the shared long poll; the extended `internal/cli` `TestLongPollDeadline` owns the CLI socket headroom; `msg-program-listen` owns release behaviour;
+- a CLI grammar test owns FR-016 and the program notice commands;
+- a one-time recorded baseline upgrade run owns NFR-005 (PD-14, ruled).
 
 **Must-cover security cases.** Each is in a named vector or test with a positive control on the same fixture:
 
@@ -119,34 +123,61 @@ flowchart LR
 |---|---|---|
 | Non-member (project outside the program): send, read refused; explicit target refused; no content | `msg-program-access` | `lead` reads only `P:` content of P |
 | Other program: a Q member cannot read P | `msg-program-access` | the Q member reads only `Q:` content of Q |
-| Role filter narrowed: an admitted worker with a pending delivery loses read, send, inspect, status, acknowledge, inbox and ack; gets no notice | `msg-program-role-filter` | the lead re-acknowledges and is admitted; gets the notice |
+| Only project standing stale (program ack current): read withheld | `msg-program-access` | a reader in a second project reads the same `P:` content; the re-acknowledged reader then reads it |
+| Role filter narrowed: an admitted worker with a pending delivery loses read, send, inspect, status, acknowledge (fresh and replayed), inbox and ack; gets no notice | `msg-program-role-filter` | the lead follows the notice's inspection, re-acknowledges and is admitted |
 | Expired-but-unswept holder excluded from every recipient path | `msg-program-room-wide` | an eligible holder of the same role receives |
+| Over-broad qualified role (`<project>:reviewer`) after a valid prefix: whole list refused | `msg-program-address-refused` | the valid target alone then succeeds |
 | Revoked sender and recipient lose the delivery view | `msg-program-delivery-view` | both succeed on the same message id before revocation; operator header view unchanged |
-| Revoked recipient (removed project, filtered role, stale ack) loses inbox and ack; deliveries stay pending; no hosted claim | `msg-program-inbox` | the addressee's first delivery is visible and acked; sender sees pending |
+| Revoked recipient (removed project, filtered role, stale ack) loses inbox, fresh ack and ack replay; deliveries stay pending | `msg-program-inbox` | the addressee's first delivery is visible and acked; sender sees pending |
+| Hosted handover never claims a program delivery | `ho-program-excluded` (slice-4) | the project delivery's claim succeeds |
+| Revoked recipient with a pending, never-presented program message is not woken | `wake-program-event` | after access returns, exactly one event for it |
 | Another member of the recipient's project never sees it (delivery, read, reconcile, project views; id collision) | `msg-program-isolation` | the program recipient sees only program content in `program.read` |
-| Revocation during a held read | `msg-program-held-revoked` | a remaining member reads the post-revocation message |
+| Revocation during a held read | `msg-program-held-revoked` | a remaining member re-acknowledges and reads the post-revocation message |
 | Revocation then replay (send and reply) | `msg-program-replay` | the earlier replays succeed |
-| Secret-free output (views, refusals, wake event) | closed exact bodies in every new vector; `wake-program-event` exact sequence | — |
+| Secret-free output (views, refusals, wake event) | closed exact bodies in every new vector; `wake-program-event` exact sequence (enrollment frame excluded) | — |
 | Forged, unregistered or undelivered `reply_to_bus` id | `TestReplyToBus` | an id replies once immediately after successful output |
 
 ## Work packages
 
 Two lanes over about 5 days. Codex implements each WP, so each WP prompt is self-contained:
 - paste the posture block;
-- name the owned files, the vectors to turn green, and the caps the WP raises (measured delta, reason, same commit);
+- name the owned files, the sanctioned out-of-map edits, the vectors to turn green, and the caps the WP raises (measured delta, reason, same commit);
 - give the exact commands: `gofmt -l`, targeted `go test`, the pin regenerations the WP triggers, one untagged `go test ./...`.
 
-Owned files are disjoint except three sequential hand-offs, each between WPs in lane A that run one after another: `internal/storage/migrate/frozen.go` (WP02 edits the `governance/programs` override, WP03 the `messaging/messages` override), `internal/messaging/api.go` (WP02 adds the `Programs` port, WP04 adds `programOps()` to `Ops()`), and `internal/buildgate/gates_test.go` (each WP raises only its own package rows; lane B touches only the `wake` row).
+**Ownership.** Every file has exactly one owning WP and the owned-file lists are disjoint. When a WP must touch a file another WP owns, it is listed below as a **sanctioned out-of-map edit** with its rationale; no other cross-WP edit is allowed. Paths under `docs/design/` are abbreviated `s1/` (slice-1-contracts), `s4/`, `s4a/`, `s5/`; `gates/` is `internal/contracttest/gates/`.
 
-| WP | Lane | Scope | Owned files (beyond IC) | Depends | Size |
-|---|---|---|---|---|---|
-| WP01 | A, day 1 | **Contracts.** Slice-1 and slice-4a surfaces, D83-D86 and the freeze-row pin, `program_team` fixture, the 15 slice-1 vectors and `wake-program-event`, the WP01 schema rows of the contracts plan (common defs, response schemas, new `program.read` schemas, `vector.schema.json`), index and count updates, the exact active lists (C15 list gains the 16 ids; slice-4a `wantIDs` gains `wake-program-event`). Vectors validate (`go test ./internal/contracttest/...`) and stay red on the binary. Untagged suite green | IC-01 | — | JSON-heavy; 0 product |
-| WP02 | A, day 2 | **Role filter, eligibility, access, notice.** `program.configure role_filter` (request, export and store schemas with their shapes and the `governance/programs` frozen override); inspect, acknowledge and status gates; `ProgramView.RoleFilter` through `api/wire.go`; messaging `Programs` port with `eligible()` and `access()`; `membership.LiveInProject` and the acknowledgement read for the notice; the notice in `configureProgram`. Runs the 5 existing program vectors; records a D84 delta if the notice changes one. Caps: governance, membership, messaging | IC-02 | WP01 | +90 to +140 |
-| WP03 | A, day 3 | **Send, reply, gates, retry.** R-d grammar `Check` with the `message.send` request schema; send path, snapshot and reply rule; inbox, delivery-view and ack gates; handover and reconcile exclusion; `deliveries.go` scope fix; send and reply `Scope` and `Replay` hooks; messaging store widening with its schema and frozen override; `TestProgramSendRollback`. **Early real-binary run of its own vectors only:** `msg-program-send-addressed`, `-room-wide`, `-kinds`, `-reply`, `-replay`, `-delivery-view`, `-inbox`. Cap: messaging | IC-03 | WP02 | +200 to +260 |
-| WP04 | A, day 4 | **History, listen, route, CLI.** `program.read` op and handler; its registration and `TestTransportTable` row; slice-5 enums and the slice-4b pin regeneration; `Bucket.ScanFrom`; CLI `program read`, `message send --program` with `--to` optional, the `program.read` socket deadline and its `TestLongPollDeadline` case; harness hold for `/v1/program/read` and `msg-program-held-revoked`. **Then the full slice-1 and slice-5 vectorgates** (WP03 and WP04 joined). Caps: messaging, cli, storage, api | IC-04 | WP03 | +80 to +130 |
-| WP05 | B, days 2-4 | **Wake.** Poller program candidates, event and handover skip; `reply_to_bus` with output-armed registration; descriptor, embedded table, count and testdata bundle in one commit; `notifications_exact` in the provider harness; `TestReplyToBus` first (fake client), then the slice-4a vectorgate with `wake-program-event` once WP03 (and WP02 for the notice) are in. Cap: wake | IC-05 | WP01 (tests); WP03 (vector) | +170 to +250 |
-| WP06 | B, day 5 | **Instructions, upgrade run, audit.** `docs/agents/program-messaging.md` and its grammar test; the baseline upgrade run with archived evidence (quickstart); known limitations; lean audit. The isolated-root walkthrough is optional evidence outside the acceptance budget | IC-06 | WP04, WP05 | +0 product |
-| — | days 5-6 | Mission review (Claude), post-merge Codex review, fixes, PR; merge before 2026-12-18 | — | all | — |
+| WP | Lane | Scope | Depends | Size |
+|---|---|---|---|---|
+| WP01 | A, day 1 | **Contracts.** Surfaces (slice-1, slice-4, slice-4a), D83-D86 and the freeze-row pin, the WP01 schema rows of the contracts plan, `program_team` fixture, the 15 slice-1 vectors, `ho-program-excluded`, `wake-program-event` with its fixture, the amended `identity-lockout-all-routes` and any program vector that gains the stale notice, index and count updates, the exact active lists. Vectors validate (`go test ./internal/contracttest/...`) and stay red on the binary. Untagged suite green | — | JSON-heavy; 0 product |
+| WP02 | A, day 2 | **Role filter, eligibility, access, notice.** `program.configure role_filter` (request, export and store schemas with their shapes and the `governance/programs` frozen override); inspect, acknowledge and status gates; `governance.acknowledge` program replay recheck; `ProgramView.RoleFilter` through `api/wire.go`; messaging `Programs` port with `eligible()` and `access()`; `membership.LiveInProject` and the acknowledgement read for the notice; the notice in `configureProgram` with the program notice body. Runs the 5 existing program vectors. Caps: governance, membership, messaging | WP01 | +100 to +150 |
+| WP03 | A, day 3 | **Send, reply, gates, retry.** R-d grammar `Check` with the `message.send` request schema; send path, snapshot and reply rule; authority order; inbox, delivery-view and ack gates and the `message.ack` replay hook; handover and reconcile exclusion; `deliveries.go` scope fix; send and reply `Scope` and `Replay` hooks; messaging store widening; `TestProgramSendRollback`. **Early real-binary run of its own vectors only:** `msg-program-send-addressed`, `-room-wide`, `-kinds`, `-reply`, `-replay`, `-delivery-view`, `-inbox`, and slice-4 `ho-program-excluded`. Cap: messaging | WP02 | +210 to +270 |
+| WP04 | A, day 4 | **History, listen, route, CLI.** `program.read` op, handler and shape test; registration and `TestTransportTable` row; slice-5 enums and the slice-4b pin regeneration; `Bucket.ScanFrom`; CLI `program read`, `message send --program` with `--to` optional, the `program.read` socket deadline and its `TestLongPollDeadline` case; harness hold and schedule hook for `/v1/program/read`, `msg-program-listen` and `msg-program-held-revoked`. **Then the full slice-1, slice-4 and slice-5 vectorgates** (WP03 and WP04 joined). Caps: messaging, cli, storage, api | WP03 | +80 to +130 |
+| WP05 | B, days 2-4 | **Wake.** Poller program candidates, event and handover skip; `reply_to_bus` with output-armed registration; descriptor, embedded table, count and bundle in one commit; `notifications_mark`/`notifications_exact` in the provider harness; `TestReplyToBus` first (fake client), then the slice-4a vectorgate with `wake-program-event` once WP03 (and WP02 for the notice) are in. Cap: wake | WP01 (tests); WP03 (vector) | +180 to +260 |
+| WP06 | B, day 5 | **Instructions, upgrade run, audit.** `docs/agents/program-messaging.md` (including the program notice commands) and its grammar test; the baseline upgrade run with archived evidence (quickstart); known limitations; lean audit. The isolated-root walkthrough is optional evidence outside the acceptance budget | WP04, WP05 | +0 product |
+| — | days 5-6 | Mission review (Claude), post-merge Codex review, fixes, PR; merge before 2026-12-18 | all | — |
+
+**Owned files**
+
+- **WP01:** `s1/{surfaces.md,freeze.md,contract-tests.md}`; `s1/schemas/common.schema.json`; `s1/schemas/http/{message.send.response,program.read.request,program.read.response,program.configure.response,program.status.response}.schema.json`; `s1/schemas/cli/{message.send.response,program.read.response,program.configure.response,program.status.response}.schema.json`; `s1/schemas/vector.schema.json`; `s1/vectors/{program-messaging.json,identity-lockout.json}` and the existing program vector file if the notice changes it; `s1/vectors/fixtures/program_team.json`; `s4/{surfaces.md,contract-tests.md,vectors/handover.json}`; `s4a/{surfaces.md,contract-tests.md,vectors/wake-notify.json,vectors/fixtures/wake-program-channel.json}` (new fixture extending `wake-notify-channel`); `gates/testdata/{freeze-rows.txt,frozen-vector-ids.txt}`; `gates/active_ids_test.go`.
+- **WP02:** `internal/governance/{programs,shapes,api,inspect}.go` and their tests; `internal/membership/{standing,sessions,join}.go` and their tests; `internal/api/wire.go`; `internal/storage/migrate/frozen.go`; `internal/messaging/{program_access.go (new),program_access_test.go (new),api.go,instruction.go}`; `s1/schemas/http/program.configure.request.schema.json`, the CLI export-file input schema, `s1/schemas/store/governance-programs.schema.json`; `internal/buildgate/gates_test.go`.
+- **WP03:** `internal/messaging/{messages,deliveries,read,ack,handover,handover_reconcile}.go` and their tests; `internal/api/program_rollback_test.go` (new); `s1/schemas/http/message.send.request.schema.json`, `s1/schemas/store/messaging-messages.schema.json`.
+- **WP04:** `internal/messaging/{program_read.go,program_read_test.go}` (new); `internal/storage/scan.go` and its test; `internal/api/{op/op.go,routes_test.go}`; `internal/cli/{commands,slice2,client,client_test}.go`; `internal/contracttest/run/{timing,harness}.go`; `s5/schemas/local/log-line.schema.json`, `s5/schemas/{http,cli}/controller.status.response.schema.json`; `gates/testdata/` slice-4b pin file.
+- **WP05:** `internal/wake/{poller,notify,tools,mcp}.go` and `internal/wake/{tools_test,poller_test}.go`; `internal/wake/testdata/tool-schema-bundles.json`; `internal/contracttest/run/provider.go`; `s4a/schemas/local/mcp-tools.schema.json`.
+- **WP06:** `docs/agents/program-messaging.md` (new); `internal/cli/program_messaging_doc_test.go` (new).
+
+**Sanctioned out-of-map edits**
+
+| WP | File (owner) | Edit | Rationale |
+|---|---|---|---|
+| WP01 | `internal/wake/tools.go` (WP05) | the embedded copies of the CLI response schemas WP01 changes | `TestToolSchemaDefinitionsMatchContracts` compares them with the contracts in the same commit |
+| WP01 | `internal/wake/tools_test.go` (WP05) | the common-definition count (63 plus the new definitions) | same test counts `common.schema.json` definitions |
+| WP01 | `internal/wake/testdata/tool-schema-bundles.json` (WP05) | regenerate the advertised bundles | bundle equality resolves the widened `message_view` and send response |
+| WP03 | `internal/storage/migrate/frozen.go` (WP02) | the `messaging/messages` format-3 override only | `TestFrozenFormat3MatchesLiveFamilies` needs it in the commit that widens the live shape |
+| WP03 | `internal/buildgate/gates_test.go` (WP02) | the `messaging` row | cap raised by measured delta in the introducing commit |
+| WP04 | `internal/messaging/api.go` (WP02) | add `s.programReadOps()` to `Ops()` | route registration belongs with the handler and its table test |
+| WP04 | `internal/buildgate/gates_test.go` (WP02) | the `messaging`, `cli`, `storage`, `api` rows | cap raised by measured delta |
+| WP05 | `internal/buildgate/gates_test.go` (WP02) | the `wake` row | cap raised by measured delta (lane B; a different line from lane A's rows) |
+| WP02 | `internal/cli/slice2.go` (WP04) | only if the export file is parsed in Go rather than by schema | `role_filter` must reach `program.configure`; WP02 runs before WP04 in lane A |
 
 ## Risks
 
@@ -154,10 +185,10 @@ Owned files are disjoint except three sequential hand-offs, each between WPs in 
 |---|---|---|
 | likely | Size caps exceeded in messaging, wake and membership | Raise by measured delta in the introducing WP's commit |
 | likely | A reused path projects `program:` as a project (envelope scope at `deliveries.go:157`) | WP03 fix plus `msg-program-isolation` |
-| likely | A historical party reads or consumes after revocation | PD-3 gates, PD-11 exclusion; `msg-program-delivery-view`, `msg-program-inbox` |
-| plausible | The R-l notice changes an existing program vector's inbox | WP02 runs them; recorded D84 delta |
-| plausible | Vector volume (a three-project fixture, 15 vectors) slips WP01 | Fixture first; reuse `wake-two-projects` and `msg-delivery-other-project` patterns |
-| plausible | A WP01 edit turns a mirrored Go test red | Staging rule (contracts plan): move the edit to the WP that makes it green |
+| likely | A historical party reads, consumes or replays after revocation | PD-3 gates and replay hooks, PD-11 exclusion; `msg-program-delivery-view`, `msg-program-inbox`, `msg-program-role-filter` |
+| plausible | The R-l notice changes an existing program vector's inbox | WP01 writes the expected notice now; recorded D84 delta |
+| plausible | Vector volume (a three-project fixture, 17 new vectors) slips WP01 | Fixture first; reuse `wake-two-projects` and `msg-delivery-other-project` patterns |
+| plausible | A WP01 edit turns a mirrored Go test red | Staging rule: the sanctioned mirror edits above, otherwise move the edit to the owning WP |
 | plausible | No contract-clock technique to expire a lease before the sweep | The `room-wide` expired-holder step moves to a WP03 messaging Go test |
 | plausible | Schedule: 5 implementation days leave little slack before 2026-12-18 | WP06 holds no product code; the walkthrough is optional |
 
@@ -171,7 +202,7 @@ Owned files are disjoint except three sequential hand-offs, each between WPs in 
 - An unknown role in `role_filter` admits nobody; an empty program-wide snapshot publishes to history only.
 - `not_found` versus `not_member` on an unknown program reveals whether a program id exists.
 - A recipient that permanently loses access leaves its program delivery `pending` (the state machine's rule).
-- Downgrade after the first program write needs a pre-write snapshot and loses every later write.
+- Downgrade after the first program write needs a `controller snapshot` taken before it and loses every later write.
 
 ## Lean posture
 
