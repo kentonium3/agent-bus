@@ -58,7 +58,9 @@
       "enum": [
         "delivery_stalled",
         "handover_uncertain",
-        "not_begun"
+        "not_begun",
+        "inactive",
+        "assignee_gone"
       ]
     },
     "subject": {

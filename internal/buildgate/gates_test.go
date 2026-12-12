@@ -28,18 +28,18 @@ type budget struct {
 const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/slice-1-contracts", "internal/hostedtransport", "internal/hostedtransport/t3double", "internal/contracttest/clockwire"
 
 var budgets = []budget{
-	{"contract", 1354, []string{"internal/contract", "internal/core", embeddedContracts}}, // WP03: measured -2 after promoting the catalogue entry
+	{"contract", 1369, []string{"internal/contract", "internal/core", embeddedContracts}}, // WP02: measured +15 for inactivity policy default and rule constants
 	{"platform", 2005, []string{"internal/platform"}},                                     // kentonium3/agent-bus#88a: measured +95 for Windows service log
-	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
+	{"storage", 3384, []string{"internal/storage"}},                                       // WP02: measured +34 for format-3 shapes, capacity layout and lazy additive families
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1302, []string{"internal/governance"}},
-	{"membership", 5232, []string{"internal/membership"}}, // lead recalibration 2026-12-08: fold 5 hosted lease keeper (item 6 A)
-	{"messaging", 2421, []string{"internal/messaging"}},   // #143: min(2450, 2351 * 103 / 100)
+	{"membership", 5260, []string{"internal/membership"}}, // WP06: measured +28 for pending-work departure and continuity-return hooks
+	{"messaging", 2865, []string{"internal/messaging"}},   // WP06: measured +167 for inactivity deadlines, assignee episodes and alert text
 	{"roster", 357, []string{"internal/roster"}},
-	{"manager", 550, []string{"internal/manager"}},
+	{"manager", 603, []string{"internal/manager"}},           // WP06: measured +53 for rule-specific episode retention and queued-alert guards
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2134, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction
-	{"cli", 7199, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-11: post-merge keeper fold +21 and macOS TTY fix +48, measured (was 7157 on 2026-12-08)
+	{"cli", 7213, []string{"internal/cli", "cmd/agent-bus"}}, // WP08: measured +11 for lifecycle help descriptions; exact measured count
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
 	{"transport", 749, []string{hostedTransport}},            // WP05: measured +13 for decoding the thread archive state
 	{"t3double", 583, []string{hostedDouble}},                // WP05: measured +4 for archived-thread projection fixtures

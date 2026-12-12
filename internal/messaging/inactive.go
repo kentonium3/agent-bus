@@ -1,0 +1,149 @@
+package messaging
+
+import (
+	"time"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+func (s *Service) inactiveDeadline(tx *storage.Tx, d deliveryRecord) (time.Time, error) {
+	activity, err := contract.ParseTime(d.LastActivityAt)
+	if err != nil {
+		return time.Time{}, err
+	}
+	ref, err := s.deliveryRef(tx, d)
+	if err != nil {
+		return time.Time{}, err
+	}
+	expiry, found, err := s.deps.Policy.Expiry(tx, ref.Project)
+	return activity.Add(time.Duration(core.InactiveSeconds(expiry, found)) * time.Second), err
+}
+
+func (s *Service) armInactive(tx *storage.Tx, d deliveryRecord) error {
+	deadline, err := s.inactiveDeadline(tx, d)
+	if err != nil {
+		return err
+	}
+	if err := s.deleteInactive(tx, d.ID); err != nil {
+		return err
+	}
+	return s.owned.In(tx).PutIndex("deadlines", deadlineKey(deadline, core.RuleInactive, d.ID), nil)
+}
+
+func (s *Service) deleteInactive(tx *storage.Tx, id string) error {
+	return s.owned.In(tx).DeleteScanned("deadlines", func(key []any, _ []byte) (bool, error) {
+		return key[1] == core.RuleInactive && key[2] == id, nil
+	})
+}
+
+func (s *Service) applyInactive(tx *storage.Tx, due core.Due) error {
+	bucket, key := s.owned.In(tx), deadlineKey(due.Deadline, core.RuleInactive, due.Subject)
+	_, found, err := bucket.Get("deadlines", key)
+	if err != nil || !found {
+		return err
+	}
+	defer tx.Change(tx.CurrentChange())
+	tx.Change(storage.Change{By: "rule", Name: core.RuleInactive})
+	d, found, err := s.loadDelivery(tx, due.Subject)
+	if err != nil {
+		return err
+	}
+	if err := bucket.Delete("deadlines", key); err != nil {
+		return err
+	}
+	if !found || d.Consumption != "leased" || d.LastActivityAt == "" {
+		return nil
+	}
+	deadline, err := s.inactiveDeadline(tx, d)
+	// Activity deletes the previous key, so a surviving key belongs to the
+	// current episode. A policy extension moves it forward; a shorter policy
+	// must not silently discard this episode's inactivity detection.
+	if err != nil {
+		return err
+	}
+	if tx.Now().Before(deadline) {
+		return s.armInactive(tx, d)
+	}
+	o, found, err := s.loadObligation(tx, d.Message.ID, d.Recipient)
+	if err != nil || !found || o.State != "open" {
+		return err
+	}
+	ref, err := s.deliveryRef(tx, d)
+	if err != nil {
+		return err
+	}
+	return s.deps.StallHook.Stalled(tx, ref, core.RuleInactive, due.Deadline)
+}
+
+func (s *Service) pendingWork(tx *storage.Tx, sessionID string) ([]deliveryRecord, error) {
+	var deliveries []deliveryRecord
+	err := s.scanObligations(tx, nil, func(o obligationRecord) error {
+		if o.Assignee != sessionID || o.State != "open" {
+			return nil
+		}
+		d, err := s.obligationDelivery(tx, o)
+		if err == nil && d.Consumption == "pending" {
+			deliveries = append(deliveries, d)
+		}
+		return err
+	})
+	return deliveries, err
+}
+
+func (s *Service) NoteAssigneeGone(tx *storage.Tx, sessionID string, at time.Time) error {
+	deliveries, err := s.pendingWork(tx, sessionID)
+	if err != nil {
+		return err
+	}
+	for _, d := range deliveries {
+		ref, err := s.deliveryRef(tx, d)
+		if err != nil {
+			return err
+		}
+		if err := s.deps.StallHook.Stalled(tx, ref, core.RuleAssigneeGone, at); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) NoteAssigneeReturn(tx *storage.Tx, sessionID string, at time.Time) error {
+	deliveries, err := s.pendingWork(tx, sessionID)
+	if err != nil {
+		return err
+	}
+	for _, d := range deliveries {
+		ref, err := s.deliveryRef(tx, d)
+		if err != nil {
+			return err
+		}
+		deadline, err := s.notBegunDeadline(tx, ref.Project, at)
+		if err != nil {
+			return err
+		}
+		d.EpisodeSeq = d.episode() + 1
+		if err := s.saveDeliveryAndStamp(tx, &d); err != nil {
+			return err
+		}
+		if err := s.deleteNotBegun(tx, d.ID); err != nil {
+			return err
+		}
+		if err := s.addNotBegun(tx, d.ID, deadline); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// WorkStallState supplies the new rules' counter and the assignee's membership
+// state without changing the claim-based episodes returned by DeliveryState.
+func (s *Service) WorkStallState(tx *storage.Tx, id string) (episode uint64, current bool, err error) {
+	d, found, err := s.loadDelivery(tx, id)
+	if err != nil || !found {
+		return 0, false, err
+	}
+	member, found, err := s.deps.Members.Session(tx, d.Recipient)
+	return d.episode(), found && liveSession(member), err
+}

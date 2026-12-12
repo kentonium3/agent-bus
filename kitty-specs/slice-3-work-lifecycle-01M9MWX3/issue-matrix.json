@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#114": {
+      "evidence_ref": "kentonium3/agent-bus#114 stays open: promises, waits and #114 are a separate mission awaiting Kent (lead ruling, 2026-12-12); slice 3 spec lists it as out of scope",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

@@ -4,6 +4,8 @@ const (
 	RuleSessionLease      = "session_lease"
 	RuleRetirement        = "retirement"
 	RuleIntentDeadline    = "intent_deadline"
+	RuleInactive          = "inactive"
+	RuleAssigneeGone      = "assignee_gone"
 	RuleNotBegun          = "not_begun"
 	RuleHandoverUncertain = "handover_uncertain"
 	RuleDeliveryStalled   = "delivery_stalled"
@@ -41,7 +43,11 @@ func ruleOrder(rule string) int {
 		return 4
 	case RuleIntentDeadline:
 		return 5
-	default:
+	case RuleInactive:
 		return 6
+	case RuleAssigneeGone:
+		return 7
+	default:
+		return 8
 	}
 }

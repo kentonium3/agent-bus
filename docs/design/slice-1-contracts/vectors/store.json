@@ -2320,9 +2320,9 @@
             },
             "ignore": [
               "/data/delivery/effect_key",
-              "/data/delivery/updated_at",
               "/data/session/lease_deadline"
             ],
+            "bind": {"/data/delivery/updated_at": "activity.st-c1"},
             "vars": {
               "/data/delivery/id": "d.20",
               "/data/delivery/message": "m.20",
@@ -2655,6 +2655,8 @@
               {
                 "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
                 "body": {
+                  "last_activity_at": "2000-01-01T00:00:00.000Z",
+                  "episode_seq": 2,
                   "schema_version": 1,
                   "id": "d-example0000000000000000127",
                   "revision": 1,
@@ -2693,6 +2695,7 @@
                   "/effect_key"
                 ],
                 "vars": {
+                  "/last_activity_at": "activity.st-c1",
                   "/id": "d.20",
                   "/message/id": "m.20",
                   "/recipient": "worker.session",
@@ -3503,9 +3506,9 @@
             },
             "ignore": [
               "/data/delivery/effect_key",
-              "/data/delivery/updated_at",
               "/data/session/lease_deadline"
             ],
+            "bind": {"/data/delivery/updated_at": "activity.st-g"},
             "vars": {
               "/data/delivery/id": "d.r",
               "/data/delivery/message": "m.r",
@@ -3649,6 +3652,8 @@
               {
                 "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
                 "body": {
+                  "last_activity_at": "2000-01-01T00:00:00.000Z",
+                  "episode_seq": 2,
                   "schema_version": 1,
                   "id": "d-example0000000000000000055",
                   "revision": 1,
@@ -3687,6 +3692,7 @@
                   "/effect_key"
                 ],
                 "vars": {
+                  "/last_activity_at": "activity.st-g",
                   "/id": "d.r",
                   "/last_change/actor": "worker.session",
                   "/message/id": "m.r",
@@ -3900,9 +3906,9 @@
             },
             "ignore": [
               "/data/delivery/effect_key",
-              "/data/delivery/updated_at",
               "/data/session/lease_deadline"
             ],
+            "bind": {"/data/delivery/updated_at": "activity.st-request-expiry"},
             "vars": {
               "/data/delivery/id": "d.x",
               "/data/delivery/message": "m.x",
@@ -4196,6 +4202,8 @@
               {
                 "schema": "urn:agent-bus:contract:store.messaging.deliveries:1",
                 "body": {
+                  "last_activity_at": "2000-01-01T00:00:00.000Z",
+                  "episode_seq": 2,
                   "schema_version": 1,
                   "id": "d-example0000000000000000055",
                   "revision": 1,
@@ -4233,6 +4241,7 @@
                   "/effect_key"
                 ],
                 "vars": {
+                  "/last_activity_at": "activity.st-request-expiry",
                   "/id": "d.x",
                   "/message/id": "m.x",
                   "/recipient": "worker.session",

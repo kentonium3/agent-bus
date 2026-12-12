@@ -32,7 +32,7 @@ func TestCompositeScanBoundaries(t *testing.T) {
 	} {
 		t.Run(tc.family, func(t *testing.T) {
 			ownerName, family, _ := strings.Cut(tc.family, "/")
-			s := tempStore(t, []Family{{tc.family, Index, indexShape(nil)}}, nil)
+			s := tempStore(t, []Family{{tc.family, Index, indexShape(nil), false}}, nil)
 			owner := s.Owner(ownerName)
 			mustOK(t, s.Update(func(tx *Tx) error {
 				stampTestTx(tx)
@@ -73,8 +73,8 @@ func checkScan(t *testing.T, scan scanMethod, family string, bound []any, want [
 
 func TestSessionScanPrefixLengthsAndInvalidKeys(t *testing.T) {
 	s := tempStore(t, []Family{
-		{"membership/session_by_conversation", Index, indexShape(nil)},
-		{"membership/sessions", Index, indexShape(nil)},
+		{"membership/session_by_conversation", Index, indexShape(nil), false},
+		{"membership/sessions", Index, indexShape(nil), false},
 	}, nil)
 	owner := s.Owner("membership")
 	const family = "session_by_conversation"
@@ -138,7 +138,7 @@ func TestSessionScanPrefixLengthsAndInvalidKeys(t *testing.T) {
 
 func TestScanMixedKeyExtremesAndInvalidBounds(t *testing.T) {
 	const family = "policies"
-	s := tempStore(t, []Family{{"governance/policies", Index, indexShape(nil)}}, nil)
+	s := tempStore(t, []Family{{"governance/policies", Index, indexShape(nil), false}}, nil)
 	owner := s.Owner("governance")
 	keys := [][]any{{"a", uint64(0)}, {"a", uint64(math.MaxUint64)}, {"ab", uint64(0)}}
 	mustOK(t, s.Update(func(tx *Tx) error {
@@ -183,7 +183,7 @@ func TestScanMixedKeyExtremesAndInvalidBounds(t *testing.T) {
 
 func TestScanToReportsMalformedKeyAfterInclusiveBound(t *testing.T) {
 	const family = "policies"
-	s := tempStore(t, []Family{{"governance/policies", Index, indexShape(nil)}}, nil)
+	s := tempStore(t, []Family{{"governance/policies", Index, indexShape(nil), false}}, nil)
 	owner := s.Owner("governance")
 	valid := []any{"a", uint64(0)}
 	mustOK(t, s.Update(func(tx *Tx) error {

@@ -58,7 +58,7 @@ func TestCommandTable(t *testing.T) {
 		"session.leave conversation",
 		"session.status project conversation session include-departed",
 		"session.remove conversation session dry-run confirm",
-		"message.send conversation kind to subject body-file",
+		"message.send conversation kind to relates-to subject body-file",
 		"message.reply conversation reply-to body-file",
 		"message.read conversation kind limit after wait",
 		"message.ack conversation delivery cursor",
@@ -67,8 +67,9 @@ func TestCommandTable(t *testing.T) {
 		"message.reconcile conversation delivery facet outcome evidence effect-key reference note-file",
 		"work.assign conversation assignee subject body-file work-ref allow-not-wake-ready",
 		"work.begin conversation delivery evidence effect-key reference note-file",
+		"work.defer conversation delivery no-external-effect", // Risk: the declaration must be a flag-only boolean.
 		"work.finish conversation request outcome body-file evidence effect-key reference note-file",
-		"work.cancel conversation request force",
+		"work.cancel conversation request force reason",
 		"work.read conversation view",
 		"project.roster conversation project role machine provider capability",
 		"wake.configure conversation conduct wake wake-group-progress",
@@ -110,8 +111,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 48 {
-		t.Errorf("got %d result shape rows, want 48", len(resultShapes))
+	if len(resultShapes) != 49 {
+		t.Errorf("got %d result shape rows, want 49", len(resultShapes))
 	}
 }
 

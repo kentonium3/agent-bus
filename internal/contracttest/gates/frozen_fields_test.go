@@ -749,6 +749,56 @@ func applyFrozenFamilyChanges(id string, vector map[string]any) {
 		moveFrozenFamilyCount(vector, 1, "/expect/bind", 22, 24)
 		moveFrozenFamilyCount(vector, 1, "/expect/differs", 27, 29)
 	}
+	applyFrozenCapacityChange(id, vector)
+}
+
+// D83 (2026-12-12) inserts only messaging/capacity in the D29 status
+// surfaces. Apply the exact row and count-pointer shifts to the baseline;
+// the full comparison still rejects changes to this row or any sibling.
+func applyFrozenCapacityChange(id string, vector map[string]any) {
+	insert := func(index int, path string) {
+		fields, key := frozenStepField(vector, index, path)
+		families := frozenArray(fields[key])
+		if len(families) == 30 {
+			fields[key] = slices.Insert(families, 18, any(map[string]any{
+				"name": "messaging/capacity", "owner": "messaging", "kind": "record",
+				"records": json.Number("0"), "read": "controller.status",
+			}))
+		}
+	}
+	for _, site := range sliceFiveFamilySteps {
+		if site.id == id {
+			insert(site.index, "/expect/body/data/families")
+		}
+	}
+	if id == "stat-cli-invalid-response" {
+		insert(0, "/harness/args/response/body/data/families")
+	}
+	for _, site := range sliceFiveIndexedFamilySteps {
+		if site.id != id {
+			continue
+		}
+		fields, key := frozenStepField(vector, site.index, "/expect/ignore")
+		var rebased []any
+		for _, pointer := range frozenArray(fields[key]) {
+			path, _ := pointer.(string)
+			if path == frozenFamilyCountPath(18) {
+				rebased = append(rebased, frozenFamilyCountPath(18))
+			}
+			for i := 18; i < 30; i++ {
+				if path == frozenFamilyCountPath(i) {
+					pointer = frozenFamilyCountPath(i + 1)
+					break
+				}
+			}
+			rebased = append(rebased, pointer)
+		}
+		fields[key] = rebased
+	}
+	if id == "stat-retry-family-refused" {
+		moveFrozenFamilyCount(vector, 1, "/expect/bind", 24, 25)
+		moveFrozenFamilyCount(vector, 1, "/expect/differs", 29, 30)
+	}
 }
 
 func insertFrozenFamilies(vector map[string]any, index int, path string) {
@@ -823,7 +873,7 @@ func moveFrozenFamilyCount(vector map[string]any, index int, path string, from, 
 
 func TestFrozenSliceFiveFamilyChangesRejectOtherChanges(t *testing.T) {
 	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/data/families/3/read", "controller.status", "work.read")
-	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/21/records", json.Number("1"), json.Number("0"))
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/22/records", json.Number("1"), json.Number("0"))
 }
 
 // D30 adds one workspace reference field at each of these restore join steps.
@@ -1088,6 +1138,8 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 	if id, ok := strings.CutPrefix(label, "frozen vector "); ok {
 		applyFrozenCurrentFormat(id, old)
 		applyFrozenFormatThree(id, old)
+		applyFrozenWorkActivity(id, old)
+		applyFrozenBegunCancellation(id, old, current)
 		applyFrozenLeaseExpiryChanges(id, old)
 		applyFrozenLaunchProofChanges(id, old)
 	}
@@ -1511,4 +1563,51 @@ func TestFrozenFieldsRejectsSliceFiveChange(t *testing.T) {
 	if got := checkFrozenFields(control); !slices.Equal(got, want) {
 		t.Fatalf("failures = %q, want %q", got, want)
 	}
+}
+
+// D83 adds begin activity facts to these exact frozen delivery records.
+func applyFrozenWorkActivity(id string, vector map[string]any) {
+	sites := map[string][2]int{"st-c1": {1, 11}, "st-g": {4, 10}, "st-request-expiry": {2, 10}}
+	site, ok := sites[id]
+	if !ok {
+		return
+	}
+	steps := frozenArray(vector["steps"])
+	expect := frozenObject(frozenObject(steps[site[0]])["expect"])
+	ignore := frozenArray(expect["ignore"])
+	expect["ignore"] = slices.DeleteFunc(ignore, func(value any) bool { return value == "/data/delivery/updated_at" })
+	expect["bind"] = map[string]any{"/data/delivery/updated_at": "activity." + id}
+	replaceFrozenField(vector, site[1], "/store/records/0/body/last_activity_at", nil, "2000-01-01T00:00:00.000Z")
+	replaceFrozenField(vector, site[1], "/store/records/0/body/episode_seq", nil, json.Number("2"))
+	replaceFrozenField(vector, site[1], "/store/records/0/vars/~1last_activity_at", nil, "activity."+id)
+}
+
+// Slice 3 freeze row D83 replaces only the begun-cancel expectation and inserts
+// one assignee notice read. Pin both complete additions before normalizing;
+// every original request, final read and sibling vector remains compared.
+func applyFrozenBegunCancellation(id string, old, current map[string]any) {
+	if id != "work-cancel-begun" {
+		return
+	}
+	oldSteps, steps := frozenArray(old["steps"]), frozenArray(current["steps"])
+	if len(oldSteps) != 4 || len(steps) != 5 {
+		return
+	}
+	for _, pin := range []struct {
+		value any
+		want  string
+	}{
+		{frozenObject(steps[2])["expect"], "13d8de6d5fd518d893277764e9d3cf715523635d3958ef145df5f9e39cda6aab"},
+		{steps[3], "0507350e2144fcf60bc7ed9d40f331af53bbc68e875a29e6ef1b3251888e5c84"},
+	} {
+		raw, err := json.Marshal(pin.value)
+		if err != nil || fmt.Sprintf("%x", sha256.Sum256(raw)) != pin.want {
+			return
+		}
+	}
+	if old["title"] == "Once begun, a cancel without force is refused" {
+		old["title"] = "Begun cancellation notifies only the assignee and keeps work open"
+	}
+	frozenObject(oldSteps[2])["expect"] = frozenObject(steps[2])["expect"]
+	old["steps"] = slices.Insert(oldSteps, 3, steps[3])
 }

@@ -22,7 +22,8 @@ var (
 		contract.RequiredMember("claim_epoch", epochShape),
 		contract.RequiredMember("handover_lease", nullable(object(contract.RequiredMember("holder", sessionIDShape), contract.RequiredMember("handover_epoch", epochShape), contract.RequiredMember("deadline", timeShape)))),
 		contract.RequiredMember("handover_epoch", epochShape), contract.RequiredMember("evidence", array(evidenceShape)), contract.RequiredMember("external_effect", nullable(enum("unknown"))),
-		optional("pending_since", timeShape),
+		optional("pending_since", timeShape), optional("last_activity_at", timeShape), optional("episode_seq", sequenceShape),
+		optional("last_defer", object(contract.RequiredMember("at", timeShape), contract.RequiredMember("by", sessionIDShape))),
 	)
 )
 

@@ -184,6 +184,12 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 31536000
+        },
+        "stall_inactive_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 31536000,
+          "description": "Optional; omission means 3600 seconds. Existing policy digests are unchanged."
         }
       },
       "required": [
@@ -612,7 +618,9 @@
           "enum": [
             "delivery_stalled",
             "handover_uncertain",
-            "not_begun"
+            "not_begun",
+            "inactive",
+            "assignee_gone"
           ]
         },
         "delivery": {
@@ -725,6 +733,18 @@
         },
         "created_at": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "relates_to": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            }
+          },
+          "required": [
+            "request"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -815,6 +835,18 @@
         },
         "created_at": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "relates_to": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            }
+          },
+          "required": [
+            "request"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1057,6 +1089,61 @@
         },
         "delivery": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_view"
+        },
+        "cancellation": {
+          "type": "object",
+          "properties": {
+            "requested_by": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+            },
+            "requested_at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          },
+          "required": [
+            "requested_by",
+            "requested_at"
+          ],
+          "additionalProperties": false
+        },
+        "last_defer": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          },
+          "required": [
+            "at"
+          ],
+          "additionalProperties": false
+        },
+        "stall": {
+          "type": "object",
+          "properties": {
+            "rule": {
+              "enum": [
+                "not_begun",
+                "inactive",
+                "delivery_stalled",
+                "handover_uncertain",
+                "assignee_gone"
+              ]
+            },
+            "since": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          },
+          "required": [
+            "rule",
+            "since"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -1450,11 +1537,14 @@
                 "not_json",
                 "not_allowed",
                 "kind_not_allowed",
+                "kind",
                 "unknown_intent",
                 "self_address",
                 "membership_changed",
                 "duplicate_item",
-                "content_type"
+                "content_type",
+                "cancel_not_requested",
+                "relates_to_recipients"
               ]
             },
             "limit_bytes": {

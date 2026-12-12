@@ -18,7 +18,7 @@ func digestAndGeneration(t *testing.T, s *Store) (digest string, generation uint
 }
 
 func TestContentDigest(t *testing.T) {
-	families := []Family{projectFamily(), {"identity/credential_by_hash", Index, indexShape(textShape)}}
+	families := []Family{projectFamily(), {"identity/credential_by_hash", Index, indexShape(textShape), false}}
 	first := func(s *Store, tx *Tx) error {
 		stampTestTx(tx)
 		meta, err := tx.Meta()

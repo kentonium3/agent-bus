@@ -16,6 +16,7 @@
             "ok",
             "choice_required",
             "recipient_unknown",
+            "not_found",
             "role_vacant",
             "session_expired",
             "not_member",

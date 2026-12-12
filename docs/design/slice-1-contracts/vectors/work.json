@@ -8666,7 +8666,7 @@
     },
     {
       "id": "work-cancel-begun",
-      "title": "Once begun, a cancel without force is refused",
+      "title": "Begun cancellation notifies only the assignee and keeps work open",
       "cites": [
         "K-18",
         "OI-62"
@@ -8881,21 +8881,155 @@
             "/http/body/request": "m.r"
           },
           "expect": {
-            "status": 409,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.work.cancel.response:1",
             "body": {
               "schema_version": 1,
               "operation": "work.cancel",
-              "status": "refused",
-              "code": "state_conflict",
-              "message": "The object's current state does not allow this change.",
-              "data": null,
-              "next_step": {
-                "text": "Read the current state, decide, and send a new request.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "leased",
+                    "handover": "not_handed"
+                  }
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "claim_epoch": 1,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "effects": [
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ],
+                "cancellation_requested": true
               },
+              "next_step": null,
               "warnings": [],
               "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at"
+            ],
+            "vars": {
+              "/data/obligation/request": "m.r",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.r",
+              "/data/delivery/id": "d.r",
+              "/data/delivery/message": "m.r",
+              "/data/delivery/recipient": "worker.session"
+            },
+            "templates": {
+              "/data/effects/0/target": "{m.r}/{worker.session}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "question"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000092",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000091",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000008",
+                        "session": "s-example0000000000000000023",
+                        "role": "lead"
+                      },
+                      "to": [
+                        "s-example0000000000000000020"
+                      ],
+                      "subject": "Cancellation requested",
+                      "body": "The requester asks you to stop. Use work finish --outcome cancelled if no work happened, or report completed/failed honestly.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z",
+                      "relates_to": {
+                        "request": "m-example0000000000000000054"
+                      }
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "ignore": [
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at"
+            ],
+            "bind": {
+              "/data/items/0/message/id": "m.notice",
+              "/data/items/0/delivery/id": "d.notice"
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/items/0/message/sender/agent": "lead.agent",
+              "/data/items/0/message/sender/session": "lead.session",
+              "/data/items/0/message/to/0": "worker.session",
+              "/data/items/0/message/relates_to/request": "m.r"
             }
           }
         },

@@ -12,8 +12,8 @@ func TestTransportTable(t *testing.T) {
 	store := storagetest.TempStore(t, Families(), nil)
 	app := wire(store, store.Owner("membership"), platform.SystemClock{}, testOrigin, "example", nil, t.TempDir(), Config{})
 	table := routes(append(healthOps(), app.Ops...))
-	if len(table) != 49 {
-		t.Errorf("registered %d routes, want 49", len(table))
+	if len(table) != 50 {
+		t.Errorf("registered %d routes, want 50", len(table))
 	}
 	for _, row := range []struct {
 		name, method, path string
@@ -56,6 +56,7 @@ func TestTransportTable(t *testing.T) {
 		{"message.reconcile", "POST", "/v1/message/reconcile", 200},
 		{"work.assign", "POST", "/v1/work/assign", 201},
 		{"work.begin", "POST", "/v1/work/begin", 200},
+		{"work.defer", "POST", "/v1/work/defer", 200},
 		{"work.finish", "POST", "/v1/work/finish", 201},
 		{"work.cancel", "POST", "/v1/work/cancel", 200},
 		{"work.read", "GET", "/v1/work/read", 200},

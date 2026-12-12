@@ -53,6 +53,7 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"cli-response-deadline":              "harness:relay",
 		"cli-restart-in-flight":              "harness:relay",
 		"cli-unusable-reply":                 "harness:relay",
+		"cli-work-defer":                     "harness:relay", // WP05 defer transport coverage.
 		"identity-lockout-expiry":            "store",
 		"identity-lockout-known-expired":     "store",
 		"identity-renew-base-lost-reply":     "harness:relay_reset_count",
@@ -71,6 +72,7 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"join-workspace-first-use-omitted":   "store",
 		"join-workspace-other-base":          "store",
 		"lx-expired-before-sweep":            "harness:rule_sweep_hold",
+		"msg-work-related":                   "store", // WP03 inspects the activity stamp in the stopped store.
 		"prj-approve-replaces-scope":         "store",
 		"prj-approve-stale-role":             "store",
 		"rec-ack-nonce-lost":                 "harness:relay",
@@ -98,6 +100,7 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"st-program-record":                  "store",
 		"st-older-format":                    "store",
 		"st-request-expiry":                  "harness:rule_sweep_hold",
+		"work-cancel-cooperative-finish":     "store", // WP04 inspects the durable cancellation and assignee notices.
 		"work-destination-no-dedup":          "harness:provider_handover",
 		"work-reconcile-destination":         "harness:provider_handover",
 
@@ -149,13 +152,13 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		}
 	}
 	wantHistogram := map[string]int{
-		"harness:relay": 21, "harness:relay_reset_count": 6, "harness:fake_provider": 12,
-		"store": 33, "harness:provider_handover": 2, "harness:proxy_start": 1,
+		"harness:relay": 22, "harness:relay_reset_count": 6, "harness:fake_provider": 12,
+		"store": 35, "harness:provider_handover": 2, "harness:proxy_start": 1,
 		"harness:rule_sweep_hold": 2, "harness:fault_injector": 1,
 		"harness:configure_historical_store": 4, "harness:file_inspect": 1,
 		"harness:migration_snapshot_inspect": 1, "harness:store_record_replace_member": 5,
 	}
-	if len(got) != 89 || !maps.Equal(histogram, wantHistogram) {
+	if len(got) != 92 || !maps.Equal(histogram, wantHistogram) {
 		t.Errorf("pending count %d, reason counts %v", len(got), histogram)
 	}
 }

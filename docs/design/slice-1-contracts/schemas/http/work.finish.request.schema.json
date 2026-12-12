@@ -13,7 +13,8 @@
     "outcome": {
       "enum": [
         "completed",
-        "failed"
+        "failed",
+        "cancelled"
       ]
     },
     "body": {
@@ -21,7 +22,7 @@
     },
     "evidence": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/evidence",
-      "description": "Required to finish a stalled delivery. completed needs recovered_result; failed needs holder_no_effect, destination_absent with the effect_key, or recovered_result with the effect_key and the destination's failure receipt as reference (R-11)."
+      "description": "Required to finish a stalled delivery. completed needs recovered_result; failed needs holder_no_effect, destination_absent with the effect_key, or recovered_result with the effect_key and the destination's failure receipt as reference (R-11). cancelled uses the same evidence guards as failed, and requires a recorded cancellation request."
     }
   },
   "required": [

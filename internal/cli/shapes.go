@@ -39,7 +39,7 @@ func loadResultShapes() map[string][]*contract.Shape {
 			"identity.issue identity.register identity.revoke message.ack message.delivery message.plan " +
 			"message.read message.reconcile message.reply message.send observation.report project.configure " +
 			"project.roster session.join session.leave session.refresh session.remove session.status " +
-			"work.assign work.begin work.cancel work.finish work.read",
+			"work.assign work.begin work.defer work.cancel work.finish work.read",
 	) {
 		surface := "cli"
 		switch operation {

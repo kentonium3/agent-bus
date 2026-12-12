@@ -86,6 +86,17 @@
           "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
         }
       ]
+    },
+    "cancel_requested_by": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+    },
+    "cancel_requested_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "cancel_reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
     }
   },
   "required": [

@@ -513,8 +513,8 @@ func TestWorkCancel(t *testing.T) {
 	pending, _ := f.assign(nil)
 	begun, delivery := f.assign(nil)
 	f.begin(delivery)
-	f.refuse("work.cancel", otherID, data{"request": begun.ID}, contract.CodeNotFound, nil)
-	f.refuse("work.cancel", leadID, data{"request": begun.ID}, contract.CodeStateConflict, nil)
+	f.refuse("work.cancel", otherID, data{"request": begun.ID}, contract.CodeForbidden, data{"capability": "lead"})
+	f.ok("work.cancel", leadID, data{"request": begun.ID})
 	f.refuse("work.cancel", leadID, data{"request": begun.ID, "force": true}, contract.CodeStateConflict, nil)
 	f.stall()
 	successor := f.sessions[otherID]

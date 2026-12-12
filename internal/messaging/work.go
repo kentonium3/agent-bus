@@ -15,16 +15,9 @@ var (
 	assignShape = versioned(contract.RequiredMember("assignee", sessionIDShape), contract.RequiredMember("subject", subjectShape),
 		contract.RequiredMember("body", bodyShape), optional("work_ref", boundedText(1, 200)), optional("allow_not_wake_ready", boolShape))
 	beginShape  = versioned(contract.RequiredMember("delivery", deliveryIDShape), optional("evidence", evidenceShape))
-	finishShape = versioned(contract.RequiredMember("request", messageIDShape), contract.RequiredMember("outcome", enum("completed", "failed")),
+	finishShape = versioned(contract.RequiredMember("request", messageIDShape), contract.RequiredMember("outcome", enum("completed", "failed", "cancelled")),
 		contract.RequiredMember("body", bodyShape), optional("evidence", evidenceShape))
-	cancelShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
-		contract.RequiredMember("request", messageIDShape), optional("force", boolShape),
-	}, Check: func(obj *contract.Object) *contract.Refusal {
-		if value, present := obj.Get("force"); present && value != true {
-			return contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": "/force", "reason": "format"})
-		}
-		return nil
-	}}
+	cancelShape   = versioned(contract.RequiredMember("request", messageIDShape), optional("force", boolShape), optional("reason", boundedText(1, 2000)))
 	workReadShape = object(contract.RequiredMember("view", enum("requested", "assigned")))
 )
 
@@ -38,6 +31,7 @@ func (s *Service) workOps() []op.Op {
 	return []op.Op{
 		{Name: "work.assign", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "assign", OK: 201, Shape: assignShape, Handle: s.assign},
 		{Name: "work.begin", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: activityPolicy, Grant: "work", OK: 200, Shape: beginShape, Handle: s.begin, Replay: s.replayBegin},
+		{Name: "work.defer", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: activityPolicy, Grant: "work", OK: 200, Shape: deferShape, Handle: s.deferWork, Replay: s.replayDefer},
 		{Name: "work.finish", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: activityPolicy, Grant: "work", OK: 201, Shape: finishShape, Handle: s.finish},
 		{Name: "work.cancel", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "assign", OK: 200, Shape: cancelShape, Handle: s.cancel},
 		{Name: "work.read", Method: "GET", Bearers: op.Session, Owner: "messaging", Policy: readPolicy, OK: 200, Shape: workReadShape, Handle: s.readWork},
@@ -195,7 +189,7 @@ func (s *Service) begin(c *op.Call) (contract.Result, error) {
 		d.Consumption = "leased"
 		d.ClaimEpoch++
 		d.Claim = &claimRecord{Holder: id, ClaimEpoch: d.ClaimEpoch}
-		if err := s.saveDeliveryAndStamp(c.Tx, &d); err != nil {
+		if err := s.onActivity(c, &d); err != nil {
 			return contract.Result{}, err
 		}
 		if err := s.deleteNotBegun(c.Tx, d.ID); err != nil {
@@ -263,7 +257,7 @@ func supportsWorkEvidence(d deliveryRecord, raw json.RawMessage, outcome string)
 		return outcome == "" && evidence.supportsRetry(d.EffectKey)
 	case "recovered_result":
 		return outcome == "completed" ||
-			outcome == "failed" && evidence.EffectKey == d.EffectKey && evidence.Reference != ""
+			(outcome == "failed" || outcome == "cancelled") && evidence.EffectKey == d.EffectKey && evidence.Reference != ""
 	default:
 		return false
 	}
@@ -312,6 +306,9 @@ func (s *Service) finish(c *op.Call) (contract.Result, error) {
 	if o.State != "open" {
 		return contract.Result{}, conflict
 	}
+	if request.Outcome == "cancelled" && !o.CancelRequested {
+		return contract.Result{}, conflict.WithData(data{"reason": "cancel_not_requested"})
+	}
 	d, err := s.obligationDelivery(c.Tx, o)
 	if err != nil {
 		return contract.Result{}, err
@@ -349,12 +346,8 @@ func (s *Service) finish(c *op.Call) (contract.Result, error) {
 	if err := s.closeWork(c.Tx, &o, &d); err != nil {
 		return contract.Result{}, err
 	}
-	idle := "idle"
-	presence := &idle
-	if err := s.visitHeldClaims(c.Tx, id, func(deliveryRecord) error {
-		presence = nil
-		return nil
-	}); err != nil {
+	presence, err := s.presenceAfterRelease(c, id)
+	if err != nil {
 		return contract.Result{}, err
 	}
 	if err := s.workActivity(c, presence); err != nil {
@@ -365,96 +358,20 @@ func (s *Service) finish(c *op.Call) (contract.Result, error) {
 	}}, nil
 }
 
-func (s *Service) cancel(c *op.Call) (contract.Result, error) {
-	var request struct {
-		Request string
-		Force   bool
-	}
-	if err := json.Unmarshal(c.Body, &request); err != nil {
-		return contract.Result{}, err
-	}
-	var o obligationRecord
-	if err := s.scanObligations(c.Tx, []any{request.Request}, func(record obligationRecord) error {
-		o = record
+func (s *Service) presenceAfterRelease(c *op.Call, id string) (*string, error) {
+	idle := "idle"
+	presence := &idle
+	err := s.visitHeldClaims(c.Tx, id, func(deliveryRecord) error {
+		presence = nil
 		return nil
-	}); err != nil {
-		return contract.Result{}, err
-	}
-	notFound := contract.Refuse(contract.CodeNotFound)
-	if o.ID == "" {
-		return contract.Result{}, notFound
-	}
-	id := c.Principal.SessionID
-	if id != o.Requester {
-		target, found, err := s.loadMessageByID(c.Tx, request.Request)
-		if err != nil {
-			return contract.Result{}, err
-		}
-		if !found {
-			return contract.Result{}, notFound
-		}
-		currentLead, err := s.deps.Members.CurrentLead(c.Tx, id, target.Conversation, c.Now)
-		if err != nil {
-			return contract.Result{}, err
-		}
-		if !currentLead {
-			return contract.Result{}, notFound
-		}
-	}
-	conflict := contract.Refuse(contract.CodeStateConflict)
-	if o.State != "open" {
-		return contract.Result{}, conflict
-	}
-	d, err := s.obligationDelivery(c.Tx, o)
-	if err != nil {
-		return contract.Result{}, err
-	}
-	switch d.Consumption {
-	case "pending", "leased", "stalled":
-	default:
-		return contract.Result{}, conflict
-	}
-	if d.Consumption != "pending" || d.ClaimEpoch != 0 {
-		if !request.Force {
-			return contract.Result{}, conflict
-		}
-		if d.Consumption != "stalled" {
-			assignee, found, err := s.deps.Members.Session(c.Tx, o.Assignee)
-			if err != nil {
-				return contract.Result{}, err
-			}
-			if !found || (assignee.State != "gone" && assignee.State != "left" && assignee.State != "retired") {
-				return contract.Result{}, conflict
-			}
-		}
-	}
-	defer c.Tx.Change(c.Tx.CurrentChange())
-	c.Tx.Change(storage.Change{By: "command", Name: "work.cancel", Actor: &id})
-	o.State = "cancelled"
-	d.Consumption = "withdrawn"
-	if d.ClaimEpoch > 0 {
-		externalEffect := "unknown"
-		d.ExternalEffect = &externalEffect
-	}
-	if err := s.closeWork(c.Tx, &o, &d); err != nil {
-		return contract.Result{}, err
-	}
-	if err := s.deleteNotBegun(c.Tx, d.ID); err != nil {
-		return contract.Result{}, err
-	}
-	detail := deliveryDetail(d, id == o.Requester || id == d.Recipient)
-	if _, visible := detail["evidence"]; !visible {
-		detail["evidence"] = []json.RawMessage{}
-	}
-	return contract.Result{Code: contract.CodeOK, Data: data{
-		"obligation": obligationView(o, d), "delivery": detail, "effects": []contract.Effect{
-			{Kind: "obligation", Target: o.ID, Result: "applied"},
-			{Kind: "delivery", Target: d.ID, Result: "applied"},
-		},
-	}}, nil
+	})
+	return presence, err
 }
 
 func (s *Service) closeWork(tx *storage.Tx, o *obligationRecord, d *deliveryRecord) error {
+	if err := s.deleteInactive(tx, d.ID); err != nil {
+		return err
+	}
 	if err := s.saveObligation(tx, o); err != nil {
 		return err
 	}

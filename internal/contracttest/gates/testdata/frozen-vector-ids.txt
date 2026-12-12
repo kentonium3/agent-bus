@@ -51,6 +51,7 @@ cli-two-stdin
 cli-unknown-command
 cli-unknown-option
 cli-unusable-reply
+cli-work-defer
 controller-cli-credential-missing
 controller-cli-unreachable
 dep-leave
@@ -226,6 +227,7 @@ msg-send-membership-switch
 msg-send-read-ack
 msg-synonym
 msg-wait-empty
+msg-work-related
 obs-forbidden
 obs-older
 obs-replay
@@ -307,13 +309,18 @@ work-assign-lead-only
 work-assign-not-ready
 work-assign-override
 work-assign-override-ineligible
+work-assignee-gone
 work-cancel-begun
+work-cancel-cooperative-finish
 work-cancel-pending
 work-capacity
+work-defer
+work-defer-two-open
 work-destination-no-dedup
 work-force-cancel
 work-guards
 work-happy
+work-inactive
 work-lead-rejoin-alert
 work-not-begun-alert
 work-reconcile

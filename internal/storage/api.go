@@ -18,9 +18,10 @@ const (
 )
 
 type Family struct {
-	Name  string // qualified by owner, as owner/family
-	Kind  FamilyKind
-	Shape *contract.Shape
+	Name     string // qualified by owner, as owner/family
+	Kind     FamilyKind
+	Shape    *contract.Shape
+	Additive bool // May be absent in older stores; never set for a frozen format-3 family.
 }
 type Meta struct {
 	RecordMeta
@@ -116,6 +117,7 @@ type Engine interface {
 type EngineTx interface {
 	CreateOwner(owner string) error // Creates a bucket even if it has no registered families.
 	CreateFamily(owner, family string) error
+	HasFamily(owner, family string) (bool, error)
 	Get(owner, family string, key []byte) ([]byte, error)
 	Put(owner, family string, key, value []byte) error
 	Delete(owner, family string, key []byte) error

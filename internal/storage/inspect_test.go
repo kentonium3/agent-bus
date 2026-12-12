@@ -15,8 +15,8 @@ func TestFamilyInspection(t *testing.T) {
 	const messages = "messaging/messages"
 	const messageIDs = "messaging/message_ids"
 	s := tempStore(t, []Family{
-		{messages, Record, recordShape(contract.RequiredMember("body", textShape))},
-		{messageIDs, Index, indexShape(nil)},
+		{messages, Record, recordShape(contract.RequiredMember("body", textShape)), false},
+		{messageIDs, Index, indexShape(nil), false},
 	}, nil)
 	owner := s.Owner("messaging")
 	createMessage := func(tx *Tx, key uint64, id string) {

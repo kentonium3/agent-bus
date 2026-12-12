@@ -13,9 +13,13 @@ import (
 // Formats 2 and 3 replace only the definitions they change.
 // All three use the shared storage/keylayout codecs for the family names here.
 var (
-	format1        = format1Families()
-	format2        = widen(format1, format2Changes, format2Additions...)
-	frozenFamilies = [...][]storage.Family{nil, format1, format2, widen(format2, format3Changes)}
+	format1     = format1Families()
+	format2     = widen(format1, format2Changes, format2Additions...)
+	format3Base = widen(format2, format3Changes)
+	// Format 3 is widened in place; strict migration reopen must use the same
+	// current shapes as the live reader, including optional lifecycle members.
+	format3        = widen(format3Base, lifecycleChanges(format3Base))
+	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3}
 )
 
 func widen(source []storage.Family, changes map[string]*contract.Shape, additions ...storage.Family) []storage.Family {
@@ -304,4 +308,31 @@ func change(source *contract.Shape, fields ...contract.Member) *contract.Shape {
 		}
 	}
 	return &shape
+}
+
+// Derive additions from the current source shapes, preserving concurrent format-3 widening.
+func lifecycleChanges(source []storage.Family) map[string]*contract.Shape {
+	shapes := make(map[string]*contract.Shape, len(source))
+	for _, f := range source {
+		shapes[f.Name] = f.Shape
+	}
+	member := func(shape *contract.Shape, name string) *contract.Shape {
+		for _, m := range shape.Members {
+			if m.Name == name {
+				return m.Shape
+			}
+		}
+		panic("missing format-3 member " + name)
+	}
+	rules := enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone")
+	msg := shapes["messaging/messages"]
+	policy := shapes["governance/policies"]
+	export := member(policy, "policy")
+	return map[string]*contract.Shape{
+		"messaging/obligations": change(shapes["messaging/obligations"], opt("cancel_requested_by", session), opt("cancel_requested_at", timestamp), opt("cancel_reason", boundedText(1, 2000))),
+		"messaging/deliveries":  change(shapes["messaging/deliveries"], opt("last_activity_at", timestamp), opt("episode_seq", positive), opt("last_defer", object(req("at", timestamp), req("by", session)))),
+		"messaging/messages":    change(msg, opt("relates_to", object(req("request", message))), req("alert", nullable(change(member(msg, "alert"), req("rule", rules))))),
+		"manager/alerts":        change(shapes["manager/alerts"], req("rule", rules)),
+		"governance/policies":   change(policy, req("policy", change(export, req("expiry", change(member(export, "expiry"), opt("stall_inactive_seconds", longTimer)))))),
+	}
 }

@@ -105,6 +105,8 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			if repeat {
 				o.member = "deliveries"
 			}
+		case "relates-to":
+			o.member = "relates_to.request"
 		case "body-file":
 			o.member = "body"
 		case "export-file":
@@ -219,7 +221,7 @@ var commands = slices.Concat([]command{
 		"[conversation:C] session:ID [dry-run] [confirm]",
 		"dry-run confirm",
 	),
-	define("message.send", post, sessionBearer, 201, true, "conversation:C kind:K to:A... [subject:T] body-file:F|-", ""),
+	define("message.send", post, sessionBearer, 201, true, "conversation:C kind:K [to:A]... [relates-to:M] [subject:T] body-file:F|-", ""),
 	define("message.reply", post, sessionBearer, 201, true, "conversation:C reply-to:M body-file:F|-", ""),
 	define("message.read", get, sessionBearer, 200, false, "conversation:C [kind:K] [limit:N] [after:SEQ] [wait:S]", ""),
 	define("message.ack", post, sessionBearer, 200, true, "conversation:C [delivery:D]... [cursor:N]", ""),
@@ -244,8 +246,9 @@ var commands = slices.Concat([]command{
 		"",
 	),
 	define("work.begin", post, sessionBearer, 200, true, "conversation:C delivery:D"+evidence, ""),
-	define("work.finish", post, sessionBearer, 201, true, "conversation:C request:M outcome:O body-file:F|-"+evidence, ""),
-	define("work.cancel", post, sessionBearer, 200, true, "conversation:C request:M [force]", ""),
+	define("work.defer", post, sessionBearer, 200, true, "conversation:C delivery:D no-external-effect", ""),
+	define("work.finish", post, sessionBearer, 201, true, "conversation:C request:M outcome:completed|failed|cancelled body-file:F|-"+evidence, ""),
+	define("work.cancel", post, sessionBearer, 200, true, "conversation:C request:M [force] [reason:R]", ""),
 	define("work.read", get, sessionBearer, 200, false, "conversation:C view:requested|assigned", ""),
 	define(
 		"project.roster",

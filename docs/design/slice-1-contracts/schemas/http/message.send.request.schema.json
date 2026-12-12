@@ -45,15 +45,42 @@
     "project": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/slug",
       "description": "The project the sender expects to send in"
+    },
+    "relates_to": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
     "schema_version",
     "kind",
-    "to",
     "body",
     "session",
     "project"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "not": {
+          "required": [
+            "relates_to"
+          ]
+        }
+      },
+      "then": {
+        "required": [
+          "to"
+        ]
+      }
+    }
+  ]
 }

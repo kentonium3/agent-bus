@@ -129,7 +129,7 @@ governance/approvals governance/policies governance/policy_current governance/pr
 identity/credential_by_hash identity/credentials identity/lockouts identity/registration_keys manager/alerts
 membership/acknowledgements membership/agents membership/deadlines membership/join_intents
 membership/seats membership/session_by_conversation membership/sessions
-messaging/cursors messaging/deadlines messaging/deliveries messaging/inbox messaging/message_ids
+messaging/capacity messaging/cursors messaging/deadlines messaging/deliveries messaging/inbox messaging/message_ids
 messaging/messages messaging/obligations status/counters status/observations
 storage/meta storage/migrations storage/retry_keys`
 	var families []StatusFamily

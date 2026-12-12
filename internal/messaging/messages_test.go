@@ -420,6 +420,52 @@ func TestSendAndReplyShapes(t *testing.T) {
 }
 
 func TestStoreShapes(t *testing.T) {
+	// Risk: a slice 3 member is rejected by the strict store or lost on round-trip.
+	for _, widened := range []bool{false, true} {
+		t.Run(fmt.Sprintf("lifecycle round-trip widened=%t", widened), func(t *testing.T) {
+			f := newMessagingTest(t)
+			published := f.publish("request", workerID)
+			f.update(func(tx *storage.Tx) error {
+				d, _, err := f.service.loadDelivery(tx, published.Deliveries[0].ID)
+				if err != nil {
+					return err
+				}
+				if d.episode() != 1 {
+					t.Fatalf("new request episode = %d", d.episode())
+				}
+				o := obligationRecord{Request: published.ID, Assignee: workerID, Requester: leadID, State: "open", Delivery: d.ID}
+				if widened {
+					d.LastActivityAt, d.EpisodeSeq = contract.FormatTime(exampleTime), 3
+					d.LastDefer = &deferRecord{At: contract.FormatTime(exampleTime), By: workerID}
+					o.CancelRequested, o.CancelRequestedBy, o.CancelRequestedAt, o.CancelReason = true, leadID, contract.FormatTime(exampleTime), "Example reason."
+				} else {
+					d.EpisodeSeq = 0 // An old record omits the counter.
+				}
+				if err := f.service.saveDelivery(tx, &d); err != nil {
+					return err
+				}
+				if err := f.service.saveObligation(tx, &o); err != nil {
+					return err
+				}
+				gotD, _, err := f.service.loadDelivery(tx, d.ID)
+				if err != nil {
+					return err
+				}
+				gotO, _, err := f.service.loadObligation(tx, published.ID, workerID)
+				if err != nil {
+					return err
+				}
+				if gotD.episode() != d.episode() || gotD.LastActivityAt != d.LastActivityAt || !reflect.DeepEqual(gotD.LastDefer, d.LastDefer) || gotO.CancelRequestedBy != o.CancelRequestedBy || gotO.CancelRequestedAt != o.CancelRequestedAt || gotO.CancelReason != o.CancelReason {
+					t.Fatalf("lifecycle round-trip lost members: delivery=%+v obligation=%+v", gotD, gotO)
+				}
+				if !widened && (gotD.episode() != 1 || gotD.LastActivityAt != "") {
+					t.Fatal("old delivery defaults changed")
+				}
+				return nil
+			})
+		})
+	}
+
 	for _, family := range Families() {
 		name := strings.TrimPrefix(family.Name, "messaging/")
 		id := schemaPrefix + "store.messaging." + name + ":1"
@@ -429,6 +475,13 @@ func TestStoreShapes(t *testing.T) {
 				assertUnvectoredStoreShape(t, name, id, family.Shape, `{"schema_version":1,"target":1}`, "target")
 			case "deadlines":
 				assertUnvectoredStoreShape(t, name, id, family.Shape, `{"schema_version":1}`, "schema_version")
+			case "capacity":
+				// Proposals are added by WP07; guard the optional capacity record shape here.
+				raw := fmt.Sprintf(`{"schema_version":1,"id":"cp-00000000000000000000000001","revision":1,"generation":1,
+					"created_at":"2000-01-01T00:00:00.000Z","updated_at":"2000-01-01T00:00:00.000Z",
+					"last_change":{"by":"command","name":"capacity.request","actor":null},
+					"project":"example","role":"worker","proposer":%q,"proposed_capacity":2,"reason":"Example need.","at":"2000-01-01T00:00:00.000Z"}`, workerID)
+				assertUnvectoredStoreShape(t, name, id, family.Shape, raw, "proposed_capacity")
 			case "obligations":
 				raw := fmt.Sprintf(`{"schema_version":1,"id":"example","revision":1,"generation":1,
 					"created_at":"2000-01-01T00:00:00.000Z","updated_at":"2000-01-01T00:00:00.000Z",
