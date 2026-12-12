@@ -4,9 +4,10 @@
 - **Origin flow:** `plan`
 - **Slot key:** `plan.architecture.first-join-order`
 - **Input key:** `first_join_order`
-- **Status:** `deferred`
+- **Status:** `resolved`
 - **Created:** `2026-12-12T05:20:41.128130+00:00`
-- **Resolved:** `2026-12-12T05:20:45.286023+00:00`
+- **Resolved:** `2026-12-12T05:31:59.703587+00:00`
+- **Resolved by:** `lead`
 - **Opened by:** `architect-alphonso`
 - **Other answer:** `false`
 
@@ -22,13 +23,13 @@ The printed launch line starts attach (the wake MCP server) when Claude starts, 
 
 ## Final answer
 
-_(none)_
+D1: either order, one join, one shared first-join implementation (Client.EnrollJoin used by attach and enroll advance), attach contract unchanged. Lead ruling 2026-12-12 05:27Z: the earlier ruling was about one writer, not order, so the restated rule (one join per conversation, attach owns every rejoin) keeps its intent. The plan must show a test where attach and enroll advance race on the same conversation and the server ends with exactly one pending intent and one membership (same bearer hash path), not only the sequential order.
 
 ## Rationale
 
-Raised to the lead: the 2026-12-12 ruling (enroll advance performs the first join) cannot hold literally under the print-launch topology without changing attach. The plan carries D1 as the recommended baseline and the D2 delta; tasks wait on the lead's ruling.
+_(none)_
 
 ## Change log
 
 - `2026-12-12T05:20:41.128130+00:00` - opened
-- `2026-12-12T05:20:45.286023+00:00` - deferred
+- `2026-12-12T05:31:59.703587+00:00` - resolved (final_answer="D1: either order, one join, one shared first-join implementation (Client.EnrollJoin used by attach and enroll advance), attach contract unchanged. Lead ruling 2026-12-12 05:27Z: the earlier ruling was about one writer, not order, so the restated rule (one join per conversation, attach owns every rejoin) keeps its intent. The plan must show a test where attach and enroll advance race on the same conversation and the server ends with exactly one pending intent and one membership (same bearer hash path), not only the sequential order.")

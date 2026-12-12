@@ -18,7 +18,7 @@ agent-bus launch print --wake-config F [--resume] [--workspace P] [--json]
 - `F`: absolute native path. If absent, `C` is minted and `F` is published owner-only through the shared wake publisher (first reference wins under concurrency). If present, `F` is read owner-only and must match `local.wake-config`.
 - `--resume`: render the resume line for `F`'s reference. It requires `F` to exist, else `state_conflict`.
 - `--workspace P`: the directory the line changes to. Defaults to the current directory. Must be an existing directory.
-- Needs the client configuration for `provider_program`, and checks the provider version floor (`launcher.ClaudeCode{}.CheckVersion`) as `install configure --wake-config` does.
+- Needs the client configuration for `provider_program`. *(Revised 2026-12-12, F-09.)* The program is resolved with `exec.LookPath` and then made absolute with `filepath.Abs` against the directory `launch print` runs in, before rendering. The version floor (`launcher.ClaudeCode{}.CheckVersion`) is checked on that exact absolute path, which is also the path printed. A relative `provider_program` can therefore never resolve differently after the line changes directory.
 
 ## Result (`--json`: exactly one JSON document on stdout)
 
@@ -26,11 +26,11 @@ agent-bus launch print --wake-config F [--resume] [--workspace P] [--json]
 |---|---|---|
 | `ok` | `F` was absent; minted and published | see below, `mode` `"new"` |
 | `unchanged` | `F` present (either mode) | see below |
-| `usage_invalid` | relative `F`; CR, LF, U+2028 or U+2029 in `F` or `P`; `P` not a directory | null |
+| `usage_invalid` | relative `F`; CR, LF, U+2028 or U+2029 in `F`, `P` or the resolved executable path; `P` not a directory | null |
 | `credential_missing` | no client configuration | null |
-| `unsafe_location` | `F` or its parent is not owner-only, or is a reparse point or link | `{"role": "wake_config", "path": F}` |
+| `unsafe_location` | `F` is not owner-only, or is a reparse point or link; on Windows, also when `F`'s existing immediate parent fails `platform.CheckOwnerOnly`: wrong owner, permissive DACL or reparse point (F-03, 2026-12-12) | `{"role": "wake_config", "path": <the refused path, F or its parent>}` |
 | `state_conflict` | `F` is not a wake file for `attach --conversation C`; or `--resume` with no `F` | null |
-| `busy` | publication was blocked by a sharing violation after the bounded retry | `retry_after_seconds` 1 |
+| `busy` | publication was blocked by a sharing or access violation after the bounded retry. *(F-08, 2026-12-12)* A replacing publication uses `platform.WriteAtomicStrict`, which never replaces an open destination, so `busy` always means the destination is unchanged. The non-strict fallback can rename and then fail, so it is not used here. A first publication uses the existing no-replace hard link. | `retry_after_seconds` 1 |
 | `unsupported` | the provider is below the version floor | as today |
 
 Success `data`:
@@ -52,8 +52,9 @@ Success `data`:
 
 ## Rendering rule (FR-004)
 
-- Windows: `Set-Location -LiteralPath '<P>'; & '<executable>' '<argv[0]>' … '<argv[n]>'`.
+- Windows: `Set-Location -LiteralPath '<P>' -ErrorAction Stop; & '<executable>' '<argv[0]>' … '<argv[n]>'`. *(F-09, 2026-12-12)* A failed directory change must stop the line, so the provider never starts in the wrong directory. N1 proves this empirically. If `-ErrorAction Stop` does not stop the rest of an interactive line on both PowerShell 5.1 and 7.x, the implementer uses `if (Set-Location -LiteralPath '<P>' -PassThru -ErrorAction SilentlyContinue) { & … }` instead.
 - Elsewhere: `cd -- '<P>' && '<executable>' '<argv[0]>' …`.
+- `<executable>` is the absolute path described under Grammar.
 - Every word is single-quoted. On PowerShell, `'` and the smart single quotes `‘ ’ ‚ ‛` are doubled. On POSIX, `'` becomes `'\''`.
 - The argv shape is `launcher.ProviderArgs`, shared with the managed launcher.
 

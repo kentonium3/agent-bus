@@ -35,7 +35,7 @@ So the smallest change is not a Windows launcher. This mission:
 - Each survives an `/exit` and resume, with no second membership.
 
 **Rules that always hold.**
-- One writer owns each conversation's join: `enroll advance` runs before the first `attach`, and `attach` owns every later rejoin (lead ruling, 2026-12-12).
+- One join per conversation; `attach` owns every rejoin. `enroll advance` and `attach` share one first-join implementation, so either may start first (lead ruling 2026-12-12, restated 05:27Z when D-01 was resolved as D1; the earlier wording, "`enroll advance` runs before the first `attach`", was about one writer, not order).
 - The lead role is taken only by explicit choice.
 - An acknowledgement covers exactly the instructions that were shown.
 - No bearer, proof or secret appears in printed output.
@@ -104,11 +104,11 @@ Office3 runs the lead and a CLI worker under the same Windows account and the sa
 
 **Why this priority**: The lead's chosen deployment, with both roles under one hat on Office3.
 
-**Independent Test**: Use a two-conversation fixture on one client configuration, then compare `wake status` for each conversation.
+**Independent Test**: Use a two-conversation fixture on one client configuration. Compare sessions in `wake status` and acknowledgements in `governance status` for each conversation, and deliver a wake to each, checking that only its own channel receives it.
 
 **Acceptance Scenarios**:
 
-1. **Given** two conversations enrolled as lead and worker on one configuration, **When** `wake status` is read for each, **Then** they show distinct sessions, digests and wake bindings.
+1. **Given** two conversations enrolled as lead and worker on one configuration, **When** `wake status` and `governance status` are read for each and a wake is sent to each, **Then** they show distinct sessions and acknowledgements, and each wake reaches only its own conversation's channel.
 
 ### Edge Cases
 
@@ -116,7 +116,8 @@ Office3 runs the lead and a CLI worker under the same Windows account and the sa
 - **Defender or another process holds a configuration file open during a write:** return a retryable diagnostic and leave existing state unchanged.
 - **CRLF in a pasted line or in workspace metadata:** a known limitation; one line in the docs.
 - **Instructions change between the time they are shown and the acknowledgement:** the acknowledgement refuses and the instructions are shown again.
-- **`attach` started before `enroll advance` has written anything:** attach's existing first-join path still works for operator-only use. The supported agent flow is `enroll advance` first.
+- **`attach` started before `enroll advance` has written anything:** the normal print-launch case, since the printed line starts attach with Claude. Both share one first-join implementation and converge on the same join, in either order and when they overlap (D-01 = D1, 2026-12-12).
+- **An explicit `--project` or `--role` that differs from the conversation's existing scope:** refused with `state_conflict` and the next command. It is never reported as success (added 2026-12-12, post-plan review F-05).
 - **Agent lacks its conversation reference:** it reads the reference from the print-launch output or the attach channel. It never searches transcripts.
 
 ## Requirements *(mandatory)*
@@ -136,11 +137,11 @@ Office3 runs the lead and a CLI worker under the same Windows account and the sa
 | FR-007 | [S] Private readiness challenge | As a participant, I want readiness to require a fresh attach confirmation, with the readiness challenge never printed. | Medium | Open | [ratchet] | no — `TestLaunchReadinessKeepsChallengePrivate` owns it; extended only if Windows needs it |
 | FR-008 | Resumable enrollment | As an agent, I want `enroll advance` to resume an interrupted enrollment for the same configuration and conversation without duplicating membership writes. | High | Open | [build] | no — killing after the join write and rerunning must show one membership |
 | FR-009 | Enrollment order and default role | As an agent, I want `enroll advance` to ask for the project, then the role, and to choose worker automatically when it is open. | High | Open | [build] | no — a project with two roles must yield worker |
-| FR-010 | One join writer per conversation | As the operator, I want `enroll advance` to own the first join, with `attach` started after it owning every later rejoin. The two never write competing joins for one conversation. | High | Open | [build] | no — an attach started after a pending advance must resume that join and not start a fresh one |
+| FR-010 | One join per conversation | As the operator, I want one join per conversation, and `attach` to own every rejoin. `enroll advance` and `attach` share one first-join implementation and converge on one join whichever starts first, including when they overlap. *(Reworded 2026-12-12 per the lead's D-01 ruling, 05:27Z.)* | High | Open | [build] | no — `attach` and `enroll advance` racing on one conversation must leave the server with exactly one pending intent and then one membership, all on one bearer hash |
 | FR-011 | [S] Explicit lead and no self-approval | As the operator, I want the lead role taken only on an explicit `--role lead`. I want enrollment never to approve a workspace or role on my behalf. | High | Open | [build] | yes — paired with an explicit `--role lead` positive control on the same fixture |
 | FR-012 | [S] Exact-digest acknowledgement | As the operator, I want enrollment to acknowledge only the exact digest it showed, and to show changed instructions again instead. | High | Open | [build] | no — changing the policy between show and acknowledge must refuse |
 | FR-013 | Bounded wait | As an agent, I want `--wait` to accept 0–30 seconds and poll only the current join boundary, stopping at any choice, refusal, acknowledgement or uncertain result. | Medium | Open | [build] | no — a 31-second value must be refused and an approval arriving at 10 s must stop the wait |
-| FR-014 | Separate lead and worker on one configuration | As the operator, I want two conversations enrolled as lead and worker on one Windows configuration to show distinct sessions, acknowledged digests and wake bindings in `wake status`. | Medium | Open | [build] | no — two fixtures must differ |
+| FR-014 | Separate lead and worker on one configuration | As the operator, I want two conversations enrolled as lead and worker on one Windows configuration to keep distinct sessions (`wake status`), distinct acknowledgements (`governance status --conversation C`), and wakes delivered to each conversation's own channel only. *(Reworded 2026-12-12, post-plan review F-07: `wake status` carries no digest or channel binding.)* | Medium | Open | [build] | no — two fixtures must differ |
 
 ### Non-Functional Requirements
 
@@ -185,7 +186,7 @@ Office3 runs the lead and a CLI worker under the same Windows account and the sa
 
 - Claude Code on Windows accepts `--session-id`, `--resume`, `--mcp-config` and `--dangerously-load-development-channels` the way it does on Linux. The first run shows a one-time dev-channel consent prompt, which the operator accepts. Native acceptance confirms this.
 - Go joins wait on operator approval and acknowledgement, not on lead presence. Unlike Python, `enroll advance` therefore has no wait-for-lead step, and its wait polls the current join boundary. The plan verifies this against `internal/membership`.
-- `attach`'s existing first-join path stays for operator-only use. The plan decides whether `enroll advance` and that path share one implementation of the first join.
+- `attach`'s existing first-join path stays. ~~The plan decides whether `enroll advance` and that path share one implementation of the first join.~~ Settled 2026-12-12 (D-01 = D1): they share `Client.EnrollJoin`, and the attach contract is unchanged.
 - The Windows CI runner can run the attach suite and a stand-in provider. The plan confirms the runner's coverage.
 
 ## Known limitations
@@ -213,3 +214,5 @@ These are left for later work:
 
 - 2026-12-12: specified from the brief by worker A (Claude Opus 5.5, session da71c6be) on the lead's order. Discovery was minimized on Kent's continuous-drive ruling, relayed by the lead.
 - 2026-12-12: 'Python import' removed from the roadmap list; Kent ruled drain-and-start-fresh for cutover (lead relay, 05:14Z), so import is out, not deferred.
+- 2026-12-12: D-01 resolved as D1 by the lead (05:27Z, decision `01M9MB4F585ZX9CBKNS94FQ5PH`): either order, one join, one shared first-join implementation (`Client.EnrollJoin`), attach contract unchanged. The rule sentence and FR-010 now read "one join per conversation; `attach` owns every rejoin". The lead requires a test in which attach and `enroll advance` race on one conversation and the server ends with exactly one pending intent and one membership.
+- 2026-12-12: post-plan review round 1 (Codex gpt-6.1-sol) folded. FR-014 was reworded to use `governance status` plus delivered wakes (F-07), and an edge case was added for a scope mismatch (F-05). The full disposition is in plan.md.

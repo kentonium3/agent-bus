@@ -19,22 +19,24 @@ This mission adds no store records, no local files and no formats. It adds two c
 
 | Local state for `C` | Intent state (pinned read) | Boundary | Who acts next | Automatic step inside the same run |
 |---|---|---|---|---|
-| no session, no pending | none | — | — | first join: `EnrollJoin(C, scope?, "")` with the scope from `--project`/`--role` when both are given |
+| no session, no pending | none | — | — | if a retained `governance.acknowledge` attempt for `C` exists, replay it first (F-01). Otherwise the unscoped first join `EnrollJoin(C, nil, "")`, the same request attach sends. Scope flags apply only as the menu answer (F-04, revised 2026-12-12) |
 | pending | `available` (menu) | `project` if more than one project offers an open role and `--project` is absent; `role` if worker is not open, or `--role` is needed | agent | with one project (or `--project`) and worker open (or `--role`): `EnrollJoin(C, {P, R}, menuIntent)`. Lead only on an explicit `--role lead` |
 | pending | `choosing_workspace` | `workspace` (operator maps the clone) | operator | re-send the scoped join with the current `workspace_ref`, once per run or poll |
 | pending | `awaiting_approval` | `approval` | operator | none (never approves) |
 | pending | `awaiting_acknowledgement` | `acknowledgement` (instructions quoted, digest shown) | agent | with `--digest D`: acknowledge only when D equals the digest just read. Otherwise refuse with `acknowledgement_required` and show the current instructions |
 | pending | `cancelled` or expired | `restart` | agent | none. Next step: rerun `enroll advance` (a fresh join) |
-| session | — | `channel` until `wake status` shows readiness `ready` for this session, then `ready` | agent (confirmation command from the channel prompt) | none: no join write once a session exists |
+| session | — | `channel` until `wake status` shows readiness `ready` for this session, then `ready` | agent (confirmation command from the channel prompt) | none: no join write once a session exists. A `--project`/`--role` that differs from the session scope refuses with `state_conflict` (I-8) |
 
 **Invariants**
-- I-1 **One join per conversation.** Every join write for `C` goes through `Client.EnrollJoin` → `prepareSecret`, which reuses the prospective bearer for the same conversation and scope, or the same `from_intent`. The server returns the existing intent for a matching bearer hash and refuses a different one (FR-008, FR-010).
+- I-1 **One join per conversation.** Every join write for `C` goes through `Client.EnrollJoin` → `prepareSecret`, which reuses the prospective bearer for the same conversation and scope, or the same `from_intent`. The server returns the existing intent for a matching bearer hash and refuses a different one (FR-008, FR-010). *Revised 2026-12-12 (F-04):* the first join is always unscoped, from both attach and `enroll advance`, so overlapping first joins share one bearer. Scope is set only by answering that menu intent with `from_intent`. The end state is one pending intent, then one membership, on one bearer hash.
 - I-2 **No rejoin by enrollment.** With a session entry present, `enroll advance` sends no `session.join` (FR-010; attach owns rejoin).
 - I-3 **Lead by explicit choice.** The automatic role choice is `worker` only. No other role is auto-selected (FR-009, FR-011).
 - I-4 **No self-approval.** `enroll advance` never sends `project.configure`, `session.cancel` or an acknowledgement without `--digest` (FR-011).
 - I-5 **Exact digest.** The acknowledgement sends the digest of the policy read in the same run. A difference refuses and shows the new instructions (FR-012).
 - I-6 **Bounded wait.** `--wait` is 0–30 s. Polls are spaced at least 1 s apart and stop at the first changed boundary, refusal or uncertain result (FR-013).
 - I-7 **No secrets out.** Neither command prints a bearer, prospective secret, registration secret, launch proof or channel nonce (FR-005).
+- I-8 **Requested scope is honoured or refused** (added 2026-12-12, F-05). An explicit `--project`/`--role` that differs from the conversation's session scope or scoped pending entry refuses with `state_conflict`, and nothing is sent. It is never reported as success for the other scope.
+- I-9 **Committed acknowledgements are recovered, not repeated** (added 2026-12-12, F-01). With no session entry, a retained unsettled `governance.acknowledge` attempt for `C` is replayed before any other join or acknowledgement write.
 
 ## State transitions owned elsewhere (unchanged)
 
