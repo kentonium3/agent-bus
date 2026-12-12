@@ -210,6 +210,21 @@ msg-operator-handoff
 msg-operator-role-handoff
 msg-plan
 msg-plan-assign-denied
+msg-program-access
+msg-program-address-refused
+msg-program-delivery-view
+msg-program-held-revoked
+msg-program-history
+msg-program-inbox
+msg-program-isolation
+msg-program-kinds
+msg-program-listen
+msg-program-replay
+msg-program-reply
+msg-program-role-filter
+msg-program-room-wide
+msg-program-send-addressed
+msg-program-three-projects
 msg-read-pages
 msg-recipient-project-scope
 msg-recipient-unknown
@@ -423,6 +438,7 @@ wake-prefs-cli-unsafe
 wake-prefs-declare
 wake-prefs-invalid
 wake-prefs-pipeline
+wake-program-event
 wake-status-busy
 wake-status-cli
 wake-status-cli-credential
@@ -535,6 +551,7 @@ accept-waiting-cli-abandonment
 accept-waiting-cli-stop
 ho-case-f
 ho-guards
+ho-program-excluded
 ho-reconcile-scope
 ho-retry-same-key
 ho-uncertain

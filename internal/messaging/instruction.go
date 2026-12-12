@@ -16,6 +16,18 @@ func (s *Service) PublishInstructionChanged(tx *storage.Tx, project, session, sc
 	}
 	subject := "Instructions changed"
 	body := fmt.Sprintf(`The instructions for %s changed (digest %s). Run "agent-bus governance inspect" to read them, then acknowledge with "agent-bus governance acknowledge".`, scope, digest)
+	if _, program := programOf(scope); program {
+		recipient, ok, err := s.deps.Members.Session(tx, session)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "", errors.New("instruction change recipient missing")
+		}
+		inspect := programInspectCommand(recipient.ConversationRef, scope)
+		acknowledge := fmt.Sprintf("agent-bus governance acknowledge --conversation %s --scope %s --digest %s", recipient.ConversationRef, scope, digest)
+		body = fmt.Sprintf("The instructions for %s changed (digest %s). Run %q to read them, then acknowledge with %q.", scope, digest, inspect, acknowledge)
+	}
 	defer tx.Change(tx.CurrentChange())
 	tx.Change(storage.Change{By: "rule", Name: "instruction_changed"})
 	published, err := s.publish(tx, core.NewMessage{

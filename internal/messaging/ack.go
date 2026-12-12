@@ -19,30 +19,60 @@ func (s *Service) saveCursor(tx *storage.Tx, cursor *cursorRecord) error {
 	return s.owned.In(tx).PutRecord("cursors", []any{cursor.ID}, cursor)
 }
 
-func (s *Service) ack(c *op.Call) (contract.Result, error) {
-	var request struct {
-		Deliveries []string
-		Cursor     uint64
-	}
-	if err := json.Unmarshal(c.Body, &request); err != nil {
-		return contract.Result{}, err
-	}
-	id := c.Principal.SessionID
-	deliveries := make([]deliveryRecord, 0, len(request.Deliveries))
-	for _, deliveryID := range request.Deliveries {
+type ackRequest struct {
+	Deliveries []string
+	Cursor     uint64
+}
+
+func (s *Service) ackDeliveries(c *op.Call, ids []string) ([]deliveryRecord, error) {
+	deliveries := make([]deliveryRecord, 0, len(ids))
+	for _, deliveryID := range ids {
 		d, err := s.recipientDelivery(c, deliveryID)
 		if err != nil {
-			return contract.Result{}, err
+			return nil, err
 		}
 		m, err := s.requiredDeliveryMessage(c.Tx, d)
 		if err != nil {
-			return contract.Result{}, err
+			return nil, err
+		}
+		if program, isProgram := programOf(m.Conversation); isProgram {
+			eligible, err := s.eligibleInProgram(c, program)
+			if err != nil {
+				return nil, err
+			}
+			if !eligible {
+				return nil, contract.Refuse(contract.CodeNotFound)
+			}
 		}
 		if m.Kind == "request" {
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus work begin")
+			return nil, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus work begin")
 		}
 		deliveries = append(deliveries, d)
 	}
+	return deliveries, nil
+}
+
+func (s *Service) replayAck(c *op.Call, saved contract.Result) (contract.Result, error) {
+	var request ackRequest
+	if err := json.Unmarshal(c.Body, &request); err != nil {
+		return contract.Result{}, err
+	}
+	if _, err := s.ackDeliveries(c, request.Deliveries); err != nil {
+		return contract.Result{}, err
+	}
+	return saved, nil
+}
+
+func (s *Service) ack(c *op.Call) (contract.Result, error) {
+	var request ackRequest
+	if err := json.Unmarshal(c.Body, &request); err != nil {
+		return contract.Result{}, err
+	}
+	deliveries, err := s.ackDeliveries(c, request.Deliveries)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	id := c.Principal.SessionID
 	cursor, _, err := s.loadCursor(c.Tx, id)
 	if err != nil {
 		return contract.Result{}, err

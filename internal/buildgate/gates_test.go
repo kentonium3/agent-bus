@@ -30,22 +30,22 @@ const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/sli
 var budgets = []budget{
 	{"contract", 1354, []string{"internal/contract", "internal/core", embeddedContracts}}, // WP03: measured -2 after promoting the catalogue entry
 	{"platform", 2005, []string{"internal/platform"}},                                     // kentonium3/agent-bus#88a: measured +95 for Windows service log
-	{"storage", 3350, []string{"internal/storage"}},                                       // lead recalibration 2026-12-01 (5): 6a after the R2 fold
+	{"storage", 3373, []string{"internal/storage"}},                                       // WP04: measured +23 for the inclusive history scan
 	{"identity", 979, []string{"internal/identity"}},
-	{"governance", 1302, []string{"internal/governance"}},
-	{"membership", 5232, []string{"internal/membership"}}, // lead recalibration 2026-12-08: fold 5 hosted lease keeper (item 6 A)
-	{"messaging", 2421, []string{"internal/messaging"}},   // #143: min(2450, 2351 * 103 / 100)
+	{"governance", 1396, []string{"internal/governance"}}, // program-messaging WP02: role filter and stale notice, +94 measured
+	{"membership", 5318, []string{"internal/membership"}}, // program-messaging WP02: role admission, replay and holder reads, +86 measured
+	{"messaging", 2943, []string{"internal/messaging"}},   // WP04: measured +86 for program history, paging and per-snapshot access
 	{"roster", 357, []string{"internal/roster"}},
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2134, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction
-	{"cli", 7199, []string{"internal/cli", "cmd/agent-bus"}}, // lead recalibration 2026-12-11: post-merge keeper fold +21 and macOS TTY fix +48, measured (was 7157 on 2026-12-08)
+	{"cli", 7200, []string{"internal/cli", "cmd/agent-bus"}}, // WP04: measured +1 for the program read command
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
 	{"transport", 749, []string{hostedTransport}},            // WP05: measured +13 for decoding the thread archive state
 	{"t3double", 583, []string{hostedDouble}},                // WP05: measured +4 for archived-thread projection fixtures
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 797, []string{"internal/launcher"}},         // #143: exact receiver cap
-	{"wake", 2280, []string{"internal/wake"}},                // #143: min(2288, 2214 * 103 / 100)
+	{"wake", 2404, []string{"internal/wake"}},                // WP05: measured +124 for program wake events and output-armed replies
 }
 
 var excluded = []string{

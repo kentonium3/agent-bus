@@ -2,7 +2,6 @@ package governance
 
 import (
 	"errors"
-	"slices"
 	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -71,7 +70,7 @@ func (s *Service) inspect(c *op.Call) (contract.Result, error) {
 		if !exists {
 			return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 		}
-		if !slices.Contains(program.Projects, project) {
+		if !program.admits(project, role) {
 			return contract.Result{}, contract.Refuse(contract.CodeNotMember)
 		}
 		scope, digest, directives = c.Query["scope"], program.Digest, program.Directives

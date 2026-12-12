@@ -117,6 +117,7 @@ Every CLI result under `--json` and every HTTP response body uses
 | `governance.status` | `GET /v1/governance/status` | project member or operator |  | 200 |
 | `program.configure` | `POST /v1/program/configure` | operator | yes | 200 |
 | `program.status` | `GET /v1/program/status` | program member or operator |  | 200 |
+| `program.read` | `GET /v1/program/read` | session | | 200 |
 | `session.offer` | `POST /v1/session/offer` | operator or current lead of the target project | yes | 200 |
 | `session.cancel` | `POST /v1/session/cancel` | base (own intent) | yes | 200 |
 
@@ -605,22 +606,33 @@ acknowledgement standing. Sessions are ordered by role, then session id.
 
 **`program.configure`** (keyed, operator). Creates or replaces a program
 with its member projects and directives. The digest covers the program id,
-the sorted project list and the directives. Identical input returns
+the sorted project list and the directives. The configure export also accepts
+an optional `role_filter` array of closed `{project, roles}` entries. Each
+project must occur at most once and be in `projects`. Each list of roles
+contains at least one unique role slug. Projects without an entry admit all
+roles. The digest includes a nonempty filter with entries sorted by
+project and role lists sorted. An empty or absent filter preserves the
+unfiltered digest. The program projection includes the filter when
+nonempty. Identical input returns
 `unchanged`. A changed digest advances its revision and preserves existing
 acknowledgement records. The configured record is authoritative for
 `governance.inspect scope=program:<id>` and for program standing. An export's
 `programs` entry does not create, configure or change a program.
 
 **`program.status`** (program member or operator read). Returns the
-program and its member sessions' standing, ordered by project, role and
+program and the standing of its admitted sessions, ordered by project, role and
 session id. Standing is `none` without an acknowledgement, `current` when
 the acknowledged digest matches the current program digest, and `stale`
-when the digests differ. `scope` carries the origin.
+when the digests differ. `scope` carries the origin. A session whose project
+was removed or whose role is filtered out gets `not_member` from
+`program.status` and from `governance.inspect` for that program.
 
 **Session acknowledgements.** A session may acknowledge its own current
 digest without an intent, defaulting to `project` scope. Program
 acknowledgements use the separate scope `program:<id>`. A mismatched digest is
-`state_conflict`.
+`state_conflict`. A session whose project was removed or whose role is
+filtered out gets `forbidden` on both fresh and replayed program
+acknowledgements.
 An accepted session acknowledgement returns the scope, current digest,
 `current` standing and acknowledgement time.
 
@@ -1123,6 +1135,103 @@ provider records. Keyed handover replay returns the saved decision after
 rechecking current authority and proof for the saved epoch. CLI recovery
 may use only `--attempt`.
 
+### Program messages
+
+Use `message.send` with `program` to publish a `question`, `blocker`, `note`,
+`proposal` or `decision`. The aliases `blocked` and `progress` publish
+`blocker` and `note`, respectively, with a `kind_synonym` warning. Publish
+a `reply` through `message reply`. A program send of kind `request` returns
+`request_invalid` with `reason: kind_not_allowed`, the five allowed kinds
+and `agent-bus work assign` in `next_step.command`. Program messages create
+and discharge no work obligations.
+
+**Addresses.** Project sends require `to`, preserve the session-id and
+`role:<role>` grammar, and refuse literal repeats with `duplicate_item`.
+A project send naming `program:<id>` returns `request_invalid` with
+`reason: program_address` and `agent-bus message send --program <id>` in
+`next_step.command`. Other qualified entries in a project send return
+`request_invalid` with `reason: format`.
+
+Program sends accept session ids and only the qualified roles
+`<project>:lead` and `<project>:worker`. An unqualified `role:<role>`
+returns `request_invalid` with `reason: qualified_role_required`.
+`program:<id>`, other qualified roles and malformed entries return
+`request_invalid` with `reason: format`. These refusals identify the
+entry as `/to/<index>`. An empty list or more than 32 entries is a format
+refusal at `/to`. A self address is refused as `self_address`. Explicit
+ineligible sessions and role addresses for projects outside the program
+or roles absent from the policy or excluded by the filter return
+`recipient_unknown`. A qualified role with no other eligible holder
+returns `role_vacant`.
+
+**Eligibility and snapshot.** The program must exist. An eligible session
+is idle or working, with a lease deadline strictly after the current time,
+a project in the program and a role it admits, current project standing and
+an acknowledgement of the current program digest. This predicate applies to
+explicit targets, role expansion, the program-wide snapshot, reply authors
+and read access. Role expansion skips ineligible holders. Expand entries in
+input order and each role in session-id order, keeping the first occurrence
+of each recipient. Store the original entries, including literal repeats.
+If `to` is absent, take a session-id-ordered snapshot of every eligible
+session except the sender and store `to: []`. A refusal anywhere in an
+address list publishes nothing. The resolved deliveries and the retry
+reservation commit in the same transaction as the message.
+
+**Replies.** The persisted parent chooses the scope. Any eligible program
+member can reply even if the parent was addressed to others. This is the
+program exception to the M5 addressee rule. The reply goes only to the
+author, who must still be eligible, and records the parent in `reply_to`.
+An unknown or unreadable parent, a caller's own message, an alert or an
+ineligible author yields `reply_target_invalid`.
+
+**Release.** The message conversation is `program:<id>`, which never
+matches a project conversation, even when both ids are the same. Program
+deliveries use each recipient's own inbox. A hidden delivery stays pending
+and is released only while the recipient has current program access.
+
+| Operation on a program delivery | Rule |
+|---|---|
+| `message.read` | The recipient's inbox releases the item only while currently eligible. |
+| `message.delivery` | A session must be the sender or a recipient and currently eligible. Otherwise the result is `not_found`. The sender sees all rows, a recipient sees its own row and the operator sees the header and every row. |
+| `message.ack`, fresh or replayed | The recipient must currently be eligible for every program delivery in the batch. Otherwise the result is `not_found` and no change or saved effects are released. |
+| `message.reconcile` | `not_found` for every caller, before other delivery checks. |
+| Hosted handover claim and confirm | Program deliveries are never handed over. Claim, replayed claim and confirm refuse with `not_found` as specified in [Slice 4](../slice-4-contracts/surfaces.md#handover). They stay `not_handed` with empty evidence. |
+
+**Retry and authority.** The retry scope is `["session", <sender session id>,
+"program", <P>]` for sends and for replies whose persisted parent is in
+program P. A matching request replays the original message and deliveries
+only after access is rechecked. Fresh and replayed writes check the effective
+grant first (`forbidden`), then current project standing
+(`acknowledgement_required`), program existence (`not_found`), project and
+role admission (`not_member`) and current program acknowledgement
+(`acknowledgement_required`). Fresh sends resolve recipients after those
+checks. Fresh and held reads check program existence, project and role
+admission, project standing and program acknowledgement in that order.
+The authority order above applies to sends and replays of accepted replies,
+and a fresh reply to a parent in a program the caller cannot access returns
+`reply_target_invalid`.
+A missing or stale program acknowledgement returns null data and the command
+`agent-bus governance inspect --conversation <C> --scope program:<P>` with
+the caller's conversation reference.
+
+**History and listen.** `program.read` returns `{program, items, more, cursor}`.
+Each item wraps one `message_view` as `{message}`. Messages are ordered by
+store sequence, including messages addressed to other members. The cursor
+is the last returned sequence or the supplied `after` for an empty page.
+The default page limit is 50 and the maximum is 200. Reads leave inbox
+state intact. With `wait_seconds` up to 60, an empty read can wait for new
+messages. Every held snapshot rechecks access before releasing content.
+
+**Program stale notice.** On a digest change, each live, still-admitted
+session eligible apart from its stale program acknowledgement receives one
+`instruction_changed` system message in its project conversation. Its
+body uses this exact text with the program, new digest and recipient's
+conversation reference filled in:
+
+```text
+The instructions for program:<P> changed (digest <D>). Run "agent-bus governance inspect --conversation <C> --scope program:<P>" to read them, then acknowledge with "agent-bus governance acknowledge --conversation <C> --scope program:<P> --digest <D>".
+```
+
 ## Work
 
 **`work.assign`** (grant `assign`). The caller must be a
@@ -1342,9 +1451,10 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus session leave` | `session.leave` | `--conversation C` |
 | `agent-bus session status` | `session.status` | `--project P [--conversation C] [--session S] [--include-departed]` |
 | `agent-bus session remove` | `session.remove` | `[--conversation C] --session S` and one of `--dry-run`, `--confirm` |
-| `agent-bus message send` | `message.send` | `--conversation C --kind K --to A [--to A]... [--subject T] --body-file F\|-` |
+| `agent-bus message send` | `message.send` | `--conversation C --kind K [--program P] [--to A]... [--subject T] --body-file F\|-`. Omit `--to` only with `--program`. |
 | `agent-bus message reply` | `message.reply` | `--conversation C --reply-to M --body-file F\|-` |
 | `agent-bus message read` | `message.read` | `--conversation C [--kind K] [--limit N] [--after SEQ] [--wait SECONDS]` |
+| `agent-bus program read` | `program.read` | `--conversation C --program P [--after SEQ] [--limit N] [--wait S]` |
 | `agent-bus message ack` | `message.ack` | `--conversation C [--delivery D]... [--cursor N]` |
 | `agent-bus message plan` | `message.plan` | `--conversation C --intent I` |
 | `agent-bus message delivery` | `message.delivery` | `[--conversation C] --message M` |
@@ -1876,6 +1986,15 @@ wake configuration.
 
 ## Stored records
 
+D83 and D84 widen format 3 in place. `messaging/messages` accepts
+`program:<id>` conversations and program-mode addresses, and
+`governance/programs` accepts an optional `role_filter`. Existing
+unfiltered programs retain their digests. An older binary refuses the
+store with `record_corrupt` once widened records are written. For recovery,
+take a `controller snapshot` with the older binary before the first
+candidate write. Its database and manifest are the input to
+`controller restore`.
+
 **File.** `<root>/store.db` is a bbolt database. Controller and offline store
 openers coordinate through the stable owner-only `<root>/store.lock` file.
 
@@ -1964,9 +2083,12 @@ equal to `rule`, carries null (OI-51).
 
 ## Not in slice 1
 
-Built in later slices and not reachable in slice 1: programs and program
-acknowledgements; policy republication and stale acknowledgements
-(`acknowledgement_required`); workspace mapping in the join flow (a seat's
+The original Slice 1 baseline deferred programs and program
+acknowledgements. This package includes their contracts and the D83–D84
+program messaging amendments.
+
+Other behavior built in later slices includes policy republication and
+stale acknowledgements (`acknowledgement_required`); workspace mapping in the join flow (a seat's
 workspace is its only approved workspace in slice 1); `session offer` and
 `session cancel`; cooperative `work cancel` of begun work and `work defer`;
 authentication lockouts; the inactivity stall rule; the

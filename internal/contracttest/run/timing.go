@@ -87,7 +87,8 @@ type scheduledPollAction struct {
 }
 
 func (x *executor) sendVectorHTTP(ctx context.Context, step model.Step, query string) (match.HTTPResponse, error) {
-	if x.clock.wire == "" || step.HTTP.Path != "/v1/message/read" || !x.heldPollVector() {
+	path := step.HTTP.Path
+	if x.clock.wire == "" || (path != "/v1/message/read" && path != "/v1/program/read") || !x.heldPollVector() {
 		return x.sendHTTP(ctx, step.HTTP, query, step.OmitContentType)
 	}
 	secondsText, _ := url.ParseQuery(query)
@@ -142,7 +143,16 @@ func (x *executor) sendVectorHTTP(ctx context.Context, step model.Step, query st
 
 func (x *executor) heldPollVector() bool {
 	switch x.vectorID {
-	case "join-pinned-read-continuity", "lx-lead-reads-renew", "msg-held-read", "msg-wait-empty":
+	case "join-pinned-read-continuity", "lx-lead-reads-renew", "msg-wait-empty":
+		return true
+	default:
+		return x.schedulesHeldPoll()
+	}
+}
+
+func (x *executor) schedulesHeldPoll() bool {
+	switch x.vectorID {
+	case "msg-held-read", "msg-program-listen", "msg-program-held-revoked":
 		return true
 	default:
 		return false

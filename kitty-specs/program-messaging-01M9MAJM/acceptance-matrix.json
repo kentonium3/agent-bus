@@ -1,0 +1,169 @@
+{
+  "mission_slug": "program-messaging-01M9MAJM",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vectors msg-program-kinds, msg-program-three-projects (docs/design/slice-1-contracts/vectors/program-messaging.json); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:29.320141+00:00",
+      "notes": "A program member can publish question, blocker, note, proposal and decision messages to the program, with the blocked and progress synonyms accepted and work kinds refused. Per spec amendment, the reply kind is published only through the reply command (FR-007), so it is proved under FR-007. Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vectors msg-program-send-addressed, msg-program-three-projects, msg-program-address-refused (docs/design/slice-1-contracts/vectors/program-messaging.json); eligibility predicate unit test TestProgramEligibility (internal/messaging/program_access_test.go); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed); go test ./... untagged green in the same gate",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:31.642808+00:00",
+      "notes": "A sender can address up to 32 entries, each a session or a project-qualified lead or worker role of any program project, and each resolves to unique eligible sessions with one delivery each. Per mission-owner ruling, qualified roles are limited to lead and worker; any other role is refused as malformed. Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vector msg-program-room-wide (docs/design/slice-1-contracts/vectors/program-messaging.json); expired-lease clause: TestProgramEligibility (internal/messaging/program_access_test.go); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed); internal/messaging/send_selector_test.go TestSendWithoutSelectorRefused (WP06 round 2)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:33.958887+00:00",
+      "notes": "A send with no recipients reaches every other currently eligible program member and not the sender or unacknowledged members. Only an absent to member is program-wide; an explicit empty to list is refused as malformed (analyze round 1). Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vector msg-program-address-refused (docs/design/slice-1-contracts/vectors/program-messaging.json); rollback test TestProgramSendRollback (internal/api/program_rollback_test.go); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:36.263921+00:00",
+      "notes": "An invalid recipient list (malformed, self, unknown, outside the program, filtered, vacant role, stale acknowledgement, empty or over 32) refuses the whole send at the failing position and publishes nothing. Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vectors msg-program-history, msg-program-three-projects (docs/design/slice-1-contracts/vectors/program-messaging.json); response shape test TestProgramReadShape (internal/messaging/program_read_test.go); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:38.572967+00:00",
+      "notes": "A program member can read the retained program history in stable order, in bounded pages with a cursor, without consuming anything. Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vectors msg-program-listen, msg-program-held-revoked (docs/design/slice-1-contracts/vectors/program-messaging.json); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:40.871742+00:00",
+      "notes": "A program listen returns newer messages or an empty page at the wait limit, and returns no content when access is revoked during the hold. Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vectors msg-program-reply, msg-program-three-projects (docs/design/slice-1-contracts/vectors/program-messaging.json); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:43.136421+00:00",
+      "notes": "A program member can reply to a program message; the reply is published in the same program to the original author with reply_to set and no work state change, and invalid parents are refused. Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-4a vector wake-program-event (docs/design/slice-4a-contracts/vectors/wake-notify.json); Go test TestProgramDeliveryWake (internal/wake/poller_test.go); slice-4a passed (29) in joined gate 2026-12-12 lane-f 13d304cf; slice-4a wake-program-event passed on WP05 candidate (t034 evidence)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:45.411609+00:00",
+      "notes": "A session with wake on is woken by a program message addressed to it, to its project:role or sent program-wide, with the exact program-qualified event and no event after revocation. Per the post-plan amendment, the Go bus records no per-delivery notified state."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Go test TestReplyToBus (internal/wake/tools_test.go); advertised tool descriptor pinned by the wake tool descriptor tests; go test ./... untagged and -tags contractclock green in joined gate 2026-12-12 lane-f 13d304cf",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:47.686618+00:00",
+      "notes": "reply_to_bus with a delivered program decision id and a body publishes one reply to the original author, and an identical retry replays the same reply. The harness cannot drive MCP tool calls, so a Go test owns this per the SC-002 amendment."
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Go test TestReplyToBus (internal/wake/tools_test.go); server-side authorization: slice-1 vectors msg-program-reply, msg-program-replay (docs/design/slice-1-contracts/vectors/program-messaging.json); joined gate 2026-12-12 lane-f 13d304cf",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:50.005215+00:00",
+      "notes": "reply_to_bus refuses project events, unknown or unregistered ids, failed output and ids the caller is no longer authorized for, and publishes nothing."
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vector msg-program-replay (docs/design/slice-1-contracts/vectors/program-messaging.json); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:52.401716+00:00",
+      "notes": "An identical retry with the same key, scoped to sender and program, returns the original publication; a changed intent is refused and the key is independent across programs. Scope also applies to a program reply, derived from the stored parent. Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vectors msg-program-delivery-view, msg-program-isolation (docs/design/slice-1-contracts/vectors/program-messaging.json); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:54.749593+00:00",
+      "notes": "A sender can inspect each recipient's delivery outcome for a program message, and a party sees it only while it still has program access. Narrowed by amendment: the view shows consumption and handover state only, not Python's pending/notified/uncertain labels. Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vectors msg-program-access, msg-program-held-revoked, msg-program-replay, msg-program-inbox (docs/design/slice-1-contracts/vectors/program-messaging.json); unit tests TestProgramEligibility and TestProgramAccessRefusalOrderProtectsProgramStanding (internal/messaging/program_access_test.go), TestAcknowledgeProgramReplayReturnsSavedReceiptForAdmittedRole (internal/membership/join_test.go); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:57.206321+00:00",
+      "notes": "Program access requires project inclusion, an admitted role, live project standing and a current program acknowledgement, checked in a fixed authority order including on saved replays. Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vector msg-program-role-filter (docs/design/slice-1-contracts/vectors/program-messaging.json); TestProgramRoleFilterRejectsAmbiguousOrForeignProjects (internal/governance/shapes_test.go); TestProgramStatusStanding (internal/membership/standing_test.go); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:56:59.509271+00:00",
+      "notes": "An operator can configure a per-project role filter on a program (for example leads-only), which hides program content, status, inspect and acknowledge from filtered roles and narrows program-wide sends. Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "slice-1 vectors msg-program-isolation (docs/design/slice-1-contracts/vectors/program-messaging.json) and the 37 pre-existing messaging vectors (docs/design/slice-1-contracts/vectors/messaging.json, unchanged, e.g. msg-kind-program, msg-recipient-project-scope); joined gate 2026-12-12 lane-f 13d304cf (slice-1 335 passed)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:57:01.797868+00:00",
+      "notes": "Project sends keep refusing cross-project recipients and program-only kinds, a project send naming program:<id> is refused with the program command, and program content never appears in project conversations. Joined gate showed one unrelated slice-1 attach-timing flake (rec-attach-rotation-lost) under host load; it passed 3/3 on isolated rerun and is not a program vector."
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Go test TestProgramMessagingDocCommandsParse (internal/cli/program_messaging_doc_test.go) over docs/agents/program-messaging.md; go test ./... untagged green in joined gate 2026-12-12 lane-f 13d304cf",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5 (orchestrator)",
+      "verified_at": "2026-12-12T11:57:04.150905+00:00",
+      "notes": "The committed program messaging instructions name the program commands and reply_to_bus, and every agent-bus command line in them parses with the CLI grammar. Repository-only delivery per lead ruling PD-9; Go skill packaging is a cutover item tracked outside this mission."
+    }
+  ],
+  "negative_invariants": []
+}

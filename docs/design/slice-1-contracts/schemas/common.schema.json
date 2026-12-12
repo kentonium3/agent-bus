@@ -651,7 +651,7 @@
           "$ref": "urn:agent-bus:contract:common:1#/$defs/sequence"
         },
         "conversation": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_conversation"
         },
         "kind": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/kind"
@@ -662,7 +662,7 @@
         "to": {
           "type": "array",
           "items": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/address"
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/message_to_entry"
           }
         },
         "subject": {
@@ -754,7 +754,7 @@
           "$ref": "urn:agent-bus:contract:common:1#/$defs/sequence"
         },
         "conversation": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_conversation"
         },
         "kind": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/kind"
@@ -765,7 +765,7 @@
         "to": {
           "type": "array",
           "items": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/address"
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/message_to_entry"
           }
         },
         "reply_to": {
@@ -1454,7 +1454,9 @@
                 "self_address",
                 "membership_changed",
                 "duplicate_item",
-                "content_type"
+                "content_type",
+                "program_address",
+                "qualified_role_required"
               ]
             },
             "limit_bytes": {
@@ -1728,6 +1730,54 @@
     "program_id": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+    },
+    "message_conversation": {
+      "type": "string",
+      "pattern": "^([a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$"
+    },
+    "message_to_entry": {
+      "type": "string",
+      "pattern": "^(s-[0-9a-z]{26}|[a-z][a-z0-9-]{0,47}:[a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$"
+    },
+    "program_to_entry": {
+      "type": "string",
+      "pattern": "^(s-[0-9a-z]{26}|[a-z][a-z0-9-]{0,47}:(lead|worker))$"
+    },
+    "role_filter": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "project",
+          "roles"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "program_history_item": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_view"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "additionalProperties": false
     }
   }
 }

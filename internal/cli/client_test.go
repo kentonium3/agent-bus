@@ -347,24 +347,29 @@ func TestAcknowledgementRequired(t *testing.T) {
 	}
 }
 
+// TestLongPollDeadline guards against the socket closing before a held read can return.
 func TestLongPollDeadline(t *testing.T) {
 	f := startTLSFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	}))
 	client := NewClient(f.local, nil)
-	for _, wait := range []string{"0", "2"} {
-		t.Run(wait, func(t *testing.T) {
+	for _, tc := range []struct {
+		operation string
+		query     map[string]string
+		min       time.Duration
+	}{
+		{"message.read", map[string]string{"wait_seconds": "0"}, time.Second},
+		{"message.read", map[string]string{"wait_seconds": "2"}, 3 * time.Second},
+		{"program.read", map[string]string{"program": "example-program", "wait_seconds": "2"}, 3 * time.Second},
+	} {
+		t.Run(tc.operation+"/"+tc.query["wait_seconds"], func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			start := time.Now()
-			_, err := client.Call(ctx, Request{Operation: "message.read", Conversation: "example-conversation", Query: map[string]string{"wait_seconds": wait}})
+			_, err := client.Call(ctx, Request{Operation: tc.operation, Conversation: "example-conversation", Query: tc.query})
 			wantRefusal(t, err, contract.CodeBusUnreachable, "")
-			min := time.Second
-			if wait == "2" {
-				min += 2 * time.Second
-			}
-			if elapsed := time.Since(start); elapsed < min || elapsed > min+time.Second {
-				t.Errorf("response took %v, expected about %v", elapsed, min)
+			if elapsed := time.Since(start); elapsed < tc.min || elapsed > tc.min+time.Second {
+				t.Errorf("response took %v, expected about %v", elapsed, tc.min)
 			}
 		})
 	}

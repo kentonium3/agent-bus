@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -47,7 +49,7 @@ func TestToolDescriptors(t *testing.T) {
 	if !bytes.Equal(want.Bytes(), got.Bytes()) {
 		t.Fatal("embedded descriptors differ from the frozen tool table")
 	}
-	if len(advertisedTools) != 20 {
+	if len(advertisedTools) != 21 {
 		t.Fatalf("advertised %d tool descriptors", len(advertisedTools))
 	}
 	for _, tool := range advertisedTools {
@@ -133,8 +135,8 @@ func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 
 	common := sources[strings.TrimSuffix(commonToolRef, "#/$defs/")]
 	frozenDefs, _ := common.doc["$defs"].(map[string]any)
-	if len(frozenDefs) != 63 || len(commonToolDefinitions) != len(frozenDefs) {
-		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 63 each",
+	if len(frozenDefs) != 68 || len(commonToolDefinitions) != len(frozenDefs) {
+		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 68 each",
 			len(commonToolDefinitions), len(frozenDefs))
 	}
 	keys := make([]string, 0, len(frozenDefs)+len(toolSchemaDefinitions))
@@ -289,6 +291,7 @@ type toolTestEnvelope struct {
 	Status    string
 	Code      contract.Code
 	Attempt   string
+	Replayed  bool
 	NextStep  struct{ Command string } `json:"next_step"`
 }
 
@@ -481,6 +484,120 @@ func TestEnrollmentToolFailedOutput(t *testing.T) {
 	assertToolResult(t, invokeTool(t.Context(), p, acknowledgeTool, notification.Params.Meta), contract.CodeForbidden)
 	if recorder.count.Load() != 0 {
 		t.Fatal("an unprinted presentation reached the write path")
+	}
+}
+
+// TestReplyToBus guards against forged, unregistered or undelivered decision ids
+// publishing and verifies that a delivered id replies once to the author.
+func TestReplyToBus(t *testing.T) {
+	const message = "m-00000000000000000000000001"
+	const decision = "program:example-program:" + message
+	const operation = "message.reply"
+	sum := sha256.Sum256([]byte("reply_to_bus\x00" + sessionID + "\x00" + decision))
+	wantKey := base64.RawURLEncoding.EncodeToString(sum[:])[:43]
+
+	type callResult struct {
+		body     string
+		code     contract.Code
+		replayed bool
+	}
+	for _, tc := range []struct {
+		name, id, command string
+		register, written bool
+		rebind, expired   bool
+		server            []callResult
+		want              contract.Code
+	}{
+		{name: "delivered and retried", id: decision, register: true, written: true, server: []callResult{
+			{"answer", contract.CodeOK, false},
+			{"answer", contract.CodeOK, true},
+			{"changed answer", contract.CodeRetryKeyReused, false},
+		}},
+		{name: "failed output", id: decision, register: true, want: contract.CodeReplyTargetInvalid},
+		{name: "project event", id: deliveryID, command: "agent-bus message reply", want: contract.CodeReplyTargetInvalid},
+		{name: "unregistered", id: decision, want: contract.CodeReplyTargetInvalid},
+		{name: "rebound", id: decision, register: true, written: true, rebind: true, want: contract.CodeReplyTargetInvalid},
+		{name: "expired binding", id: decision, register: true, written: true, expired: true, want: contract.CodeNotMember},
+		{name: "server refusal", id: decision, register: true, written: true, server: []callResult{
+			{"answer", contract.CodeNotMember, false},
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				bound, endBinding := context.WithCancel(t.Context())
+				defer endBinding()
+				var requests []cli.Request
+				client := wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
+					if ctx != bound {
+						t.Error("reply request used the wrong binding")
+					}
+					index := len(requests)
+					requests = append(requests, req)
+					if index >= len(tc.server) {
+						t.Error("unexpected reply request")
+						return cli.Reply{}, contract.Refuse(contract.CodeInternalError)
+					}
+					outcome := tc.server[index]
+					raw := contract.Envelope(operation, contract.Result{Code: outcome.code, Replayed: outcome.replayed})
+					return cli.Reply{Raw: raw, Code: outcome.code, Status: contract.Status(outcome.code), Replayed: outcome.replayed}, nil
+				}}
+				p := mcpPeer{tools: &channelTools{client: client, conversation: conversation}}
+				p.tools.bind(bound)
+				var finish func(bool)
+				if tc.register {
+					finish = p.tools.registerReply(decision, message, sessionID)
+				}
+				if tc.rebind {
+					finish(true)
+					finish = nil
+					p.tools.bind(t.Context())
+				}
+				if tc.expired {
+					endBinding()
+				}
+
+				calls := tc.server
+				if len(calls) == 0 {
+					calls = []callResult{{"answer", tc.want, false}}
+				}
+				for i, call := range calls {
+					args := object{"decision_id": tc.id, "body": call.body}
+					replies := make(chan rpcMessage, 1)
+					ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+					go func() { replies <- invokeTool(ctx, p, replyToBusTool, args) }()
+					if i == 0 && finish != nil {
+						synctest.Wait()
+						if len(replies) != 0 || len(requests) != 0 {
+							t.Error("a tool call finished before the output result")
+						}
+						finish(tc.written)
+					}
+					reply := awaitEvent(t, ctx, replies, "MCP reply")
+					cancel()
+					got := assertToolResult(t, reply, call.code)
+					if got.Operation != operation || got.Replayed != call.replayed || got.NextStep.Command != tc.command {
+						t.Fatal("unexpected reply result fields")
+					}
+					raw, err := json.Marshal(reply.Result)
+					must(t, err)
+					if bytes.Contains(raw, []byte(wantKey)) {
+						t.Fatal("the reply result exposed the retry key")
+					}
+				}
+
+				if len(requests) != len(tc.server) {
+					t.Fatalf("got %d requests, want %d", len(requests), len(tc.server))
+				}
+				for i, req := range requests {
+					var body object
+					must(t, json.Unmarshal(req.Body, &body))
+					want := object{"schema_version": float64(1), "reply_to": message, "body": tc.server[i].body}
+					if req.Operation != operation || req.Conversation != conversation || req.RetryKey != wantKey || !reflect.DeepEqual(body, want) {
+						t.Fatalf("reply request %d did not use the expected scope, body and retry key", i+1)
+					}
+				}
+			})
+		})
 	}
 }
 

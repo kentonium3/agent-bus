@@ -402,7 +402,7 @@ jobs:
           export AGENT_BUS_4D_TEST_BIN="$RUNNER_TEMP/hosted-integration.test"
           export AGENT_BUS_4E2A_TAGGED_CANDIDATE_BIN="$RUNNER_TEMP/agent-bus-tagged"
           go run -mod=readonly ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4.txt"
-          grep -Fx 'passed (81)' "$RUNNER_TEMP/vectorgate-slice4.txt"
+          grep -Fx 'passed (82)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'product failures (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'harness gaps (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"
           grep -Fx 'declared OS exclusions (0)' "$RUNNER_TEMP/vectorgate-slice4.txt"

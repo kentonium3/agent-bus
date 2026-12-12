@@ -89,26 +89,39 @@ var (
 			opt("offer", nullable(object(req("by", pattern(`^(operator|s-[0-9a-z]{26})$`)), req("project", slug), req("role", slug)))),
 			opt("workspace", nullable(object(req("reference", workspaceRef), req("mapping_id", nullable(approval)))))),
 	}
+	program2 = change(record(req("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
+		req("directives", directives), req("digest", hash)), req("id", program))
 	format2Additions = []storage.Family{
 		indexFamily("identity/lockouts", req("failures", number(1, 5)), req("window_start", timestamp), req("until", nullable(timestamp))),
-		{Name: "governance/programs", Shape: change(record(req("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
-			req("directives", directives), req("digest", hash)), req("id", program))},
+		{Name: "governance/programs", Shape: program2},
 	}
 	session1 = record(req("agent", agentID), req("conversation_ref", conversation), req("project", slug), req("role", slug),
 		req("state", enum("idle", "working", "gone", "left", "retired")), req("presence", enum("idle", "working")), req("restriction", enum("none")),
 		req("lease_deadline", timestamp), req("retire_deadline", nullable(timestamp)), req("incarnation", positive), req("seat", nullable(slug)))
 	format3Changes = map[string]*contract.Shape{
-		"identity/credentials":        change(credential2, epoch),
-		"identity/registration_keys":  change(key2, epoch),
+		"identity/credentials":       change(credential2, epoch),
+		"identity/registration_keys": change(key2, epoch),
+		"governance/programs": change(program2, opt("role_filter", array(object(req("project", slug),
+			req("roles", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}))))),
 		"membership/acknowledgements": change(ack2, opt("notified_digest", hash)),
 		"membership/seats": change(format1Seat, req("reservation", nullable(change(reservation,
 			opt("readiness_challenge", pattern(`^[A-Za-z0-9_-]{43}$`)),
 			opt("hosted_create_claim", hash), opt("predecessor_launch_id", launch))))),
 		"membership/sessions": change(session1, opt("wake", object(req("conduct", enum("silent", "headlines", "commentary")),
 			req("wake", enum("on", "off")), req("wake_group_progress", boolean)))),
+		"messaging/messages": change(message1,
+			req("conversation", pattern(`^([a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$`)),
+			req("to", array(pattern(`^(s-[0-9a-z]{26}|[a-z][a-z0-9-]{0,47}:[a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$`)))),
 		"messaging/deliveries": change(delivery1, opt("pending_since", timestamp)),
 	}
 )
+
+var message1 = record(req("sequence", positive), req("conversation", slug),
+	req("kind", enum("request", "question", "progress", "blocker", "reply", "note", "proposal", "decision", "alert", "instruction_changed")),
+	req("sender", senderShape()), req("to", array(pattern(`^(s-[0-9a-z]{26}|role:[a-z][a-z0-9-]{0,47})$`))), req("recipients", array(session)),
+	req("subject", nullable(boundedText(1, 200))), req("body", boundedText(1, 65536)), req("reply_to", nullable(message)),
+	req("outcome", nullable(enum("completed", "failed", "cancelled"))), req("work_ref", nullable(text)), req("alert", nullable(alertShape())),
+	req("intent_sha256", nullable(hash)))
 
 var delivery1 = record(req("message", object(req("id", message), req("sequence", positive))), req("recipient", session),
 	req("consumption", enum("pending", "leased", "stalled", "acknowledged", "withdrawn")),
@@ -140,12 +153,7 @@ func format1Families() []storage.Family {
 		{Name: "membership/sessions", Shape: session1},
 		indexFamily("membership/session_by_conversation", req("target", session)),
 		indexFamily("membership/deadlines"),
-		recordFamily("messaging/messages", req("sequence", positive), req("conversation", slug),
-			req("kind", enum("request", "question", "progress", "blocker", "reply", "note", "proposal", "decision", "alert", "instruction_changed")),
-			req("sender", senderShape()), req("to", array(pattern(`^(s-[0-9a-z]{26}|role:[a-z][a-z0-9-]{0,47})$`))), req("recipients", array(session)),
-			req("subject", nullable(boundedText(1, 200))), req("body", boundedText(1, 65536)), req("reply_to", nullable(message)),
-			req("outcome", nullable(enum("completed", "failed", "cancelled"))), req("work_ref", nullable(text)), req("alert", nullable(alertShape())),
-			req("intent_sha256", nullable(hash))),
+		{Name: "messaging/messages", Kind: storage.Record, Shape: message1},
 		indexFamily("messaging/message_ids", req("target", positive)),
 		{Name: "messaging/deliveries", Kind: storage.Record, Shape: delivery1},
 		indexFamily("messaging/inbox"),

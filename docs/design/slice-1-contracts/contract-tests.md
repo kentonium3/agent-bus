@@ -418,6 +418,29 @@ File `vectors/rehearsal.json`, surface `rehearsal`, setup `team_cli`.
 | `project` | `root` | Project example-project with a published policy and three registered agents |
 | `team` | `project` | Lead, worker and reviewer joined. The lead reads to stay live, the worker refreshes and reports readiness, and the reviewer refreshes. |
 | `team_cli` | `team` | The team fixture plus CLI state (client configuration and bearer store) for each actor |
+| `program_team` | `team` | Three projects with seven joined sessions and a shared program. Every session except the reviewer has current program standing. |
+
+## Program messaging
+
+File `vectors/program-messaging.json`, surface `http`, setup `program_team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `msg-program-three-projects` | Two other projects can read a question and only its author receives the reply | `ok` | SC-001, FR-001, FR-002, FR-005, FR-007 |
+| `msg-program-send-addressed` | Overlapping explicit and qualified addresses preserve the input and deliver once per session | `ok` | FR-002, D83 |
+| `msg-program-room-wide` | A send without a list snapshots precisely the five eligible recipients | `ok` | FR-003, D83 |
+| `msg-program-address-refused` | Malformed or ineligible addresses refuse the whole send, including a list with a valid prefix | `ok`, `request_invalid`, `recipient_unknown`, `role_vacant` | FR-002, FR-004, NFR-003 |
+| `msg-program-kinds` | Program kinds and aliases publish while a work request is refused | `ok`, `request_invalid` | FR-001 |
+| `msg-program-history` | History pages include unaddressed messages in sequence and leave the inbox intact | `ok` | FR-005 |
+| `msg-program-listen` | Publication during a held read releases the new message and an idle hold returns empty | `ok` | FR-006, NFR-004 |
+| `msg-program-held-revoked` | Revocation during a hold prevents release to the original reader | `ok`, `not_member` | FR-006, FR-013, NFR-001 |
+| `msg-program-reply` | A non-addressee can reply to the author, and invalid parents and authors are refused | `ok`, `reply_target_invalid` | FR-007 |
+| `msg-program-replay` | Retries preserve the original deliveries, stay local to each program and recheck access | `ok`, `retry_key_reused`, `not_member` | FR-010, FR-011 |
+| `msg-program-delivery-view` | Historical parties lose detailed access after filtering while the operator keeps the header view | `ok`, `not_found` | FR-012, NFR-001 |
+| `msg-program-access` | Program membership and each acknowledgement independently control access to history | `ok`, `not_found`, `not_member`, `recipient_unknown`, `acknowledgement_required` | FR-013, SC-003 |
+| `msg-program-role-filter` | Filtering gates program operations and wake eligibility and prompts admitted holders to re-acknowledge | `ok`, `not_member`, `forbidden`, `not_found` | FR-014, D84 |
+| `msg-program-isolation` | Equal program and project ids preserve isolation in history and delivery operations | `ok`, `not_found`, `request_invalid`, `acknowledgement_required` | FR-015, NFR-001 |
+| `msg-program-inbox` | Staleness, filtering and removal hide deliveries and block fresh or replayed acknowledgement | `ok`, `not_found` | NFR-001, D83 |
 
 ## Slice-2 vector suites and additions
 
@@ -474,7 +497,7 @@ File `vectors/identity-lockout.json`, surface `http`, default setup `root`.
 | `identity-lockout-all-routes` | Five different invalid bearers across fresh connections lock every slice-1 operator-only route | `unauthenticated`, `busy` | FR-014, R1-7, N2-3, lockout-key-01M8PPBS#FR-002, D32 |
 | `identity-lockout-expiry` | A persisted operator-class lockout refuses the peer until it expires | `busy`, `ok` | FR-014, R1-7, lockout-key-01M8PPBS#FR-001, D32 |
 | `identity-lockout-class-operator` | Five operator-class failures lock operator routes. Agent, shared and registration routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
-| `identity-lockout-class-agent` | Five agent-class failures lock agent routes. Operator, shared and registration routes still admit valid bearers from the peer. Zero-based step 26 verifies that an operator can read the shared roster. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32, D40 |
+| `identity-lockout-class-agent` | Five agent-class failures lock agent routes. Operator, shared and registration routes still admit valid bearers from the peer. Zero-based step 26 verifies that an operator can read the shared roster. The final step covers `program.read` under the agent-class lockout. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32, D40 |
 | `identity-lockout-class-shared` | Five agent requests with unknown bearers lock the shared class. A valid operator bearer from the same peer still reaches an operator-only route, and agent and registration routes stay open. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |
 | `identity-lockout-roster-shared` | Five unknown bearers on roster cause `governance.status` and roster to return `busy` with `Retry-After`. The operator-only probe from the same peer succeeds. | `unauthenticated`, `busy`, `ok` | D40, FR-004 |
 | `identity-lockout-class-registration` | Five registration failures lock registration. Operator, agent and shared routes still admit valid bearers from the peer. | `unauthenticated`, `busy`, `ok` | lockout-key-01M8PPBS#FR-001, FR-002, FR-007, FR-012, D32 |

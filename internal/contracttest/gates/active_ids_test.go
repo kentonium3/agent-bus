@@ -28,6 +28,7 @@ func TestSlice4aActiveVectors(t *testing.T) {
 		wake-prefs-declare
 		wake-prefs-invalid
 		wake-prefs-pipeline
+		wake-program-event
 		wake-status-busy
 		wake-status-cli
 		wake-status-cli-credential

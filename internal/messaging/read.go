@@ -38,6 +38,7 @@ func (s *Service) read(c *op.Call) (contract.Result, error) {
 	after, _ := strconv.ParseUint(c.Query["after"], 10, 64)
 	kind := c.Query["kind"]
 	items := make([]inboxItem, 0, limit)
+	programAccess := make(map[string]bool)
 	pageFull := errors.New("inbox contains another match")
 	err = s.owned.In(c.Tx).Scan("inbox", []any{c.Principal.SessionID}, func(key []any, _ []byte) error {
 		seq := key[1].(uint64)
@@ -65,6 +66,19 @@ func (s *Service) read(c *op.Call) (contract.Result, error) {
 		}
 		if kind != "" && kind != m.Kind {
 			return nil
+		}
+		if program, isProgram := programOf(m.Conversation); isProgram {
+			eligible, checked := programAccess[program]
+			if !checked {
+				eligible, err = s.eligibleInProgram(c, program)
+				if err != nil {
+					return err
+				}
+				programAccess[program] = eligible
+			}
+			if !eligible {
+				return nil
+			}
 		}
 		if len(items) == limit {
 			return pageFull

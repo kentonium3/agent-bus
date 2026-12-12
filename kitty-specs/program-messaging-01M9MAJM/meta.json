@@ -1,0 +1,50 @@
+{
+  "accept_commit": "b962a3cae4362ef6fda970c5faac840371192bca",
+  "acceptance_history": [
+    {
+      "accept_commit": "b962a3cae4362ef6fda970c5faac840371192bca",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-12T11:57:10.054672+00:00",
+      "accepted_by": "claude:claude-opus-5-5 (orchestrator)",
+      "accepted_from_commit": "9c531be5b2d701cc24fa617970456f969bc64cc7",
+      "path_conventions_waived": {
+        "reason": "Go repository: code lives in cmd/ and internal/ with colocated _test.go files (spec-kitty#2330)"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-12T11:57:10.054672+00:00",
+  "accepted_by": "claude:claude-opus-5-5 (orchestrator)",
+  "accepted_from_commit": "9c531be5b2d701cc24fa617970456f969bc64cc7",
+  "coordination_branch": "kitty/mission-program-messaging-01M9MAJM",
+  "create_return_branch": "feat/program-messaging",
+  "created_at": "2026-12-12T05:10:56.695502+00:00",
+  "flattened": false,
+  "friendly_name": "Program messaging parity",
+  "mid8": "01M9MAJM",
+  "mission_base_sha": "98388b5fe046aac8701b1807a9d693abb6f6e06b",
+  "mission_branch": "kitty/mission-program-messaging-01M9MAJM",
+  "mission_id": "01M9MAJMD5J3H0KMGQX2D3SQ4B",
+  "mission_number": 22,
+  "mission_slug": "program-messaging-01M9MAJM",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Kent chose to drive the Go bus to cutover-ready (2026-12-12). The Python bus's program messaging (cross-project send, shared program history, listen, program wake and reply_to_bus) is in daily use and the Go bus refuses recipients outside the caller's project, so cross-project coordination would fail at cutover. This mission closes that gap with parity, reusing Go's project messaging machinery.",
+  "purpose_tldr": "Let agents in different projects of one program message each other, wake on program messages and reply, as they do on the Python bus today.",
+  "slug": "program-messaging-01M9MAJM",
+  "status_phase": "1",
+  "target_branch": "feat/program-messaging",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 6,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 6
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-12T06:45:40.623652+00:00"
+}

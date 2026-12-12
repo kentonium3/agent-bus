@@ -2,6 +2,7 @@ package governance
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -85,9 +86,30 @@ var (
 	}}
 )
 
-var programConfigureShape = object(true, contract.RequiredMember("program", programID),
+var roleFilterShape = &contract.Shape{Kind: contract.Array, Items: object(false,
+	contract.RequiredMember("project", slug),
+	contract.RequiredMember("roles", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}))}
+
+var programConfigureShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
+	contract.RequiredMember("program", programID),
 	contract.RequiredMember("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
-	contract.RequiredMember("directives", directivesShape))
+	contract.RequiredMember("directives", directivesShape),
+	{Name: "role_filter", Shape: roleFilterShape},
+}, Check: func(obj *contract.Object) *contract.Refusal {
+	filter, _ := obj.Get("role_filter")
+	entries, _ := filter.([]any)
+	projects, _ := obj.Get("projects")
+	seen := make(map[any]bool, len(entries))
+	for _, entry := range entries {
+		row := entry.(*contract.Object)
+		project, _ := row.Get("project")
+		if seen[project] || !slices.Contains(projects.([]any), project) {
+			return invalid(row.Pointer("project"), "format")
+		}
+		seen[project] = true
+	}
+	return nil
+}}
 
 var inspectShape = object(false,
 	contract.Member{Name: "project", Shape: slug},
@@ -167,6 +189,6 @@ func governanceFamilies() []storage.Family {
 		{Name: "governance/approvals", Kind: storage.Record, Shape: approvalShape()},
 		{Name: "governance/programs", Kind: storage.Record, Shape: storage.RecordShape(programID,
 			contract.RequiredMember("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
-			contract.RequiredMember("directives", directivesShape), contract.RequiredMember("digest", hash))},
+			contract.RequiredMember("directives", directivesShape), contract.RequiredMember("digest", hash), contract.Member{Name: "role_filter", Shape: roleFilterShape})},
 	}
 }
