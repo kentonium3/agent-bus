@@ -563,6 +563,7 @@ func (p *providerInstance) nextEvent(ctx context.Context, cursor *int) (fakeprov
 }
 
 func (p *providerInstance) start(ctx context.Context, x *executor, control fakeprovider.Control) error {
+	control.LegacyChannelMeta = x.legacyChannelMeta
 	if x.clock.wire != "" {
 		id := x.attachID.Add(1)
 		control.Clock = x.clock.wire
@@ -793,11 +794,14 @@ func (x *executor) assertProviderEvents(p *providerInstance, args providerAssert
 			n := notification(event)
 			menu = menu || (args.MenuChoice != nil && n.menuChoice(*args.MenuChoice))
 			var joined string
+			var deliveries []string
 			if json.Unmarshal(n.Meta["deliveries"], &joined) == nil {
-				deliveries := strings.Split(joined, ",")
-				included = included || (args.Include != nil && slices.Contains(deliveries, *args.Include))
-				excluded = excluded || (args.Exclude != nil && slices.Contains(deliveries, *args.Exclude))
+				deliveries = strings.Split(joined, ",")
+			} else if x.legacyChannelMeta {
+				_ = json.Unmarshal(n.Meta["deliveries"], &deliveries)
 			}
+			included = included || (args.Include != nil && slices.Contains(deliveries, *args.Include))
+			excluded = excluded || (args.Exclude != nil && slices.Contains(deliveries, *args.Exclude))
 		}
 	}
 	if args.Initialized != nil && *args.Initialized != initialized {

@@ -51,7 +51,7 @@ func TestLoginProbe(t *testing.T) {
 
 const channelParams = `{"content":"example notification","meta":{"intent":"example intent"}}`
 
-func runScriptedExchange(t *testing.T, mode, params string, emit func(Event)) {
+func runScriptedExchange(t *testing.T, mode, params string, legacyChannelMeta bool, emit func(Event)) {
 	t.Helper()
 	input, toProvider := io.Pipe()
 	fromProvider, output := io.Pipe()
@@ -70,7 +70,7 @@ func runScriptedExchange(t *testing.T, mode, params string, emit func(Event)) {
 	go func() {
 		defer output.Close()
 		defer input.Close()
-		exchanged <- exchangeMCP(input, output, "0.9.0", mode, emit)
+		exchanged <- exchangeMCP(input, output, "0.9.0", mode, legacyChannelMeta, emit)
 	}()
 
 	timer := time.NewTimer(2 * time.Second)
@@ -133,7 +133,7 @@ func scriptedServer(input io.Reader, output io.Writer, params string) error {
 
 func TestHandshakeWithScriptedServer(t *testing.T) {
 	var events []Event
-	runScriptedExchange(t, "consented", channelParams, func(event Event) { events = append(events, event) })
+	runScriptedExchange(t, "consented", channelParams, false, func(event Event) { events = append(events, event) })
 	want := []Event{{Kind: "handshake_done"}, {Kind: "notification", Params: json.RawMessage(channelParams)}}
 	if !reflect.DeepEqual(events, want) {
 		t.Fatalf("events = %#v, want handshake followed by the original notification", events)
@@ -169,7 +169,7 @@ func TestHandshakeRejectsInvalidResult(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var output bytes.Buffer
 			var events []Event
-			if exchangeMCP(strings.NewReader(tc.response), &output, "0.9.0", "consented",
+			if exchangeMCP(strings.NewReader(tc.response), &output, "0.9.0", "consented", false,
 				func(event Event) { events = append(events, event) }) {
 				t.Fatal("accepted an invalid handshake")
 			}
@@ -190,23 +190,26 @@ func TestModesOverPipes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name   string
-		mode   string
-		params string
-		args   []string
-		launch bool
-		events []Event
+		name              string
+		mode              string
+		params            string
+		args              []string
+		launch            bool
+		events            []Event
+		legacyChannelMeta bool
 	}{
-		{"consented", "consented", channelParams, args, true, []Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}, {Kind: "notification", Params: json.RawMessage(channelParams)}}},
+		{"consented", "consented", channelParams, args, true, []Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}, {Kind: "notification", Params: json.RawMessage(channelParams)}}, false},
 		{"array meta silently drops wake hint", "consented", `{"content":"hint","meta":{"deliveries":["d-example"]}}`, args, true,
-			[]Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}, {Kind: "notification_rejected", Reason: "meta values must be strings"}}},
-		{"declined", "declined", channelParams, args, true, []Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}}},
-		{"consent_pending", "consent_pending", channelParams, args, false, []Event{{Kind: "config_read", Args: args}}},
-		{"wake args changed", "consented", channelParams, []string{"attach", "--conversation", "example-other-conv"}, false, []Event{{Kind: "handshake_failed"}}},
+			[]Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}, {Kind: "notification_rejected", Reason: "meta values must be strings"}}, false},
+		{"legacy mode preserves array wake hint", "consented", `{"content":"hint","meta":{"deliveries":["d-example"]}}`, args, true,
+			[]Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}, {Kind: "notification", Params: json.RawMessage(`{"content":"hint","meta":{"deliveries":["d-example"]}}`)}}, true},
+		{"declined", "declined", channelParams, args, true, []Event{{Kind: "config_read", Args: args}, {Kind: "handshake_done"}}, false},
+		{"consent_pending", "consent_pending", channelParams, args, false, []Event{{Kind: "config_read", Args: args}}, false},
+		{"wake args changed", "consented", channelParams, []string{"attach", "--conversation", "example-other-conv"}, false, []Event{{Kind: "handshake_failed"}}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cli := filepath.Join(t.TempDir(), "cli")
-			control := Control{Op: "start", CLI: cli, Mode: tc.mode, Args: tc.args}
+			control := Control{Op: "start", CLI: cli, Mode: tc.mode, Args: tc.args, LegacyChannelMeta: tc.legacyChannelMeta}
 			raw, err := json.Marshal(control)
 			if err != nil {
 				t.Fatal(err)
@@ -220,7 +223,7 @@ func TestModesOverPipes(t *testing.T) {
 				if !reflect.DeepEqual(got, control) || !reflect.DeepEqual(attachArgs, args) || version != "0.9.0" {
 					t.Fatal("launch did not forward the control, wake arguments, and version")
 				}
-				runScriptedExchange(t, got.Mode, tc.params, emit)
+				runScriptedExchange(t, got.Mode, tc.params, got.LegacyChannelMeta, emit)
 				return nil
 			}
 			var output bytes.Buffer

@@ -49,6 +49,8 @@ type Control struct {
 	Clock   clockwire.Wire `json:"clock,omitempty"`
 	Refresh string         `json:"refresh,omitempty"`
 	Resume  string         `json:"resume,omitempty"`
+
+	LegacyChannelMeta bool `json:"legacy_channel_meta,omitempty"`
 }
 
 type Event struct {

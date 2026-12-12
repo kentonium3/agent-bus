@@ -97,7 +97,7 @@ func startAttach(control Control, args []string, version string, emit func(Event
 	process := &attachProcess{cmd: cmd, stdin: stdin, stdout: stdout, done: make(chan struct{})}
 	go func() {
 		defer close(process.done)
-		ok := exchangeMCP(stdout, stdin, version, control.Mode, emit)
+		ok := exchangeMCP(stdout, stdin, version, control.Mode, control.LegacyChannelMeta, emit)
 		stdin.Close()
 		if !ok {
 			cmd.Process.Kill()
@@ -110,7 +110,7 @@ func startAttach(control Control, args []string, version string, emit func(Event
 
 var metaIdentifier = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 
-func notificationRejection(raw json.RawMessage) string {
+func notificationRejection(raw json.RawMessage, legacyChannelMeta bool) string {
 	var params map[string]any
 	if json.Unmarshal(raw, &params) != nil {
 		return "params must be an object"
@@ -128,7 +128,7 @@ func notificationRejection(raw json.RawMessage) string {
 			if !metaIdentifier.MatchString(key) {
 				return "meta keys must be identifiers"
 			}
-			if _, ok := value.(string); !ok {
+			if _, ok := value.(string); !ok && !legacyChannelMeta {
 				return "meta values must be strings"
 			}
 		}
@@ -136,7 +136,7 @@ func notificationRejection(raw json.RawMessage) string {
 	return ""
 }
 
-func exchangeMCP(input io.Reader, output io.Writer, version, mode string, emit func(Event)) bool {
+func exchangeMCP(input io.Reader, output io.Writer, version, mode string, legacyChannelMeta bool, emit func(Event)) bool {
 	wire := json.NewDecoder(input)
 	if handshake(wire, output, version) != nil {
 		emit(Event{Kind: "handshake_failed"})
@@ -149,7 +149,7 @@ func exchangeMCP(input io.Reader, output io.Writer, version, mode string, emit f
 			return true
 		}
 		if event.Method == "notifications/claude/channel" {
-			if reason := notificationRejection(event.Params); reason != "" {
+			if reason := notificationRejection(event.Params, legacyChannelMeta); reason != "" {
 				emit(Event{Kind: "notification_rejected", Reason: reason})
 			} else if mode != "declined" {
 				emit(Event{Kind: "notification", Params: event.Params})

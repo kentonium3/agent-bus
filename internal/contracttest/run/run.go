@@ -29,6 +29,7 @@ type Options struct {
 	Preset                  map[string]match.Value
 	VectorTimeout           time.Duration
 	LogicalTime             bool // Requires a managed candidate built with -tags contractclock.
+	LegacyChannelMeta       bool // Base compatibility for pinned pre-D88 binaries only.
 	// StepOutcome receives a step's source pointer and redacted failure reason.
 	// Foreground and background steps can call it concurrently.
 	StepOutcome func(id, pointer, outcome, reason string)
@@ -225,7 +226,7 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		pkgRoot: pkg.Root, catalogue: pkg.Catalogue, format2: format2, service: service,
 		groups: make(map[string]*backgroundGroup), heartbeats: make(map[string]heartbeat),
 		foregroundDone: make(chan struct{}),
-		vectorID:       v.ID, stepOutcome: opts.StepOutcome,
+		vectorID:       v.ID, stepOutcome: opts.StepOutcome, legacyChannelMeta: opts.LegacyChannelMeta,
 	}
 	if opts.LogicalTime {
 		if err := x.clock.start(filepath.Join(tmp, "clock")); err != nil {
@@ -360,6 +361,8 @@ type executor struct {
 	attachID      atomic.Uint64
 	scheduledPoll *scheduledPollAction
 	labels        labels
+
+	legacyChannelMeta bool
 
 	reg       *registry
 	partsMu   sync.Mutex
