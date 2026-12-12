@@ -67,7 +67,7 @@ Program members of different projects can send, read, listen, reply, be woken an
 - new Go tests (each the single owner of its risk): `TestReplyToBus` (WP05), `TestProgramSendRollback` (WP03), `program_access_test.go` (WP02: one row per `eligible()` clause including the expired-but-unswept lease, the `access()` refusal order, the program notice body), `TestProgramReadShape` (WP04), a `Bucket.ScanFrom` test (WP04), one `poller_test.go` program case (WP05), `TestProgramMessagingDocCommandsParse` (WP06); conditional, only where the WP prompt says no vector owns it cleanly: one `join_test.go` acknowledge-replay case (WP02) and one provider-harness self-test case (WP05);
 - extended Go tests: `TestLongPollDeadline` (`program.read` case), `TestTransportTable` (one row), the `commands_test.go` command list and result-shape count, and at most one `TestGrammar` row (WP04);
 - 1 recorded upgrade run (WP06) and 1 joined-candidate gate run (WP06);
-- product about +520 to +760 lines: messaging +300 to +400, wake +130 to +180, governance +40 to +60, membership +20 to +35, storage +10, cli +20 to +35, api +5; harness (`internal/contracttest/run`) +40 to +70.
+- product about +525 to +725 lines (harness counted separately; WP05's WP-table size includes its `provider.go` harness lines): messaging +300 to +400, wake +130 to +180, governance +40 to +60, membership +20 to +35, storage +10, cli +20 to +35, api +5; harness (`internal/contracttest/run`) +40 to +70.
 
 ## Charter Check
 
@@ -84,7 +84,7 @@ Program members of different projects can send, read, listen, reply, be woken an
 - **P11 Least privilege:** pass. Release, ack and the delivery view require current access; outputs are closed projections with no keys.
 - **P15 Fix forward:** pass. An explicit in-place widening with an upgrade note; restore of a pre-write snapshot is the downgrade path.
 - **P16 Deletion:** n/a. No transitional code.
-- **Review rule:** pass. Codex gpt-6.2-sol implements; Claude Opus (top tier, other vendor) runs every WP judgment review, so the reviewer is at the author's tier or higher (mission owner ruling, 2026-12-12). The post-plan and post-merge reviews are Codex; the mission review is Claude.
+- **Review rule:** pass. Codex gpt-6.2-sol implements; Claude Opus (top tier, other vendor) runs every WP judgment review, so the reviewer is at the author's tier or higher (mission owner ruling, 2026-12-12). The post-plan and post-merge reviews are Codex gpt-6.2-astra (a different model from the gpt-6.2-sol implementer); the mission review is Claude.
 - **Lean rule:** pass. One owner per behaviour; no format step, index family or new codes.
 
 ## Agent-facing steps and token cost
@@ -103,6 +103,7 @@ P1 estimates cover the agent-visible response and any follow-up call. Token rang
 | Ack of program deliveries (`message ack`) | Mechanical | 50–90 tokens, or a 40–60 token `not_found` after access was lost | 0 |
 | `governance inspect --scope program:P` | Mechanical | 80–120 tokens plus the directive text | 1 acknowledge call (below) |
 | `governance acknowledge --scope program:P` | Judgment (the agent has read the directive it accepts) | 60–100 tokens, or a 40–60 token `forbidden` when filtered or removed | 1 retry of the refused read or send (25–60 tokens) |
+| `program status --program P` | Mechanical | 80–120 tokens plus 20–30 per admitted member (filtered sessions are not listed, `role_filter` shown when set), or a 40–60 token `not_member` when filtered or removed | 0–1 (inspect/acknowledge when the digest is stale) |
 | Stale-notice follow-up (`instruction_changed` for `program:P` in the inbox) | Mechanical | 110–150 tokens per notice: scope, digest and the two commands, no program content | 2 calls: inspect, then acknowledge (as the two rows above) |
 | `reply_to_bus {decision_id, body}` MCP tool | Judgment (answer text) | 120–180 tokens for the `message.reply` result, or a 40–60 token local `reply_target_invalid` | 0; an identical repeat returns the same reply |
 | Program wake event on the attach channel | Mechanical to receive; answering is judgment | 150–230 tokens per event: a 30–40 token line, the message view (90–140) and its body, and a 20–30 token `meta` | 0–1: `reply_to_bus` or a `program read`, as the agent decides |

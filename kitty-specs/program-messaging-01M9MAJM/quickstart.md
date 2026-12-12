@@ -70,13 +70,18 @@ go run ./internal/buildgate/vectorgate --logical-time --bin "$J/agent-bus" --sec
   --select all-ci --require-zero-gaps docs/design/slice-5-contracts 2>&1 | tee "$J/slice5.txt"
 go run ./internal/buildgate/vectorgate --bin "$J/agent-bus-release" --secondary-bin "$J/agent-bus-format2" \
   --select all-ci-local --require-zero-gaps docs/design/slice-6-contracts 2>&1 | tee "$J/slice6.txt"
+go build ./... && go vet ./...
+for s in 1 4 4a 5 6; do go run ./cmd/contract-test validate docs/design/slice-$s-contracts; done
+AGENT_BUS_FORMAT2_BIN="$J/agent-bus-format2" AGENT_BUS_FORMAT3_BIN="$J/agent-bus" \
+  go test -count=1 -v -run '^(TestRestoreRehearsals|TestMigrationRollbackRehearsal|TestCompactRehearsal|TestOI56StrictReopen|TestOI56MigrationRehearsal)$' ./internal/e2e 2>&1 | tee "$J/rehearsals.txt"
+! grep -q -- '--- SKIP: TestMigrationRollbackRehearsal' "$J/rehearsals.txt"   # as ci.yml:525-530
 go test ./...                                                                        # untagged
 go test -tags contractclock ./...                                                    # tagged (CI: ./internal/api ./internal/contracttest/clockwire)
 go test -count=1 -tags hostedintegration ./internal/contract
 go test -mod=readonly -count=1 -tags hostedintegration ./internal/api ./internal/cli ./internal/install ./internal/hostedtransport/... ./internal/membership
 ```
 
-Slice 6 is the one local difference from CI: CI runs `--select all-ci --require-opt-in` (`ci.yml:608`), and the runner probes the user service manager only when `GITHUB_ACTIONS=true` and `AGENT_BUS_SERVICE_SMOKE=1`. Locally that would either fail on the missing opt-in or touch the host's user service manager (C-003), so the joined run uses the README's local selector `all-ci-local`; the `service:ci-only` vectors run in the PR's CI. The CI slice-4 job also runs the hosted-integration test binaries listed at `ci.yml:349-378`; they are covered here by the last tagged command and by the PR's CI.
+Slice 6 is the one local difference from CI: CI runs `--select all-ci --require-opt-in` (`ci.yml:608`), and the runner probes the user service manager only when `GITHUB_ACTIONS=true` and `AGENT_BUS_SERVICE_SMOKE=1`. Locally that would either fail on the missing opt-in or touch the host's user service manager (C-003), so the joined run uses the README's local selector `all-ci-local`; the `service:ci-only` vectors run in the PR's CI. The CI slice-4 job also runs the hosted-integration test binaries listed at `ci.yml:349-378`; the last tagged command covers the `internal/...` packages, and the `./cmd/agent-bus` hosted-integration tests run only in the PR's CI.
 
 ## Baseline upgrade run (NFR-005 owner, WP06, once)
 

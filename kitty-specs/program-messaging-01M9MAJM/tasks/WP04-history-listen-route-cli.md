@@ -230,7 +230,7 @@ No other cross-WP edit.
 
 **Steps**:
 1. Measure and raise the `messaging`, `cli`, `storage`, `api` rows (sanctioned) by the measured delta, reason in each comment.
-2. Run the commands below. Required: slice-1, slice-4 and slice-5 gates **fully green** (exit 0) with zero harness gaps; slice-4 `passed (82)` (WP01 updated the CI count); every `msg-program-*` vector and `ho-program-excluded` under `passed`. `msg-program-three-projects` is the SC-001 owner.
+2. Run the commands below. Required: slice-1, slice-4 and slice-5 gates **fully green** (exit 0) with zero harness gaps, except that the slice-4 hosted vectors need the hosted binaries and environment of `quickstart.md` "Joined candidate" and are not required here: slice-4 must show no failure other than those hosted vectors, and `ho-program-excluded` passed (`passed (82)` is owned by WP06 T039); every `msg-program-*` vector and `ho-program-excluded` under `passed`. `msg-program-three-projects` is the SC-001 owner.
 3. If a vector fails for a reason in another WP's scope, report it with the failing id, step pointer and the minimal reproduction; do not edit that WP's files.
 
 ## Verification (literal commands)
@@ -253,13 +253,13 @@ git archive 7e40c52ca0e811e298ecc13864478b6ed42851e0 | tar -x -C "$PMBIN/format2
 go run ./internal/buildgate/vectorgate --logical-time --bin "$PMBIN/agent-bus" --secondary-bin "$PMBIN/agent-bus-format2" \
   --select all-ci --require-zero-gaps docs/design/slice-1-contracts      # msg-program-*; must exit 0
 go run ./internal/buildgate/vectorgate --logical-time --bin "$PMBIN/agent-bus" --secondary-bin "$PMBIN/agent-bus-format2" \
-  --select all-ci --require-zero-gaps --require-zero-exclusions docs/design/slice-4-contracts   # ho-program-excluded; passed (82)
+  --select all-ci --require-zero-gaps --require-zero-exclusions docs/design/slice-4-contracts   # ho-program-excluded passed; hosted vectors may gap here (T039 owns passed (82))
 go run ./internal/buildgate/vectorgate --logical-time --bin "$PMBIN/agent-bus" --secondary-bin "$PMBIN/agent-bus-format2" \
   --select all-ci --require-zero-gaps docs/design/slice-5-contracts      # D86 enums; must exit 0
 go test ./...                                                      # untagged, once before marking done
 ```
 
-The command shape is `quickstart.md`'s plus `--logical-time` (as `.github/workflows/ci.yml:144,404,521` run it): the harness hold needs the contract-clock wire, which only `--logical-time` with a `-tags contractclock` candidate provides. The slice-4 hosted vectors read the environment CI sets at `ci.yml:401-403`; if a hosted vector gaps locally for a reason unrelated to this mission, record it and compare with a run on the WP03 commit.
+The command shape is `quickstart.md`'s plus `--logical-time` (as `.github/workflows/ci.yml:144,404,521` run it): the harness hold needs the contract-clock wire, which only `--logical-time` with a `-tags contractclock` candidate provides. The slice-4 hosted vectors read the environment CI sets at `ci.yml:401-403`; without them the hosted vectors gap locally, which is expected here; record their ids and confirm the same set gaps on the WP03 commit.
 
 ## Definition of Done
 
@@ -267,7 +267,7 @@ The command shape is `quickstart.md`'s plus `--logical-time` (as `.github/workfl
 - `program.read` registered (route, transport table, slice-5 enums, pins), access checked per snapshot, non-consuming, bounded.
 - CLI `program read` and `message send --program` work; `TestLongPollDeadline` covers `program.read`.
 - Harness holds `/v1/program/read` for the two listen vectors.
-- Slice-1, slice-4 and slice-5 gates green with zero gaps on the real binary; caps raised by measured delta; untagged suite green; `gofmt -l .` empty.
+- Slice-1 and slice-5 gates green with zero gaps on the real binary; slice-4 green apart from the hosted vectors (recorded), with `ho-program-excluded` passed; caps raised by measured delta; untagged suite green; `gofmt -l .` empty.
 
 ## Risks
 
