@@ -208,8 +208,8 @@ These are left for later work:
 - unattended reboot recovery;
 - whole-tree termination;
 - controller relocation;
-- Python import.
 
 ## Mission record
 
 - 2026-12-12: specified from the brief by worker A (Claude Opus 5.5, session da71c6be) on the lead's order. Discovery was minimized on Kent's continuous-drive ruling, relayed by the lead.
+- 2026-12-12: 'Python import' removed from the roadmap list; Kent ruled drain-and-start-fresh for cutover (lead relay, 05:14Z), so import is out, not deferred.
