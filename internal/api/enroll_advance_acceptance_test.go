@@ -503,9 +503,16 @@ func startEnrollChannel(t *testing.T, f *attachAcceptance, conversation string) 
 func testEnrollWakeIsolation(t *testing.T, f *attachAcceptance, sessions map[string]string) {
 	t.Helper()
 	channels := map[string]*enrollChannel{}
-	for _, role := range []string{"lead", "worker"} {
+	for i, role := range []string{"lead", "worker"} {
 		conversation := "enroll-" + role
+		// Risk: the other live channel's periodic report can win the shared-log
+		// race. Distinct cached intervals identify the sender independently of
+		// its bearer, so a wrong-bearer first report still fails assertReady.
+		policy := attachExpiry
+		policy.ObservationIntervalSeconds += i
+		attachMust(t, f.local.WritePolicy(conversation, policy))
 		ch := startEnrollChannel(t, f, conversation)
+		ch.readinessInterval = policy.ObservationIntervalSeconds
 		channels[role] = ch
 		challenge := ch.notification("", "", "Confirm this wake channel by running:")
 		var stdout, stderr bytes.Buffer
@@ -564,5 +571,28 @@ func testEnrollWakeIsolation(t *testing.T, f *attachAcceptance, sessions map[str
 				assertEnrollSecrets(t, f, got.stdout+got.stderr, msg.Params.Meta.Nonce)
 			}
 		}
+	}
+}
+
+func TestEnrollReadinessKeepsFirstChannelReport(t *testing.T) {
+	// Risk: filtering interleaved reports by bearer masks a channel's first
+	// wrong-bearer report when a later report uses the correct bearer.
+	f := &attachAcceptance{wiringFixture: wiringFixture{t: t}}
+	for i, interval := range []int{1, 2, 2} {
+		report := attachRequest{path: observationPath, bearerHash: "wrong", completedAt: time.Now()}
+		report.body.Subject, report.body.Interval = "wake_readiness", interval
+		if i == 2 {
+			report.bearerHash = "correct"
+		}
+		f.requests = append(f.requests, report)
+	}
+	p := &runningAttach{f: f, readinessInterval: 2}
+	cutoff := time.Now().Add(time.Second)
+	if got := p.firstReadiness(0, cutoff); got.body.Interval != 2 || got.bearerHash != "wrong" {
+		t.Fatal("interleaved or later correct-bearer report masked the first channel report")
+	}
+	p.readinessInterval = 0
+	if got := p.firstReadiness(0, cutoff); got.body.Interval != 1 {
+		t.Fatal("single-channel lookup no longer selects the first report")
 	}
 }
