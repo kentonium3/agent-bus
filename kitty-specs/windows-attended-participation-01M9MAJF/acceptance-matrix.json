@@ -128,10 +128,10 @@
       "criterion_id": "FR-013",
       "description": "Verify FR-013 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "N3 row c (bounded, 1s polls, injected sleeper); vector cl-enroll-wait-range; WP03 review R1-1 fix keeps in-flight polls under the parent context.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-12T09:38:04.703785+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
