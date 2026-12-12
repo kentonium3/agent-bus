@@ -6,134 +6,152 @@ this repository on `kitty/mission-program-messaging-01M9MAJM` (base `98388b5`, s
 Lead context folded in: Kent ruled drain-and-start-fresh cutover, so there is no Python import and
 no forwarding adapter; NFR-005 is a Go-to-Go store reopen only. Risks are ranked likely, plausible, rare.
 
+Revised 2026-12-12 after the independent Codex post-plan review (NO-GO, 15 findings,
+`codex-postplan-out.txt`) and the lead rulings of 05:28Z. Each finding was checked against the cited
+code before folding; the dispositions are at the end of this file.
+
 ## Grounding facts that drive the design
 
 - **`conversation` is the project.** `publish` stores `Conversation: m.Project` (`internal/messaging/messages.go:168`). Several project checks read it as a project slug: the roster branch of `message.delivery` (`deliveries.go:116-122`), the delivery scope (`deliveries.go:157`), reconcile's lead check (`handover_reconcile.go:25`, file lines 16-32), the delivery ref (`deliveries.go:80`), `obligations.go:85` and `work.go:396`.
+- **Historical party identity authorizes delivery operations.** `message.delivery` admits the stored sender and recipients before any project test and projects the full message plus party evidence (`deliveries.go:111-160`). `message.ack`, the handover claim, its replay and confirm admit the stored recipient (`handover.go:39-45`, `ack.go:33-66`); reconcile admits the recipient or sender (`handover_reconcile.go:16-30`). None of these knows about program access.
 - **Shapes differ.** Conversation is a slug `^[a-z][a-z0-9-]{0,47}$` (`messages.go:26,50`). A program id is `^[a-z0-9][a-z0-9-]{0,63}$` (`internal/governance/shapes.go:30`). So a program id cannot go into `conversation` unchanged, and it may equal a project id.
+- **Request shapes run before the handler.** The pipeline decodes the body against `op.Shape` before invoking the operation (`internal/api/pipeline.go:104`). `to` items must match `^(s-…|role:…)$` and be unique (`messages.go:31,61`; `internal/contract/shape.go:137-156`), so today `program:P` and `other:lead` both die as `request_invalid{reason: format}` before any handler can explain them. Object-level `Shape.Check` runs after member validation (`shape.go:131-133`; precedent `work.go:22`).
+- **Go shapes are pinned to the schemas.** Request and store shapes are compared with their schemas in the untagged suite (`messages_test.go:414-445`, `governance/shapes_test.go:17-100`), and the frozen format-3 families must equal the live ones (`internal/storage/migrate/families_test.go:21`). The MCP descriptors are compared byte-for-byte with `mcp-tools.schema.json` (`internal/wake/tools_test.go:33`). Vectors validate expected bodies against response schemas (`internal/contracttest/validate/schema.go:188`).
 - **Read is an inbox scan.** `message.read` walks `messaging/inbox` for the caller's non-terminal deliveries (`read.go:42-74`). It is not a conversation history.
 - **The program record has projects and directives only.** It holds projects, directives, digest and revision (`internal/governance/programs.go:22-56`, `api.go:104-110`). The digest is `digestOf(req)` over `{program, projects, directives}` (`programs.go:41`). An unchanged digest returns `unchanged` (`programs.go:49-51`).
 - **Program standing already exists.** Membership keeps `program:<id>` acknowledgements (`internal/membership/standing.go:17,59-66`). Its inclusion gate is `programForProject` (`standing.go:122-137`), used by acknowledge (`:168`) and `program.status` (`:194-236`). `governance.inspect scope=program:` checks inclusion at `internal/governance/inspect.go:66-78`.
-- **Retry scope is pluggable.** `op.Op.Scope` (`internal/api/op/op.go:95`) overrides the default `["session", id]` (`internal/api/retry.go:75-90`). The scope is hashed into the reservation id (`internal/storage/retry.go:29-36`). Replay rechecks project standing by operation name (`retry.go:94-106`), and `op.Replay` (`op.go:104`, called at `retry.go:115-121`) can refuse a replay.
+- **Liveness has two tests.** `sessionRecord.live()` checks only `idle`/`working`; the lease deadline is checked separately by `Authorize` (`membership/sessions.go:185-195`). `LiveInRole` (`presence.go:116`) and the live index (`sessions.go:91`) therefore include an expired holder the sweep has not yet moved to `gone`.
+- **Retry scope is pluggable.** `op.Op.Scope` (`internal/api/op/op.go:95`) overrides the default `["session", id]` (`internal/api/retry.go:75-90`) and receives the call, including its transaction. Replay rechecks project standing by operation name (`retry.go:94-106`), and `op.Replay` (`op.go:104`, called at `retry.go:115-121`) can refuse a replay. Recipient order is already not part of the intent: `to` is a sorted intent set (`internal/contract/intent.go:28-73`, vector `msg-reorder`).
 - **A held read reruns the handler.** The long poll reruns the whole snapshot on each notifier wake (`internal/api/longpoll.go:29-66`), so an access check inside a handler is rechecked before content is released. `emptyPoll` needs an `items` array (`longpoll.go:19-27`).
-- **Wake rides the inbox.** The attach poller long-polls `message.read` (`internal/wake/poller.go:112-146`) and sends one generic hint carrying `meta.deliveries` (`poller.go:92-93`). `allows` wakes on an explicit address or a group kind (`notify.go:24-38`). "A hint changes no delivery state" (slice-1 `surfaces.md:1710-1721`).
-- **MCP tools are frozen descriptors.** The tools map 1:1 to operations (`internal/wake/tools.go:452-474`) and are routed through the CLI (`tools.go:346-394`). `cli.Request.RetryKey` exists (`internal/cli/api.go:50-54`).
+- **The CLI and the harness special-case `message.read` waits.** The CLI extends its socket deadline only for `message.read` (`internal/cli/client.go:151`; default timeout `config.go:163`, deadline `transport.go:153`). The harness holds a read only for `/v1/message/read` and named vectors (`internal/contracttest/run/timing.go:89-145`, `harness.go:85`); other scheduled actions run on a background timer.
+- **Wake rides the inbox.** The attach poller long-polls `message.read` (`internal/wake/poller.go:112-146`) and sends one generic hint carrying `meta.deliveries` (`poller.go:92-93`). `allows` wakes on an explicit address or a group kind (`notify.go:24-38`). "A hint changes no delivery state" (slice-1 `surfaces.md:1710-1721`). With hosted dispatch configured the poller also claims `not_handed` deliveries (`poller.go:83-85`).
+- **MCP tools are frozen descriptors.** The tools map 1:1 to operations (`internal/wake/tools.go:452-474`) and are routed through the CLI (`tools.go:346-394`). Tool calls run concurrently (`mcp.go:108`). The channel already arms an instruction only after its notification line is written (`tools.go:292-307`, `mcp.go:75-80`).
+- **Instruction-change notices exist.** A project policy publish marks acknowledgements stale and publishes one content-free `instruction_changed` system message per affected session (`governance/publish.go:186-195`, `messaging/instruction.go:13-25`).
 - **Additive store changes stay at format 3.** D51, D66 and D77 widened format-3 records in place with no bump and an "older binary refuses; restore from snapshot" note (`freeze.md:298,313,324`). The frozen migration shapes live in `internal/storage/migrate/frozen.go:94-110,143`. Bumping the format would also break the hosted base fixture, which demands format 3 (`internal/contracttest/run/hosted.go:100`).
-- **Refusal data is open.** Envelope per-code rules pin only the message and next-step text (`schemas/envelope.schema.json:984-1046`), so `recipient_unknown`, `role_vacant` and `reply_target_invalid` can carry `pointer` and `reason`.
+- **Refusal data is closed.** `common.schema.json#/$defs/refusal_data` is a closed object (`:1423-1583`) whose `reason` enum (`:1442-1458`) has none of the program reasons and which has no `scope` member. Envelope per-code rules pin only the message and next-step text (`envelope.schema.json:984-1135`); `next_step.command` is free. *(The first draft said "refusal data is open"; that was wrong — finding 5.)*
 
 ## Decisions
 
 ### R-a Program conversation representation
-- **Decision:** a program message is stored with `conversation = "program:<id>"`. This adds a namespace to the existing field, not a new discriminator field. The store and projection `conversation` pattern widens to `^([a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$`.
-- **Rationale:** every existing project-equality check (`deliveries.go:121`, `handover_reconcile.go:25`, `obligations.go:85`, `work.go:396`) fails closed for `program:…`, since no project slug contains `:`. A program id equal to a project id cannot collide. It needs one widened pattern and no new field or family. It matches the existing `program:<id>` acknowledgement scope (`standing.go:17`).
-- **Alternatives:**
-  - A separate nullable `program` field, keeping `conversation` as the sender's project. Rejected: every check above would treat a program message as the sender's project (a likely leak through the roster delivery view).
-  - A second store. Rejected by C-001.
+- **Decision:** a program message is stored with `conversation = "program:<id>"`. This adds a namespace to the existing field, not a new discriminator field. Store and projections use one string pattern `^([a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$` (a single typed string, not `oneOf`, because the CLI decoder handles only particular `oneOf` forms, `internal/cli/shapes.go:170-182`).
+- **Rationale:** every existing project-equality check (`deliveries.go:121`, `handover_reconcile.go:25`, `obligations.go:85`, `work.go:396`) fails closed for `program:…`, since no project slug contains `:`. A program id equal to a project id cannot collide. It matches the existing `program:<id>` acknowledgement scope (`standing.go:17`).
+- **Alternatives:** a separate nullable `program` field (rejected: every check above would treat a program message as the sender's project); a second store (C-001).
 - **Fix required:** `deliveries.go:157` puts `m.Conversation` into `Scope.Project`, whose schema is a slug (`envelope.schema.json:276-284`). Program messages use the caller's session scope instead.
 
-### R-b CLI and HTTP surface
+### R-b CLI and HTTP surface (PD-2, no objection from the lead)
 - **Decision:** writes stay on `message.*`, and history is a new `program.read`:
   - `message send --program P [--to A]...` adds an optional `program` body member and makes `to` optional only when `program` is present. An explicit `[]` stays invalid.
-  - `message reply` keeps its shape. The parent's conversation picks the scope.
+  - `message reply` keeps its shape. The persisted parent's conversation picks the scope.
   - The new GET op `program.read` (`agent-bus program read --conversation C --program P [--after SEQ] [--limit N] [--wait S]`) returns the shared history.
-  - `message delivery` and `message ack` are unchanged.
-- **Rationale:** M5 names `message send` and `message reply` as the command for program kinds and program replies, in one table (`target-design.md:730-748`). Separate `program send` and `program reply` commands would be a second way to publish (P8). History is a different operation from the inbox: it is non-consuming, includes messages addressed to others, and its items carry no delivery. Folding it into `message read` would make one op return two item shapes depending on a selector. P8's narrow interfaces favour one closed response per op. `program.status` already sits under `program.*` (`internal/cli/slice2.go:8`).
-- **Alternatives:**
-  - The brief's `message read --program`, which needs a conditional response schema.
-  - Python's parallel `program send/listen/reply`, which duplicates M5.
+  - `message delivery` and `message ack` keep their shapes.
+- **Rationale:** M5 names `message send` and `message reply` as the commands for program kinds and replies, in one table (`target-design.md:730-748`). History is non-consuming and its items carry no delivery, so it is its own closed response (P8).
 
 ### R-c Role filter in the program record
-- **Decision:** `program.configure` gains optional `role_filter: [{project, roles: [slug, …]}]`. Entries have unique projects, each a member of `projects`, and each `roles` array is non-empty and unique. A project with no entry admits every role. The handler sorts entries and roles. The digest input gains `role_filter` with `omitempty`, so programs without a filter keep their digests and acknowledgements (NFR-005). A filter change changes the digest, so a new revision and re-acknowledgement follow (`programs.go:41-52`). Roles are not checked against the project policy: an unknown role admits nobody (rare).
-- **Leads-only:** one entry per project with `roles: ["lead"]`.
-- **Rationale:** it is per project, as the lead ruled. The digest-and-revision rules are reused, with no second policy source (D41: `program.configure` is authoritative).
-- **Alternatives:**
-  - A program-wide role list (not what the ruling says).
-  - A per-session grant table. The brief and the spec reject it.
+- **Decision:** `program.configure` gains optional `role_filter: [{project, roles: [slug, …]}]`. Entries have unique projects, each a member of `projects`, and each `roles` array is non-empty and unique. A project with no entry admits every role. The handler sorts entries and roles. The digest input gains `role_filter` with `omitempty`, so programs without a filter keep their digests and acknowledgements (NFR-005). A filter change changes the digest, so a new revision and re-acknowledgement follow (`programs.go:41-52`). An unknown role admits nobody (rare).
+- **Gates:** `governance.inspect scope=program:P` → `not_member`, `governance.acknowledge scope=program:P` → `forbidden` (as for a project outside the program, `standing.go:168-173`), `program.status` → `not_member` for a filtered session, and its `sessions` list holds only admitted sessions.
 
-### R-d Recipient resolution (`<project>:<role>` and sessions)
-- **Decision:** the program address grammar is `s-…` or `<project>:<role>`. Bare `role:x` and `program:x` are invalid in a program send. Each entry resolves left to right, and dedup is by session (`publish` already dedups at `messages.go:159-166`).
-  - Session: known, not `left`/`retired` (as at `messages.go:325`), its project in the program, its role admitted, and its project and program acknowledgements current. Otherwise `recipient_unknown{pointer, reason}`, with reasons `not_in_program` or `not_acknowledged`. Self gives `request_invalid{reason: self_address}`.
-  - `<project>:<role>`: the project must be in the program and the role admitted (else `recipient_unknown`), and the role must exist in that project's policy (`Policy.Role`, as at `messages.go:300-306`). The live holders come from `LiveInRole` (`membership/presence.go:116`), keeping only those with current acknowledgements. If none remain apart from the sender, the result is `role_vacant{pointer}`.
-  - Malformed entries and more than 32 entries are `request_invalid` from the shape, which already has `MaxLen` 32 (`messages.go:61`).
-- **Rationale:** it reuses the project resolver's codes, so no new catalogue codes are needed. Refusals happen before `publish`, so nothing is written (FR-004).
-- **Deviation (plausible):** Python refuses a whole role entry if any granted holder is unacknowledged (P `program_addressing.py:95-162`). Go skips unacknowledged holders, matching "eligible" in FR-002 and FR-003.
+### R-d Address grammar (finding 6)
+- **Wire shape:** `message.send.to` items match one union pattern
+  `^(s-[0-9a-z]{26}|[a-z][a-z0-9-]{0,47}:[a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$`, with no array-level `unique`; `minItems 1`, `maxItems 32` stay. An object `Check` on the send shape applies the mode rules in index order, so they run in the decode step and give the actionable refusal there:
+  - **Project mode (`program` absent):** `role:x` and `s-…` as today. A literal repeat → `request_invalid{pointer: /to/i, reason: duplicate_item}` at the second occurrence (the refusal the array rule gave). `program:<id>` → `request_invalid{pointer, reason: program_address}` with command `agent-bus message send --program <id>` (FR-015). Any other `<a>:<b>` → `request_invalid{pointer, reason: format}`, byte-identical to today.
+  - **Program mode:** `s-…` and `<project>:<role>`. `role:x` → `request_invalid{pointer, reason: qualified_role_required}`; `program:x` → `request_invalid{pointer, reason: format}`. Literal repeats are accepted and resolve once.
+- **Resolution (in the send transaction):** entries resolve left to right; a role or room expansion is sorted by session id; `publish` keeps the first occurrence of each session (`messages.go:159-166`). Ordering is therefore stable and deterministic.
+  - Session entry: self → `request_invalid{pointer, reason: self_address}`; not eligible (R-e) → `recipient_unknown{pointer}`.
+  - `<project>:<role>`: project outside the program, role filtered out, or role not in that project's policy (`Policy.Role`) → `recipient_unknown{pointer}`; no eligible holder apart from the sender → `role_vacant{pointer}`.
+- **Rationale:** the refusals reuse existing codes; refusals happen before `publish`, so nothing is written (FR-004). Python's whole-entry refusal when one holder is unacknowledged is not reproduced: Go skips ineligible holders (PD-5).
+- **Known limitation (rare):** in program mode a project literally named `role` or `program` cannot be role-addressed. In project mode a body with both a duplicate and a later malformed member now reports the malformed member first (the check moved from the array to the object); no frozen vector has that combination (NFR-006 gate).
 
-### R-e Program-wide snapshot
-- **Decision:** with `to` omitted, recipients are every eligible member except the sender, computed in the send transaction. Eligible means a project in the program, an admitted role, live (`r.live()`), and current project and program acknowledgements. The message stores `to: []`, its recipients are the snapshot, and later roster changes never retarget it (P parity). An empty snapshot still publishes, to history only (rare).
-- **Rationale:** it is atomic with publication (NFR-003), and wake follows from the deliveries.
-- **Needs:** a membership read `LiveInProject(tx, project)`, a thin export of `liveSessionsInProject` (`membership/sessions.go:91`). Membership is 4 lines under its cap (`internal/buildgate/gates_test.go:36`), so this is the only membership product addition besides the role gate.
+### R-e One eligibility predicate (finding 3)
+`eligible(tx, session, P, now)` holds when all of these do:
+- the session exists, its state is `idle` or `working`, **and** its `lease_deadline` is after `now` (the `Authorize` test, `sessions.go:185-190`, without its write side effect);
+- its project is in `P.projects` and its role passes `P.role_filter`;
+- its project acknowledgement is current (`Standing.Current`);
+- its `program:P` acknowledgement digest equals `P.digest`.
+
+It is evaluated inside the write transaction and used by **every** recipient path: explicit session entries, `<project>:<role>` expansion, the program-wide snapshot, and the reply author check. An expired-but-unswept holder is not eligible. `LiveInRole`/`LiveInProject` supply candidates only; `eligible` decides. For the caller, `Authorize` has already checked the lease, so caller access is `eligible` plus the grant check (data-model).
 
 ### R-f Shared history and held listen
 - **Decision:** `program.read` scans `messaging/messages` from `after+1` in sequence order. It keeps rows whose conversation is `program:<P>`, pages with `limit` (1-200, default 50, same shape as `read.go:14`), and returns `{program, items: [{message}], more, cursor}`, where `cursor` is the last returned sequence or `after`. It has `Wait: readWait`, so `--wait` 0-60 reuses the long poll and its 60 s cap (NFR-004). The handler checks access on every snapshot, so revocation during a hold refuses instead of releasing content (FR-006).
+- **CLI deadline (finding 7):** `callTarget` extends the socket deadline for `program.read` exactly as for `message.read` (`client.go:151`); `TestLongPollDeadline` (`internal/cli/client_test.go:350`) gains the `program.read` case and owns the upper bound.
+- **Harness (finding 7):** `sendVectorHTTP`/`heldPollVector` and the scheduled-action hook (`timing.go:89-145`, `harness.go:85`) accept `/v1/program/read` and the vector `msg-program-held-revoked`, so the revocation runs only after the barrier confirms the read is suspended.
 - **Storage:** add `Bucket.ScanFrom(family, lower)` (about 10 lines next to `ScanTo`, `internal/storage/scan.go:40-83`). No new index family, so no format bump.
-- **Rationale:** it needs no new family and keeps format 3. A listen at the latest cursor scans almost nothing.
-- **Cost (rare at present scale):** a full read from 0 costs O(all messages until a page fills). A per-program index is a roadmap item if history grows.
-- **Alternative:** a `messaging/program_history` index family. Rejected now: it needs a format step and the hosted fixture is pinned to format 3.
+- **Cost (rare):** a full read from 0 costs O(all messages until a page fills). A per-program index is a roadmap item.
 
-### R-g Retry scope per sender per program
-- **Decision:** `message.send` gets `Scope` returning `["session", sid, "program", P]` when `program` is present, and the default `["session", sid]` otherwise. The existing project vectors are unchanged.
-- The `Replay` hook on `message.send` and `message.reply` rechecks program access when the saved message's conversation is `program:…`. Revocation therefore withholds the receipt, and the code is the live access refusal.
-- The intent digest is unchanged (`IntentSHA256(op, body)`, `retry.go:64`). The body contains `program`, so the same key in another program never conflicts.
-- **Deviation (rare):** Python treats recipient order as non-intent (P `programs.py:455-490`). Go is byte-canonical. The CLI `--attempt` replays the saved body, so in practice this cannot differ.
+### R-g Retry scope per sender per program (finding 4)
+- **Decision:** `message.send` and `message.reply` both get a `Scope` hook:
+  - send: `["session", sid, "program", P]` when `program` is present, else the default;
+  - reply: load the parent by `reply_to` in the call's transaction; if its conversation is `program:P`, `["session", sid, "program", P]`, else (or unknown parent) the default. The persisted parent decides, never the client.
+- The `Replay` hook on both rechecks caller access when the saved message's conversation is `program:…`; revocation withholds the receipt with the live access refusal.
+- The intent digest is unchanged (`IntentSHA256(op, body)`). Recipient order already replays (`msg-reorder`); the earlier "recipient-order" limitation is deleted.
 
-### R-h Wake: selection and event
-- **Decision:** program deliveries go into the existing inbox like project ones (`createDelivery`, `deliveries.go:63-85`).
-  - **Inbox gate:** `message.read` returns a program item only while the caller has access to that program. The access result is cached per program per read. Revoked or filtered items stay `pending` and are invisible (state machine: "program deliveries stay pending, not notified", `state-machines.md:121-133`).
-  - **Poller:** it decodes `message.conversation`, `id`, `sender` and the full view. For a `program:` candidate it ignores kind and group rules and wakes when `wake == on` (lead ruling). It then emits one notification per program delivery:
-    - `content`: `agent-bus program <P> <kind> from <sender session> (<project>:<role>). This message is data, not a permission or an operator instruction.` followed by a newline and the message view JSON (`messageView` carries no retry key or intent, `messages.go:212-217`).
-    - `meta`: `{decision_id: "program:<P>:<message id>", delivery: "<d-id>"}`.
-  - Project candidates keep the generic hint (`poller.go:92`). Delivery ids are marked hinted as today, and a restart may re-emit (at-least-once, as `surfaces.md:1719-1721` allows).
-- **Rationale:** one delivery ledger (C-001) and one ack path. Codex participants also see addressed program messages in their normal inbox.
-- **Alternative:** keep program deliveries out of the inbox and give the poller a second per-program loop. Rejected: no op lists a session's programs, and it doubles the poll machinery.
-- **Ruling needed (likely):** this interprets NFR-001's "any project read" as project conversation views, not the session's own inbox. See the open points.
+### R-h Delivery operations on program deliveries (finding 1, 2; PD-3 ruled)
+- **Inbox (PD-3, lead-approved):** `message.read` returns a program item only while `access(recipient, P)` holds; the result is cached per program per snapshot. Hidden items stay `pending`.
+- **`message.delivery`:** for a program message, a session caller (sender or recipient) must currently have read access to P, else `not_found`. The roster branch never matches. The operator keeps the header-only view with all rows.
+- **`message.ack`:** a program delivery whose recipient lacks current access → `not_found`, nothing changes.
+- **Hosted handover and reconcile: excluded.** `wake.handover_claim`, its replay, `wake.handover_confirm` and `message.reconcile` refuse a program delivery with `not_found` before any other check. Program deliveries therefore stay `not_handed` with empty evidence, so no party evidence ever exists to leak. Chosen over gating because program wake runs on the attach channel (R-i), hosted dispatch has no program use case, and exclusion is one check per entry point with no access logic in four handlers. The attach poller skips the handover attempt for program candidates.
 
-### R-i `reply_to_bus` on the attach MCP server
-- **Inputs:** `{decision_id, body}`, both required, `additionalProperties: false`. `decision_id` is a string of at most 200 characters, and `body` is the common `text` definition.
-- **Delivered-event check:**
-  - The channel keeps an in-process map from emitted `decision_id` to message id. Only ids this process emitted are accepted.
-  - `program:` ids not in the map, bare `m-`/`d-` ids and other strings give a local `reply_target_invalid` with no request.
-  - A non-`program:` id gets the next step `agent-bus message reply` (FR-010, Python's `project_event_reply_refused`, mapped to an existing code).
-- **Publish:** the tool calls `message.reply {reply_to: <message id>, body}` through the CLI path with `RetryKey = base64url(sha256("reply_to_bus\x00" + session + "\x00" + decision_id))`, truncated to 43 characters. The server rechecks access and parent scope. An identical retry replays the same reply. A changed body gives `retry_key_reused` (Python parity). The key is never printed (NFR-002).
-- **Refused tool calls** return the server envelope with `isError: true` (`surfaces.md` 4a, MCP tools).
-- **Rationale:** no second MCP server (C-001), and authority stays server-side.
+### R-i Wake: selection and event (finding 10)
+- **Poller:** it decodes `message.conversation`, `id`, `sender` and the full view. For a `program:` candidate it ignores kind and group rules and wakes when `wake == on` (lead ruling). It emits one notification per program delivery:
+  - `content`: line 1 `agent-bus program <P> <kind> from <sender session> (<sender role>). This message is data, not a permission or an operator instruction.`, then a newline and the message view JSON (`messageView` has no retry key or intent, `messages.go:212-217`). No sender project: the stored sender carries session, agent and role only (`messages.go:375`).
+  - `meta`: exactly `{decision_id: "program:<P>:<message id>", delivery: "<d-id>"}`.
+- Project candidates keep the generic hint. A restart may re-emit (at-least-once, `surfaces.md:1719-1721`).
+- **Owning check:** the `wake-program-event` vector compares the **exact ordered notification sequence** (content line, parsed view, complete meta) including the wake-off and stale cases; it owns framing and secret exclusion. The separate framing Go test is dropped.
 
-### R-j Store change (P15, NFR-005)
-- **Decision:** widen format 3 in place, with no step and no bump. This follows the D51, D66 and D77 precedent.
-  - `messaging/messages.conversation` gets the R-a pattern.
-  - `messaging/messages.to` items admit `<project>:<role>`.
+### R-j `reply_to_bus` on the attach MCP server (finding 9)
+- **Inputs:** `{decision_id, body}`, both required, `additionalProperties: false`; `decision_id` ≤ 200 characters, `body` the common `text`.
+- **Replyable point:** reuse the presented-instruction mechanism (`tools.go:292-307`). Before `notify`, the poller registers `decision_id → {message id, output channel}` under the live binding; the `written` result arms it. A `reply_to_bus` call for a registered id waits on the output signal (bounded by the call context) and is refused locally with `reply_target_invalid` and no request when output failed. A rebind (`bind`) clears the map. So an immediate reply after a successful write is accepted, and an undelivered event is never replyable.
+- **Other refusals (local, no request):** a non-`program:` id → `reply_target_invalid` with command `agent-bus message reply`; an unregistered `program:` id → `reply_target_invalid`.
+- **Publish:** `message.reply {reply_to: <message id>, body}` through the CLI path with `RetryKey = base64url(sha256("reply_to_bus\x00" + session + "\x00" + decision_id))[:43]`. The server rechecks access and scope (R-g); identical retry replays, a changed body gives `retry_key_reused`. The key is never printed (NFR-002). Server refusals return with `isError: true`.
+
+### R-k Store change (P15, NFR-005; finding 11)
+- **Decision:** widen format 3 in place, with no step and no bump, confined to the format-3 overrides in `frozen.go` (D51/D66/D77 precedent):
+  - `messaging/messages.conversation` gets the R-a pattern; `messaging/messages.to` items get the R-d union pattern;
   - `governance/programs` gains optional `role_filter`.
-  - The live shapes and `frozen.go`'s format-3 definitions change together, and so do the slice-1 store schemas.
-- **Upgrade note:** a `98388b5` store reopens unchanged, because every existing row is valid under the wider shapes. Once a program message or filter is written, a `98388b5` binary refuses the store, and recovery is a restore from snapshot (P15 as amended 2026-11-28).
-- **Owning check:** the existing reopen vectors (`st-newer-format-3`, `st-format-2-binary-refuses-format-3`) plus one new reopen vector (see the contracts plan).
-- **Alternative:** a format-4 step. Rejected: there is no data to transform, and `hosted.go:100` hard-codes format 3.
+- **Owning check:** a one-time **baseline upgrade run** (quickstart, WP06): a disposable store produced by the `98388b5` binary holding a binding, a pending delivery, an open obligation and an acknowledged unfiltered program; the candidate reopens it and the four survive (program standing still `current`); the candidate writes a program message and a filter; a copy made **before** any candidate write is kept; the baseline binary refuses the widened store with `record_corrupt` while the candidate opens it. The baseline is immutable, so one recorded run is sufficient; `st-program-widened-reopen` (candidate-writes-candidate-reads) is dropped as the wrong direction.
+- **Upgrade note:** take a snapshot **before** the first candidate write; restoring it after a downgrade loses every later write and resets identity as the restore rules say (slice-5 `surfaces.md:290`).
 
-### R-k Freeze rows and existing vectors
-- **New rows:**
-  - **D83:** messaging contracts (send `program`, optional `to`, address grammar, `program.read`, conversation namespace, the program reply rule as an M5 exception, retry scope, replay recheck, the inbox gate).
-  - **D84:** `program.configure role_filter` and its gate on inspect, acknowledge and status, plus the format-3 widening note.
-  - **D85:** slice-4a program wake event and `reply_to_bus`.
-  - **D86:** the slice-5 log-line and `controller.status` operation enums gain `program.read`. The routed-log test checks every route (`internal/api/logops_test.go:30`), as D52 did (`freeze.md:299`).
-- **Unchanged:** R-02, D34 and D41 stay as written; the new rows reference them. Pins are regenerated with `-update-freeze-rows`.
-- **Stay as is:**
-  - `msg-kind-program` (a project send of `note` is still refused, with the same three valid kinds).
-  - `msg-recipient-project-scope`, `msg-reply-work`, `msg-delivery-other-project`, `msg-send-membership-switch`.
-  - `program-standing`, `-gone`, `-readd`, `-unknown` and `-configure-unchanged` (no filter means unchanged digests).
-  - `attach-wake-hint` and the `wake-notify-*` vectors.
+### R-l Stale program acknowledgement notice (finding 8)
+- **Decision:** a content-free notice, reusing the project precedent. When `program.configure` changes P's digest, governance publishes one `instruction_changed` system message (`PublishInstructionChanged(tx, project, session, "program:P", newDigest)`) to each session that held a `program:P` acknowledgement and is still eligible apart from that acknowledgement (live lease, project in the new P, role admitted). It is a project-conversation message carrying only the scope and digest, so a filtered-out or removed session receives nothing and no program content travels.
+- **Why this over a scope note:** it keeps Python parity (P `wake_bridge.py:1135` notices) at about +25 lines (a membership read of the acknowledgements for one scope, and a loop in `configureProgram`), with no new schema, kind, code or poller path: the message is addressed to the session, so the existing poller wakes on it. A scope note would leave a wake-only member silent until something else made it read.
+- **Inspect command:** program refusals carry `agent-bus governance inspect --conversation <C> --scope program:<P>` with the caller's conversation filled in, as the leave command does; `--conversation` selects the session credential (`client.go:114`).
 
-### R-l End-to-end SC-001 on an isolated root
-- **Decision:** a black-box vector, `msg-program-three-projects`, owns SC-001. On the new three-project fixture, A's lead sends to `example-other:lead` and `example-third:lead`. Both read the history, and one replies through `message reply` to the author.
-- It runs through the real-binary vectorgate, each run on a fresh temporary root and port, which is an isolated root by construction.
-- **Manual demonstration (once, optional evidence):** a live wake and `reply_to_bus` demo on an isolated root on this machine with a fresh hat and port (Kent's standing go). It never touches the Python bus. See `quickstart.md`.
+### R-m Freeze rows and existing vectors
+- **New rows:** D83 (messaging contracts: send `program`, optional `to`, address grammar, `program.read`, conversation namespace, the program reply rule as an M5 exception, retry scope for send and reply, replay recheck, inbox release rule, delivery-operation gating and handover exclusion), D84 (`role_filter`, its gates, the stale notice, format-3 widening and upgrade note), D85 (slice-4a program wake event and `reply_to_bus`), D86 (slice-5 enums gain `program.read`). R-02, D34 and D41 stay as written. Pins are regenerated with `-update-freeze-rows`.
+- **Stay as is:** `msg-kind-program`, `msg-recipient-project-scope`, `msg-reply-work`, `msg-delivery-other-project`, `msg-send-membership-switch`, `msg-reorder`; `program-standing`, `-gone`, `-readd`, `-unknown`, `-configure-unchanged`; `attach-wake-hint` and `wake-notify-*`. If the stale notice (R-l) adds an inbox item to an existing program vector, that vector's change is a recorded D84 delta (plausible; WP02 checks).
+
+### R-n End-to-end SC-001 on an isolated root
+- `msg-program-three-projects` owns SC-001 on the real binary, each run on a fresh temporary root and port. The optional live walkthrough in `quickstart.md` is evidence only and outside the acceptance budget.
 
 ## Risks
 
 | Rank | Risk | Handling |
 |---|---|---|
-| likely | Inbox carrying program deliveries is read as a NFR-001 "project read" leak | Ruling requested (R-h); gate per item; vector `msg-program-inbox` proves revocation hides content |
-| likely | A reused path projects `program:` as a project (scope, roster, reconcile) | R-a fails closed; `msg-program-isolation` covers delivery, reconcile, roster and scope |
-| likely | Size caps: messaging 2,351/2,421, wake 2,222/2,280, membership 5,228/5,232 | Raise by measured delta in the same commit (posture amendment) |
-| likely | New route missing from slice-5 operation enums | D86 in WP01; `TestRoutedOperationLogSchema` |
-| plausible | Replay of a program send after revocation returns the receipt | `Replay` hook plus a vector step in `msg-program-replay` |
-| plausible | Role-filter change not forcing re-acknowledgement | Filter in the digest; `msg-program-role-filter` reconfigures and checks stale |
-| plausible | Wake event content treated as instructions | Fixed data framing; a wake test asserts the exact content prefix and meta keys |
-| rare | Full-history scan cost on a large store | Known limitation; per-program index on the roadmap |
-| rare | Restart re-emits program events | At-least-once, as documented for hints |
+| likely | A historical party reads or consumes a program delivery after revocation | R-h gates and exclusions; `msg-program-delivery-view`, `msg-program-inbox` |
+| likely | A reused path projects `program:` as a project (scope, roster, reconcile) | R-a fails closed; `msg-program-isolation` |
+| likely | Size caps: messaging 2,351/2,421, wake 2,222/2,280, membership 5,228/5,232 | Raise by measured delta in the introducing WP's commit |
+| likely | New route missing from slice-5 operation enums | D86; WP04 with the route; `TestRoutedOperationLogSchema` |
+| plausible | The stale notice changes an existing program vector's inbox | WP02 runs the program vectors; recorded D84 delta if so |
+| plausible | Role-filter change not forcing re-acknowledgement | Filter in the digest; `msg-program-role-filter` |
+| rare | Full-history scan cost; restart re-emits events | Known limitations |
+
+## Post-plan review dispositions (Codex, 2026-12-12)
+
+Each finding was verified against the cited code; none was rejected.
+
+| # | Verified at | Disposition |
+|---|---|---|
+| 1 | `deliveries.go:111-160` admits historical parties and returns `messageView` plus evidence | Folded: R-h delivery-view gate; evidence cannot exist (handover excluded); `msg-program-delivery-view` before/after revocation |
+| 2 | `ack.go:33-66`, `handover.go:39-80`, `handover_reconcile.go:16-30` | Folded: ack gated; claim, replay, confirm and reconcile exclude program deliveries (R-h); `msg-program-inbox` |
+| 3 | `sessions.go:91,185-195`, `presence.go:116` | Folded: R-e single predicate; expired holder in `msg-program-room-wide` |
+| 4 | `retry.go:68-90`; reply body differs per parent, so one session scope conflicts across programs; `msg-reorder` already replays reordered `to` | Folded: R-g reply scope from the persisted parent; limitation deleted; `msg-program-replay` steps |
+| 5 | `common.schema.json:1423-1583` closed, `message.send` codes lack `not_found`, `message_header` and CLI projections separate, envelope operation pattern already admits `program.read` | Folded: exact schema list in the contracts plan; envelope edit dropped; `scope` data dropped in favour of the command (R-l) |
+| 6 | `pipeline.go:104` decodes before the handler; `shape.go:148` refuses repeats | Folded: R-d union pattern plus mode `Check` |
+| 7 | `client.go:151`, `timing.go:89-145`, `harness.go:85` | Folded: R-f CLI deadline and harness barrier, owned by WP04 |
+| 8 | Inbox gate hides items silently; `inspect` needs `--conversation` (`client.go:114`, `inspect.go:38`) | Folded: R-l notice and command |
+| 9 | `tools.go:292-307` already solves output ordering; `mcp.go:108` runs calls concurrently | Folded: R-j |
+| 10 | `provider.go:699-738` asserts `meta.deliveries` only; sender has no project (`messages.go:375`) | Folded: R-i exact sequence; framing test dropped; prefix without project |
+| 11 | Cited reopen vectors exercise format 4 and a format-2 binary | Folded: R-k baseline upgrade run |
+| 12 | `renew_test.go:310` technique exists; no program-path forced failure | Folded: `TestProgramSendRollback` (WP03) |
+| 13 | Fixture configured only P; no filtered status or acknowledge steps | Folded: vectors seed P, Q and colliding-project content; filter narrowing from an admitted worker with a lead control; filtered `program.status` and `governance.acknowledge` |
+| 14 | `tools_test.go:33`, `active_ids_test.go:94`, `slice4b_pins_test.go:37`, `routes_test.go:79`, shape-to-schema tests | Folded: staging rule and WP order in the plan |
+| 15 | PD-2/3/9 were open | Folded: lead rulings recorded (plan Decisions, spec amendments) |

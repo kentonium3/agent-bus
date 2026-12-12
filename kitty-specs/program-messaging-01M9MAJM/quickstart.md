@@ -9,6 +9,7 @@ Toolchain: Go 1.27.4 (`GOTOOLCHAIN=local GOPROXY=off GOWORK=off`). Never touch t
    - `go test ./internal/messaging ./internal/governance ./internal/membership ./internal/wake ./internal/storage ./internal/cli`
    - `go test ./internal/contracttest/...` (vector schema validation, frozen IDs, freeze-row pins)
    - if a `freeze.md` row changed: `go test ./internal/contracttest/gates -run TestFreezeRows$ -update-freeze-rows`, then commit the pin
+   - if a slice-4b-pinned file changed (WP04: slice-5 enums): `go test ./internal/contracttest/gates -run TestSlice4bContractPins$ -update-slice4b-pins`, then commit the pin
    - `go test ./internal/buildgate` (caps rise only by measured delta, with the reason, in the same commit)
 3. Once before calling the WP verified: the untagged `go test ./...`.
 
@@ -20,7 +21,7 @@ Build both binaries from their own checkouts, as in `internal/buildgate/vectorga
 go build -tags contractclock -o $PMBIN/agent-bus ./cmd/agent-bus          # candidate
 # format-2 pin: build FORMAT2_PIN (.github/workflows/ci.yml) from its own checkout -> $PMBIN/agent-bus-format2
 go run ./internal/buildgate/vectorgate --bin $PMBIN/agent-bus --secondary-bin $PMBIN/agent-bus-format2 \
-  --select all-ci --require-zero-gaps docs/design/slice-1-contracts      # msg-program-*, st-program-widened-reopen
+  --select all-ci --require-zero-gaps docs/design/slice-1-contracts      # msg-program-*
 go run ./internal/buildgate/vectorgate --bin $PMBIN/agent-bus --secondary-bin $PMBIN/agent-bus-format2 \
   --select all-ci --require-zero-gaps docs/design/slice-4a-contracts     # wake-program-event
 go run ./internal/buildgate/vectorgate --bin $PMBIN/agent-bus --secondary-bin $PMBIN/agent-bus-format2 \
@@ -29,7 +30,21 @@ go run ./internal/buildgate/vectorgate --bin $PMBIN/agent-bus --secondary-bin $P
 
 `$PMBIN` is a 0700 directory under `~/agent-notes/agent-bus-go-p5/` (durable files stay out of /tmp). Each vector runs on its own temporary root and port. `msg-program-three-projects` is the SC-001 owning check.
 
-## Reviewer walk-through on an isolated root (SC-001 demonstration)
+**When:** WP03 runs the slice-1 gate early and requires green only for its own vectors (`msg-program-send-addressed`, `-room-wide`, `-kinds`, `-reply`, `-replay`, `-delivery-view`, `-inbox`); every other `msg-program-*` failure at that point is expected. The full slice-1 and slice-5 gates must be green after WP04; the slice-4a gate after WP05.
+
+## Baseline upgrade run (NFR-005 owner, WP06, once)
+
+The `98388b5` binary never changes, so one recorded run on the final candidate is the owning check (plan PD-14). Isolated root, fresh hat and port; never a live root.
+
+1. Build the baseline from an exported tree, not a worktree: `git archive 98388b5 | tar -x -C <base-src>`, then `go build -o $PMBIN/agent-bus-98388b5 ./cmd/agent-bus` there.
+2. With the **baseline** binary, follow `scripts/live-check.sh --dry-run` steps for a root with projects `pa` (`lead`, `worker`) and `pb` (`lead`). Then: `pa` lead assigns work to `pa` worker and the worker does not begin it (open obligation and pending request delivery); `pa` lead sends a `question` to the worker (pending delivery); the operator configures program `pm` over `pa`, `pb` with no filter and both leads acknowledge it. Record `program status --program pm`, the worker's `message read` and `work read --view assigned`.
+3. Stop the controller. Copy the stopped root to `<root>.pre` (the pre-write snapshot the upgrade note requires).
+4. Start the **candidate** on the root. Without re-joining, the same reads as step 2 return the same deliveries, obligation and binding, and both leads are still `current` in `program status`.
+5. With the candidate: configure `pm` with a leads-only `role_filter`, re-acknowledge, and send one program message. Stop the controller and copy the root to `<root>.widened`.
+6. The baseline binary's server start on `<root>.widened` is refused with `record_corrupt` and writes nothing; the candidate starts on `<root>.widened` and serves `program read`.
+7. Archive the step envelopes after the key-name scan below. Remove the roots.
+
+## Reviewer walk-through on an isolated root (optional evidence, outside the acceptance budget)
 
 This uses Kent's standing go for the Go bus on isolated roots, hats and ports on this machine. Pick an unused port and a fresh hat. The root must not exist.
 
@@ -44,13 +59,16 @@ This uses Kent's standing go for the Go bus on isolated roots, hats and ports on
 4. `pa` lead runs `agent-bus message send --conversation <pa-lead> --program pm --kind question --to pb:lead --to pc:lead --body-file <work>/q.txt --json`. Expect one message with `conversation: program:pm` and two deliveries.
 5. `pb` and `pc` leads each run `agent-bus program read --conversation <c> --program pm --json`. Each sees the question.
 6. `pb` lead runs `agent-bus message reply --conversation <pb-lead> --reply-to <m> --body-file <work>/a.txt --json`. `pa` lead's `agent-bus message read --conversation <pa-lead> --json` shows the reply, and `agent-bus message delivery --conversation <pa-lead> --message <m> --json` shows both recipients.
-7. The leads-only filter: the `pa` worker's `program read` and `message send --program pm` return `not_member`. The `pa` lead's program-wide send (no `--to`) reaches `pb` and `pc` leads only.
-8. Optional wake demo: start a Claude Code session for the `pb` lead with the attach channel (`agent-bus attach --conversation <pb-lead>` as its MCP server, per the slice-4a install), with `wake=on`. Repeat step 4. The session gets one channel event with `meta.decision_id = program:pm:<m>`. Answer with `reply_to_bus {decision_id, body}`. Calling it again identically returns the same reply.
+7. The leads-only filter: the `pa` worker's `program read`, `program status --program pm` and `message send --program pm` return `not_member`. The `pa` lead's program-wide send (no `--to`) reaches `pb` and `pc` leads only.
+8. Wake demo: start a Claude Code session for the `pb` lead with the attach channel (`agent-bus attach --conversation <pb-lead>` as its MCP server, per the slice-4a install), with `wake=on`. Repeat step 4. The session gets one channel event with `meta.decision_id = program:pm:<m>`. Answer with `reply_to_bus {decision_id, body}`. Calling it again identically returns the same reply.
 9. Stop the controller. Archive `<root>/work/steps/*.json` as evidence after a key-name scan of the envelopes (`grep -l '"bearer\|secret\|retry_key\|nonce' …` must match nothing). Never open bearer files. Remove the root.
 
 ## What a reviewer checks first
 
 - The `deliveries.go` scope fix, and that no `program:` conversation reaches a project equality check (`git grep -n "Conversation" internal/messaging`).
-- The `Replay` hook on both `message.send` and `message.reply`.
+- One `eligible()` used by explicit entries, role expansion, snapshot, reply author and reads; lease deadline included.
+- Program gates on `message.delivery` and `message.ack`; `not_found` on handover claim, its replay, confirm and reconcile.
+- `Scope` and `Replay` hooks on both `message.send` and `message.reply`; the reply scope comes from the stored parent.
 - The inbox gate is evaluated per read snapshot (held reads included).
+- `reply_to_bus` ids are armed only by a written notification line.
 - `role_filter` is absent from the digest when it is unset (`program-configure-unchanged` stays green).
