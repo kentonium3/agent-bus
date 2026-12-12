@@ -68,3 +68,13 @@ func shellCommand(executable string, argv []string, powershell bool) string {
 	}
 	return out.String()
 }
+
+func launchShellCommand(workspace, executable string, argv []string, powershell bool) string {
+	directory := shellCommand(workspace, nil, powershell)
+	if powershell {
+		// The conditional prevents a native invocation after a failed directory change
+		// on both Windows PowerShell 5.1 and PowerShell 7.
+		return "if (Set-Location -LiteralPath " + strings.TrimPrefix(directory, "& ") + " -PassThru -ErrorAction SilentlyContinue) { " + shellCommand(executable, argv, true) + " }"
+	}
+	return "cd -- " + directory + " && " + shellCommand(executable, argv, false)
+}
