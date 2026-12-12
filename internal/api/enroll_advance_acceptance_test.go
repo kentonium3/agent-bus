@@ -104,6 +104,29 @@ func publishEnrollRoles(t *testing.T, f *attachAcceptance, worker bool) {
 }
 
 func TestEnrollAdvanceBoundaries(t *testing.T) {
+	t.Run("text_choices_remain_actionable_beside_rerun_without_leaking_digest", func(t *testing.T) {
+		// P-1 risk: a rerun command hides agent menus and operator approvals in text mode.
+		rerun := "agent-bus enroll advance --conversation " + attachConversation
+		handlers := cli.Handlers{"enroll.advance": func(context.Context, map[string]string, io.Reader) (contract.Result, error) {
+			return contract.Result{Code: contract.CodeOK, Data: map[string]any{
+				"boundary": "approval", "next_command": rerun,
+				"instructions": map[string]string{"quoted": "Read these instructions.", "digest": "private-instructions-digest"},
+				"choices": []map[string]any{
+					{"label": "Choose worker", "approver": "agent", "command": rerun + " --role worker"},
+					{"label": "Approve worker", "approver": "operator", "command": "agent-bus project configure --project example --approve-intent example"},
+					{"label": "Wait for operator", "approver": "agent", "command": nil},
+				},
+			}}, nil
+		}}
+		var stdout, stderr bytes.Buffer
+		exit := cli.MainWithHandlers([]string{"enroll", "advance", "--conversation", attachConversation}, nil, &stdout, &stderr, handlers)
+		want := "ok: approval\nRead these instructions.\nChoose worker (agent): " + rerun + " --role worker\n" +
+			"Approve worker (operator): agent-bus project configure --project example --approve-intent example\n" +
+			"Wait for operator (agent)\n" + rerun + "\n"
+		if exit != 0 || stdout.String() != want || stderr.Len() != 0 {
+			t.Fatal("text output must show each choice with its approver and optional command before the rerun, without the digest")
+		}
+	})
 	t.Run("a_lead_is_never_auto_selected", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		publishEnrollRoles(t, f, true)

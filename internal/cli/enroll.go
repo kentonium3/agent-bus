@@ -405,16 +405,17 @@ func renderEnroll(w io.Writer, reply Reply, exit int) int {
 	if decoded.Data.Instructions != nil {
 		fmt.Fprintln(&text, decoded.Data.Instructions.Quoted)
 	}
+	for _, choice := range decoded.Data.Choices {
+		fmt.Fprintf(&text, "%s (%s)", choice.Label, choice.Approver)
+		if choice.Command != nil {
+			fmt.Fprintf(&text, ": %s", *choice.Command)
+		}
+		fmt.Fprintln(&text)
+	}
 	if decoded.Data.Next != nil {
 		fmt.Fprintln(&text, *decoded.Data.Next)
 	} else if decoded.NextStep != nil && decoded.NextStep.Command != "" {
 		fmt.Fprintln(&text, decoded.NextStep.Command)
-	} else {
-		for _, choice := range decoded.Data.Choices {
-			if choice.Command != nil {
-				fmt.Fprintln(&text, *choice.Command)
-			}
-		}
 	}
 	return writeOutput(w, []byte(text.String()), exit)
 }

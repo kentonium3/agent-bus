@@ -20,7 +20,8 @@ for details.
 
 After the existing base-identity registration, configure the client once per
 Windows account, then print the first launch line. Replace the placeholders;
-the wake file and workspace must use absolute paths.
+the wake file must use an absolute path. The workspace is resolved to an absolute
+path from the current directory.
 
 ```powershell
 agent-bus install configure --origin https://bus.example.test:8443 --hat <hat> --machine <machine> --trust-root-file '.\trust-root.crt'
@@ -52,7 +53,7 @@ below. To re-show the menu after choosing a scope, cancel the pending intent or
 pass the new scope explicitly; an unscoped rerun returns the pending choice.
 
 For a restart, type `/exit`, run
-`agent-bus launch print --wake-config 'C:\<private dir>\worker.json' --resume`,
+`agent-bus launch print --wake-config 'C:\<private dir>\worker.json' --workspace '<repo>' --resume`,
 paste the line, and confirm the channel again. Attach reconnects the same session
 without a second membership. **After the first start, always use `launch print --resume`**
 with the same wake file; omitting `--resume` prints a new-session line with the
@@ -69,8 +70,11 @@ Known limitations:
   folder with inherited SYSTEM/Administrators access is refused as `unsafe_location`;
   use a dedicated owner-only folder and let the tool create it.
 - A missing provider reports `unsupported` with version-floor data, which can
-  read as though the provider is too old. The controller's Task Scheduler service
-  token is unchanged.
+  read as though the provider is too old.
+- The controller's Task Scheduler service token is unchanged.
+- A poll in flight at the `--wait` deadline is allowed to finish, so `--wait S`
+  can exceed S seconds by up to one request timeout. This deliberately avoids
+  leaving an uncertain join.
 - Intent ordering handles known same-timestamp ties only; store-assigned
   monotonic intent sequencing remains a follow-up (kentonium3/agent-bus#170).
 - A pinned read of a superseded intent retains the pending entry, so reruns can

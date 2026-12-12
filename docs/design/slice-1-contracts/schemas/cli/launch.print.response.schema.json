@@ -157,16 +157,30 @@
             "type": "object",
             "properties": {
               "role": {
-                "const": "wake_config"
+                "enum": [
+                  "wake_config",
+                  "config"
+                ]
               },
               "path": {
                 "type": "string"
               }
             },
             "required": [
-              "role",
-              "path"
+              "role"
             ],
+            "if": {
+              "properties": {
+                "role": {
+                  "const": "wake_config"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "path"
+              ]
+            },
             "additionalProperties": false
           }
         }
