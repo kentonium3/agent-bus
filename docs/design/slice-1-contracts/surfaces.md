@@ -1681,7 +1681,7 @@ agent-bus launch print --wake-config F [--resume] [--workspace P] [--json]
 | `credential_missing` | no client configuration | null |
 | `unsafe_location` | `F` is not owner-only, or is a reparse point or link; on Windows, also when `F`'s existing immediate parent fails `platform.CheckOwnerOnly`: wrong owner, permissive DACL or reparse point (F-03, 2026-12-12) | `{"role": "wake_config", "path": <the refused path, F or its parent>}` |
 | `state_conflict` | `F` is not a wake file for `attach --conversation C`; or `--resume` with no `F` | null |
-| `busy` | publication was blocked by a sharing or access violation after the bounded retry. *(F-08, 2026-12-12)* A replacing publication uses `platform.WriteAtomicStrict`, which never replaces an open destination, so `busy` always means the destination is unchanged. The non-strict fallback can rename and then fail, so it is not used here. A first publication uses the existing no-replace hard link. | `retry_after_seconds` 1 |
+| `busy` | publication was blocked by a sharing or access violation after the bounded retry. *(F-08, 2026-12-12)* A replacing publication uses `platform.WriteAtomicStrict`, which never replaces an open destination, so `busy` always means the destination is unchanged. The non-strict fallback can rename and then fail, so it is not used here. A first publication uses the existing no-replace hard link. | shared `refusal_data`; top-level `retry_after_seconds` 1 |
 | `unsupported` | the provider is below the version floor | as today |
 
 Success `data`:

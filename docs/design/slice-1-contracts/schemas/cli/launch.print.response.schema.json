@@ -20,7 +20,8 @@
             "unsafe_location",
             "state_conflict",
             "busy",
-            "unsupported"
+            "unsupported",
+            "internal_error"
           ]
         }
       }
@@ -187,16 +188,7 @@
       "then": {
         "properties": {
           "data": {
-            "type": "object",
-            "properties": {
-              "retry_after_seconds": {
-                "const": 1
-              }
-            },
-            "required": [
-              "retry_after_seconds"
-            ],
-            "additionalProperties": false
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
           }
         }
       }

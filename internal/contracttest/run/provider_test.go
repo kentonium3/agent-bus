@@ -251,6 +251,10 @@ func TestProviderProgramName(t *testing.T) {
 func TestProviderProgramSeed(t *testing.T) {
 	x := providerTestExecutor(t, providerBinaries{})
 	closeRelay, err := x.setupTarget(Options{Server: "https://127.0.0.1:1", ListenHost: "127.0.0.1"})
+	// Risk: Windows executable contract paths must match the native provider seed.
+	if !x.pathVars["provider.program"] {
+		t.Fatal("provider.program is not classified as a path variable")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

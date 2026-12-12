@@ -34,6 +34,7 @@ func (x *executor) setupTarget(opts Options) (func(), error) {
 		x.pathVars[name] = true
 	}
 	put("provider.program", x.providerPath())
+	x.pathVars["provider.program"] = true
 	if err := x.workspace.Mkdir("workspace", 0700); err != nil {
 		return nil, errors.New("cannot create workspace directory")
 	}

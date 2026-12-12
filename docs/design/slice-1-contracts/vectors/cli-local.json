@@ -1418,7 +1418,7 @@
             ]
           },
           "subst": {
-            "/cli/argv/4": "template:{root}.launch/wake.json",
+            "/cli/argv/4": "template:{root}.launch-wake.json",
             "/cli/argv/6": "workspace.dir"
           },
           "expect": {
@@ -1454,7 +1454,6 @@
             "vars": {
               "/data/workspace": "workspace.dir",
               "/data/executable": "provider.program",
-              "/data/argv/4": "launch.wake",
               "/data/argv/1": "launch.conv"
             },
             "ignore": [
@@ -1464,7 +1463,9 @@
               "/data/conversation_ref": "launch.conv",
               "/data/wake_config_file": "launch.wake"
             },
-            "templates": {}
+            "templates": {
+              "/data/argv/4": "{root}.launch-wake.json"
+            }
           }
         },
         {
@@ -1478,7 +1479,7 @@
             }
           },
           "subst": {
-            "/harness/args/wake_config": "template:{root}.launch/wake.json"
+            "/harness/args/wake_config": "template:{root}.launch-wake.json"
           }
         },
         {
@@ -1519,7 +1520,7 @@
             ]
           },
           "subst": {
-            "/cli/argv/4": "template:{root}.launch/wake.json",
+            "/cli/argv/4": "template:{root}.launch-wake.json",
             "/cli/argv/6": "workspace.dir"
           },
           "expect": {
@@ -1648,7 +1649,7 @@
             ]
           },
           "subst": {
-            "/cli/argv/4": "template:{root}.launch/wake.json",
+            "/cli/argv/4": "template:{root}.launch-wake.json",
             "/cli/argv/6": "workspace.dir"
           },
           "expect": {
@@ -1684,7 +1685,6 @@
             "vars": {
               "/data/workspace": "workspace.dir",
               "/data/executable": "provider.program",
-              "/data/argv/4": "launch.wake",
               "/data/argv/1": "launch.conv"
             },
             "ignore": [
@@ -1694,7 +1694,9 @@
               "/data/conversation_ref": "launch.conv",
               "/data/wake_config_file": "launch.wake"
             },
-            "templates": {}
+            "templates": {
+              "/data/argv/4": "{root}.launch-wake.json"
+            }
           }
         },
         {
@@ -1713,7 +1715,7 @@
             ]
           },
           "subst": {
-            "/cli/argv/4": "template:{root}.launch/wake.json",
+            "/cli/argv/4": "template:{root}.launch-wake.json",
             "/cli/argv/6": "workspace.dir"
           },
           "expect": {
@@ -1750,13 +1752,14 @@
               "/data/workspace": "workspace.dir",
               "/data/executable": "provider.program",
               "/data/conversation_ref": "launch.conv",
-              "/data/argv/1": "launch.conv",
-              "/data/argv/4": "launch.wake"
+              "/data/argv/1": "launch.conv"
             },
             "ignore": [
               "/data/command"
             ],
-            "templates": {},
+            "templates": {
+              "/data/argv/4": "{root}.launch-wake.json"
+            },
             "bind": {
               "/data/wake_config_file": "launch.wake"
             }
@@ -1773,7 +1776,7 @@
             }
           },
           "subst": {
-            "/harness/args/wake_config": "template:{root}.launch/wake.json"
+            "/harness/args/wake_config": "template:{root}.launch-wake.json"
           }
         },
         {
