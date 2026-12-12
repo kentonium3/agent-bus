@@ -1986,7 +1986,7 @@ wake configuration.
 
 ## Stored records
 
-D83 and D84 widen format 3 in place. `messaging/messages` accepts
+D84 and D85 widen format 3 in place. `messaging/messages` accepts
 `program:<id>` conversations and program-mode addresses, and
 `governance/programs` accepts an optional `role_filter`. Existing
 unfiltered programs retain their digests. An older binary refuses the
@@ -2084,7 +2084,7 @@ equal to `rule`, carries null (OI-51).
 ## Not in slice 1
 
 The original Slice 1 baseline deferred programs and program
-acknowledgements. This package includes their contracts and the D83–D84
+acknowledgements. This package includes their contracts and the D84–D85
 program messaging amendments.
 
 Other behavior built in later slices includes policy republication and

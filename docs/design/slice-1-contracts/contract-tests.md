@@ -427,8 +427,8 @@ File `vectors/program-messaging.json`, surface `http`, setup `program_team`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `msg-program-three-projects` | Two other projects can read a question and only its author receives the reply | `ok` | SC-001, FR-001, FR-002, FR-005, FR-007 |
-| `msg-program-send-addressed` | Overlapping explicit and qualified addresses preserve the input and deliver once per session | `ok` | FR-002, D83 |
-| `msg-program-room-wide` | A send without a list snapshots precisely the five eligible recipients | `ok` | FR-003, D83 |
+| `msg-program-send-addressed` | Overlapping explicit and qualified addresses preserve the input and deliver once per session | `ok` | FR-002, D84 |
+| `msg-program-room-wide` | A send without a list snapshots precisely the five eligible recipients | `ok` | FR-003, D84 |
 | `msg-program-address-refused` | Malformed or ineligible addresses refuse the whole send, including a list with a valid prefix | `ok`, `request_invalid`, `recipient_unknown`, `role_vacant` | FR-002, FR-004, NFR-003 |
 | `msg-program-kinds` | Program kinds and aliases publish while a work request is refused | `ok`, `request_invalid` | FR-001 |
 | `msg-program-history` | History pages include unaddressed messages in sequence and leave the inbox intact | `ok` | FR-005 |
@@ -438,9 +438,9 @@ File `vectors/program-messaging.json`, surface `http`, setup `program_team`.
 | `msg-program-replay` | Retries preserve the original deliveries, stay local to each program and recheck access | `ok`, `retry_key_reused`, `not_member` | FR-010, FR-011 |
 | `msg-program-delivery-view` | Historical parties lose detailed access after filtering while the operator keeps the header view | `ok`, `not_found` | FR-012, NFR-001 |
 | `msg-program-access` | Program membership and each acknowledgement independently control access to history | `ok`, `not_found`, `not_member`, `recipient_unknown`, `acknowledgement_required` | FR-013, SC-003 |
-| `msg-program-role-filter` | Filtering gates program operations and wake eligibility and prompts admitted holders to re-acknowledge | `ok`, `not_member`, `forbidden`, `not_found` | FR-014, D84 |
+| `msg-program-role-filter` | Filtering gates program operations and wake eligibility and prompts admitted holders to re-acknowledge | `ok`, `not_member`, `forbidden`, `not_found` | FR-014, D85 |
 | `msg-program-isolation` | Equal program and project ids preserve isolation in history and delivery operations | `ok`, `not_found`, `request_invalid`, `acknowledgement_required` | FR-015, NFR-001 |
-| `msg-program-inbox` | Staleness, filtering and removal hide deliveries and block fresh or replayed acknowledgement | `ok`, `not_found` | NFR-001, D83 |
+| `msg-program-inbox` | Staleness, filtering and removal hide deliveries and block fresh or replayed acknowledgement | `ok`, `not_found` | NFR-001, D84 |
 
 ## Slice-2 vector suites and additions
 

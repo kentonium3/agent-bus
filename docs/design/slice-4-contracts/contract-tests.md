@@ -6,7 +6,7 @@ Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
 D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
 WP03 added `hc-hosted-re-pair-required` (80). WP05 adds
 `hc-hosted-create-open-control` (81), superseding the enabled-policy tails
-under their existing IDs. D83 adds `ho-program-excluded` (82). `ho-guards` owns literal coverage of
+under their existing IDs. D84 adds `ho-program-excluded` (82). `ho-guards` owns literal coverage of
 `lease_not_held`. See the
 [freeze decisions D69–D75](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
@@ -56,7 +56,7 @@ File `vectors/handover.json`, setup `team`. The recipient reconcile step runs th
 | `ho-uncertain` | A handover lease that ends unconfirmed: equality refusal, explicit sweep, current-lead alert and recipient CLI attempt recovery | `ok`, `lease_not_held`, `state_conflict`, `outcome_unknown` | H3, H4, E13, E14, C2, SEM-4 |
 | `ho-retry-same-key` | Handover retried under the same effect key; the provider applies one effect and confirmation replays after controller reopen (V-i, H5) | `ok`, `state_conflict`, `lease_not_held` | V-i, H5, R4, C2 |
 | `ho-reconcile-scope` | Only the recipient or the lead of the delivery's project may reconcile it | `ok`, `forbidden` | H4, H5, rule-7 |
-| `ho-program-excluded` | Hosted claim and confirm refuse program deliveries while a project claim succeeds | `ok`, `not_found` | D83, PD-11, NFR-001 |
+| `ho-program-excluded` | Hosted claim and confirm refuse program deliveries while a project claim succeeds | `ok`, `not_found` | D84, PD-11, NFR-001 |
 
 ## agent-bus start and the terminal backend
 

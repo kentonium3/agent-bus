@@ -494,7 +494,7 @@
       "title": "likely: Overlapping explicit and qualified addresses can duplicate deliveries",
       "cites": [
         "FR-002",
-        "D83"
+        "D84"
       ],
       "ci": true,
       "steps": [
@@ -855,7 +855,7 @@
       "title": "likely: A program-wide snapshot can include a sender or an unacknowledged session",
       "cites": [
         "FR-003",
-        "D83"
+        "D84"
       ],
       "ci": true,
       "steps": [
@@ -8837,7 +8837,7 @@
       "title": "likely: A filtered role can still read, acknowledge, replay or receive program content",
       "cites": [
         "FR-014",
-        "D84"
+        "D85"
       ],
       "ci": true,
       "steps": [
@@ -10994,7 +10994,7 @@
       "title": "likely: Inbox release, fresh ack or ack replay can bypass lost program access",
       "cites": [
         "NFR-001",
-        "D83"
+        "D84"
       ],
       "ci": true,
       "steps": [

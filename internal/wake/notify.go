@@ -70,7 +70,7 @@ type notifyPreferences struct {
 	GroupProgress bool `json:"wake_group_progress"`
 }
 
-// D85 applies these kind and group preferences only to project deliveries.
+// D86 applies these kind and group preferences only to project deliveries.
 func (p notifyPreferences) allows(session string, candidate deliveryCandidate) bool {
 	if p.Wake != "on" {
 		return false

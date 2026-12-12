@@ -2016,7 +2016,7 @@
       "title": "likely: Program wake can drop frames, leak revoked content or publish extra fields",
       "cites": [
         "FR-008",
-        "D85",
+        "D86",
         "NFR-001",
         "NFR-002"
       ],

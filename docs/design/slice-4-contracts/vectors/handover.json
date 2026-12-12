@@ -3931,7 +3931,7 @@
       "id": "ho-program-excluded",
       "title": "likely: Hosted handover can expose a program delivery and record evidence",
       "cites": [
-        "D83",
+        "D84",
         "PD-11",
         "NFR-001"
       ],

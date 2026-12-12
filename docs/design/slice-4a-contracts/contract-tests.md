@@ -58,4 +58,4 @@ Surface `cli`, default setup `wake-notify-channel`.
 | `wake-notify-cached-on` | A transient read failure keeps cached direct and group preferences. | `ok` | FR-005, R4 |
 | `wake-notify-no-cache` | A newly bound channel fails closed and later hints the same pending delivery. | `ok` | FR-005, R4 |
 | `wake-notify-cached-off` | A transient read failure preserves a mute until a successful read observes re-enable. | `ok` | FR-005, R4 |
-| `wake-program-event` | The exact program frames honor revocation and wake preferences, and a stale notice yields a generic hint. Uses `wake-program-channel`. | `ok` | FR-008, D85, NFR-001, NFR-002 |
+| `wake-program-event` | The exact program frames honor revocation and wake preferences, and a stale notice yields a generic hint. Uses `wake-program-channel`. | `ok` | FR-008, D86, NFR-001, NFR-002 |
