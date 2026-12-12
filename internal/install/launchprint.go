@@ -72,7 +72,7 @@ func launchPrint(_ context.Context, opts map[string]string, _ io.Reader) (contra
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
 	code := contract.CodeUnchanged
-	if publication.fresh {
+	if publication.content != nil {
 		if err := publication.publish(wake); err != nil {
 			var refusal *contract.Refusal
 			if !errors.As(err, &refusal) || refusal.Code != contract.CodeStateConflict {
@@ -85,6 +85,12 @@ func launchPrint(_ context.Context, opts map[string]string, _ io.Reader) (contra
 			}
 			if publication.fresh {
 				return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+			}
+			if publication.content != nil {
+				if err := publication.publish(wake); err != nil {
+					return contract.Result{}, err
+				}
+				code = contract.CodeOK
 			}
 		} else {
 			code = contract.CodeOK

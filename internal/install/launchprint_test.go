@@ -75,7 +75,11 @@ func launchData(t *testing.T, args ...string) map[string]any {
 
 func TestLaunchPrintViaHostShell(t *testing.T) {
 	program, record := launchFixture(t)
-	for _, name := range []string{"new-reference", "resume-selector", "existing-new-selector", "workspace-literal", "wake-space", "wake-injection-canary", "relative-provider", "removed-workspace"} {
+	wantWindows := "if (Set-Location -LiteralPath 'workspace' -PassThru -ErrorAction SilentlyContinue) { & 'provider' } else { Write-Error 'Cannot enter workspace: workspace' }"
+	if got := launchShellCommand("workspace", "provider", nil, true); got != wantWindows {
+		t.Errorf("Windows failure diagnostic: %q", got)
+	}
+	for _, name := range []string{"new-reference", "resume-selector", "existing-new-selector", "workspace-literal", "wake-space", "wake-injection-canary", "relative-provider", "removed-workspace", "replacement-command-is-published"} {
 		t.Run(name, func(t *testing.T) {
 			workspace := filepath.Join(t.TempDir(), "workspace")
 			if name == "workspace-literal" {
@@ -123,6 +127,32 @@ func TestLaunchPrintViaHostShell(t *testing.T) {
 					t.Fatal("existing reference changed")
 				}
 			}
+			if name == "replacement-command-is-published" {
+				first := launchData(t, args...)
+				raw, err := platform.ReadOwnerFile(wake)
+				maintenanceOK(t, err)
+				var cfg wakeConfig
+				maintenanceOK(t, json.Unmarshal(raw, &cfg))
+				cfg.Servers.AgentBus.Command = filepath.Join(filepath.Dir(wake), "other-bus")
+				raw, err = json.Marshal(cfg)
+				maintenanceOK(t, err)
+				maintenanceOK(t, platform.WriteAtomic(wake, raw, 0600))
+				exit, out, _ := launchCLI(append(args, "--json")...)
+				var reply struct{ Code contract.Code }
+				maintenanceOK(t, json.Unmarshal(out, &reply))
+				if exit != 0 || reply.Code != contract.CodeOK {
+					t.Fatal("replacement was not reported as changed")
+				}
+				raw, err = platform.ReadOwnerFile(wake)
+				maintenanceOK(t, err)
+				maintenanceOK(t, json.Unmarshal(raw, &cfg))
+				executable, err := os.Executable()
+				maintenanceOK(t, err)
+				if cfg.Servers.AgentBus.Command != executable || cfg.Servers.AgentBus.Args[2] != first["conversation_ref"] {
+					t.Fatal("replacement lost the executable or conversation reference")
+				}
+				maintenanceOK(t, platform.CheckOwnerOnly(wake))
+			}
 			data := launchData(t, args...)
 			command := data["command"].(string)
 			if data["executable"] != platform.ToContractPath(program) {
@@ -139,6 +169,9 @@ func TestLaunchPrintViaHostShell(t *testing.T) {
 			out, err := exec.CommandContext(t.Context(), shell, shellArgs...).CombinedOutput()
 			if name == "removed-workspace" {
 				requireMissing(t, record)
+				if err == nil || !bytes.Contains(out, []byte(workspace)) {
+					t.Fatal("failed workspace change did not report the workspace")
+				}
 				return
 			}
 			if err != nil {
