@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/program-messaging",
+  "created_at": "2026-12-12T05:10:56.695502+00:00",
+  "flattened": false,
+  "friendly_name": "Program messaging parity",
+  "mid8": "01M9MAJM",
+  "mission_base_sha": "98388b5fe046aac8701b1807a9d693abb6f6e06b",
+  "mission_branch": "kitty/mission-program-messaging-01M9MAJM",
+  "mission_id": "01M9MAJMD5J3H0KMGQX2D3SQ4B",
+  "mission_number": null,
+  "mission_slug": "program-messaging-01M9MAJM",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Kent chose to drive the Go bus to cutover-ready (2026-12-12). The Python bus's program messaging (cross-project send, shared program history, listen, program wake and reply_to_bus) is in daily use and the Go bus refuses recipients outside the caller's project, so cross-project coordination would fail at cutover. This mission closes that gap with parity, reusing Go's project messaging machinery.",
+  "purpose_tldr": "Let agents in different projects of one program message each other, wake on program messages and reply, as they do on the Python bus today.",
+  "slug": "program-messaging-01M9MAJM",
+  "target_branch": "feat/program-messaging",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
