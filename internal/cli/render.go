@@ -157,6 +157,10 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 		return writeOutput(w, line, exit)
 	}
 
+	if operation == "enroll.advance" {
+		return renderEnroll(w, reply, exit)
+	}
+
 	var decoded decodedReply
 	if err := jsonv2.Unmarshal(reply.Raw, &decoded); err != nil {
 		return writeOutput(w, []byte(contract.Message(reply.Code)+"\n"), exit)
@@ -220,6 +224,7 @@ func LocalHandlers(configure func() Handler, run func(context.Context, string) e
 		"controller.restore": restore,
 		"controller.compact": compact,
 		"install.configure":  install,
+		"enroll.advance":     enrollAdvance,
 	}
 	for _, group := range additional {
 		for operation, handler := range group {
