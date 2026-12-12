@@ -134,6 +134,9 @@
       "last_event_id": "01M9MQHRP20GZNT6T9R4HV1H0Y",
       "last_transition_at": "2026-12-12T08:57:39.778330+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Convergence and recovery; 2 Codex rounds. Orchestrator CI outside the sandbox: go test -count=1 ./... clean; N3+N4 3/3 consecutive passes; contractclock, hostedintegration, buildgate ok; validate 0 errors. Full frozen-vector run on the real binary: 319 passed, 8 failed with known causes (cl-launch-* need WP05/06 code not in this lane; 5 st-migrate vectors need --secondary-bin), 4 pending; join-late-unscoped-same-hash, join-stale-choice, join-superseded, join-stale-awaiting-ack all pass, so no frozen vector asserts the old supersede-to-menu behaviour (lead condition 08:27Z). WP03 R1-4 left as a WP07 known limitation."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2697279,
