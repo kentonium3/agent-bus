@@ -97,6 +97,9 @@
       "last_event_id": "01M9MMHE4M4J915NGPFPX70CHX",
       "last_transition_at": "2026-12-12T08:05:03.252476+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "enroll advance, 5 Codex implementation rounds (sandbox cannot run socket tests; orchestrator ran them out of sandbox each round). Out-of-map edits per lead rulings: secrets.go dropCancelledJoin (expired), membership/intents.go newestIntent tie rank + deterministic row, render.go usage help. Session join after expiry is covered by N3 row j (lead condition). Orchestrator CI: go test -count=1 ./... clean; N3 5/5 consecutive passes; contractclock, hostedintegration, buildgate ok; validate 0 errors; real binary cl-configure, cl-enroll-wait-range, cl-enroll-boundary PASS. Follow-up: agent-bus#170."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1971229,
