@@ -86,7 +86,7 @@ func TestLaunchPrintViaHostShell(t *testing.T) {
 				workspace += " $ ' ’ space"
 			}
 			maintenanceOK(t, os.Mkdir(workspace, 0700))
-			wake := filepath.Join(t.TempDir(), "wake.json")
+			wake := filepath.Join(tempInstallRoot(t), "wake.json")
 			if name == "wake-space" {
 				wake = filepath.Join(filepath.Dir(wake), "wake space.json")
 			}
@@ -99,6 +99,10 @@ func TestLaunchPrintViaHostShell(t *testing.T) {
 				wake = filepath.Join(filepath.Dir(wake), injection)
 			}
 			if name == "relative-provider" {
+				// Guard resolution against the process cwd before the shell enters the workspace.
+				// Keep cwd and provider on the same volume (Windows CI checks out on D:
+				// while its provider fixture lives in C: temp).
+				t.Chdir(t.TempDir())
 				cwd, err := os.Getwd()
 				maintenanceOK(t, err)
 				relative, err := filepath.Rel(cwd, program)
@@ -187,8 +191,12 @@ func TestLaunchPrintViaHostShell(t *testing.T) {
 			want := []string{selector, data["conversation_ref"].(string), "--strict-mcp-config", "--mcp-config", wake, "--dangerously-load-development-channels", "server:agent-bus"}
 			physicalWorkspace, err := filepath.EvalSymlinks(workspace)
 			maintenanceOK(t, err)
-			if !reflect.DeepEqual(got.Args, want) || got.Directory != physicalWorkspace {
-				t.Fatalf("provider received %+v, want %v in %s", got, want, workspace)
+			// os.Getwd may preserve the shell's logical PWD (macOS /var aliases
+			// /private/var). Resolve both sides so a wrong directory still fails.
+			physicalDirectory, err := filepath.EvalSymlinks(got.Directory)
+			maintenanceOK(t, err)
+			if !reflect.DeepEqual(got.Args, want) || physicalDirectory != physicalWorkspace {
+				t.Fatalf("provider args %v in resolved directory %q, want %v in %q", got.Args, physicalDirectory, want, physicalWorkspace)
 			}
 			requireMissing(t, canary)
 		})
@@ -196,7 +204,7 @@ func TestLaunchPrintViaHostShell(t *testing.T) {
 	// Reject line separators before any shell command or wake file can be produced.
 	for _, separator := range []string{"\r", "\n", "\u2028", "\u2029"} {
 		t.Run(fmt.Sprintf("workspace-line-break-%U", []rune(separator)[0]), func(t *testing.T) {
-			wake := filepath.Join(t.TempDir(), "wake.json")
+			wake := filepath.Join(tempInstallRoot(t), "wake.json")
 			_, out, _ := launchCLI("--wake-config", wake, "--workspace", t.TempDir()+separator, "--json")
 			var envelope struct {
 				Code string
@@ -236,7 +244,7 @@ func TestLaunchPrintOutputHasNoSecrets(t *testing.T) {
 	for _, name := range []string{"new", "resume", "unsafe-refusal"} {
 		for _, asJSON := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s-json-%t-secret-leak", name, asJSON), func(t *testing.T) {
-				wake := filepath.Join(t.TempDir(), "wake.json")
+				wake := filepath.Join(tempInstallRoot(t), "wake.json")
 				args := []string{"--wake-config", wake}
 				var expectedCommand string
 				if name != "new" {
@@ -258,6 +266,9 @@ func TestLaunchPrintOutputHasNoSecrets(t *testing.T) {
 					args = append(args, "--json")
 				}
 				exit, out, stderr := launchCLI(args...)
+				if name != "unsafe-refusal" && exit != 0 {
+					t.Fatalf("launch failed: exit %d: %s %s", exit, out, stderr)
+				}
 				raw, err := os.ReadFile(wake)
 				if name != "unsafe-refusal" {
 					maintenanceOK(t, err)
@@ -269,8 +280,6 @@ func TestLaunchPrintOutputHasNoSecrets(t *testing.T) {
 					if exit == 0 {
 						t.Fatal("unsafe fixture accepted")
 					}
-				} else if exit != 0 {
-					t.Fatalf("launch failed: %s", out)
 				}
 				if asJSON {
 					dec := json.NewDecoder(bytes.NewReader(out))

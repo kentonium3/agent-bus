@@ -140,11 +140,11 @@ func TestWakePublicationKeepsFirstReference(t *testing.T) {
 			content := fmt.Appendf(nil, `{"mcpServers":{"agent-bus":{"command":"/example/bus","args":["attach","--conversation",%q],"env":{}}}}`, ref)
 			return wakePublication{ref: ref, content: content, fresh: true}
 		}
-		path := filepath.Join(t.TempDir(), "wake.json")
+		path := filepath.Join(tempInstallRoot(t), "wake.json")
 		checkPublication(t, path, fresh("first-ref"), fresh("second-ref"))
 	})
 	t.Run("prepare", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "wake.json")
+		path := filepath.Join(tempInstallRoot(t), "wake.json")
 		first, err := prepareWake(path)
 		if err != nil {
 			t.Fatal(err)
@@ -217,7 +217,7 @@ func TestInstallFreshWakeWritesNativeCommand(t *testing.T) {
 	}
 	long := filepath.Join(t.TempDir(), strings.Repeat("d", 60), strings.Repeat("e", 60), strings.Repeat("f", 60), strings.Repeat("g", 60))
 	for _, tc := range []struct{ name, path string }{
-		{"existing parent", filepath.Join(t.TempDir(), "wake.json")},
+		{"existing parent", filepath.Join(tempInstallRoot(t), "wake.json")},
 		{"missing parent", filepath.Join(t.TempDir(), "missing", "conv", "wake.json")},
 		{"long path", filepath.Join(long, "wake.json")},
 	} {
@@ -313,7 +313,7 @@ func TestWakeShapeAcceptsNativeCommands(t *testing.T) {
 }
 
 func TestRepairWakePublicationStagesOwnerOnly(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "wake.json")
+	path := filepath.Join(tempInstallRoot(t), "wake.json")
 	publication, err := prepareWake(path)
 	maintenanceOK(t, err)
 	saved := linkWakeConfig
