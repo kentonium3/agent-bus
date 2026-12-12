@@ -1,10 +1,14 @@
 ---
 work_package_id: WP04
 title: Convergence and recovery with join test N4 (IC-08)
-dependencies: [WP03]
+dependencies:
+- WP03
 requirement_refs:
 - FR-008
 - FR-010
+planning_base_branch: feat/windows-attended-participation
+merge_target_branch: feat/windows-attended-participation
+branch_strategy: Planning artifacts for this mission were generated on feat/windows-attended-participation. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/windows-attended-participation unless the human explicitly redirects the landing branch.
 subtasks:
 - T017
 - T018
@@ -13,9 +17,6 @@ subtasks:
 - T021
 - T022
 phase: Phase 3 - Enrollment
-assignee: ''
-agent: codex
-shell_pid: ''
 history:
 - at: '2026-12-12T05:40:11Z'
   actor: system
@@ -32,7 +33,9 @@ owned_files:
 - internal/membership/join.go
 - internal/api/enroll_join_acceptance_test.go
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP04 – Convergence and recovery with join test N4 (IC-08)
 

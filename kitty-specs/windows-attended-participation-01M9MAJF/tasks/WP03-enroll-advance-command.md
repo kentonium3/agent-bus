@@ -1,7 +1,8 @@
 ---
 work_package_id: WP03
 title: enroll advance command and boundary test N3 (IC-03)
-dependencies: [WP02]
+dependencies:
+- WP02
 requirement_refs:
 - FR-009
 - FR-011
@@ -9,6 +10,9 @@ requirement_refs:
 - FR-013
 - FR-014
 - NFR-003
+planning_base_branch: feat/windows-attended-participation
+merge_target_branch: feat/windows-attended-participation
+branch_strategy: Planning artifacts for this mission were generated on feat/windows-attended-participation. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/windows-attended-participation unless the human explicitly redirects the landing branch.
 subtasks:
 - T010
 - T011
@@ -18,9 +22,6 @@ subtasks:
 - T015
 - T016
 phase: Phase 3 - Enrollment
-assignee: ''
-agent: codex
-shell_pid: ''
 history:
 - at: '2026-12-12T05:40:11Z'
   actor: system
@@ -37,7 +38,9 @@ owned_files:
 - internal/cli/render.go
 - internal/api/enroll_advance_acceptance_test.go
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP03 – enroll advance command and boundary test N3 (IC-03)
 

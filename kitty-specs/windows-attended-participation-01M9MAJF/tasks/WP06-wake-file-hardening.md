@@ -1,9 +1,13 @@
 ---
 work_package_id: WP06
 title: Wake file hardening with Windows ACL rows E1 (IC-05)
-dependencies: [WP05]
+dependencies:
+- WP05
 requirement_refs:
 - FR-006
+planning_base_branch: feat/windows-attended-participation
+merge_target_branch: feat/windows-attended-participation
+branch_strategy: Planning artifacts for this mission were generated on feat/windows-attended-participation. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/windows-attended-participation unless the human explicitly redirects the landing branch.
 subtasks:
 - T030
 - T031
@@ -11,9 +15,6 @@ subtasks:
 - T033
 - T034
 phase: Phase 3 - Launch
-assignee: ''
-agent: codex
-shell_pid: ''
 history:
 - at: '2026-12-12T05:40:11Z'
   actor: system
@@ -28,7 +29,9 @@ owned_files:
 - internal/install/wakeconfig_test.go
 - internal/e2e/install_acl_windows_test.go
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP06 – Wake file hardening with Windows ACL rows E1 (IC-05)
 

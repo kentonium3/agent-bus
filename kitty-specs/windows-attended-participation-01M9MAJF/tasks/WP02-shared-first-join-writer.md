@@ -1,18 +1,19 @@
 ---
 work_package_id: WP02
 title: Shared first-join writer Client.EnrollJoin (IC-02)
-dependencies: [WP01]
+dependencies:
+- WP01
 requirement_refs:
 - FR-010
 - C-003
+planning_base_branch: feat/windows-attended-participation
+merge_target_branch: feat/windows-attended-participation
+branch_strategy: Planning artifacts for this mission were generated on feat/windows-attended-participation. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/windows-attended-participation unless the human explicitly redirects the landing branch.
 subtasks:
 - T007
 - T008
 - T009
 phase: Phase 2 - Foundation
-assignee: ''
-agent: codex
-shell_pid: ''
 history:
 - at: '2026-12-12T05:40:11Z'
   actor: system
@@ -25,7 +26,9 @@ model: ''
 owned_files:
 - internal/cli/join.go
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP02 – Shared first-join writer Client.EnrollJoin (IC-02)
 

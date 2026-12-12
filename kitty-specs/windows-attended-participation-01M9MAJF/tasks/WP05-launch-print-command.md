@@ -1,13 +1,17 @@
 ---
 work_package_id: WP05
 title: launch print command with tests N1 and N2 (IC-04)
-dependencies: [WP01]
+dependencies:
+- WP01
 requirement_refs:
 - FR-002
 - FR-003
 - FR-004
 - FR-005
 - C-002
+planning_base_branch: feat/windows-attended-participation
+merge_target_branch: feat/windows-attended-participation
+branch_strategy: Planning artifacts for this mission were generated on feat/windows-attended-participation. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/windows-attended-participation unless the human explicitly redirects the landing branch.
 subtasks:
 - T023
 - T024
@@ -17,9 +21,6 @@ subtasks:
 - T028
 - T029
 phase: Phase 3 - Launch
-assignee: ''
-agent: codex
-shell_pid: ''
 history:
 - at: '2026-12-12T05:40:11Z'
   actor: system
@@ -38,7 +39,9 @@ owned_files:
 - internal/install/render.go
 - internal/launcher/child.go
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP05 – launch print command with tests N1 and N2 (IC-04)
 

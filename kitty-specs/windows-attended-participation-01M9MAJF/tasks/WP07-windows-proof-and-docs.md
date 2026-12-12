@@ -1,7 +1,9 @@
 ---
 work_package_id: WP07
 title: Windows proof, docs and lean audit (IC-06)
-dependencies: [WP04, WP06]
+dependencies:
+- WP04
+- WP06
 requirement_refs:
 - FR-001
 - FR-007
@@ -12,6 +14,9 @@ requirement_refs:
 - C-004
 - C-005
 - C-007
+planning_base_branch: feat/windows-attended-participation
+merge_target_branch: feat/windows-attended-participation
+branch_strategy: Planning artifacts for this mission were generated on feat/windows-attended-participation. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/windows-attended-participation unless the human explicitly redirects the landing branch.
 subtasks:
 - T035
 - T036
@@ -19,9 +24,6 @@ subtasks:
 - T038
 - T039
 phase: Phase 4 - Proof and docs
-assignee: ''
-agent: codex
-shell_pid: ''
 history:
 - at: '2026-12-12T05:40:11Z'
   actor: system
@@ -35,7 +37,9 @@ owned_files:
 - README.md
 - .github/workflows/ci.yml
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP07 – Windows proof, docs and lean audit (IC-06)
 

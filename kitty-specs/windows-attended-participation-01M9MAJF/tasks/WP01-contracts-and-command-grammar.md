@@ -5,6 +5,9 @@ dependencies: []
 requirement_refs:
 - NFR-001
 - NFR-002
+planning_base_branch: feat/windows-attended-participation
+merge_target_branch: feat/windows-attended-participation
+branch_strategy: Planning artifacts for this mission were generated on feat/windows-attended-participation. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/windows-attended-participation unless the human explicitly redirects the landing branch.
 subtasks:
 - T001
 - T002
@@ -13,9 +16,6 @@ subtasks:
 - T005
 - T006
 phase: Phase 1 - Contracts first
-assignee: ''
-agent: codex
-shell_pid: ''
 history:
 - at: '2026-12-12T05:40:11Z'
   actor: system
@@ -42,7 +42,9 @@ owned_files:
 - internal/cli/help.go
 - internal/buildgate/gates_test.go
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 # Work Package Prompt: WP01 – Contracts and command grammar (IC-01)
 
