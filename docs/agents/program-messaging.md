@@ -172,3 +172,13 @@ agent-bus governance acknowledge --conversation <C> --scope program:<P> --digest
   acknowledge commands in the program notice before replying again.
 - The CLI accepts `message send` without either `--to` or `--program`. The
   server then refuses the send with `request_invalid`.
+- `reply_to_bus` sends one reply per program message. A second, different
+  call for the same `decision_id` is refused with `retry_key_reused`; send
+  any further reply with `agent-bus message reply`.
+- A replayed program acknowledgement returns its original receipt, so it can
+  say `current` after the program has changed again. Run
+  `agent-bus program status` for your present standing.
+- An attach keeps a small record of each program event it presented, and of
+  its reply target, until the next rebind or restart.
+- Keep history cursors (`--after`) at or below 9223372036854775807. The
+  server accepts larger values, but the CLI then reports `response_invalid`.

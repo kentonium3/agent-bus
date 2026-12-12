@@ -101,7 +101,9 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 				if !complete {
 					return
 				}
-				continue
+				if notified {
+					continue
+				}
 			}
 			if !nonempty {
 				continue
@@ -144,6 +146,8 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 			program, isProgram := strings.CutPrefix(message.Conversation, "program:")
 			if !isProgram {
 				program = ""
+			} else {
+				message.To = nil
 			}
 			id := item.Delivery.ID
 			hint := item.Delivery.Consumption == "pending" && !s.hinted[id] && !presented[id]
@@ -152,7 +156,7 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 				candidates = append(candidates, deliveryCandidate{
 					id: id, kind: message.Kind, to: message.To, hint: hint, handover: handover,
 					program: program, messageID: message.ID, senderSession: message.Sender.Session,
-					senderRole: message.Sender.Role, view: item.Message,
+					senderRole: message.Sender.Role, sequence: message.Sequence,
 				})
 				seen[id] = true
 			}

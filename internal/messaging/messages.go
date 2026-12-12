@@ -554,8 +554,10 @@ func (s *Service) replyRetryScope(c *op.Call) ([]any, error) {
 		return nil, err
 	}
 	parent, _, err := s.loadMessageByID(c.Tx, request.ReplyTo)
-	program, _ := programOf(parent.Conversation)
-	return discussionRetryScope(c, program), err
+	if program, isProgram := programOf(parent.Conversation); isProgram {
+		return discussionRetryScope(c, program), err
+	}
+	return discussionRetryScope(c, ""), err
 }
 
 func discussionRetryScope(c *op.Call, program string) []any {
