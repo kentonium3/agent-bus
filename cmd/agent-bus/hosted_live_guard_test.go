@@ -43,8 +43,8 @@ const hostedMarker, hostedDestinationRefused = ".hosted-run", "evidence_destinat
 var hostedSymbol = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 var errHostedBase, errHostedWitness = errors.New("dedicated_base_refused"), errors.New("instance_witness_refused")
 
-// hostedGate returns the symbolic refusal, asking for the typed confirmation only after every other check passes.
-func hostedGate(selector string, env func(string) string, confirm func() bool) string {
+// hostedGate returns the symbolic refusal, checking the foreground terminal only after every other check passes.
+func hostedGate(selector string, env func(string) string, foreground func() bool) string {
 	switch {
 	case selector != "^TestHostedLive$":
 		return "live_selector_required"
@@ -52,17 +52,27 @@ func hostedGate(selector string, env func(string) string, confirm func() bool) s
 		return "live_opt_in_required"
 	case env("CI") != "":
 		return "live_ci_refused"
-	case env("TMUX") != "" || env("STY") != "" || !confirm():
+	case env("TMUX") != "" || env("STY") != "" || !foreground():
 		return "private_terminal_refused"
 	}
 	return ""
 }
 
+// hostedForegroundTerminal checks terminal access without reading, writing or changing its mode.
+func hostedForegroundTerminal() bool {
+	if group, err := unix.IoctlGetInt(int(os.Stdin.Fd()), unix.TIOCGPGRP); err != nil || group != unix.Getpgrp() {
+		return false
+	}
+	fd, err := unix.Open("/dev/tty", unix.O_RDWR|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return false
+	}
+	unix.Close(fd)
+	return true
+}
+
 func hostedLivePrerequisite(ctx context.Context) string {
-	return hostedGate(flag.Lookup("test.run").Value.String(), os.Getenv, func() bool {
-		line, ok := hostedOperatorPrompt(ctx, "If this terminal is private and unrecorded, type private-unrecorded: ", false)
-		return ok && line == "private-unrecorded"
-	})
+	return hostedGate(flag.Lookup("test.run").Value.String(), os.Getenv, hostedForegroundTerminal)
 }
 
 type hostedBase struct{ path, nonce, envID string }
@@ -361,7 +371,6 @@ func TestHostedLiveGuardOperatorRead(t *testing.T) {
 			}
 			return readAfterIdle(t, answer)
 		}
-		read("ctx:"+strconv.Quote("If this terminal is private and unrecorded, type private-unrecorded: "), "private-unrecorded")
 		read("verify:"+strconv.Quote("Stop the dedicated T3 and remove the base. Type removed: "), "removed")
 		read("verify:prompt", "")
 		read("ctx:prompt", "a1b2c3d4")
@@ -455,22 +464,27 @@ func TestHostedLiveGuardWorkspace(t *testing.T) {
 	}
 }
 
+// TestHostedLiveGuard keeps live refusals ahead of terminal checks and setup.
 func TestHostedLiveGuard(t *testing.T) {
 	const exact, live = "^TestHostedLive$", "AGENT_BUS_4E1_LIVE=1"
-	for _, row := range [][4]string{ // selector, environment, typed confirmation, refusal
-		{"TestHostedLive", live + " CI=1", "yes", "live_selector_required"}, {exact, "", "yes", "live_opt_in_required"},
-		{exact, live + " CI=1", "yes", "live_ci_refused"}, {exact, live, "", "private_terminal_refused"},
-		{exact, live + " TMUX=1", "yes", "private_terminal_refused"}, {exact, live + " STY=1", "yes", "private_terminal_refused"},
-		{exact, live, "yes", ""},
+	for _, row := range []struct {
+		selector, environment string
+		foreground            bool
+		refusal               string
+	}{
+		{"TestHostedLive", live + " CI=1", true, "live_selector_required"}, {exact, "", true, "live_opt_in_required"},
+		{exact, live + " CI=1", true, "live_ci_refused"},
+		{exact, live + " TMUX=1", true, "private_terminal_refused"}, {exact, live + " STY=1", true, "private_terminal_refused"},
+		{exact, live, false, "private_terminal_refused"}, {exact, live, true, ""},
 	} {
-		asked := false
-		reason := hostedGate(row[0], func(key string) string {
-			return map[bool]string{true: "1"}[slices.Contains(strings.Fields(row[1]), key+"=1")]
+		checked := false
+		reason := hostedGate(row.selector, func(key string) string {
+			return map[bool]string{true: "1"}[slices.Contains(strings.Fields(row.environment), key+"=1")]
 		}, func() bool {
-			asked = true
-			return row[2] != ""
+			checked = true
+			return row.foreground
 		})
-		must(t, reason == row[3] && asked == (row[0] == exact && row[1] == live), "interactive refusal phase "+row[3])
+		must(t, reason == row.refusal && checked == (row.selector == exact && row.environment == live), "foreground refusal phase "+row.refusal)
 	}
 	// A temporary HOME reached through a symlink, and a fake module, hold marker-carrying directories inside a .t3.
 	parent := hostedValue(filepath.EvalSymlinks(t.TempDir()))(t)
@@ -506,6 +520,22 @@ func TestHostedLiveGuard(t *testing.T) {
 	must(t, os.Mkdir(configured, 0700) == nil &&
 		os.WriteFile(filepath.Join(module, ".git"), []byte("gitdir: /fixture/worktrees/linked"), 0600) == nil &&
 		hostedProtected(configured) && hostedProtected(filepath.Join(home, ".t3")), "linked worktree cannot shadow protected homes")
+}
+
+// TestHostedLiveGuardForegroundPipe keeps redirected stdin from admitting a live run.
+func TestHostedLiveGuardForegroundPipe(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdin := os.Stdin
+	t.Cleanup(func() {
+		os.Stdin = stdin
+		reader.Close()
+		writer.Close()
+	})
+	os.Stdin = reader
+	must(t, !hostedForegroundTerminal(), "piped stdin refuses before live setup")
 }
 
 // Keep these precedence cases in sync with hostedtransport.TestDiscoveryBasePrecedence.

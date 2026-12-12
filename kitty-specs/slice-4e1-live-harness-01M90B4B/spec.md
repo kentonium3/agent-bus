@@ -108,6 +108,7 @@ These supersede the requirement text above where they conflict.
   - `stty` is run from a trusted absolute path, given the same open terminal descriptor as standard input, with no `-F`/`-f`. A missing or failing `stty` is refused before prompting.
   - Cancellation is registered before the mode changes. Disable, read and restore run serially. Partial input is discarded on interruption.
   - The prompt requires the operator's foreground controlling terminal and his typed confirmation that it is private and unrecorded. A terminal multiplexer session is refused.
+  - **Superseded 2026-12-11 (Kent's ruling; agent-bus#166):** the typed private-and-unrecorded confirmation is removed. The automatic refusals stay: a terminal multiplexer session (TMUX/STY) and a non-foreground terminal are still refused before any setup, with nothing typed.
 - **FR-002 (amended):** the guard is an **allowlist**.
   - After the operator's go and the interactive checks, the harness **creates the dedicated base itself**: exclusive creation, owner-only, a random name, a nonce marker, and its directory identity recorded.
   - It accepts only a base carrying that marker.
