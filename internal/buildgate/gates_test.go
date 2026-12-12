@@ -39,7 +39,7 @@ var budgets = []budget{
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2134, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction
-	{"cli", 7206, []string{"internal/cli", "cmd/agent-bus"}}, // WP05: command-only text output, measured +3; WP01: grammar rows, measured +4; prior: lead recalibration 2026-12-11: post-merge keeper fold +21 and macOS TTY fix +48, measured (was 7157 on 2026-12-08)
+	{"cli", 7212, []string{"internal/cli", "cmd/agent-bus"}}, // WP05 incorporating lane-b: WP05 command-only text output +3; WP02 EnrollJoin +6; WP01 grammar +4 (all measured); prior: lead recalibration 2026-12-11: post-merge keeper fold +21 and macOS TTY fix +48 (was 7157 on 2026-12-08)
 	{"transport", 749, []string{hostedTransport}},            // WP05: measured +13 for decoding the thread archive state
 	{"t3double", 583, []string{hostedDouble}},                // WP05: measured +4 for archived-thread projection fixtures
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
