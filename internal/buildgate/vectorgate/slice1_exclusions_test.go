@@ -12,6 +12,7 @@ import (
 
 func TestSlice1Exclusions(t *testing.T) {
 	wantExclusions := []string{
+		"cl-launch-unsafe/windows",    // The POSIX group-readable fixture is platform-pending.
 		"cl-run/windows",              // Timed CLI signal delivery is unavailable on Windows.
 		"cli-interrupted/windows",     // Timed CLI signal delivery is unavailable on Windows.
 		"cli-kill-after-send/darwin",  // Relay requires Linux socket ownership.

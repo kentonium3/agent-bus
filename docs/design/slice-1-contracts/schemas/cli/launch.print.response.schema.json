@@ -1,0 +1,292 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.launch.print.response:1",
+  "title": "launch.print result envelope, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "launch.print"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "usage_invalid",
+            "credential_missing",
+            "unsafe_location",
+            "state_conflict",
+            "busy",
+            "unsupported",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "ok",
+              "unchanged"
+            ]
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "conversation_ref": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+              },
+              "mode": {
+                "enum": [
+                  "new",
+                  "resume"
+                ]
+              },
+              "wake_config_file": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+              },
+              "workspace": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+              },
+              "executable": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+              },
+              "argv": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "enum": [
+                      "--session-id",
+                      "--resume"
+                    ]
+                  },
+                  {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+                  },
+                  {
+                    "const": "--strict-mcp-config"
+                  },
+                  {
+                    "const": "--mcp-config"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "const": "--dangerously-load-development-channels"
+                  },
+                  {
+                    "const": "server:agent-bus"
+                  }
+                ],
+                "minItems": 7,
+                "maxItems": 7,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "command": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "conversation_ref",
+              "mode",
+              "wake_config_file",
+              "workspace",
+              "executable",
+              "argv",
+              "command"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "usage_invalid",
+              "credential_missing",
+              "state_conflict"
+            ]
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "unsafe_location"
+            ]
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "role": {
+                "enum": [
+                  "wake_config",
+                  "config"
+                ]
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "role"
+            ],
+            "if": {
+              "properties": {
+                "role": {
+                  "const": "wake_config"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "path"
+              ]
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "busy"
+            ]
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "unsupported"
+            ]
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "ok",
+              "unchanged"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "mode": {
+                      "const": "new"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "argv": {
+                      "prefixItems": [
+                        {
+                          "const": "--session-id"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "mode": {
+                      "const": "resume"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "argv": {
+                      "prefixItems": [
+                        {
+                          "const": "--resume"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

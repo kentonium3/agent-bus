@@ -76,6 +76,7 @@ type attachRequest struct {
 		Role         string
 		Subject      string
 		Value        string
+		Interval     int             `json:"interval_seconds"`
 		WorkspaceRef json.RawMessage `json:"workspace_ref"`
 	}
 	status      int
@@ -358,6 +359,8 @@ type runningAttach struct {
 	stop     func()
 	messages []attachMessage // guarded by f.mu
 	stderr   strings.Builder // guarded by f.mu
+
+	readinessInterval int // Zero keeps the single-channel first-report assertion unfiltered.
 }
 
 func (f *attachAcceptance) start() *runningAttach {
@@ -639,7 +642,8 @@ func (p *runningAttach) waitForFirstReadiness(start int, cutoff time.Time) (atta
 	defer cancel()
 	find := func() bool {
 		for _, req := range p.f.requests[start:] {
-			if req.path == observationPath && req.body.Subject == "wake_readiness" {
+			if req.path == observationPath && req.body.Subject == "wake_readiness" &&
+				(p.readinessInterval == 0 || req.body.Interval == p.readinessInterval) {
 				observation = req
 				return !req.completedAt.IsZero()
 			}
@@ -665,12 +669,12 @@ func (p *runningAttach) firstReadiness(start int, cutoff time.Time) attachReques
 		var outcomes []string
 		for _, req := range p.f.requests[start:] {
 			if req.path == wakeStatusPath || req.path == observationPath && req.body.Subject == "wake_readiness" {
-				outcomes = append(outcomes, fmt.Sprintf("%s HTTP %d %s", req.path, req.status, req.code))
+				outcomes = append(outcomes, fmt.Sprintf("%s interval=%d HTTP %d %s", req.path, req.body.Interval, req.status, req.code))
 			}
 		}
 		log := p.stderr.String()
-		p.f.t.Fatalf("no wake_readiness report completed by cutoff %s (first completed at %v); responses=%v; nonce_read_error=%t wake_status_error=%t report_error=%t",
-			cutoff, observation.completedAt, outcomes, strings.Contains(log, "could not read the channel confirmation candidate"),
+		p.f.t.Fatalf("no wake_readiness report completed by cutoff %s (first completed at %v); expected interval=%d (0=unfiltered); responses=%v; nonce_read_error=%t wake_status_error=%t report_error=%t",
+			cutoff, observation.completedAt, p.readinessInterval, outcomes, strings.Contains(log, "could not read the channel confirmation candidate"),
 			strings.Contains(log, "could not read wake.status"), strings.Contains(log, "could not report wake_readiness"))
 	}
 	return observation
