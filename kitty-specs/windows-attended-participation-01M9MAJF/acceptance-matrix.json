@@ -138,10 +138,10 @@
       "criterion_id": "FR-014",
       "description": "Verify FR-014 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "N3 row f (two conversations, lead and worker, separate membership, wakes and acknowledgement standing current); Windows native check in the lead's acceptance.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-12T09:38:07.557881+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     }
   ],
