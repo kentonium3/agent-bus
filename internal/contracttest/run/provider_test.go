@@ -251,14 +251,22 @@ func TestProviderProgramName(t *testing.T) {
 func TestProviderProgramSeed(t *testing.T) {
 	x := providerTestExecutor(t, providerBinaries{})
 	closeRelay, err := x.setupTarget(Options{Server: "https://127.0.0.1:1", ListenHost: "127.0.0.1"})
-	// Risk: Windows executable contract paths must match the native provider seed.
-	if !x.pathVars["provider.program"] {
-		t.Fatal("provider.program is not classified as a path variable")
-	}
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(closeRelay)
+	// Risk: Windows executable contract paths must match the native provider seed.
+	if !x.pathVars["provider.program"] {
+		t.Fatal("provider.program is not classified as a path variable")
+	}
+	// Risk: Windows wake paths need native separators and an absent parent so
+	// the product creates that parent owner-only instead of inheriting temp ACLs.
+	if got, want := x.vars.storedString("launch.wakefile"), filepath.Join(x.tmp, "launch", "wake.json"); got != want || !x.pathVars["launch.wakefile"] {
+		t.Fatalf("launch.wakefile = %q (path: %t), want %q", got, x.pathVars["launch.wakefile"], want)
+	}
+	if _, err := os.Stat(filepath.Join(x.tmp, "launch")); !os.IsNotExist(err) {
+		t.Fatalf("launch parent must not exist: %v", err)
+	}
 	if got, want := x.vars.storedString("provider.program"), x.providerPath(); got != want {
 		t.Fatalf("initial provider.program = %q, want %q", got, want)
 	}
