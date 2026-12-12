@@ -342,6 +342,12 @@ File `vectors/cli-local.json`, surface `cli`, setup `root`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
+| `cl-launch-new` | A fresh launch line uses the reference published into its wake file; below-floor provider refuses | `ok`, `unsupported` | NFR-001, NFR-002, FR-002 |
+| `cl-launch-resume` | Resume preserves the wake file conversation and switches only the selector | `ok`, `unchanged` | NFR-001, FR-003 |
+| `cl-launch-unsafe` | A group-readable wake configuration is refused without printing a launch line | `unsafe_location` | FR-006, NFR-002 |
+| `cl-enroll-wait-range` | Out-of-range enrollment wait refuses before sending a request | `usage_invalid` | FR-013, NFR-002 |
+| `cl-enroll-boundary` | An open worker role yields the acknowledgement shape without leaking a prospective bearer; bus refusals pass through | `ok`, `not_found`, `choice_required` | FR-005, FR-009, NFR-002 |
+| `join-late-unscoped-same-hash` | A late unscoped join adopts the pending scoped intent on the same bearer hash | `ok` | FR-010, SM-join |
 | `cl-configure` | controller configure: unchanged, conflict, unsafe root | `unchanged`, `ok`, `state_conflict`, `unsafe_location`, `usage_invalid` | CS-STATUS3 |
 | `cl-run` | controller run: second opener, missing root, clean stop | `busy`, `root_not_found`, `usage_invalid`, `ok` | TD-store-1, reopen |
 | `cl-migrate-busy` | controller migrate while the server holds the store | `busy` (exit 2) | TD-store-1, reopen |

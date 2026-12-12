@@ -813,8 +813,9 @@ Warning `wake_not_observed` is added:
 > No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work.
 
 `offered` and `choosing_workspace` are states of the join intent only. A
-rejoin without a project reuses the pending unscoped intent. A verified
-replacement join supersedes older pending intents for the same conversation
+rejoin without a project reuses the pending unscoped intent.
+An unscoped join whose `bearer_sha256` equals a pending scoped intent's prospective hash returns that intent instead of superseding it; a request with a different hash is unchanged.
+A verified replacement join supersedes older pending intents for the same conversation
 according to the menu rules above.
 
 **Workspace choices.** A scoped join may include an opaque `workspace_ref`.
@@ -887,6 +888,79 @@ The CLI drops the matching pending bearer and tells the agent to run the
 join again. The next join starts a fresh intent. If attach hits this
 conflict on its first join and drops the pending bearer, it starts a fresh
 join once.
+
+## Enrollment: agent-bus enroll advance
+
+### Grammar
+
+```text
+agent-bus enroll advance --conversation C [--project P] [--role R] [--digest D] [--wait S] [--json]
+```
+
+- Operation id `enroll.advance`. Local orchestration over existing operations: `session.join` (through `Client.EnrollJoin`, the shared first-join writer), the pinned read, `governance.acknowledge` and `wake.status`. Its retry keys are internal and fresh per write. `--retry-key-file` and `--attempt` are not offered; resumption comes from the pending-join entry.
+- `--wait S`: integer 0–30, default 0. Any other value → `usage_invalid`.
+- `--role lead` is the only way to take the lead role (FR-011).
+
+### Algorithm (one run)
+
+Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, fromIntent)`, preserving attach's launch binding.
+
+0. **Scope check (F-05).** Read `ReadConversation(C)`. If `--project` or `--role` is given and differs from the session's scope or from a pending entry's scope (a scoped intent), refuse with `state_conflict`. `next_step.command` is `agent-bus enroll advance --conversation C` without the scope flags. Nothing is sent. A pending unscoped (menu) entry matches any requested scope.
+1. **Session present:** no join write. Read `wake.status --conversation C` and return `channel` or `ready`.
+2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. If one exists, replay it with `ReplayAttempt` before sending any join or new acknowledgement. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, go to step 1. A definite refusal settles the attempt, and the run continues at step 3.
+3. **No pending entry:** send the **unscoped** first join `EnrollJoin(C, nil, "")`. This is the same request attach's first join sends. It is never scoped, even when `--project` and `--role` are both given (F-04). Under the bearer-store lock, `prepareSecret` reuses an existing unscoped entry's prospective bearer for `C`. So whichever of attach and `enroll advance` prepares second carries the same bearer hash, and the server returns the existing pending menu intent for that hash.
+4. **Pending entry and its intent:** send the pinned read. **Pending entry with no intent** (lost reply): re-send `EnrollJoin` with the entry's scope, which reuses its bearer.
+5. Loop while the boundary is automatic (at most 5 requests per run):
+   - **Menu (`available`):** choose the project: `--project`, else the only project offering an open role, else stop at `project`. Choose the role: `--role`, else `worker` if offered, else stop at `role`. Then answer the menu with `EnrollJoin(C, {P, R}, menuIntent)`. That answer reuses the menu entry's bearer through `from_intent`, and attach adopts the scoped candidate through its existing pinned-resume path.
+   - **`choosing_workspace`:** send one scoped re-send with the current `workspace_ref`. If the state is unchanged, stop at `workspace`.
+   - **`awaiting_acknowledgement` with `--digest D`:**
+     - if D equals the presented digest, acknowledge (`intent`, `digest`; no nonce). On `ok`, go to step 1 (session).
+     - if D differs, refuse with `acknowledgement_required` and show the current instructions. Nothing is sent.
+     - **if the server refuses the acknowledgement with its committing `choice_required` (the policy changed after this run's read; F-06):** send one pinned reread and return `acknowledgement_required` with the new instructions and digest. Do not acknowledge again in this run.
+6. If `--wait S` is above 0 and the boundary is `approval` or `workspace`: poll the request in R-01 at least 1 s apart until the deadline. Stop at the first change, refusal or `outcome_unknown`.
+
+**Convergence rule (D1, F-04).** Attach and `enroll advance` converge because the first join is always the same unscoped request, prepared under one lock with one reused bearer. Scope is chosen only by answering that one menu intent. Two scoped and unscoped first joins can therefore never mint different secrets. Both processes derive `workspace_ref` the same way from the workspace. A different workspace is the existing `choice_conflict`, not a second intent.
+
+**Late unscoped join.** If attach's unscoped first join arrives after enrollment has answered the menu, a matching `bearer_sha256` returns that pending scoped intent instead of superseding it. A different hash keeps the existing path.
+
+### Result (`--json`: exactly one JSON document on stdout)
+
+| Code | When |
+|---|---|
+| `ok` | any boundary reached, including `ready` |
+| `usage_invalid` | bad `C`, slug or digest form; `--wait` outside 0–30; `--digest` together with `--project` or `--role` |
+| `acknowledgement_required` | `--digest` differs from the presented digest, or the server refused the acknowledgement because the policy changed after the read (one pinned reread follows). `data` carries the new boundary, nothing is acknowledged |
+| `state_conflict` | `--project`/`--role` differ from the conversation's session or pending scope (local, step 0, with the unscoped rerun command); or the server refuses for a live session in another scope (passed through with its command) |
+| `outcome_unknown` | an inner write's outcome is unknown. `next_step.command` is the same `enroll advance` command (a rerun converges by I-1) |
+| other bus or local refusals | passed through unchanged (`credential_missing`, `bus_unreachable`, `insecure_endpoint`, …) |
+
+Success `data`:
+
+```json
+{
+  "conversation_ref": "<C>",
+  "boundary": "project | role | workspace | approval | acknowledgement | restart | channel | ready",
+  "actor": "agent | operator | none",
+  "intent": {"id": "j-…", "state": "…", "scope": {"project": "…", "role": "…"} },
+  "session": "<session id> | null",
+  "choices": [{"label": "…", "command": "<exact command or null>", "approver": "agent | operator"}],
+  "instructions": {"project": "…", "role": "…", "digest": "<64 hex>", "quoted": "<instructions.Quote text>"},
+  "next_command": "<exact next enroll advance command or null>",
+  "waited_seconds": 0
+}
+```
+
+- `instructions` appears only at `acknowledgement`. `quoted` uses `internal/wake/instructions.Quote`, the same rendering attach uses.
+- At `project` and `role`, `choices[].command` holds `enroll advance` commands. Lead appears only as an explicit `--role lead` command.
+- At `approval` and `workspace`, `choices` repeats the server's operator commands verbatim, with `approver` `operator`.
+- At `channel`, `choices` names the confirmation command the attach channel prompt carries (`agent-bus attach --conversation C --channel-nonce <from the prompt>`); the nonce itself is never in the output.
+- For `ok`, `next_step` is null and `data.next_command` is the agent's next `enroll advance` command, or null when none exists. Refusals, `outcome_unknown` and other envelope-allowed boundary codes retain `next_step.command`.
+- Human output: one status line, the quoted instructions when present, and the next command.
+
+### Secrets (FR-005, I-7)
+
+No bearer, prospective secret, registration secret, launch proof or channel nonce appears on stdout or stderr. Digests and intent IDs aren't secrets.
+
 
 ## Sessions
 
@@ -1581,6 +1655,63 @@ configuration's `hat`, and its trust root file has the same SHA-256 as the
 configured `trust_root_file`. Any difference is `insecure_endpoint` (2) and no
 request is sent, so `--root` selects only how to reach the bus the credential
 belongs to, never which bus receives it.
+
+
+## Attended launch: agent-bus launch print
+
+### Grammar
+
+```text
+agent-bus launch print --wake-config F [--resume] [--workspace P] [--json]
+```
+
+- Operation id `launch.print`. Local; no secret read, no bus request, no seat or reservation state (FR-002, C-002).
+- `F`: absolute native path. If absent, `C` is minted and `F` is published owner-only through the shared wake publisher (first reference wins under concurrency). If present, `F` is read owner-only and must match `local.wake-config`.
+- `--resume`: render the resume line for `F`'s reference. It requires `F` to exist, else `state_conflict`.
+- `--workspace P`: the directory the line changes to. Defaults to the current directory. Must be an existing directory.
+- Needs the client configuration for `provider_program`. *(Revised 2026-12-12, F-09.)* The program is resolved with `exec.LookPath` and then made absolute with `filepath.Abs` against the directory `launch print` runs in, before rendering. The version floor (`launcher.ClaudeCode{}.CheckVersion`) is checked on that exact absolute path, which is also the path printed. A relative `provider_program` can therefore never resolve differently after the line changes directory.
+
+### Result (`--json`: exactly one JSON document on stdout)
+
+| Code | When | `data` |
+|---|---|---|
+| `ok` | `F` was absent; minted and published | see below, `mode` `"new"` |
+| `unchanged` | `F` present (either mode) | see below |
+| `usage_invalid` | relative `F`; CR, LF, U+2028 or U+2029 in `F`, `P` or the resolved executable path; `P` not a directory | null |
+| `credential_missing` | no client configuration | null |
+| `unsafe_location` | `F` is not owner-only, or is a reparse point or link; on Windows, also when `F`'s existing immediate parent fails `platform.CheckOwnerOnly`: wrong owner, permissive DACL or reparse point (F-03, 2026-12-12) | `{"role": "wake_config", "path": <the refused path, F or its parent>}` |
+| `state_conflict` | `F` is not a wake file for `attach --conversation C`; or `--resume` with no `F` | null |
+| `busy` | publication was blocked by a sharing or access violation after the bounded retry. *(F-08, 2026-12-12)* A replacing publication uses `platform.WriteAtomicStrict`, which never replaces an open destination, so `busy` always means the destination is unchanged. The non-strict fallback can rename and then fail, so it is not used here. A first publication uses the existing no-replace hard link. | shared `refusal_data`; top-level `retry_after_seconds` 1 |
+| `unsupported` | the provider is below the version floor | as today |
+
+Success `data`:
+
+```json
+{
+  "conversation_ref": "<C>",
+  "mode": "new | resume",
+  "wake_config_file": "<contract path of F>",
+  "workspace": "<contract path of P>",
+  "executable": "<contract path of the resolved provider>",
+  "argv": ["--session-id|--resume", "<C>", "--strict-mcp-config", "--mcp-config", "<native F>",
+           "--dangerously-load-development-channels", "server:agent-bus"],
+  "command": "<one line for the host shell>"
+}
+```
+
+For `ok` and `unchanged`, `next_step` is null; the command is `data.command`. Without `--json`, stdout is `data.command` followed by one newline.
+
+### Rendering rule (FR-004)
+
+- Windows: `Set-Location -LiteralPath '<P>' -ErrorAction Stop; & '<executable>' '<argv[0]>' … '<argv[n]>'`. *(F-09, 2026-12-12)* A failed directory change must stop the line, so the provider never starts in the wrong directory. N1 proves this empirically. If `-ErrorAction Stop` does not stop the rest of an interactive line on both PowerShell 5.1 and 7.x, the implementer uses `if (Set-Location -LiteralPath '<P>' -PassThru -ErrorAction SilentlyContinue) { & … }` instead.
+- Elsewhere: `cd -- '<P>' && '<executable>' '<argv[0]>' …`.
+- `<executable>` is the absolute path described under Grammar.
+- Every word is single-quoted. On PowerShell, `'` and the smart single quotes `‘ ’ ‚ ‛` are doubled. On POSIX, `'` becomes `'\''`.
+- The argv shape is `launcher.ProviderArgs`, shared with the managed launcher.
+
+### Secrets (FR-005)
+
+The command reads no bearer store, registration secret, launch proof or channel state, and writes none of them to output. The wake file carries `command`, `args` and `env: {}` only.
 
 
 ## The wake channel: agent-bus attach
