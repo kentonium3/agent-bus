@@ -71,7 +71,7 @@ func serviceVariable(name string) bool {
 func (v *validation) checkStepVariables(group vectorSteps, defined map[string]bool) []model.Finding {
 	for _, name := range []string{
 		"root", "server.listen", "other.listen", "relay.connect", "missing.root", "loose.root", "closed.addr",
-		"workspace.dir", "provider.program", "worker.keyfile", "worker.keyfile2", "worker4.regfile", match.CurrentFormat,
+		"workspace.dir", "provider.program", "launch.wakefile", "worker.keyfile", "worker.keyfile2", "worker4.regfile", match.CurrentFormat,
 	} {
 		defined[name] = true
 	}

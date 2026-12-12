@@ -1,0 +1,318 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+  "title": "enroll.advance result envelope, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "enroll.advance"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "state_conflict",
+            "choice_required",
+            "not_found",
+            "request_invalid",
+            "request_too_large",
+            "version_unsupported",
+            "method_not_allowed",
+            "unauthenticated",
+            "session_expired",
+            "not_member",
+            "internal_error",
+            "retry_key_reused",
+            "forbidden",
+            "usage_invalid",
+            "confirmation_required",
+            "interrupted",
+            "credential_missing",
+            "insecure_endpoint",
+            "root_not_found",
+            "unsafe_location",
+            "outcome_unknown",
+            "bus_unreachable",
+            "response_invalid",
+            "redirect_refused",
+            "response_too_large",
+            "could_not_check",
+            "prerequisite_missing",
+            "busy",
+            "acknowledgement_required",
+            "unsupported"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "ok",
+              "acknowledgement_required"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "conversation_ref": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+              },
+              "boundary": {
+                "enum": [
+                  "project",
+                  "role",
+                  "workspace",
+                  "approval",
+                  "acknowledgement",
+                  "restart",
+                  "channel",
+                  "ready"
+                ]
+              },
+              "actor": {
+                "enum": [
+                  "agent",
+                  "operator",
+                  "none"
+                ]
+              },
+              "intent": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "scope": {
+                        "oneOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "project": {
+                                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                              },
+                              "role": {
+                                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                              }
+                            },
+                            "required": [
+                              "project",
+                              "role"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "state",
+                      "scope"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "session": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                  }
+                ]
+              },
+              "choices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "command": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "approver": {
+                      "enum": [
+                        "agent",
+                        "operator"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "command",
+                    "approver"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "instructions": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                  },
+                  "role": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "quoted": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "project",
+                  "role",
+                  "digest",
+                  "quoted"
+                ],
+                "additionalProperties": false
+              },
+              "waited_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "next_command": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "conversation_ref",
+              "boundary",
+              "actor",
+              "intent",
+              "session",
+              "choices",
+              "waited_seconds",
+              "next_command"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "usage_invalid",
+              "credential_missing"
+            ]
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "acknowledgement_required"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "properties": {
+              "boundary": {
+                "const": "acknowledgement"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "enum": [
+              "ok",
+              "acknowledgement_required"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "boundary": {
+                      "const": "acknowledgement"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "instructions"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "instructions"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
