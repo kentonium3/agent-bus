@@ -38,6 +38,8 @@ agent-bus enroll advance --conversation C [--project P] [--role R] [--digest D] 
 
 **Convergence rule (D1, F-04).** Attach and `enroll advance` converge because the first join is always the same unscoped request, prepared under one lock with one reused bearer. Scope is chosen only by answering that one menu intent. Two scoped and unscoped first joins can therefore never mint different secrets. Both processes derive `workspace_ref` the same way from the workspace. A different workspace is the existing `choice_conflict`, not a second intent.
 
+**Late unscoped join (added 2026-12-12, post-plan review round 2, lead ruling 05:38Z).** If attach's unscoped first join reaches the server *after* `enroll advance` has answered the menu, the pending intent is already scoped. The server's `session.join` reuse rule therefore gains one case: an unscoped request whose `bearer_sha256` equals a pending scoped intent's prospective hash returns that intent (`ok`, the pending-join result) instead of superseding it. A request with a different hash keeps the existing path. The fix is in `internal/membership/join.go` (IC-08); the `surfaces.md` sentence and `freeze.md` entry land in IC-01. N4 rows (d2) (same hash: the scoped intent stays current) and (d3) (different hash: unchanged path) own it.
+
 ## Result (`--json`: exactly one JSON document on stdout)
 
 | Code | When |
