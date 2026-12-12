@@ -25,7 +25,7 @@
   "mission_base_sha": "98388b5fe046aac8701b1807a9d693abb6f6e06b",
   "mission_branch": "kitty/mission-windows-attended-participation-01M9MAJF",
   "mission_id": "01M9MAJFVAJ158F9W50NZ6P967",
-  "mission_number": null,
+  "mission_number": 22,
   "mission_slug": "windows-attended-participation-01M9MAJF",
   "mission_type": "software-dev",
   "pr_bound": true,
