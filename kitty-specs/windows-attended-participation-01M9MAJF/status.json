@@ -120,6 +120,9 @@
       "last_event_id": "01M9MJ5WE09GNVFE567QT5H08M",
       "last_transition_at": "2026-12-12T07:23:47.520089+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "launch print (2 Codex rounds; round 2 added text-mode TextOutput hook in internal/cli/render.go, an orchestrator-sanctioned out-of-map edit, and dropped the A6 help note to WP07). Orchestrator CI outside the sandbox: gofmt, vet, go test -count=1 ./... clean; contractclock api+clockwire ok; validate 0 errors; real binary: cl-launch-new and cl-launch-resume PASS, cl-launch-unsafe red (member missing at step 4) pending WP06. Budgets cli 7206 (+3), launcher 800 (+3); cli line will merge with WP02's +6."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1585621,
