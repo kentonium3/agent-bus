@@ -82,7 +82,7 @@ func handleGroup(ctx context.Context, x *executor, step model.Step, original []b
 	run := func(ctx context.Context) error {
 		return x.runSteps(ctx, args.Steps, before.Harness.Args.Steps, pointer+"/harness/args")
 	}
-	if x.clock.wire != "" && x.vectorID == "msg-held-read" && step.Harness.Action == "schedule" {
+	if x.clock.wire != "" && x.schedulesHeldPoll() && step.Harness.Action == "schedule" {
 		if x.scheduledPoll != nil {
 			return errors.New("held read already has a scheduled action")
 		}

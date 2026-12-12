@@ -3,6 +3,8 @@ package wake
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,6 +22,7 @@ import (
 )
 
 const acknowledgeTool = "governance_acknowledge"
+const replyToBusTool = "reply_to_bus"
 
 type toolDescriptor struct {
 	Operation    string          `json:"operation"`
@@ -262,6 +265,12 @@ type presentedPolicy struct {
 	armed                 bool
 }
 
+type replyTarget struct {
+	messageID, session string
+	output             chan struct{}
+	armed              bool
+}
+
 type channelTools struct {
 	client       toolClient
 	conversation string
@@ -269,6 +278,7 @@ type channelTools struct {
 	mu           sync.Mutex
 	live         context.Context
 	presentation *presentedPolicy
+	replies      map[string]*replyTarget
 	blocked      map[string]bool // In-flight or uncertain acknowledgements by intent.
 }
 
@@ -278,6 +288,7 @@ func (t *channelTools) bind(ctx context.Context) {
 		defer t.mu.Unlock()
 		t.live = ctx
 		t.presentation = nil
+		t.replies = nil
 	}
 }
 
@@ -286,6 +297,7 @@ func (t *channelTools) clearPresentation() {
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		t.presentation = nil
+		t.replies = nil
 	}
 }
 
@@ -303,6 +315,60 @@ func (t *channelTools) present(intent, digest, nonce string) func(bool) {
 		p.armed = written
 		close(p.output)
 	}
+}
+
+func (t *channelTools) registerReply(decisionID, messageID, session string) func(bool) {
+	if t == nil {
+		return func(bool) {}
+	}
+	target := &replyTarget{messageID: messageID, session: session, output: make(chan struct{})}
+	t.mu.Lock()
+	if t.replies == nil {
+		t.replies = make(map[string]*replyTarget)
+	}
+	t.replies[decisionID] = target
+	t.mu.Unlock()
+	return func(written bool) {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		target.armed = written
+		close(target.output)
+	}
+}
+
+func (t *channelTools) replyToBus(ctx context.Context, args map[string]any) (cli.Reply, error) {
+	id := args["decision_id"].(string)
+	invalid := contract.Refuse(contract.CodeReplyTargetInvalid)
+	if !strings.HasPrefix(id, "program:") {
+		return cli.Reply{}, invalid.WithCommand("agent-bus message reply")
+	}
+	t.mu.Lock()
+	target := t.replies[id]
+	t.mu.Unlock()
+	if target == nil {
+		return cli.Reply{}, invalid
+	}
+	// A reply can arrive before the poller resumes after writing the notification.
+	select {
+	case <-target.output:
+	case <-ctx.Done():
+		return cli.Reply{}, invalid
+	}
+	t.mu.Lock()
+	live := t.live
+	armed := t.replies[id] == target && target.armed
+	t.mu.Unlock()
+	if !armed {
+		return cli.Reply{}, invalid
+	}
+	if live == nil || live.Err() != nil {
+		return cli.Reply{}, contract.Refuse(contract.CodeNotMember)
+	}
+	sum := sha256.Sum256([]byte(replyToBusTool + "\x00" + target.session + "\x00" + id))
+	body, _ := json.Marshal(map[string]any{"schema_version": 1, "reply_to": target.messageID, "body": args["body"]})
+	return t.client.Call(live, cli.Request{
+		Operation: "message.reply", Conversation: t.conversation, RetryKey: base64.RawURLEncoding.EncodeToString(sum[:]), Body: body,
+	})
 }
 
 func (t *channelTools) acknowledge(ctx context.Context, args map[string]any) (cli.Reply, error) {
@@ -364,9 +430,12 @@ func (t *channelTools) call(ctx context.Context, params any) (any, *rpcError) {
 	op := toolsByName[name]
 	var reply cli.Reply
 	var err error
-	if name == acknowledgeTool && t != nil {
+	switch {
+	case name == acknowledgeTool && t != nil:
 		reply, err = t.acknowledge(ctx, args)
-	} else {
+	case name == replyToBusTool && t != nil:
+		reply, err = t.replyToBus(ctx, args)
+	default:
 		reply, err = t.callBound(op, args)
 	}
 	return toolResult(op, reply, err), nil
@@ -452,6 +521,7 @@ func toolResult(op string, reply cli.Reply, err error) any {
 const frozenToolDescriptors = `[
 {"operation":"message.send","name":"message_send","description":"Send a message.","inputSchema":{"type":"object","properties":{"kind":{"enum":["question","progress","blocker","blocked","request","reply","response","note","proposal","decision","alert","instruction_changed"]},"to":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/address"},"minItems":1,"maxItems":32,"uniqueItems":true},"subject":{"$ref":"urn:agent-bus:contract:common:1#/$defs/subject_text"},"body":{"$ref":"urn:agent-bus:contract:common:1#/$defs/text"},"attempt":{"$ref":"urn:agent-bus:contract:common:1#/$defs/attempt_ref"}},"required":[],"additionalProperties":false,"oneOf":[{"type":"object","properties":{"kind":{"enum":["question","progress","blocker","blocked","request","reply","response","note","proposal","decision","alert","instruction_changed"]},"to":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/address"},"minItems":1,"maxItems":32,"uniqueItems":true},"subject":{"$ref":"urn:agent-bus:contract:common:1#/$defs/subject_text"},"body":{"$ref":"urn:agent-bus:contract:common:1#/$defs/text"}},"required":["kind","to","body"],"additionalProperties":false},{"type":"object","properties":{"attempt":{"$ref":"urn:agent-bus:contract:common:1#/$defs/attempt_ref"}},"required":["attempt"],"additionalProperties":false}]},"outputSchema":{"type":"object","allOf":[{"$ref":"urn:agent-bus:contract:cli.message.send.response:1"}]}},
 {"operation":"message.reply","name":"message_reply","description":"Reply to a message.","inputSchema":{"type":"object","properties":{"reply_to":{"$ref":"urn:agent-bus:contract:common:1#/$defs/message_id"},"body":{"$ref":"urn:agent-bus:contract:common:1#/$defs/text"},"attempt":{"$ref":"urn:agent-bus:contract:common:1#/$defs/attempt_ref"}},"required":[],"additionalProperties":false,"oneOf":[{"type":"object","properties":{"reply_to":{"$ref":"urn:agent-bus:contract:common:1#/$defs/message_id"},"body":{"$ref":"urn:agent-bus:contract:common:1#/$defs/text"}},"required":["reply_to","body"],"additionalProperties":false},{"type":"object","properties":{"attempt":{"$ref":"urn:agent-bus:contract:common:1#/$defs/attempt_ref"}},"required":["attempt"],"additionalProperties":false}]},"outputSchema":{"type":"object","allOf":[{"$ref":"urn:agent-bus:contract:cli.message.reply.response:1"}]}},
+{"operation":"message.reply","name":"reply_to_bus","description":"Reply to a delivered program message by its decision id.","inputSchema":{"type":"object","properties":{"decision_id":{"type":"string","minLength":1,"maxLength":200},"body":{"$ref":"urn:agent-bus:contract:common:1#/$defs/text"}},"required":["decision_id","body"],"additionalProperties":false},"outputSchema":{"type":"object","allOf":[{"$ref":"urn:agent-bus:contract:cli.message.reply.response:1"}]}},
 {"operation":"message.read","name":"message_read","description":"Read the session inbox.","inputSchema":{"type":"object","properties":{"kind":{"enum":["request","question","progress","blocker","reply","note","proposal","decision","alert","instruction_changed"]},"limit":{"type":"integer","minimum":1,"maximum":200},"wait_seconds":{"type":"integer","minimum":0,"maximum":60},"after":{"type":"integer","minimum":0}},"required":[],"additionalProperties":false},"outputSchema":{"type":"object","allOf":[{"$ref":"urn:agent-bus:contract:cli.message.read.response:1"}]}},
 {"operation":"message.ack","name":"message_ack","description":"Acknowledge deliveries or advance the read cursor.","inputSchema":{"type":"object","properties":{"deliveries":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/delivery_id"},"maxItems":200,"uniqueItems":true},"cursor":{"type":"integer","minimum":0},"attempt":{"$ref":"urn:agent-bus:contract:common:1#/$defs/attempt_ref"}},"required":[],"additionalProperties":false,"oneOf":[{"type":"object","properties":{"deliveries":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/delivery_id"},"maxItems":200,"uniqueItems":true},"cursor":{"type":"integer","minimum":0}},"required":[],"additionalProperties":false,"anyOf":[{"required":["deliveries"],"properties":{"deliveries":{"minItems":1}}},{"required":["cursor"]}]},{"type":"object","properties":{"attempt":{"$ref":"urn:agent-bus:contract:common:1#/$defs/attempt_ref"}},"required":["attempt"],"additionalProperties":false}]},"outputSchema":{"type":"object","allOf":[{"$ref":"urn:agent-bus:contract:cli.message.ack.response:1"}]}},
 {"operation":"message.plan","name":"message_plan","description":"Read the message plan for an intent.","inputSchema":{"type":"object","properties":{"intent":{"type":"string","maxLength":64}},"required":["intent"],"additionalProperties":false},"outputSchema":{"type":"object","allOf":[{"$ref":"urn:agent-bus:contract:cli.message.plan.response:1"}]}},
@@ -482,8 +552,8 @@ var toolSchemaDefinitions = map[string]string{
 	"urn:agent-bus:contract:cli.message.read.response:1":           `{"title":"agent-bus CLI result for message.read, version 1","allOf":[{"$ref":"urn:agent-bus:contract:envelope:1"},{"properties":{"operation":{"const":"message.read"},"code":{"enum":["ok","session_expired","not_member","request_invalid","request_too_large","method_not_allowed","unauthenticated","internal_error","forbidden","usage_invalid","confirmation_required","interrupted","credential_missing","insecure_endpoint","root_not_found","unsafe_location","outcome_unknown","bus_unreachable","response_invalid","redirect_refused","response_too_large","could_not_check","prerequisite_missing","busy"]}}},{"if":{"properties":{"status":{"const":"ok"}},"required":["status"]},"then":{"properties":{"data":{"type":"object","properties":{"cursor":{"type":"integer","minimum":0},"items":{"type":"array","items":{"type":"object","properties":{"delivery":{"$ref":"urn:agent-bus:contract:common:1#/$defs/delivery_view"},"message":{"$ref":"urn:agent-bus:contract:common:1#/$defs/message_view"}},"required":["delivery","message"],"additionalProperties":false}},"more":{"type":"boolean"}},"required":["cursor","items","more"],"additionalProperties":false}},"required":["scope"]},"else":{"properties":{"data":{"$ref":"urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}}]}`,
 	"urn:agent-bus:contract:cli.message.reconcile.response:1":      `{"title":"agent-bus CLI result for message.reconcile, version 1","allOf":[{"$ref":"urn:agent-bus:contract:envelope:1"},{"properties":{"operation":{"const":"message.reconcile"},"code":{"enum":["ok","state_conflict","not_found","session_expired","not_member","forbidden","request_invalid","request_too_large","version_unsupported","method_not_allowed","unauthenticated","internal_error","retry_key_reused","usage_invalid","confirmation_required","interrupted","credential_missing","insecure_endpoint","root_not_found","unsafe_location","outcome_unknown","bus_unreachable","response_invalid","redirect_refused","response_too_large","could_not_check","prerequisite_missing","busy"]}}},{"if":{"properties":{"status":{"const":"ok"}},"required":["status"]},"then":{"properties":{"data":{"oneOf":[{"type":"object","properties":{"delivery":{"$ref":"urn:agent-bus:contract:common:1#/$defs/delivery_detail"}},"required":["delivery"],"additionalProperties":false},{"$ref":"urn:agent-bus:contract:common:1#/$defs/discard_result"}]}}},"else":{"properties":{"data":{"$ref":"urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}}]}`,
 	"urn:agent-bus:contract:cli.message.reply.response:1":          `{"title":"agent-bus CLI result for message.reply, version 1","allOf":[{"$ref":"urn:agent-bus:contract:envelope:1"},{"properties":{"operation":{"const":"message.reply"},"code":{"enum":["ok","reply_target_invalid","session_expired","not_member","request_invalid","request_too_large","version_unsupported","method_not_allowed","unauthenticated","internal_error","retry_key_reused","forbidden","usage_invalid","confirmation_required","interrupted","credential_missing","insecure_endpoint","root_not_found","unsafe_location","outcome_unknown","bus_unreachable","response_invalid","redirect_refused","response_too_large","could_not_check","prerequisite_missing","busy","acknowledgement_required"]}}},{"if":{"properties":{"status":{"const":"ok"}},"required":["status"]},"then":{"properties":{"data":{"oneOf":[{"type":"object","properties":{"message":{"$ref":"urn:agent-bus:contract:common:1#/$defs/message_view"},"deliveries":{"type":"array","items":{"type":"object","properties":{"id":{"$ref":"urn:agent-bus:contract:common:1#/$defs/delivery_id"},"recipient":{"$ref":"urn:agent-bus:contract:common:1#/$defs/session_id"}},"required":["id","recipient"],"additionalProperties":false}}},"required":["message","deliveries"],"additionalProperties":false},{"$ref":"urn:agent-bus:contract:common:1#/$defs/discard_result"}]}}},"else":{"properties":{"data":{"$ref":"urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}}]}`,
-	"urn:agent-bus:contract:cli.message.send.response:1":           `{"title":"agent-bus CLI result for message.send, version 1","allOf":[{"$ref":"urn:agent-bus:contract:envelope:1"},{"properties":{"operation":{"const":"message.send"},"code":{"enum":["ok","choice_required","recipient_unknown","role_vacant","session_expired","not_member","forbidden","request_invalid","request_too_large","version_unsupported","method_not_allowed","unauthenticated","internal_error","retry_key_reused","usage_invalid","confirmation_required","interrupted","credential_missing","insecure_endpoint","root_not_found","unsafe_location","outcome_unknown","bus_unreachable","response_invalid","redirect_refused","response_too_large","could_not_check","prerequisite_missing","busy","acknowledgement_required"]}}},{"if":{"properties":{"status":{"const":"ok"}},"required":["status"]},"then":{"properties":{"data":{"oneOf":[{"type":"object","properties":{"message":{"$ref":"urn:agent-bus:contract:common:1#/$defs/message_view"},"deliveries":{"type":"array","items":{"type":"object","properties":{"id":{"$ref":"urn:agent-bus:contract:common:1#/$defs/delivery_id"},"recipient":{"$ref":"urn:agent-bus:contract:common:1#/$defs/session_id"}},"required":["id","recipient"],"additionalProperties":false}}},"required":["message","deliveries"],"additionalProperties":false},{"$ref":"urn:agent-bus:contract:common:1#/$defs/discard_result"}]}}},"else":{"properties":{"data":{"$ref":"urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}}]}`,
-	"urn:agent-bus:contract:cli.program.status.response:1":         `{"title":"program.status result envelope, version 1","description":"Read the program and its member sessions’ acknowledgement standing.","allOf":[{"$ref":"urn:agent-bus:contract:envelope:1"},{"properties":{"operation":{"const":"program.status"},"code":{"enum":["ok","not_found","not_member","session_expired","request_invalid","request_too_large","method_not_allowed","unauthenticated","forbidden","busy","internal_error","usage_invalid","confirmation_required","interrupted","credential_missing","insecure_endpoint","root_not_found","unsafe_location","outcome_unknown","bus_unreachable","response_invalid","redirect_refused","response_too_large","could_not_check","prerequisite_missing"]}}},{"if":{"properties":{"status":{"const":"ok"}},"required":["status"]},"then":{"properties":{"data":{"type":"object","properties":{"program":{"type":"object","properties":{"id":{"$ref":"urn:agent-bus:contract:common:1#/$defs/program_id"},"projects":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/slug"},"minItems":1,"uniqueItems":true},"directives":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/text"}},"digest":{"$ref":"urn:agent-bus:contract:common:1#/$defs/sha256"},"revision":{"type":"integer","minimum":1}},"required":["id","projects","directives","digest","revision"],"additionalProperties":false},"sessions":{"type":"array","items":{"type":"object","properties":{"session":{"$ref":"urn:agent-bus:contract:common:1#/$defs/session_id"},"standing":{"enum":["none","current","stale"]}},"required":["session","standing"],"additionalProperties":false}}},"required":["program","sessions"],"additionalProperties":false}},"required":["scope"]},"else":{"properties":{"data":{"$ref":"urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}}]}`,
+	"urn:agent-bus:contract:cli.message.send.response:1":           `{"title":"agent-bus CLI result for message.send, version 1","allOf":[{"$ref":"urn:agent-bus:contract:envelope:1"},{"properties":{"operation":{"const":"message.send"},"code":{"enum":["ok","choice_required","recipient_unknown","role_vacant","session_expired","not_member","forbidden","request_invalid","request_too_large","version_unsupported","method_not_allowed","unauthenticated","internal_error","retry_key_reused","usage_invalid","confirmation_required","interrupted","credential_missing","insecure_endpoint","root_not_found","unsafe_location","outcome_unknown","bus_unreachable","response_invalid","redirect_refused","response_too_large","could_not_check","prerequisite_missing","busy","acknowledgement_required","not_found"]}}},{"if":{"properties":{"status":{"const":"ok"}},"required":["status"]},"then":{"properties":{"data":{"oneOf":[{"type":"object","properties":{"message":{"$ref":"urn:agent-bus:contract:common:1#/$defs/message_view"},"deliveries":{"type":"array","items":{"type":"object","properties":{"id":{"$ref":"urn:agent-bus:contract:common:1#/$defs/delivery_id"},"recipient":{"$ref":"urn:agent-bus:contract:common:1#/$defs/session_id"}},"required":["id","recipient"],"additionalProperties":false}}},"required":["message","deliveries"],"additionalProperties":false},{"$ref":"urn:agent-bus:contract:common:1#/$defs/discard_result"}]}}},"else":{"properties":{"data":{"$ref":"urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}}]}`,
+	"urn:agent-bus:contract:cli.program.status.response:1":         `{"title":"program.status result envelope, version 1","description":"Read the program and its member sessions’ acknowledgement standing.","allOf":[{"$ref":"urn:agent-bus:contract:envelope:1"},{"properties":{"operation":{"const":"program.status"},"code":{"enum":["ok","not_found","not_member","session_expired","request_invalid","request_too_large","method_not_allowed","unauthenticated","forbidden","busy","internal_error","usage_invalid","confirmation_required","interrupted","credential_missing","insecure_endpoint","root_not_found","unsafe_location","outcome_unknown","bus_unreachable","response_invalid","redirect_refused","response_too_large","could_not_check","prerequisite_missing"]}}},{"if":{"properties":{"status":{"const":"ok"}},"required":["status"]},"then":{"properties":{"data":{"type":"object","properties":{"program":{"type":"object","properties":{"id":{"$ref":"urn:agent-bus:contract:common:1#/$defs/program_id"},"projects":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/slug"},"minItems":1,"uniqueItems":true},"directives":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/text"}},"digest":{"$ref":"urn:agent-bus:contract:common:1#/$defs/sha256"},"revision":{"type":"integer","minimum":1},"role_filter":{"$ref":"urn:agent-bus:contract:common:1#/$defs/role_filter"}},"required":["id","projects","directives","digest","revision"],"additionalProperties":false},"sessions":{"type":"array","items":{"type":"object","properties":{"session":{"$ref":"urn:agent-bus:contract:common:1#/$defs/session_id"},"standing":{"enum":["none","current","stale"]}},"required":["session","standing"],"additionalProperties":false}}},"required":["program","sessions"],"additionalProperties":false}},"required":["scope"]},"else":{"properties":{"data":{"$ref":"urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}}]}`,
 	"urn:agent-bus:contract:cli.project.roster.response:1":         `{"title":"agent-bus CLI result for project.roster, version 1","allOf":[{"$ref":"urn:agent-bus:contract:envelope:1"},{"properties":{"operation":{"const":"project.roster"},"code":{"enum":["ok","not_found","session_expired","not_member","forbidden","request_invalid","request_too_large","method_not_allowed","unauthenticated","internal_error","usage_invalid","confirmation_required","interrupted","credential_missing","insecure_endpoint","root_not_found","unsafe_location","outcome_unknown","bus_unreachable","response_invalid","redirect_refused","response_too_large","could_not_check","prerequisite_missing","busy"]}}},{"if":{"properties":{"status":{"const":"ok"}},"required":["status"]},"then":{"properties":{"data":{"oneOf":[{"type":"object","properties":{"observed_at":{"$ref":"urn:agent-bus:contract:common:1#/$defs/time"},"revision":{"type":"integer","minimum":1},"role":{"$ref":"urn:agent-bus:contract:common:1#/$defs/slug"},"eligible":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/candidate"}},"excluded":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/exclusion"}},"available":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/available_agent","description":"Each waiting entry reports the selection handle accepted by session.offer."}}},"required":["observed_at","revision","role","eligible","excluded","available"],"additionalProperties":false},{"type":"object","properties":{"observed_at":{"$ref":"urn:agent-bus:contract:common:1#/$defs/time"},"revision":{"type":"integer","minimum":1},"role":{"$ref":"urn:agent-bus:contract:common:1#/$defs/slug"},"available":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/operator_waiting_agent","description":"Each waiting entry reports the selection handle accepted by session.offer."}}},"required":["observed_at","revision","role","available"],"additionalProperties":false}]},"scope":{"required":["origin","project"]}},"required":["scope"]},"else":{"properties":{"data":{"$ref":"urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}}]}`,
 	"urn:agent-bus:contract:cli.session.status.response:1":         `{"title":"agent-bus CLI result for session.status, version 1","allOf":[{"$ref":"urn:agent-bus:contract:envelope:1"},{"properties":{"operation":{"const":"session.status"},"code":{"enum":["ok","not_found","session_expired","not_member","request_invalid","request_too_large","method_not_allowed","unauthenticated","internal_error","forbidden","usage_invalid","confirmation_required","interrupted","credential_missing","insecure_endpoint","root_not_found","unsafe_location","outcome_unknown","bus_unreachable","response_invalid","redirect_refused","response_too_large","could_not_check","prerequisite_missing","busy"]}}},{"if":{"properties":{"status":{"const":"ok"}},"required":["status"]},"then":{"properties":{"data":{"type":"object","properties":{"sessions":{"type":"array","items":{"$ref":"urn:agent-bus:contract:common:1#/$defs/session_status_item"}}},"required":["sessions"],"additionalProperties":false}},"required":["scope"]},"else":{"properties":{"data":{"$ref":"urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}}]}`,
 	"urn:agent-bus:contract:cli.wake.configure.response:1":         `{"title":"wake.configure CLI result envelope, version 1","allOf":[{"$ref":"urn:agent-bus:contract:envelope:1"},{"properties":{"operation":{"const":"wake.configure"},"code":{"enum":["ok","unchanged","version_unsupported","retry_key_reused","session_expired","not_member","request_invalid","request_too_large","method_not_allowed","unauthenticated","internal_error","forbidden","busy","usage_invalid","credential_missing","insecure_endpoint","root_not_found","unsafe_location","interrupted","bus_unreachable","outcome_unknown"]}}},{"if":{"properties":{"status":{"const":"ok"}},"required":["status"]},"then":{"properties":{"data":{"oneOf":[{"$ref":"urn:agent-bus:contract:local.wake:1#/$defs/configure_result"},{"$ref":"urn:agent-bus:contract:common:1#/$defs/discard_result"}]}}},"else":{"properties":{"data":{"$ref":"urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}}]}`,

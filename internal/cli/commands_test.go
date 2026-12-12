@@ -60,7 +60,7 @@ func TestCommandTable(t *testing.T) {
 		"session.leave conversation",
 		"session.status project conversation session include-departed",
 		"session.remove conversation session dry-run confirm",
-		"message.send conversation kind to subject body-file",
+		"message.send conversation kind to program subject body-file",
 		"message.reply conversation reply-to body-file",
 		"message.read conversation kind limit after wait",
 		"message.ack conversation delivery cursor",
@@ -80,6 +80,7 @@ func TestCommandTable(t *testing.T) {
 		"governance.inspect conversation project role scope base",
 		"governance.status conversation project",
 		"program.configure export-file",
+		"program.read conversation program after limit wait",
 		"program.status conversation program",
 		"identity.renew conversation",
 		"identity.list",
@@ -112,8 +113,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 48 {
-		t.Errorf("got %d result shape rows, want 48", len(resultShapes))
+	if len(resultShapes) != 49 {
+		t.Errorf("got %d result shape rows, want 49", len(resultShapes))
 	}
 }
 

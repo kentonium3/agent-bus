@@ -17,6 +17,7 @@ type Members interface {
 	Session(tx *storage.Tx, id string) (core.SessionView, bool, error)
 	CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
 	LiveInRole(tx *storage.Tx, project, role string) ([]string, error)
+	LiveInProject(tx *storage.Tx, project string) ([]string, error)
 	Activity(tx *storage.Tx, sessionID string, presence *string, at time.Time) (core.SessionView, error)
 }
 
@@ -59,6 +60,7 @@ type Deps struct {
 	Policy        Policy
 	Eligibility   Eligibility
 	Standing      Standing
+	Programs      Programs
 	StallHook     StallHook
 	Notifier      *Notifier
 }
@@ -72,13 +74,16 @@ type Service struct {
 func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	return &Service{owned: owned, clock: clock, deps: deps}
 }
-func (s *Service) Ops() []op.Op               { return slices.Concat(s.messageOps(), s.workOps(), s.handoverOps()) }
+func (s *Service) Ops() []op.Op {
+	return slices.Concat(s.messageOps(), s.workOps(), s.handoverOps(), s.programReadOps())
+}
 func Families() []storage.Family              { return messagingFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }
 
 // These setters complete wiring before use.
 func (s *Service) SetEligibility(eligibility Eligibility) { s.deps.Eligibility = eligibility }
 func (s *Service) SetStanding(standing Standing)          { s.deps.Standing = standing }
+func (s *Service) SetPrograms(programs Programs)          { s.deps.Programs = programs }
 func (s *Service) SetStallHook(hook StallHook)            { s.deps.StallHook = hook }
 
 // Notifier is zero-value ready. Subscribe captures the current generation and

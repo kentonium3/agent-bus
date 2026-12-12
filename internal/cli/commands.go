@@ -221,7 +221,7 @@ var commands = slices.Concat([]command{
 		"[conversation:C] session:ID [dry-run] [confirm]",
 		"dry-run confirm",
 	),
-	define("message.send", post, sessionBearer, 201, true, "conversation:C kind:K to:A... [subject:T] body-file:F|-", ""),
+	define("message.send", post, sessionBearer, 201, true, "conversation:C kind:K [to:A]... [program:P] [subject:T] body-file:F|-", ""),
 	define("message.reply", post, sessionBearer, 201, true, "conversation:C reply-to:M body-file:F|-", ""),
 	define("message.read", get, sessionBearer, 200, false, "conversation:C [kind:K] [limit:N] [after:SEQ] [wait:S]", ""),
 	define("message.ack", post, sessionBearer, 200, true, "conversation:C [delivery:D]... [cursor:N]", ""),

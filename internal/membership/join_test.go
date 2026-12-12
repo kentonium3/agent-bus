@@ -132,7 +132,8 @@ func TestJoinOps(t *testing.T) {
 		name    string
 		bearers op.BearerKind
 		shape   *contract.Shape
-	}{{"session.join", op.Base | op.Session, joinShape}, {"governance.acknowledge", op.Base | op.Session, acknowledgeShape}} {
+		replay  bool
+	}{{"session.join", op.Base | op.Session, joinShape, false}, {"governance.acknowledge", op.Base | op.Session, acknowledgeShape, true}} {
 		d := s.Ops()[i]
 		shapeMatches := d.Shape == want.shape
 		if i == 0 && configureHostedAttach != nil {
@@ -140,10 +141,33 @@ func TestJoinOps(t *testing.T) {
 		}
 		if d.Name != want.name || d.Bearers != want.bearers || !shapeMatches || d.Method != "POST" ||
 			d.Owner != "membership" || d.OK != 200 || d.Grant != "" || d.Handle == nil || d.Warnings == nil ||
-			d.Scope == nil || d.Wait != nil || d.Replay != nil ||
+			d.Scope == nil || d.Wait != nil || (d.Replay != nil) != want.replay ||
 			d.Policy(nil, op.Principal{}) != (op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewNever}) {
 			t.Fatalf("unexpected descriptor for %s: %#v", want.name, d)
 		}
+	}
+}
+
+func TestAcknowledgeProgramReplayReturnsSavedReceiptForAdmittedRole(t *testing.T) {
+	s, store := sessionStore(t)
+	session := seedSession(t, s, store, 1, "idle", "lead", exampleTime.Add(time.Minute))
+	const id = "example-program"
+	programs := fakePrograms{id: {ID: id, Projects: []string{exampleProject}, Digest: exampleJoinHash}}
+	s.deps.Programs = programs
+	p := op.Principal{Kind: op.Session, SessionID: session}
+	body := map[string]any{"schema_version": 1, "scope": programScope(id), "digest": exampleJoinHash}
+	saved, err := callMembership(t, store, p, exampleTime, s.acknowledge, body)
+	if err != nil || saved.Code != contract.CodeOK {
+		t.Fatalf("initial acknowledgement = %#v, %v", saved, err)
+	}
+	programs[id] = ProgramView{ID: id, Projects: []string{exampleProject}, Digest: exampleOtherHash,
+		RoleFilter: []RoleFilterEntry{{Project: exampleProject, Roles: []string{"lead"}}}}
+	before := generation(t, store)
+	replayed, err := callMembership(t, store, p, exampleTime.Add(time.Second), func(c *op.Call) (contract.Result, error) {
+		return s.replayAcknowledge(c, saved)
+	}, body)
+	if err != nil || !reflect.DeepEqual(replayed, saved) || generation(t, store) != before {
+		t.Fatalf("replay = %#v, %v; want the saved acknowledgement without writes", replayed, err)
 	}
 }
 

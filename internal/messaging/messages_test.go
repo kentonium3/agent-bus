@@ -195,6 +195,35 @@ func (f *messagingTest) publish(kind string, recipients ...string) core.Publishe
 	return out
 }
 
+func TestReplyRetryScopeKeepsProjectReceipts(t *testing.T) {
+	f := newMessagingTest(t)
+	for _, tc := range []struct {
+		conversation string
+		want         []any
+	}{
+		{exampleProject, []any{"session", workerID}},
+		{"program:" + exampleProject, []any{"session", workerID, "program", exampleProject}},
+	} {
+		t.Run(tc.conversation, func(t *testing.T) {
+			var parent core.Published
+			f.update(func(tx *storage.Tx) error {
+				var err error
+				parent, err = f.service.publish(tx, core.NewMessage{Project: tc.conversation, Kind: "note",
+					Sender: sessionSender(f.sessions[leadID]), Recipients: []string{workerID}, Body: "Example message."})
+				return err
+			})
+			f.view(func(tx *storage.Tx) error {
+				got, err := f.service.replyRetryScope(&op.Call{Tx: tx, Principal: principal(workerID),
+					Body: fmt.Appendf(nil, `{"reply_to":%q}`, parent.ID)})
+				if err == nil && !reflect.DeepEqual(got, tc.want) {
+					t.Errorf("retry scope = %v, want %v", got, tc.want)
+				}
+				return err
+			})
+		})
+	}
+}
+
 func TestPublishAndReopen(t *testing.T) {
 	root := t.TempDir()
 	families := Families()

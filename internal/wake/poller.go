@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -50,29 +51,22 @@ func (s *supervisor) held(ctx context.Context, session sessionView) bool {
 
 type readPage struct {
 	Items []struct {
-		Message struct {
-			Sequence int64
-			Kind     string
-			To       []string
-		}
+		Message  json.RawMessage
 		Delivery struct{ ID, Consumption, Handover string }
 	}
 	More bool
 }
 
 func (s *supervisor) poll(ctx context.Context, session sessionView, timing intervals, failures chan<- contract.Code, preferences *preferenceCache) {
+	// Keep program presentations for this binding, even across gaps in inbox visibility.
+	presented := make(map[string]bool)
 	var episode bool
 	for ctx.Err() == nil {
-		candidates, nonempty, code := s.readInbox(ctx)
-		if sessionFailure(code) {
-			reportFailure(ctx, failures, code)
-			return
-		}
-		if code != contract.CodeOK {
-			s.logTransport(ctx, &episode, code)
-		} else {
-			episode = false
+		candidates, nonempty, code := s.readInbox(ctx, presented)
+		var notified bool
+		if code == contract.CodeOK {
 			var ids []string
+			var programs []deliveryCandidate
 			if len(candidates) > 0 {
 				status, code := preferences.read(ctx, s, session.ID)
 				if sessionFailure(code) {
@@ -83,23 +77,36 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 					if candidate.handover {
 						s.handover(ctx, session.ID, candidate.id)
 					}
-					if candidate.hint && status.Preferences.allows(session.ID, candidate) {
+					switch {
+					case candidate.program != "":
+						if status.Preferences.Wake == "on" {
+							programs = append(programs, candidate)
+						}
+					case candidate.hint && status.Preferences.allows(session.ID, candidate):
 						ids = append(ids, candidate.id)
 					}
 				}
 			}
-			if len(ids) > 0 && !s.held(ctx, session) {
-				if !s.peer.notify(ctx, "agent-bus: new deliveries are pending; run agent-bus message read.",
-					map[string]any{"deliveries": ids}) {
+			if len(ids)+len(programs) > 0 && !s.held(ctx, session) {
+				var complete bool
+				notified, code, complete = s.notifyPending(ctx, session.ID, programs, ids, presented)
+				if notified {
+					s.observe(ctx, timing, "wake_notification", "notified", session, "")
+				}
+				if !complete {
 					return
 				}
-				for _, id := range ids {
-					s.hinted[id] = true
-				}
-				s.observe(ctx, timing, "wake_notification", "notified", session, "")
-				continue
 			}
-			if !nonempty {
+		}
+		if sessionFailure(code) {
+			reportFailure(ctx, failures, code)
+			return
+		}
+		if code != contract.CodeOK {
+			s.logTransport(ctx, &episode, code)
+		} else {
+			episode = false
+			if notified || !nonempty {
 				continue
 			}
 		}
@@ -109,7 +116,7 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 	}
 }
 
-func (s *supervisor) readInbox(ctx context.Context) ([]deliveryCandidate, bool, contract.Code) {
+func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) ([]deliveryCandidate, bool, contract.Code) {
 	query := map[string]string{"wait_seconds": "30"}
 	seen := make(map[string]bool)
 	var candidates []deliveryCandidate
@@ -125,22 +132,43 @@ func (s *supervisor) readInbox(ctx context.Context) ([]deliveryCandidate, bool, 
 			return nil, false, contract.CodeResponseInvalid
 		}
 		nonempty = nonempty || len(page.Items) > 0
+		var last int64
 		for _, item := range page.Items {
+			var message struct {
+				ID, Kind, Conversation string
+				Sequence               int64
+				To                     []string
+				Sender                 struct{ Session, Role string }
+			}
+			if json.Unmarshal(item.Message, &message) != nil {
+				return nil, false, contract.CodeResponseInvalid
+			}
+			last = message.Sequence
+			program, isProgram := strings.CutPrefix(message.Conversation, "program:")
+			if !isProgram {
+				program = ""
+			} else {
+				message.To = nil
+			}
 			id := item.Delivery.ID
-			hint := item.Delivery.Consumption == "pending" && !s.hinted[id]
-			handover := s.dispatch != nil && item.Delivery.Handover == "not_handed"
+			hint := item.Delivery.Consumption == "pending" && !s.hinted[id] && !presented[id]
+			handover := program == "" && s.dispatch != nil && item.Delivery.Handover == "not_handed"
 			if (hint || handover) && !seen[id] {
-				candidates = append(candidates, deliveryCandidate{id: id, kind: item.Message.Kind, to: item.Message.To, hint: hint, handover: handover})
+				candidates = append(candidates, deliveryCandidate{
+					id: id, kind: message.Kind, to: message.To, hint: hint, handover: handover,
+					program: program, messageID: message.ID, senderSession: message.Sender.Session,
+					senderRole: message.Sender.Role, sequence: message.Sequence,
+				})
 				seen[id] = true
 			}
 		}
 		if !page.More {
 			return candidates, nonempty, contract.CodeOK
 		}
-		if len(page.Items) == 0 || page.Items[len(page.Items)-1].Message.Sequence <= after {
+		if last <= after {
 			return nil, false, contract.CodeResponseInvalid
 		}
-		after = page.Items[len(page.Items)-1].Message.Sequence
+		after = last
 		query["after"] = strconv.FormatInt(after, 10)
 	}
 }

@@ -105,6 +105,6 @@ type Op struct {
 	// Project runs in the authorizing transaction after receipt handling.
 	Project  func(c *Call, result contract.Result) (contract.Result, error)
 	Warnings func(body json.RawMessage, saved any) []contract.Code
-	// Wait is only for message.read. An empty items array means no matches.
+	// Wait is only for message.read and program.read. An empty items array means no matches.
 	Wait func(c *Call) time.Duration
 }

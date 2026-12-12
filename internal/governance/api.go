@@ -52,6 +52,15 @@ type Acknowledgements interface {
 	MarkStale(tx *storage.Tx, project, scope string, digestFor func(session, role string) (string, error), at time.Time) ([]string, error)
 }
 
+type ProgramHolder struct {
+	Session, Project, Role, LeaseDeadline, Digest string
+}
+
+type ProgramStanding interface {
+	ProgramHolders(tx *storage.Tx, programID string) ([]ProgramHolder, error)
+	Current(tx *storage.Tx, sessionID string) (bool, error)
+}
+
 // Notifier commits the message in the same transaction as the policy and standing.
 type Notifier interface {
 	PublishInstructionChanged(tx *storage.Tx, project, session, scope, digest string) (string, error)
@@ -64,6 +73,7 @@ type Deps struct {
 	Bases            Bases
 	Source           Source
 	Acknowledgements Acknowledgements
+	ProgramStanding  ProgramStanding
 	Notifier         Notifier
 }
 
@@ -102,11 +112,17 @@ type RoleDigest struct {
 }
 
 type ProgramView struct {
-	ID         string   `json:"id"`
-	Projects   []string `json:"projects"`
-	Directives []string `json:"directives"`
-	Digest     string   `json:"digest"`
-	Revision   uint64   `json:"revision"`
+	ID         string            `json:"id"`
+	Projects   []string          `json:"projects"`
+	Directives []string          `json:"directives"`
+	Digest     string            `json:"digest"`
+	Revision   uint64            `json:"revision"`
+	RoleFilter []RoleFilterEntry `json:"role_filter,omitempty"`
+}
+
+type RoleFilterEntry struct {
+	Project string   `json:"project"`
+	Roles   []string `json:"roles"`
 }
 
 type SpecKittyExport struct{}
@@ -120,4 +136,5 @@ func (s *Service) SetWorkspaceIntents(intents WorkspaceIntents) { s.deps.Workspa
 func (s *Service) SetSessions(sessions Sessions)                { s.deps.Sessions = sessions }
 func (s *Service) SetBases(bases Bases)                         { s.deps.Bases = bases }
 func (s *Service) SetAcknowledgements(acks Acknowledgements)    { s.deps.Acknowledgements = acks }
+func (s *Service) SetProgramStanding(standing ProgramStanding)  { s.deps.ProgramStanding = standing }
 func (s *Service) SetNotifier(notifier Notifier)                { s.deps.Notifier = notifier }

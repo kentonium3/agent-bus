@@ -54,6 +54,35 @@ func TestCompositeScanBoundaries(t *testing.T) {
 	}
 }
 
+func TestScanFromIncludesBoundaryInSequenceOrder(t *testing.T) {
+	const family = "messages"
+	s := tempStore(t, []Family{{"messaging/messages", Index, indexShape(nil)}}, nil)
+	owner := s.Owner("messaging")
+	mustOK(t, s.Update(func(tx *Tx) error {
+		stampTestTx(tx)
+		for seq := uint64(5); seq > 0; seq-- {
+			mustOK(t, owner.In(tx).PutIndex(family, []any{seq}, nil))
+		}
+		return nil
+	}))
+	mustOK(t, s.View(func(tx *Tx) error {
+		b := owner.In(tx)
+		bound := []any{uint64(3)}
+		checkScan(t, b.ScanFrom, family, bound, [][]any{{uint64(3)}, {uint64(4)}, {uint64(5)}})
+
+		stop := errors.New("history page full")
+		var visited [][]any
+		err := b.ScanFrom(family, bound, func(key []any, _ []byte) error {
+			visited = append(visited, key)
+			return stop
+		})
+		if err != stop || !reflect.DeepEqual(visited, [][]any{bound}) {
+			t.Errorf("stopped scan visited %v and returned %v, want [%v] and %v", visited, err, bound, stop)
+		}
+		return nil
+	}))
+}
+
 type scanMethod func(string, []any, func([]any, []byte) error) error
 
 func checkScan(t *testing.T, scan scanMethod, family string, bound []any, want [][]any) {

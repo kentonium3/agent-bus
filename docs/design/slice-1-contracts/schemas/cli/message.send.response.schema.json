@@ -42,7 +42,8 @@
             "could_not_check",
             "prerequisite_missing",
             "busy",
-            "acknowledgement_required"
+            "acknowledgement_required",
+            "not_found"
           ]
         }
       }

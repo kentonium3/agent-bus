@@ -264,6 +264,7 @@ type providerInstance struct {
 	mu                     sync.Mutex
 	changed                chan struct{}
 	events                 []fakeprovider.Event
+	notificationPosition   int
 	closed                 bool
 	restartDeliveryPending bool
 }
@@ -652,11 +653,19 @@ func (p *providerInstance) start(ctx context.Context, x *executor, control fakep
 }
 
 type providerAssertArgs struct {
-	Initialized *bool    `json:"mcp_initialized"`
-	WakeArgs    []string `json:"wake_config_args"`
-	MenuChoice  *string  `json:"notification_menu_choice"`
-	Include     *string  `json:"notification_deliveries_include"`
-	Exclude     *string  `json:"notification_deliveries_exclude"`
+	Initialized        *bool                  `json:"mcp_initialized"`
+	WakeArgs           []string               `json:"wake_config_args"`
+	MenuChoice         *string                `json:"notification_menu_choice"`
+	Include            *string                `json:"notification_deliveries_include"`
+	Exclude            *string                `json:"notification_deliveries_exclude"`
+	NotificationsMark  bool                   `json:"notifications_mark"`
+	NotificationsExact []expectedNotification `json:"notifications_exact"`
+}
+
+type expectedNotification struct {
+	Line    string                     `json:"line"`
+	Message json.RawMessage            `json:"message"`
+	Meta    map[string]json.RawMessage `json:"meta"`
 }
 
 func handleFakeProviderAssert(ctx context.Context, x *executor, args providerAssertArgs) error {
@@ -669,23 +678,32 @@ func handleFakeProviderAssert(ctx context.Context, x *executor, args providerAss
 	}
 
 	p.mu.Lock()
-	if args.Include == nil || !p.restartDeliveryPending {
-		defer p.mu.Unlock()
-		return x.assertProviderEvents(p, args)
-	}
 	// The replacement attach may still be recovering its session after the MCP
 	// handshake. Only its first delivery-inclusion assertion may wait for a hint.
-	p.restartDeliveryPending = false
-	p.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, promiseWait)
-	defer cancel()
+	waitForDelivery := args.Include != nil && p.restartDeliveryPending
+	if waitForDelivery {
+		p.restartDeliveryPending = false
+	}
+	if waitForDelivery || args.NotificationsExact != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, promiseWait)
+		defer cancel()
+	}
 	for {
-		p.mu.Lock()
 		err := x.assertProviderEvents(p, args)
+		waiting := waitForDelivery && err == errDeliveryNotFound
+		if err == nil {
+			switch {
+			case args.NotificationsMark:
+				p.notificationPosition = len(p.events)
+			case args.NotificationsExact != nil:
+				waiting, err = p.assertNotificationSequence(args.NotificationsExact)
+			}
+		}
 		changed := p.changed
 		stopped := p.closed || (len(p.events) > 0 && p.events[len(p.events)-1].Kind == "attach_exited")
 		p.mu.Unlock()
-		if err != errDeliveryNotFound || stopped {
+		if !waiting || stopped {
 			return err
 		}
 		select {
@@ -693,7 +711,72 @@ func handleFakeProviderAssert(ctx context.Context, x *executor, args providerAss
 			return err
 		case <-changed:
 		}
+		p.mu.Lock()
 	}
+}
+
+// The caller holds p.mu. The position indexes events, including non-notifications.
+func (p *providerInstance) assertNotificationSequence(want []expectedNotification) (waiting bool, err error) {
+	var frames []fakeprovider.Event
+	for _, event := range p.events[p.notificationPosition:] {
+		if event.Kind == "notification" {
+			frames = append(frames, event)
+		}
+	}
+	if len(frames) != len(want) {
+		return len(frames) < len(want), fmt.Errorf("frame %d: /notifications differs", min(len(frames), len(want))+1)
+	}
+	for i, frame := range frames {
+		if pointer := want[i].difference(frame); pointer != "" {
+			return false, fmt.Errorf("frame %d: %s differs", i+1, pointer)
+		}
+	}
+	p.notificationPosition = len(p.events)
+	return false, nil
+}
+
+func (want expectedNotification) difference(frame fakeprovider.Event) string {
+	decoded, err := match.Decode(frame.Params)
+	params, ok := decoded.(map[string]any)
+	if err != nil || !ok || len(params) != 2 {
+		return "/params"
+	}
+	content, ok := params["content"].(string)
+	if !ok {
+		return "/line"
+	}
+	line, message, found := strings.Cut(content, "\n")
+	if line != want.Line {
+		return "/line"
+	}
+	expectedMessage, err := match.Decode(want.Message)
+	if err != nil || found != (expectedMessage != nil) {
+		return "/message"
+	}
+	if found {
+		actualMessage, err := match.Decode([]byte(message))
+		if err != nil {
+			return "/message"
+		}
+		if pointer := notificationDifference("/message", expectedMessage, actualMessage); pointer != "" {
+			return pointer
+		}
+	}
+	meta, _ := json.Marshal(want.Meta)
+	expectedMeta, _ := match.Decode(meta)
+	return notificationDifference("/meta", expectedMeta, params["meta"])
+}
+
+func notificationDifference(member string, want, got any) string {
+	if equal, diff := match.Equal(want, got); !equal {
+		pointer := diff.Pointer
+		if diff.Reason == "extra member" {
+			// An unexpected member name could itself contain sensitive data.
+			pointer = pointer[:strings.LastIndexByte(pointer, '/')]
+		}
+		return member + pointer
+	}
+	return ""
 }
 
 // The caller holds p.mu while checking the recorded events.

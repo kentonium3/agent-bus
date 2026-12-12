@@ -207,6 +207,11 @@ withdrew the delivery without knowing whether its effect happened.
 Both keyed HTTP routes share the method, version, size, authentication and
 lockout guards. Lockout returns HTTP 409 with `busy` and null data.
 
+Program deliveries are excluded. `wake.handover_claim`, its replay and
+`wake.handover_confirm` refuse a program delivery with `not_found` before
+any other delivery check. Program deliveries stay `not_handed` with empty
+evidence.
+
 **`wake.handover_claim`.** Checks: the caller is the delivery's recipient
 (else `not_found`); grant `wake` (else `forbidden` capability `wake`); the
 caller's seat holds an operator hold: `operator_stopped` with `data.seat`;

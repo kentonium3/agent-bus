@@ -14,6 +14,27 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+func TestProgramRoleFilterRejectsAmbiguousOrForeignProjects(t *testing.T) {
+	for _, tc := range []struct {
+		name, project, pointer string
+	}{
+		{"duplicate project could override the intended roles", "example-project", "/role_filter/1/project"},
+		{"foreign project has no program membership", "example-other", "/role_filter/1/project"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := map[string]any{
+				"schema_version": 1, "program": "example-program", "projects": []string{"example-project"}, "directives": []string{},
+				"role_filter": []RoleFilterEntry{{"example-project", []string{"lead"}}, {tc.project, []string{"worker"}}},
+			}
+			_, refusal := contract.Decode(marshal(t, body), programConfigureShape)
+			want := map[string]any{"pointer": tc.pointer, "reason": "format"}
+			if refusal == nil || refusal.Code != contract.CodeRequestInvalid || !reflect.DeepEqual(refusal.Data, want) {
+				t.Fatalf("refusal = %#v, want request_invalid with %v", refusal, want)
+			}
+		})
+	}
+}
+
 func TestShapeConformance(t *testing.T) {
 	shapes := map[string]*contract.Shape{
 		"input.governance-export:1":       exportShape,

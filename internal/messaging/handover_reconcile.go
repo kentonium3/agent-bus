@@ -14,13 +14,16 @@ type reconcileRequest struct {
 }
 
 func (s *Service) reconcileParty(c *op.Call, d deliveryRecord) (bool, error) {
-	id := c.Principal.SessionID
-	if d.Recipient == id {
-		return true, nil
-	}
 	m, err := s.requiredDeliveryMessage(c.Tx, d)
 	if err != nil {
 		return false, err
+	}
+	if _, isProgram := programOf(m.Conversation); isProgram {
+		return false, contract.Refuse(contract.CodeNotFound)
+	}
+	id := c.Principal.SessionID
+	if d.Recipient == id {
+		return true, nil
 	}
 	lead, err := s.deps.Members.CurrentLead(c.Tx, id, m.Conversation, c.Now)
 	if err == nil && !lead {

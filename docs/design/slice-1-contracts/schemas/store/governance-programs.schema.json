@@ -69,6 +69,9 @@
     },
     "digest": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+    },
+    "role_filter": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/role_filter"
     }
   },
   "required": [

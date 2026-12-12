@@ -51,8 +51,17 @@ func (s *Service) handoverDelivery(c *op.Call) (deliveryRecord, uint64, error) {
 		return deliveryRecord{}, 0, err
 	}
 	d, err := s.recipientDelivery(c, intent.Delivery)
-	if err == nil && d.ID != intent.Delivery {
-		err = errors.New("handover delivery record ID does not match storage key")
+	if err != nil {
+		return d, intent.Epoch, err
+	}
+	if d.ID != intent.Delivery {
+		return d, intent.Epoch, errors.New("handover delivery record ID does not match storage key")
+	}
+	m, err := s.requiredDeliveryMessage(c.Tx, d)
+	if err == nil {
+		if _, isProgram := programOf(m.Conversation); isProgram {
+			err = contract.Refuse(contract.CodeNotFound)
+		}
 	}
 	return d, intent.Epoch, err
 }
