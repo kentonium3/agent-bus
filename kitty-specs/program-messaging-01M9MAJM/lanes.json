@@ -104,7 +104,8 @@
         "internal/wake/tools_test.go"
       ],
       "predicted_surfaces": [
-        "api"
+        "api",
+        "legacy-cleanup"
       ],
       "depends_on_lanes": [
         "lane-a"
@@ -154,6 +155,8 @@
         "internal/cli/client.go",
         "internal/cli/client_test.go",
         "internal/cli/commands.go",
+        "internal/cli/commands_test.go",
+        "internal/cli/grammar_test.go",
         "internal/cli/slice2.go",
         "internal/contracttest/gates/testdata/slice4b-contract-pins.txt",
         "internal/contracttest/run/harness.go",
@@ -184,7 +187,8 @@
       "predicted_surfaces": [
         "api",
         "artifact-rendering",
-        "legacy-cleanup"
+        "legacy-cleanup",
+        "tests"
       ],
       "depends_on_lanes": [
         "lane-d",
@@ -193,7 +197,7 @@
       "parallel_group": 4
     }
   ],
-  "computed_at": "2026-12-12T06:19:42.333453+00:00",
+  "computed_at": "2026-12-12T06:36:57.149446+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "98388b5fe046aac8701b1807a9d693abb6f6e06b"

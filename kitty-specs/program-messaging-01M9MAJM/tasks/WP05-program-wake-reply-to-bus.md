@@ -219,7 +219,20 @@ No other cross-WP edit. `internal/wake/tools.go`, `tools_test.go` and the bundle
 **Steps**:
 1. Measure and raise the `wake` row (sanctioned) by the measured delta, reason in the comment.
 2. On this lane's candidate, run the slice-4a gate: every pre-existing slice-4a vector (`attach-*`, `wake-notify-*`, `wake-prefs-*`, `wake-cli-*`, `wake-status-*`) must stay green. `wake-program-event` is expected to fail here because program send (WP03) and the role filter and notice (WP02) are not in this lane.
-3. **Gated step (plan: "WP03 (vector)")**: `wake-program-event` must pass on a candidate that contains WP02, WP03 and WP05. Do not create worktrees, merge or rebase branches yourself. When WP03 is approved, the driver either provides a combined candidate binary path or runs the gate after consolidation; run the slice-4a command below against the candidate it names and record the result. WP05 is not done until `wake-program-event` passes on such a candidate.
+3. **Gated step (plan r4: "WP03 (vector, binding at review)"; analyze r1 C2).** `wake-program-event` must pass on a candidate that contains WP02, WP03 and WP05, and the pass log is **attached to the review**; without it the reviewer refuses approval. Your frontmatter dependency stays `[WP01]` so you can start early; this step waits until the WP03 lane branch `kitty/mission-program-messaging-01M9MAJM-lane-c` holds WP03's finished work (WP03 in `for_review` or later; ask the driver if unsure). Build the joined candidate **in a throwaway worktree outside your lane**, never committing anyone's work (after the verification block's build lines below, which set `$PMBIN` and build the format-2 binary):
+   ```sh
+   J=$HOME/agent-notes/agent-bus-go-p5/pm-bin/WP05/joined; mkdir -p -m 0700 "$(dirname "$J")"
+   LANE_C=kitty/mission-program-messaging-01M9MAJM-lane-c LANE_B=kitty/mission-program-messaging-01M9MAJM-lane-b
+   git merge-base --is-ancestor "$LANE_B" "$LANE_C" && echo ok || echo 'STOP: lane-c does not contain WP02; report to the driver, do not continue'
+   git worktree add --detach "$J" HEAD                 # your own committed WP05 HEAD
+   git -C "$J" merge --no-commit --no-ff "$LANE_C"      # WP02+WP03 on top; a conflict means stop and report
+   (cd "$J" && go build -tags contractclock -o "$PMBIN/agent-bus-joined" ./cmd/agent-bus)
+   go run ./internal/buildgate/vectorgate --logical-time --bin "$PMBIN/agent-bus-joined" --secondary-bin "$PMBIN/agent-bus-format2" \
+     --select all-ci --require-zero-gaps docs/design/slice-4a-contracts 2>&1 | tee "$PMBIN/slice4a-joined.txt"
+   awk -v id=wake-program-event '/^passed \(/{g="passed"} /^harness gaps \(/{g="gap"} /^product failures \(/{g="failed"} /^declared OS exclusions \(/{g="excluded"} $1==id && g!=""{print id": "g}' "$PMBIN/slice4a-joined.txt"   # must print "passed"
+   git -C "$J" merge --abort; git worktree remove --force "$J"; git worktree list   # $J must be gone
+   ```
+   Run the gate from your lane worktree (the slice-4a contracts are WP01's and identical in both trees). Record in your completion note: your HEAD sha, the `lane-c` sha merged, the awk line's output and the log path. Nothing from `$J` is committed, pushed or left behind. WP05 is not done until `wake-program-event` passes on such a candidate.
 
 ## Verification (literal commands)
 
@@ -241,7 +254,7 @@ go run ./internal/buildgate/vectorgate --logical-time --bin "$PMBIN/agent-bus" -
 go test ./...                                                      # untagged, once before marking done
 ```
 
-For the gated step, replace `--bin "$PMBIN/agent-bus"` with the combined candidate the driver names (built with `-tags contractclock`). The command shape is `quickstart.md`'s plus `--logical-time`, as `.github/workflows/ci.yml:308` runs the slice-4a gate.
+For the gated step use the joined candidate built in T034 step 3 (`$PMBIN/agent-bus-joined`, built with `-tags contractclock` in the throwaway worktree). The command shape is `quickstart.md`'s plus `--logical-time`, as `.github/workflows/ci.yml:308` runs the slice-4a gate.
 
 ## Definition of Done
 
@@ -250,7 +263,7 @@ For the gated step, replace `--bin "$PMBIN/agent-bus"` with the combined candida
 - Poller emits one exact program event per program delivery, skips handover for program candidates, project hints unchanged.
 - `TestReplyToBus` green with `-race`; the key never printed.
 - Provider harness supports `notifications_mark` / `notifications_exact` with pointer-only mismatch reports.
-- Existing slice-4a vectors green on this lane; `wake-program-event` green on a WP02+WP03+WP05 candidate; wake cap raised by measured delta; untagged suite green; `gofmt -l .` empty.
+- Existing slice-4a vectors green on this lane; `wake-program-event` green on a WP02+WP03+WP05 candidate, with the log, both shas and the cleanup check in the completion note; wake cap raised by measured delta; untagged suite green; `gofmt -l .` empty.
 
 ## Risks
 
@@ -269,6 +282,8 @@ For the gated step, replace `--bin "$PMBIN/agent-bus"` with the combined candida
 - `reply_to_bus` sends no request on any local refusal; ids are armed only by a written line; rebind clears them; the key formula matches R-j and is never printed.
 - `notifications_exact` compares the complete ordered list since the mark and reports pointers only.
 - The descriptor, frozen copy, count and bundle changed together.
+- **Binding gate (analyze r1 C2):** refuse approval unless the completion note attaches a slice-4a gate log in which `wake-program-event` is under `passed`, run on a candidate containing WP02, WP03 and WP05 (the WP05 HEAD sha and the merged `lane-c` sha are named, and `lane-c` contains `lane-b`). A pass on the lane-B candidate alone does not count. Also check that nothing from WP02 or WP03 was committed in this lane (`git diff --stat <WP01 base>..HEAD` touches only WP05's owned and sanctioned files).
+- **Reviewer:** Claude Opus (top Claude tier, other vendor than the gpt-6.2-sol implementer: the charter's "author's tier or higher"; mission owner ruling 2026-12-12). Paste the lean posture block above verbatim into the review prompt; two review rounds per checkpoint, one for test-only or tooling fixes.
 
 ## Implementation command
 
@@ -278,4 +293,4 @@ spec-kitty agent action implement WP05 --agent codex --mission program-messaging
 
 ## Branch Strategy
 
-Planning base and final merge target: `feat/program-messaging`. Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane B, days 2-4, after WP01 (its end-to-end vector run waits for WP03, see T034). Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.
+Planning base and final merge target: `feat/program-messaging`. Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane B, days 2-4, after WP01 (computed `lane-e` in `lanes.json`; its end-to-end vector run waits for WP03 and is binding at review, see T034). Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.

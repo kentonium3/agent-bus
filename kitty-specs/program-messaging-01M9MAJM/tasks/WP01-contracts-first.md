@@ -149,16 +149,16 @@ From `plan.md` "Sanctioned out-of-map edits" (only these; no other cross-WP edit
 | File (owner) | Exact limited change | Rationale |
 |---|---|---|
 | `internal/wake/tools.go` (WP05) | Update only the embedded copies (`map` around `tools.go:476-500`, e.g. the `urn:agent-bus:contract:cli.program.status.response:1` string at `:486`) of the CLI response schemas this WP changes: `cli.message.send.response`, `cli.program.configure.response`, `cli.program.status.response`, and any embedded common definition you widen (`message_view`, `message_header`, `refusal_data`). Byte-equal to the contract files after compaction | `TestToolSchemaDefinitionsMatchContracts` (`internal/wake/tools_test.go:100`) compares them with the contracts in the same commit |
-| `internal/wake/tools_test.go` (WP05) | Only the common-definition count at `tools_test.go:136-137` (63 plus the number of new `$defs` you add, i.e. 63 + 5 = 68 if you add exactly `message_conversation`, `message_to_entry`, `program_address`, `role_filter`, `program_history_item`) | Same test counts `common.schema.json` definitions |
+| `internal/wake/tools_test.go` (WP05) | Only the common-definition count at `tools_test.go:136-137` (63 plus the number of new `$defs` you add, i.e. 63 + 5 = 68 if you add exactly `message_conversation`, `message_to_entry`, `program_to_entry`, `role_filter`, `program_history_item`) | Same test counts `common.schema.json` definitions |
 | `internal/wake/testdata/tool-schema-bundles.json` (WP05) | Regenerate the advertised bundles for the tools whose resolved schemas change (widened `message_view`, send response) | `TestToolSchemaBundles` (`tools_test.go:62`) compares resolved bundles by deep equality; there is no update flag, so regenerate with a throwaway program or test (not committed) that marshals `advertisedTools[i].InputSchema/OutputSchema` per tool name, and commit only the JSON |
 
-**Added at tasks time (deviation from plan.md, recorded for the lead):**
+**Added at tasks time, now folded into plan r4's sanctioned table:**
 
 | File (owner) | Exact limited change | Rationale |
 |---|---|---|
 | `internal/contracttest/gates/testdata/slice4b-contract-pins.txt` (WP04) | Regenerate only, via `go test ./internal/contracttest/gates -run TestSlice4bContractPins$ -update-slice4b-pins` | The contracts plan says no pinned file changes in WP01, but `docs/design/slice-4-contracts/surfaces.md`, `contract-tests.md` and `vectors/handover.json` **are** slice-4b pinned (see the pin file). WP01 must regenerate or the untagged suite goes red. WP04 regenerates again later for the slice-5 enums |
 
-Two previously **unowned** files are in this WP's owned list (deviation recorded in tasks.md): `internal/contracttest/gates/move_test.go` (its `sliceFourVectors["handover.json"]` list at `move_test.go:24` pins the exact slice-4 ids, so `ho-program-excluded` must be added there) and `.github/workflows/ci.yml` (the slice-4 gate asserts `grep -Fx 'passed (81)'` at `ci.yml:405`; it becomes `passed (82)`).
+Two previously **unowned** files are in this WP's owned list (tasks-time deviation 2, folded into plan r4): `internal/contracttest/gates/move_test.go` (its `sliceFourVectors["handover.json"]` list at `move_test.go:24` pins the exact slice-4 ids, so `ho-program-excluded` must be added there) and `.github/workflows/ci.yml` (the slice-4 gate asserts `grep -Fx 'passed (81)'` at `ci.yml:405`; it becomes `passed (82)`).
 
 ## Subtasks
 
@@ -170,7 +170,7 @@ Two previously **unowned** files are in this WP's owned list (deviation recorded
 1. `docs/design/slice-1-contracts/schemas/common.schema.json` — add exactly these `$defs` (patterns verbatim from the contracts plan):
    - `message_conversation`: string, pattern `^([a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$`.
    - `message_to_entry`: string, pattern `^(s-[0-9a-z]{26}|[a-z][a-z0-9-]{0,47}:[a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$`.
-   - `program_address`: string, pattern `^(s-[0-9a-z]{26}|[a-z][a-z0-9-]{0,47}:(lead|worker))$`.
+   - `program_to_entry`: string, pattern `^(s-[0-9a-z]{26}|[a-z][a-z0-9-]{0,47}:(lead|worker))$`. (Name it exactly this; `program_address` is only the refusal **reason** value in step 3, never a `$def`.)
    - `role_filter`: array of closed objects `{project: $ref slug, roles: array of $ref slug, minItems 1, uniqueItems true}`, both required, `additionalProperties: false`.
    - `program_history_item`: closed object `{message: $ref message_view}`, `message` required.
 2. In `message_view` (`common.schema.json:644`) **and** `message_header` (`:747`): `conversation` → `$ref message_conversation`; `to.items` → `$ref message_to_entry`. Do **not** touch `conversation_ref` (`:32`; provider references such as `Dev.42`).
@@ -228,8 +228,9 @@ Two previously **unowned** files are in this WP's owned list (deviation recorded
 2. New `vectors/program-messaging.json` (surface `http`, setup `program_team`, `schema_version 1`), with the first eight vectors from the contracts plan "Vectors" table, each step a closed exact body: `msg-program-three-projects` (SC-001 owner), `msg-program-send-addressed`, `msg-program-room-wide`, `msg-program-address-refused`, `msg-program-kinds`, `msg-program-history`, `msg-program-listen`, `msg-program-held-revoked`.
 3. Seed bodies distinguishable by scope: `P:` for program P content, `Q:` for program Q, `project:` for project content, so a wrong-scope leak shows in an exact body.
 4. Arrays whose order depends on minted ids (room-wide deliveries): ignore the element `id`/`recipient` pointers so the length stays exact, and assert content through per-recipient inbox reads (round-2 finding 25; `match/equal.go:25` arrays are positional).
-5. `msg-program-room-wide` expired-holder step: the only lease-expiry technique (`vectors/lease-expiry.json` `lx-expired-before-sweep`: `rule_sweep_hold` plus an 88 s `wait`) is `ci: false`. If no all-ci contract-clock technique fits, **omit** the expired-holder step from this vector and write one line in the vector's `title`/note: "expired-but-unswept holder owned by a WP03 messaging Go test" (plan risk row). WP03 then owns it.
+5. `msg-program-room-wide` has **no** expired-lease step: the only lease-expiry technique (`vectors/lease-expiry.json` `lx-expired-before-sweep`) is `ci: false`, so the expired-but-unswept holder is owned by one WP02 unit row in `internal/messaging/program_access_test.go` alone (plan r4, analyze r1 C3). The vector asserts exactly 5 deliveries (`worker`, `other_lead`, `other_worker`, `other_worker_2`, `third_lead`), none for `reviewer` (not program-acknowledged) or the sender, stored `to` `[]`, for a body with **no** `to` member. `to: []` is a format refusal owned by `msg-program-address-refused`.
 6. `msg-program-listen` and `msg-program-held-revoked` use the harness hold: a `schedule` harness step followed by `GET /v1/program/read?...&wait_seconds=N`, mirroring `msg-held-read` in `vectors/messaging.json`. In `msg-program-held-revoked` the scheduled action reconfigures P without `example-project`, then `other_lead` inspects and re-acknowledges the new digest, then publishes; the hold returns `not_member` with no items. (WP04 teaches the harness to hold `/v1/program/read` for these two ids.)
+7. **No `program.read` in WP03's early vectors (analyze r1 U1).** `msg-program-send-addressed`, `msg-program-room-wide` and `msg-program-kinds` (here) and the four T005 vectors named there must pass on the WP03 candidate, before `program.read` exists (WP04). None of their steps calls `GET /v1/program/read`: assert through the `message.send`/`message.reply` results, the recipients' `message.read` inboxes and `message.delivery` views. The vectors that need history (`-three-projects`, `-history`, `-listen`, `-held-revoked`, `-access`, `-isolation`, `-address-refused`) may use it.
 
 **Files**: `program_team.json` (~500-800 lines JSON), `program-messaging.json` (first half).
 
@@ -247,6 +248,8 @@ Two previously **unowned** files are in this WP's owned list (deviation recorded
 5. `msg-program-role-filter` (leads-only filter: digest/revision change; `lead` gets exactly one `instruction_changed` with the program notice text, `worker` none; `worker` refused on read, send, inspect, status (`not_member`), acknowledge fresh and replayed (`forbidden`), inbox hides, ack `not_found`; `lead` runs the inspection as its session, re-acknowledges, reads and sends; `program.status` lists only leads; a program-wide send reaches only leads).
 6. `msg-program-isolation` (a program id equal to a project id; project views never show program content; project send naming `program:example-program` → `program_address` with the command; `example-other:lead` in a project send → `format`).
 7. `msg-program-inbox` (PD-3 vectors: d1-d3 hidden after directive change, leads-only filter, project removal; ack and the ack replay of key K → `not_found`; the sender sees d1-d3 still `pending`).
+
+**No `program.read` in `msg-program-reply`, `msg-program-replay`, `msg-program-delivery-view`, `msg-program-inbox`** (analyze r1 U1; WP03 runs them before WP04 adds the route): assert through send and reply results, `message.read` and `message.delivery` only. The same holds for slice-4 `ho-program-excluded` (T007).
 
 For `next_step.command` values with the caller's conversation: use the fixture's conversation reference variables the way existing vectors do (see `program.json` for `${...}` substitution); the exact refusal envelopes come from the catalogue (message text unchanged, PD-8).
 
@@ -269,7 +272,7 @@ For `next_step.command` values with the caller's conversation: use the fixture's
 
 **Steps**:
 1. `docs/design/slice-4-contracts/surfaces.md`: hosted handover claim, its replay and confirm (`wake.handover_claim`, `wake.handover_confirm`) refuse a program delivery with `not_found` before any other check; program deliveries stay `not_handed` with empty evidence.
-2. `slice-4-contracts/vectors/handover.json`: add `ho-program-excluded` (setup `team`; steps per the contracts plan slice-4 table: configure a program over `example-project`, `lead` and `worker` acknowledge it, `lead` sends a program message and a project message to `worker`; the claim on the project delivery succeeds (positive control); claim and confirm on the program delivery → `not_found`; the program delivery stays `not_handed` with empty evidence via `message.delivery` as the sender).
+2. `slice-4-contracts/vectors/handover.json`: add `ho-program-excluded` (setup `team`; steps per the contracts plan slice-4 table: configure a program over `example-project`, `lead` and `worker` acknowledge it, `lead` sends a program message and a project message to `worker`; the claim on the project delivery succeeds (positive control); claim and confirm on the program delivery → `not_found`; the program delivery stays `not_handed` with empty evidence via `message.delivery` as the sender). No `program.read` step (WP03 runs this vector before WP04 adds the route).
 3. `slice-4-contracts/contract-tests.md`: index the new vector.
 4. `internal/contracttest/gates/move_test.go:24`: append `ho-program-excluded` to `"handover.json"`.
 5. `.github/workflows/ci.yml:405`: `grep -Fx 'passed (81)'` → `passed (82)`. Change nothing else in CI.
@@ -322,7 +325,8 @@ No `internal/buildgate` cap changes in this WP (no product code). No real-binary
 - 15 slice-1 vectors, `ho-program-excluded`, `wake-program-event` exist with closed exact bodies; amended vectors recorded as deltas.
 - Frozen-id list, slice-4a active list, slice-4 move list and the CI count updated.
 - Untagged `go test ./...` green; `gofmt -l .` empty.
-- Completion note lists any schema edit moved to another WP under the staging rule, and whether the room-wide expired-holder step moved to WP03.
+- Completion note lists any schema edit moved to another WP under the staging rule.
+- The seven WP03-early vectors and `ho-program-excluded` contain no `GET /v1/program/read` step (`grep -c program/read` on their JSON is 0).
 
 ## Risks
 
@@ -339,6 +343,9 @@ No `internal/buildgate` cap changes in this WP (no product code). No real-binary
 - Every new vector: closed exact bodies, scope-prefixed seeds, a positive control on the same fixture for every refusal, and the risk rank in the title.
 - No hosted-handover operation names in slice-1; no catalogue or envelope change; `conversation_ref` untouched.
 - Only the sanctioned wake mirror edits outside the owned list; nothing else in `internal/` except `gates/` files listed.
+- The new `$def` is named `program_to_entry`; `program_address` appears only as a refusal reason.
+- The seven WP03-early vectors and `ho-program-excluded` never call `program.read`; `msg-program-room-wide` has no expired-lease step.
+- **Reviewer:** Claude Opus (top Claude tier, other vendor than the gpt-6.2-sol implementer: the charter's "author's tier or higher"; mission owner ruling 2026-12-12). Paste the lean posture block above verbatim into the review prompt; two review rounds per checkpoint, one for test-only or tooling fixes.
 
 ## Implementation command
 
@@ -348,4 +355,4 @@ spec-kitty agent action implement WP01 --agent codex --mission program-messaging
 
 ## Branch Strategy
 
-Planning base and final merge target: `feat/program-messaging` (the mission branch `kitty/mission-program-messaging-01M9MAJM` lands there; the PR into `main` follows the mission review). Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane A, day 1. Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.
+Planning base and final merge target: `feat/program-messaging` (the mission branch `kitty/mission-program-messaging-01M9MAJM` lands there; the PR into `main` follows the mission review). Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane A, day 1 (computed `lane-a` in `lanes.json`). Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.

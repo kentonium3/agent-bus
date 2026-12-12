@@ -102,7 +102,7 @@ Grounding (base `98388b5`; confirm lines before editing):
 - No bare `#N` issue references (use PD-n, R-x, D83, vector ids, or `kentonium3/agent-bus#N`).
 - Staging rule (PD-15): the request schema and `sendShape` change in one commit; the store schema, `messageStoreShape` and the `frozen.go` `messaging/messages` override in one commit.
 - Caps: the `messaging` row (2,351/2,421 at base) will need raising; raise by the **measured** delta, reason in the comment, same commit.
-- Every test names the risk it guards; one owning test per behaviour. The vectors own routing, grammar, eligibility, authority, replay and isolation; Go tests here own only NFR-003 (rollback) and, if WP01 moved it, the expired-holder recipient path.
+- Every test names the risk it guards; one owning test per behaviour. The vectors own routing, grammar, eligibility, authority, replay and isolation; Go tests here own only NFR-003 (rollback). The expired-but-unswept holder is owned by WP02's `program_access_test.go` row alone (plan r4, analyze r1 C3); add no test for it here.
 - No retry key, intent digest, bearer or nonce in any projection or refusal (NFR-002).
 - `gofmt -l .` must print nothing before every push.
 
@@ -154,7 +154,7 @@ Delivery operations on a program delivery (data-model table): inbox item only wh
 **Purpose**: Let a program send carry cross-project entries while project sends keep their exact refusals (R-d).
 
 **Steps**:
-1. `docs/design/slice-1-contracts/schemas/http/message.send.request.schema.json`, exactly per the contracts plan: optional `program` (`$ref program_id`); `to` items → `$ref message_to_entry`, `uniqueItems` removed, `minItems 1`/`maxItems 32` kept; `to` removed from `required`; `if {not: {required: [program]}} then {required: [to], properties: {to: {items: {$ref: address}, uniqueItems: true}}} else {properties: {to: {items: {$ref: program_address}}}}`.
+1. `docs/design/slice-1-contracts/schemas/http/message.send.request.schema.json`, exactly per the contracts plan: optional `program` (`$ref program_id`); `to` items → `$ref message_to_entry`, `uniqueItems` removed, `minItems 1`/`maxItems 32` kept; `to` removed from `required`; `if {not: {required: [program]}} then {required: [to], properties: {to: {items: {$ref: address}, uniqueItems: true}}} else {properties: {to: {items: {$ref: program_to_entry}}}}` (`program_to_entry` is WP01's `$def`; `program_address` is only a refusal reason).
 2. `internal/messaging/messages.go`: add `messageToEntryShape` (the union pattern) and use it for `sendShape.to` items, without array `Unique`; make `to` optional; add optional `program` (program id pattern `^[a-z0-9][a-z0-9-]{0,63}$`). Add an object `Check` on `sendShape` that applies the mode rules in index order (precedent: `work.go:22`; `Check` runs after member validation, `internal/contract/shape.go:131-133`):
    - project mode (no `program`): `to` required; each entry must be `s-…` or `role:…`; `program:<id>` → `program_address` with the command; other `<a>:<b>` → `format`; literal repeat → `duplicate_item` at the second index.
    - program mode: entries `s-…` or `<project>:lead|worker`; `role:x` → `qualified_role_required`; `program:x` and any other role → `format`; repeats accepted.
@@ -177,12 +177,11 @@ Delivery operations on a program delivery (data-model table): inbox item only wh
    - kinds: `question`, `blocker`, `note`, `proposal`, `decision`; `blocked` → `blocker`, `progress` → `note`; anything else → `kind_not_allowed` with `valid_kinds` = the five program kinds; command `agent-bus work assign` for `request`, `agent-bus message reply` for `reply`/`response`;
    - extend `sendWarnings` so a program `progress` also yields `kind_synonym` (the project path keeps warning only for `blocked`);
    - resolve entries left to right with a new `resolveProgramRecipients`: session entry → self check, then `eligible`; `<project>:<role>` → project in P, role admitted by the filter, `Policy.Role(tx, project, role)` known, then `Members.LiveInRole(project, role)` filtered by `eligible` and `!= caller`, sorted by session id, none → `role_vacant {pointer}`;
-   - empty or absent `to` → program-wide snapshot: for each project in P, `Members.LiveInProject`, filter by `eligible` and `!= caller`, then sort by session id; an empty snapshot still publishes (history only; known limitation);
-   - publish via `publishDiscussion(c, "message.send", core.NewMessage{Project: "program:" + P, Kind: kind, Sender: sessionSender(caller), To: <entries as sent, [] when absent>, Recipients: <resolved>, Subject, Body})`. `publish` already dedups recipients keeping the first occurrence. Store `to` as `[]`, never null.
+   - **absent** `to` (no member in the body) → program-wide snapshot (an explicit `to: []` never reaches here: `minItems 1` refuses it as `request_invalid {pointer: /to, reason: format}`, as the contracts plan's catalogue says; analyze r1 I2): for each project in P, `Members.LiveInProject`, filter by `eligible` and `!= caller`, then sort by session id; an empty snapshot still publishes (history only; known limitation);
+   - publish via `publishDiscussion(c, "message.send", core.NewMessage{Project: "program:" + P, Kind: kind, Sender: sessionSender(caller), To: <entries as sent; [] when the member was absent>, Recipients: <resolved>, Subject, Body})`. `publish` already dedups recipients keeping the first occurrence. Store `to` as `[]`, never null.
 2. Project path: unchanged behaviour.
 3. Store widening: `messageStoreShape` `conversation` → message-conversation pattern `^([a-z][a-z0-9-]{0,47}|program:[a-z0-9][a-z0-9-]{0,63})$`; `to` items → the union pattern. Same commit: `docs/design/slice-1-contracts/schemas/store/messaging-messages.schema.json` (`conversation` → `$ref message_conversation`, `to.items` → `$ref message_to_entry`) and the sanctioned `frozen.go` override. `TestStoreShapes` (`messages_test.go:422`) and the frozen-family test must pass.
 4. Check every other reader of `messageRecord.Conversation` and `DeliveryRef.Project` (`git grep -n "Conversation\|\.Project" internal/messaging`): a `program:` value must never reach a project equality that could succeed, a `Scope.Project`, or a project-scoped rule. Program messages are never `request` or `alert`, so obligations, stall and not-begun rules never see them; confirm and note it.
-5. If WP01 omitted the expired-holder step from `msg-program-room-wide`, add one test in `messages_test.go` (risk: an expired-but-unswept holder still receives a program delivery): an expired-lease holder of `<project>:worker` and of the snapshot is excluded while an eligible holder of the same role receives. Otherwise add nothing.
 
 **Files**: `messages.go` (+~120), store schema (+~4), `frozen.go` (sanctioned, +~4).
 
@@ -299,7 +298,7 @@ Every listed id must print `passed`. The gate exit status is expected non-zero u
 | likely | A historical party reads, consumes or replays after revocation | T020 gates and ack replay hook, T019 replay recheck, T021 exclusion |
 | likely | Messaging cap exceeded | Measured delta, same commit |
 | plausible | `Check` and schema disagree on some mutation (`TestSendAndReplyShapes`) | Align both; never weaken the helper |
-| plausible | Snapshot includes an expired-but-unswept holder | Only `eligible()` decides; `LiveIn*` supply candidates |
+| plausible | Snapshot includes an expired-but-unswept holder | Only `eligible()` decides; `LiveIn*` supply candidates; WP02's unit row owns the clause |
 
 ## Reviewer Guidance
 
@@ -309,6 +308,9 @@ Every listed id must print `passed`. The gate exit status is expected non-zero u
 - `Scope` and `Replay` hooks on both `message.send` and `message.reply`; the reply scope comes from the stored parent; `Replay` on `message.ack`.
 - `not_found` on hosted claim, its replay, confirm and reconcile for program deliveries, without changing `recipientDelivery`.
 - The rollback test exercises the **real** handler with several recipients and checks every family plus the program-scoped reservation.
+- Only an absent `to` is program-wide; `to: []` stays a format refusal.
+- No expired-lease Go test here (single owner: WP02).
+- **Reviewer:** Claude Opus (top Claude tier, other vendor than the gpt-6.2-sol implementer: the charter's "author's tier or higher"; mission owner ruling 2026-12-12). Paste the lean posture block above verbatim into the review prompt; two review rounds per checkpoint, one for test-only or tooling fixes.
 
 ## Implementation command
 
@@ -318,4 +320,4 @@ spec-kitty agent action implement WP03 --agent codex --mission program-messaging
 
 ## Branch Strategy
 
-Planning base and final merge target: `feat/program-messaging`. Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane A, day 3, after WP02. Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.
+Planning base and final merge target: `feat/program-messaging`. Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane A, day 3, after WP02 (computed `lane-c` in `lanes.json`). Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.

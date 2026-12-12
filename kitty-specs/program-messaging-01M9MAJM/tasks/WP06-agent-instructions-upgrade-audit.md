@@ -17,6 +17,7 @@ subtasks:
 - T036
 - T037
 - T038
+- T039
 agent: codex
 history:
 - at: '2026-12-12T06:06:47Z'
@@ -145,9 +146,9 @@ The doc must teach exactly the server's rules, not new ones:
 **Steps**:
 1. New untagged test file in package `cli`: `TestProgramMessagingDocCommandsParse` with the risk in its doc comment ("an agent instruction names a command or option the Go CLI refuses, so agents fail at cutover").
 2. Read `../../docs/agents/program-messaging.md` (relative path as `client_test.go:53` does for contracts). Collect every line inside fenced code blocks that starts with `agent-bus `. Fail if fewer than 10 are found (guards against a silently empty extraction; the doc has more).
-3. Substitute placeholders with sample values: `<C>` → `example-conversation`, `<P>` → `example-program`, `<D>` → 64 hex `a`, `<M>` → `m-` + 26 `a`, `<F>`/`<K>` → `-` or `example.txt` as each option needs, `<SEQ>` → `1`, `<N>` → `10`, `<S>` → `30`, `<project>` → `example-project`, `<S-ID>` → `s-` + 26 `a`. Any remaining `<…>` fails the test with the line number.
+3. Substitute placeholders with sample values: `<C>` → `example-conversation`, `<P>` → `example-program`, `<D>` → 64 hex `a`, `<M>` → `m-` + 26 `a`, `<F>` → `-`, `<K>` → `example.txt` (never `-` for both: two stdin readers are `usage_invalid`, `grammar_test.go:53`; analyze r1 U2), `<SEQ>` → `1`, `<N>` → `10`, `<S>` → `30`, `<project>` → `example-project`, `<S-ID>` → `s-` + 26 `a`. Any remaining `<…>` fails the test with the line number.
 4. Split with `strings.Fields` (the doc avoids quotes in commands), drop the leading `agent-bus`, call `parseArgs(args)`; require a nil refusal and a non-empty operation; report the doc line number on failure.
-5. Assert that the two program notice commands (`governance inspect --conversation <C> --scope program:<P>` and `governance acknowledge --conversation <C> --scope program:<P> --digest <D>`) are among the parsed lines (the notice template is parsed through the doc; the import graph gate, `TestImportGraph` in `internal/buildgate`, forbids importing `internal/messaging` from `internal/cli`, so do not import it).
+5. Assert that the two program notice commands are among the parsed lines, matched **by prefix** on the placeholder text before substitution (a doc line may append `--json`): one line starts with `agent-bus governance inspect --conversation <C> --scope program:<P>` and one with `agent-bus governance acknowledge --conversation <C> --scope program:<P> --digest <D>` (the notice template is parsed through the doc; the import graph gate, `TestImportGraph` in `internal/buildgate`, forbids importing `internal/messaging` from `internal/cli`, so do not import it).
 6. Keep the test small (~60 lines). No golden file.
 
 **Validation**: `go test ./internal/cli -run TestProgramMessagingDocCommandsParse`; temporarily break one option in a local copy of the doc to see it fail, then restore (do not commit the break).
@@ -179,6 +180,23 @@ The doc must teach exactly the server's rules, not new ones:
 2. Lean audit over the mission diff (`git diff 98388b5...HEAD -- internal cmd docs/design docs/agents`): list any product function, branch or option with no owning vector or test, or with no normal-use path; list the measured product line deltas per package against the plan's estimate (messaging +300 to +400, wake +130 to +180, governance +40 to +60, membership +20 to +35, storage +10, cli +20 to +35, api +5; harness +40 to +70) and every cap raise with its reason. Do not edit other WPs' files; report.
 3. Put both in the completion note to the driver (it goes to the lead for the mission review). No report file in the repository.
 
+### Subtask T039: Joined-candidate gate (analyze r1 C1)
+
+**Purpose**: Each earlier WP ran only its own slices on its own candidate; slice-6 and the tagged suites never ran on the mission. Prove the joined mission (all six WPs) against every slice gate CI runs before WP06 is done.
+
+**Steps**:
+1. In this WP's lane worktree (computed `lane-f`; it contains WP01-WP05 via `lane-d` and `lane-e`, plus your own commits), with your T035/T036 commits in place, run the `quickstart.md` section "Joined candidate" **exactly**: it builds the contract-clock candidate, the release control, the tagged candidate and hosted-integration test binary, the format-2 pin (`7e40c52`) and the slice-4 base pin (`8a5cd96`) from `git archive`, all under `$HOME/agent-notes/agent-bus-go-p5/pm-bin/WP06-joined` (0700), then runs:
+   - slice 1: `--logical-time … --select all-ci --require-zero-gaps docs/design/slice-1-contracts` (`ci.yml:144`), exit 0;
+   - slice 4: the base run on the `8a5cd96` tree with `grep -Fx 'passed (60)'`, then the candidate run with `--logical-time … --require-zero-gaps --require-zero-exclusions --trace-steps` and the hosted environment of `ci.yml:396-403`, then `passed (82)`, `product failures (0)`, `harness gaps (0)`, `declared OS exclusions (0)` and the `hosted.json` id and step greps of `ci.yml:409-424`;
+   - slice 4a: `--logical-time … --select all-ci --require-zero-gaps docs/design/slice-4a-contracts` (`ci.yml:308`), exit 0, `wake-program-event` under `passed`;
+   - slice 5: `--logical-time … --select all-ci --require-zero-gaps docs/design/slice-5-contracts` (`ci.yml:521`), exit 0;
+   - slice 6: the untagged release build with `--select all-ci-local --require-zero-gaps docs/design/slice-6-contracts`, exit 0 (CI's `--select all-ci --require-opt-in` at `ci.yml:608` probes the user service manager only under `GITHUB_ACTIONS=true`; locally it would fail on the opt-in or touch the host service manager, C-003; the `service:ci-only` vectors run in the PR's CI);
+   - `go test ./...` (untagged), `go test -tags contractclock ./...`, `go test -count=1 -tags hostedintegration ./internal/contract`, and `go test -mod=readonly -count=1 -tags hostedintegration ./internal/api ./internal/cli ./internal/install ./internal/hostedtransport/... ./internal/membership`.
+2. Any red **blocks WP06**: do not mark it done and do not edit another WP's files. Report the failing gate, vector id and step pointer (or test name) with a minimal reproduction to the driver; the lead routes the fix to the owning WP.
+3. Record in the completion note: the lane HEAD sha, each gate's summary lines (`passed (N)`, `product failures (N)`, `harness gaps (N)`, `declared OS exclusions (N)`), each suite's result, and the log directory. Logs stay under `~/agent-notes`; nothing is committed. Remove the extracted pin trees afterwards.
+
+**Validation**: every gate and suite above green on the joined candidate.
+
 ## Verification (literal commands)
 
 ```sh
@@ -189,11 +207,12 @@ go test ./internal/cli ./internal/buildgate
 go test ./...                                                      # untagged, once before marking done
 ```
 
-No freeze row, pin or cap changes in this WP. No vectorgate run is scheduled here (the full gates ran in WP04 and WP05); the upgrade run (T037) is the real-binary check.
+No freeze row, pin or cap changes in this WP. The real-binary checks are the upgrade run (T037) and the joined-candidate gate (T039: every slice vectorgate CI runs plus the tagged suites, per `quickstart.md` "Joined candidate").
 
 ## Definition of Done
 
-- T035-T038 recorded done (`spec-kitty agent tasks mark-status`, by the driver).
+- T035-T039 recorded done (`spec-kitty agent tasks mark-status`, by the driver).
+- Joined-candidate gate (T039) green: slices 1, 4 (`passed (82)`, base `passed (60)`), 4a, 5 and 6 (`all-ci-local`), the untagged and tagged suites; summaries in the completion note.
 - `docs/agents/program-messaging.md` committed; every `agent-bus` line in it parses (test green), including the two program notice commands.
 - Baseline upgrade run completed on an isolated root, evidence archived under `~/agent-notes/agent-bus-go-p5/pm-evidence/upgrade-run/` after a clean key-name scan; roots removed.
 - Known limitations in the doc; lean audit and line deltas in the completion note.
@@ -214,6 +233,9 @@ No freeze row, pin or cap changes in this WP. No vectorgate run is scheduled her
 - The test parses every command line through `parseArgs`, cannot pass on an empty extraction, and does not import `internal/messaging`.
 - The upgrade evidence README shows the four records surviving, the baseline refusing the widened clone with `record_corrupt`, the candidate opening it, and the snapshot restore; nothing from the run is committed.
 - The lean audit lists untested machinery and every cap overrun with its reason.
+- The completion note carries the T039 summary lines for slices 1, 4, 4a, 5 and 6 and the four suites on the lane HEAD named; a red gate means not approved.
+- The doc test substitutes `<K>` with `example.txt` (not `-`) and matches the notice commands by prefix.
+- **Reviewer:** Claude Opus (top Claude tier, other vendor than the gpt-6.2-sol implementer: the charter's "author's tier or higher"; mission owner ruling 2026-12-12). Paste the lean posture block above verbatim into the review prompt; two review rounds per checkpoint, one for test-only or tooling fixes.
 
 ## Implementation command
 
@@ -223,4 +245,4 @@ spec-kitty agent action implement WP06 --agent codex --mission program-messaging
 
 ## Branch Strategy
 
-Planning base and final merge target: `feat/program-messaging`. Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane B, day 5, after WP04 and WP05. Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.
+Planning base and final merge target: `feat/program-messaging`. Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane B, day 5, after WP04 and WP05 (computed `lane-f` in `lanes.json`). Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.

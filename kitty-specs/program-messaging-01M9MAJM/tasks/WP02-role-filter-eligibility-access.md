@@ -100,7 +100,7 @@ Grounding (base `98388b5`; verify before editing):
 - No live host changes; only isolated roots (C-003). Never touch the Python bus, a live Go root, `~/.codex`, or any bearer, token or state file. Never print the process environment.
 - No bare `#N` issue references in code, comments or commits (use IDs such as PD-12, R-e, D84, or `kentonium3/agent-bus#N`).
 - Request and store shapes are compared with their schemas in the untagged suite (`governance/shapes_test.go:17-100`); the frozen format-3 families must equal the live ones (`internal/storage/migrate/families_test.go:21`). Change shape, schema and `frozen.go` override in the **same commit** (staging rule, PD-15).
-- Caps: raise a row in `internal/buildgate/gates_test.go` only by the **measured** delta, with the reason in the row comment, in the same commit. Expected: governance, membership (5,228/5,232 at base: it will need raising), messaging. Never compress code to fit.
+- Caps: raise a row in `internal/buildgate/gates_test.go` only by the **measured** delta, with the reason in the row comment, in the same commit. Expected: governance, membership (5,228/5,232 at base: it will need raising), messaging; and `api` if the `wire.go` adapters push it over (analyze r1 O3). Never compress code to fit.
 - Every test names the risk it guards; one owning test per behaviour. The vectors own integrated behaviour; Go tests here own only what vectors cannot reach.
 - `gofmt -l .` must print nothing before every push.
 
@@ -128,7 +128,7 @@ posture: lean-delivery@1 body:sha256:b80b2dba46e1504ac6ac985259cd10397063614701d
 |---|---|---|
 | `internal/cli/slice2.go` (WP04) | **Expected to be unnecessary.** The plan allows it "only if the export file is parsed in Go rather than by schema". Verified at tasks time: `internal/cli/grammar.go:230-235` sends the `program.configure` export file verbatim as the request body, so `role_filter` reaches the server with no CLI change. Touch `slice2.go` only if a test proves otherwise, and record why | `role_filter` must reach `program.configure`; WP02 runs before WP04 in lane A |
 
-Note (deviation recorded in tasks.md): the plan's "CLI export-file input schema" has no file of its own; the export file **is** the HTTP request body, validated by `schemas/http/program.configure.request.schema.json`. No other schema exists to edit.
+Note (tasks-time deviation 3, folded into plan r4): the plan's "CLI export-file input schema" has no file of its own; the export file **is** the HTTP request body, validated by `schemas/http/program.configure.request.schema.json`. No other schema exists to edit.
 
 ## Authority and security rules that apply
 
@@ -207,13 +207,14 @@ From `data-model.md` "Eligibility and access" and the contracts plan "Authority 
 2. `internal/messaging/api.go`: add `Programs Programs` to `Deps` and a `SetPrograms` setter; add `LiveInProject(tx, project string) ([]string, error)` to the `Members` interface (candidates only; `eligible` decides).
 3. `internal/membership/sessions.go`: implement `LiveInProject` next to `LiveInRole` (`presence.go:116` pattern, but in `sessions.go`): sessions of the project whose state is live. It returns candidates only; it does **not** check the lease deadline.
 4. `internal/api/wire.go`: an adapter (like `programViews` and `messageStanding`) that implements `messaging.Programs` from governance `Program` and membership `Standing(tx, session, "program:"+id)` (`standing.go:59`); wire it with `SetPrograms` before use.
-5. `eligible(tx, sessionID string, p ProgramPolicy, now time.Time) (bool, error)`: session exists; state `idle` or `working`; `lease_deadline` parsed and **after** `now` (no write side effect; never call `Authorize`); project in `p.Projects`; role admitted; `s.deps.Standing.Standing(tx, id).Current`; program acknowledgement digest equals `p.Digest`.
-6. `access(c *op.Call, programID string, read bool) (ProgramPolicy, error)`: the refusal order from "Authority and security rules" above. For reads include the project-standing check; for writes the caller has passed `requireStanding` already. The program-acknowledgement refusal sets `next_step.command` to `agent-bus governance inspect --conversation <C> --scope program:<P>` using the caller's `ConversationRef` (`core.SessionView.ConversationRef`, `core/types.go:8`). Also expose a small `programOf(conversation string) (string, bool)` helper for `program:` conversations; WP03 and WP04 use it.
-7. Keep everything here unexported unless WP03/WP04 need it inside the package (they do; same package).
+5. Naming: `eligible()` and the `Programs` port are new. They are **not** the existing messaging `Eligibility` port (`internal/messaging/api.go:31`, `Check(tx, project, sessionID, opts core.EligibilityOptions)`, the project work-assignment eligibility). Do not extend, reuse or rename that port, and keep the two names distinct in code and comments.
+6. `eligible(tx, sessionID string, p ProgramPolicy, now time.Time) (bool, error)`: session exists; state `idle` or `working`; `lease_deadline` parsed and **after** `now` (no write side effect; never call `Authorize`); project in `p.Projects`; role admitted; `s.deps.Standing.Standing(tx, id).Current`; program acknowledgement digest equals `p.Digest`.
+7. `access(c *op.Call, programID string, read bool) (ProgramPolicy, error)`: the refusal order from "Authority and security rules" above. For reads include the project-standing check; for writes the caller has passed `requireStanding` already. The program-acknowledgement refusal sets `next_step.command` to `agent-bus governance inspect --conversation <C> --scope program:<P>` using the caller's `ConversationRef` (`core.SessionView.ConversationRef`, `core/types.go:8`). Also expose a small `programOf(conversation string) (string, bool)` helper for `program:` conversations; WP03 and WP04 use it.
+8. Keep everything here unexported unless WP03/WP04 need it inside the package (they do; same package).
 
 **Files**: `program_access.go` (new, ~90-120 lines), `api.go` (+~6), `sessions.go` (+~12), `wire.go` (+~20).
 
-**Validation**: `program_access_test.go` (new) owns the predicate at unit level: one table row per clause, each row naming its risk, including **expired-but-unswept lease** (the one clause no all-ci vector can reach), role filtered, project removed, project acknowledgement stale, program acknowledgement stale and none, and a positive row. Plus one case for the `access` refusal order (not_found → not_member → project standing → program acknowledgement with the exact command). Use the existing messaging test helpers (`internal/messaging/helpers_test.go`) and fakes; no server.
+**Validation**: `program_access_test.go` (new) owns the predicate at unit level: one table row per clause, each row naming its risk, including **expired-but-unswept lease** (the one clause no all-ci vector can reach; this row is its **single owner** across the mission: no vector step and no WP03 Go test duplicates it, plan r4 / analyze r1 C3; the row names the risk "an expired-but-unswept holder receives or reads program content" and the positive row is an eligible holder of the same project and role), role filtered, project removed, project acknowledgement stale, program acknowledgement stale and none, and a positive row. Plus one case for the `access` refusal order (not_found → not_member → project standing → program acknowledgement with the exact command). Use the existing messaging test helpers (`internal/messaging/helpers_test.go`) and fakes; no server.
 
 ### Subtask T014: The program stale notice
 
@@ -234,7 +235,7 @@ From `data-model.md` "Eligibility and access" and the contracts plan "Authority 
 **Purpose**: Prove nothing frozen broke and record measured cap deltas.
 
 **Steps**:
-1. Measure and raise `governance`, `membership`, `messaging` rows in `internal/buildgate/gates_test.go` (around `:35-37`) by the measured delta only, reason in the comment ("program-messaging WP02: role filter, eligibility, notice, +N measured"). Do not touch other rows.
+1. Measure and raise `governance`, `membership`, `messaging` rows in `internal/buildgate/gates_test.go` (around `:35-37`) by the measured delta only, reason in the comment ("program-messaging WP02: role filter, eligibility, notice, +N measured"). Raise the `api` row the same way only if `go test ./internal/buildgate` shows the `wire.go` adapters exceed it (analyze r1 O3). Do not touch other rows.
 2. Build the candidate and run the slice-1 vectorgate (commands below). Required green in this WP: the five existing program vectors `program-standing`, `program-configure-unchanged`, `program-unknown`, `program-standing-gone`, `program-standing-readd` (with WP01's notice deltas), and every vector that was green before WP02. New `msg-program-*` failures are expected until WP03/WP04.
 3. Run the untagged suite once.
 
@@ -289,6 +290,9 @@ The format-2 pin (`FORMAT2_PIN` in `.github/workflows/ci.yml:12`) is built from 
 - `role_filter` is `omitempty` in both the digest input and the projections; `program-configure-unchanged` stays byte-identical.
 - The notice body carries no directive text, and the project body is byte-identical to `98388b5`.
 - Only owned files changed (or the expected-unused sanctioned `slice2.go` edit, with a reason).
+- `eligible()`/`Programs` are separate from the existing `Eligibility` port (`api.go:31`), which is unchanged.
+- The expired-lease row in `program_access_test.go` exists and is the only test of that clause.
+- **Reviewer:** Claude Opus (top Claude tier, other vendor than the gpt-6.2-sol implementer: the charter's "author's tier or higher"; mission owner ruling 2026-12-12). Paste the lean posture block above verbatim into the review prompt; two review rounds per checkpoint, one for test-only or tooling fixes.
 
 ## Implementation command
 
@@ -298,4 +302,4 @@ spec-kitty agent action implement WP02 --agent codex --mission program-messaging
 
 ## Branch Strategy
 
-Planning base and final merge target: `feat/program-messaging`. Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane A, day 2, after WP01. Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.
+Planning base and final merge target: `feat/program-messaging`. Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane A, day 2, after WP01 (computed `lane-b` in `lanes.json`). Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.

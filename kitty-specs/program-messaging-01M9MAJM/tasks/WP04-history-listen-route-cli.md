@@ -46,6 +46,8 @@ owned_files:
 - internal/cli/slice2.go
 - internal/cli/client.go
 - internal/cli/client_test.go
+- internal/cli/commands_test.go
+- internal/cli/grammar_test.go
 - internal/contracttest/run/timing.go
 - internal/contracttest/run/harness.go
 - docs/design/slice-5-contracts/schemas/local/log-line.schema.json
@@ -91,7 +93,8 @@ Grounding (base `98388b5`; confirm before editing):
 - `internal/api/routes_test.go:11` `TestTransportTable`, rows around `:52` and `:67-68`.
 - `internal/api/logops_test.go:30` `TestRoutedOperationLogSchema` checks every route's operation name against `slice-5-contracts/schemas/local/log-line.schema.json` (its operation enum lists `message.read` at `:53`, `program.configure`/`program.status` at `:58-59`).
 - `internal/storage/scan.go:12-14` `Scan` (prefix), `:42-44` `ScanTo` (upper bound), `:46-83` `scan`.
-- `internal/cli/commands.go:65-120` `define` (option specs, `wait` → `wait_seconds` at `:112-113`); `:222-224` `message.send`, `message.reply`, `message.read`. No command uses an optional repeated option (`[x:Y...]`) today.
+- `internal/cli/commands.go:65-120` `define` (option specs, `wait` → `wait_seconds` at `:112-113`); `:222-224` `message.send`, `message.reply`, `message.read`. The spec form for an optional repeated option is `[name:V]...` (the `...` **outside** the bracket): `define` strips a trailing `...` before trimming the brackets (`:76-77`), and `message.ack` already uses `[delivery:D]...` (`:225`). `[name:V...]` would not parse as repeated.
+- `internal/cli/commands_test.go:61` lists every command's options in order (exhaustive: `len(rows) != len(commands)` fails) and asserts `len(resultShapes) == 48` (`:113`); `grammar_test.go:13` `TestGrammar` table.
 - `internal/cli/slice2.go:3-18` slice-2 commands and the CLI result-shape registration from `readResultSchema("cli", op)`.
 - `internal/cli/client.go:151-156` the socket deadline is extended only for `message.read`; `client_test.go:350` `TestLongPollDeadline`.
 - `internal/contracttest/run/timing.go:89-145` `sendVectorHTTP` holds only `/v1/message/read` and only for `heldPollVector()` ids (`:138-145`); `harness.go:85` schedules the action only for `msg-held-read`. The hold needs the clock wire, i.e. a `-tags contractclock` binary and `--logical-time`.
@@ -196,13 +199,14 @@ No other cross-WP edit.
 
 **Steps**:
 1. `internal/cli/slice2.go`: add `define("program.read", get, sessionBearer, 200, false, "conversation:C program:P [after:SEQ] [limit:N] [wait:S]", "")`. The init loop registers the CLI result shape from `schemas/cli/program.read.response.schema.json`.
-2. `internal/cli/commands.go:222` `message.send`: add `[program:P]` and make `to` optional-repeated: `"conversation:C kind:K [to:A...] [program:P] [subject:T] body-file:F|-"`. Teach `define`'s spec parser the optional repeated form `[name:V...]` if it does not parse today (verify with `parseArgs`, `grammar.go:20`). The server enforces "`to` required without `program`" through the schema; the CLI need not duplicate it unless an existing CLI vector requires `usage_invalid` for a missing `--to` (check `slice-1-contracts/vectors/cli*.json`; if one does, keep that refusal when `--program` is absent).
+2. `internal/cli/commands.go:222` `message.send`: add `[program:P]` and make `to` optional-repeated in the existing form (analyze r1 I1): `"conversation:C kind:K [to:A]... [program:P] [subject:T] body-file:F|-"`. `define` already parses `[name:V]...` (as `message.ack`'s `[delivery:D]...`); do **not** change the spec parser. The server enforces "`to` required without `program`" through the schema; the CLI need not duplicate it unless an existing CLI vector requires `usage_invalid` for a missing `--to` (check `slice-1-contracts/vectors/cli*.json`; if one does, keep that refusal when `--program` is absent).
 3. `program` must map to the body member `program` for `message.send` and to the query member `program` for `program.read` (check `define`'s member mapping at `:75-118`).
 4. `internal/cli/client.go:151`: extend the deadline rule to `cmd.operation == "message.read" || cmd.operation == "program.read"`.
 5. `internal/cli/client_test.go:350` `TestLongPollDeadline`: add the `program.read` case alongside `message.read` (same table form; risk: the CLI socket times out before a held program listen returns). This test owns socket headroom only.
-6. Check `internal/cli/shapes_test.go`, `help_test.go` and `grammar_test.go` stay green; add a `TestGrammar` row only if the new optional-repeated form needs one owning case (`message send --conversation c --kind note --program p --body-file -` parses; `message send --conversation c --kind note --body-file -` behaves as decided in step 2).
+6. `internal/cli/commands_test.go` (owned): the exhaustive option list changes. Update the `message.send` row to `message.send conversation kind to program subject body-file` (the spec order of step 2), add a `program.read conversation program after limit wait` row at the position `program.read` takes in the command table, and raise the result-shape count `48` → `49` for the new CLI result shape. Do not change any other row.
+7. `internal/cli/grammar_test.go` (owned): add at most one `TestGrammar` row (risk: a program send without `--to` fails to parse): `message send --conversation c --kind note --program p --body-file -` parses to `message.send`; the existing `repeatable` row keeps covering repeated `--to`. Keep `shapes_test.go` and `help_test.go` green (not yours; if one goes red, stop and report).
 
-**Files**: `slice2.go` (+1), `commands.go` (+~10), `client.go` (+1), `client_test.go` (+~5).
+**Files**: `slice2.go` (+1), `commands.go` (+1), `client.go` (+1), `client_test.go` (+~5), `commands_test.go` (+~3), `grammar_test.go` (+~1).
 
 **Validation**: `go test ./internal/cli`.
 
@@ -271,7 +275,7 @@ The command shape is `quickstart.md`'s plus `--logical-time` (as `.github/workfl
 |---|---|---|
 | likely | New route missing from the slice-5 enums | T025 with `TestRoutedOperationLogSchema` |
 | likely | A held read releases content after revocation | Access in the handler, rerun per snapshot; `msg-program-held-revoked` |
-| plausible | The CLI spec parser has no optional-repeated form | Add it minimally in `define`; one grammar row |
+| plausible | The optional-repeated spec is written `[to:A...]` and silently stops repeating | Use `[to:A]...` (the `message.ack` form); `commands_test.go` and one grammar row |
 | plausible | The listen vectors flake without the barrier | T027 hold plus `--logical-time` |
 | rare | Full scan cost from cursor 0 | Known limitation |
 
@@ -280,7 +284,8 @@ The command shape is `quickstart.md`'s plus `--logical-time` (as `.github/workfl
 - `programRead` calls WP02's `access` in read mode on every invocation and returns `items: []` (never null) on an empty page.
 - Items are `{message: messageView}` only; no delivery, retry key or digest.
 - `ScanFrom` bound semantics are inclusive of the lower key and ascending.
-- CLI: `--to` optional only as decided in T026 step 2; `program.read` deadline extended exactly like `message.read`.
+- CLI: the spec is `[to:A]...` (not `[to:A...]`), the parser is unchanged, `--to` optional only as decided in T026 step 2; `program.read` deadline extended exactly like `message.read`; `commands_test.go` rows and the `49` result-shape count match.
+- **Reviewer:** Claude Opus (top Claude tier, other vendor than the gpt-6.2-sol implementer: the charter's "author's tier or higher"; mission owner ruling 2026-12-12). Paste the lean posture block above verbatim into the review prompt; two review rounds per checkpoint, one for test-only or tooling fixes.
 - Harness changes are set-membership additions to the existing hold, not a new mechanism.
 - The slice-4b pin regeneration is in the same commit as the slice-5 schema edits.
 
@@ -292,4 +297,4 @@ spec-kitty agent action implement WP04 --agent codex --mission program-messaging
 
 ## Branch Strategy
 
-Planning base and final merge target: `feat/program-messaging`. Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane A, day 4, after WP03. Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.
+Planning base and final merge target: `feat/program-messaging`. Execution worktrees are allocated per computed lane from `lanes.json`; this WP is plan lane A, day 4, after WP03 (computed `lane-d` in `lanes.json`). Never commit on `kitty/mission-*`; commit only in this WP's lane worktree.
