@@ -236,10 +236,20 @@
       "last_event_id": "01M9MSCK6JGQS15T0PFGVHKZA8",
       "last_transition_at": "2026-12-12T09:29:47.265884+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-12T09:34:02Z – codex:gpt-6.1-sol:implementer-ivan – shell_pid=3156328 – Lean audit (posture rule 6), 2026-12-12. Budgets: cli 7199->7712 (+513: enroll advance and restart +420, retained-ack recovery +78, EnrollJoin +6, grammar +4, text output +3, review fixes +2), 153 over the plan's +235..360 upper estimate, recorded as an overrun; launcher 797->800 (+3, ProviderArgs extraction, exact cap); install +155 within its +107..175 estimate, cap unchanged. Tests: exactly N1-N4 new top-level, E1 extended; existing test setups adjusted only under lead rulings (membership join tests, intents row). Transitional code: none. Non-normal-use machinery: test support only (injected enrollment sleeper, helper-process provider, vector path vars); nothing to cut. C-001 confirmed: no Windows launcher, managed seat or ConPTY code. Round overruns: WP01 3 implementation rounds + review cap with one lead-approved fix; WP03 5 implementation rounds (Codex sandbox cannot run socket tests; orchestrator ran them each round) + 2 review rounds, approved in round 2. Follow-up kentonium3/agent-bus#170 (intent ordering root cause). Proof: Linux local outside sandbox (full suite, contractclock, hostedintegration, validators, ratchets TestRestart and TestLaunchReadinessKeepsChallengePrivate, real binary 322/331 vectors with 5 st-migrate needing a format-2 secondary binary and 4 pending); Windows and macOS from PR CI; native acceptance by the lead."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 3156328,
-      "shell_pid_created_at": "1797067782.69"
+      "shell_pid_created_at": "1797067782.69",
+      "subtasks": {
+        "T035": "done",
+        "T036": "done",
+        "T037": "done",
+        "T038": "done",
+        "T039": "done"
+      }
     }
   }
 }
