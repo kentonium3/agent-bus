@@ -38,10 +38,10 @@
       "criterion_id": "FR-004",
       "description": "Verify FR-004 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "N1 quoting rows (space, $, quote, smart quote, backtick, semicolon, canary file) for POSIX and PowerShell forms; PowerShell execution itself proven by the Windows CI run of N1.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-12T09:37:38.282151+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
