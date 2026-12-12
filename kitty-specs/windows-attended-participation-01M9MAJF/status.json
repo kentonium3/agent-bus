@@ -159,7 +159,7 @@
     },
     "WP05": {
       "actor": "user",
-      "agent": "claude:opus:reviewer",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -173,6 +173,7 @@
         "Approved (claude opus 5.5 independent review of codex gpt-6.1-sol, 2026-12-12). Tests install/cli/launcher green; GOOS=windows vet clean; buildgate exact cli 7206, launcher 800 measured; vectors cl-launch-new/resume pass, cl-launch-unsafe red as expected until WP06. Non-blocking: R1-1 (plausible) launch print never republishes an existing wake file whose command differs from the running binary, so the contract busy row is unreachable for launch print - lead to rule fold-in-WP06 or contract amendment; R1-2 (plausible, UX) PowerShell if-form gives no message when the directory change fails, and N1 has not yet been observed on Windows PowerShell 5.1/7; R1-3 (rare) render.go and cli budget-line merge adjacency with WP03, which is in_progress; R1-4 (rare) LookPath failure reported as unsupported with floor data."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/windows-attended-participation-01M9MAJF-coord/kitty-specs/windows-attended-participation-01M9MAJF/tasks/WP05-launch-print-command/review-cycle-2.md",
         "reference": "review-cycle://windows-attended-participation-01M9MAJF/WP05-launch-print-command/review-cycle-2.md",
@@ -180,16 +181,16 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1985692,
-      "shell_pid_created_at": "1797060248.89",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T023": "done",
-        "T024": "done",
-        "T025": "done",
-        "T026": "done",
-        "T027": "done",
-        "T028": "done",
-        "T029": "done"
+        "T023": "planned",
+        "T024": "planned",
+        "T025": "planned",
+        "T026": "planned",
+        "T027": "planned",
+        "T028": "planned",
+        "T029": "planned"
       }
     },
     "WP06": {
