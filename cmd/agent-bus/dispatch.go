@@ -13,6 +13,9 @@ import (
 var controllerConfig = func(root string) api.Config { return api.Config{Root: root} }
 var readHostedSeats = api.HostedSeatSnapshot
 var commandClock interface{ Now() time.Time }
+var hostedAttach entryPoint
+var hostedMaintain func([]string, io.Writer, io.Writer) int
+var hostedPair cli.HostedPairHandler
 
 func init() {
 	commandMain = controllerDispatch(install.CheckHostedTarget)
@@ -68,6 +71,15 @@ func withHosted(cfg api.Config, check install.HostedTargetCheck) api.Config {
 
 func dispatch(handlers cli.Handlers) entryPoint {
 	return func(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+		if len(args) >= 2 && args[0] == "hosted" && args[1] == "pair" {
+			return cli.HostedPairMain(args, stdin, stdout, hostedPair)
+		}
+		if hostedAttach != nil && len(args) >= 2 && args[0] == "hosted" && args[1] == "attach" {
+			return hostedAttach(args[2:], stdin, stdout, stderr)
+		}
+		if hostedMaintain != nil && len(args) >= 2 && args[0] == "hosted" && args[1] == "maintain" {
+			return hostedMaintain(args[2:], stdout, stderr)
+		}
 		return cli.MainWithClock(args, stdin, stdout, stderr, handlers, commandClock)
 	}
 }

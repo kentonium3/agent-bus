@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"runtime"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -27,14 +28,16 @@ func emptyPoll(result any) (bool, error) {
 
 func (h *handler) execute(ctx context.Context, operation op.Op, input requestInput) (reply, error) {
 	if operation.Wait == nil {
-		out, err := h.snapshot(ctx, operation, input, false)
+		out, err := h.snapshot(ctx, operation, input, false, false)
 		if err != nil || out.hostedSeat == "" {
 			return out, err
 		}
-		return reply{}, h.admitHosted(ctx, out.hostedSeat)
+		return h.admitHosted(ctx, out.hostedSeat, out.hostedProvider, func() (reply, error) {
+			return h.snapshot(ctx, operation, input, false, true)
+		})
 	}
 	_, changed := h.app.Notifier.Subscribe()
-	out, err := h.snapshot(ctx, operation, input, false)
+	out, err := h.snapshot(ctx, operation, input, false, false)
 	if err != nil || out.pollUntil.IsZero() {
 		return out, err
 	}
@@ -55,20 +58,20 @@ func (h *handler) execute(ctx context.Context, operation op.Op, input requestInp
 		if !expired {
 			_, changed = h.app.Notifier.Subscribe()
 		}
-		out, err = h.snapshot(ctx, operation, input, !expired)
+		out, err = h.snapshot(ctx, operation, input, !expired, false)
 		if expired || err != nil || out.pollUntil.IsZero() {
 			return out, errors.Join(err, input.poll.Finished(at))
 		}
 	}
 }
 
-func (h *handler) admitHosted(ctx context.Context, seat string) error {
+func (h *handler) admitHosted(ctx context.Context, seat, provider string, start func() (reply, error)) (reply, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return reply{}, err
 	}
 	port := h.app.Hosted
 	if port == nil || port.Acquire == nil {
-		return hostedAdmissionRefusal(seat, nil)
+		return reply{}, hostedAdmissionRefusal(seat, nil)
 	}
 	feature, health, unlock, err := port.Acquire()
 	if unlock != nil {
@@ -78,33 +81,33 @@ func (h *handler) admitHosted(ctx context.Context, seat string) error {
 	if refusal != nil && refusal.Code == contract.CodeBusy {
 		busy := contract.Refuse(contract.CodeBusy)
 		busy.RetryAfter = 1
-		return busy
+		return reply{}, busy
 	}
 	if health == "unsafe" && err == nil {
 		err = contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": "config"})
 	}
 	if err != nil || unlock == nil || health != "ok" {
-		return hostedAdmissionRefusal(seat, err)
+		return reply{}, hostedAdmissionRefusal(seat, err)
 	}
 	if !feature.Present || !feature.Enabled {
 		command := "agent-bus controller configure --root ROOT --hosted-backend on"
 		if !feature.Present {
 			command += " --hosted-program <absolute-t3-program> --hosted-home <absolute-t3-home>"
 		}
-		return contract.Refuse(contract.CodeDisabled).WithCommand(command)
+		return reply{}, contract.Refuse(contract.CodeDisabled).WithCommand(command)
 	}
 	if port.CheckTarget != nil {
 		if err := port.CheckTarget(feature); err != nil {
-			return hostedAdmissionRefusal(seat, err)
+			return reply{}, hostedAdmissionRefusal(seat, err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return reply{}, err
 	}
-	if !core.HostedLaunchAllowed() {
-		return hostedAdmissionRefusal(seat, nil)
+	if !core.HostedLaunchAllowed(runtime.GOOS, provider) {
+		return reply{}, hostedAdmissionRefusal(seat, nil)
 	}
-	return errors.New("hosted admission with launch enabled is unimplemented")
+	return start()
 }
 
 func hostedAdmissionRefusal(seat string, err error) error {

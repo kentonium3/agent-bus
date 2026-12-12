@@ -2,6 +2,7 @@ package fixture
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -219,6 +220,8 @@ func HostedTransport(trust []byte) (*http.Transport, error) {
 
 type HostedSeat struct {
 	Project, Seat, Role, Machine, Driver, Workspace, Instructions string
+	LaunchJoinSeconds                                             int
+	RetirementSeconds                                             int
 }
 
 func (s HostedSeat) Provision(post func(path, key string, body map[string]any) []byte) error {
@@ -226,8 +229,8 @@ func (s HostedSeat) Provision(post func(path, key string, body map[string]any) [
 	export := map[string]any{
 		"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": "1"}, "project": s.Project,
 		"roles": []core.RoleEntry{{Role: s.Role, Limit: 4, Capacity: 2, Instructions: s.Instructions, Grants: []string{"send"}}},
-		"expiry": core.Expiry{SessionLeaseSeconds: 60, HeartbeatSeconds: 10, RetirementSeconds: 120, ObservationIntervalSeconds: 10,
-			HandoverLeaseSeconds: 30, JoinIntentSeconds: 60, LaunchJoinSeconds: 30, StallNotBegunSeconds: 20},
+		"expiry": core.Expiry{SessionLeaseSeconds: 60, HeartbeatSeconds: 10, RetirementSeconds: cmp.Or(s.RetirementSeconds, 120), ObservationIntervalSeconds: 10,
+			HandoverLeaseSeconds: 30, JoinIntentSeconds: 60, LaunchJoinSeconds: cmp.Or(s.LaunchJoinSeconds, 30), StallNotBegunSeconds: 20},
 	}
 	var plan struct {
 		Data struct {

@@ -1,0 +1,55 @@
+{
+  "accept_commit": "38abd58edb72748c837bd712fcbb09b6a25a1810",
+  "acceptance_history": [
+    {
+      "accept_commit": "38abd58edb72748c837bd712fcbb09b6a25a1810",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-11T20:24:11.410743+00:00",
+      "accepted_by": "claude:claude-opus-5-5",
+      "accepted_from_commit": "e976b17c3509da367979596a6a375bbe13c69182",
+      "path_conventions_waived": {
+        "reason": "agent-bus is a Go module: code under cmd/ and internal/, tests beside the code (*_test.go); there is no src/ or tests/ directory. Waived as on earlier agent-bus missions (lead ruling 2026-12-11)."
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-11T20:24:11.410743+00:00",
+  "accepted_by": "claude:claude-opus-5-5",
+  "accepted_from_commit": "e976b17c3509da367979596a6a375bbe13c69182",
+  "baseline_merge_commit": "12bcbf244f835e0bcad41cec892046d968a59587",
+  "contracts": "none",
+  "contracts_rationale": "The contract surfaces this mission changes live in the repository's frozen design tree, not in contracts/: superseding freeze rows D78 (public reservation_view predecessor_launch_id) and D79 (promoted hosted request and reply surfaces) in docs/design/slice-1-contracts/freeze.md, the slice-1 common schema, the hosted vectors (docs/design/slice-4-contracts/vectors/hosted.json) and the contract pins, each enforced by the contract gates.",
+  "coordination_branch": "kitty/mission-slice-4e2b-hosted-live-flip-01M94920",
+  "create_return_branch": "feat/slice-4e2b-hosted-live-flip",
+  "created_at": "2026-12-05T23:36:32.324166+00:00",
+  "flattened": false,
+  "friendly_name": "Slice 4e.2b: hosted live proof and admission flip",
+  "merged_at": "2026-12-11T20:25:27.387831+00:00",
+  "merged_commit": "f5a71f2aeff6a569ce226a149caf80523aea8361",
+  "mid8": "01M94920",
+  "mission_base_sha": "12bcbf244f835e0bcad41cec892046d968a59587",
+  "mission_branch": "kitty/mission-slice-4e2b-hosted-live-flip-01M94920",
+  "mission_id": "01M949209FTKMHMV2H3VA065M7",
+  "mission_number": 21,
+  "mission_slug": "slice-4e2b-hosted-live-flip-01M94920",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice 4e.2a built the hosted lifecycle (attach, readiness, resume, stop, closeout) behind a closed admission seam and proved it only against a T3 double. This mission runs the lifecycle once against real T3 v0.1.11 within the operator's turn budget, wires the Claude pre-allow, role-instruction delivery and the shipped pairing command, and only then opens hosted admission, keeping every closeout and secrecy guarantee for hosted seats.",
+  "purpose_tldr": "Prove the hosted seat lifecycle once against real T3, then open hosted seat admission in shipped builds.",
+  "slug": "slice-4e2b-hosted-live-flip-01M94920",
+  "source_description": "Worker B's 4e.2b mission brief (2026-12-05) via brief intake, confirmed by the lead 2026-12-05 23:37Z (DM 01M9492PWZPFKWRJYAQ2VB0KKW).",
+  "status_phase": "1",
+  "target_branch": "feat/slice-4e2b-hosted-live-flip",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 7,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 7
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git"
+}

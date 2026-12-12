@@ -1,0 +1,126 @@
+{
+  "event_count": 94,
+  "last_event_id": "01M9KCGCJ4N2EAT30B395DMP8E",
+  "materialized_at": "2026-12-11T20:25:25.828493+00:00",
+  "mission_number": "",
+  "mission_slug": "slice-4e2b-hosted-live-flip-01M94920",
+  "mission_type": "",
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 1,
+    "claimed": 0,
+    "done": 6,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M9KCFW7WH37G0EK4M6MN9NN5",
+      "last_transition_at": "2026-12-11T20:25:09.116322+00:00",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2b-hosted-live-flip-01M94920/WP01-core-policy-hosted-guarantees/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 1441995,
+      "shell_pid_created_at": "1796515113.39"
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M9KCFZF6BAYY62CDB1KRXX71",
+      "last_transition_at": "2026-12-11T20:25:12.423023+00:00",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2b-hosted-live-flip-01M94920/WP02-api-admission-path/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 2092154,
+      "shell_pid_created_at": "1796518789.91"
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M9KCG2RAHB71BRXV43VXNV4K",
+      "last_transition_at": "2026-12-11T20:25:15.786084+00:00",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2b-hosted-live-flip-01M94920/WP03-cli-promotion-wiring/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 2705749,
+      "shell_pid_created_at": "1796525532.38"
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M9KCG618525BTFEEKBMSTPTV",
+      "last_transition_at": "2026-12-11T20:25:19.144054+00:00",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2b-hosted-live-flip-01M94920/WP04-role-delivery-pairing/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 670310,
+      "shell_pid_created_at": "1796539724.34"
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 8,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M9KCG986M17XA1NRH9AHSC6W",
+      "last_transition_at": "2026-12-11T20:25:22.438071+00:00",
+      "review_result": {
+        "reference": "review-cycle://slice-4e2b-hosted-live-flip-01M94920/WP05-contract-harness-limits/review-cycle-1.md",
+        "reviewer": "claude:reviewer-renata",
+        "verdict": "approved"
+      },
+      "shell_pid": 3280873,
+      "shell_pid_created_at": "1796704931.39"
+    },
+    "WP06": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.2-sol:implementer-ivan",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-sol:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M9KCGCJ4N2EAT30B395DMP8E",
+      "last_transition_at": "2026-12-11T20:25:25.828493+00:00",
+      "review_result": {
+        "reference": "auto-approval:WP06:20261211",
+        "reviewer": "Kent Gale",
+        "verdict": "approved"
+      },
+      "shell_pid": 3416877,
+      "shell_pid_created_at": "1796925062.42"
+    },
+    "WP07": {
+      "actor": "claude",
+      "cancellation_reason": "Canceled per Kent option 1 (2026-12-11 19:2xZ, relayed by the lead): hosted Codex parked; admission stays closed in 4e.2b (FR-001 and C-001 allow it); carrier undecided, reason B study impl/codex-t3-requirements.md plus Codex live r1 (D1 prompted, D2 prompted, D3 still_prompted). The Codex flip moves to a follow-up mission.",
+      "force_count": 0,
+      "lane": "canceled",
+      "last_event_id": "01M9KA72BB35XBCNX9XNEWM5F4",
+      "last_transition_at": "2026-12-11T19:45:23.307153+00:00",
+      "reason_source": "operator"
+    }
+  }
+}

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/user"
@@ -30,6 +31,40 @@ const hostedKey = "fixture-hosted-start-key"
 const hostedHandle = "fixture-attach-handle"
 
 var hostedCreated = t3double.Counts{Launch: 1, Threads: 1, Projection: 1}
+
+// DropHostedStartReply lets the lifecycle worker lose the initial start reply
+// after the real controller responds. Status and evidence requests pass through.
+func DropHostedStartReply() {
+	dial := writeDial
+	writeDial = func(ctx context.Context, dst target) (net.Conn, error) {
+		conn, err := dial(ctx, dst)
+		if err != nil {
+			return nil, err
+		}
+		return &hostedLostStartReply{Conn: conn}, nil
+	}
+}
+
+type hostedLostStartReply struct {
+	net.Conn
+	drop bool
+}
+
+func (c *hostedLostStartReply) Write(p []byte) (int, error) {
+	c.drop = c.drop || bytes.HasPrefix(p, []byte("POST /v1/seat/start "))
+	return c.Conn.Write(p)
+}
+
+func (c *hostedLostStartReply) Read(p []byte) (int, error) {
+	if !c.drop {
+		return c.Conn.Read(p)
+	}
+	var discard [1]byte
+	if _, err := io.ReadFull(c.Conn, discard[:]); err != nil {
+		return 0, err
+	}
+	return 0, io.EOF
+}
 
 type hostedFault map[string]func() t3double.Action
 type hostedFixture struct {
@@ -53,7 +88,7 @@ type hostedFixture struct {
 	dropClaim             bool
 }
 
-func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
+func newHostedFixture(t *testing.T, driver, receipt string, inputs ...hostedCreateInputs) *hostedFixture {
 	provider := map[string]string{"codex": "codex", "claude": "claude_code"}[driver]
 	f := &hostedFixture{T: t, receipt: receipt,
 		view: map[string]any{"id": "seat", "backend": "hosted", "provider": provider, "hold_epoch": 3, "state": "vacant", "project": "project", "role": "worker", "machine": "machine"},
@@ -154,7 +189,13 @@ func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
 	f.check(err == nil && env.ID() == f.EnvironmentID(), "fixture discovery failed")
 	pairing, err := env.Exchange(t.Context(), f.Code())
 	f.check(err == nil, "fixture pairing failed")
-	InstallHostedCreate("", base, "", provider, driver+"-model", "project", nil,
+	selection := func(context.Context, *Local, seatView, t3.Environment, t3.Credential) (string, string, error) {
+		return "project", driver + "-model", nil
+	}
+	if len(inputs) != 0 {
+		selection = inputs[0]
+	}
+	installHostedCreate("", base, "", nil,
 		func(_, _, _ string) (func() error, contract.Code) {
 			if !f.fence.TryRLock() {
 				return nil, contract.CodeBusy
@@ -167,7 +208,7 @@ func newHostedFixture(t *testing.T, driver, receipt string) *hostedFixture {
 			}
 			f.check(env == f.EnvironmentID(), "pairing loaded for a different environment")
 			return pairing.AccessToken(), pairing.ExpiresAt, contract.CodeOK
-		})
+		}, selection, true)
 	f.lookup = func(thread string) (t3.Projection, error) {
 		f.check(f.fence.TryRLock(), "fixture fence acquisition failed")
 		defer f.fence.RUnlock()
@@ -232,6 +273,38 @@ func (f *hostedFixture) saved(marker bool) launchJournal {
 
 func sameEffects(got, want t3double.Counts) bool {
 	return got.Launch == want.Launch && got.Threads == want.Threads && got.Projection == want.Projection
+}
+
+func TestHostedProjectSelection(t *testing.T) {
+	// Risk: launching outside the operator-approved workspace or picking one of multiple matches.
+	f := newHostedFixture(t, "codex", "fresh", nativeHostedCreateInputs)
+	const workspace = "/example/approved"
+	f.view["workspace"] = workspace
+	reply, err := f.start(t.Context(), false)
+	f.check(err == nil && reply.Code == contract.CodePrerequisiteMissing &&
+		reply.Command == "agent-bus hosted pair --model codex=<model>" && f.Counts().Launch == 0,
+		"a missing model did not refuse with the seat provider's pairing flag")
+	f.receipt = ""
+	config := filepath.Join(f.local.configDir, hostedConfigFile)
+	f.check(os.WriteFile(config, []byte(`{"models":{"codex":"codex-model"}}`), 0600) == nil, "write fixture models")
+	other := t3double.Project{ID: "unrelated", WorkspaceRoot: "/example/other"}
+	matching := t3double.Project{ID: "matching", WorkspaceRoot: workspace + "/"}
+	for _, projects := range [][]t3double.Project{{other}, {other, matching, {ID: "duplicate", WorkspaceRoot: workspace}}} {
+		f.SetProjects(projects...)
+		reply, err := f.start(t.Context(), true)
+		f.check(err == nil && reply.Code == contract.CodeChoiceRequired &&
+			bytes.Contains(reply.Raw, []byte("Create or select a T3 project for "+workspace)) &&
+			f.Counts().Launch == 0, "missing or ambiguous project did not refuse before launch")
+	}
+	f.SetProjects(other, matching)
+	reply, err = f.start(t.Context(), true)
+	f.check(err == nil && reply.Code == contract.CodeOK && sameEffects(f.Counts(), hostedCreated),
+		"a unique matching project did not permit one create")
+	j := f.saved(true)
+	payload, err := t3.EncodeCreate(t3.CreateInput{CommandID: j.Hosted.Command, ThreadID: j.Hosted.Thread,
+		ProjectID: matching.ID, Title: launcher.SeatTitle("project", "worker", "machine", "seat"),
+		ModelSelection: t3.ModelSelection{InstanceID: "codex-instance", Model: "codex-model"}})
+	f.check(err == nil && f.LastLaunchMatches(payload), "create did not select the approved workspace's project")
 }
 
 func TestHostedCreateBindsOriginBeforeCredentials(t *testing.T) {

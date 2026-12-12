@@ -1,4 +1,4 @@
-//go:build hostedintegration && (linux || darwin)
+//go:build linux || darwin
 
 package cli
 
@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"time"
 
@@ -15,6 +16,8 @@ import (
 )
 
 func init() { hostedResumeHook = resumeHosted }
+
+const hostedOwnRunDeadline = 4 * time.Second
 
 func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch seatLaunch, journal launchJournal, env t3.Environment, credential t3.Credential) Reply {
 	result := func(code contract.Code) Reply { return hostedReply(run, code, false) }
@@ -75,7 +78,8 @@ func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch 
 	// A lost dispatch reply can still be settled by the journaled message.
 	_ = hostedAttachHook(ctx, run, path, seat, launch, &journal, env, credential)
 	step := "abandon"
-	poll, cancel := context.WithTimeout(ctx, 2*time.Second)
+	pollStarted := time.Now()
+	poll, cancel := context.WithDeadline(ctx, pollStarted.Add(hostedOwnRunDeadline))
 	var own t3.Run
 	for journal.HostedTurn != nil {
 		p, err = env.Lookup(poll, credential, thread)
@@ -88,6 +92,9 @@ func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch 
 		}
 		// Arm only after the own run is seen starting or running.
 		if own.State == "starting" || own.State == "running" {
+			if run.stderr != nil {
+				_, _ = fmt.Fprintf(run.stderr, "hosted_resume_own_run_ms=%d\n", time.Since(pollStarted).Milliseconds())
+			}
 			step = "arm"
 			break
 		}
@@ -112,10 +119,13 @@ func resumeHosted(ctx context.Context, run *writeRun, path, seat string, launch 
 		}
 		if data.Seat.State == "ready" {
 			var raw struct{ Seat json.RawMessage }
-			var view struct{ Reservation json.RawMessage }
+			var view, reservation map[string]json.RawMessage
 			_ = json.Unmarshal(status.Data, &raw)
 			_ = json.Unmarshal(raw.Seat, &view)
-			resultData := map[string]json.RawMessage{"seat": raw.Seat, "launch": view.Reservation, "current": nil}
+			_ = json.Unmarshal(view["reservation"], &reservation)
+			delete(reservation, "hosted_create_claim")
+			view["reservation"] = jsonValue(reservation)
+			resultData := map[string]json.RawMessage{"seat": jsonValue(view), "launch": view["reservation"], "current": nil}
 			if err := run.client.record(&run.attempt, "settled"); err != nil {
 				return result(contract.CodeUnsafeLocation)
 			}

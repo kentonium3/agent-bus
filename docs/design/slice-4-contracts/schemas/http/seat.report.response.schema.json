@@ -45,6 +45,11 @@
           "data": {
             "type": "object",
             "properties": {
+              "attach_handle": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{43}$",
+                "description": "Private value returned only on first hosted mint."
+              },
               "seat": {
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
               }
@@ -61,6 +66,17 @@
           "data": {
             "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {"replayed": {"const": true}},
+        "required": ["replayed"]
+      },
+      "then": {
+        "properties": {
+          "data": {"not": {"type": "object", "required": ["attach_handle"]}}
         }
       }
     }

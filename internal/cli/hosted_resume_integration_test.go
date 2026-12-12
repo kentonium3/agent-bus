@@ -110,6 +110,9 @@ func (r *resumeFixture) bus(req *http.Request) (int, []byte) {
 	auth := req.Header.Get("Authorization")
 	switch req.URL.Path {
 	case "/v1/seat/status":
+		if r.state == "ready" {
+			reservation["hosted_create_claim"] = sha256Hex([]byte(r.prior.Hosted.Command))
+		}
 		if r.step == "arm" && r.settling != nil {
 			close(r.settling)
 			r.settling = nil
@@ -316,7 +319,7 @@ func TestHostedResumeFencesAndReadiness(t *testing.T) {
 						wantStep = "arm"
 					}
 					if err != nil || reply.Code != contract.CodeCouldNotCheck || r.state != "uncertain" || r.step != wantStep ||
-						time.Since(started) > 4*time.Second || after.Launch != before.Launch || after.Turns != before.Turns+1 ||
+						time.Since(started) > hostedOwnRunDeadline+2*time.Second || after.Launch != before.Launch || after.Turns != before.Turns+1 ||
 						after.Dispatch != before.Dispatch+1+row.interrupt || after.Interrupt != before.Interrupt+row.interrupt {
 						t.Fatalf("gate did not settle uncertain within the bound or made unintended writes: %s, %v, %+v → %+v", reply.Code, err, before, after)
 					}
@@ -404,6 +407,15 @@ func TestHostedResumeFencesAndReadiness(t *testing.T) {
 						string(envelope["next_step"]) != "null" || attemptErr != nil || attempt.State != "settled" {
 						t.Fatal("a ready resume must not return a seat.status payload or leave a retryable attempt")
 					}
+					// D82 risk: the status-only claim can leak through either start reservation copy.
+					var wire struct {
+						Seat   struct{ Reservation map[string]json.RawMessage }
+						Launch map[string]json.RawMessage
+					}
+					if json.Unmarshal(start.reply.Data, &wire) != nil || wire.Seat.Reservation == nil || wire.Launch == nil ||
+						wire.Seat.Reservation["hosted_create_claim"] != nil || wire.Launch["hosted_create_claim"] != nil {
+						t.Fatal("seat.start must omit hosted_create_claim from seat.reservation and launch")
+					}
 					after := r.Counts()
 					turns := r.TurnTexts()
 					instruction, handle, _ := strings.Cut(turns[len(turns)-1], "\n")
@@ -430,6 +442,70 @@ func TestHostedResumeFencesAndReadiness(t *testing.T) {
 	}
 }
 
+func TestHostedResumeOwnRunDetection(t *testing.T) {
+	// O4 risk: a valid slow run is abandoned at the old bound or its latency is lost.
+	r := newResumeFixture(t, "codex")
+	r.reserve(8 * time.Second)
+	before := r.Counts()
+	id := "run-" + strconv.Itoa(before.Turns+1)
+	const delay = 2250 * time.Millisecond
+	var firstPoll time.Time
+	r.fault.Store(&hostedFault{
+		"dispatch-after-commit": func() t3double.Action {
+			if !r.SetRunState(id, "queued") {
+				t.Error("could not delay the fixture own run")
+			}
+			return t3double.Action{}
+		},
+		"projection": func() t3double.Action {
+			if r.Counts().Projection >= before.Projection+2 {
+				if firstPoll.IsZero() {
+					firstPoll = time.Now()
+				}
+				if time.Since(firstPoll) >= delay {
+					r.SetRunState(id, "running")
+				}
+			}
+			return t3double.Action{}
+		},
+	})
+	armed := make(chan struct{}, 1)
+	r.resumeBus = func(req *http.Request) (int, []byte) {
+		status, raw := r.bus(req)
+		if req.URL.Path == "/v1/seat/report" && r.step == "arm" {
+			armed <- struct{}{}
+		}
+		return status, raw
+	}
+	var stderr bytes.Buffer
+	done := make(chan Reply, 1)
+	go func() {
+		reply, err := r.seatWrite(t.Context(), writeCommand{Request: Request{Operation: "seat.start"},
+			Options: map[string]string{"seat": resumedSeat, "resume": "true"}, Stderr: &stderr})
+		if err != nil {
+			t.Error("resume failed")
+		}
+		done <- reply
+	}()
+	select {
+	case <-armed:
+	case reply := <-done:
+		t.Fatalf("resume abandoned before detecting its delayed own run: %s", reply.Code)
+	case <-time.After(5 * time.Second):
+		t.Fatal("resume did not detect its delayed own run")
+	}
+	if exit, _ := r.attach(); exit != 0 {
+		t.Fatal("delayed own run did not allow attach")
+	}
+	reply := <-done
+	var ms int64
+	if _, err := fmt.Sscanf(stderr.String(), "hosted_resume_own_run_ms=%d", &ms); err != nil ||
+		ms < delay.Milliseconds() || ms >= hostedOwnRunDeadline.Milliseconds() || reply.Code != contract.CodeOK ||
+		strings.Contains(string(reply.Raw), "hosted_resume_own_run_ms") {
+		t.Fatalf("expected only a local detection measurement between %d and 4000 ms, got %d (resume %s)", delay.Milliseconds(), ms, reply.Code)
+	}
+}
+
 func TestHostedResumeBusyDeadline(t *testing.T) {
 	for _, provider := range []string{"claude_code", "codex"} {
 		t.Run(provider, func(t *testing.T) {
@@ -444,12 +520,13 @@ func TestHostedResumeBusyDeadline(t *testing.T) {
 			t.Setenv("T3CODE_THREAD_ID", thread)
 			r.seedRetainedSession()
 			// Risk: retry advice outlives the handle's remaining lifetime.
-			r.reserve(700 * time.Millisecond)
+			const joinWindow = 700 * time.Millisecond
+			r.reserve(joinWindow)
 			r.state = "starting"
 			started := time.Now()
 			if exit, _ := r.attach(); exit != contract.ExitCode(contract.CodeBusy) || len(r.joinKeys) != 1 ||
-				time.Since(started) > 2700*time.Millisecond {
-				t.Fatal("busy attach did not stop within the join deadline plus two seconds")
+				time.Since(started) > joinWindow+hostedOwnRunDeadline {
+				t.Fatal("busy attach did not stop within the join deadline plus the allowed slack")
 			}
 		})
 	}
@@ -608,7 +685,7 @@ func TestHostedResumeReportDeadlineAndSecrecy(t *testing.T) {
 				started := time.Now()
 				reply, err := r.resume()
 				readDial = original
-				if err != nil || reply.Code == contract.CodeOK || time.Since(started) > bound+2*time.Second {
+				if err != nil || reply.Code == contract.CodeOK || time.Since(started) > bound+hostedOwnRunDeadline {
 					t.Fatalf("blocked %s reply did not settle within its deadline: %s, %v", step, reply.Code, err)
 				}
 				select {
