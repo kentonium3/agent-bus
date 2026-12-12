@@ -78,10 +78,10 @@
       "criterion_id": "FR-008",
       "description": "Verify FR-008 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
+      "evidence": "N3 rows e, i, j (TestEnrollAdvanceBoundaries); N4 rows a, b, e (TestEnrollAdvanceOneJoinPerConversation); WP03 6419950, WP04 c0202ab.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus:orchestrator",
+      "verified_at": "2026-12-12T09:37:49.989843+00:00",
       "notes": "TODO: replace with a real acceptance criterion"
     },
     {
