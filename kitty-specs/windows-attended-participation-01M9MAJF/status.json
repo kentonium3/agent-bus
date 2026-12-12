@@ -45,12 +45,12 @@
       "shell_pid": 1455648,
       "shell_pid_created_at": "1797058187.08",
       "subtasks": {
-        "T001": "planned",
-        "T002": "planned",
-        "T003": "planned",
-        "T004": "planned",
-        "T005": "planned",
-        "T006": "planned"
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
       }
     },
     "WP02": {
