@@ -66,6 +66,9 @@
       "last_event_id": "01M9MHMVBTS3FX5YW74FB4SFR5",
       "last_transition_at": "2026-12-12T07:14:29.370716+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "EnrollJoin extraction keeping boundJoinRequest (F-02). Orchestrator CI outside the sandbox on a quiet host: go test -count=1 ./... all pass, contractclock api and clockwire pass, hostedintegration pass, gofmt and vet clean, buildgate pass (cli 7209, +6 measured). One internal/api failure seen once while WP05 Codex ran concurrently did not reproduce on two reruns; treated as load flake, noted."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1585621,
