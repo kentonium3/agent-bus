@@ -36,7 +36,7 @@ blockers and wake notifications never close one. Open work never expires.
 ### Known limitations
 
 - PP-1: work leased before upgrading has no inactive deadline until its next begin or related progress.
-- After an assignee returns, a `not_begun` alert already fired in that pending period dedupes the re-armed one.
+- After an assignee returns, a `not_begun` alert already fired in that pending period dedupes the re-armed one; if that alert was retained for want of a lead, it can publish when a lead arrives before the restarted deadline (#182).
 - The cancellation notice body says "The requester asks you to stop" even when a lead cancels.
 - `--force` is stricter than cooperative cancel for deferred pending work.
 - A same-project caller of `work cancel` can tell that a request ID exists (`forbidden` versus `not_found`); the contract requires this.
