@@ -39,11 +39,11 @@ var budgets = []budget{
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
 	{"api", 2134, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction
-	{"cli", 7709, []string{"internal/cli", "cmd/agent-bus"}}, // WP04: retained acknowledgement replay, measured +78; WP03 review R1: preserve ended scope and poll request budget, measured +2; enroll advance and terminal-intent restart +420; WP02 EnrollJoin +6; WP01 grammar +4; prior: lead recalibration 2026-12-11: post-merge keeper fold +21 and macOS TTY fix +48 (was 7157 on 2026-12-08)
+	{"cli", 7712, []string{"internal/cli", "cmd/agent-bus"}}, // lane merge for WP07: WP04 retained acknowledgement replay +78; WP03 review R1 +2; WP03 enroll advance and terminal-intent restart +420; WP05 command-only text output +3; WP02 EnrollJoin +6; WP01 grammar +4 (all measured); prior: lead recalibration 2026-12-11: post-merge keeper fold +21 and macOS TTY fix +48 (was 7157 on 2026-12-08)
 	{"transport", 749, []string{hostedTransport}},            // WP05: measured +13 for decoding the thread archive state
 	{"t3double", 583, []string{hostedDouble}},                // WP05: measured +4 for archived-thread projection fixtures
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
-	{"launcher", 797, []string{"internal/launcher"}},         // #143: exact receiver cap
+	{"launcher", 800, []string{"internal/launcher"}},         // WP05: ProviderArgs extraction, measured +3
 	{"install", 8469, []string{"internal/install"}},          // 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
 	{"wake", 2280, []string{"internal/wake"}},                // #143: min(2288, 2214 * 103 / 100)
 }

@@ -1,13 +1,13 @@
 {
-  "event_count": 51,
-  "last_event_id": "01M9MQJMGFWY7QSZ4CYP2JVS16",
-  "materialized_at": "2026-12-12T08:58:08.271082+00:00",
+  "event_count": 68,
+  "last_event_id": "01M9MT84ZEV518Z044V58JCE74",
+  "materialized_at": "2026-12-12T09:44:50.414158+00:00",
   "mission_number": "",
   "mission_slug": "windows-attended-participation-01M9MAJF",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 5,
+    "approved": 6,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 1,
-    "planned": 1
+    "planned": 0
   },
   "work_packages": {
     "WP01": {
@@ -91,28 +91,29 @@
       "agent": "claude:opus:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 1,
-      "implementer_of_record": "codex:gpt-6.1-sol:implementer-ivan",
-      "lane": "approved",
-      "last_event_id": "01M9MNC6HPBB8F3G67FJBAWH6Q",
-      "last_transition_at": "2026-12-12T08:19:40.214046+00:00",
+      "force_count": 2,
+      "implementer_of_record": "claude:opus:orchestrator",
+      "lane": "in_review",
+      "last_event_id": "01M9MT84ZEV518Z044V58JCE74",
+      "last_transition_at": "2026-12-12T09:44:50.414158+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "enroll advance, 5 Codex implementation rounds (sandbox cannot run socket tests; orchestrator ran them out of sandbox each round). Out-of-map edits per lead rulings: secrets.go dropCancelledJoin (expired), membership/intents.go newestIntent tie rank + deterministic row, render.go usage help. Session join after expiry is covered by N3 row j (lead condition). Orchestrator CI: go test -count=1 ./... clean; N3 5/5 consecutive passes; contractclock, hostedintegration, buildgate ok; validate 0 errors; real binary cl-configure, cl-enroll-wait-range, cl-enroll-boundary PASS. Follow-up: agent-bus#170.",
         "Review cycle 1 fix: R1-1 polls under parent ctx, only the sleep bounded by waitCtx; R1-2 restart command from the ended intent scope (+--wait, no --digest); N3(i) extended to the lead acknowledgement-step case. No deterministic R1-1 regression test: forcing a poll in flight exactly at the real wait deadline needs a slow-server intercept plus real-time expiry; Codex found no cheap deterministic form, so the fix is covered by review of the one-line context change. Orchestrator CI: go test -count=1 ./... clean; N3 3/3; contractclock ok; buildgate ok (cli +2); validate 0; enroll vectors PASS.",
-        "Round 2 (Claude Opus 5.5, 2026-12-12): R1-1 resolved (polls under parent ctx, sleep bounded by waitCtx; no poll starts past deadline; total <= S + one request; Ctrl-C still interrupted). R1-2 resolved (restart built from ended intent scope + --wait, no --digest; lead only if the intent was scoped lead). No R1-1 regression test: accepted under lean posture (cycle-1 marked it optional). cli budget +2 measured, gate 7631/7631. cli tests, TestEnrollAdvanceBoundaries x3, cl-enroll-wait-range and cl-enroll-boundary green."
+        "Round 2 (Claude Opus 5.5, 2026-12-12): R1-1 resolved (polls under parent ctx, sleep bounded by waitCtx; no poll starts past deadline; total <= S + one request; Ctrl-C still interrupted). R1-2 resolved (restart built from ended intent scope + --wait, no --digest; lead only if the intent was scoped lead). No R1-1 regression test: accepted under lean posture (cycle-1 marked it optional). cli budget +2 measured, gate 7631/7631. cli tests, TestEnrollAdvanceBoundaries x3, cl-enroll-wait-range and cl-enroll-boundary green.",
+        "Consolidation incorporation only: lane-e merged into lane-c (259eb27); render.go auto-merged; the cli budget line resolved to the measured 7634. No behaviour change. cli, install, membership, buildgate and N3 tests pass."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/windows-attended-participation-01M9MAJF-coord/kitty-specs/windows-attended-participation-01M9MAJF/tasks/WP03-enroll-advance-command/review-cycle-2.md",
-        "reference": "review-cycle://windows-attended-participation-01M9MAJF/WP03-enroll-advance-command/review-cycle-2.md",
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/windows-attended-participation-01M9MAJF-coord/kitty-specs/windows-attended-participation-01M9MAJF/tasks/WP03-enroll-advance-command/review-cycle-3.md",
+        "reference": "review-cycle://windows-attended-participation-01M9MAJF/WP03-enroll-advance-command/review-cycle-3.md",
         "reviewer": "claude:opus:reviewer",
-        "verdict": "approved"
+        "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 2689982,
-      "shell_pid_created_at": "1797063522.4",
+      "shell_pid": 3255392,
+      "shell_pid_created_at": "1797068686.93",
       "subtasks": {
         "T010": "done",
         "T011": "done",
@@ -130,14 +131,21 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex:gpt-6.1-sol:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01M9MQJMGFWY7QSZ4CYP2JVS16",
-      "last_transition_at": "2026-12-12T08:58:08.271082+00:00",
+      "lane": "approved",
+      "last_event_id": "01M9MQR749HMX2YAGV7VS0P2KW",
+      "last_transition_at": "2026-12-12T09:01:11.177958+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Convergence and recovery; 2 Codex rounds. Orchestrator CI outside the sandbox: go test -count=1 ./... clean; N3+N4 3/3 consecutive passes; contractclock, hostedintegration, buildgate ok; validate 0 errors. Full frozen-vector run on the real binary: 319 passed, 8 failed with known causes (cl-launch-* need WP05/06 code not in this lane; 5 st-migrate vectors need --secondary-bin), 4 pending; join-late-unscoped-same-hash, join-stale-choice, join-superseded, join-stale-awaiting-ack all pass, so no frozen vector asserts the old supersede-to-menu behaviour (lead condition 08:27Z). WP03 R1-4 left as a WP07 known limitation."
+        "Convergence and recovery; 2 Codex rounds. Orchestrator CI outside the sandbox: go test -count=1 ./... clean; N3+N4 3/3 consecutive passes; contractclock, hostedintegration, buildgate ok; validate 0 errors. Full frozen-vector run on the real binary: 319 passed, 8 failed with known causes (cl-launch-* need WP05/06 code not in this lane; 5 st-migrate vectors need --secondary-bin), 4 pending; join-late-unscoped-same-hash, join-stale-choice, join-superseded, join-stale-awaiting-ack all pass, so no frozen vector asserts the old supersede-to-menu behaviour (lead condition 08:27Z). WP03 R1-4 left as a WP07 known limitation.",
+        "Approved (Claude Opus 5.5, independent of Codex implementer). Same-hash adoption keeps the base-credential filter and needs an equal bearer_sha256, so it reaches nothing the existing same-scope path could not. Replay resends only the retained, agent-presented digest; stale entries are refused by the server and settled. d2 fails and e fails on pre-fix code (checked in a scratch worktree); d is a real count-based barrier race. Existing-test edits are setup-only; cli 7709 equals the measured count. Rare R1-1: a transient refused reply (busy) on replay settles the retained ack, which matches the slice-1 attempt table; known-limitations line suggested. Nits R1-2..R1-4, no action."
       ],
       "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/windows-attended-participation-01M9MAJF-coord/kitty-specs/windows-attended-participation-01M9MAJF/tasks/WP04-convergence-and-recovery/review-cycle-1.md",
+        "reference": "review-cycle://windows-attended-participation-01M9MAJF/WP04-convergence-and-recovery/review-cycle-1.md",
+        "reviewer": "claude:opus:reviewer",
+        "verdict": "approved"
+      },
       "role": "reviewer",
       "shell_pid": 2952263,
       "shell_pid_created_at": "1797065884.78",
@@ -155,17 +163,20 @@
       "agent": "claude:opus:reviewer",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
-      "implementer_of_record": "codex:gpt-6.1-sol:implementer-ivan",
+      "force_count": 1,
+      "implementer_of_record": "claude:opus:orchestrator",
       "lane": "approved",
-      "last_event_id": "01M9MJASH7CYD4H175CPTH3719",
-      "last_transition_at": "2026-12-12T07:26:28.391924+00:00",
+      "last_event_id": "01M9MT485RYYZAWSEQ4NR5CAX2",
+      "last_transition_at": "2026-12-12T09:42:42.616997+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "launch print (2 Codex rounds; round 2 added text-mode TextOutput hook in internal/cli/render.go, an orchestrator-sanctioned out-of-map edit, and dropped the A6 help note to WP07). Orchestrator CI outside the sandbox: gofmt, vet, go test -count=1 ./... clean; contractclock api+clockwire ok; validate 0 errors; real binary: cl-launch-new and cl-launch-resume PASS, cl-launch-unsafe red (member missing at step 4) pending WP06. Budgets cli 7206 (+3), launcher 800 (+3); cli line will merge with WP02's +6.",
-        "Approved (claude opus 5.5 independent review of codex gpt-6.1-sol, 2026-12-12). Tests install/cli/launcher green; GOOS=windows vet clean; buildgate exact cli 7206, launcher 800 measured; vectors cl-launch-new/resume pass, cl-launch-unsafe red as expected until WP06. Non-blocking: R1-1 (plausible) launch print never republishes an existing wake file whose command differs from the running binary, so the contract busy row is unreachable for launch print - lead to rule fold-in-WP06 or contract amendment; R1-2 (plausible, UX) PowerShell if-form gives no message when the directory change fails, and N1 has not yet been observed on Windows PowerShell 5.1/7; R1-3 (rare) render.go and cli budget-line merge adjacency with WP03, which is in_progress; R1-4 (rare) LookPath failure reported as unsupported with floor data."
+        "Approved (claude opus 5.5 independent review of codex gpt-6.1-sol, 2026-12-12). Tests install/cli/launcher green; GOOS=windows vet clean; buildgate exact cli 7206, launcher 800 measured; vectors cl-launch-new/resume pass, cl-launch-unsafe red as expected until WP06. Non-blocking: R1-1 (plausible) launch print never republishes an existing wake file whose command differs from the running binary, so the contract busy row is unreachable for launch print - lead to rule fold-in-WP06 or contract amendment; R1-2 (plausible, UX) PowerShell if-form gives no message when the directory change fails, and N1 has not yet been observed on Windows PowerShell 5.1/7; R1-3 (rare) render.go and cli budget-line merge adjacency with WP03, which is in_progress; R1-4 (rare) LookPath failure reported as unsupported with floor data.",
+        "Consolidation incorporation only: lane-b merged into lane-e (a0b85c3); the cli budget line resolved to the measured 7212 (WP05 +3, WP02 +6, WP01 +4). No behaviour change. cli/install/launcher/buildgate tests pass.",
+        "Incorporation merge a0b85c3 (lane-b at approval stamp c18e83a) verified: merge diff vs first parent is only WP02 join.go (EnrollJoin) plus the cli budget line; join.go identical to lane-b; no WP05 file touched. Budget resolved to 7212 = base 7199 + WP05 +3 + WP02 +6 + WP01 +4; comment keeps history. TestSizeGate cli 7212/7212 PASS; internal/cli, install, launcher PASS. Post-merge commits are status-only."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/windows-attended-participation-01M9MAJF-coord/kitty-specs/windows-attended-participation-01M9MAJF/tasks/WP05-launch-print-command/review-cycle-1.md",
         "reference": "review-cycle://windows-attended-participation-01M9MAJF/WP05-launch-print-command/review-cycle-1.md",
@@ -173,8 +184,8 @@
         "verdict": "approved"
       },
       "role": "reviewer",
-      "shell_pid": 1985692,
-      "shell_pid_created_at": "1797060248.89",
+      "shell_pid": 3233067,
+      "shell_pid_created_at": "1797068507.45",
       "subtasks": {
         "T023": "done",
         "T024": "done",
@@ -219,11 +230,38 @@
       }
     },
     "WP07": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:opus:reviewer",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01M9MCV6G00FXSH2SBK7631A4K",
-      "last_transition_at": "2026-12-12T05:50:34.496409+00:00"
+      "implementer_of_record": "codex:gpt-6.1-sol:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01M9MSRKCJ809KWYZWC4PQCWG0",
+      "last_transition_at": "2026-12-12T09:36:20.882212+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-12T09:34:02Z – codex:gpt-6.1-sol:implementer-ivan – shell_pid=3156328 – Lean audit (posture rule 6), 2026-12-12. Budgets: cli 7199->7712 (+513: enroll advance and restart +420, retained-ack recovery +78, EnrollJoin +6, grammar +4, text output +3, review fixes +2), 153 over the plan's +235..360 upper estimate, recorded as an overrun; launcher 797->800 (+3, ProviderArgs extraction, exact cap); install +155 within its +107..175 estimate, cap unchanged. Tests: exactly N1-N4 new top-level, E1 extended; existing test setups adjusted only under lead rulings (membership join tests, intents row). Transitional code: none. Non-normal-use machinery: test support only (injected enrollment sleeper, helper-process provider, vector path vars); nothing to cut. C-001 confirmed: no Windows launcher, managed seat or ConPTY code. Round overruns: WP01 3 implementation rounds + review cap with one lead-approved fix; WP03 5 implementation rounds (Codex sandbox cannot run socket tests; orchestrator ran them each round) + 2 review rounds, approved in round 2. Follow-up kentonium3/agent-bus#170 (intent ordering root cause). Proof: Linux local outside sandbox (full suite, contractclock, hostedintegration, validators, ratchets TestRestart and TestLaunchReadinessKeepsChallengePrivate, real binary 322/331 vectors with 5 st-migrate needing a format-2 secondary binary and 4 pending); Windows and macOS from PR CI; native acceptance by the lead.",
+        "README Windows section (unaccepted), known limitations, release-note draft and lean audit (recorded in history). ci.yml untouched: no new test needs a CI step. Release note: launch print; enroll advance; wake-file hardening and same-hash join adoption; Windows attended participation unaccepted until native acceptance.",
+        "Approved (Claude Opus 5.5, independent of Codex gpt-6.1-sol implementer). README section labelled unaccepted; every command and flag matches the grammar (launch.print wake-config/resume/workspace, enroll.advance conversation/project/role/digest/wait 0-30, install.configure origin/hat/machine/trust-root-file, attach conversation/channel-nonce); restart says always use --resume; all six plan known limitations plus the fold-list items (POSIX parent, missing-provider unsupported, unsafe_location profile folder, #170 ordering, pinned superseded intent, lost menu answer, busy ack replay, re-show menu) present; hygiene gate passes. Lean audit verified: cli 7199->7712 (+513, sum of listed deltas, measured 7712), launcher +3 exact 800, install 8268->8423 (+155) under cap; exactly 4 new top-level Tests (N1-N4); cli overrun of 153 over plan upper estimate recorded. ci.yml untouched. Non-blocking: R1-1 plausible, restart line omits --workspace (defaults to cwd; Claude resume is per directory, fine in the same PowerShell after /exit, wrong from a new window); R1-2 nit, README says workspace must be absolute but the CLI accepts relative; R1-3 nit, Task Scheduler token line grouped under the missing-provider bullet."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "/home/kgale/repos/agent-bus/.worktrees/windows-attended-participation-01M9MAJF-coord/kitty-specs/windows-attended-participation-01M9MAJF/tasks/WP07-windows-proof-and-docs/review-cycle-1.md",
+        "reference": "review-cycle://windows-attended-participation-01M9MAJF/WP07-windows-proof-and-docs/review-cycle-1.md",
+        "reviewer": "claude:opus:reviewer",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3181319,
+      "shell_pid_created_at": "1797068071.25",
+      "subtasks": {
+        "T035": "done",
+        "T036": "done",
+        "T037": "done",
+        "T038": "done",
+        "T039": "done"
+      }
     }
   }
 }
