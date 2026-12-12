@@ -129,7 +129,7 @@ func TestAcknowledgementStartsReadinessBeforeHeartbeat(t *testing.T) {
 			}
 		}()
 		line := <-peer.out
-		nonce := line.message.Params.(map[string]any)["meta"].(map[string]any)["channel_nonce"].(string)
+		nonce := line.message.Params.(map[string]any)["meta"].(map[string]string)["channel_nonce"]
 		close(line.written)
 		synctest.Wait()
 		if len(reports) != 0 {

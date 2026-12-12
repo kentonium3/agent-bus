@@ -2904,16 +2904,14 @@
                   "line": "agent-bus: new deliveries are pending; run agent-bus message read.",
                   "message": null,
                   "meta": {
-                    "deliveries": [
-                      "d-example0000000000000000001"
-                    ]
+                    "deliveries": "d-example0000000000000000001"
                   }
                 }
               ]
             }
           },
           "subst": {
-            "/harness/args/notifications_exact/0/meta/deliveries/0": "d.barrier-one.worker3"
+            "/harness/args/notifications_exact/0/meta/deliveries": "d.barrier-one.worker3"
           }
         },
         {
@@ -3296,16 +3294,14 @@
                   "line": "agent-bus: new deliveries are pending; run agent-bus message read.",
                   "message": null,
                   "meta": {
-                    "deliveries": [
-                      "d-example0000000000000000001"
-                    ]
+                    "deliveries": "d-example0000000000000000001"
                   }
                 }
               ]
             }
           },
           "subst": {
-            "/harness/args/notifications_exact/0/meta/deliveries/0": "d.wake-stale.worker3"
+            "/harness/args/notifications_exact/0/meta/deliveries": "d.wake-stale.worker3"
           }
         },
         {
@@ -3739,16 +3735,14 @@
                   "line": "agent-bus: new deliveries are pending; run agent-bus message read.",
                   "message": null,
                   "meta": {
-                    "deliveries": [
-                      "d-example0000000000000000001"
-                    ]
+                    "deliveries": "d-example0000000000000000001"
                   }
                 }
               ]
             }
           },
           "subst": {
-            "/harness/args/notifications_exact/0/meta/deliveries/0": "d.barrier-two.worker3"
+            "/harness/args/notifications_exact/0/meta/deliveries": "d.barrier-two.worker3"
           }
         }
       ]

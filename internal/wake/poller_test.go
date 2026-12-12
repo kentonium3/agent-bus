@@ -22,13 +22,9 @@ import (
 
 func checkHint(t *testing.T, msg peerMessage, ids ...string) {
 	t.Helper()
-	want := make([]any, 0, len(ids))
-	for _, id := range ids {
-		want = append(want, id)
-	}
 	if msg.ID != nil || msg.Method != "notifications/claude/channel" ||
 		msg.Params.Content != "agent-bus: new deliveries are pending; run agent-bus message read." ||
-		!reflect.DeepEqual(msg.Params.Meta, object{"deliveries": want}) {
+		!reflect.DeepEqual(msg.Params.Meta, object{"deliveries": strings.Join(ids, ",")}) {
 		t.Fatal("wake hint did not match the contract")
 	}
 }
@@ -333,7 +329,7 @@ func TestProgramWakeRecheckFailure(t *testing.T) {
 				close(recovered)
 				line := awaitEvent(t, ctx, s.peer.out, "program wake after recovery")
 				close(line.written)
-				meta := line.message.Params.(map[string]any)["meta"].(map[string]any)
+				meta := line.message.Params.(map[string]any)["meta"].(map[string]string)
 				if meta["delivery"] != deliveryID {
 					t.Fatalf("recovered poll emitted unexpected notification metadata %v", meta)
 				}
@@ -468,8 +464,8 @@ func TestHoldLeavesDeliveryPending(t *testing.T) {
 	}
 	line := awaitEvent(t, ctx, peer.out, "delivery hint after releasing the hold")
 	close(line.written)
-	meta := line.message.Params.(map[string]any)["meta"].(map[string]any)
-	if !reflect.DeepEqual(meta["deliveries"], []string{deliveryID}) {
+	meta := line.message.Params.(map[string]any)["meta"].(map[string]string)
+	if meta["deliveries"] != deliveryID {
 		t.Fatal("release did not hint the original delivery")
 	}
 	awaitEvent(t, ctx, notified, "delivery hint observation")

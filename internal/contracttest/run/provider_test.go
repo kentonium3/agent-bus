@@ -888,10 +888,10 @@ func testDelayedRestartDelivery(t *testing.T, steps []model.Step, pointer string
 			_ = wire.Encode(fakeprovider.Event{Kind: "handshake_done"})
 			time.Sleep(3500 * time.Millisecond)
 			_ = wire.Encode(fakeprovider.Event{Kind: "notification", Params: json.RawMessage(
-				`{"meta":{"deliveries":["d-other00000000000000000001"]}}`)})
+				`{"meta":{"deliveries":"d-other00000000000000000001"}}`)})
 			time.Sleep(500 * time.Millisecond)
 			_ = wire.Encode(fakeprovider.Event{Kind: "notification", Params: json.RawMessage(
-				`{"meta":{"deliveries":["` + delivery + `"]}}`)})
+				`{"meta":{"deliveries":"` + delivery + `"}}`)})
 			<-finished
 		}()
 		if err := p.start(t.Context(), x, fakeprovider.Control{Op: "restart", Mode: "consented", Args: wakeArgs}); err != nil {
@@ -929,7 +929,7 @@ func TestCachedWakeDeliveryMustArriveDuringFault(t *testing.T) {
 		p := &providerInstance{changed: make(chan struct{})}
 		x.provider().latest = p
 		lateEvent := providerJSON(t, fakeprovider.Event{Kind: "notification", Params: json.RawMessage(
-			`{"meta":{"deliveries":["` + delivery + `"]}}`)})
+			`{"meta":{"deliveries":"` + delivery + `"}}`)})
 		finished := make(chan struct{})
 		defer func() { <-finished }()
 		go func() {

@@ -1955,7 +1955,10 @@ Diagnostics go to stderr.
    `{"jsonrpc": "2.0", "method":
    "notifications/claude/channel", "params": {"content": "agent-bus: new
    deliveries are pending; run agent-bus message read.", "meta":
-   {"deliveries": [<delivery ids>]}}}` and reports `observation.report` of
+   {"deliveries": "<delivery ids>"}}}`, with the delivery IDs in hint order, joined by
+   `,` with no spaces; never empty. Every channel notification's meta values
+   are strings and its keys are identifiers (letters, digits, underscore), per
+   the provider contract. Attach reports `observation.report` of
    `wake_notification` `notified`. When the server applies that observation,
    it sets the session's `last_notified_at` to the observation's stored
    `received_at` (OI-1, OI-38). A hint changes no delivery state. A restarted
