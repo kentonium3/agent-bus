@@ -255,6 +255,7 @@ func TestJoinWithMaxLengthReferences(t *testing.T) {
 
 	menuBody := joinRequest("")
 	menuBody["conversation_ref"] = conversation
+	menuBody["bearer_sha256"] = exampleOtherHash
 	menu, _ := mustJoin(t, s, store, p, 2, menuBody)
 	if menu.Intent.State != intentAvailable || len(menu.Choices) != 2 || menu.Choices[0].Command == nil {
 		t.Fatalf("unexpected join menu: %#v", menu)
@@ -269,7 +270,9 @@ func TestJoinStaleChoice(t *testing.T) {
 	s, store, p := joinStore(t)
 	old, _ := mustJoin(t, s, store, p, 1, joinRequest(""))
 	mustJoin(t, s, store, p, 2, joinRequest("worker"))
-	latest, _ := mustJoin(t, s, store, p, 3, joinRequest(""))
+	menuBody := joinRequest("")
+	menuBody["bearer_sha256"] = exampleOtherHash
+	latest, _ := mustJoin(t, s, store, p, 3, menuBody)
 	body := joinRequest("worker")
 	body["from_intent"] = old.Intent.ID
 	r := refuseMembership(t, store, p, s.join, body, contract.CodeChoiceRequired, "", false)
