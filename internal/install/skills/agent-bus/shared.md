@@ -44,7 +44,7 @@ Use this command on the first call for a worker.
 agent-bus enroll advance --conversation <C>
 ```
 
-At the `project` boundary, `next_command` repeats the unscoped command. Run the matching authorized command from `data.choices` for the project you were told to join, or ask the operator if unclear. Never loop on `next_command` at this boundary.
+Never loop on `next_command` at the `project` or `role` boundary because it repeats the unscoped command and would default the role to worker. Run the command from `data.choices` that matches the authorized project and role. If no choice matches, stop and ask the operator.
 
 At other enrolment boundaries, follow the returned `next_command` exactly when supplied, using the installed absolute executable. Stop and ask the operator at an operator approval or workspace boundary, or on `confirmation_required`, `approval_stale` or `choice_required`. Never guess.
 

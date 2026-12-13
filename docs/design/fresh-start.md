@@ -79,8 +79,9 @@
    attended launcher, the first `agent-bus launch print --wake-config <wake-file> --json`
    prepares the wake file and returns the conversation reference.
 
-   A lead passes `--role lead` on its first `enroll advance`. A first call without
-   it enrols the session as a worker, and that conversation cannot change role
+   A lead passes `--role lead` on its first `enroll advance`. The role binds when
+   a call selects a slot, and a call that only returns choices leaves the role
+   undecided. Once a conversation is enrolled as a worker, it cannot change role
    (agent-bus#186).
 
    Start a lead with this command.
@@ -125,8 +126,9 @@
 11. **Recover if acceptance fails before admitting live work.** Stop the Go
     participants and their automatic launches. To retry from the clean Go
     baseline, run
-    `agent-bus controller stop --root <go-root>` and restore the pre-write snapshot
-    with `agent-bus controller restore --root <go-root> --snapshot <name>`. Review
+    `agent-bus controller stop --root <go-root> --install-root <install-root>` and
+    restore the pre-write snapshot with
+    `agent-bus controller restore --root <go-root> --snapshot <name>`. Review
     the returned digest, then repeat the restore with `--confirm <digest>`.
     Restart Go and provision fresh credentials again. See the
     [post-restore runbook](slice-5-contracts/surfaces.md#post-restore-runbook-fr-014).
