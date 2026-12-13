@@ -11,10 +11,11 @@ const supersededNote = "Superseded by fix forward (program charter \u00a79 item 
 
 var reverseExport = regexp.MustCompile(`(?i)reverse\s+export`)
 var rollingBack = regexp.MustCompile(`(?i)rolling_back`)
+var importer = regexp.MustCompile(`(?i)\bimporters?\b`)
 
 func checkFR016(root string) []string {
 	var failures []string
-	for _, path := range []string{"docs/design/data-model.md", "docs/design/slice-plan.md"} {
+	for _, path := range []string{"docs/design/data-model.md", "docs/design/slice-plan.md", "docs/design/target-design.md"} {
 		data, ok := readFile(root, path, &failures)
 		if !ok {
 			continue
@@ -23,7 +24,7 @@ func checkFR016(root string) []string {
 		headings, fenced := markdownStructure(lines)
 		heading, table := -1, -1
 		var hits []int
-		for _, pattern := range []*regexp.Regexp{reverseExport, rollingBack} {
+		for _, pattern := range []*regexp.Regexp{reverseExport, rollingBack, importer} {
 			for _, hit := range pattern.FindAllIndex(data, -1) {
 				hits = append(hits, strings.Count(string(data[:hit[0]]), "\n"))
 			}
@@ -65,8 +66,14 @@ func checkFR016(root string) []string {
 	return failures
 }
 
+// TestFR016 guards against importer or reverse-export guidance surviving without
+// a superseded note and misleading cutover work (C-001).
 func TestFR016(t *testing.T) {
 	checkRealTree(t, checkFR016)
-	checkControl(t, checkFR016, "fr016/missing", "passage missing superseded note", "table missing superseded note")
+	checkControl(t, checkFR016, "fr016/missing",
+		"docs/design/data-model.md:3: passage missing superseded note",
+		"docs/design/slice-plan.md:5: table missing superseded note",
+		"docs/design/target-design.md:3: passage missing superseded note",
+		"docs/design/target-design.md:7: table missing superseded note")
 	checkControl(t, checkFR016, "fr016/noted")
 }

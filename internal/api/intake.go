@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
@@ -16,6 +17,7 @@ const (
 
 type requestInput struct {
 	poll                     platform.PollTiming
+	held                     *op.HeldScan
 	body                     json.RawMessage
 	rawQuery, peer           string
 	getBody                  bool

@@ -7,20 +7,9 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/governance/admission"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
-
-func (p ProgramView) admits(project, role string) bool {
-	if !slices.Contains(p.Projects, project) {
-		return false
-	}
-	for _, entry := range p.RoleFilter {
-		if entry.Project == project {
-			return slices.Contains(entry.Roles, role)
-		}
-	}
-	return true
-}
 
 func (s *Service) Program(tx *storage.Tx, id string) (ProgramView, bool, error) {
 	var view ProgramView
@@ -89,7 +78,7 @@ func (s *Service) notifyProgramChange(c *op.Call, program ProgramView) error {
 	}
 	slices.SortFunc(holders, func(a, b ProgramHolder) int { return cmp.Compare(a.Session, b.Session) })
 	for _, holder := range holders {
-		if holder.Digest == program.Digest || !program.admits(holder.Project, holder.Role) {
+		if holder.Digest == program.Digest || !admission.Admits(program.Projects, program.RoleFilter, holder.Project, holder.Role) {
 			continue
 		}
 		deadline, err := contract.ParseTime(holder.LeaseDeadline)

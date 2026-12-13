@@ -5424,7 +5424,7 @@
     },
     {
       "id": "msg-program-replay",
-      "title": "likely: A saved receipt can recompute recipients, collide across programs or bypass revocation",
+      "title": "likely: A retry that drops a repeat must not replay. A saved receipt can recompute recipients, collide across programs or bypass revocation",
       "cites": [
         "FR-010",
         "FR-011"
@@ -6599,6 +6599,229 @@
               "data": null,
               "next_step": {
                 "text": "Ask the project lead to add this session, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-replay-repeated-recipients",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "Q: Keep repeated recipients in the retry intent.",
+              "program": "example-program-q",
+              "to": [
+                "example-other:lead",
+                "example-other:lead",
+                "example-third:lead"
+              ]
+            }
+          },
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000001",
+                  "sequence": 1,
+                  "conversation": "program:example-program-q",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000001",
+                    "session": "s-example0000000000000000001",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "example-other:lead",
+                    "example-other:lead",
+                    "example-third:lead"
+                  ],
+                  "subject": null,
+                  "body": "Q: Keep repeated recipients in the retry intent.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/message/id": "m.repeated",
+              "/data/message/sequence": "seq.repeated",
+              "/data/message/created_at": "t.repeated",
+              "/data/deliveries/0/id": "d.repeated.other_lead",
+              "/data/deliveries/1/id": "d.repeated.third_lead"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/deliveries/0/recipient": "other_lead.session",
+              "/data/deliveries/1/recipient": "third_lead.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-replay-repeated-recipients",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "Q: Keep repeated recipients in the retry intent.",
+              "program": "example-program-q",
+              "to": [
+                "example-third:lead",
+                "example-other:lead",
+                "example-other:lead"
+              ]
+            }
+          },
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000001",
+                  "sequence": 1,
+                  "conversation": "program:example-program-q",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000001",
+                    "session": "s-example0000000000000000001",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "example-other:lead",
+                    "example-other:lead",
+                    "example-third:lead"
+                  ],
+                  "subject": null,
+                  "body": "Q: Keep repeated recipients in the retry intent.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "vars": {
+              "/data/message/id": "m.repeated",
+              "/data/message/sequence": "seq.repeated",
+              "/data/message/created_at": "t.repeated",
+              "/data/deliveries/0/id": "d.repeated.other_lead",
+              "/data/deliveries/1/id": "d.repeated.third_lead",
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/deliveries/0/recipient": "other_lead.session",
+              "/data/deliveries/1/recipient": "third_lead.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-replay-repeated-recipients",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "Q: Keep repeated recipients in the retry intent.",
+              "program": "example-program-q",
+              "to": [
+                "example-other:lead",
+                "example-third:lead"
+              ]
+            }
+          },
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "retry_key_reused",
+              "message": "This retry key was already used for a different request.",
+              "data": null,
+              "next_step": {
+                "text": "Send the new request with a new retry key.",
                 "command": null
               },
               "warnings": [],
@@ -10980,6 +11203,51 @@
               },
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/message/reconcile",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-pm-isolation-10",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000001",
+              "facet": "consumption",
+              "outcome": "safe_to_retry",
+              "evidence": {
+                "kind": "holder_no_effect",
+                "note": "Example: no effect."
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.reconcile.request:1",
+          "subst": {
+            "/http/body/delivery": "d.isolated.worker"
+          },
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.message.reconcile.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.reconcile",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "reconcile"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
                 "command": null
               },
               "warnings": [],

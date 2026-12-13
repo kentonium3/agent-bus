@@ -6,6 +6,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/governance/admission"
 )
 
 func (s *Service) readScope(c *op.Call) (project, role, base string, err error) {
@@ -70,7 +71,7 @@ func (s *Service) inspect(c *op.Call) (contract.Result, error) {
 		if !exists {
 			return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 		}
-		if !program.admits(project, role) {
+		if !admission.Admits(program.Projects, program.RoleFilter, project, role) {
 			return contract.Result{}, contract.Refuse(contract.CodeNotMember)
 		}
 		scope, digest, directives = c.Query["scope"], program.Digest, program.Directives

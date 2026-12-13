@@ -6,6 +6,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/governance/admission"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -120,10 +121,7 @@ type ProgramView struct {
 	RoleFilter []RoleFilterEntry `json:"role_filter,omitempty"`
 }
 
-type RoleFilterEntry struct {
-	Project string   `json:"project"`
-	Roles   []string `json:"roles"`
-}
+type RoleFilterEntry = admission.Entry
 
 type SpecKittyExport struct{}
 

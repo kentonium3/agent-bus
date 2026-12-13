@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "mission_slug": "estate-cutover-01M9ND6C",
+  "mission_id": "01M9ND6CTP4XXYX8Z5AKT1XE61",
+  "mission_branch": "kitty/mission-estate-cutover-01M9ND6C",
+  "target_branch": "feat/estate-cutover",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/program-messaging.json",
+        "docs/design/slice-6-contracts/README.md",
+        "docs/design/slice-6-contracts/schemas/cli/install.skill.response.schema.json",
+        "docs/design/slice-6-contracts/surfaces.md",
+        "internal/contracttest/gates/testdata/freeze-rows.txt"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/buildgate/role_admission_guard_test.go",
+        "internal/governance/admission/**",
+        "internal/governance/api.go",
+        "internal/governance/inspect.go",
+        "internal/governance/programs.go",
+        "internal/membership/standing.go",
+        "internal/messaging/messages.go",
+        "internal/messaging/program_access.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/wake/poller.go",
+        "internal/wake/poller_test.go",
+        "internal/wake/supervisor.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/api/held_program_read_test.go",
+        "internal/api/intake.go",
+        "internal/api/longpoll.go",
+        "internal/api/longpoll_test.go",
+        "internal/api/op/op.go",
+        "internal/api/pipeline.go",
+        "internal/messaging/program_read.go",
+        "internal/messaging/program_read_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "docs/agents/program-messaging.md",
+        "internal/cli/agent_instructions_test.go",
+        "internal/cli/program_messaging_doc_test.go",
+        "internal/install/skills/agent-bus/claude.md",
+        "internal/install/skills/agent-bus/codex.md",
+        "internal/install/skills/agent-bus/shared.md"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-g",
+      "wp_ids": [
+        "WP07"
+      ],
+      "write_scope": [
+        "docs/design/data-model.md",
+        "docs/design/fresh-start.md",
+        "docs/design/slice-plan.md",
+        "docs/design/target-design.md",
+        "internal/contracttest/gates/fr016_test.go",
+        "internal/contracttest/gates/testdata/fr016/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "internal/cli/commands.go",
+        "internal/cli/commands_test.go",
+        "internal/cli/shapes.go",
+        "internal/install/handlers.go",
+        "internal/install/skill.go",
+        "internal/install/skill_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-e"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-h",
+      "wp_ids": [
+        "WP08"
+      ],
+      "write_scope": [
+        "internal/buildgate/gates_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b",
+        "lane-c",
+        "lane-d",
+        "lane-e",
+        "lane-f",
+        "lane-g"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-12-12T16:10:37.008853+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "90ecc09a174db16978356a9cd0a41d79e5359f52"
+}

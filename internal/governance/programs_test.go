@@ -66,9 +66,9 @@ func TestConfigureProgram(t *testing.T) {
 	}
 
 	// Reordering a filter must never invalidate acknowledgements.
-	body["role_filter"] = []RoleFilterEntry{{project, []string{"worker", "lead"}}, {"example-other", []string{"lead"}}}
+	body["role_filter"] = []RoleFilterEntry{{Project: project, Roles: []string{"worker", "lead"}}, {Project: "example-other", Roles: []string{"lead"}}}
 	filtered := run(contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView)
-	canonical := []RoleFilterEntry{{"example-other", []string{"lead"}}, {project, []string{"lead", "worker"}}}
+	canonical := []RoleFilterEntry{{Project: "example-other", Roles: []string{"lead"}}, {Project: project, Roles: []string{"lead", "worker"}}}
 	if filtered.Digest == changed.Digest || !reflect.DeepEqual(filtered.RoleFilter, canonical) {
 		t.Fatalf("filtered program = %+v", filtered)
 	}

@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -376,12 +377,102 @@ func TestPagingWithAfter(t *testing.T) {
 		t.Fatal("paging did not use the last message sequence or reset after the cycle")
 	}
 	for _, req := range read {
-		if req.Query.Get("wait_seconds") != "30" || req.Query.Has("kind") || req.Query.Has("limit") || req.Key != "" || req.Bearer != sessionBearer {
+		if req.Query.Get("wait_seconds") != "30" || req.Query.Has("kind") || req.Query.Get("limit") != "50" || req.Key != "" || req.Bearer != sessionBearer {
 			t.Fatal("read used incorrect timeout, filtering or credentials")
 		}
 	}
 	p.input.Close()
 	p.finish(0, f)
+}
+
+// One oversized inbox page can stall every later wake for the binding (agent-bus#174).
+func TestOversizedLaterPageKeepsProgress(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	const laterDelivery = "d-00000000000000000000000003"
+	page := func(more bool, id string, sequence int) cli.Reply {
+		raw, err := json.Marshal(object{"more": more, "items": []object{itemFixture(id, "pending", sequence)}})
+		must(t, err)
+		return cli.Reply{Code: contract.CodeOK, Data: raw}
+	}
+	first := page(true, deliveryID, 7)
+	large := page(true, anotherDelivery, 9)
+	later := page(false, laterDelivery, 11)
+
+	type readQuery struct{ after, limit string }
+	want := []readQuery{
+		{"", "50"}, {"7", "50"}, {"7", "25"}, {"7", "12"}, {"7", "6"}, {"7", "3"}, {"9", "3"},
+		{"", "3"}, {"7", "3"}, {"9", "3"},
+	}
+	var reads []readQuery
+	settled := make(chan struct{})
+	client := wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
+		switch req.Operation {
+		case "message.read":
+			query := readQuery{req.Query["after"], req.Query["limit"]}
+			// Stop at the third pass or an early restart after the refusal.
+			if len(reads) == len(want) || (query.after == "" && len(reads) > 0 && reads[len(reads)-1].after != "9") {
+				close(settled)
+				<-ctx.Done()
+				return cli.Reply{}, ctx.Err()
+			}
+			reads = append(reads, query)
+			switch query.after {
+			case "":
+				return first, nil
+			case "7":
+				limit, _ := strconv.Atoi(query.limit)
+				if query.limit == "" || limit > 3 {
+					// Inject the CLI transport's typed refusal, which codeOf unwraps.
+					return cli.Reply{}, contract.Refuse(contract.CodeResponseTooLarge)
+				}
+				return large, nil
+			case "9":
+				return later, nil
+			}
+		case "wake.status":
+			return cli.Reply{Code: contract.CodeOK, Data: fmt.Appendf(nil,
+				`{"sessions":[{"session":%q,"preferences":{"wake":"on"}}]}`, sessionID)}, nil
+		case "observation.report":
+			return cli.Reply{Code: contract.CodeOK}, nil
+		}
+		t.Errorf("unexpected request: %s after=%q", req.Operation, req.Query["after"])
+		return cli.Reply{}, contract.Refuse(contract.CodeInternalError)
+	}}
+	s := supervisor{client: client, conversation: conversation, peer: mcpPeer{out: make(chan outputLine)},
+		log: &diagnostic{out: io.Discard}, hinted: make(map[string]bool)}
+	w := startWorker(ctx, func(ctx context.Context) {
+		s.poll(ctx, sessionView{ID: sessionID}, intervals{heartbeat: time.Millisecond}, nil, &preferenceCache{})
+	})
+	defer w.stop()
+
+	select {
+	case line := <-s.peer.out:
+		if len(reads) != 7 {
+			t.Fatalf("wake hint missed the first pass; reads: %+v", reads)
+		}
+		close(line.written)
+		var msg peerMessage
+		raw, err := json.Marshal(line.message)
+		must(t, err)
+		must(t, json.Unmarshal(raw, &msg))
+		checkHint(t, msg, deliveryID, anotherDelivery, laterDelivery)
+	case <-settled:
+		t.Fatalf("no wake hint after the later-page refusal; reads: %+v", reads)
+	case <-ctx.Done():
+		t.Fatal("poller stalled before emitting a wake hint")
+	}
+	select {
+	case <-s.peer.out:
+		t.Fatal("poller emitted a second wake hint for the same deliveries")
+	case <-settled:
+	case <-ctx.Done():
+		t.Fatal("poller did not finish processing the repeated deliveries")
+	}
+	if !reflect.DeepEqual(reads, want) {
+		t.Fatalf("inbox reads got %+v, want %+v", reads, want)
+	}
 }
 
 func TestSeatlessSessionNotifies(t *testing.T) {

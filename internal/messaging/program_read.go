@@ -53,11 +53,18 @@ func (s *Service) programRead(c *op.Call) (contract.Result, error) {
 		limit, _ = strconv.Atoi(c.Query["limit"])
 	}
 	after, _ := strconv.ParseUint(c.Query["after"], 10, 64)
+	start := after
+	if c.Held != nil {
+		start = max(after, c.Held.Position)
+	}
+	last, examined := start, 0
 	cursor := after
 	conversation := "program:" + program
 	items := make([]programHistoryItem, 0, limit)
 	pageFull := errors.New("program history contains another match")
-	err = s.owned.In(c.Tx).ScanFrom("messages", []any{after + 1}, func(key []any, raw []byte) error {
+	err = s.owned.In(c.Tx).ScanFrom("messages", []any{start + 1}, func(key []any, raw []byte) error {
+		last = key[0].(uint64)
+		examined++
 		var m messageRecord
 		if err := json.Unmarshal(raw, &m); err != nil {
 			return err
@@ -69,12 +76,20 @@ func (s *Service) programRead(c *op.Call) (contract.Result, error) {
 			return pageFull
 		}
 		items = append(items, programHistoryItem{Message: messageView(m)})
-		cursor = key[0].(uint64)
+		cursor = last
 		return nil
 	})
 	more := errors.Is(err, pageFull)
 	if err != nil && !more {
 		return contract.Result{}, err
+	}
+	if c.Held != nil {
+		c.Held.Examined = examined
+		// The single writer appends increasing sequences, so no record can appear at or below last.
+		// Every snapshot rechecks access before scanning, so revocation still refuses the read.
+		if len(items) == 0 && examined > 0 {
+			c.Held.Position = last
+		}
 	}
 	return contract.Result{
 		Code:  contract.CodeOK,

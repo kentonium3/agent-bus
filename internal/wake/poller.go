@@ -117,7 +117,11 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 }
 
 func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) ([]deliveryCandidate, bool, contract.Code) {
-	query := map[string]string{"wait_seconds": "30"}
+	limit := s.pageLimit
+	if limit == 0 {
+		limit = 50
+	}
+	query := map[string]string{"wait_seconds": "30", "limit": strconv.Itoa(limit)}
 	seen := make(map[string]bool)
 	var candidates []deliveryCandidate
 	var nonempty bool
@@ -125,6 +129,13 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 	for {
 		reply, err := s.client.Call(ctx, cli.Request{Operation: "message.read", Conversation: s.conversation, Query: query})
 		if code := codeOf(reply, err); code != contract.CodeOK {
+			if code == contract.CodeResponseTooLarge && limit > 1 {
+				limit /= 2
+				s.pageLimit = limit
+				query["limit"] = strconv.Itoa(limit)
+				continue
+			}
+			// At limit 1 an oversized delivery logs response_too_large and blocks wakes until read or acknowledged (lead ruling Q2, 2026-12-12).
 			return nil, false, code
 		}
 		var page readPage

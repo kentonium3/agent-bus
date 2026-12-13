@@ -36,6 +36,7 @@ func (h *handler) execute(ctx context.Context, operation op.Op, input requestInp
 			return h.snapshot(ctx, operation, input, false, true)
 		})
 	}
+	input.held = &op.HeldScan{}
 	_, changed := h.app.Notifier.Subscribe()
 	out, err := h.snapshot(ctx, operation, input, false, false)
 	if err != nil || out.pollUntil.IsZero() {

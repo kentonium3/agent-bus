@@ -24,7 +24,7 @@ func TestProgramRoleFilterRejectsAmbiguousOrForeignProjects(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			body := map[string]any{
 				"schema_version": 1, "program": "example-program", "projects": []string{"example-project"}, "directives": []string{},
-				"role_filter": []RoleFilterEntry{{"example-project", []string{"lead"}}, {tc.project, []string{"worker"}}},
+				"role_filter": []RoleFilterEntry{{Project: "example-project", Roles: []string{"lead"}}, {Project: tc.project, Roles: []string{"worker"}}},
 			}
 			_, refusal := contract.Decode(marshal(t, body), programConfigureShape)
 			want := map[string]any{"pointer": tc.pointer, "reason": "format"}

@@ -40,6 +40,8 @@ delivery table.
 
 ## Summary
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 The target is one Go binary per OS and architecture, run in three roles: a
 **bus server** per hat, supervised by the OS service manager; a short-lived
 **CLI**; and a **wake channel** that the provider launches once per agent
@@ -1249,11 +1251,15 @@ Every runtime outside the Python package has a target or a retirement.
 
 ### Result and disposition
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 **SC-004 decision figures** (WP18 FR-06, FR-07; the only size table the
 approval summary quotes). The per-component total above, 34,100, is the
 standard-library store engine's high end; the store design chose bbolt and
 reconciled the estimate (data model M12, register CR-16): 34,100 − 2,600 +
 1,160 (`storage`) + 40 (`platform`) + 800 (`cutover`) = 33,500.
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 | Scope | Full target, high | Steady state, high (cutover importer deleted) | SC-004 budget | Delta, full target | Delta, steady state |
 |---|---|---|---|---|---|

@@ -283,10 +283,15 @@ normalization: optional members that are absent take their stated defaults
 `expected_effects_sha256` absent mean null; `remove` absent means false;
 `dry_run` and `capabilities_declared` are required, so they are never absent
 (WP17 XV-25)), `launch_proof` is replaced by its SHA-256 (so no reservation stores
-the secret), and the sets `to`, `deliveries` and `capabilities_declared` are sorted
-(a set never holds a duplicate: decoding refuses it, reason `duplicate_item`).
+the secret), and `to`, `deliveries` and `capabilities_declared` are sorted for
+intent comparison. Project send decoding refuses literal repeats in `to`
+with `request_invalid`, reason `duplicate_item`. A program send stores the
+original `to` entries, including repeats, and creates one delivery per
+distinct recipient. Normalization sorts those entries and keeps repeats.
 Two intents are the same when the RFC 8785 forms of `[<operation>, <normalized
-body>]` are equal, so a reordered recipient list is the same intent.
+body>]` are equal. A program-send retry may reorder `to` entries and must keep
+the same entries with the same counts. Retrying `[B, B]` as `[B]` changes the
+intent and returns `retry_key_reused` (D90, agent-bus#176).
 
 - No reservation: the operation runs. If it ends `ok` or `unchanged`, the
   reservation is written in the same transaction with that result, so an
@@ -1286,7 +1291,7 @@ and is released only while the recipient has current program access.
 | `message.read` | The recipient's inbox releases the item only while currently eligible. |
 | `message.delivery` | A session must be the sender or a recipient and currently eligible. Otherwise the result is `not_found`. The sender sees all rows, a recipient sees its own row and the operator sees the header and every row. |
 | `message.ack`, fresh or replayed | The recipient must currently be eligible for every program delivery in the batch. Otherwise the result is `not_found` and no change or saved effects are released. |
-| `message.reconcile` | `not_found` for every caller, before other delivery checks. |
+| `message.reconcile` | The `reconcile` grant is checked before the delivery lookup. A caller without the grant gets `forbidden` with `data.capability: reconcile`. A caller holding the grant gets `not_found` for a program delivery (D90, agent-bus#176). |
 | Hosted handover claim and confirm | Program deliveries are never handed over. Claim, replayed claim and confirm refuse with `not_found` as specified in [Slice 4](../slice-4-contracts/surfaces.md#handover). They stay `not_handed` with empty evidence. |
 
 **Retry and authority.** The retry scope is `["session", <sender session id>,
