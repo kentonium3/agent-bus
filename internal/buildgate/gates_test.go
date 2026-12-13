@@ -38,7 +38,7 @@ var budgets = []budget{
 	{"roster", 357, []string{"internal/roster"}},
 	{"manager", 550, []string{"internal/manager"}},
 	{"status", 1700, []string{"internal/status"}},            // lead recalibration 2026-12-01 (4): 6a and 4a estimates after plan
-	{"api", 2134, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction
+	{"api", 2135, []string{"internal/api"}},                  // WP02: measured +9 for the fenced hosted admission transaction; estate-cutover WP04: retain held program-read scan position, +13 measured (+1 above prior cap)
 	{"cli", 7714, []string{"internal/cli", "cmd/agent-bus"}}, // program-messaging WP04: measured +1 for the program read command (merge with #172); post-merge review P-1: measured +1; lane merge for WP07: WP04 retained acknowledgement replay +78; WP03 review R1 +2; WP03 enroll advance and terminal-intent restart +420; WP05 command-only text output +3; WP02 EnrollJoin +6; WP01 grammar +4 (all measured); prior: lead recalibration 2026-12-11: post-merge keeper fold +21 and macOS TTY fix +48 (was 7157 on 2026-12-08)
 	{"transport", 749, []string{hostedTransport}},            // WP05: measured +13 for decoding the thread archive state
 	{"t3double", 583, []string{hostedDouble}},                // WP05: measured +4 for archived-thread projection fixtures
@@ -218,7 +218,7 @@ var serverComponents = []string{
 	"internal/roster", "internal/manager", "internal/status",
 }
 
-var serverEdges = []string{"internal/core", "internal/storage", "internal/contract", "internal/platform", "internal/api/op"}
+var serverEdges = []string{"internal/core", "internal/storage", "internal/contract", "internal/platform", "internal/api/op", "internal/governance/admission"}
 
 var forbidden = []string{
 	"internal/storage/stoppedstore", "internal/storage/storagetest", "internal/contracttest", "internal/schemacheck",

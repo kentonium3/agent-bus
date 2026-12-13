@@ -42,6 +42,8 @@ type supervisor struct {
 
 	wakesForPrinted bool
 
+	pageLimit int // message.read page size, halved on response_too_large until attach restarts.
+
 	continuityPollFloor time.Duration
 	onRefresh           func(time.Time)
 	onContinuityPoll    func(final bool)

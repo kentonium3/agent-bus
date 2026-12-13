@@ -441,11 +441,11 @@ File `vectors/program-messaging.json`, surface `http`, setup `program_team`.
 | `msg-program-listen` | Publication during a held read releases the new message and an idle hold returns empty | `ok` | FR-006, NFR-004 |
 | `msg-program-held-revoked` | Revocation during a hold prevents release to the original reader | `ok`, `not_member` | FR-006, FR-013, NFR-001 |
 | `msg-program-reply` | A non-addressee can reply to the author, and invalid parents and authors are refused | `ok`, `reply_target_invalid` | FR-007 |
-| `msg-program-replay` | Retries preserve the original deliveries, stay local to each program and recheck access | `ok`, `retry_key_reused`, `not_member` | FR-010, FR-011 |
+| `msg-program-replay` | Retries stay local to each program, recheck access and preserve the original deliveries. Reordered selectors replay with the same repeats, and dropping a repeat is refused | `ok`, `retry_key_reused`, `not_member` | FR-010, FR-011 |
 | `msg-program-delivery-view` | Historical parties lose detailed access after filtering while the operator keeps the header view | `ok`, `not_found` | FR-012, NFR-001 |
 | `msg-program-access` | Program membership and each acknowledgement independently control access to history | `ok`, `not_found`, `not_member`, `recipient_unknown`, `acknowledgement_required` | FR-013, SC-003 |
 | `msg-program-role-filter` | Filtering gates program operations and wake eligibility and prompts admitted holders to re-acknowledge | `ok`, `not_member`, `forbidden`, `not_found` | FR-014, D85 |
-| `msg-program-isolation` | Equal program and project ids preserve isolation in history and delivery operations | `ok`, `not_found`, `request_invalid`, `acknowledgement_required` | FR-015, NFR-001 |
+| `msg-program-isolation` | Equal program and project ids preserve isolation. Program-delivery reconcile checks the grant first | `ok`, `not_found`, `forbidden`, `request_invalid`, `acknowledgement_required` | FR-015, NFR-001 |
 | `msg-program-inbox` | Staleness, filtering and removal hide deliveries and block fresh or replayed acknowledgement | `ok`, `not_found` | NFR-001, D84 |
 
 ## Slice-2 vector suites and additions

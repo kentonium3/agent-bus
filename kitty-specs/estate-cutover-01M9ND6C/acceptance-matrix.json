@@ -1,0 +1,91 @@
+{
+  "mission_slug": "estate-cutover-01M9ND6C",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Go participation skill (Claude variant, shared mechanics) ships and is used to enrol",
+      "proof_type": "automated_test",
+      "evidence": "WP05 approved (T019-T023, T022 positive control, T023 secret check); WP08 T038 rehearsal: worker enrolled by the plain-copied skill alone",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-12T22:48:53.812330+00:00",
+      "notes": "Lead enrolment by the skill alone needs --role lead the skill does not show: known limitation, agent-bus#186 (follow-on)"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": null,
+      "pass_fail": "deferred",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-12T22:48:56.134984+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "install skill (WP06) canceled and moved to the follow-on mission by the program lead's ruling 2026-12-12 19:04Z under Kent's decision D5; contract kept contract-first as D91",
+      "deferral_follow_up": "lead ruling 2026-12-12T19:04Z (D5)"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Bus-host autostart launches, resumes, judges readiness and alerts on Go contracts",
+      "proof_type": "manual_review",
+      "evidence": "private operations repository commit 6b442fb (merged 2026-12-12), its stub Go launcher scenario green; WP08 T038 launcher dry run against the isolated bus",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-12T22:48:58.512807+00:00",
+      "notes": "Code lives in the private operations repository (C-003)"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Adapted autostart keeps its existing safety properties",
+      "proof_type": "automated_test",
+      "evidence": "private operations repository: existing autostart tests unchanged and green at 6b442fb and at 26e59df (85 tests, run 2026-12-12)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-12T22:49:00.853850+00:00",
+      "notes": "Code lives in the private operations repository (C-003)"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "One governance-owned role-admission predicate used by membership and messaging",
+      "proof_type": "automated_test",
+      "evidence": "WP02 approved (T006-T009, import-graph and lead guards in internal/buildgate); joined candidate green (WP08 T037)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-12T22:49:03.170243+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Wake poller retries an oversized page from the same cursor at smaller page sizes",
+      "proof_type": "automated_test",
+      "evidence": "WP03 approved (T010-T013, NFR-005 check); joined candidate green (WP08 T037)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-12T22:49:05.510345+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Held program read keeps a private examined position across empty snapshots",
+      "proof_type": "automated_test",
+      "evidence": "WP04 approved (T014-T018, NFR-004 check); joined candidate vectorgates green (WP08 T037)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-12T22:49:07.880025+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Slice-1 surfaces wording corrected and fresh-start doc published",
+      "proof_type": "manual_review",
+      "evidence": "WP01 approved r2 (D90 row, freeze pin), WP07 approved r2 (fresh-start.md), WP08 sanctioned edit to fresh-start step 7",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-12T22:49:10.244014+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

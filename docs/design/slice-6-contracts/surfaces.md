@@ -2,8 +2,9 @@
 
 ## Commands
 
-These are local CLI operations. All five accept `--install-root` (default
-`<ClientStateDir>/install`) and `--json` for the contract envelope.
+These are local CLI operations. The five release operations below accept
+`--install-root` (default `<ClientStateDir>/install`) and `--json` for the
+contract envelope.
 
 | Command | Additional options and behavior |
 |---|---|
@@ -12,10 +13,73 @@ These are local CLI operations. All five accept `--install-root` (default
 | `install status` | Reports current and previous releases. While an operation is open, exits 3 with `update_incomplete`, observed effects and the original resume command. |
 | `install verify` | Checks the pointer, record, manifest and binary and probes the recorded bus root when scoped. While an operation is open, returns `update_incomplete` with resume data. |
 | `install rollback` | `--approve`, `--yes`. Offers one numbered rollback choice and uses its digest for approval. The recorded release supplies the scope. |
+| `install skill` (later release) | Previews or applies an embedded provider skill using the options below. |
 
 The default scope is `binary`. Providing a bus root offers `binary+store`
 as well. Mutations require both an approval digest and `--yes`. The
 install lock serializes operations. Tests use temporary roots (D5).
+
+### Skill installation (`install skill`)
+
+Contract-first: this contract is published ahead of its implementation, which lands in a later release with `TestInstallSkill`.
+
+```text
+agent-bus install skill --provider claude|codex --hat <H> --target <DIR>
+    [--check-roots <LIST>] [--replace <SHA256>] [--executable <PATH>] [--yes] --json
+```
+
+This operation runs locally without a bearer. `--provider` selects the
+embedded variant. `--hat` names the hat in the rendered header for display
+and verification. `--target` names the absolute discovery root.
+`--check-roots` takes one OS path list (`:` on Unix and `;` on Windows) of
+the other absolute discovery roots in the same effective context.
+`--replace` approves replacement by the SHA-256 of the existing target
+skill. `--executable` sets the absolute executable path in the header and
+defaults to the running binary's absolute path. `--yes` applies the plan.
+Without it the command previews, with the same refusal checks as apply.
+`--json` emits the `install.skill` contract envelope.
+
+The rendered `<target>/agent-bus/SKILL.md` contains the provider frontmatter,
+the header naming the hat and absolute executable, `shared.md`, then the
+provider section. The same binary and options render identical bytes.
+
+Success returns `ok` with `data.provider`, `hat`, `applied`, `skill_sha256`,
+`targets` and `backup`. The digest is the lowercase SHA-256 of the rendered
+bytes. Each `targets` entry contains the native absolute skill `path`, a
+`role` of `target` or `check`, an `action` and `existing_sha256` (a lowercase
+SHA-256 or null when absent). The target action is `create`, `unchanged` or
+`replace`. Each check root has action `absent`. `backup` is the backup
+directory after a replacement and null otherwise. With `--yes`, a written
+or confirmed target returns `applied: true`. An identical second apply
+returns `ok` with the target action `unchanged`, check root actions `absent`
+and `backup: null`.
+
+| Condition | Code | `data` |
+|---|---|---|
+| The target skill differs and `--replace` is missing or does not match its SHA-256 | `state_conflict` | `{path, existing_sha256}` |
+| A check root holds `agent-bus/SKILL.md` | `state_conflict` | `{path, existing_sha256}` |
+| The root, its `agent-bus/` directory or `SKILL.md` is a symlink, or the target is not a directory | `unsafe_location` | `{path, role}`, with role `target` or `check` |
+| Bad usage, such as an unknown provider, an empty hat or a relative path | `usage_invalid` | Existing usage data |
+| Staged publication fails and the old tree is restored | `internal_error` | null |
+
+Publication uses the owner-only sibling directory
+`<target>/../agent-bus-skill-backups/` on the same filesystem, outside the
+provider's discovery roots. Write the new tree to
+`staging-<random>/agent-bus/` there. For a replacement, first rename the
+existing tree to `<UTC>-<sha12>/agent-bus/` in that directory. Then rename
+the staged tree to `<target>/agent-bus`. If publication fails, restore the
+backup to its original location, remove staging and return `internal_error`.
+Identical content leaves files and modification times untouched and creates
+no staging or backup.
+
+Skill content reads are limited to `<target>/agent-bus/` and
+`<check-root>/agent-bus/SKILL.md` for each check root. The command never
+reads or writes provider authentication or settings files. Its output
+carries no secret, bearer or credential path.
+
+The contract check is the Go fixture test `TestInstallSkill` in
+`internal/install`. It drives local CLI dispatch and validates the response
+schema alongside the on-disk effects.
 
 ## Release layout and trust
 

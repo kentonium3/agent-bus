@@ -203,6 +203,49 @@ func TestLongPollDeadlineWithEmptyResult(t *testing.T) {
 	}
 }
 
+// Sharing a scan position across requests can skip records for the next reader.
+func TestLongPollScanStateIsRequestLocal(t *testing.T) {
+	reads := 0
+	held := pollOperation(time.Minute, func() []string {
+		reads++
+		if reads%2 == 0 {
+			return []string{"example-match"}
+		}
+		return []string{}
+	})
+	scans := make(chan *op.HeldScan, 2)
+	read := held.Handle
+	held.Handle = func(c *op.Call) (contract.Result, error) {
+		scans <- c.Held
+		return read(c)
+	}
+	single := testOp("program.read", http.MethodGet, op.Session)
+	handle := single.Handle
+	single.Handle = func(c *op.Call) (contract.Result, error) {
+		scans <- c.Held
+		return handle(c)
+	}
+	store, app := fixture(t, held, single)
+	h := testHandler(store, app)
+	var previous *op.HeldScan
+	for range 2 {
+		done := startPoll(t, h)
+		first := receive(t, scans)
+		app.Notifier.Broadcast()
+		if second := receive(t, scans); first == nil || first != second || first == previous {
+			t.Fatalf("scan state: previous request %p, this request %p then %p", previous, first, second)
+		}
+		if w := receive(t, done); w.Code != http.StatusOK {
+			t.Fatalf("held read: HTTP %d", w.Code)
+		}
+		previous = first
+	}
+	w := respond(h, request(http.MethodGet, "/v1/program/read", "", "example-session"))
+	if state := receive(t, scans); w.Code != http.StatusOK || state != nil {
+		t.Fatalf("non-held read: HTTP %d, scan state %p", w.Code, state)
+	}
+}
+
 type leadPollClock struct {
 	*adjustableClock
 	scanned bool

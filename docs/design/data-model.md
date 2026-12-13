@@ -615,6 +615,8 @@ placeholders. The slice contracts turn these into persisted-record vectors
 
 ## One-time migration
 
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
+
 The migration runs once per hat at cutover. The transitional `cutover`
 component reads a verified snapshot of the current system's bus root and
 writes a fresh store in a new bus root. It never writes to the source. Records
@@ -690,6 +692,8 @@ work to the work-disposition set above; seat deliveries to M4; seat roster to
 P2; agent to S2; session and membership to S1; wake (10) to R1.
 
 ### Rules per record set
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 **Messages (M1, M3).**
 
@@ -873,6 +877,8 @@ a restart.
 | Agent | `membership/agents.id`, verbatim | One per registry record, less the excluded manager principal |
 
 ### Reconciliation
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 The importer is not trusted to check itself. `cutover verify` derives the
 **expected logical records** independently: in the rehearsals, by running the
@@ -1138,6 +1144,8 @@ fixture and two-machine rehearsals, not notes: a rehearsal that does not demonst
 Line references in each item are to this document as reviewed at `d6e9507c`; later edits move them.
 Current-system evidence and machine-specific steps for an item are in the local cutover notes
 (section 8), under the same CR number.
+
+Superseded by fix forward (program charter §9 item 15, 2026-11-28); removed in phase 6.
 
 | CR | Tag | WP13 round-2 source | Requirement |
 |---|---|---|---|

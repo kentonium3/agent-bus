@@ -9,6 +9,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/governance/admission"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -25,22 +26,7 @@ type ProgramView struct {
 	RoleFilter []RoleFilterEntry `json:"role_filter,omitempty"`
 }
 
-type RoleFilterEntry struct {
-	Project string   `json:"project"`
-	Roles   []string `json:"roles"`
-}
-
-func (p ProgramView) admits(project, role string) bool {
-	if !slices.Contains(p.Projects, project) {
-		return false
-	}
-	for _, entry := range p.RoleFilter {
-		if entry.Project == project {
-			return slices.Contains(entry.Roles, role)
-		}
-	}
-	return true
-}
+type RoleFilterEntry = admission.Entry
 
 func (s *Service) loadAcknowledgement(tx *storage.Tx, sessionID, scope string) (acknowledgementRecord, bool, error) {
 	return loadMembershipRecord[acknowledgementRecord](s, tx, "acknowledgements", sessionID, scope)
@@ -172,7 +158,7 @@ func (s *Service) programForProject(tx *storage.Tx, id, project, role string) (P
 	if !ok {
 		return ProgramView{}, contract.Refuse(contract.CodeNotFound)
 	}
-	if project != "" && !program.admits(project, role) {
+	if project != "" && !admission.Admits(program.Projects, program.RoleFilter, project, role) {
 		return ProgramView{}, contract.Refuse(contract.CodeNotMember)
 	}
 	return program, nil
@@ -255,7 +241,7 @@ func (s *Service) programStatus(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	sessions, err := s.sessions(c.Tx, func(r sessionRecord) bool {
-		return !r.departed() && program.admits(r.Project, r.Role)
+		return !r.departed() && admission.Admits(program.Projects, program.RoleFilter, r.Project, r.Role)
 	})
 	if err != nil {
 		return contract.Result{}, err

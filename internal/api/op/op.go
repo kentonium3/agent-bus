@@ -26,6 +26,15 @@ type Principal struct {
 	SessionState string // stored state at authentication
 	Grants       []string
 }
+
+// HeldScan is private to one held request: the last record key an empty
+// snapshot examined, so later snapshots scan only newer records. It never
+// reaches the wire.
+type HeldScan struct {
+	Position uint64
+	Examined int // records examined by the last snapshot; read by tests
+}
+
 type Call struct {
 	Tx                  *storage.Tx
 	Now                 time.Time // sampled after acquiring the write transaction
@@ -39,6 +48,7 @@ type Call struct {
 	HostedAdmitted      bool                      // feature lock held through this transaction
 	CheckOnly           bool                      // seat.start may replay or check its decision but cannot reserve a new launch
 	Renewed             *core.SessionView         // set when renewed in this transaction
+	Held                *HeldScan                 // set only for snapshots of a held request; nil otherwise
 }
 
 // WriteRenewalTime samples and stamps the time immediately before a write renews.

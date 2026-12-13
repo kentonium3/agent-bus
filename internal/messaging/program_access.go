@@ -3,12 +3,12 @@ package messaging
 import (
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/governance/admission"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -18,26 +18,11 @@ type ProgramPolicy struct {
 	RoleFilter []ProgramRoles
 }
 
-type ProgramRoles struct {
-	Project string
-	Roles   []string
-}
+type ProgramRoles = admission.Entry
 
 type Programs interface {
 	Program(tx *storage.Tx, id string) (ProgramPolicy, bool, error)
 	ProgramAcknowledgement(tx *storage.Tx, sessionID, programID string) (digest string, ok bool, err error)
-}
-
-func (p ProgramPolicy) admits(project, role string) bool {
-	if !slices.Contains(p.Projects, project) {
-		return false
-	}
-	for _, entry := range p.RoleFilter {
-		if entry.Project == project {
-			return slices.Contains(entry.Roles, role)
-		}
-	}
-	return true
 }
 
 func programOf(conversation string) (string, bool) {
@@ -59,7 +44,7 @@ func (s *Service) eligible(tx *storage.Tx, sessionID string, p ProgramPolicy, no
 		return false, nil
 	}
 	session, ok, err := s.deps.Members.Session(tx, sessionID)
-	if err != nil || !ok || !liveSession(session) || !p.admits(session.Project, session.Role) {
+	if err != nil || !ok || !liveSession(session) || !admission.Admits(p.Projects, p.RoleFilter, session.Project, session.Role) {
 		return false, err
 	}
 	deadline, err := contract.ParseTime(session.LeaseDeadline)
@@ -91,7 +76,7 @@ func (s *Service) access(c *op.Call, programID string, read bool) (ProgramPolicy
 	if err != nil {
 		return ProgramPolicy{}, err
 	}
-	if !ok || !p.admits(caller.Project, caller.Role) {
+	if !ok || !admission.Admits(p.Projects, p.RoleFilter, caller.Project, caller.Role) {
 		return ProgramPolicy{}, contract.Refuse(contract.CodeNotMember)
 	}
 	if read {

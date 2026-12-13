@@ -11,6 +11,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/governance/admission"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -379,7 +380,7 @@ func (s *Service) resolveProgramRecipients(c *op.Call, p ProgramPolicy, address,
 		}
 		return []string{address}, nil
 	}
-	if !p.admits(project, role) {
+	if !admission.Admits(p.Projects, p.RoleFilter, project, role) {
 		return nil, unknown
 	}
 	_, known, err := s.deps.Policy.Role(c.Tx, project, role)
