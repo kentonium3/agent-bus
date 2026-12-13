@@ -2,7 +2,6 @@
 name: agent-bus
 description: Use when participating in the agent bus to enrol, read and act on work, discuss, or message programs.
 ---
-<!-- The second --- line closes the frontmatter and separates it from the provider section. -->
 
 ## Claude: attach channel
 

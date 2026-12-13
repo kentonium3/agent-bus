@@ -32,11 +32,21 @@ Replace placeholders with values from the current operation. Supply the intended
 
 Take `--conversation` from this session’s launch command or attach channel. Never invent a reference or reuse one from another context.
 
+If you were told to join as lead, use this command on the first call. Without `--role lead`, the first call defaults to worker and fixes that role once the project is selected (agent-bus#186).
+
+```sh
+agent-bus enroll advance --conversation <C> --role lead
+```
+
+Use this command on the first call for a worker.
+
 ```sh
 agent-bus enroll advance --conversation <C>
 ```
 
-Follow the returned `next_command` exactly, using the installed absolute executable. Choose `lead` only when explicitly told to. Stop and ask the operator at an operator approval or workspace boundary, or on `confirmation_required`, `approval_stale` or `choice_required`. Never guess.
+At the `project` boundary, `next_command` repeats the unscoped command. Run the matching authorized command from `data.choices` for the project you were told to join, or ask the operator if unclear. Never loop on `next_command` at this boundary.
+
+At other enrolment boundaries, follow the returned `next_command` exactly when supplied, using the installed absolute executable. Stop and ask the operator at an operator approval or workspace boundary, or on `confirmation_required`, `approval_stale` or `choice_required`. Never guess.
 
 At the acknowledgement boundary, read the presented instructions and acknowledge exactly their digest. Use the enrolment command returned for a pending join. For a joined session acknowledging updated project instructions, use `governance acknowledge` with the digest returned by inspection.
 
@@ -44,6 +54,8 @@ At the acknowledgement boundary, read the presented instructions and acknowledge
 agent-bus enroll advance --conversation <C> --digest <D>
 agent-bus governance acknowledge --conversation <C> --digest <D>
 ```
+
+The `channel` boundary after acknowledgement means enrolment is complete. Confirm the wake channel if your provider uses one.
 
 ## Session standing
 
@@ -91,7 +103,11 @@ agent-bus work cancel --conversation <C> --request <REQ>
 
 ## Inbox and replies
 
-Read pending deliveries, including program deliveries addressed to you while you have access. For the next page or a bounded wait, use the sequence of the last message you read for `--after`. Acknowledge a consumed message by delivery ID. Begin work requests with `work begin`.
+Read pending deliveries, including program deliveries addressed to you while you have access. Acknowledge a consumed message by delivery ID. Begin work requests with `work begin`.
+
+Use the last message sequence with `--after` only within one inbox sweep. After any access change, including directive re-acknowledgement or a role or project change, start a fresh sweep without `--after`. A stale directive can hide sequence 10 while sequence 11 is visible, then reveal 10 at its original sequence after re-acknowledgement.
+
+Save a cursor only for `program read`.
 
 ```sh
 agent-bus message read --conversation <C> --json
@@ -126,7 +142,7 @@ agent-bus message send --conversation <C> --program <P> --kind question --to <pr
 agent-bus message send --conversation <C> --program <P> --kind note --to <S-ID> --body-file <F> --json
 ```
 
-Omit `--to` to send to all currently eligible sessions except yourself. With no eligible recipients, the send appears only in program history. Supply a retry-key file on the first attempt if you intend to use that file for recovery. Use a regular file you own with mode `0600`.
+Omit `--to` to send to all currently eligible sessions except yourself. With no eligible recipients, the send appears only in program history. Supply a retry-key file on the first attempt if you intend to use that file for recovery. Use a regular file you own with mode `0600` that already contains one key matching `^[A-Za-z0-9_-]{16,128}$`.
 
 ```sh
 agent-bus message send --conversation <C> --program <P> --kind note --body-file <F> --retry-key-file <K> --json
@@ -168,7 +184,11 @@ Use the message ID to inspect deliveries. While you have program access, you can
 agent-bus message delivery --conversation <C> --message <M> --json
 ```
 
-After a timeout, `outcome_unknown` or `interrupted`, never submit a fresh message to replace an uncertain one. Inspect delivery when you know the message ID. If the CLI returns an attempt command, run it as returned to reuse the original intent and key. If you supplied a retry-key file on the original write, you can rerun the same command with that file and identical intent, including the body and addresses. You may reorder program `--to` entries and must keep every repeat (agent-bus#176). If you cannot establish the outcome or recover the attempt, stop and ask the operator.
+After a timeout, `outcome_unknown` or `interrupted`, never submit a fresh message to replace an uncertain one. Inspect delivery when you know the message ID.
+
+If attempt recovery returns `membership_changed`, preserve the attempt and stop for operator reconciliation. Do not run the offered `--discard`.
+
+If the CLI returns a replay command, use it to reuse the original intent and key. If you supplied a retry-key file on the original write, rerun the same command with that file and identical intent, including the body and addresses, only within the original session and, for a program write, the original program. You may reorder program `--to` entries and must keep every repeat (agent-bus#176). If you cannot establish the outcome or recover the attempt, stop and ask the operator.
 
 ```sh
 agent-bus message send --attempt <ATTEMPT>

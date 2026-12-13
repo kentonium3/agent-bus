@@ -19,11 +19,20 @@
 ## Set up the Go bus
 
 4. **Create a fresh root on the bus host.** Substitute approved values for the
-   placeholders. Start the controller and confirm readiness before continuing.
+   placeholders. Before starting the controller, check that `install verify`
+   succeeds and that `data.current.manifest_sha256` matches the approved release
+   digest.
 
    ```text
    agent-bus controller configure --root <go-root> --hat <hat> --origin <origin> --listen <listen-address>
-   agent-bus controller start --root <go-root>
+   agent-bus install verify --install-root <install-root> --json
+   ```
+
+   After verification, use the same `--install-root` to start the controller and
+   confirm readiness.
+
+   ```text
+   agent-bus controller start --root <go-root> --install-root <install-root>
    ```
 
    Set up a fresh operator client with `agent-bus install configure`, using the new
@@ -32,13 +41,19 @@
    Before the first provisioning write after bootstrap, take
    `agent-bus controller snapshot --root <go-root>` and record the returned name.
 
-5. **Register fresh identities.** On each participant machine, use
-   `agent-bus install configure` in a fresh client context for the new endpoint
-   and trust root. Issue new, short-lived registrations and register each agent.
-   Keep the new credentials private and leave old credentials with the old bus.
+5. **Register fresh identities.** In the operator context, use the operator
+   bearer to issue a short-lived registration for each participant. Transfer only
+   the registration secret from the operator context to the participant context.
 
    ```text
    agent-bus identity issue --max-registrations 1 --expires-in-seconds <lifetime> --secret-out <registration-file>
+   ```
+
+   In a fresh participant context, use `agent-bus install configure` with the new
+   endpoint and trust root, then register using the transferred secret. Keep the
+   new credentials private and leave old credentials with the old bus.
+
+   ```text
    agent-bus identity register --registration-secret-file <registration-file> --provider <provider> --model <model>
    ```
 
@@ -59,14 +74,31 @@
 7. Install the agent-bus skill files (an `install skill` command follows in a later release).
 
 8. **Re-enrol each session through the installed skill.** Use a fresh
-   conversation and wake configuration. For a participant using the attended
-   launcher, the first `agent-bus launch print --wake-config <wake-file> --json`
-   prepares the wake file and returns the conversation reference. Advance
-   enrolment, follow any scope or approval steps the skill presents, then read
-   the instructions and acknowledge their displayed digest.
+   conversation and wake configuration. Run enrolment from the participant's
+   intended workspace, the same one used for launch. For a participant using the
+   attended launcher, the first `agent-bus launch print --wake-config <wake-file> --json`
+   prepares the wake file and returns the conversation reference.
+
+   A lead passes `--role lead` on its first `enroll advance`. A first call without
+   it enrols the session as a worker, and that conversation cannot change role
+   (agent-bus#186).
+
+   Start a lead with this command.
+
+   ```text
+   agent-bus enroll advance --conversation <conversation> --role lead
+   ```
+
+   Start a worker with this command.
 
    ```text
    agent-bus enroll advance --conversation <conversation>
+   ```
+
+   Follow the scope or approval steps the skill presents, then read the
+   instructions and acknowledge their displayed digest.
+
+   ```text
    agent-bus enroll advance --conversation <conversation> --digest <digest>
    ```
 
@@ -77,9 +109,13 @@
    when prompted. Keep automatic launches pointed at a single bus.
 
 10. **Verify before admitting live work.** Check sessions with
-    `agent-bus session status --project <project>` and verify wake readiness
-    with `agent-bus wake status --conversation <conversation>` and a test
-    notification. Run one disposable work round trip from assignment through
+    `agent-bus session status --project <project>`. For Claude attach, check
+    `agent-bus wake status --conversation <conversation>` and confirm receipt of a
+    test wake notification. For a manual Codex participant, send a test message
+    and confirm the participant retrieves it with
+    `agent-bus message read --conversation <conversation> --wait <seconds>`
+    using a wait of 1–60 seconds.
+    Run one disposable work round trip from assignment through
     begin and finish, and confirm the requester sees the result. In a program,
     have eligible participants acknowledge its directive and verify one test
     send, read and correlated reply. Record the results in the private checklist.
