@@ -243,14 +243,15 @@ func TestNotBegunAppliesOnlyToLiveOpenPendingWork(t *testing.T) {
 	for _, tc := range []struct {
 		name, consumption, obligation, session string
 		epoch                                  uint64
-		alert                                  bool
+		unarmed, alert                         bool
 	}{
-		{"live pending", "pending", "open", "idle", 0, true},
-		{"gone at deadline", "pending", "open", "gone", 0, false},
-		{"begun", "leased", "open", "working", 1, false},
-		{"reconciled", "pending", "open", "idle", 1, false},
-		{"cancelled", "withdrawn", "cancelled", "idle", 0, false},
-		{"missing obligation", "pending", "", "idle", 0, false},
+		{"live pending", "pending", "open", "idle", 0, false, true},
+		{"gone at deadline", "pending", "open", "gone", 0, false, false},
+		{"begun", "leased", "open", "working", 1, false, false},
+		{"pending again with armed index", "pending", "open", "idle", 1, false, true},
+		{"pending again without armed index does not alert", "pending", "open", "idle", 1, true, false},
+		{"cancelled", "withdrawn", "cancelled", "idle", 0, false, false},
+		{"missing obligation", "pending", "", "idle", 0, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newMessagingTest(t)
@@ -277,6 +278,9 @@ func TestNotBegunAppliesOnlyToLiveOpenPendingWork(t *testing.T) {
 						return err
 					}
 				}
+				if tc.unarmed {
+					return f.service.deleteNotBegun(tx, ref.ID)
+				}
 				return f.service.addNotBegun(tx, ref.ID, at)
 			})
 
@@ -293,8 +297,12 @@ func TestNotBegunAppliesOnlyToLiveOpenPendingWork(t *testing.T) {
 			before := f.generation()
 			f.update(func(tx *storage.Tx) error { return f.service.Apply(tx, due) })
 			generation := f.generation()
-			if generation != before+1 {
-				t.Fatalf("first Apply did not remove deadline: generation %d, want %d", generation, before+1)
+			wantGeneration := before
+			if !tc.unarmed {
+				wantGeneration++
+			}
+			if generation != wantGeneration {
+				t.Fatalf("first Apply did not remove deadline: generation %d, want %d", generation, wantGeneration)
 			}
 			f.update(func(tx *storage.Tx) error { return f.service.Apply(tx, due) })
 			wantCalls := 0

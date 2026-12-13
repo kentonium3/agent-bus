@@ -141,6 +141,9 @@ func (s *Service) depart(tx *storage.Tx, r *sessionRecord, state string, at time
 	if err != nil {
 		return nil, err
 	}
+	if err := s.noteAssignee(tx, r.ID, at, false); err != nil {
+		return nil, err
+	}
 	return append(departureEffects(r.ID, "applied", "kept"), claims...), nil
 }
 

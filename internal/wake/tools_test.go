@@ -659,7 +659,7 @@ func toolCallJSON(t *testing.T, id int, name string, args any) string {
 	return string(raw)
 }
 
-func readToolCall(t *testing.T, p mcpPeer, name string, args object) rpcMessage {
+func readToolCall(t *testing.T, p mcpPeer, name string, args any) rpcMessage {
 	t.Helper()
 	ctx, cancel := testContext(t, t.Context())
 	defer cancel()

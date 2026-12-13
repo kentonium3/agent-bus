@@ -140,9 +140,9 @@ func TestPutIndexExactBytesAndTargetTypes(t *testing.T) {
 	type revision uint64
 	s := tempStore(t, []Family{
 		projectFamily(),
-		{"governance/policy_current", Index, indexShape(positive)},
-		{"membership/deadlines", Index, indexShape(nil)},
-		{"identity/credential_by_hash", Index, indexShape(textShape)},
+		{"governance/policy_current", Index, indexShape(positive), false},
+		{"membership/deadlines", Index, indexShape(nil), false},
+		{"identity/credential_by_hash", Index, indexShape(textShape), false},
 	}, nil)
 	identity, governance, membership := s.Owner("identity"), s.Owner("governance"), s.Owner("membership")
 	mustOK(t, s.Update(func(tx *Tx) error {

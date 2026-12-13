@@ -36,7 +36,7 @@ var (
 	expiryShape  = object(false, contract.RequiredMember("session_lease_seconds", longTimer), contract.RequiredMember("heartbeat_seconds", shortTimer),
 		contract.RequiredMember("retirement_seconds", longTimer), contract.RequiredMember("observation_interval_seconds", shortTimer),
 		contract.RequiredMember("handover_lease_seconds", longTimer), contract.RequiredMember("join_intent_seconds", longTimer),
-		contract.RequiredMember("launch_join_seconds", longTimer), contract.RequiredMember("stall_not_begun_seconds", longTimer))
+		contract.RequiredMember("launch_join_seconds", longTimer), contract.RequiredMember("stall_not_begun_seconds", longTimer), contract.Member{Name: "stall_inactive_seconds", Shape: longTimer})
 	grant     = enumeration("send", "respond", "assign", "roster", "remove", "work", "observe", "wake", "reconcile")
 	roleShape = object(false, contract.RequiredMember("role", slug), contract.RequiredMember("limit", integer(1, 64)), contract.RequiredMember("capacity", integer(0, 64)),
 		contract.RequiredMember("needs_approval", boolean), contract.RequiredMember("instructions", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32768}),

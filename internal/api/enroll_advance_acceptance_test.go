@@ -460,7 +460,7 @@ func startEnrollChannel(t *testing.T, f *attachAcceptance, conversation string) 
 		for scanner.Scan() {
 			var msg attachMessage
 			var meta struct {
-				Params struct{ Meta struct{ Deliveries []string } }
+				Params struct{ Meta struct{ Deliveries string } }
 			}
 			if json.Unmarshal(scanner.Bytes(), &msg) != nil || json.Unmarshal(scanner.Bytes(), &meta) != nil {
 				t.Error("invalid attach output")
@@ -468,7 +468,9 @@ func startEnrollChannel(t *testing.T, f *attachAcceptance, conversation string) 
 			}
 			f.mu.Lock()
 			p.messages = append(p.messages, msg)
-			ch.deliveries = append(ch.deliveries, meta.Params.Meta.Deliveries...)
+			if meta.Params.Meta.Deliveries != "" {
+				ch.deliveries = append(ch.deliveries, strings.Split(meta.Params.Meta.Deliveries, ",")...)
+			}
 			f.mu.Unlock()
 			f.signal()
 		}

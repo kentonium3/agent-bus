@@ -58,6 +58,7 @@ var layouts = map[string]map[string][]PartKind{
 		"deadlines":               {PartUint64, PartString, PartString},
 	},
 	"messaging": {
+		"capacity":    {PartString, PartString, PartString},
 		"messages":    {PartUint64},
 		"message_ids": {PartString},
 		"deliveries":  {PartString},

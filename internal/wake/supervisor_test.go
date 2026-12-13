@@ -854,7 +854,7 @@ func TestApprovalPollingBeforeIntentDeadline(t *testing.T) {
 				}()
 				select {
 				case line := <-s.peer.out:
-					meta := line.message.Params.(object)["meta"].(object)
+					meta := line.message.Params.(object)["meta"].(map[string]string)
 					close(line.written)
 					cancel()
 					<-done

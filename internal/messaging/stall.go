@@ -61,6 +61,9 @@ func (s *Service) StallHeldBy(tx *storage.Tx, sessionID string, at time.Time) ([
 		}
 		tx.Change(storage.Change{By: "rule", Name: core.RuleHolderGone})
 		d.Consumption = "stalled"
+		if err := s.deleteInactive(tx, d.ID); err != nil {
+			return nil, err
+		}
 		if err := s.saveDelivery(tx, &d); err != nil {
 			return nil, err
 		}
@@ -148,7 +151,7 @@ func (s *Service) Due(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {
 	}
 	err := s.owned.In(tx).ScanTo("deadlines", []any{uint64(upTo.UnixMilli())}, func(key []any, _ []byte) error {
 		rule := key[1].(string)
-		if rule != core.RuleNotBegun && rule != core.RuleHandoverUncertain {
+		if rule != core.RuleNotBegun && rule != core.RuleHandoverUncertain && rule != core.RuleInactive {
 			return nil
 		}
 		entry := core.Due{Deadline: time.UnixMilli(int64(key[0].(uint64))).UTC(), Rule: rule, Subject: key[2].(string), Owner: "messaging"}
@@ -168,6 +171,9 @@ func (s *Service) Due(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {
 }
 
 func (s *Service) Apply(tx *storage.Tx, due core.Due) error {
+	if due.Rule == core.RuleInactive {
+		return s.applyInactive(tx, due)
+	}
 	if due.Rule == core.RuleHandoverUncertain {
 		return s.expireHandover(tx, due)
 	}
@@ -186,7 +192,9 @@ func (s *Service) Apply(tx *storage.Tx, due core.Due) error {
 		return err
 	}
 	d, found, err := s.loadDelivery(tx, due.Subject)
-	if err != nil || !found || d.Consumption != "pending" || d.ClaimEpoch != 0 {
+	// Begin deletes its not-begun index entry, so a remaining entry belongs
+	// to the current pending period, including a defer with a retained claim epoch.
+	if err != nil || !found || d.Consumption != "pending" {
 		return err
 	}
 	o, found, err := s.loadObligation(tx, d.Message.ID, d.Recipient)

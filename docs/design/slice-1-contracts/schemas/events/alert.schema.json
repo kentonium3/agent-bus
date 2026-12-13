@@ -8,7 +8,9 @@
       "enum": [
         "delivery_stalled",
         "handover_uncertain",
-        "not_begun"
+        "not_begun",
+        "inactive",
+        "assignee_gone"
       ],
       "description": "handover_uncertain is reserved for the deferred handover facet and is never raised in slice 1."
     },
@@ -28,7 +30,7 @@
     "episode": {
       "type": "integer",
       "minimum": 1,
-      "description": "1 for the first episode of a rule and delivery; the next episode is the previous plus 1."
+      "description": "Positive rule-specific episode: inactive and assignee_gone use the delivery episode_seq; existing rules keep their claim-epoch semantics."
     }
   },
   "required": [

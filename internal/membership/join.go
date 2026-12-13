@@ -555,6 +555,9 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	if err := s.startSessionLease(c, session); err != nil {
 		return contract.Result{}, err
 	}
+	if err := s.noteAssignee(c.Tx, session.ID, c.Now, true); err != nil {
+		return contract.Result{}, err
+	}
 	if approvalID != "" {
 		if err := s.deps.Policies.ConsumeApproval(c.Tx, approvalID); err != nil {
 			return contract.Result{}, err

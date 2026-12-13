@@ -625,8 +625,8 @@ func TestMigrationCreatesMissingFamily(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if _, _, err := b.Get("message_ids", []any{requestID}); err == nil {
-			t.Fatal("fixture already contains message_ids")
+		if _, found, err := b.Get("message_ids", []any{requestID}); err != nil || found {
+			t.Fatalf("absent message_ids read: found=%t, err=%v", found, err)
 		}
 		if err := tx.CreateMigrationFamily("messaging", "message_ids"); err != nil {
 			return err

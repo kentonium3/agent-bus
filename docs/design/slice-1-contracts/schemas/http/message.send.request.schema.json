@@ -47,6 +47,18 @@
     "project": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/slug",
       "description": "The project the sender expects to send in"
+    },
+    "relates_to": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -57,32 +69,53 @@
     "project"
   ],
   "additionalProperties": false,
-  "if": {
-    "not": {
-      "required": ["program"]
-    }
-  },
-  "then": {
-    "required": ["to"],
-    "properties": {
-      "to": {
-        "items": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/address"
-        },
-        "uniqueItems": true
-      }
-    }
-  },
-  "else": {
-    "properties": {
-      "to": {
-        "items": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/program_to_entry",
-          "not": {
-            "pattern": "^(role|program):"
+  "allOf": [
+    {
+      "if": {
+        "not": {
+          "required": ["program"]
+        }
+      },
+      "then": {
+        "properties": {
+          "to": {
+            "items": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/address"
+            },
+            "uniqueItems": true
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "to": {
+            "items": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/program_to_entry",
+              "not": {
+                "pattern": "^(role|program):"
+              }
+            }
           }
         }
       }
+    },
+    {
+      "if": {
+        "not": {
+          "anyOf": [
+            {"required": ["program"]},
+            {"required": ["relates_to"]}
+          ]
+        }
+      },
+      "then": {
+        "required": ["to"]
+      }
+    },
+    {
+      "not": {
+        "required": ["program", "relates_to"]
+      }
     }
-  }
+  ]
 }

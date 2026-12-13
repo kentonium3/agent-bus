@@ -396,7 +396,7 @@ jobs:
         run: |
           set -euo pipefail
           export AGENT_BUS_4C_BASE_BIN="$RUNNER_TEMP/agent-bus-format3"
-          go run ./internal/buildgate/vectorgate --bin "$AGENT_BUS_4C_BASE_BIN" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps format3-source/docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4-base.txt"
+          go run ./internal/buildgate/vectorgate --legacy-channel-meta --bin "$AGENT_BUS_4C_BASE_BIN" --secondary-bin "$RUNNER_TEMP/agent-bus-format2" --select all-ci --require-zero-gaps --require-zero-exclusions --trace-steps format3-source/docs/design/slice-4-contracts 2>&1 | tee "$RUNNER_TEMP/vectorgate-slice4-base.txt"
           grep -Fx 'passed (60)' "$RUNNER_TEMP/vectorgate-slice4-base.txt"
           export AGENT_BUS_4D_PRODUCT_BIN="$RUNNER_TEMP/agent-bus-release"
           export AGENT_BUS_4D_TEST_BIN="$RUNNER_TEMP/hosted-integration.test"

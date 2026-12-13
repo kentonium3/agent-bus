@@ -157,6 +157,30 @@
           "const": "unknown"
         }
       ]
+    },
+    "last_activity_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "episode_seq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Persisted, never reset; starts at 1. Increments on begin, defer, assignee-related progress and assignee return. Used by inactive and assignee_gone."
+    },
+    "last_defer": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "by": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        }
+      },
+      "required": [
+        "at",
+        "by"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

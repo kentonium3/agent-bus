@@ -84,6 +84,7 @@ addition to the families supplied by `migrate.Families()`.
 | `membership/seats` | `controller.status` | Metadata |
 | `membership/session_by_conversation` | `controller.status` | Count only |
 | `membership/sessions` | `session.status` | Session status |
+| `messaging/capacity` | `controller.status` | Metadata (until capacity.read lands in slice 3 WP07) |
 | `messaging/cursors` | `controller.status` | Metadata |
 | `messaging/deadlines` | `controller.status` | Count only |
 | `messaging/deliveries` | `message.delivery` | Delivery state |

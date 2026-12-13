@@ -136,6 +136,9 @@ func (s *Store) validate(ordered []Family, format int) error {
 func (s *Store) validateFamilies(tx EngineTx, ordered []Family) error {
 	for _, registered := range ordered {
 		owner, family, _ := strings.Cut(registered.Name, "/")
+		if present, err := tx.HasFamily(owner, family); err != nil || !present && !registered.Additive {
+			return corrupt(owner, family)
+		}
 		b := &Bucket{&Owned{s, owner}, &Tx{store: s, engine: tx}}
 		if err := b.Scan(family, nil, func(_ []any, value []byte) error {
 			if _, refusal := contract.Decode(value, registered.Shape); refusal != nil {

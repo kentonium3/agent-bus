@@ -195,7 +195,7 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 	challenge := func() string {
 		t.Helper()
 		line := awaitEvent(t, ctx, peer.out, "live confirmation")
-		nonce := line.message.Params.(map[string]any)["meta"].(map[string]any)["channel_nonce"].(string)
+		nonce := line.message.Params.(map[string]any)["meta"].(map[string]string)["channel_nonce"]
 		close(line.written)
 		return nonce
 	}
@@ -274,7 +274,7 @@ func TestConfirmedAttachRejectsChangedBinding(t *testing.T) {
 			done := make(chan contract.Code, 1)
 			go func() { done <- s.run(ctx) }()
 			line := awaitEvent(t, ctx, s.peer.out, "attach confirmation")
-			nonce := line.message.Params.(map[string]any)["meta"].(map[string]any)["channel_nonce"].(string)
+			nonce := line.message.Params.(map[string]any)["meta"].(map[string]string)["channel_nonce"]
 			close(line.written)
 			must(t, local.WriteNonce(conversation, nonce))
 			awaitEvent(t, ctx, confirmed, "confirmation readiness report")

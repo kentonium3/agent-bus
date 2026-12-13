@@ -352,7 +352,7 @@ func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contra
 	}
 	policy, digest := joined.Policy.Policy, joined.Policy.Digest
 	content := instructions.Quote(policy.Role.Role, policy.Project, policy.Role.Instructions)
-	if !s.peer.notify(ctx, content, map[string]any{"intent": joined.Intent.ID, "digest": digest}) {
+	if !s.peer.notify(ctx, content, map[string]string{"intent": joined.Intent.ID, "digest": digest}) {
 		return ""
 	}
 	s.log.write("the project policy changed. Acknowledge it to resume attach.\n" + s.continuityCommand(joined.Intent.ID, digest))
@@ -480,7 +480,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			case "available", "offered", "choosing_workspace":
 				menu := joinMenu(joined)
 				if menu != lastMenu || id != lastMenuIntent {
-					s.peer.notify(ctx, menu, map[string]any{"intent": id})
+					s.peer.notify(ctx, menu, map[string]string{"intent": id})
 				}
 				lastMenu, lastMenuIntent = menu, id
 			case "awaiting_acknowledgement":

@@ -441,9 +441,9 @@ func testLaunchRestartRetriesOrdinaryContinuity(t *testing.T, retained bool) {
 		case code := <-done:
 			t.Fatalf("reattach exited instead of reopening the channel: %s", code)
 		case line := <-s.peer.out:
-			meta := line.message.Params.(map[string]any)["meta"].(map[string]any)
+			meta := line.message.Params.(map[string]any)["meta"].(map[string]string)
 			close(line.written)
-			if meta["channel_nonce"] == nil {
+			if meta["channel_nonce"] == "" {
 				continue
 			}
 		case <-testCtx.Done():

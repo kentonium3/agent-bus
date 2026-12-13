@@ -142,6 +142,6 @@ ed8a0d06f9a0fd5ae6582899b84111702141849ba9e25a050a352d0fb317d9d8  docs/design/sl
 9481d77700f97e4adff3bd6c19e18bec80d0dc9315505e5ff5b18a9af173d6d9  docs/design/slice-4-contracts/vectors/store.json
 a148595c217e4b6868f7df35e9de15dfc5c446dce0bb01d4087bc1d0f837fc0d  docs/design/slice-4-contracts/vectors/store.json#st-c2
 26129e6d59ac0ec915895d19e6bdc9608cee10d41f5d8553aad402b5f095314d  docs/design/slice-4-contracts/vectors/store.json#st-i
-589199e72d5768ddc4e2e138cdd3c3117602457414aec182d131e48926f166b3  docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
-d21e2e96d222aa5ca7d29f995baf5c16bc8351d0635a42aa3f97801d9ccc9757  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
-ca93f3fb87d59cd0b50d6f992d59c1f44a1f29df3d450eae5cb50e4403be6c5a  docs/design/slice-5-contracts/schemas/local/log-line.schema.json
+2872b3d12c89022634cba7db2eed7fd564660f311b5df3f926da4453c2dca3ec  docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
+2ed5ee197394d4566b6c9d5fdbbf329f7fd8e5641f8dc36cca444091e315c6d7  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
+ebcb7985c7b14097396eb0ab8399a3543e20858fd179153aa97fb4fc9abce9a0  docs/design/slice-5-contracts/schemas/local/log-line.schema.json

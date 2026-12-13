@@ -20,6 +20,27 @@ type Publisher interface {
 	DeliveryState(tx *storage.Tx, deliveryID string) (core.DeliveryState, error)
 }
 
+// WorkPublisher exposes activity episodes independently of claim epochs.
+type WorkPublisher interface {
+	Publisher
+	WorkStallState(tx *storage.Tx, deliveryID string) (episode uint64, current bool, err error)
+}
+
+func (s *Service) workStallState(tx *storage.Tx, id string, state core.DeliveryState, rule string) (uint64, bool, error) {
+	episode, current := state.Episode, true
+	if rule == core.RuleDeliveryStalled {
+		return episode, current, nil
+	}
+	if work, ok := s.deps.Publisher.(WorkPublisher); ok {
+		seq, live, err := work.WorkStallState(tx, id)
+		if rule == core.RuleInactive || rule == core.RuleAssigneeGone {
+			episode = seq
+		}
+		return episode, live, err
+	}
+	return episode, current, nil
+}
+
 type Leads interface {
 	LiveLeadAt(tx *storage.Tx, project string, at time.Time) (string, bool, error)
 }

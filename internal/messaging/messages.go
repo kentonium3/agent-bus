@@ -51,23 +51,23 @@ var (
 		}
 		return contract.Refuse(contract.CodeRequestInvalid)
 	}}
-	alertShape = object(contract.RequiredMember("rule", enum("not_begun", "delivery_stalled", "handover_uncertain")),
+	alertShape = object(contract.RequiredMember("rule", enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone")),
 		contract.RequiredMember("delivery", deliveryIDShape), contract.RequiredMember("request", nullable(messageIDShape)), contract.RequiredMember("episode", sequenceShape))
 	messageStoreShape = record(contract.RequiredMember("sequence", sequenceShape), contract.RequiredMember("conversation", messageConversationShape),
 		contract.RequiredMember("kind", kindShape), contract.RequiredMember("sender", senderShape), contract.RequiredMember("to", array(messageToEntryShape)),
 		contract.RequiredMember("recipients", array(sessionIDShape)), contract.RequiredMember("subject", nullable(subjectShape)), contract.RequiredMember("body", bodyShape),
 		contract.RequiredMember("reply_to", nullable(messageIDShape)), contract.RequiredMember("outcome", nullable(enum("completed", "failed", "cancelled"))),
-		contract.RequiredMember("work_ref", nullable(textShape)), contract.RequiredMember("alert", nullable(alertShape)), contract.RequiredMember("intent_sha256", nullable(hashShape)))
+		contract.RequiredMember("work_ref", nullable(textShape)), contract.RequiredMember("alert", nullable(alertShape)), contract.RequiredMember("intent_sha256", nullable(hashShape)), optional("relates_to", object(contract.RequiredMember("request", messageIDShape))))
 	obligationStoreShape = record(contract.RequiredMember("request", messageIDShape), contract.RequiredMember("assignee", sessionIDShape),
 		contract.RequiredMember("requester", sessionIDShape), contract.RequiredMember("state", enum("open", "completed", "failed", "cancelled")),
-		contract.RequiredMember("delivery", deliveryIDShape), contract.RequiredMember("cancel_requested", boolShape), contract.RequiredMember("reply", nullable(messageIDShape)))
+		contract.RequiredMember("delivery", deliveryIDShape), contract.RequiredMember("cancel_requested", boolShape), contract.RequiredMember("reply", nullable(messageIDShape)), optional("cancel_requested_by", sessionIDShape), optional("cancel_requested_at", timeShape), optional("cancel_reason", boundedText(1, 2000)))
 
 	sendKinds        = []string{"question", "progress", "blocker"}
 	programSendKinds = []string{"question", "blocker", "note", "proposal", "decision"}
 	sendShape        = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
 		contract.RequiredMember("kind", enum(append(slices.Clone(kindShape.Enum), "blocked", "response")...)),
 		optional("to", &contract.Shape{Kind: contract.Array, Items: messageToEntryShape, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32}),
-		optional("program", programIDShape), optional("subject", subjectShape), contract.RequiredMember("body", bodyShape),
+		optional("program", programIDShape), optional("relates_to", object(contract.RequiredMember("request", messageIDShape))), optional("subject", subjectShape), contract.RequiredMember("body", bodyShape),
 		contract.RequiredMember("session", sessionIDShape), contract.RequiredMember("project", slugShape),
 	}, Check: checkSendAddresses}
 	replyShape = versioned(contract.RequiredMember("reply_to", messageIDShape), contract.RequiredMember("body", bodyShape))
@@ -76,6 +76,14 @@ var (
 func checkSendAddresses(obj *contract.Object) *contract.Refusal {
 	program := obj.Has("program")
 	raw, present := obj.Get("to")
+	if obj.Has("relates_to") {
+		if program {
+			return contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": "/relates_to", "reason": "program_address"})
+		}
+		if !present {
+			return nil
+		}
+	}
 	if !present {
 		if program {
 			return nil
@@ -192,7 +200,7 @@ func (s *Service) saveMessage(tx *storage.Tx, m *messageRecord) error {
 	return s.owned.In(tx).PutRecord("messages", []any{m.Sequence}, m)
 }
 
-func (s *Service) publish(tx *storage.Tx, m core.NewMessage) (core.Published, error) {
+func (s *Service) publish(tx *storage.Tx, m core.NewMessage, relation ...*requestRelation) (core.Published, error) {
 	bucket := s.owned.In(tx)
 	key, err := bucket.LastKey("messages")
 	if err != nil {
@@ -219,6 +227,9 @@ func (s *Service) publish(tx *storage.Tx, m core.NewMessage) (core.Published, er
 		Sender: m.Sender, To: append([]string{}, m.To...), Recipients: recipients, Subject: m.Subject, Body: m.Body,
 		ReplyTo: m.ReplyTo, Outcome: m.Outcome, WorkRef: m.WorkRef, Alert: m.Alert, IntentSHA256: m.IntentSHA256,
 	}
+	if len(relation) != 0 {
+		record.RelatesTo = relation[0]
+	}
 	if err := s.saveMessage(tx, &record); err != nil {
 		return core.Published{}, err
 	}
@@ -241,6 +252,10 @@ func (s *Service) PublishAlert(tx *storage.Tx, project, to string, event core.Al
 	switch event.Rule {
 	case core.RuleNotBegun:
 		subject, body = "Work not begun", "Assigned work has not been begun within the stall window."
+	case core.RuleInactive:
+		subject, body = "Work inactive", "Begun work has had no related activity within the stall window."
+	case core.RuleAssigneeGone:
+		subject, body = "Assignee gone", "Assigned work has not been begun and its assignee is no longer current."
 	case core.RuleHandoverUncertain:
 		subject, body = "Handover uncertain", "The delivery handover lease expired. Verify the provider outcome before retrying."
 	case core.RuleDeliveryStalled:
@@ -261,19 +276,24 @@ func (s *Service) PublishAlert(tx *storage.Tx, project, to string, event core.Al
 
 func messageView(m messageRecord) messageProjection {
 	return messageProjection{
-		ID: m.ID, Sequence: m.Sequence, Conversation: m.Conversation, Kind: m.Kind, Sender: m.Sender, To: m.To,
+		RelatesTo: m.RelatesTo, ID: m.ID, Sequence: m.Sequence, Conversation: m.Conversation, Kind: m.Kind, Sender: m.Sender, To: m.To,
 		Subject: m.Subject, Body: m.Body, ReplyTo: m.ReplyTo, Outcome: m.Outcome, WorkRef: m.WorkRef, Alert: m.Alert, CreatedAt: m.CreatedAt,
 	}
 }
 
 func messageHeader(m messageRecord) data {
-	return data{
+	view := data{
 		"id": m.ID, "sequence": m.Sequence, "conversation": m.Conversation, "kind": m.Kind, "sender": m.Sender,
 		"to": m.To, "reply_to": m.ReplyTo, "outcome": m.Outcome, "work_ref": m.WorkRef, "alert": m.Alert, "created_at": m.CreatedAt,
 	}
+	if m.RelatesTo != nil {
+		view["relates_to"] = m.RelatesTo
+	}
+	return view
 }
 
 type sendRequest struct {
+	RelatesTo                             *requestRelation `json:"relates_to"`
 	Kind, Body, Session, Project, Program string
 	To                                    []string
 	Subject                               *string
@@ -302,6 +322,10 @@ func (s *Service) send(c *op.Call) (contract.Result, error) {
 	if err := s.requireStanding(c); err != nil {
 		return contract.Result{}, err
 	}
+	if request.RelatesTo != nil {
+		return s.sendRelated(c, caller, request)
+	}
+
 	conversation, validKinds, kind := caller.Project, sendKinds, request.Kind
 	var program ProgramPolicy
 	if request.Program != "" {
@@ -599,13 +623,13 @@ func sessionSender(session core.SessionView) core.MessageSender {
 	return core.MessageSender{Kind: "session", Agent: session.Agent, Session: session.ID, Role: session.Role}
 }
 
-func (s *Service) publishDiscussion(c *op.Call, operation string, m core.NewMessage) (contract.Result, error) {
+func (s *Service) publishDiscussion(c *op.Call, operation string, m core.NewMessage, relation ...*requestRelation) (contract.Result, error) {
 	digest, err := contract.IntentSHA256(operation, c.Body)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	m.IntentSHA256 = &digest
-	published, err := s.publish(c.Tx, m)
+	published, err := s.publish(c.Tx, m, relation...)
 	if err != nil {
 		return contract.Result{}, err
 	}

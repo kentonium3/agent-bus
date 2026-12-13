@@ -96,7 +96,7 @@ func newStoreWithMeta(families []Family, shape *contract.Shape) (*Store, []Famil
 		s.owners[owner] = nil
 	}
 	ordered := append([]Family{
-		{"storage/meta", Record, shape}, {"storage/migrations", Record, migrationShape}, {"storage/retry_keys", Record, retryShape},
+		{"storage/meta", Record, shape, false}, {"storage/migrations", Record, migrationShape, false}, {"storage/retry_keys", Record, retryShape, false},
 	}, families...)
 	for _, family := range ordered {
 		owner, name, _ := strings.Cut(family.Name, "/")

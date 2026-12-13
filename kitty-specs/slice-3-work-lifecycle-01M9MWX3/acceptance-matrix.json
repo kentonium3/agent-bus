@@ -1,0 +1,115 @@
+{
+  "mission_slug": "slice-3-work-lifecycle-01M9MWX3",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Every pre-existing slice-1/4/4a/5/6 vector gate green on each WP's CI mirror; frozen vectors changed only under freeze row D83 with regenerated pins (WP02-WP06).",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-12T20:20:06.870053+00:00",
+      "notes": "Smaller cut, lead ruling 2026-12-12."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04 b4c8368: vectors work-cancel-begun, work-cancel-cooperative-finish (incl. lead cancel while requester current, gone assignee, left assignee -> state_conflict from WP05), work-force-cancel unchanged.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-12T20:20:10.385574+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04 b4c8368: work-cancel-cooperative-finish cancelled-finish guards; cancel_not_requested refusal; work-guards.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-12T20:20:13.861202+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP05 b106910+2eac97a: work-defer (incl. session idle after last-claim defer), work-defer-two-open, cli-work-defer, work-not-begun-alert re-arm.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-12T20:20:17.331061+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP03 fccdf41+dbf8745: vector work-related (parties, identical not_found, lead succession, activity stamp).",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-12T20:20:20.771934+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "manual_test",
+      "evidence": "Not delivered by ruling.",
+      "pass_fail": "deferred",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-12T20:20:24.210404+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Descoped by lead ruling 2026-12-12 19:04Z (smaller cut for the 2026-12-13 cutover, under Kent's D4/D5); WP07 cancelled; amendment efb60c4.",
+      "deferral_follow_up": "kentonium3/agent-bus#182"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP06 8b1072f (+WP08 58f4c56 F1 assignee read): vectors work-inactive, work-assignee-gone.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-12T20:20:27.759239+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "manual_test",
+      "evidence": "Not delivered by ruling.",
+      "pass_fail": "deferred",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-12T20:20:31.273814+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "Descoped by lead ruling 2026-12-12 19:04Z (smaller cut); WP08 T033-T034 not applicable; amendment efb60c4.",
+      "deferral_follow_up": "kentonium3/agent-bus#182"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP06 8b1072f: one alert per rule/delivery/episode, retained without a lead and published on lead mint/rejoin (work-inactive restart retention, work-assignee-gone); no automatic action.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-12T20:20:34.788111+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "manual_test",
+      "evidence": "Documentation part delivered in WP08 58f4c56 (CLI help, README work actions and known limitations).",
+      "pass_fail": "deferred",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-12T20:20:38.325658+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "MCP tool contracts (T035) descoped by lead ruling 2026-12-12 19:04Z; only the documentation part landed.",
+      "deferral_follow_up": "kentonium3/agent-bus#182"
+    }
+  ],
+  "negative_invariants": []
+}
