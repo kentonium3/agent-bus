@@ -158,6 +158,20 @@ func TestRequestMembers(t *testing.T) {
 		t.Fatalf("unexpected mapped request: %s", req.Body)
 	}
 
+	// Risk: --relates-to reaches the server as a flat "relates_to.request" key
+	// that sendShape refuses as unknown_member (agent-bus#217).
+	related := "m-" + strings.Repeat("0", 26)
+	inv, refusal = parseArgs(strings.Fields("message send --conversation c --kind progress --relates-to " + related + " --body-file -"))
+	if refusal != nil {
+		t.Fatal(refusal)
+	}
+	if req, err = inv.request(strings.NewReader("body")); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"body":"body","kind":"progress","relates_to":{"request":"` + related + `"},"schema_version":1}`; req.Conversation != "c" || string(req.Body) != want {
+		t.Fatalf("unexpected related request: conversation %q, body %s", req.Conversation, req.Body)
+	}
+
 	for _, tc := range slice2Cases() {
 		t.Run(tc.operation, func(t *testing.T) {
 			inv, refusal := parseArgs(tc.arguments(t))

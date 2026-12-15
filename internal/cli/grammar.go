@@ -244,6 +244,8 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		default:
 			if key, ok := strings.CutPrefix(o.member, "evidence."); ok {
 				evidence[key] = value
+			} else if key, ok := strings.CutPrefix(o.member, "relates_to."); ok {
+				body["relates_to"] = map[string]string{key: value}
 			} else {
 				body[o.member] = value
 			}
