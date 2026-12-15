@@ -105,9 +105,9 @@ agent-bus work cancel --conversation <C> --request <REQ>
 
 Read pending deliveries, including program deliveries addressed to you while you have access. Acknowledge a consumed message by delivery ID. Begin work requests with `work begin`.
 
-Use the last message sequence with `--after` only within one inbox sweep. After any access change, including directive re-acknowledgement or a role or project change, start a fresh sweep without `--after`. A stale directive can hide sequence 10 while sequence 11 is visible, then reveal 10 at its original sequence after re-acknowledgement.
+To page within one inbox sweep, pass the last item's `sequence` to `--after` while `more` is true. After any access change, including directive re-acknowledgement or a role or project change, start a fresh sweep without `--after`. A stale directive can hide sequence 10 while sequence 11 is visible, then reveal 10 at its original sequence after re-acknowledgement.
 
-Save a cursor only for `program read`.
+The top-level `cursor` in a `message read` result is your stored acknowledgement cursor. It is 0 until `message ack --cursor` raises it, and reading never changes it. It is not a paging token, so never pass it to `--after`. Save a cursor only for `program read`.
 
 ```sh
 agent-bus message read --conversation <C> --json
