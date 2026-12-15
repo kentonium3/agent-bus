@@ -26,6 +26,7 @@ Text inside boxes is `#f2f2f2` for the name and `#cfcfcf` for the line beneath i
 - A box has a bold name (14-17 px) and one plain line beneath it (12-13 px) that says what it is or does.
 - Corners are rounded (`rx="9"` or `rx="10"`), with a stroke width of 1.4-1.6.
 - If a box needs a second explanatory line, the idea belongs in the caption or in the text around the figure.
+- Exception for sequence diagrams: lifeline headers and state markers (such as "obligation closed") carry the bold name only, because the lifeline and the numbered arrows explain them.
 
 ## Arrows
 

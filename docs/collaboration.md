@@ -82,7 +82,7 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 | `instruction_changed` | governance, on publish | yes | no |
 
 `message send` accepts only `question`, `progress` and `blocker` in project scope, and `question`, `blocker`, `note`, `proposal` and `decision` in program scope. Aliases and refusals:
-- `blocked` becomes `blocker`, with a `kind_synonym` warning.
+- `blocked` becomes `blocker`, with a `kind_synonym` warning, except with `--relates-to`, where `blocked` is refused.
 - In program scope, `progress` becomes `note`, with the same warning.
 - `request` is refused with a pointer to `work assign`.
 - `reply` and `response` are refused with a pointer to `message reply`. The [target design](design/target-design.md#unified-message-kinds-m5) accepts `response` as a synonym; the code does not.

@@ -16,6 +16,7 @@ The terms used throughout:
 
 A few more terms recur:
 - **Bearer**: a credential sent in the `Authorization` header.
+- **Bus root**: the directory a control suite lives in, holding its store, its endpoint settings and its certificates ([deployment](deployment.md#files-in-the-bus-root)).
 - **Digest**: a SHA-256 hash of a published set of instructions, which a session acknowledges ([concepts](concepts.md#where-definitions-live)).
 - **Lease**: a session's time-limited hold on its membership, renewed by refreshes and reads ([concepts](concepts.md#a-sessions-life)).
 - **Obligation**: the open commitment a work request creates, closed only by a guarded finish or an authorized cancel ([concepts](concepts.md#work-obligations)).
