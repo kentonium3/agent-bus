@@ -101,6 +101,8 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			if operation == "project.configure" {
 				o.kind += " (required with --approve-intent)"
 			}
+		case "provider": // #186 F9: help names the frozen contract's provider values
+			o.kind = strings.Join(resultDefs["provider"].Enum, "|")
 		case "delivery":
 			if repeat {
 				o.member = "deliveries"
@@ -268,6 +270,7 @@ var commands = slices.Concat([]command{
 var commandDescriptions = map[string]string{
 	"launch.print":     "Print the attended provider command for a new or resumed conversation.",
 	"enroll.advance":   "Advance one conversation to its next enrollment boundary.",
+	"message.read":     "Read your pending inbox. To page within one sweep, pass --after the last item's sequence while more is true. The top-level cursor is your stored acknowledgement cursor (0 until message ack --cursor raises it), not a paging token for --after. Only program read returns a cursor to save and resume from.",
 	"controller.start": "Start the bus controller as a supervised service for --root (the bus service; to start an agent, use agent-bus start).",
 	"controller.stop":  "Stop the bus controller service for --root and wait until its store is free.",
 }
