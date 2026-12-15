@@ -12,7 +12,7 @@ The lanes are a proposal: the operator confirms them in review, and they may cha
 
 | Item | What it delivered | Link |
 |---|---|---|
-| Slices 1-6 | Join and governance, the work lifecycle, wake, status and operations, and install, update and rollback. Known gap: related discussion (`--relates-to`) is refused today ([issue 217](../../../issues/217)) | [slice plan](design/slice-plan.md) |
+| Slices 1-6 | Join and governance, the work lifecycle, wake, status and operations, and install, update and rollback. Related discussion (`--relates-to`) was refused at 267fc8d9 ([issue 217](../../../issues/217)) and fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9 | [slice plan](design/slice-plan.md) |
 | Cutover | The move from the earlier Python bus to this one | [slice plan](design/slice-plan.md) |
 
 ## Next

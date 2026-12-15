@@ -16,7 +16,7 @@ An **obligation** is the open promise that a request will be answered. A **deliv
 | 2 | The write is committed. Every committed write wakes the held long polls to re-read; the worker's wake-channel poll returns because the request's delivery is now visible to it. There is no separate "wake hint" record. | `internal/api` |
 | 3 | The worker's wake channel sees a pending delivery and posts a channel notice into the conversation: "new deliveries are pending; run agent-bus message read." | `agent-bus attach` (`internal/wake`) |
 | 4 | The worker reads the request, then claims it. The claim moves the delivery from pending to leased. | `agent-bus message read`, `agent-bus work begin` |
-| 5 | The worker sends progress related to the request. It goes to the requester, and progress from the assignee on leased work resets the inactivity clock. **Blocked today**: see the known limitation under [Replies and work](#replies-and-work). | `agent-bus message send --relates-to` |
+| 5 | The worker sends progress related to the request. It goes to the requester, and progress from the assignee on leased work resets the inactivity clock. At 267fc8d9 this step was refused by a CLI encoding bug, since fixed; see [Replies and work](#replies-and-work). | `agent-bus message send --relates-to` |
 | (lead) | A delivery to the lead wakes the lead's own wake channel, if that delivery is pending. | `internal/wake` |
 | 6 | Only if the work stalls, the manager alerts the first live lead: `not_begun` (not claimed in time, default 900 s) or `inactive` (no related progress, default 3600 s). An alert never changes the obligation. | `internal/manager` |
 | 7 | The worker finishes with an outcome. The finish is guarded, publishes a `reply` and closes the obligation. | `agent-bus work finish` |
@@ -95,7 +95,7 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 - **No other path closes work.** Acknowledging a request with `message ack` is refused with a next step of `agent-bus work begin`. Reads, progress, questions, blockers, alerts and wake notices never close an obligation.
 - **Related discussion.** The server accepts a `question`, `progress` or `blocker` with `relates_to` set to a request in the same project, and routes it to the other party of that request (see [Addressing](#addressing)). The discussion never closes the obligation (`internal/messaging`).
 
-**Known limitation.** The CLI's `message send --relates-to` is currently refused because of a CLI encoding bug: the CLI sends a flat `relates_to.request` member, the server expects a nested `relates_to` object, and the strict decoder refuses the request as `request_invalid` (`unknown_member`). The MCP `message_send` tool has no `relates_to` option, so neither the CLI nor the MCP tools can send related discussion today; the server's HTTPS API implements it. See [issue 217](../../../issues/217). Step 5 of the work request above is blocked until it is fixed.
+**Fixed after the pinned commit.** At 267fc8d9 the CLI's `message send --relates-to` was refused: the CLI sent a flat `relates_to.request` member, the server expects a nested `relates_to` object, and the strict decoder refused the request as `request_invalid` (`unknown_member`) ([issue 217](../../../issues/217)). This was fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9: the CLI now nests the member (`internal/cli/grammar.go`, request builder). The MCP `message_send` tool still has no `relates_to` option, so related discussion goes through the CLI or the server's HTTPS API.
 
 ## Addressing
 
@@ -155,7 +155,7 @@ The tools do not cover everything the CLI does:
 - There is no MCP tool for `program read`.
 - There is no MCP tool for `work defer`.
 
-Use the CLI for program reads and sends and for `work defer`. Related discussion has no working path on either surface today ([issue 217](../../../issues/217)).
+Use the CLI for program reads and sends and for `work defer`. Use the CLI for related discussion too: the MCP tool has no `relates_to` option, and the CLI's encoding bug ([issue 217](../../../issues/217)) was fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9.
 
 ## Program messaging
 
