@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 494" role="img" aria-label="Definitions flow from the operator's charter export and program directives, through governance plan and publish, to sessions that acknowledge the exact digest; a new digest marks older acknowledgements stale.">
+<defs>
+<marker id="dw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#e6e6e6" stroke-width="1.6"/></marker>
+<marker id="dwp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#a07fd8" stroke-width="1.6"/></marker>
+</defs>
+<rect width="760" height="494" rx="10" fill="#000"/>
+<text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">Where definitions live</text>
+<rect x="290" y="44" width="180" height="62" rx="10" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="380" y="71" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Operator</text>
+<text x="380" y="93" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">owns the sources</text>
+<rect x="20" y="150" width="360" height="62" rx="10" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="200" y="177" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Charter export</text>
+<text x="200" y="199" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">project, roles with instructions and grants, exceptions</text>
+<rect x="460" y="150" width="285" height="62" rx="10" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="602" y="177" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Program directive</text>
+<text x="602" y="199" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">program configure</text>
+<rect x="20" y="260" width="360" height="62" rx="10" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="200" y="287" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Compile and publish</text>
+<text x="200" y="309" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">governance plan, governance publish (digest, revision)</text>
+<rect x="460" y="260" width="240" height="62" rx="10" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="580" y="287" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Stale acknowledgement</text>
+<text x="580" y="309" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">instruction_changed, once per digest</text>
+<rect x="20" y="370" width="360" height="62" rx="10" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="200" y="397" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Served policy</text>
+<text x="200" y="419" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">effective digest per role</text>
+<rect x="460" y="370" width="285" height="62" rx="10" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="602" y="397" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Session</text>
+<text x="602" y="419" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">governance inspect, acknowledge exact digest</text>
+<line x1="330" y1="106" x2="330" y2="148" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#dw)"/>
+<text x="338" y="132" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">exports</text>
+<polyline points="470,75 602,75 602,148" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#dw)"/>
+<text x="490" y="68" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">configures</text>
+<line x1="200" y1="212" x2="200" y2="258" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#dw)"/>
+<text x="208" y="240" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">plan</text>
+<line x1="200" y1="322" x2="200" y2="368" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#dw)"/>
+<text x="208" y="350" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">publish</text>
+<line x1="380" y1="291" x2="458" y2="291" stroke="#a07fd8" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#dwp)"/>
+<text x="390" y="284" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">new digest</text>
+<line x1="380" y1="390" x2="458" y2="390" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#dw)"/>
+<text x="390" y="383" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">inspect</text>
+<line x1="460" y1="414" x2="382" y2="414" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#dw)"/>
+<text x="388" y="429" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">acknowledge</text>
+<line x1="540" y1="322" x2="540" y2="368" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#dw)"/>
+<text x="548" y="350" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">re-read and re-acknowledge</text>
+<line x1="725" y1="212" x2="725" y2="368" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#dw)"/>
+<text x="717" y="240" text-anchor="end" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">inspect, program scope</text>
+<text x="14" y="462" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Without the current digest acknowledged, sends, replies, assign, begin, defer, finish and program access get acknowledgement_required.</text>
+<text x="14" y="478" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">A role pack is not a separate source: its content travels inside the export's role instructions.</text>
+</svg>

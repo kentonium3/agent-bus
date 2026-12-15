@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 544" role="img" aria-label="One controller host per hat runs the bus server, manager and status page; each environment, a machine and an OS, runs provider CLIs, agents, wake channels and workspaces and calls it over HTTPS; sessions are started by the operator's launch line or by seat start; the resource pool is planned.">
+<defs>
+<marker id="f1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#e6e6e6" stroke-width="1.6"/></marker>
+</defs>
+<rect width="760" height="544" rx="10" fill="#000"/>
+<text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">Environments and the controller host</text>
+
+<rect x="20" y="48" width="340" height="60" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="190" y="73" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Launch line</text>
+<text x="190" y="94" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">launch print: the operator pastes it</text>
+
+<rect x="380" y="48" width="332" height="60" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="546" y="73" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Seat start</text>
+<text x="546" y="94" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">operator; terminal or hosted, Linux or macOS</text>
+
+<line x1="150" y1="108" x2="150" y2="148" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#f1)"/>
+<text x="158" y="134" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">starts a session</text>
+<polyline points="400,108 400,126 300,126 300,178" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#f1)"/>
+<line x1="440" y1="108" x2="440" y2="178" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#f1)"/>
+<text x="448" y="140" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">starts a session</text>
+
+<rect x="20" y="150" width="692" height="120" rx="12" fill="none" stroke="#4a4a4a" stroke-width="1.4"/>
+<text x="36" y="168" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="14">Environments: a machine and an OS</text>
+
+<rect x="36" y="180" width="290" height="70" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="181" y="207" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Linux server</text>
+<text x="181" y="230" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">provider CLI, agents, wake channel, workspaces</text>
+
+<rect x="340" y="180" width="150" height="70" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="415" y="207" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">macOS laptop</text>
+<text x="415" y="230" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">same roles as Linux</text>
+
+<rect x="504" y="180" width="192" height="70" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="600" y="207" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Windows desktop</text>
+<text x="600" y="230" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">attended; no managed seat</text>
+
+<line x1="181" y1="250" x2="181" y2="328" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#f1)"/>
+<text x="189" y="300" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">calls over HTTPS</text>
+<line x1="415" y1="250" x2="415" y2="328" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#f1)"/>
+<text x="322" y="300" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">calls over HTTPS</text>
+<polyline points="600,250 600,300 462,300 462,328" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#f1)"/>
+<text x="608" y="290" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">calls over HTTPS</text>
+
+<rect x="20" y="330" width="460" height="62" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="250" y="356" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Controller host</text>
+<text x="250" y="378" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">bus server, manager, status page; one per hat</text>
+
+<rect x="520" y="330" width="192" height="62" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="616" y="356" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Store</text>
+<text x="616" y="378" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">store.db in the bus root</text>
+<line x1="480" y1="370" x2="518" y2="370" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#f1)"/>
+<text x="483" y="362" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">writes</text>
+
+<rect x="500" y="420" width="212" height="58" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="606" y="444" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Resource pool (planned)</text>
+<text x="606" y="466" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">machines plus agent attributes</text>
+
+<text x="14" y="510" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Today an environment is a machine and OS; a session's agent carries machine, provider and capabilities.</text>
+<text x="14" y="526" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">The resource pool is planned, not built.</text>
+</svg>

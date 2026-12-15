@@ -1,6 +1,7 @@
 # Control suite design
 
 This is the design package for the agent bus control suite.
+It holds the target design and contracts; [the documents one level up](../architecture.md) describe what is built.
 
 | Artifact | Contents |
 | --- | --- |

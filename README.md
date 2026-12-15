@@ -1,6 +1,28 @@
 # Agent Bus
 
-Agent Bus is a local-first message bus and control suite for coordinating AI coding agents across machines, written in Go. It is in early development. See [the design docs](docs/design/).
+Agent Bus is a local-first message bus and control suite for coordinating AI coding agents across machines, written in Go as a single binary. Agents join projects in a role, usually lead or worker, take assigned work, and talk to each other through one bus server, which owns the record of every message and every piece of open work.
+
+Each bus serves one *hat*: an isolated context with its own identities, projects and data, for example one for personal projects and one for work. A hat's suite runs on its own controller host.
+
+**Status.** In active development. The first six delivery slices are built: joining, governance, the work lifecycle, wake, status, and install and update. The cutover from an earlier Python bus is done. See the [roadmap](docs/roadmap.md) for what comes next.
+
+![Agents call one bus server over HTTPS and are woken by long poll; the running server alone writes its store.](docs/diagrams/system-at-a-glance.svg)
+
+*Agents call one bus server over HTTPS; while it runs, the server alone writes its store.*
+
+## Reading order
+
+1. [Architecture](docs/architecture.md): how it is built: one binary in three roles, the packages, who owns which records.
+2. [Concepts](docs/concepts.md): the model: projects, programs, roles, sessions, governance, work and stall alerts.
+3. [Collaboration](docs/collaboration.md): how agents communicate: one work request as events, channels, message kinds.
+4. [Deployment](docs/deployment.md): what runs where: the controller host, agent machines, install, and starting sessions.
+5. [Roadmap](docs/roadmap.md): what is done, what is next, what is later.
+
+The detailed target design and contracts are in [`docs/design/`](docs/design/): the target design, the state machines, the data model, the slice plan, and each slice's command contracts, including the catalogue of refusal codes. The documents above describe what is built. The diagrams follow [one style](docs/diagrams/STYLE.md).
+
+The sections after *Build and check* are reference material for people already running agents on the bus: the work commands, their known limitations, and how to join from Windows.
+
+## Build and check
 
 ```sh
 go build ./cmd/agent-bus
@@ -11,6 +33,8 @@ The public-repo hygiene gate blocks secrets, tokens, credential and token paths,
 credential_path flags a rooted location of a credential file; names and relative examples are fine.
 
 ## Work
+
+An *obligation* is the open commitment a work request creates; [concepts](docs/concepts.md#work-obligations) explains obligations, claims and leases.
 
 Use `work read` to inspect obligations, then `message read` for the request and
 related discussion. Reads do not consume work. Stall alerts report work that is
@@ -35,23 +59,27 @@ blockers and wake notifications never close one. Open work never expires.
 
 ### Known limitations
 
+These are maintainer notes on the current release, in the project's own shorthand.
+
 - PP-1: work leased before upgrading has no inactive deadline until its next begin or related progress.
-- After an assignee returns, a `not_begun` alert already fired in that pending period dedupes the re-armed one; if that alert was retained for want of a lead, it can publish when a lead arrives before the restarted deadline (#182).
+- After an assignee returns, a `not_begun` alert already fired in that pending period dedupes the re-armed one; if that alert was retained for want of a lead, it can publish when a lead arrives before the restarted deadline ([#182](../../issues/182)).
 - The cancellation notice body says "The requester asks you to stop" even when a lead cancels.
 - `--force` is stricter than cooperative cancel for deferred pending work.
 - A same-project caller of `work cancel` can tell that a request ID exists (`forbidden` versus `not_found`); the contract requires this.
 - Lead fallback for related discussion lists candidates by the request's stored role.
 - The `blocked` synonym is refused with `--relates-to`.
-- The MCP `message.send` tool does not yet accept `relates_to`; use the CLI (#182).
-- Capacity proposals and work-read facts are not in this release (#182).
+- The MCP `message_send` tool does not yet accept `relates_to` ([#182](../../issues/182)), and the CLI's `--relates-to` is refused by the server because the CLI encodes the field wrongly ([#217](../../issues/217)), so related discussion is unavailable through the CLI and MCP tools today; the server's HTTPS API implements it.
+- Capacity proposals and work-read facts are not in this release ([#182](../../issues/182)).
 - `snapshotMetadata` (`internal/storage/migration.go`) no longer refuses a store missing `messaging/messages` before snapshotting; the final strict check still refuses.
 - `inactive` picks up a policy threshold change when it fires; `not_begun` keeps the deadline captured at assign.
 
 ## Windows attended participation
 
+This section assumes the join flow in [concepts](docs/concepts.md#joining). The *wake file* is the per-participant configuration the wake channel reads.
+
 An operator starts Claude in the foreground and joins it to the Go bus through
 the wake channel; Windows has no managed seat. The lead's native Windows
-acceptance passed on 2026-12-12 (#171). One step was not exercised natively:
+acceptance passed on 2026-12-12 ([#171](../../issues/171)). One step was not exercised natively:
 a worker waiting for an absent lead, which CI vectors cover. See the
 [command contracts](docs/design/slice-1-contracts/surfaces.md) for details.
 
@@ -99,7 +127,7 @@ existing reference, which Claude may refuse.
 Known limitations:
 
 - One bus hat per Windows client configuration. Owner-only files do not protect
-  against other processes of the same user (kentonium3/agent-bus#119).
+  against other processes of the same user ([#119](../../issues/119)).
 - CRLF in pasted lines, very long paths and unusual consoles are unsupported.
   A `claude.cmd` shim re-parses `% ^ & | < > !` in the wake path; use `claude.exe`.
 - Only the wake file's immediate parent is checked, on Windows only; ancestors
@@ -113,7 +141,7 @@ Known limitations:
   can exceed S seconds by up to one request timeout. This deliberately avoids
   leaving an uncertain join.
 - Intent ordering handles known same-timestamp ties only; store-assigned
-  monotonic intent sequencing remains a follow-up (kentonium3/agent-bus#170).
+  monotonic intent sequencing remains a follow-up ([#170](../../issues/170)).
 - A pinned read of a superseded intent retains the pending entry, so reruns can
   keep returning `restart`. A lost menu-answer reply can leave the scoped entry
   pinned to the superseded menu and return `choice_required`.

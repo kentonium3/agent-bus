@@ -1,0 +1,53 @@
+{
+  "rows": {
+    "#119": {
+      "evidence_ref": "Cited for context in the README's existing Work/Windows sections; WP05 only turns the reference into a relative link. No work owed.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": "WP05"
+    },
+    "#170": {
+      "evidence_ref": "Cited for context in the README's existing Work/Windows sections; WP05 only turns the reference into a relative link. No work owed.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": "WP05"
+    },
+    "#171": {
+      "evidence_ref": "Cited for context in the README's existing Work/Windows sections; WP05 only turns the reference into a relative link. No work owed.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": "WP05"
+    },
+    "#182": {
+      "evidence_ref": "Cited for context in the README's existing Work/Windows sections; WP05 only turns the reference into a relative link. No work owed.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": "WP05"
+    }
+  },
+  "schema_version": 1
+}
