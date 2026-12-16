@@ -21,6 +21,9 @@ func (v *validation) checkCoverage() []model.Finding {
 		for _, step := range group.steps {
 			body := expectedBody(step)
 			code := str(body["code"])
+			if code == "" && step.Expect != nil && !coversPointer("/expect/stderr_code", nil, step.Subst) {
+				code = step.Expect.StderrCode
+			}
 			if code == "" || placeholder(step.Expect, "/code") {
 				continue
 			}
@@ -124,6 +127,12 @@ func LiteralCICodes(pkg *model.Package) map[string]bool {
 					continue
 				}
 				code := str(expectedBody(step)["code"])
+				if code == "" && expect.StderrCode != "" {
+					if !coversPointer(step.Pointer+"/expect/stderr_code", nil, substitutions) {
+						codes[expect.StderrCode] = true
+					}
+					continue
+				}
 				if code != "" &&
 					!coversPointer("/code", expect.Ignore, expect.Bind, expect.Vars, expect.Templates, expect.Differs) &&
 					!coversPointer(step.Pointer+"/expect/body/code", nil, substitutions) {

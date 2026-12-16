@@ -1,0 +1,29 @@
+{
+  "rows": {
+    "#226": {
+      "evidence_ref": "WP01 contract 6651b401+bbc2f8c9; attach lock in WP02",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "in-mission",
+      "wp": "WP02"
+    },
+    "#227": {
+      "evidence_ref": "Follow-up: #227 (lead split ruling m-pn1vlixo5scsh2i0mmfm7ac0lz, 2026-12-16)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

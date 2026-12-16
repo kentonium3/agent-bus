@@ -665,6 +665,16 @@
       "message": "The agent's channel is not ready to receive.",
       "next_step": "Start the agent session with its channel, then retry.",
       "owner": "lifecycle"
+    },
+    {
+      "code": "conversation_held",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "Another live session on this machine already holds this conversation's listener.",
+      "next_step": "Close the duplicate session, or restart the seat.",
+      "owner": "lifecycle"
     }
   ],
   "warnings": [

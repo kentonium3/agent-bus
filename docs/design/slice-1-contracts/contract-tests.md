@@ -371,6 +371,7 @@ to `attach-restart`, `start-attach-restart-expired` to
 |---|---|---|---|
 | `attach-wake-hint` | A fresh provider receives the menu, and a CLI menu read returns the same choice. The provider receives instructions and the acknowledgement command after the choice runs. Acknowledgement enables a hint and leaves the delivery pending. | `ok` | E5, attach, SEM-2, R2 |
 | `attach-restart` | A restart from the same workspace within the lease keeps the session id and incarnation and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
+| `attach-duplicate-refused` | A second attach for a conversation already held by a live attach in the same client profile refuses before the MCP handshake, with nothing on stdout; the holder keeps its session and incarnation and keeps receiving wakes. | `conversation_held` | attach, D92 |
 | `attach-restart-expired` | A restart from the same workspace after expiry rejoins with the same session id and incarnation 2 and hints pending mail. | `ok` | attach, ARCH-03, XV-12 |
 | `attach-channel-unconfirmed` | The muted provider attaches from the pending join’s workspace and completes its MCP handshake while the conversation stays absent from the roster and session status. | `ok` | TD-wake, channel, s2 |
 | `attach-ack-out-of-band` | A session joined from the attach workspace and minted without a channel acknowledgement is excluded with `wake_unknown`. | `ok` | channel, ARCH-04, XV-11 |

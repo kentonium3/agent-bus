@@ -701,3 +701,41 @@ func TestHostedSchemaClosure(t *testing.T) {
 		})
 	}
 }
+
+// TestStderrCodeLiteral guards the D92 stderr_code expectation: the code must
+// be a literal catalogue code, and a substituted one earns no coverage.
+func TestStderrCodeLiteral(t *testing.T) {
+	const file = "vectors/cli-attach.json"
+	const literal = `"stderr_code": "conversation_held"`
+	t.Run("absent from catalogue", func(t *testing.T) {
+		dir := copyPackage(t, sliceDir(t, "slice-1-contracts"))
+		replaceIn(t, dir, file, literal, `"stderr_code": "conversation_hold"`)
+		requireStderrFinding(t, validateDir(dir, Options{}).Errors, file, "6", `code "conversation_hold" is absent from the catalogue`)
+	})
+	t.Run("substituted", func(t *testing.T) {
+		dir := copyPackage(t, sliceDir(t, "slice-1-contracts"))
+		replaceIn(t, dir, file, `"/cli/argv/3": "w3.conv"
+          },
+          "note": "Same actor`, `"/cli/argv/3": "w3.conv", "/expect/stderr_code": "template:busy"
+          },
+          "note": "Same actor`)
+		pkg, findings := load.Load(dir)
+		if len(findings) != 0 {
+			t.Fatalf("load: %v", findings)
+		}
+		requireStderrFinding(t, Run(pkg, Options{}).Errors, file, "6", "stderr_code must be a literal, not substituted")
+		if LiteralCICodes(pkg)["conversation_held"] {
+			t.Fatal("a substituted stderr_code earned literal coverage")
+		}
+	})
+}
+
+func requireStderrFinding(t *testing.T, findings []model.Finding, file, check, message string) {
+	t.Helper()
+	for _, f := range findings {
+		if f.File == file && f.Check == check && strings.Contains(f.Message, message) {
+			return
+		}
+	}
+	t.Fatalf("no %s check-%s finding containing %q in %v", file, check, message, findings)
+}

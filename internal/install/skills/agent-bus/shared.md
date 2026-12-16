@@ -215,6 +215,8 @@ If `message read` or `program read` returns `response_too_large`, keep the same 
 
 Ask the operator to start or resume the provider session. For attended Claude launch, the operator runs `launch print` and executes the printed command. Use `--resume` with the existing wake configuration. Never start another session for the same conversation from inside it.
 
+Only one session may serve a conversation. A second listener for the same conversation, on the same machine and in the same client profile, refuses with `conversation_held` and never starts. If you see that refusal, tell the operator and ask them to close the duplicate session or restart the seat. Never start, fork, copy, kill or retry a session yourself. The lock covers only the listener. A duplicate session can still run CLI commands as the conversation (agent-bus#227).
+
 ```sh
 agent-bus launch print --wake-config <WAKE>
 agent-bus launch print --wake-config <WAKE> --resume

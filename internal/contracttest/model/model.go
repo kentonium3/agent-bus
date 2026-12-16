@@ -183,7 +183,9 @@ type Expect struct {
 	StderrNotContains     []string `json:"stderr_not_contains"`
 	ElapsedMinSeconds     *float64 `json:"elapsed_min_seconds"`
 	Killed                bool
-	StdoutClosed          bool `json:"stdout_closed"`
+	StdoutClosed          bool   `json:"stdout_closed"`
+	StdoutEmpty           bool   `json:"stdout_empty"`
+	StderrCode            string `json:"stderr_code"`
 }
 
 type StoreStep struct {

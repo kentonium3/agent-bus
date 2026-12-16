@@ -1,0 +1,50 @@
+{
+  "accept_commit": "8b59b5fe77952aa006c74314bb1a1d04eb0cd872",
+  "acceptance_history": [
+    {
+      "accept_commit": "8b59b5fe77952aa006c74314bb1a1d04eb0cd872",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-16T14:01:45.885254+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "6f0acb555a4437346cec989695b6e187a615585d",
+      "path_conventions_waived": {
+        "reason": "Go repo layout (internal/, cmd/) does not match the default src/ tests/ path conventions; known open-kitty/spec-kitty#2330"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-16T14:01:45.885254+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "6f0acb555a4437346cec989695b6e187a615585d",
+  "coordination_branch": "kitty/mission-single-attach-per-conversation-01M9ZE2C",
+  "create_return_branch": "feat/single-attach-per-conversation",
+  "created_at": "2026-12-16T12:43:37.016108+00:00",
+  "flattened": false,
+  "friendly_name": "One live bus listener per conversation",
+  "mid8": "01M9ZE2C",
+  "mission_base_sha": "3f2ddb8300d65bafc0272638ddf023e15f1e7b5e",
+  "mission_branch": "kitty/mission-single-attach-per-conversation-01M9ZE2C",
+  "mission_id": "01M9ZE2C4MS1WXMXXAPHFAPHT1",
+  "mission_number": 24,
+  "mission_slug": "single-attach-per-conversation-01M9ZE2C",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "A Claude Code fork inherited a lead's MCP config and opened a second agent-bus attach on the same conversation. Both listeners received every wake, the fork consumed deliveries the real lead was told about, and the fork could act on the bus as the lead. This mission makes the bus allow only one live listener per conversation, refuse a second one with a clear message, recover automatically after a crash, keep legitimate restarts working, and gate writes to the holder where that can be done safely (agent-bus#226).",
+  "purpose_tldr": "Stop a duplicated provider session from silently sharing, and stealing, another session's bus conversation.",
+  "slug": "single-attach-per-conversation-01M9ZE2C",
+  "status_phase": "1",
+  "target_branch": "feat/single-attach-per-conversation",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 3,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 3
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-16T12:58:04.703982+00:00"
+}

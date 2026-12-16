@@ -445,6 +445,28 @@
                   "const": true
                 }
               }
+            },
+            {
+              "type": "object",
+              "description": "A refusal reported before any protocol output: nothing on stdout and a stderr line 'agent-bus: <code>: ...'. Used by attach, which speaks MCP and writes no envelope (D92).",
+              "required": [
+                "exit",
+                "stdout_empty",
+                "stderr_code"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "exit": {
+                  "const": 2
+                },
+                "stdout_empty": {
+                  "const": true
+                },
+                "stderr_code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                }
+              }
             }
           ]
         },

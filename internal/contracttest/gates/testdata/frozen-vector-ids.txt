@@ -1,5 +1,6 @@
 attach-ack-out-of-band
 attach-channel-unconfirmed
+attach-duplicate-refused
 attach-last-notified
 attach-muted-replacement
 attach-readiness-timing

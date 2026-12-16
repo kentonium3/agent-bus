@@ -26,6 +26,10 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 // AttachTiming lets acceptance tests control intent deadlines and observe
 // continuity poll dispatches. Zero values use normal CLI timing.
+// holdConversation is a seam for tests that must observe an attach waiting
+// for the conversation lock.
+var holdConversation = (*cli.Local).HoldConversation
+
 type AttachTiming struct {
 	Now                 func() time.Time
 	ContinuityPollFloor time.Duration
@@ -57,6 +61,18 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		}
 		return 0
 	}
+	// One listener per conversation (D92): hold the lock before any MCP or bus
+	// traffic, and keep it until attach returns.
+	release, err := holdConversation(local, conversation, cli.AttachHoldWait/time.Second*second)
+	if err != nil {
+		code := string(codeOf(cli.Reply{}, err))
+		if code == string(contract.CodeConversationHeld) {
+			code += ": conversation " + conversation + " is already held by another live session on this machine; close the duplicate session, or restart the seat"
+		}
+		log.write(code)
+		return 2
+	}
+	defer func() { _ = release() }()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan int, 1)

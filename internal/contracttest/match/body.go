@@ -30,6 +30,8 @@ type Expectation struct {
 	StderrNotContains []string          `json:"stderr_not_contains,omitempty"`
 	Killed            *bool             `json:"killed,omitempty"`
 	StdoutClosed      *bool             `json:"stdout_closed,omitempty"`
+	StdoutEmpty       *bool             `json:"stdout_empty,omitempty"`
+	StderrCode        *string           `json:"stderr_code,omitempty"`
 }
 
 // Options supplies runner policy for diagnostics, schema validation, and echoed values.

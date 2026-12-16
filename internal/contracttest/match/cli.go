@@ -39,6 +39,9 @@ func MatchCLI(exp Expectation, res CLIResult, env Env, opt Options) (Result, err
 		}
 		return Result{}, nil
 	}
+	if exp.StderrCode != nil {
+		return Result{}, matchStderrCode(exp, res, opt)
+	}
 	if exp.Exit == nil {
 		return Result{}, Mismatch{"/exit", "expected CLI exit code missing"}
 	}
@@ -99,4 +102,32 @@ func StderrNotContains(stderr []byte, needles []string) error {
 		}
 	}
 	return nil
+}
+
+// matchStderrCode checks a refusal reported before any protocol output: the
+// expected exit, nothing on stdout, and a stderr line "agent-bus: <code>: ...".
+func matchStderrCode(exp Expectation, res CLIResult, opt Options) error {
+	code := *exp.StderrCode
+	if opt.Catalogue != nil {
+		if _, known := opt.Catalogue.Code(code); !known {
+			return Mismatch{"/stderr_code", "stderr_code is not in the catalogue"}
+		}
+	}
+	if exp.Exit == nil || res.Exit != *exp.Exit {
+		want := -1
+		if exp.Exit != nil {
+			want = *exp.Exit
+		}
+		return Mismatch{"/exit", fmt.Sprintf("CLI exit code differs (expected %d, actual %d)", want, res.Exit)}
+	}
+	if exp.StdoutEmpty != nil && *exp.StdoutEmpty && len(res.Stdout) != 0 {
+		return Mismatch{"/stdout_empty", "expected no stdout"}
+	}
+	prefix := []byte("agent-bus: " + code + ":")
+	for line := range bytes.Lines(res.Stderr) {
+		if bytes.HasPrefix(line, prefix) {
+			return nil
+		}
+	}
+	return Mismatch{"/stderr_code", "no stderr line reports the expected code"}
 }
