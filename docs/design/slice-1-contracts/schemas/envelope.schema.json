@@ -90,6 +90,7 @@
         "lease_not_held",
         "operator_stopped",
         "channel_not_ready",
+        "conversation_held",
         "internal_error"
       ]
     },

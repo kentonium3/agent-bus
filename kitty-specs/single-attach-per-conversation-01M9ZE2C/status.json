@@ -1,0 +1,127 @@
+{
+  "event_count": 33,
+  "last_event_id": "01M9ZJJ0TB9KGBXVHVV1RF1VRF",
+  "materialized_at": "2026-12-16T14:02:03.979282+00:00",
+  "mission_number": "24",
+  "mission_slug": "single-attach-per-conversation-01M9ZE2C",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 3,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.1-sol:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M9ZJHZC6GQ36WQ3FX25G3QK8",
+      "last_transition_at": "2026-12-16T14:02:02.503001+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Contract, vector step, vector; red-first vector awaits WP02",
+        "Changes requested: 1 likely, 2 plausible (round 1)",
+        "Round-1 findings folded (bbc2f8c9)",
+        "Approved round 2: all findings resolved (reviewer Codex gpt-6.1-sol read-only; implementer Claude Opus 5.5; verdict recorded by orchestrator)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://single-attach-per-conversation-01M9ZE2C/WP01-contract-conversation-held/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.1-sol:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1051450,
+      "shell_pid_created_at": "1797427080.35",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.1-sol:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M9ZJJ02ZRW3AXA2FDGW5PJM5",
+      "last_transition_at": "2026-12-16T14:02:03.231178+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Hold + refusal (c8efd219)",
+        "Changes requested: 2 plausible test gaps (round 1)",
+        "Round-1 findings folded (ace6f05e)",
+        "Approved at round-2 cap: no runtime defect; last test gap fixed per reviewer in 4c9ade7c (reviewer Codex gpt-6.1-sol; implementer Claude Opus 5.5)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://single-attach-per-conversation-01M9ZE2C/WP02-hold-and-refusal/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.1-sol:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1145919,
+      "shell_pid_created_at": "1797428376.59",
+      "subtasks": {
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.1-sol:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01M9ZJJ0TB9KGBXVHVV1RF1VRF",
+      "last_transition_at": "2026-12-16T14:02:03.979282+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Guidance + T012 measurement",
+        "Changes requested: 1 likely, 3 plausible (round 1)",
+        "Round-1 findings folded (ef2454db)",
+        "Approved round 2 (reviewer Codex gpt-6.1-sol read-only; implementer Claude Opus 5.5; verdict recorded by orchestrator)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://single-attach-per-conversation-01M9ZE2C/WP03-operator-and-agent-guidance/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.1-sol:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1125939,
+      "shell_pid_created_at": "1797428212.61",
+      "subtasks": {
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done"
+      }
+    }
+  }
+}

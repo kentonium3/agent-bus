@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "mission_slug": "single-attach-per-conversation-01M9ZE2C",
+  "mission_id": "01M9ZE2C4MS1WXMXXAPHFAPHT1",
+  "mission_branch": "kitty/mission-single-attach-per-conversation-01M9ZE2C",
+  "target_branch": "feat/single-attach-per-conversation",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/catalogue.json",
+        "docs/design/slice-1-contracts/coverage-delegation.json",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/schemas/**",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/cli-attach.json",
+        "docs/design/slice-5-contracts/schemas/**",
+        "internal/api/observe.go",
+        "internal/cli/client.go",
+        "internal/contract/**",
+        "internal/contracttest/**",
+        "internal/schemacheck/**",
+        "internal/status/counters.go",
+        "internal/wake/testdata/tool-schema-bundles.json",
+        "internal/wake/tools.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/buildgate/gates_test.go",
+        "internal/cli/attach_hold.go",
+        "internal/cli/attach_hold_test.go",
+        "internal/wake/attach.go",
+        "internal/wake/attach_hold_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/operator/attach-conflicts.md",
+        "internal/install/skills/agent-bus/claude.md",
+        "internal/install/skills/agent-bus/codex.md",
+        "internal/install/skills/agent-bus/shared.md"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    }
+  ],
+  "computed_at": "2026-12-16T12:57:24.471592+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "3f2ddb8300d65bafc0272638ddf023e15f1e7b5e"
+}

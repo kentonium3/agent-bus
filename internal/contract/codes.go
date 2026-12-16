@@ -44,6 +44,7 @@ const (
 	CodeLeaseNotHeld            Code = "lease_not_held"
 	CodeOperatorStopped         Code = "operator_stopped"
 	CodeChannelNotReady         Code = "channel_not_ready"
+	CodeConversationHeld        Code = "conversation_held"
 	CodeInternalError           Code = "internal_error"
 	WarnScopeNotFound           Code = "scope_not_found"
 	WarnKindSynonym             Code = "kind_synonym"

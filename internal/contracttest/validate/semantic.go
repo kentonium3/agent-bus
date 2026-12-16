@@ -54,14 +54,23 @@ func (v *validation) checkCatalogue() []model.Finding {
 	transport, findings := loadTransport(v.pkg.Root)
 	for _, group := range v.groups {
 		for _, step := range group.steps {
+			expect := step.Expect
+			problem := func(pointer, message string) {
+				findings = append(findings, finding(group.file, step.Pointer+"/expect"+pointer, "6", message))
+			}
+			if expect != nil && expect.StderrCode != "" {
+				// A stderr refusal code counts toward coverage, so it must be a
+				// literal catalogue code (D92).
+				if coversPointer("/expect/stderr_code", nil, step.Subst) {
+					problem("/stderr_code", "stderr_code must be a literal, not substituted")
+				} else if _, ok := catalogue.Code(expect.StderrCode); !ok {
+					problem("/stderr_code", fmt.Sprintf("code %q is absent from the catalogue", expect.StderrCode))
+				}
+			}
 			body := expectedBody(step)
 			code, hasCode := body["code"].(string)
 			if !hasCode {
 				continue
-			}
-			expect := step.Expect
-			problem := func(pointer, message string) {
-				findings = append(findings, finding(group.file, step.Pointer+"/expect"+pointer, "6", message))
 			}
 			if !placeholder(expect, "/code") {
 				if entry, ok := catalogue.Code(code); ok {

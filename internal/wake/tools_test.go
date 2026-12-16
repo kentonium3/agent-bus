@@ -872,11 +872,12 @@ func TestEnrollmentToolWire(t *testing.T) {
 				t.Fatal("a tool write reached the bus before enrollment")
 			}
 
+			// A second channel for this conversation and profile cannot start
+			// while this one holds it (D92), so it can never present this
+			// channel's nonce. The wrong-nonce rows below keep nonce binding.
 			other := f.startPeer(t, 45*time.Millisecond)
-			other.send(toolCallJSON(t, 5, acknowledgeTool, meta))
-			assertToolResult(t, waitToolReply(t, other, "5"), contract.CodeForbidden)
-			other.input.Close()
-			other.finish(0, f)
+			other.finish(2, f)
+			assertHeldRefusal(t, other)
 
 			for _, tc := range []struct {
 				tool string

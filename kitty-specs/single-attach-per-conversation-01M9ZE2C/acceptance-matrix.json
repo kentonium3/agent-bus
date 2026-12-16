@@ -1,0 +1,79 @@
+{
+  "mission_slug": "single-attach-per-conversation-01M9ZE2C",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector attach-duplicate-refused (vectorgate slice-1 green 2026-12-16); internal/wake TestAttachDuplicateMakesNoRequest; internal/cli TestHoldConversation",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:implementer-ivan",
+      "verified_at": "2026-12-16T14:01:31.361797+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "attach-duplicate-refused steps 9-12 (holder still woken, same session, incarnation 1); TestAttachDuplicateMakesNoRequest zero fake-bus requests",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:implementer-ivan",
+      "verified_at": "2026-12-16T14:01:33.308145+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/cli TestHoldReleasedWhenHolderDies (Process.Kill frees the hold)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:implementer-ivan",
+      "verified_at": "2026-12-16T14:01:35.309650+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestAttachWaitsForExitingHolder; vectors attach-restart, attach-restart-expired, attach-muted-replacement unchanged and green",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:implementer-ivan",
+      "verified_at": "2026-12-16T14:01:37.280049+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "full go test ./... green on lane branches; vectorgate slice-1 and slice-4a: 0 gaps, 0 product failures",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:implementer-ivan",
+      "verified_at": "2026-12-16T14:01:39.308006+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "catalogue + freeze row D92 + surfaces.md; contract-test validate slices 1/4/4a/5/6 errors=0; TestStderrCodeLiteral",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:implementer-ivan",
+      "verified_at": "2026-12-16T14:01:41.304299+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "manual_review",
+      "evidence": "docs/operator/attach-conflicts.md and skill text, backed by T012 measurement (WP03 commit afa71e93); Codex review approved round 2",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:implementer-ivan",
+      "verified_at": "2026-12-16T14:01:43.282744+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

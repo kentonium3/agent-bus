@@ -1,0 +1,102 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-16T12:46:05.753743Z",
+      "decision_id": "01M9ZE6XDSTVSHJNFVZ242K972",
+      "final_answer": "Same machine and client profile only (local); cross-host filed as a follow-up",
+      "input_key": "duplicate_boundary",
+      "mission_id": "01M9ZE2C4MS1WXMXXAPHFAPHT1",
+      "mission_slug": "single-attach-per-conversation-01M9ZE2C",
+      "opened_by": "cli",
+      "options": [
+        "Same machine and client profile only (recommended)",
+        "Also cross-host (server-side holder)",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Should the one-attach guard cover duplicates on the same machine and client profile only (a local OS lock: no new server state, crash-safe by construction), or also a second attach from another host (needs server-side holder state)?",
+      "rationale": null,
+      "resolved_at": "2026-12-16T12:47:52.912383Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.duplicate-boundary",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-16T12:46:07.016084Z",
+      "decision_id": "01M9ZE6YN8P5R9VACWKCNV7KA8",
+      "final_answer": "Yes, refuse all non-holder writes; op helper uses its own profile; out-of-tree writers inventoried and moved first (FR-010)",
+      "input_key": "non_holder_scope",
+      "mission_id": "01M9ZE2C4MS1WXMXXAPHFAPHT1",
+      "mission_slug": "single-attach-per-conversation-01M9ZE2C",
+      "opened_by": "cli",
+      "options": [
+        "Yes, refuse all non-holder writes (recommended)",
+        "Exempt operator terminals",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "While a seat holds the attach, should every other process writing as that conversation be refused, including an operator typing agent-bus in a separate terminal?",
+      "rationale": null,
+      "resolved_at": "2026-12-16T12:47:54.075812Z",
+      "resolved_by": null,
+      "slot_key": "specify.writes.non-holder-scope",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-16T12:46:08.201660Z",
+      "decision_id": "01M9ZE6ZT9HSFZ0MQRX0VVJS8Z",
+      "final_answer": "Fail closed with a distinct code; message says close the duplicate session or restart the seat",
+      "input_key": "unverifiable_holder",
+      "mission_id": "01M9ZE2C4MS1WXMXXAPHFAPHT1",
+      "mission_slug": "single-attach-per-conversation-01M9ZE2C",
+      "opened_by": "cli",
+      "options": [
+        "Fail closed with a distinct code (recommended)",
+        "Allow and warn",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "If the client cannot determine whether the caller belongs to the holder (process lookup fails), should the write fail closed with its own refusal or be allowed?",
+      "rationale": null,
+      "resolved_at": "2026-12-16T12:47:55.256023Z",
+      "resolved_by": null,
+      "slot_key": "specify.writes.unverifiable",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-16T12:49:36.251387Z",
+      "decision_id": "01M9ZEDAZV9V0PZ8X17J011ZMW",
+      "final_answer": "SPLIT: ship A1-A3, A5, A6; A4 + FR-010 filed as agent-bus#227",
+      "input_key": "write_gating_scope",
+      "mission_id": "01M9ZE2C4MS1WXMXXAPHFAPHT1",
+      "mission_slug": "single-attach-per-conversation-01M9ZE2C",
+      "opened_by": "cli",
+      "options": [
+        "Split: ship A1-A3, A5, A6 today; file A4 + FR-010 (recommended)",
+        "Ship A4 in this mission",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Ship A4 write-gating in this mission, or ship A1-A3/A5/A6 today and file A4 (with its design and FR-010) as its own issue?",
+      "rationale": null,
+      "resolved_at": "2026-12-16T12:50:44.793508Z",
+      "resolved_by": null,
+      "slot_key": "plan.scope.write-gating",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01M9ZE2C4MS1WXMXXAPHFAPHT1",
+  "version": 1
+}

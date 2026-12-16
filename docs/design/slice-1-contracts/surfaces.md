@@ -1940,6 +1940,20 @@ and client configuration. Its stdin and stdout are the MCP stdio transport
 (JSON-RPC 2.0, one message per line), so it writes **no envelope**.
 Diagnostics go to stderr.
 
+**One listener per conversation (D92).** Before it reads stdin, attach takes an
+exclusive OS lock on a lock file for `C` in the client's local state, and holds it
+until it exits. The OS releases the lock if the process dies, so a crash or reboot
+leaves nothing to clear. If another live attach in the same client profile on this
+machine holds `C`, attach waits up to 10 seconds for it to exit, then refuses: it
+writes one stderr line, `agent-bus: conversation_held: conversation C is already
+held by another live session on this machine; close the duplicate session, or
+restart the seat`, writes nothing to stdout, never answers `initialize`, makes no
+bus request, and exits 2. The holder is untouched. A restart whose old listener is
+exiting acquires the lock once that listener exits. Attach with `--channel-nonce`
+(one-shot channel confirmation) does not take the lock. The lock covers only one
+machine and one client profile; it does not stop other CLI commands for `C`
+(agent-bus#227).
+
 1. **MCP handshake.** To `initialize` it answers `{"protocolVersion":
    "2025-06-18", "capabilities": {"experimental": {"claude/channel": {}}},
    "serverInfo": {"name": "agent-bus", "version": <release>}}`; it accepts
