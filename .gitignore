@@ -91,3 +91,4 @@ kitty-specs/*/.kittify/dossiers/
 .codex/agents/scribe-sally.toml
 .codex/agents/synthesizer-sam.toml
 # <<< Spec Kitty agent files <<<
+.kittify/.migration-backup/
