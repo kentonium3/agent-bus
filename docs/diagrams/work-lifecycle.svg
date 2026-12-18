@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 520" role="img" aria-label="A work request opens an obligation whose delivery is pending, then leased when the assignee begins; it stalls if the holder's session ends; only a guarded finish or an authorized cancel closes it, and stall alerts go to the first live lead without changing the work.">
+<defs>
+<marker id="wl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#e6e6e6" stroke-width="1.6"/></marker>
+<marker id="wlp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#a07fd8" stroke-width="1.6"/></marker>
+</defs>
+<rect width="760" height="520" rx="10" fill="#000"/>
+<text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">Work lifecycle</text>
+<rect x="230" y="44" width="260" height="62" rx="10" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="360" y="71" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="17" font-weight="700">Request sent</text>
+<text x="360" y="93" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">lead: work assign opens an obligation</text>
+<rect x="230" y="140" width="260" height="62" rx="10" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="360" y="167" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="17" font-weight="700">Pending</text>
+<text x="360" y="189" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">obligation open, delivery pending</text>
+<rect x="70" y="240" width="220" height="80" rx="10" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="180" y="274" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="17" font-weight="700">Leased</text>
+<text x="180" y="296" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">assignee holds the claim (work begin)</text>
+<rect x="580" y="240" width="165" height="80" rx="10" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="662" y="274" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Stalled</text>
+<text x="662" y="296" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">holder's session ended</text>
+<rect x="340" y="226" width="140" height="56" rx="10" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="410" y="250" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Stall alerts</text>
+<text x="410" y="270" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">to the first live lead</text>
+<rect x="230" y="390" width="260" height="62" rx="10" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="360" y="417" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="17" font-weight="700">Closed</text>
+<text x="360" y="439" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">completed, failed or cancelled</text>
+<line x1="360" y1="106" x2="360" y2="138" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#wl)"/>
+<line x1="260" y1="202" x2="260" y2="238" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#wl)"/>
+<text x="268" y="224" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">work begin</text>
+<polyline points="130,240 130,190 228,190" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#wl)"/>
+<text x="124" y="218" text-anchor="end" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">work defer</text>
+<polyline points="230,160 40,160 40,440 228,440" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#wl)"/>
+<text x="50" y="458" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">work cancel (pending)</text>
+<polyline points="180,320 180,421 228,421" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#wl)"/>
+<text x="188" y="372" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">work finish (guarded)</text>
+<line x1="290" y1="294" x2="578" y2="294" stroke="#a07fd8" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#wlp)"/>
+<text x="494" y="289" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">holder gone</text>
+<line x1="580" y1="310" x2="292" y2="310" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#wl)"/>
+<text x="300" y="327" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">work begin with evidence</text>
+<polyline points="620,240 620,171 492,171" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#wl)"/>
+<text x="628" y="196" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">message reconcile</text>
+<text x="628" y="210" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">safe_to_retry</text>
+<polyline points="662,320 662,421 492,421" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#wl)"/>
+<text x="654" y="372" text-anchor="end" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">work finish with evidence</text>
+<line x1="420" y1="202" x2="420" y2="224" stroke="#a07fd8" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#wlp)"/>
+<text x="428" y="218" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">not_begun</text>
+<line x1="290" y1="256" x2="338" y2="256" stroke="#a07fd8" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#wlp)"/>
+<text x="294" y="250" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">inactive</text>
+<line x1="580" y1="256" x2="482" y2="256" stroke="#a07fd8" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#wlp)"/>
+<text x="488" y="250" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">delivery_stalled</text>
+<text x="14" y="488" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Only a guarded finish or an authorized cancel closes an obligation; reads, discussion, progress and wake never do.</text>
+<text x="14" y="504" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Stall alerts (also assignee_gone, for pending work whose assignee's session ended) inform the lead and change nothing. Open work never expires.</text>
+</svg>

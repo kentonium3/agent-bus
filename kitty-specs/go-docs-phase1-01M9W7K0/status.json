@@ -1,0 +1,208 @@
+{
+  "event_count": 60,
+  "last_event_id": "01M9XDBHP2AHKXKGNQVWJJ1W34",
+  "materialized_at": "2026-12-15T17:52:40.131134+00:00",
+  "mission_number": "24",
+  "mission_slug": "go-docs-phase1-01M9W7K0",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 5,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.1-sol:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:scribe-sally",
+      "lane": "done",
+      "last_event_id": "01M9XDB4QWB6ADC00VPX6Z1C74",
+      "last_transition_at": "2026-12-15T17:52:26.876602+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-15T07:37:13Z – claude – shell_pid=4497 – Implemented by Claude Opus 5.5. Claims beyond research.md, verified at 267fc8d9: hosted Codex closed (internal/core/hosted_launch_codex.go codexOpen=false); sweep 250 ms (internal/manager/api.go:107); TLS 1.2 min and HTTP/1.1 (internal/api/server.go:40-41). Plan-page sample one-binary-three-roles: caption corrected (D2), HTTPS route moved off the wake-channel box. Forward links to concepts.md and deployment.md resolve after WP02/WP04 (checked in WP05). Hygiene gate run with a sparse-aware copy (lane worktrees omit status files; spec-commit refuses checks/ edits after topology settlement: PATH_UNROUTABLE).",
+        "Ready for review: STYLE.md, architecture.md, 4 diagrams; checks pass",
+        "- 2026-12-15T07:42:44Z – claude:claude-opus-5-5:scribe-sally – shell_pid=14041 – Review round 1 (Codex gpt-6.1-sol): 6 findings, all verified and fixed: R1/R2 bearer and Idempotency-Key exceptions; R3 solid arrows for manager rule calls; R4 T7 limited to response (research.md T7 corrected, 247f543); R5 STYLE rounded panel and hard 5-9 limit; R6 name-plus-line boxes.",
+        "Round 1 findings fixed",
+        "Review passed (round 2): R1-R6 fixed, no new findings. Reviewer Codex CLI 0.177.4 gpt-6.1-sol, read-only; implementer Claude Opus 5.5."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/go-docs-phase1-01M9W7K0/tasks/WP01-style-and-architecture/review-cycle-2.md",
+        "reference": "review-cycle://go-docs-phase1-01M9W7K0/WP01-style-and-architecture/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.1-sol:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 16422,
+      "shell_pid_created_at": "1797320588.183658",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done",
+        "T007": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.1-sol:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:scribe-sally",
+      "lane": "done",
+      "last_event_id": "01M9XDB810QVESJ37RD8CD2QV6",
+      "last_transition_at": "2026-12-15T17:52:30.240703+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-15T08:02:25Z – claude:claude-opus-5-5:scribe-sally – shell_pid=24398 – Authored by a Claude Opus 5.5 subagent. Code over brief: stalled->closed by finish with evidence (internal/messaging/work.go:301-302,341-343); session minted idle at acknowledgement (internal/membership/acknowledge.go:185-219), channel and ready after (internal/cli/enroll.go:296-327). Added claims cited to cancel.go, defer.go, renew.go, handover_reconcile.go, stall.go, admission.go, join.go.",
+        "Ready for review",
+        "- 2026-12-15T08:12:46Z – claude:claude-opus-5-5:scribe-sally – shell_pid=56401 – Round 1 (Codex gpt-6.1-sol): 3 findings verified and fixed (handover_uncertain not held; stall on expire, leave or remove; guarded operations named). Departures from the brief confirmed correct by the reviewer.",
+        "Round 1 fixed",
+        "Review passed (round 2): R1-R3 fixed, no new findings. Reviewer Codex CLI 0.177.4 gpt-6.1-sol, read-only; implementer Claude Opus 5.5."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/go-docs-phase1-01M9W7K0/tasks/WP02-concepts/review-cycle-2.md",
+        "reference": "review-cycle://go-docs-phase1-01M9W7K0/WP02-concepts/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.1-sol:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 61815,
+      "shell_pid_created_at": "1797322399.391314",
+      "subtasks": {
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done",
+        "T012": "done",
+        "T013": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.1-sol:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:scribe-sally",
+      "lane": "done",
+      "last_event_id": "01M9XDBB8CFGTG9VRB8KQM9YTA",
+      "last_transition_at": "2026-12-15T17:52:33.548474+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-15T07:58:50Z – claude:claude-opus-5-5:scribe-sally – shell_pid=24398 – Authored by a Claude Opus 5.5 subagent; relates_to CLI bug confirmed in code (internal/cli/commands.go:109, grammar.go:244-249) and documented with issue 217. Orchestrator checked renders, scope, hygiene.",
+        "Ready for review",
+        "- 2026-12-15T08:08:22Z – claude:claude-opus-5-5:scribe-sally – shell_pid=49754 – Round 1 (Codex gpt-6.1-sol): 5 findings verified and fixed (observation retry key, long-poll return condition, envelope presentations, program session addresses, message reply eligibility).",
+        "Round 1 fixed",
+        "Review passed (round 2): R1-R5 fixed, no new findings. Reviewer Codex CLI 0.177.4 gpt-6.1-sol, read-only; implementer Claude Opus 5.5."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/go-docs-phase1-01M9W7K0/tasks/WP03-collaboration/review-cycle-2.md",
+        "reference": "review-cycle://go-docs-phase1-01M9W7K0/WP03-collaboration/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.1-sol:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 54528,
+      "shell_pid_created_at": "1797322138.837374",
+      "subtasks": {
+        "T014": "done",
+        "T015": "done",
+        "T016": "done",
+        "T017": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.1-sol:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:scribe-sally",
+      "lane": "done",
+      "last_event_id": "01M9XDBEF7C8KX02912ZBQQ339",
+      "last_transition_at": "2026-12-15T17:52:36.839776+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-15T07:56:51Z – claude:claude-opus-5-5:scribe-sally – shell_pid=24398 – Authored by a Claude Opus 5.5 subagent; claims beyond research.md cited to code (controller start/stop, bus-root file names, configure flags, XDG overrides, tmux new-session -d, launch print writes the wake file). Orchestrator checked renders, scope, hygiene, lint.",
+        "Ready for review",
+        "- 2026-12-15T08:04:16Z – claude:claude-opus-5-5:scribe-sally – shell_pid=39847 – Round 1 (Codex gpt-6.1-sol): 8 findings verified and fixed (offline store writers, client-file creators, CA plus hostname validation, observation retry key, hosted switch needs --root and program/home on first enable, seat start terminal or hosted, verb arrow labels, release compare in caption).",
+        "Round 1 fixed",
+        "Review passed. Rounds 1-2: 8 findings fixed, 7 confirmed; round 3 scoped to R8/R9 by lead exception to the 2-round cap, 2026-12-15: both fixed (5c0df0a6). Reviewer Codex CLI 0.177.4 gpt-6.1-sol, read-only; implementer Claude Opus 5.5."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/go-docs-phase1-01M9W7K0/tasks/WP04-deployment-and-roadmap/review-cycle-2.md",
+        "reference": "review-cycle://go-docs-phase1-01M9W7K0/WP04-deployment-and-roadmap/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.1-sol:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 46059,
+      "shell_pid_created_at": "1797321833.16216",
+      "subtasks": {
+        "T018": "done",
+        "T019": "done",
+        "T020": "done",
+        "T021": "done",
+        "T022": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex:gpt-6.1-sol:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:scribe-sally",
+      "lane": "done",
+      "last_event_id": "01M9XDBHP2AHKXKGNQVWJJ1W34",
+      "last_transition_at": "2026-12-15T17:52:40.131134+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-15T08:57:30Z – claude:claude-opus-5-5:scribe-sally – shell_pid=72834 – Newcomer pass by Claude Sonnet 5.5 (implementer Opus 5.5; same vendor, different model). Answered 3 of 5 SC-001 questions clear, 2 partial (deployment bootstrap; non-public RFC content). 16 findings: 5 likely, 8 plausible, 3 rare. Fixed: all 5 likely (N1 hat, N2 obligation link, N3 term list, N4 design package contents, N5 reference sections flagged) and the cheap plausibles N6, N11, N12, N13, N16. Not fixed, listed for the PR: N5 quickstart and N7 first-boot outline (phase-2 operator guide), N8 start-path guidance, N9 RFC content (not public), N10 release-compare box (5-9 limit), N14, N15 (rare). Out-of-map edits (rationale = the newcomer finding): docs/architecture.md (N3), docs/roadmap.md (N12, N16 and Kent's two roadmap corrections relayed by the lead), docs/diagrams/a-who-is-on-the-bus.svg (N11), docs/diagrams/roadmap-lanes.svg (Kent's corrections). Issue refs #119/#170/#171/#182 relinked relative; #217 added.",
+        "- 2026-12-15T09:05:04Z – claude:claude-opus-5-5:scribe-sally – shell_pid=72834 – T027 whole-set checks: svg_lint 12/12 ok, link_check ok, scope ok, hygiene ok (52 paths, positive control caught), go vet ok. go test ./...: run 1 ended FAIL; the failing package is unknown because I captured only the output tail; run 2 passed in full (exit 0). No Go code changed in this mission, so the failure is a flaky test, unconfirmed which one; the repo has open flake issues 188, 151, 132.",
+        "Ready for review",
+        "Round 1 fixes at 402cdc9fc5eb: R1 roles usually lead or worker; R2 related discussion unavailable via CLI/MCP, API implements it (also collaboration.md:98); R3 #182 relative; R4 roadmap Later lane two rows at 14/12 px. Gate, lint, links clean. Fix commit was made before the reject was recorded (sequencing slip, content unaffected).",
+        "Codex CLI 0.177.4 gpt-6.1-sol read-only round 2: all 4 round-1 findings FIXED, no new findings. VERDICT approve."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://go-docs-phase1-01M9W7K0/WP05-front-door-and-newcomer-pass/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.1-sol:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3311,
+      "shell_pid_created_at": "1797356657.244171",
+      "subtasks": {
+        "T023": "done",
+        "T024": "done",
+        "T025": "done",
+        "T026": "done",
+        "T027": "done"
+      }
+    }
+  }
+}

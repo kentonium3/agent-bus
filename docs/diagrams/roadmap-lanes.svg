@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 434" role="img" aria-label="Roadmap proposal: slices one to six and the cutover from the Python bus are done; next, in order, are promises and waits (which includes stall detection), the Go status line, and the single entry point; the Promised Outcomes and Decisions RFCs and release compare are also next, unordered; hosted suites for colleagues, Codex parity, capability-aware assignment, the resource pool and a control panel are later.">
+<rect width="760" height="434" rx="10" fill="#000"/>
+<text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">Roadmap (proposal; the operator confirms it in review)</text>
+
+<text x="20" y="77" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Done</text>
+<rect x="110" y="44" width="630" height="58" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="425" y="68" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="14" font-weight="700">Slices 1-6: join, governance, work lifecycle, wake, status, install and update</text>
+<text x="425" y="89" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">cutover from the Python bus</text>
+
+<text x="20" y="150" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Next</text>
+<text x="20" y="168" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">planned,</text>
+<text x="20" y="182" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">in order</text>
+<rect x="110" y="122" width="203" height="66" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="211.5" y="150" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="14" font-weight="700">1. Promises and waits</text>
+<text x="211.5" y="170" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">includes stall detection</text>
+<rect x="323" y="122" width="203" height="66" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="424.5" y="150" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="14" font-weight="700">2. Go status line</text>
+<text x="424.5" y="170" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">bus status for each agent</text>
+<rect x="536" y="122" width="203" height="66" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="637.5" y="150" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="14" font-weight="700">3. Single entry point</text>
+<text x="637.5" y="170" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">/agent-bus starts every agent</text>
+<text x="425" y="208" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">Also next, unordered: Promised Outcomes RFC, Decisions RFC, release compare</text>
+<text x="20" y="260" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Later</text>
+<text x="20" y="278" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">planned</text>
+<rect x="110" y="232" width="203" height="66" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="211.5" y="260" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="14" font-weight="700">Hosted suites</text>
+<text x="211.5" y="280" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">for colleagues</text>
+<rect x="323" y="232" width="203" height="66" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="424.5" y="260" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="14" font-weight="700">Codex parity</text>
+<text x="424.5" y="280" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">launch and install</text>
+<rect x="536" y="232" width="203" height="66" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="637.5" y="260" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="14" font-weight="700">Capability-aware</text>
+<text x="637.5" y="280" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">assignment</text>
+<rect x="110" y="308" width="203" height="66" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="211.5" y="336" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="14" font-weight="700">Resource pool</text>
+<text x="211.5" y="356" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">machines, attributes</text>
+<rect x="323" y="308" width="203" height="66" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4" stroke-dasharray="6 5"/>
+<text x="424.5" y="336" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="14" font-weight="700">Control panel</text>
+<text x="424.5" y="356" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">once internals settle</text>
+
+<text x="14" y="406" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Each item links to its public issue where one exists. The first three Next items are in order; other order is not a commitment.</text>
+<text x="14" y="422" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Dashed outlines are planned, not built. Join requests (issue 225) are listed in the text.</text>
+</svg>

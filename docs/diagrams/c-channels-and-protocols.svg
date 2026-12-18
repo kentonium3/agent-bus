@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 570" role="img" aria-label="Agents call the bus server over HTTPS through the CLI or the wake channel's MCP tools; the server wakes the wake channel by returning its long poll and the channel reaches the provider conversation over stdio; the operator configures the server and reads its status page; project scope and program scope allow different message kinds.">
+<defs>
+<marker id="c1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#e6e6e6" stroke-width="1.6"/></marker>
+<marker id="c2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#a07fd8" stroke-width="1.6"/></marker>
+</defs>
+<rect width="760" height="570" rx="10" fill="#000"/>
+<text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">Channels and protocols</text>
+
+<rect x="16" y="38" width="738" height="100" rx="12" fill="none" stroke="#4a4a4a" stroke-width="1.4"/>
+<text x="28" y="56" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="13">operator</text>
+<rect x="32" y="66" width="290" height="58" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="177" y="89" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Operator CLI</text>
+<text x="177" y="110" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">controller, governance, project, program, seat</text>
+<rect x="450" y="66" width="290" height="58" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="595" y="89" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Status page</text>
+<text x="595" y="110" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">operator bearer</text>
+<line x1="322" y1="80" x2="448" y2="80" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#c1)"/>
+<text x="360" y="74" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">reads</text>
+
+<rect x="16" y="152" width="334" height="196" rx="12" fill="none" stroke="#4a4a4a" stroke-width="1.4"/>
+<text x="28" y="171" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="13">agent calls</text>
+<rect x="32" y="180" width="290" height="58" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="177" y="203" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">CLI</text>
+<text x="177" y="224" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">agent-bus &lt;group&gt; &lt;verb&gt;</text>
+<rect x="32" y="276" width="290" height="58" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="177" y="299" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Provider conversation</text>
+<text x="177" y="320" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">where the agent works</text>
+<line x1="80" y1="276" x2="80" y2="240" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#c1)"/>
+<text x="88" y="262" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">runs</text>
+
+<rect x="16" y="380" width="334" height="104" rx="12" fill="none" stroke="#4a4a4a" stroke-width="1.4"/>
+<text x="28" y="399" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="13">wake</text>
+<rect x="32" y="410" width="290" height="58" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="177" y="433" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Wake channel</text>
+<text x="177" y="454" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">agent-bus attach: MCP on stdio; 21 tools</text>
+
+<line x1="130" y1="334" x2="130" y2="408" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#c1)"/>
+<text x="138" y="368" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">stdio (MCP)</text>
+<line x1="240" y1="410" x2="240" y2="336" stroke="#a07fd8" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#c2)"/>
+<text x="248" y="368" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">channel notice</text>
+
+<rect x="450" y="168" width="290" height="88" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="595" y="204" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="17" font-weight="700">Bus server</text>
+<text x="595" y="228" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">/v1/&lt;noun&gt;/&lt;verb&gt; over HTTPS, one envelope</text>
+
+<polyline points="322,112 410,112 410,182 448,182" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#c1)"/>
+<text x="332" y="106" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">configure</text>
+<line x1="322" y1="204" x2="448" y2="204" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#c1)"/>
+<text x="330" y="198" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">HTTPS calls</text>
+<polyline points="322,426 372,426 372,226 448,226" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#c1)"/>
+<text x="378" y="220" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">HTTPS calls</text>
+<polyline points="450,244 394,244 394,452 324,452" fill="none" stroke="#a07fd8" stroke-width="1.4" stroke-dasharray="6 5" marker-end="url(#c2)"/>
+<text x="400" y="274" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">long poll returns</text>
+
+<line x1="595" y1="256" x2="595" y2="290" stroke="#4a4a4a" stroke-width="1.4"/>
+<rect x="450" y="290" width="290" height="58" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="595" y="313" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Project scope</text>
+<text x="595" y="334" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">send: question, progress, blocker</text>
+<line x1="595" y1="348" x2="595" y2="370" stroke="#4a4a4a" stroke-width="1.4"/>
+<rect x="450" y="370" width="290" height="58" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="595" y="393" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Program scope</text>
+<text x="595" y="414" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">send: question, blocker, note, proposal, decision</text>
+
+<text x="14" y="528" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Requests come only from work assign, replies to requests only from work finish, and alerts only from the manager.</text>
+<text x="14" y="544" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Solid arrows are calls; dashed purple arrows are signals pushed to the agent, never calls it makes.</text>
+</svg>

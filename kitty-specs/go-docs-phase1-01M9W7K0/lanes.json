@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "mission_slug": "go-docs-phase1-01M9W7K0",
+  "mission_id": "01M9W7K01SQ5SQDKJD8W2FNEJH",
+  "mission_branch": "kitty/mission-go-docs-phase1-01M9W7K0",
+  "target_branch": "feat/go-docs-phase1",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/architecture.md",
+        "docs/diagrams/STYLE.md",
+        "docs/diagrams/component-map.svg",
+        "docs/diagrams/one-binary-three-roles.svg",
+        "docs/diagrams/record-ownership.svg",
+        "docs/diagrams/system-at-a-glance.svg"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/concepts.md",
+        "docs/diagrams/a-who-is-on-the-bus.svg",
+        "docs/diagrams/d-where-definitions-live.svg",
+        "docs/diagrams/e-a-sessions-life.svg",
+        "docs/diagrams/work-lifecycle.svg"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/collaboration.md",
+        "docs/diagrams/b-one-work-request.svg",
+        "docs/diagrams/c-channels-and-protocols.svg"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "docs/deployment.md",
+        "docs/diagrams/f-environments-and-controller.svg",
+        "docs/diagrams/roadmap-lanes.svg",
+        "docs/roadmap.md"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "README.md",
+        "docs/design/README.md"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b",
+        "lane-c",
+        "lane-d"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-12-15T07:26:01.884466+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "267fc8d9ed272a1771a269a315d79aca3280e8a5"
+}

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 500" role="img" aria-label="One agent-bus binary runs as three roles: on each agent machine the CLI calls the bus server over HTTPS and the wake channel long-polls it; the running server is the only writer of its store.">
+<defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#e6e6e6" stroke-width="1.6"/>
+</marker>
+<marker id="a1p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#a07fd8" stroke-width="1.6"/>
+</marker></defs>
+<rect width="760" height="500" rx="10" fill="#000"/>
+<text x="14" y="24" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="13" font-weight="700">One binary, three roles</text>
+<rect x="20" y="44" width="340" height="320" rx="12" fill="none" stroke="#4a4a4a" stroke-width="1.4"/>
+<text x="36" y="70" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="15">Agent machine</text>
+<rect x="40" y="88" width="300" height="62" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="190" y="114" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="17" font-weight="700">Provider CLI</text>
+<text x="190" y="136" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="13">runs the lead or worker conversation</text>
+<rect x="40" y="186" width="140" height="70" rx="9" fill="#0a1514" stroke="#5aa395" stroke-width="1.6"/>
+<text x="110" y="215" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">CLI</text>
+<text x="110" y="237" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">agent-bus &lt;command&gt;</text>
+<rect x="200" y="186" width="140" height="70" rx="9" fill="#13101c" stroke="#a07fd8" stroke-width="1.6"/>
+<text x="270" y="215" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Wake channel</text>
+<text x="270" y="237" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">agent-bus attach</text>
+<rect x="40" y="300" width="300" height="58" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="190" y="323" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Machine files</text>
+<text x="190" y="343" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">client config, credentials, attempts</text>
+<line x1="110" y1="150" x2="110" y2="184" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#a1)"/>
+<text x="118" y="172" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">runs</text>
+<line x1="270" y1="150" x2="270" y2="184" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#a1)"/>
+<text x="278" y="172" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">stdio</text>
+<rect x="420" y="44" width="320" height="320" rx="12" fill="none" stroke="#4a4a4a" stroke-width="1.4"/>
+<text x="436" y="70" fill="#d8d8d8" font-family="Instrument Sans,sans-serif" font-size="15">Controller host, one control suite per hat</text>
+<rect x="450" y="120" width="260" height="80" rx="9" fill="#1a1209" stroke="#d08a45" stroke-width="1.6"/>
+<text x="580" y="154" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="17" font-weight="700">Bus server</text>
+<text x="580" y="178" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="13">agent-bus controller run</text>
+<rect x="450" y="250" width="260" height="62" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="580" y="278" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="16" font-weight="700">Store</text>
+<text x="580" y="298" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">one embedded database per bus root</text>
+<line x1="580" y1="200" x2="580" y2="248" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#a1)"/>
+<text x="588" y="228" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">only writer while running</text>
+<polyline points="110,256 110,286 390,286 390,150 448,150" fill="none" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#a1)"/>
+<text x="60" y="281" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">HTTPS</text>
+<polyline points="340,240 405,240 405,180 448,180" fill="none" stroke="#a07fd8" stroke-width="1.4" stroke-dasharray="6 5" marker-start="url(#a1p)" marker-end="url(#a1p)"/>
+<text x="204" y="274" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">long poll; channel confirm</text>
+<rect x="450" y="392" width="260" height="60" rx="9" fill="#0d0d0d" stroke="#6e6e6e" stroke-width="1.4"/>
+<text x="580" y="416" text-anchor="middle" fill="#f2f2f2" font-family="Instrument Sans,sans-serif" font-size="15" font-weight="700">Status page</text>
+<text x="580" y="437" text-anchor="middle" fill="#cfcfcf" font-family="Instrument Sans,sans-serif" font-size="12">operator credential</text>
+<line x1="580" y1="392" x2="580" y2="366" stroke="#e6e6e6" stroke-width="1.4" marker-end="url(#a1)"/>
+<text x="588" y="384" fill="#bdbdbd" font-family="Instrument Sans,sans-serif" font-size="11">operator reads</text>
+<text x="14" y="466" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">Client and server are the same binary. Releases aren't compared; only the schema version and the store format are checked.</text>
+<text x="14" y="482" fill="#9a9a9a" font-family="Instrument Sans,sans-serif" font-size="11">The provider starts the wake channel for one conversation only.</text>
+</svg>
