@@ -25,27 +25,55 @@ func confirmation(t *testing.T, msg peerMessage) string {
 	return nonce
 }
 
+// Risk guarded: a backlog of outdated confirmation answers must not make the
+// listener issue more prompts or report readiness, and the current answer must
+// still confirm after them (agent-bus#192, D93).
 func TestWrongNonce(t *testing.T) {
 	f := startBus(t, true)
 	f.policy(2, 4)
 	p := f.startPeer(t, 40*time.Millisecond)
 	p.handshake()
 	first := confirmation(t, p.next())
-	wrong, err := cli.GenerateSecret()
-	must(t, err)
-	runCandidate(t, wrong)
-	second := confirmation(t, p.next())
-	if second == first || second == wrong {
-		t.Fatal("new confirmation reused a previous nonce")
+	window := p.quietWindow()
+	for range 5 {
+		wrong, err := cli.GenerateSecret()
+		must(t, err)
+		runCandidate(t, wrong)
+		awaitCandidateConsumed(t, f.state, window)
 	}
-	assertCandidateAbsent(t, f)
-	f.await("session.refresh", "", 3)
+	// Prompts are buffered, so one window after the backlog catches any.
+	p.quiet(window)
 	if len(f.requestsFor("observation.report", "wake_readiness")) != 0 {
-		t.Fatal("wrong nonce produced a readiness report")
+		t.Fatal("an outdated answer produced a readiness report")
 	}
-	runCandidate(t, second)
+	runCandidate(t, first)
 	f.await("observation.report", "wake_readiness", 1)
 	assertCandidateAbsent(t, f)
+	p.quiet(window)
+	p.input.Close()
+	p.finish(0, f)
+}
+
+// Risk guarded: once confirmed, a late answer (a fresh guess or a replay of
+// the consumed handle) must not withdraw readiness or restart prompting (D93).
+func TestConfirmedListenerIgnoresLaterAnswers(t *testing.T) {
+	f := startBus(t, true)
+	f.policy(2, 1)
+	p := f.startPeer(t, 40*time.Millisecond)
+	p.handshake()
+	first := confirmation(t, p.next())
+	runCandidate(t, first)
+	f.await("observation.report", "wake_readiness", 1)
+	window := p.quietWindow()
+	wrong, err := cli.GenerateSecret()
+	must(t, err)
+	for _, answer := range []string{wrong, first} {
+		runCandidate(t, answer)
+		awaitCandidateConsumed(t, f.state, window)
+	}
+	reported := len(f.requestsFor("observation.report", "wake_readiness"))
+	f.await("observation.report", "wake_readiness", reported+1)
+	p.quiet(window)
 	p.input.Close()
 	p.finish(0, f)
 }

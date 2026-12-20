@@ -43,123 +43,179 @@ func TestLaunchAttachArgs(t *testing.T) {
 }
 
 func TestLaunchReadinessKeepsChallengePrivate(t *testing.T) {
-	local, config, _ := startLocal(t)
-	proof, err := cli.GenerateSecret()
-	must(t, err)
-	root := filepath.Join(config, "launches", testLaunch)
-	must(t, os.MkdirAll(root, 0700))
-	must(t, platform.WriteAtomic(filepath.Join(root, "proof"), []byte(proof), 0600))
-	expired, err := cli.GenerateSecret()
-	must(t, err)
-	must(t, local.WriteNonce(conversation, expired))
+	synctest.Test(t, func(t *testing.T) {
+		local, config, state := startLocal(t)
+		proof, err := cli.GenerateSecret()
+		must(t, err)
+		root := filepath.Join(config, "launches", testLaunch)
+		must(t, os.MkdirAll(root, 0700))
+		must(t, platform.WriteAtomic(filepath.Join(root, "proof"), []byte(proof), 0600))
+		expired, err := cli.GenerateSecret()
+		must(t, err)
+		must(t, local.WriteNonce(conversation, expired))
 
-	observations := make(chan cli.Request, 1)
-	firstChallenge, currentChallenge := strings.Repeat("X", 43), strings.Repeat("Y", 43)
-	var retryKey string
-	attempts := 0
-	client := wakeTestClient{confirm: func(key string, fresh bool) (cli.Reply, error) {
-		if !fresh {
-			t.Error("existing attach did not request a fresh confirmation")
-		}
-		attempts++
-		if attempts == 1 {
-			retryKey = key
-			return cli.Reply{Code: contract.CodeCouldNotCheck}, nil
-		}
-		if attempts <= 3 && key != retryKey {
-			t.Error("retry changed the confirmation key")
-		}
-		if attempts == 2 {
-			return cli.Reply{Code: contract.CodeBusy, RetryAfter: 1}, nil
-		}
-		challenge := currentChallenge
-		if attempts == 3 {
-			challenge = firstChallenge
-		}
-		return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"readiness_challenge":"` + challenge + `"}`)}, nil
-	}, call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
-		switch req.Operation {
-		case "message.read":
-			<-ctx.Done()
-		case "observation.report":
-			select {
-			case observations <- req:
-			case <-ctx.Done():
+		observations := make(chan cli.Request, 1)
+		firstChallenge, currentChallenge := strings.Repeat("X", 43), strings.Repeat("Y", 43)
+		var retryKey string
+		attempts := 0
+		client := wakeTestClient{confirm: func(key string, fresh bool) (cli.Reply, error) {
+			if !fresh {
+				t.Error("existing attach did not request a fresh confirmation")
 			}
-		}
-		return cli.Reply{Code: contract.CodeOK}, nil
-	}}
-	testCtx, stop := testContext(t, t.Context())
-	defer stop()
-	ctx, cancel := context.WithCancel(testCtx)
-	var diagnostics bytes.Buffer
-	s := supervisor{local: local, client: client, conversation: conversation, second: 50 * time.Millisecond,
-		nonceDeadline: time.Now().Add(-time.Second), peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: &diagnostics}}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		s.live(ctx, sessionView{ID: sessionID, launch: testLaunch}, intervals{100 * time.Millisecond, time.Minute, 1}, expired)
-	}()
-	defer func() {
-		cancel()
-		awaitEvent(t, testCtx, done, "attach shutdown")
-		if strings.Contains(diagnostics.String(), firstChallenge) || strings.Contains(diagnostics.String(), currentChallenge) {
-			t.Error("attach diagnostics disclosed the private challenge")
-		}
-	}()
-	notice := func() (string, []string) {
-		t.Helper()
-		select {
-		case req := <-observations:
-			t.Fatalf("reported %s without the current handle", req.Operation)
-		case line := <-s.peer.out:
-			var output bytes.Buffer
-			must(t, json.NewEncoder(&output).Encode(line.message))
-			var msg peerMessage
-			must(t, json.Unmarshal(output.Bytes(), &msg))
-			close(line.written)
-			handle := confirmation(t, msg)
-			argv := strings.Fields(strings.TrimPrefix(msg.Params.Content, "Confirm this wake channel by running: agent-bus "))
-			for _, challenge := range []string{firstChallenge, currentChallenge} {
-				if strings.Contains(output.String(), challenge) || strings.Contains(strings.Join(argv, " "), challenge) {
-					t.Fatal("MCP notification or command arguments disclosed the private challenge")
+			attempts++
+			if attempts == 1 {
+				retryKey = key
+				return cli.Reply{Code: contract.CodeCouldNotCheck}, nil
+			}
+			if attempts <= 3 && key != retryKey {
+				t.Error("retry changed the confirmation key")
+			}
+			if attempts == 2 {
+				return cli.Reply{Code: contract.CodeBusy, RetryAfter: 1}, nil
+			}
+			challenge := currentChallenge
+			if attempts == 3 {
+				challenge = firstChallenge
+			}
+			return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"readiness_challenge":"` + challenge + `"}`)}, nil
+		}, call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
+			switch req.Operation {
+			case "message.read":
+				<-ctx.Done()
+			case "observation.report":
+				select {
+				case observations <- req:
+				case <-ctx.Done():
 				}
 			}
-			return handle, argv
-		case <-testCtx.Done():
-			t.Fatal("missing fresh confirmation handle")
+			return cli.Reply{Code: contract.CodeOK}, nil
+		}}
+		testCtx, stop := context.WithTimeout(t.Context(), time.Minute)
+		defer stop()
+		ctx, cancel := context.WithCancel(testCtx)
+		var diagnostics bytes.Buffer
+		s := supervisor{local: local, client: client, conversation: conversation, second: 50 * time.Millisecond,
+			nonceDeadline: time.Now().Add(-time.Second), peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: &diagnostics}}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			s.live(ctx, sessionView{ID: sessionID, launch: testLaunch}, intervals{100 * time.Millisecond, 200 * time.Millisecond, 1}, expired)
+		}()
+		defer func() {
+			cancel()
+			awaitEvent(t, testCtx, done, "attach shutdown")
+			if strings.Contains(diagnostics.String(), firstChallenge) || strings.Contains(diagnostics.String(), currentChallenge) {
+				t.Error("attach diagnostics disclosed the private challenge")
+			}
+		}()
+		notice := func() (string, []string) {
+			t.Helper()
+			select {
+			case req := <-observations:
+				t.Fatalf("reported %s without the current handle", req.Operation)
+			case line := <-s.peer.out:
+				var output bytes.Buffer
+				must(t, json.NewEncoder(&output).Encode(line.message))
+				var msg peerMessage
+				must(t, json.Unmarshal(output.Bytes(), &msg))
+				close(line.written)
+				handle := confirmation(t, msg)
+				argv := strings.Fields(strings.TrimPrefix(msg.Params.Content, "Confirm this wake channel by running: agent-bus "))
+				for _, challenge := range []string{firstChallenge, currentChallenge} {
+					if strings.Contains(output.String(), challenge) || strings.Contains(strings.Join(argv, " "), challenge) {
+						t.Fatal("MCP notification or command arguments disclosed the private challenge")
+					}
+				}
+				return handle, argv
+			case <-testCtx.Done():
+				t.Fatal("missing fresh confirmation handle")
+			}
+			return "", nil
 		}
-		return "", nil
-	}
 
-	first, _ := notice()
-	if first == retryKey || first == expired {
-		t.Fatal("the handle reused the private retry key or an expired candidate")
-	}
-	must(t, local.WriteNonce(conversation, firstChallenge)) // The raw challenge cannot be echoed as a handle.
-	current, argv := notice()
-	if current == first {
-		t.Fatal("replacement confirmation reused the old handle")
-	}
-	echo := func() {
-		t.Helper()
-		var stdout, stderr bytes.Buffer
-		if Main(argv, nil, &stdout, &stderr) != 0 || stdout.Len() != 0 || stderr.Len() != 0 {
-			t.Fatal("the displayed confirmation command failed or wrote output")
+		// The test runs in a synctest bubble, so time advances only when every
+		// goroutine is blocked and each check below sees a settled listener.
+		settle := func(d time.Duration) {
+			time.Sleep(d)
+			synctest.Wait()
 		}
-	}
-	echo()
-	req := awaitEvent(t, ctx, observations, "confirmed channel readiness report")
-	digest := sha256.Sum256([]byte(proof))
-	expected, err := core.LaunchReadinessConfirmation(hex.EncodeToString(digest[:]), testLaunch, sessionID, currentChallenge, req.Body)
-	must(t, err)
-	if req.Query["launch_id"] != testLaunch || req.Query["launch_nonce"] != currentChallenge || req.Query["launch_confirmation"] != expected {
-		t.Fatal("observation did not authenticate the current launch and nonce")
-	}
-	echo()
-	if fresh, _ := notice(); fresh == current {
-		t.Fatal("a consumed handle confirmed the channel again")
-	}
+		consumed := func(what string) {
+			t.Helper()
+			if _, err := os.Stat(filepath.Join(state, "channel", conversation+".nonce")); !os.IsNotExist(err) {
+				t.Fatalf("the listener did not consume %s", what)
+			}
+		}
+		quiet := func(what string) {
+			t.Helper()
+			select {
+			case req := <-observations:
+				t.Fatalf("reported %s %s", req.Operation, what)
+			case line := <-s.peer.out:
+				close(line.written)
+				t.Fatalf("issued a confirmation prompt %s", what)
+			default:
+			}
+		}
+
+		first, _ := notice()
+		deadline := time.Now().Add(defaultSeconds * s.second)
+		if first == retryKey || first == expired {
+			t.Fatal("the handle reused the private retry key or an expired candidate")
+		}
+		// A wrong answer before expiry (the raw private challenge, which can never
+		// be echoed as a handle) is discarded and leaves the handle outstanding.
+		must(t, local.WriteNonce(conversation, firstChallenge))
+		settle(s.second / 2)
+		consumed("the wrong answer")
+		quiet("after a wrong answer before expiry")
+
+		// The first handle, put in place after the last check before its deadline,
+		// is compared at the expiry check. It must not confirm, even though its
+		// private challenge was obtained; that check prompts again instead.
+		settle(time.Until(deadline) - time.Nanosecond)
+		must(t, local.WriteNonce(conversation, first))
+		settle(s.second / 4)
+		consumed("the expired handle")
+		select {
+		case req := <-observations:
+			t.Fatalf("an expired handle confirmed and reported %s", req.Operation)
+		default:
+		}
+		current, argv := notice()
+		if current == first {
+			t.Fatal("replacement confirmation reused the old handle")
+		}
+		echo := func(argv []string) {
+			t.Helper()
+			var stdout, stderr bytes.Buffer
+			if Main(argv, nil, &stdout, &stderr) != 0 || stdout.Len() != 0 || stderr.Len() != 0 {
+				t.Fatal("the displayed confirmation command failed or wrote output")
+			}
+		}
+
+		// The replacement handle confirms and authenticates the current launch.
+		echo(argv)
+		req := awaitEvent(t, ctx, observations, "confirmed channel readiness report")
+		digest := sha256.Sum256([]byte(proof))
+		expected, err := core.LaunchReadinessConfirmation(hex.EncodeToString(digest[:]), testLaunch, sessionID, currentChallenge, req.Body)
+		must(t, err)
+		if req.Query["launch_id"] != testLaunch || req.Query["launch_nonce"] != currentChallenge || req.Query["launch_confirmation"] != expected {
+			t.Fatal("observation did not authenticate the current launch and nonce")
+		}
+
+		// Replaying the consumed handle neither re-prompts nor interrupts
+		// readiness, which keeps reporting under the same challenge (D93).
+		echo(argv)
+		settle(s.second / 2)
+		consumed("the replayed handle")
+		quiet("right after a replayed handle")
+		req = awaitEvent(t, ctx, observations, "readiness report after a replayed handle")
+		if req.Query["launch_nonce"] != currentChallenge {
+			t.Fatal("readiness after a replayed handle used a different challenge")
+		}
+		synctest.Wait()
+		quiet("after a replayed handle")
+	})
 }
 
 func TestLaunchChallengeRefusalStopsAttach(t *testing.T) {

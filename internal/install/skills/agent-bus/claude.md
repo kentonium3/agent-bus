@@ -11,6 +11,8 @@ Receive wake notifications through the attach channel. Use the shared CLI comman
 agent-bus wake status --conversation <C>
 ```
 
+When the channel asks you to confirm it ("Confirm this wake channel by running: …"), answer only the newest such prompt, at once, with the command it gives. Skip older prompts; answering them does nothing. Allow a few seconds for reporting, then check wake status for a new ready observation. If none appears, answer the newest prompt once more. If readiness still does not appear, stop and tell the operator.
+
 If this session has no agent-bus channel or tools and the agent-bus MCP log says `conversation_held`, another live session on this machine, in the same client profile, already holds the conversation. This session gets no wakes. Tell the operator that this session received `conversation_held`, and ask them to close the duplicate or restart the seat. Don't retry the attach yourself.
 
 For a program wake, the event begins with `agent-bus program` and names the program and message kind. Pass the event’s `meta.decision_id` (in the form `program:<P>:<M>`) and your reply text to `reply_to_bus` as `decision_id` and `body`. Use the decision ID exactly as received. The tool replies only to program messages. A project event is refused with `reply_target_invalid`. Reply to a project discussion with `message reply` and finish a work request with `work finish`.

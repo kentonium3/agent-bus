@@ -2048,8 +2048,11 @@ machine and one client profile; it does not stop other CLI commands for `C`
    candidate against its outstanding in-memory nonce before sending another
    challenge. It deletes the file on either outcome. Only equality
    confirms the channel, and that confirmation exists only in this process.
-   A mismatch leaves readiness unreported and triggers a new confirmation
-   request with a fresh nonce. A provider restart requires a fresh
+   A mismatch is discarded. It never starts readiness, issues no new
+   confirmation request, and does not withdraw a confirmation already made.
+   The process requests confirmation when it starts, unless its first
+   comparison accepts its own outstanding enrollment nonce, and again when a
+   launch-bound handle expires. A provider restart requires a fresh
    comparison in the replacement attach process, so a muted replacement
    cannot report readiness (R-04, R-21, R-28). A completed MCP handshake
    makes no readiness claim.

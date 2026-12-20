@@ -1,0 +1,99 @@
+{
+  "mission_slug": "wake-confirm-stale-nonce-01MAAND1",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Outdated answer is discarded without a new prompt",
+      "proof_type": "automated_test",
+      "evidence": "TestWrongNonce (5 outdated answers, no prompt, no readiness); TestLiveWorkersWhileReadIsHeld; TestLaunchReadinessKeepsChallengePrivate pre-expiry wrong answer. Red with old rule, green at 60183025/c2949989; Codex WP01 r2 approve",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-20T22:01:52.851418+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Backlog drains on the newest answer",
+      "proof_type": "automated_test",
+      "evidence": "TestWrongNonce: after 5 discarded answers the outstanding handle confirms exactly once with no extra prompt",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-20T22:01:52.851418+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Confirmed listener ignores later answers",
+      "proof_type": "automated_test",
+      "evidence": "TestConfirmedListenerIgnoresLaterAnswers (fresh wrong answer and replayed handle); launch test replay step requires a fresh report under the same challenge",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-20T22:01:52.851418+00:00",
+      "notes": "session.join count omitted as vacuous without a launch binding; Codex accepted the disposition"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Non-matching answers never confirm",
+      "proof_type": "automated_test",
+      "evidence": "Match condition unchanged; launch test requires the expired first handle to be refused at the expiry check (mutation dropping !expired fails)",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-20T22:01:52.851418+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Fresh prompt on start and on launch-bound expiry",
+      "proof_type": "automated_test",
+      "evidence": "TestAcknowledgeNonce unchanged and passing; launch test expiry check prompts a replacement; TestRestart and TestMutedReplacement pass",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-20T22:01:52.851418+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Every compared answer is removed",
+      "proof_type": "automated_test",
+      "evidence": "awaitCandidateConsumed / consumed() asserted after each answer in all four tests",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-20T22:01:52.851418+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Frozen wake-channel text amended with a decision record",
+      "proof_type": "automated_test",
+      "evidence": "surfaces.md wake step 3 amended; freeze.md D93 after D92; freeze-rows.txt pin; TestFreezeRows passes",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-20T22:01:52.851418+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Skill tells seats to answer only the newest prompt",
+      "proof_type": "automated_test",
+      "evidence": "claude.md paragraph; TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt fails without it; Codex WP02 r2 approve",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-20T22:01:52.851418+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "An unanswered seat is never stranded silently",
+      "proof_type": "automated_test",
+      "evidence": "No expiry for unbound seats (code unchanged there); skill gives the wake-status check, one retry, then stop and tell the operator",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-20T22:01:52.851418+00:00",
+      "notes": "Accepted limit per lead ruling m-a51pjvuyltdr04aqe9kv58i1d8"
+    }
+  ],
+  "negative_invariants": []
+}

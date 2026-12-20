@@ -674,7 +674,10 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 					s.readiness(ctx, session, timing, challenge)
 				})
 			}
-		} else if initial || found || expired {
+		} else if initial || expired {
+			// A non-matching answer was already removed by TakeNonce and is
+			// discarded. Prompts go out only at start and on launch-bound expiry
+			// (agent-bus#192, D93).
 			if readiness != nil {
 				readiness.stop()
 				readiness = nil
