@@ -225,6 +225,7 @@ Rehearse the format cutover with real pending delivery state (FR-001, NFR-002, S
 3. Run the 3 → 4 migration through the normal orchestration and strictly reopen the result.
 4. Compare outstanding-delivery state before/after and use the existing lifecycle harness to read the preserved deliveries.
 5. Record that every project acknowledgement is stale once with its valid old digest, programs are unchanged, and later re-acknowledgement restores current standing.
+5a. **Restore to the pre-cutover state (charter P15; added 2026-12-20, analyze C2).** Run the migration with a snapshot destination and require a format-3 snapshot in the result. Copy that snapshot back over the store, strictly reopen it as format 3 and assert that the acknowledgement records (digest, state, `notified_digest`) and the outstanding deliveries from step 2 are unchanged. Follow `TestFormat2SnapshotRestoresToFormat1` (`internal/storage/migrate/step2_test.go:103`). Name the test after the risk it guards: a bad cutover can be undone before the first format-4 write.
 6. Provide WP10 with rehearsal evidence and the expected one-time instructions-changed wave; do not edit WP10's documentation files.
 
 **Files**
@@ -237,6 +238,7 @@ Rehearse the format cutover with real pending delivery state (FR-001, NFR-002, S
 - [ ] No project digest is rewritten into a marker.
 - [ ] Reopened store remains usable before acknowledgement.
 - [ ] Rollout evidence names the one-time stale state.
+- [ ] The format-3 snapshot restores and strictly reopens as format 3 with acknowledgements and outstanding deliveries unchanged (P15).
 
 **Edge cases / notes**
 

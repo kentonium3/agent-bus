@@ -32,11 +32,11 @@ Four defects can silently cut a seat off from its lead (agent-bus#231 defects 3,
 
 ## Engineering Alignment (decisions)
 
-The lead asked that calls be made here where the record settles them (assignment m-u3k22afxpjuzo1jo3hxkne65xr). Each decision cites its source. **AD-3 and AD-8 are planner's calls that the lead confirms or amends at the plan-review report.**
+The lead asked that calls be made here where the record settles them (assignment m-u3k22afxpjuzo1jo3hxkne65xr). Each decision cites its source. **AD-3 and AD-8 (accepted by the lead 2026-12-20; research.md R-12) were planner's calls that the lead confirms or amends at the plan-review report.**
 
 - **AD-1 Two digests.** The policy digest (`ProjectDigest`, compared with `approved_digest` at `internal/governance/publish.go:89`) is unchanged and still covers `expiry`, so the operator's approval still binds timers. Only the acknowledgement digests (`RoleDigests` and the effective role digest at `internal/governance/source.go:23`, `internal/membership/wiring.go:32`) exclude `expiry`. Source: #231 d3.
 - **AD-2 What counts as a timer.** The whole `expiry` object (`internal/core/types.go:69`). Role fields, exceptions and the project stay in. The program directive digest holds no timers and is unchanged.
-- **AD-3 Migration: mark old acknowledgements stale (lead to confirm; revised after round 2).** A store step from format 3 to 4 keeps each **project** acknowledgement's old, valid `digest`. An old-formula digest never equals a new-formula one, so standing reads stale through the existing comparison (`internal/membership/wiring.go:41`). The step sets the record's `state` to `stale` and clears `notified_digest`, so the next republish notifies. If the stored shape (`internal/membership/shapes.go:117-119`) does not allow an empty `notified_digest`, the step leaves the field as it is: the digest differs, so the notice deduplication at `internal/membership/standing.go:96` still lets a notice through. Program acknowledgements are untouched. The step is offline, adjacent (`internal/storage/migrate/step.go:43`), idempotent, and pinned by migrate → strict reopen → roster → snapshot/restore → acknowledge vectors. Source: contract-standard.md:700 requires an explicit migration for any persisted change of meaning, with no dual reader. *Why not translate the digests:* computing the old effective digest needs live inputs (authenticated base, evaluation time, policy and restore generations; `internal/governance/exceptions.go:32`, `internal/membership/wiring.go:12`) that an offline step does not have, and doing it at runtime would be a dual reader. *Cost:* after upgrade, every seat reads stale once and re-acknowledges on its own. Under AD-4 and AD-5 nothing blocks meanwhile, and AD-6 reminds it.
+- **AD-3 Migration: mark old acknowledgements stale (accepted 2026-12-20, research.md R-12; revised after round 2).** A store step from format 3 to 4 keeps each **project** acknowledgement's old, valid `digest`. An old-formula digest never equals a new-formula one, so standing reads stale through the existing comparison (`internal/membership/wiring.go:41`). The step sets the record's `state` to `stale` and clears `notified_digest`, so the next republish notifies. If the stored shape (`internal/membership/shapes.go:117-119`) does not allow an empty `notified_digest`, the step leaves the field as it is: the digest differs, so the notice deduplication at `internal/membership/standing.go:96` still lets a notice through. Program acknowledgements are untouched. The step is offline, adjacent (`internal/storage/migrate/step.go:43`), idempotent, and pinned by migrate → strict reopen → roster → snapshot/restore → acknowledge vectors. Source: contract-standard.md:700 requires an explicit migration for any persisted change of meaning, with no dual reader. *Why not translate the digests:* computing the old effective digest needs live inputs (authenticated base, evaluation time, policy and restore generations; `internal/governance/exceptions.go:32`, `internal/membership/wiring.go:12`) that an offline step does not have, and doing it at runtime would be a dual reader. *Cost:* after upgrade, every seat reads stale once and re-acknowledges on its own. Under AD-4 and AD-5 nothing blocks meanwhile, and AD-6 reminds it.
 - **AD-4 Project acknowledgement never gates.** Remove project standing from:
   - the caller gate `requireStanding` (`internal/messaging/gate.go:10`) on `message.send`, `message.reply`, `work.assign`, `work.begin`, `work.finish`, `work.defer` and their replay (`internal/api/retry.go:95`, `internal/messaging/defer.go:27`);
   - assignee eligibility (`internal/roster/eligibility.go:82`);
@@ -54,7 +54,7 @@ The lead asked that calls be made here where the record settles them (assignment
   - The CLI accepts and renders the new warning code (`internal/cli/client.go:182`, `:251`).
   - `attach`, on seeing the warning in its inbox poll (`internal/wake/poller.go:130`), reads `session status` and appends one reminder line per stale scope to the wake notification it emits.
 - **AD-7 Attach terminal report.** On a terminal refusal, `attach` completes the MCP handshake if it has not yet done so (bounded wait). It then sends one final channel notification with `code`, `message` and `next_step`, writes `agent-bus: <code>: <message> Next: <next_step>` to stderr, and exits 2 as today. Source: channel notifications are what Claude shows in the conversation; stderr alone showed nothing on 2026-12-17.
-- **AD-8 Workspace source (lead to confirm).**
+- **AD-8 Workspace source (accepted 2026-12-20, research.md R-12).**
   - If the conversation has a bus seat with a workspace, that workspace is authoritative. An explicit `--workspace` must match it, or the command refuses with `workspace_mismatch`.
   - If there is no bus seat, an explicit `--workspace` is used and recorded in the wake config. Without one, the wake config's recorded workspace is used. Otherwise the command refuses with `workspace_unknown`.
   - If the bus cannot be asked (no credential, unreachable), the recorded wake-config workspace is used and the output carries a `workspace_unverified` warning.
@@ -93,7 +93,7 @@ The lead asked that calls be made here where the record settles them (assignment
 
 | Principle | How this plan complies |
 |-----------|------------------------|
-| P1 Deterministic core | Standing, warnings, workspace choice and prompting are decided by the system. |
+| P1 Deterministic core | Standing, warnings, workspace choice and prompting are decided by the system. Every agent-facing step this mission adds or changes is classified, with its token cost, in "Agent-facing steps and token cost" below (added 2026-12-20, analyze C1). |
 | P2 Contracts first | Every changed surface has its schema, catalogue, vector or freeze-row change listed in [contracts/contract-deltas.md](contracts/contract-deltas.md), made before or with its code. |
 | P3 One writer | Acknowledgements stay owned by membership; the migration runs through the store's migration path. |
 | P4 State machines | The confirmation transition table (AD-9) is the one place prompting is decided. |
@@ -101,9 +101,27 @@ The lead asked that calls be made here where the record settles them (assignment
 | P6 Honest results | New refusals (`workspace_unknown`, `workspace_missing`, `workspace_mismatch`) and warnings (`acknowledgement_stale`, `workspace_unverified`) are catalogued with next steps. |
 | P7 Nothing hidden | Stale standing stays visible in the roster, in warnings and in `session status`. |
 | P11 Least privilege | Grants are still enforced from the current policy, and the approval digest still binds timers. |
-| P15, 9.15 | One explicit migration, no dual reader, no shim. |
+| P15, 9.15 | One explicit migration, no dual reader, no shim. The cutover has a tested restore to the pre-cutover state: the 3 → 4 migration takes a format-3 snapshot, and WP03 T015 restores it and strictly reopens it as format 3 with acknowledgements and outstanding deliveries intact, after the pattern of `TestFormat2SnapshotRestoresToFormat1` (`internal/storage/migrate/step2_test.go:103`). After the first format-4 write, recovery is a forward fix (P15 amendment 2026-11-28). Added 2026-12-20, analyze C2. |
+| P16 Deletion | No transitional code: no shim, flag or dual reader is added, so nothing needs a removal date. The mission deletes code: the project-standing checks in the caller gate, assignee eligibility and continuity rejoin (AD-4), and the launch-deadline re-prompt (AD-9). It adds nothing against the predecessor Python system's deletion budget. Added 2026-12-20, analyze C1. |
 | Review rule | Claude implements; the counted review is Codex at the most capable model this account can use (C-003; research.md R-10 records which). |
 | Lean rule | Rare faults are notes with one-line handling (AD-7, AD-9, R-2). |
+
+## Agent-facing steps and token cost
+
+Added 2026-12-20 (analyze C1, charter P1). The estimates cover the agent-visible response and any follow-up call. They are planning estimates for a JSON envelope and a short command; message bodies and instruction text are extra. Standing evaluation, digest comparison, the migration, workspace choice, confirmation state and timer refresh are server or supervisor work: mechanical, zero model tokens.
+
+| Agent-facing step | Classification | Estimated response | Estimated follow-up |
+|---|---|---:|---|
+| Any authenticated read while stale (`message read`, `work read`, `session status`, …) gains `acknowledgement_stale` | Mechanical | +40–60 tokens for the warning on the existing page | 0 now; 1 `governance inspect` when the seat chooses to act on it (below) |
+| `session status` lists `stale_acknowledgements` | Mechanical | +30–50 tokens per stale scope | As above |
+| Wake notification reminder line per stale scope | Mechanical | +20–40 tokens per scope on the existing notification | As above |
+| `governance inspect` then `governance acknowledge` after the one-time format-4 wave (AD-3) | Judgment (read the instructions); the calls are mechanical | 80–120 tokens plus the instruction text; acknowledge 50–80 | 0 |
+| Stale caller sends, replies, assigns, begins, finishes or defers | Unchanged judgment step; the refusal it used to get is gone | Unchanged success envelope | Saves the 40–70 token `acknowledgement_required` refusal and the inspect/acknowledge detour it forced |
+| Program send, reply or history with a stale participant | Mechanical refusal | 50–90 tokens; the message names whose acknowledgement is stale | 1 inspect and acknowledge by that party |
+| Terminal attach refusal (AD-7) | Mechanical; the operator reads it | One channel notification of 40–80 tokens; stderr line | 0 for the agent; the operator acts |
+| `launch print` workspace refusals and `workspace_unverified` (AD-8) | Mechanical; the operator reads it | 40–80 tokens | 1 rerun with the right `--workspace` |
+| Confirm-prompt answer (AD-9) | Mechanical | Unchanged single `attach` call | At most one per supervisor process, instead of one per rejoin or deadline |
+| Progress on assigned work with `--relates-to` (skill text) | Judgment (the progress text); the flag is mechanical | +5–10 tokens on the existing send | 0 |
 
 ## Project Structure
 

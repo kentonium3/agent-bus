@@ -19,7 +19,7 @@ go test ./...   # full suite, including the contract vectors
 | A current participant replies to an author whose program acknowledgement went stale: succeeds | FR-003 |
 | `session status` for a stale session lists `stale_acknowledgements` with one inspect command per scope; the wake notification carries the same lines | FR-004 |
 | Stale lead assigns to a stale worker: succeeds (reproduce first: `acknowledgement_not_current`) | FR-002 |
-| Stale worker sends, replies, begins, finishes and defers: all succeed with `acknowledgement_stale` (reproduce first: `acknowledgement_required`) | FR-002, FR-004 |
+| Stale worker sends, replies, begins, finishes and defers: all succeed, and a paired authenticated read carries `acknowledgement_stale` (reproduce first: `acknowledgement_required`; clarified 2026-12-20, analyze I2) | FR-002, FR-004 |
 | Project message to a stale seat appears in its inbox (ratchet; already true) | FR-003 (project half) |
 | Program message sent **after** the recipient's program acknowledgement went stale, by direct, qualified-role and broadcast addressing: delivered, listed, readable and acknowledgeable (reproduce first: `recipient_unknown` or omitted) | FR-003 (program half) |
 | Program directive change while the seat is stale in both scopes: the change notice is delivered (reproduce first) | FR-003, FR-004 |

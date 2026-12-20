@@ -204,7 +204,7 @@ T045 Manual attach-refusal check in a real Claude session (WP10)
 T046 Rollout notes for the PR and the lean audit (WP10)
 
 **Owns**: `docs/concepts.md`, `docs/architecture.md`, `docs/collaboration.md`, `docs/design/state-machines.md`.
-**Dependencies**: WP02, WP03, WP04, WP05, WP06, WP07, WP08, WP09. **Execution mode**: planning_artifact (every owned file is under `docs/`).
+**Dependencies**: WP02, WP03, WP04, WP05, WP06, WP07, WP08, WP09. **Execution mode**: code_change. It was authored as planning_artifact; `finalize-tasks` normalised it because its files are outside `kitty-specs/` (lane topology, `kind_normalised`; 2026-12-20). It gets its own lane.
 
 ## Dependency graph
 
