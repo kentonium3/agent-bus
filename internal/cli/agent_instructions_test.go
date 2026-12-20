@@ -67,7 +67,7 @@ func TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, phrase := range []string{"answer only the newest such prompt", "Skip older prompts", "check wake status", "stop and tell the operator"} {
+	for _, phrase := range []string{"answer only the newest such prompt", "Skip older prompts", "check wake status", "answer the newest prompt once more", "stop and tell the operator"} {
 		if !strings.Contains(string(doc), phrase) {
 			t.Errorf("claude.md lacks %q", phrase)
 		}

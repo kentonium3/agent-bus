@@ -2050,7 +2050,8 @@ machine and one client profile; it does not stop other CLI commands for `C`
    confirms the channel, and that confirmation exists only in this process.
    A mismatch is discarded. It never starts readiness, issues no new
    confirmation request, and does not withdraw a confirmation already made.
-   The process requests confirmation when it starts, unless its first
+   The process requests confirmation on the first check of each live
+   attachment (at start and after a continuity rejoin), unless that
    comparison accepts its own outstanding enrollment nonce, and again when a
    launch-bound handle expires. A provider restart requires a fresh
    comparison in the replacement attach process, so a muted replacement
