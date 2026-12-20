@@ -1,0 +1,51 @@
+{
+  "accept_commit": "24b7861b148872d21b0b10270d34b10010878e18",
+  "acceptance_history": [
+    {
+      "accept_commit": "24b7861b148872d21b0b10270d34b10010878e18",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-20T22:01:54.221206+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "bdfd4fb34aae0d427195f66ee72d72375dde1df4",
+      "path_conventions_waived": {
+        "reason": "Go repository layout: spec-kitty path conventions (src/, tests/) do not apply; known registry row (spec-kitty#2330)"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-20T22:01:54.221206+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "bdfd4fb34aae0d427195f66ee72d72375dde1df4",
+  "baseline_merge_commit": "2fa2914bc0df525097e3fffba202c0fb73cf975d",
+  "contracts": "none",
+  "contracts_rationale": "The mission changes no API, HTTP route, schema or CLI surface. The only contract edit is a prose amendment to the frozen slice-1 wake-channel text plus freeze row D93, which are frozen-package documents rather than new interface contracts.",
+  "create_return_branch": "feat/wake-confirm-stale-nonce",
+  "created_at": "2026-12-20T21:23:24.842469+00:00",
+  "flattened": false,
+  "friendly_name": "Stale wake confirmations no longer loop",
+  "merged_at": "2026-12-20T22:02:02.184346+00:00",
+  "merged_commit": "afe5a8b879e6e65cec1282dd0b62bcd44d786e82",
+  "mid8": "01MAAND1",
+  "mission_base_sha": "2fa2914bc0df525097e3fffba202c0fb73cf975d",
+  "mission_id": "01MAAND1089WQ3GVZTB425VWPY",
+  "mission_number": 25,
+  "mission_slug": "wake-confirm-stale-nonce-01MAAND1",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "A Claude seat whose machine slept collected a backlog of wake-confirmation prompts. Answering them oldest first made each old answer trigger one new prompt, so the backlog never drained and the seat's wake readiness stayed stale (agent-bus#192, recurrence 2026-12-19/20). This mission makes the listener discard an outdated confirmation answer instead of re-prompting, keeps a confirmed seat confirmed, amends the frozen slice-1 wake-channel text with a recorded decision, and tells seats to answer only the newest prompt.",
+  "purpose_tldr": "Stop old wake-confirmation prompts from re-issuing new prompts forever, so a seat that wakes from sleep can confirm its channel with one answer.",
+  "slug": "wake-confirm-stale-nonce-01MAAND1",
+  "status_phase": "1",
+  "target_branch": "feat/wake-confirm-stale-nonce",
+  "topology": "single_branch",
+  "topology_decision": {
+    "code_lane_count": 2,
+    "from": "single_branch",
+    "rule": "wp_count_le_2",
+    "target_protected": false,
+    "to": "single_branch",
+    "wp_count": 2
+  },
+  "topology_settled": true,
+  "topology_source": "default"
+}

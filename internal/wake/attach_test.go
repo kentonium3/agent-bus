@@ -206,17 +206,23 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 		defer stop()
 		awaitEvent(t, heartbeat, beats, "session heartbeat")
 	}
+	// A wrong answer during a held read is discarded: no new prompt, no
+	// readiness, and the outstanding handle still confirms (D93).
 	wrong, err := cli.GenerateSecret()
 	must(t, err)
 	runCandidate(t, wrong)
-	replacement := challenge()
-	if replacement == nonce || replacement == wrong || len(observations) != 0 {
-		t.Fatal("a wrong nonce reported readiness or reused a challenge")
+	window := s.second/2 + timing.heartbeat + schedulingAllowance
+	awaitCandidateConsumed(t, state, window)
+	select {
+	case line := <-peer.out:
+		close(line.written)
+		t.Fatal("a wrong nonce issued a new confirmation prompt")
+	case <-time.After(window):
 	}
-	if _, err := os.Stat(filepath.Join(state, "channel", conversation+".nonce")); !os.IsNotExist(err) {
-		t.Fatal("failed comparison did not consume the candidate")
+	if len(observations) != 0 {
+		t.Fatal("a wrong nonce reported readiness")
 	}
-	runCandidate(t, replacement)
+	runCandidate(t, nonce)
 	for range 2 {
 		readiness, stop := context.WithTimeout(ctx, timing.observation+schedulingAllowance)
 		defer stop()
