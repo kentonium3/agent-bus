@@ -138,8 +138,16 @@ Round 2 (the charter allows two per checkpoint) re-reviews the revised plan; its
 
 **Status under the charter's lean rule**: this was the second and last allowed round. The two new blockers have folded fixes that no reviewer has yet checked. Per the charter, the lead decides whether to accept the folds with these notes, order a further review on a new reason, or park.
 
+## R-12 Lead rulings at the plan-review point (2026-12-20, bus message m-7fvkm74f6d3rrfa1hyq0trlah7)
+
+1. Round-2 folds accepted with notes. B1 (acknowledgement digest shape in the migration) and B2 (timer refresh through heartbeat and rejoin, AD-10) **must be named explicitly in the brief of the WP review that covers them**.
+2. AD-3 accepted. The PR's rollout notes must state the expected one-time "instructions changed" wave after upgrade.
+3. AD-8 accepted as written; never the current directory.
+4. AD-5 kept: sending is an active step, and receiving is never hidden.
+5. Program scope stays in (C-006 settled).
+6. `gpt-6.1-sol` is accepted for the reviews run on Office3. Implementation and its WP and post-merge reviews run on an Office4 seat with Codex `gpt-6.2-astra`.
+7. The specify runbook's `--start-branch` wording is stale. `mission create` putting artifacts on the `kitty/mission-*` working branch, with the feat branch as target, is expected behaviour (spec-kitty 4.0.0rc9, the version string only; the build provenance was not identified on this host).
+
 ## Open items
 
-- AD-3 (stale-marking migration) and AD-8 (workspace source) are planner's calls; the lead confirms or amends them at the plan-review report.
-- AD-5 keeps the program participant gate on send, reply and history; the lead can choose to remove it.
 - The live check that Claude shows the final attach notification (R-5) needs a real Claude session on the implementing host.
