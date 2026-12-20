@@ -1,6 +1,6 @@
 # Data Model: Seat lifecycle defects
 
-No new stored entities. This mission changes how existing records are computed, read and used.
+No new stored entities. One store format step (3 → 4) changes what existing acknowledgement records hold. Revised after post-plan review round 1.
 
 ## Policy digest (unchanged)
 
@@ -10,38 +10,45 @@ No new stored entities. This mission changes how existing records are computed, 
 
 ## Acknowledgement digest (changed)
 
-- **What**: the digest a session acknowledges for a scope. Per role (`RoleDigests`), and per session as the effective role digest after live exceptions.
+- **What**: the digest a session acknowledges for project scope, per role (`RoleDigests`) and per session as the effective role digest after live exceptions.
 - **Inputs after this mission**: `schema_version`, `project`, one `role` (`role`, `limit`, `capacity`, `needs_approval`, `instructions`, `grants`), and for v2 non-empty `exceptions` (the effective digest drops `programs`, as today). **`expiry` is removed.**
 - **Invariant**: a publish that changes only `expiry` leaves every acknowledgement digest unchanged.
 - **Program scope**: the program directive digest (`program`, `projects`, `directives`, `role_filter`) is unchanged and holds no timers.
 
-## Acknowledgement record (migrated)
+## Acknowledgement record (format 4)
 
 - **Fields used**: session, scope (`project` or `program:<P>`), `digest`, `notified_digest`, acknowledged time.
-- **Standing**: `current` when `digest` equals the acknowledgement digest now served for the scope; `stale` otherwise. This mission makes project standing **advisory** (it gates nothing). Program standing gates only program send, reply and history.
-- **Migration (one-time, idempotent)**: for each record, compute the old-formula digest for its scope at the current policy. If the stored digest equals it, replace it with the new-formula digest (and the same for `notified_digest`). Otherwise leave the record unchanged. A record that cannot be evaluated is left unchanged and logged.
+- **Standing**: `current` when `digest` equals the digest now served for the scope; `stale` otherwise.
+- **What standing gates after this mission**: project standing gates nothing. Program standing gates only the caller of program send, reply and history.
+- **Format 3 → 4 step**: every project-scope record's `digest` and `notified_digest` become the fixed marker `pre-formula-2`. That value never equals a served digest, so the record reads stale and the next republish notifies. Program-scope records are unchanged. Re-running the step changes nothing.
 
-## Stale-standing reference (new data shape, in refusals and warnings)
+## Program eligibility (split)
 
-```json
-{"session": "s-…", "role": "worker", "scope": "project"}
-```
+| Predicate | Requires | Used for |
+|-----------|----------|----------|
+| Admitted recipient | live lease; program admits the project and role | resolving send addresses (direct, qualified role, broadcast); listing, reading and acknowledging program deliveries; program-change notices |
+| Participant | admitted recipient plus current program acknowledgement | the caller of program send, reply and history read |
 
-- In a refusal that still depends on standing: `data.stale` is an array of these, naming whose standing failed (FR-005).
-- In the `acknowledgement_stale` warning: the caller's own stale scopes, each with `next_step` naming the inspect command for that scope (FR-004).
+Neither predicate needs project standing.
 
-## Roster entry (changed)
+## Stale-standing reference
 
-- A stale acknowledgement no longer excludes a candidate. An included entry may carry `reasons: ["acknowledgement_not_current"]` as information. The exclusion reason set no longer contains it for assignment.
+- **In a refusal that still depends on standing** (participant gate only): the refusal message names the session, role and scope whose acknowledgement is stale, e.g. `Session s-… (worker) has not acknowledged the current directive for program:<P>.` The same values appear in `data.stale: [{session, role, scope}]`.
+- **In the `acknowledgement_stale` warning**: `{code, message}` only (the existing warning shape). The message lists each of the caller's stale scopes with its inspect command.
+
+## Roster candidate (changed)
+
+- A stale acknowledgement no longer excludes a candidate from assignment. The included-candidate shape gains an optional informational `notes` array, which may contain `acknowledgement_not_current`. The schema change is listed in contract-deltas K-4.
 
 ## Seat workspace (read path changed)
 
-- **Sources, in order**: explicit `--workspace` → bus seat record `workspace` (when the conversation has a seat) → wake-config `workspace` (new optional field, absolute path, written when `launch print` is given `--workspace`) → refuse `workspace_unknown`.
-- **Invariant**: the current directory is never a source. A chosen path must exist and be a directory, or the command refuses with `workspace_missing`.
+1. The conversation has a bus seat with a workspace: that workspace is used. An explicit `--workspace` must match it, or the command refuses with `workspace_mismatch`.
+2. No bus seat: an explicit `--workspace` is used and written to the wake config's new optional `workspace` field (an absolute path). Otherwise the recorded `workspace` is used. Otherwise the command refuses with `workspace_unknown`.
+3. The bus cannot be asked: the recorded wake-config workspace is used, with a `workspace_unverified` warning.
+4. The chosen path must exist and be a directory, or the command refuses with `workspace_missing`. The current directory is never a source.
 
-## Confirmation challenge (lifetime changed)
+## Channel confirmation (process-local) and server launch challenge
 
-- **Fields**: handle (nonce), challenge text, outstanding/confirmed.
-- **Lifetime**: one per wake supervisor process, kept across rejoins. Before this mission it lasted one `live` call.
-- **Transitions**: none → outstanding (challenge sent) → confirmed (matching answer). A non-matching answer is discarded (D93). A rejoin keeps the state: outstanding stays outstanding with no new prompt; confirmed reports readiness for the new session. A launch-bound readiness expiry while confirmed starts one new challenge.
-- **Invariant**: at most one outstanding challenge per supervisor (NFR-001).
+- **Channel confirmation**: `none`, `outstanding(handle)` or `confirmed`. It is held by the supervisor for the life of the process. The transitions are in plan.md AD-9: one prompt from `none` only; elapsed deadlines and rejoins never prompt.
+- **Server launch challenge**: read from the server after every successful binding. While the channel is `confirmed`, the readiness reporter runs with the current session, credentials and challenge. A server challenge refresh never prompts.
+- **Invariant**: at most one outstanding prompt per supervisor process (NFR-001).

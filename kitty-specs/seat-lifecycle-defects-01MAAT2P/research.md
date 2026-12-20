@@ -23,9 +23,10 @@
 
 **Inferred.** Every stored acknowledgement holds an old-formula digest. After the change, none matches, so every seat would read as stale once. Under AD-4 that no longer blocks anything, but it would still raise a warning on every read until each seat re-acknowledges.
 
-**Decision (AD-3).** Add a store migration. For each acknowledgement whose stored digest equals the old-formula effective digest for its scope at the current policy, rewrite it to the new-formula digest. Leave every other acknowledgement as it is. The migration is idempotent. Source: `docs/design/contract-standard.md:682` (persisted semantic changes require migration).
-- *Alternative*: let everyone re-acknowledge once. Rejected because it repeats #231's harm (one forced acknowledgement round) as a side effect of fixing it.
-- *Note (lean)*: an acknowledgement record the migration cannot parse is left unchanged and logged. The seat re-acknowledges.
+**Decision (AD-3, revised after review round 1; lead to confirm).** An explicit store step from format 3 to 4 marks every project acknowledgement's `digest` and `notified_digest` with a fixed pre-formula marker, so each reads stale once. Program acknowledgements are untouched. Seats re-acknowledge on their own. Under AD-4 and AD-5 nothing blocks meanwhile, and AD-6 reminds them. Source: `docs/design/contract-standard.md:700` (every persisted change of meaning ships with an explicit migration) and `:66` (no dual reader).
+- *Alternative (first draft)*: translate old-formula digests to new-formula ones. Rejected after review: the old effective digest needs the authenticated base, evaluation time, and policy and restore generations (`internal/governance/exceptions.go:32`, `internal/membership/wiring.go:12`). An offline adjacent step (`internal/storage/migrate/step.go:43`; current format 3 at `internal/storage/format.go:11`) does not have them, and computing them at runtime would be a dual reader.
+- *Alternative*: no migration. Rejected: contract-standard.md:700 counts a changed meaning of stored records as a persisted change.
+- *Note (lean)*: an acknowledgement record the step cannot parse fails the migration with `record_corrupt`, per the store's usual rule.
 
 ## R-3 Where stale standing refuses or hides today (FR-002, FR-003, FR-005)
 
@@ -99,8 +100,28 @@
 
 Listed in [contracts/contract-deltas.md](contracts/contract-deltas.md). Rule: schemas, vectors and black-box tests change before or with the implementation. A changed vector outcome is a breaking change and is recorded as such. `docs/design/contract-standard.md:682`.
 
+## R-10 Post-plan review, round 1 (2026-12-20)
+
+**Reviewer**: Codex CLI 0.164.0, model `gpt-6.1-sol`, reasoning effort high, read-only sandbox. `gpt-6.2-astra` and `gpt-6.2-sol` were tried first and refused with `model_not_in_accessible_catalog` ("not supported when using Codex with a ChatGPT account"), so `gpt-6.1-sol` was the most capable Codex model available to this account. **Implementer of this plan**: Claude Opus 5.5. The two are different vendors (charter review rule). The planner spot-checked the cited lines for findings 1, 3, 4, 2 and 6/7 before folding.
+
+| # | Severity | Finding | Disposition |
+|---|----------|---------|-------------|
+| 1 | Blocker | Continuity rejoin still enters acknowledgement wait on a stale digest (`internal/membership/join.go:522`, `internal/wake/supervisor.go:221`) | Fixed: AD-4 covers continuity rejoin; IC-03; K-11 |
+| 2 | Blocker | Program recipient resolution still requires the recipient's program acknowledgement (`internal/messaging/messages.go:398`, `:446`, `program_access.go:58`) | Fixed: AD-5 splits admitted recipient from participant; IC-04 |
+| 3 | Blocker | Program-change notices require current project standing (`internal/governance/programs.go:91`, `internal/api/wire.go:174`) | Fixed: AD-4 and AD-5; IC-04 |
+| 4 | Blocker | The migration had no execution path, and translation needs live inputs | Fixed: AD-3 revised to an offline format 3 → 4 stale-marking step; IC-02; K-2. Lead to confirm the trade-off |
+| 5 | Blocker | The warning cannot carry data, the CLI rejects unknown warning codes, and `attach` drops warnings (`internal/contract/envelope.go:13`, `internal/cli/client.go:182`, `:243`, `:251`, `internal/wake/poller.go:130`) | Fixed: AD-6 uses `{code, message}`, adds CLI acceptance and rendering, and forwards the reminder into wake notifications; IC-05; K-6 |
+| 6 | Blocker | Keeping the confirmation across rejoin would keep a stale server launch challenge (`internal/membership/join.go:531`, `seat_join.go:233`, `seat_evidence.go:239`, `internal/wake/timers.go:171`) | Fixed: AD-9 separates the local confirmation from the server challenge, which is re-read after each binding |
+| 7 | Blocker | The launch-bound deadline re-prompts an unanswered handle every 30 s (`internal/wake/supervisor.go:666-677`, `confirm.go:84`); the first draft's data model contradicted current behaviour | Fixed: the AD-9 transition table makes the deadline not re-prompt (D93 amended); data-model.md rewritten. Verified: this re-prompt applies only to launch-bound sessions (`session.launch != ""`) |
+| 8 | Note | The program reply path turns every access refusal into `reply_target_invalid`, dropping the stale party (`messages.go:547-550`) | Fixed in AD-5: the caller's own acknowledgement refusal is returned unconcealed |
+| 9 | Note | AD-8 conflicted with FR-007 and gave an explicit path precedence over the seat record | Fixed: AD-8 makes the bus seat authoritative (`workspace_mismatch`), uses a local record only without a seat, and adds `workspace_unverified`; FR-007 amended |
+| 10 | Note | Missing contract pins: candidate shape, D17/D34/D41/D64, surfaces.md:492/:645, MCP schema bundle golden | Fixed: added to contract-deltas.md (K-4, K-6, K-11, K-12) |
+| 11 | Note | FR-003's "reproduce hidden messages in each scope" contradicts verified project-inbox behaviour (`internal/messaging/read.go:70`) | Fixed: the spec amendment makes the project half a ratchet; the project failure is reproduced through blocked replies and assignment |
+
+Round 2 (the charter allows two per checkpoint) re-reviews the revised plan; its result is recorded in R-11.
+
 ## Open items
 
-- AD-8's source order is the planner's call; the lead confirms or amends it at the plan-review report.
-- AD-5 keeps the gate on program send and history; the lead can choose to remove it.
+- AD-3 (stale-marking migration) and AD-8 (workspace source) are planner's calls; the lead confirms or amends them at the plan-review report.
+- AD-5 keeps the program participant gate on send, reply and history; the lead can choose to remove it.
 - The live check that Claude shows the final attach notification (R-5) needs a real Claude session on the implementing host.

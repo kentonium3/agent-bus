@@ -1,31 +1,35 @@
 # Quickstart: checking Seat lifecycle defects
 
-Run on a host with Go 1.27.4. Each check names the requirement it proves. Automated checks are Go tests and contract vectors; the two marked **manual** need a real provider session.
+Run on a host with Go 1.27.4. Each check names the requirement it proves. "Reproduce first" means the test is written and seen failing on the base commit (`1e2e6f27`) before the fix. The two **manual** checks need a real provider session. Revised after post-plan review round 1.
 
 ## Automated
 
 ```sh
-go test ./internal/governance/... ./internal/membership/... ./internal/messaging/... ./internal/roster/... ./internal/wake/... ./internal/install/... ./internal/cli/...
+go test ./internal/governance/... ./internal/membership/... ./internal/storage/... ./internal/messaging/... ./internal/roster/... ./internal/cli/... ./internal/wake/... ./internal/install/...
 go test ./...   # full suite, including the contract vectors
 ```
 
 | Check | Proves |
 |-------|--------|
-| Republish with only `expiry` changed: role digests equal, no `instruction_changed` delivered; republish with `instructions` changed: digests differ, one notice | FR-001, SC-001 |
-| Program reconfigured with no directive change: program digest equal (ratchet) | FR-001 (program half) |
-| Store with acknowledgements current under the old formula, then migrate: all still current; a stale one stays stale; running the migration twice changes nothing | FR-001, NFR-002 |
-| Stale lead assigns to a stale worker: succeeds; first reproduce today's `acknowledgement_not_current` refusal on the base commit | FR-002 |
-| Stale worker sends, replies, begins and finishes: all succeed with an `acknowledgement_stale` warning | FR-002, FR-004 |
-| Program delivery addressed to a seat with a stale program acknowledgement: listed, readable, acknowledgeable | FR-003 |
-| Program send by a stale seat: refused `acknowledgement_required` with `data.stale` naming that seat, role and `program:<P>` | FR-005 |
-| Read by a current session: no warning (positive control for FR-004) | FR-004 |
-| Fake bus returns `not_member` at attach start: one channel notification with code, message and next step; stderr carries all three; exit 2 | FR-006 |
-| `launch print --resume` from an unrelated directory: prints the recorded workspace; with none recorded: `workspace_unknown`; with a deleted directory: `workspace_missing` | FR-007 |
-| Fake bus forces 10 cycles of `session_expired` → rejoin with no answer: first reproduce >1 outstanding prompt on the base commit, then after the fix exactly 1 | FR-008, NFR-001 |
-| Answer the single prompt: readiness fresh, no further prompt | FR-008a |
-| Skill text contains `--relates-to` in its progress-on-assigned-work instruction for all three variants | FR-009 |
+| Republish with only `expiry` changed: role digests equal, no `instruction_changed`; with `instructions` changed: digests differ, one notice (reproduce first) | FR-001, SC-001 |
+| Program reconfigured with no directive change: digest equal (ratchet) | FR-001 (program half) |
+| Format 3 store migrated to 4: project acknowledgements read stale, program ones unchanged; re-run changes nothing; a corrupt record fails with `record_corrupt` | FR-001 (K-2) |
+| Stale lead assigns to a stale worker: succeeds (reproduce first: `acknowledgement_not_current`) | FR-002 |
+| Stale worker sends, replies, begins, finishes and defers: all succeed with `acknowledgement_stale` (reproduce first: `acknowledgement_required`) | FR-002, FR-004 |
+| Project message to a stale seat appears in its inbox (ratchet; already true) | FR-003 (project half) |
+| Program message sent **after** the recipient's program acknowledgement went stale, by direct, qualified-role and broadcast addressing: delivered, listed, readable and acknowledgeable (reproduce first: `recipient_unknown` or omitted) | FR-003 (program half) |
+| Program directive change while the seat is stale in both scopes: the change notice is delivered (reproduce first) | FR-003, FR-004 |
+| Continuity rejoin with a stale project acknowledgement: resumes without acknowledgement wait (reproduce first) | FR-002, FR-004 |
+| Read by a current session: no warning (positive control) | FR-004 |
+| `attach` with a stale session: the wake notification carries the reminder | FR-004 |
+| Program send by a stale participant: `acknowledgement_required` naming that session, role and `program:<P>`; reply by a stale caller to an accessible parent: same refusal, not `reply_target_invalid` | FR-005 |
+| Fake bus returns `not_member` at attach start: one final channel notification with code, message and next step; stderr carries all three; exit 2 | FR-006 |
+| `launch print --resume` from an unrelated directory: seat workspace printed; explicit mismatch → `workspace_mismatch`; no seat and no record → `workspace_unknown`; deleted path → `workspace_missing`; bus unreachable → recorded path with `workspace_unverified` | FR-007 |
+| Attended seat, 10 cycles of `session_expired` → rejoin with no answer: exactly 1 outstanding prompt (reproduce first: >1) | FR-008, NFR-001 |
+| Seated (launch-bound) session, unanswered past 3 launch deadlines and 2 rejoins: exactly 1 prompt (reproduce first: >1); then answer → readiness accepted by the server-enforced check with the current challenge; late answers change nothing | FR-008, FR-008a |
+| Skill text: `--relates-to` in the progress-on-assigned-work instruction of all three variants | FR-009 |
 
 ## Manual
 
-1. **Attach refusal is visible (FR-006, SC-003).** In a scratch bus copy (never the live root), retire a test session, then start Claude with that conversation's wake config. Expected: a `<channel source="agent-bus">` message in the conversation with the refusal code and next step. Record the Claude Code version.
-2. **Lid close (FR-008, SC-005), optional for this mission.** #233's 8-hour lid-close acceptance belongs to mission B. Run it here only if a MacBook seat is free.
+1. **Attach refusal is visible (FR-006, SC-003).** On a scratch bus copy (never the live root), retire a test session, then start Claude with that conversation's wake config. Expected: a `<channel source="agent-bus">` message with the refusal code and next step. Record the Claude Code version.
+2. **Lid close (FR-008, SC-005), optional.** #233's 8-hour lid-close acceptance belongs to mission B. Run it here only if a MacBook seat is free.

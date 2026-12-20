@@ -184,6 +184,15 @@ A worker reports progress on assigned work as the skill tells it to, tagged to t
 - "Where the provider shows that server's errors" (FR-006) is whatever channel Claude Code surfaces to the operator for an MCP server; the plan establishes which channels it shows.
 - Implementation and its review run on a seat with Go 1.27.4; this seat (Office3, no Go toolchain) carries specify, plan, the post-plan review and tasks (lead, option A, 2026-12-20).
 
+## Amendments
+
+Added 2026-12-20 after the post-plan review (research.md R-10). The rows above stand as confirmed; these notes refine how they are read.
+
+- **FR-003 (finding 11).** A stale project acknowledgement already does not hide project messages (verified, `internal/messaging/read.go:70`). For project scope, FR-003 is a ratchet test. The project-side harm is reproduced through FR-002: the stale seat's own replies and work commands were refused. For program scope it remains a build: program messages sent after the recipient's acknowledgement went stale must be delivered.
+- **FR-007 (finding 9; AD-8, lead to confirm).** "The seat record" means the bus seat's workspace when the conversation has a bus seat. An explicit `--workspace` that differs from it is refused. A conversation without a bus seat (an attended seat enrolled with `enroll advance`) uses the workspace recorded locally when `launch print` was last given one, and otherwise refuses. When the bus cannot be asked, the local record is used with a warning that it is unverified. The current directory is never used.
+- **FR-004 / FR-002 (findings 1 and 3).** "Keeps working" includes continuity rejoin after a lease lapse: a returning session with a stale acknowledgement resumes rather than waiting to acknowledge. Program-change notices reach a seat whatever its project standing.
+- **FR-001 (finding 4; AD-3, lead to confirm).** The digest formula change is itself a persisted change of meaning. An explicit store migration marks acknowledgements made under the old formula as stale once. Under FR-002 to FR-004 that blocks nothing; each seat re-acknowledges on its own.
+
 ## Related
 
 - Parent epic: agent-bus#225 (single entry point; this is Mission A of its plan).

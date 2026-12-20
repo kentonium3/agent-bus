@@ -1,65 +1,93 @@
 # Implementation Plan: Seat lifecycle defects
 
-**Branch**: `feat/seat-lifecycle-defects` (working branch `kitty/mission-seat-lifecycle-defects-01MAAT2P`) | **Date**: 2026-12-20 | **Spec**: [spec.md](spec.md)
+**Branch**: `feat/seat-lifecycle-defects` (working branch `kitty/mission-seat-lifecycle-defects-01MAAT2P`) | **Date**: 2026-12-20 (revised the same day after post-plan review round 1) | **Spec**: [spec.md](spec.md)
 **Input**: Mission specification from `kitty-specs/seat-lifecycle-defects-01MAAT2P/spec.md`
 
 ## Summary
 
-Four defects can silently cut a seat off from its lead (agent-bus#231 defects 3, 4 and 5; #233 item 2), and the skill text causes false `inactive` alerts. The approach, from [research.md](research.md):
+Four defects can silently cut a seat off from its lead (agent-bus#231 defects 3, 4 and 5; #233 item 2), and the skill text causes false `inactive` alerts. The approach, from [research.md](research.md), revised after the post-plan review (research.md R-10):
 
-1. **Acknowledgement digest without timers.** Split the digest seats acknowledge from the digest the operator approves. The policy digest (approval and change detection) keeps covering everything. The role and effective digests that sessions acknowledge drop the `expiry` block. A one-time migration rewrites stored acknowledgements that were current under the old formula, so the change itself does not make every seat stale.
-2. **Acknowledgement becomes advisory for project scope.** A stale project acknowledgement no longer refuses any of the caller's operations (`requireStanding`) and no longer excludes an assignee in `work assign`. Program deliveries addressed to a seat stay visible and acknowledgeable whatever its program acknowledgement. Every authenticated read by a stale session carries a warning that names the scope and the inspect command. Any refusal still tied to acknowledgement standing names whose standing it is.
-3. **Terminal attach refusals reach the operator.** Before `attach` exits on a terminal refusal, it emits a final channel notification carrying the refusal code, message and next step, and writes the same text to stderr.
-4. **`launch print` never guesses.** The workspace comes from an explicit `--workspace`, else the recorded workspace (bus seat record, then the wake config), else a catalogued refusal. The current directory is never a default.
-5. **One confirm prompt per supervisor.** Confirmation state moves from one `live` call to the supervisor's lifetime, so a rejoin re-uses an outstanding challenge instead of issuing a new one.
-6. **Skill text.** Progress on assigned work is sent with `--relates-to <request>`.
+1. **Acknowledgement digest without timers.** The digest seats acknowledge drops the `expiry` block. The policy digest the operator approves is unchanged. An explicit store migration (format 3 → 4) marks acknowledgements made under the old formula as stale, and nothing blocks on stale any more.
+2. **Acknowledgement becomes advisory.** A stale project acknowledgement gates nothing: not the caller's own writes, not assignment, not continuity rejoin, not program delivery or program-change notices. For program scope, a stale acknowledgement still blocks only publishing into the program and reading its history; it never hides a program message addressed to the seat. Refusals that remain say whose acknowledgement is stale.
+3. **The seat is reminded.** The one-time `instruction_changed` notice is unchanged. Each read by a stale session carries an `acknowledgement_stale` warning, and `attach` adds the reminder to the wake notifications it emits.
+4. **Terminal attach refusals reach the operator.** `attach` sends a final channel notification with the refusal code, message and next step, and writes the same to stderr.
+5. **`launch print` never guesses the workspace.** A bus seat's workspace is authoritative. Otherwise the workspace recorded in the wake config is used. Otherwise the command refuses. The current directory is never used.
+6. **One confirm prompt per process.** The channel confirmation is held for the life of the supervisor and never re-prompted while one is outstanding. It is kept separate from the server's launch challenge, which is refreshed after every binding without prompting the operator.
+7. **Skill text.** Progress on assigned work is sent with `--relates-to <request>`.
 
 ## Technical Context
 
 **Language/Version**: Go 1.27.4 (`go.mod`)
 **Primary Dependencies**: Go standard library only (charter P12); no new modules
-**Storage**: the bus's own store (`internal/storage`) for acknowledgements and seats; the local wake-config file (`internal/install/wakeconfig.go`)
-**Testing**: `go test ./...`; black-box contract vectors and freeze rows under `docs/design/slice-1-contracts/` (charter P2); CI on Linux, macOS and Windows
+**Storage**: the bus store (`internal/storage`, current format 3 at `internal/storage/format.go:11`) for acknowledgements and seats; the local wake-config file (`internal/install/wakeconfig.go`)
+**Testing**: `go test ./...`; contract vectors, freeze rows and schemas under `docs/design/slice-1-contracts/` (charter P2); migration positive and negative vectors (contract-standard 9.15); CI on Linux, macOS and Windows
 **Target Platform**: the `agent-bus` CLI, controller and wake channel on Linux, macOS and Windows
 **Project Type**: single Go module (`cmd/`, `internal/`)
-**Performance Goals**: no new hot paths; the standing warning adds at most one acknowledgement lookup per authenticated read (the lookup already happens today for program reads)
-**Constraints**: contracts first (P2); every refusal catalogued with a next step (P6); persisted semantic changes ship with a migration (contract-standard.md:682, P15); no backward-compatibility shims (P15)
-**Scale/Scope**: six concerns across `internal/governance`, `internal/membership`, `internal/messaging`, `internal/roster`, `internal/wake`, `internal/install`, `internal/cli` and `docs/design/slice-1-contracts`
+**Performance Goals**: no new hot paths; the reminder adds one standing lookup per authenticated read
+**Constraints**: contracts first (P2); every refusal and warning catalogued (P6); every persisted change ships with an explicit migration and no dual reader (contract-standard.md:66, :700); no compatibility shims (P15)
+**Scale/Scope**: eight concerns across `internal/governance`, `internal/membership`, `internal/messaging`, `internal/roster`, `internal/storage`, `internal/contract`, `internal/cli`, `internal/wake`, `internal/install` and `docs/design/slice-1-contracts`
 
-**Implementation host**: implementation and its tests run on a seat with Go 1.27.4. This plan was written on Office3, which has none; the lead moves implementation to an Office4 worker (option A, 2026-12-20).
+**Implementation host**: implementation runs on a seat with Go 1.27.4. This plan was written on Office3, which has none; the lead moves implementation to an Office4 worker (option A, 2026-12-20).
 
 ## Engineering Alignment (decisions)
 
-The lead asked that calls be made here where the record settles them (assignment m-u3k22afxpjuzo1jo3hxkne65xr). Each decision cites its source; the one the record does not fully settle is marked for the lead's confirmation at the plan-review report.
+The lead asked that calls be made here where the record settles them (assignment m-u3k22afxpjuzo1jo3hxkne65xr). Each decision cites its source. **AD-3 and AD-8 are planner's calls that the lead confirms or amends at the plan-review report.**
 
-- **AD-1 Two digests.** The policy digest (`ProjectDigest`, used as `approved_digest` at `internal/governance/publish.go:89`) is unchanged: it still covers `expiry`, so an operator's approval still binds timers. Only the acknowledgement digests (`RoleDigests` and the effective role digest) exclude `expiry`. Source: #231 d3 asks that timers leave what agents acknowledge, not what the operator approves.
-- **AD-2 What counts as a timer.** The whole `expiry` object (`internal/core/types.go:69`): lease, heartbeat, retirement, observation interval, handover lease, join intent, launch join and both stall windows. Role fields (`limit`, `capacity`, `needs_approval`, `instructions`, `grants`), exceptions and the project stay in. This narrows the spec's assumption to the fields the assignment names; non-timer role fields are left for a later decision.
-- **AD-3 Migrate, don't re-acknowledge.** A store migration rewrites each acknowledgement whose stored digest equals the old-formula digest for its scope to the new-formula digest, and leaves the rest stale. Source: contract-standard.md:682 (persisted semantic changes need a migration) and P15.
-- **AD-4 Project acknowledgement never gates.** `requireStanding` (`internal/messaging/gate.go:10`) stops refusing on a stale project acknowledgement for `message.send`, `message.reply`, `work.assign`, `work.begin`, `work.finish` and `work.defer`, including receipt replay. The assignee's `acknowledgement_not_current` leaves assignment eligibility (`internal/roster/eligibility.go:82`). The roster still reports it as an informational reason on included entries, not an exclusion. Source: the 12-18 ruling ("must never pause a seat's processing of further instructions from its lead"). A stale seat that cannot reply or finish is paused, so the caller gate goes too. Grants are still enforced from the current policy, so nothing gains authority.
-- **AD-5 Program scope.** Program eligibility stops requiring current project standing. Program deliveries addressed to a seat are listed, readable and acknowledgeable without a current program acknowledgement (`program_access.go:36`, `deliveries.go:135`, `ack.go:38`). Program send, reply and history reads still require a current program acknowledgement. Their refusal names the scope and session (FR-005). Source: the lead's 2026-12-20 answer covers messages addressed to the seat. Publishing into a program and reading others' history are participation, which the ruling does not address. If the lead wants those ungated too, it is a one-gate change.
-- **AD-6 Reminder.** Every successful session-authenticated read (`message read`, `work read`, `session status`, `program read`) by a session with any stale acknowledgement carries an envelope warning, `acknowledgement_stale`. The warning lists each stale scope with its inspect command. The existing one-time `instruction_changed` notice is unchanged, so a wake still happens once per change. Source: FR-004; the envelope's `warnings` array already exists (P6).
-- **AD-7 Attach terminal report.** On a terminal refusal, `attach` completes the MCP handshake if it has not yet done so, with a bounded wait. It then sends one final channel notification with code, message and next step, writes `agent-bus: <code>: <message> Next: <next step>` to stderr, and exits 2 as today. Source: the channel notification is the surface Claude shows in the conversation (observed in this session); stderr alone showed nothing on 2026-12-17.
-- **AD-8 Workspace source (lead to confirm).** `launch print` takes the workspace in this order: explicit `--workspace` (recorded into the wake config); else the bus seat record's `workspace` when the conversation has a seat; else the wake config's recorded workspace; else refuse with `workspace_unknown` and a next step to pass `--workspace`. The current directory is never a default. A recorded workspace that no longer exists is refused with `workspace_missing`. The record does not settle this: the lead's wording is "from the seat record", but attended seats enrolled with `enroll advance` have no bus seat (`seat: null`). This order honours the seat record where one exists and still covers attended seats. Mission C may make the bus the only source.
-- **AD-9 One outstanding challenge.** The confirmation handle and its challenge live in the supervisor, not in each `live` call (`internal/wake/supervisor.go:660-694`). A rejoin keeps an unanswered challenge. `check(true)` re-issues a prompt only when no challenge is outstanding, and a confirmed handle carries over to the rejoined session's readiness report. Source: #233 item 2; D93's stale-answer rules from #192 are kept.
+- **AD-1 Two digests.** The policy digest (`ProjectDigest`, compared with `approved_digest` at `internal/governance/publish.go:89`) is unchanged and still covers `expiry`, so the operator's approval still binds timers. Only the acknowledgement digests (`RoleDigests` and the effective role digest at `internal/governance/source.go:23`, `internal/membership/wiring.go:32`) exclude `expiry`. Source: #231 d3.
+- **AD-2 What counts as a timer.** The whole `expiry` object (`internal/core/types.go:69`). Role fields, exceptions and the project stay in. The program directive digest holds no timers and is unchanged.
+- **AD-3 Migration: mark old acknowledgements stale (lead to confirm).** A store step from format 3 to 4 rewrites each **project** acknowledgement's `digest` and `notified_digest` to a fixed pre-formula marker. The marker never equals a served digest, so the acknowledgement reads stale and the next republish notifies. Program acknowledgements are untouched. The step is offline, adjacent (`internal/storage/migrate/step.go:43`), idempotent, and has positive and negative vectors. Source: contract-standard.md:700 requires an explicit migration for any persisted change of meaning, with no dual reader. *Why not translate the digests:* computing the old effective digest needs live inputs (authenticated base, evaluation time, policy and restore generations; `internal/governance/exceptions.go:32`, `internal/membership/wiring.go:12`) that an offline step does not have, and doing it at runtime would be a dual reader. *Cost:* after upgrade, every seat reads stale once and re-acknowledges on its own. Under AD-4 and AD-5 nothing blocks meanwhile, and AD-6 reminds it.
+- **AD-4 Project acknowledgement never gates.** Remove project standing from:
+  - the caller gate `requireStanding` (`internal/messaging/gate.go:10`) on `message.send`, `message.reply`, `work.assign`, `work.begin`, `work.finish`, `work.defer` and their replay (`internal/api/retry.go:95`, `internal/messaging/defer.go:27`);
+  - assignee eligibility (`internal/roster/eligibility.go:82`);
+  - **continuity rejoin**: an existing session whose only difference is a stale acknowledgement resumes instead of entering acknowledgement wait (`internal/membership/join.go:522`, `internal/wake/supervisor.go:221`). Approval, workspace, role and credential checks still apply, and initial enrolment still requires acknowledgement;
+  - program eligibility and program-change notices (`internal/messaging/program_access.go:54`, `internal/governance/programs.go:91` via `internal/api/wire.go:174`).
+
+  Grants are still checked from the current policy (`internal/api/pipeline.go:304`, `:327`), and current-lead authority does not depend on acknowledgement (`internal/membership/lead.go:37`), so nothing gains authority. Source: the 12-18 ruling.
+- **AD-5 Program scope.** Split program eligibility into two predicates.
+  - **Admitted recipient** (live lease plus program admission; no acknowledgement): used for recipient resolution on send (direct, qualified role, broadcast; `internal/messaging/messages.go:398`, `:446`), delivery listing and reading (`deliveries.go:135`), delivery acknowledgement (`ack.go:38`, `:55`), and program-change notices.
+  - **Participant** (admitted plus current program acknowledgement): used for the caller of program send, reply and history.
+
+  The participant refusal carries the stale party (FR-005). The reply path keeps target concealment for inaccessible parents but returns the caller's own acknowledgement refusal unconcealed (`messages.go:547-550`). Source: the lead's answer, 2026-12-20: messages addressed to the seat are never hidden. Removing the participant gate is a one-predicate change if the lead wants it.
+- **AD-6 Reminder.** The `instruction_changed` notice stays once per digest. A new catalogued warning, `acknowledgement_stale`, uses the existing `{code, message}` warning shape (`internal/contract/envelope.go:13`). Its message names each stale scope and its inspect command. It is added on every successful session-authenticated read by a stale session. The CLI accepts and renders it (`internal/cli/client.go:182`, `:243`, `:251`). `attach` appends the reminder to the wake notification it emits when its inbox poll returns the warning (`internal/wake/poller.go:130`).
+- **AD-7 Attach terminal report.** On a terminal refusal, `attach` completes the MCP handshake if it has not yet done so (bounded wait). It then sends one final channel notification with `code`, `message` and `next_step`, writes `agent-bus: <code>: <message> Next: <next_step>` to stderr, and exits 2 as today. Source: channel notifications are what Claude shows in the conversation; stderr alone showed nothing on 2026-12-17.
+- **AD-8 Workspace source (lead to confirm).**
+  - If the conversation has a bus seat with a workspace, that workspace is authoritative. An explicit `--workspace` must match it, or the command refuses with `workspace_mismatch`.
+  - If there is no bus seat, an explicit `--workspace` is used and recorded in the wake config. Without one, the wake config's recorded workspace is used. Otherwise the command refuses with `workspace_unknown`.
+  - If the bus cannot be asked (no credential, unreachable), the recorded wake-config workspace is used and the output carries a `workspace_unverified` warning.
+  - A chosen path that no longer exists is refused with `workspace_missing`. The current directory is never a source.
+
+  The spec's FR-007 is amended to match (spec.md, Amendments). Source: the lead's wording "from the seat record". Attended seats enrolled with `enroll advance` have no bus seat (`seat: null`), so a local record is needed until mission C creates seats.
+- **AD-9 One prompt per process.** The process-local channel confirmation and the server's launch challenge are two separate things. Transition table:
+
+  | Local confirmation | Event | Result |
+  |--------------------|-------|--------|
+  | none | first check of the process | send one prompt → outstanding(handle) |
+  | outstanding | matching answer | confirmed |
+  | outstanding | non-matching answer | discarded, stays outstanding (D93) |
+  | outstanding | launch deadline elapses | stays outstanding, **no new prompt** (amends D93's launch-bound expiry re-prompt, `internal/wake/supervisor.go:666-677`) |
+  | outstanding or confirmed | continuity rejoin | unchanged; no prompt |
+  | confirmed | any | stays confirmed for the life of the process |
+
+  After every successful binding (join or continuity rejoin), the supervisor reads the session's current server launch challenge (`internal/membership/join.go:531`, `internal/membership/seat_join.go:233`). While the local confirmation is confirmed, it restarts the readiness reporter with the current session, credentials and challenge (`internal/wake/timers.go:171`, `internal/membership/seat_evidence.go:239`). A server challenge refresh never prompts the operator.
+  - *Note (lean):* a prompt lost before the operator saw it is not re-sent. Recovery is to restart the seat, and `wake status` shows `fresh=false`.
 
 ## Charter Check
 
-*GATE: passes. Re-checked after Phase 1: passes.*
+*GATE: passes. Re-checked after the round-1 revision: passes.*
 
 | Principle | How this plan complies |
 |-----------|------------------------|
-| P1 Deterministic core | Standing, warnings, workspace choice and prompt issuance are decided by the system; agents only act on the warning. |
-| P2 Contracts first | Every changed surface gets its schema, catalogue, vector or freeze-row update in the same work package, before or with its code (see [contracts/](contracts/)). |
-| P3 One writer | Acknowledgements stay owned by membership; the migration runs through the store's migration path, not a side writer. |
-| P4 State machines | No new states; acknowledgement standing remains `current`/`stale`, now advisory for project scope. |
-| P5 Idempotent | The migration is idempotent (a rewritten digest no longer matches the old formula). No write loses its retry key. |
-| P6 Honest results | New refusals (`workspace_unknown`, `workspace_missing`) and the `acknowledgement_stale` warning are catalogued with next steps; the attach exit stays 2. |
-| P7 Nothing hidden | Roster keeps showing stale standing, now as information on an included entry. |
-| P8, P16 | Removing gates and a duplicate challenge path shrinks code; no new components. |
-| P11 Least privilege | Grants are still enforced from the current policy; dropping the acknowledgement gate grants nothing new. The approval digest still binds timers (AD-1). |
-| P15 Fix forward | One migration, no compatibility shim. |
-| Review rule | Claude implements; the counted review is Codex at its most capable model (C-003). |
-| Lean rule | Rare faults (the provider dropping the final notification, a migration hitting an unparseable record) are notes with one-line handling in research.md. |
+| P1 Deterministic core | Standing, warnings, workspace choice and prompting are decided by the system. |
+| P2 Contracts first | Every changed surface has its schema, catalogue, vector or freeze-row change listed in [contracts/contract-deltas.md](contracts/contract-deltas.md), made before or with its code. |
+| P3 One writer | Acknowledgements stay owned by membership; the migration runs through the store's migration path. |
+| P4 State machines | The confirmation transition table (AD-9) is the one place prompting is decided. |
+| P5 Idempotent | The migration is idempotent (a marked record stays marked). |
+| P6 Honest results | New refusals (`workspace_unknown`, `workspace_missing`, `workspace_mismatch`) and warnings (`acknowledgement_stale`, `workspace_unverified`) are catalogued with next steps. |
+| P7 Nothing hidden | Stale standing stays visible in the roster, in warnings and in `session status`. |
+| P11 Least privilege | Grants are still enforced from the current policy, and the approval digest still binds timers. |
+| P15, 9.15 | One explicit migration, no dual reader, no shim. |
+| Review rule | Claude implements; the counted review is Codex at the most capable model this account can use (C-003; research.md R-10 records which). |
+| Lean rule | Rare faults are notes with one-line handling (AD-7, AD-9, R-2). |
 
 ## Project Structure
 
@@ -68,12 +96,11 @@ The lead asked that calls be made here where the record settles them (assignment
 ```
 kitty-specs/seat-lifecycle-defects-01MAAT2P/
 ├── spec.md
-├── plan.md              # this file
-├── research.md          # Phase 0: code findings with citations, decisions
-├── data-model.md        # Phase 1: digests, acknowledgement standing, warning, seat workspace, challenge lifetime
-├── quickstart.md        # Phase 1: how to check each FR by hand and in tests
-├── contracts/
-│   └── contract-deltas.md   # every schema, catalogue, vector and freeze row to change
+├── plan.md
+├── research.md          # code findings, decisions, review round 1 dispositions (R-10)
+├── data-model.md
+├── quickstart.md
+├── contracts/contract-deltas.md
 ├── checklists/requirements.md
 └── decisions/
 ```
@@ -82,21 +109,20 @@ kitty-specs/seat-lifecycle-defects-01MAAT2P/
 
 ```
 internal/
-├── governance/      # digest.go, source.go, exceptions.go, publish.go (AD-1, AD-2)
-├── membership/      # wiring.go, standing.go, seats.go, migration (AD-3, AD-6, AD-8)
-├── messaging/       # gate.go, work.go, program_access.go, deliveries.go, ack.go, read.go, messages.go (AD-4, AD-5, AD-6)
-├── roster/          # eligibility.go, roster.go (AD-4)
-├── wake/            # supervisor.go, confirm.go, attach.go, mcp.go (AD-7, AD-9)
-├── install/         # launchprint.go, render.go, wakeconfig.go, skills/agent-bus/*.md (AD-8, FR-009)
-└── cli/             # launch print flags and refusal mapping (AD-8)
-docs/design/slice-1-contracts/
-├── schemas/         # common, http, cli, local, store schemas
-├── catalogue.json   # refusal and warning codes with next steps
-├── freeze.md        # D4, D9, D39, D83, D84, D85, D93 rows
-└── contract-tests.md
+├── governance/   # digest.go, source.go, exceptions.go, publish.go, programs.go
+├── membership/   # wiring.go, standing.go, join.go, seats.go, seat_join.go
+├── storage/      # format.go, migrate/ (format 3 → 4 step)
+├── messaging/    # gate.go, work.go, defer.go, program_access.go, deliveries.go, ack.go, read.go, messages.go
+├── roster/       # eligibility.go, roster.go
+├── api/          # retry.go, wire.go, envelope warnings
+├── contract/     # envelope.go (warning code registry)
+├── cli/          # client.go (warning validation and rendering), launch print flags
+├── wake/         # supervisor.go, confirm.go, attach.go, mcp.go, poller.go, timers.go, tools.go
+└── install/      # launchprint.go, render.go, wakeconfig.go, skills/agent-bus/*.md
+docs/design/slice-1-contracts/   # schemas, catalogue.json, freeze.md, contract-tests.md, surfaces.md
 ```
 
-**Structure Decision**: single Go module; changes stay inside the existing packages named above.
+**Structure Decision**: single Go module; changes stay in the existing packages above.
 
 ## Complexity Tracking
 
@@ -106,64 +132,72 @@ No charter violations.
 
 ### IC-01 — Acknowledgement digest without timers
 
-- **Purpose**: a timer-only publish changes no acknowledgement digest, while the approval digest still binds timers.
+- **Purpose**: a timer-only publish changes no acknowledgement digest; the approval digest still binds timers.
 - **Relevant requirements**: FR-001, SC-001
-- **Affected surfaces**: `internal/governance/digest.go`, `source.go`, `exceptions.go`, `publish.go`; `internal/membership/wiring.go`; schemas and vectors `gov-export-v1-digest`, `gov-republish`; freeze D9, D39
+- **Affected surfaces**: `internal/governance/digest.go`, `source.go`, `exceptions.go`, `publish.go`; `internal/membership/wiring.go`; K-1
 - **Sequencing/depends-on**: none
-- **Risks**: changing the published role digests changes every pinned digest vector; regenerate them deliberately. The policy digest must not change, or approvals break.
+- **Risks**: pinned role-digest vectors change on purpose; the project digest must not.
 
-### IC-02 — Acknowledgement digest migration
+### IC-02 — Store migration, format 3 → 4
 
-- **Purpose**: the formula change in IC-01 does not leave every seat stale on upgrade.
+- **Purpose**: the explicit migration AD-3 describes.
 - **Relevant requirements**: FR-001, NFR-002
-- **Affected surfaces**: `internal/membership` acknowledgement store; the store migration registry (slice 5b); store schema
+- **Affected surfaces**: `internal/storage/format.go`, `internal/storage/migrate/`; acknowledgement store schema; K-2
 - **Sequencing/depends-on**: IC-01
-- **Risks**: it must compute the old formula exactly once; it should leave an acknowledgement stale rather than guess.
+- **Risks**: the cutover rehearsal (contract-standard.md:703) runs with outstanding deliveries intact.
 
-### IC-03 — Stale standing never blocks or hides; refusals name whose
+### IC-03 — Project standing gates nothing
 
-- **Purpose**: apply AD-4 and AD-5, and name the stale party in remaining refusals.
-- **Relevant requirements**: FR-002, FR-003, FR-005, NFR-002
-- **Affected surfaces**: `internal/messaging/gate.go`, `work.go`, `defer.go`, `program_access.go`, `deliveries.go`, `ack.go`, `messages.go`, `internal/api/retry.go`; `internal/roster/eligibility.go`, `roster.go`; catalogue, `work.assign.response`, common refusal data; freeze D4, D84, D85; vectors `msg-program-access`, `msg-program-inbox`, stale-caller vectors
-- **Sequencing/depends-on**: none (independent of IC-01)
-- **Risks**: the largest contract churn; existing vectors that expect `acknowledgement_required` must flip deliberately, one by one, with the reason recorded.
+- **Purpose**: AD-4 for the caller gate, assignee eligibility and continuity rejoin.
+- **Relevant requirements**: FR-002, FR-005, NFR-002
+- **Affected surfaces**: `internal/messaging/gate.go`, `work.go`, `defer.go`, `messages.go`; `internal/api/retry.go`; `internal/roster/eligibility.go`, `roster.go`; `internal/membership/join.go`; `internal/wake/supervisor.go` (acknowledgement wait on continuity); K-3, K-4, K-11
+- **Sequencing/depends-on**: none
+- **Risks**: stale-caller vectors flip deliberately, one by one. Initial enrolment keeps its acknowledgement step.
 
-### IC-04 — Stale-acknowledgement reminder
+### IC-04 — Program eligibility split
 
-- **Purpose**: each authenticated read by a stale session names the scopes to inspect and acknowledge (AD-6).
+- **Purpose**: AD-5, plus program-change notices for stale-project seats.
+- **Relevant requirements**: FR-003, FR-005
+- **Affected surfaces**: `internal/messaging/program_access.go`, `messages.go`, `deliveries.go`, `ack.go`; `internal/governance/programs.go`; `internal/api/wire.go`; K-5
+- **Sequencing/depends-on**: IC-03 (both edit standing checks in `internal/messaging`)
+- **Risks**: the reproduction tests use messages sent after the recipient became stale, by direct, qualified-role and broadcast addressing.
+
+### IC-05 — Stale-acknowledgement reminder
+
+- **Purpose**: AD-6, end to end, from server to CLI to wake notification.
 - **Relevant requirements**: FR-004
-- **Affected surfaces**: envelope warnings in `internal/api`; the read handlers; catalogue warning entry; common envelope schema
-- **Sequencing/depends-on**: IC-03 (shares the standing lookups)
-- **Risks**: the warning must not change exit codes or stdout under `--json` beyond the documented `warnings` array.
+- **Affected surfaces**: `internal/api` read handlers; `internal/contract/envelope.go`; `internal/cli/client.go`; `internal/wake/poller.go`, `tools.go`; catalogue; MCP tool schema bundle golden (`internal/wake/tools_test.go:64`); K-6
+- **Sequencing/depends-on**: IC-03
+- **Risks**: exit codes and `--json` stdout change only by the documented warning.
 
-### IC-05 — Terminal attach refusal reaches the operator
+### IC-06 — Terminal attach refusal reaches the operator
 
 - **Purpose**: AD-7.
 - **Relevant requirements**: FR-006, SC-003
-- **Affected surfaces**: `internal/wake/attach.go`, `mcp.go`, `supervisor.go`; surfaces.md attach section; `TestSessionExitCodes`; a channel-notification payload schema for the terminal report
+- **Affected surfaces**: `internal/wake/attach.go`, `mcp.go`, `supervisor.go`; K-7
 - **Sequencing/depends-on**: none
-- **Risks**: whether Claude shows a notification sent just before the server exits is not provable in CI; quickstart.md carries a manual check on a real Claude session.
+- **Risks**: rendering in Claude is checked manually (quickstart.md).
 
-### IC-06 — `launch print` workspace
+### IC-07 — `launch print` workspace
 
 - **Purpose**: AD-8.
 - **Relevant requirements**: FR-007, SC-004
-- **Affected surfaces**: `internal/install/launchprint.go`, `render.go`, `wakeconfig.go`; `internal/cli` launch flags; `cli/launch.print.response` and `local/wake-config` schemas; catalogue `workspace_unknown`, `workspace_missing`; freeze D83; vectors `cl-launch-new/resume/unsafe`; surfaces.md launch section
+- **Affected surfaces**: `internal/install/launchprint.go`, `render.go`, `wakeconfig.go`; `internal/cli` launch flags; K-8
 - **Sequencing/depends-on**: none
-- **Risks**: a bus lookup from `launch print` needs the session's credential; when it is unavailable, fall through to the wake config rather than fail. AD-8 awaits the lead's confirmation.
+- **Risks**: AD-8 awaits the lead's confirmation.
 
-### IC-07 — One outstanding confirm prompt
+### IC-08 — One prompt per process
 
 - **Purpose**: AD-9.
 - **Relevant requirements**: FR-008, FR-008a, NFR-001, SC-005
-- **Affected surfaces**: `internal/wake/supervisor.go` (`run`, `live`, `check`), `confirm.go`; tests in `confirm_test.go` and `supervisor_test.go`; freeze D93
-- **Sequencing/depends-on**: none
-- **Risks**: the first test must reproduce more than one outstanding prompt over repeated `session_expired` → rejoin cycles before the fix (FR-008's verify-first condition).
+- **Affected surfaces**: `internal/wake/supervisor.go`, `confirm.go`, `timers.go`; tests in `confirm_test.go`, `supervisor_test.go`; K-9
+- **Sequencing/depends-on**: IC-03 (both touch the supervisor's rejoin path)
+- **Risks**: tests reproduce more than one outstanding prompt on the base commit before the fix: repeated `session_expired` → rejoin for attended seats, and repeated launch-deadline expiry for seated ones. Seated tests run against the server-enforced readiness check.
 
-### IC-08 — Skill text
+### IC-09 — Skill text
 
 - **Purpose**: progress on assigned work uses `--relates-to`.
 - **Relevant requirements**: FR-009, SC-006
-- **Affected surfaces**: `internal/install/skills/agent-bus/shared.md`, `claude.md`, `codex.md`, and any skill-text golden test
+- **Affected surfaces**: `internal/install/skills/agent-bus/shared.md`, `claude.md`, `codex.md`; K-10
 - **Sequencing/depends-on**: none
-- **Risks**: none beyond keeping the provider variants consistent.
+- **Risks**: none.
