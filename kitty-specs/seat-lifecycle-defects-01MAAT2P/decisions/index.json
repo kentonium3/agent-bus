@@ -23,6 +23,31 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-20T22:55:38.521037Z",
+      "decision_id": "01MAATNX0SSEPY62MTMWGWYS4M",
+      "final_answer": "Seat record, then wake config, else refuse (AD-8). Planner's call under the lead's instruction to decide where the record settles it (m-u3k22afxpjuzo1jo3hxkne65xr); the record does not fully settle it because attended seats have no bus seat record, so the lead confirms or amends at the plan-review report.",
+      "input_key": "launch_workspace_source",
+      "mission_id": "01MAAT2PGWHHKBYG5MTJX9XDT7",
+      "mission_slug": "seat-lifecycle-defects-01MAAT2P",
+      "opened_by": "cli",
+      "options": [
+        "Bus seat record only",
+        "Seat record, then wake config, else refuse",
+        "Always require --workspace",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Where does launch print take the workspace from when --workspace is omitted?",
+      "rationale": null,
+      "resolved_at": "2026-12-20T22:55:42.339320Z",
+      "resolved_by": null,
+      "slot_key": "plan.launch.workspace-source",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAAT2PGWHHKBYG5MTJX9XDT7",
