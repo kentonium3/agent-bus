@@ -1,7 +1,15 @@
 ---
 work_package_id: WP10
 title: Docs, cross-platform acceptance and rollout notes (IC-01..IC-10)
-dependencies: [WP02, WP03, WP04, WP05, WP06, WP07, WP08, WP09]
+dependencies:
+- WP02
+- WP03
+- WP04
+- WP05
+- WP06
+- WP07
+- WP08
+- WP09
 requirement_refs:
 - NFR-004
 - C-004
@@ -9,9 +17,12 @@ requirement_refs:
 planning_base_branch: feat/seat-lifecycle-defects
 merge_target_branch: feat/seat-lifecycle-defects
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-lifecycle-defects. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-lifecycle-defects unless the human explicitly redirects the landing branch.
-subtasks: [T043, T044, T045, T046]
+subtasks:
+- T043
+- T044
+- T045
+- T046
 phase: Phase 4 — Docs, acceptance and rollout
-agent: claude
 history:
 - at: '2026-12-20T23:30:00Z'
   actor: system
@@ -19,9 +30,13 @@ history:
 agent_profile: implementer-ivan
 authoritative_surface: docs/
 create_intent: []
-execution_mode: planning_artifact
+execution_mode: code_change
 model: ''
-owned_files: [docs/concepts.md, docs/architecture.md, docs/collaboration.md, docs/design/state-machines.md]
+owned_files:
+- docs/concepts.md
+- docs/architecture.md
+- docs/collaboration.md
+- docs/design/state-machines.md
 role: implementer
 tags: []
 task_type: implement
