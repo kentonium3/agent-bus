@@ -139,9 +139,12 @@ an unrelated write to the credential store keeps the back-off. Runs for one
 conversation take turns on a local lock file,
 `<state>/statusline-lock/<conversation>.lock`, so overlapping redraws send at
 most one request before the marker exists; a run whose time is spent sends
-nothing and does not wait for the lock. Each session's status line therefore
-adds at most one failure to the `agent` lockout class per 5 minutes for each
-stored bearer; several sessions on one machine can each add one. The marker
+nothing and does not wait for the lock. Each `unauthenticated` reply the
+status line receives and records therefore stops it for 5 minutes for that
+stored bearer. A refusal the bus counted but whose reply never arrived (the
+provider ended the run first), or a marker that could not be written, does not
+stop the next run, so it can add another failure; several sessions on one
+machine can each add one. The marker
 and the lock file are its only writes, and neither holds a bearer.
 
 ## Notifications

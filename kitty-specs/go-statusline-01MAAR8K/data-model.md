@@ -24,3 +24,4 @@ No stored data changes. Two read models:
 
 ## Unknown-bearer back-off marker (local, FR-010)
 - `<state>/statusline/<conversation>` holds the session ID and the time of the first `unauthenticated` reply, written atomically with mode 0600. While it is younger than 5 minutes and names the same session ID as the local entry, the line is `not live` and no request is sent. A different session ID or an expired marker clears it. It holds no bearer and no secret.
+- **Amended 2026-12-20 (mission review, lead ruling m-selr6f2s8cu4yitcwbd31ckf3q):** the marker also holds `bearer_sha256`, the SHA-256 digest of the refused bearer (the digest the bus stores; it cannot authenticate). A marker whose session ID or bearer digest differs from the local entry is cleared, so a renewal or rejoin is checked on the next run. Runs for one conversation take turns on `<state>/statusline-lock/<conversation>.lock`; a run whose 2 s budget is spent sends nothing and does not wait for it.
