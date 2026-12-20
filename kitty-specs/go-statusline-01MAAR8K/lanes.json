@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "mission_slug": "go-statusline-01MAAR8K",
+  "mission_id": "01MAAR8KNBCCZQJ7892W0FDTT9",
+  "mission_branch": "kitty/mission-go-statusline-01MAAR8K",
+  "target_branch": "feat/go-statusline",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "internal/api/routes_test.go",
+        "internal/api/wake_self_lease_test.go",
+        "internal/buildgate/gates_test.go",
+        "internal/status/api.go",
+        "internal/status/wake_self.go",
+        "internal/status/wake_self_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-4a-contracts/contract-tests.md",
+        "docs/design/slice-4a-contracts/schemas/http/wake.self.request.schema.json",
+        "docs/design/slice-4a-contracts/schemas/http/wake.self.response.schema.json",
+        "docs/design/slice-4a-contracts/surfaces.md",
+        "docs/design/slice-4a-contracts/vectors/wake-status.json",
+        "docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json",
+        "docs/design/slice-5-contracts/schemas/local/log-line.schema.json",
+        "docs/design/target-design.md",
+        "docs/roadmap.md",
+        "internal/contracttest/gates/active_ids_test.go",
+        "internal/contracttest/gates/frozen_ids_test.go",
+        "internal/contracttest/gates/slice4b_pins_test.go",
+        "internal/contracttest/gates/testdata/freeze-rows.txt"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/design/slice-4a-contracts/schemas/cli/status.line.response.schema.json",
+        "internal/cli/commands.go",
+        "internal/cli/commands_test.go",
+        "internal/cli/render.go",
+        "internal/cli/statusline.go",
+        "internal/cli/statusline_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-12-20T22:29:09.163150+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "2fa2914bc0df525097e3fffba202c0fb73cf975d"
+}

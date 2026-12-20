@@ -57,6 +57,8 @@ func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	s.intervals.Retention = 600 * time.Second
 	return s
 }
-func (s *Service) Ops() []op.Op               { return append(s.observationOps(), s.wakeStatusOp()) }
+func (s *Service) Ops() []op.Op {
+	return append(s.observationOps(), s.wakeStatusOp(), s.wakeSelfOp())
+}
 func Families() []storage.Family              { return statusFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }

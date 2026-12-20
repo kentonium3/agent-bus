@@ -1,0 +1,111 @@
+{
+  "mission_slug": "go-statusline-01MAAR8K",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "`internal/cli/statusline.go:81\u2013101` decodes stdin and validates the exact `session_id` key, which `internal/cli/statusline.go:46\u201358` uses for the conversation lookup. `internal/cli/statusline_test.go:107\u2013114,137\u2013139` covers an unknown ID, invalid input, a wrong-case key, and a valid joined ID.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-20T23:22:17.335106+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "`internal/cli/statusline.go:58\u201374` returns `agent-bus: not joined` before any network call when neither a session nor a pending join matches. `internal/cli/statusline_test.go:107,176\u2013182` checks the exact line and zero requests.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-20T23:22:19.375247+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "`internal/cli/statusline.go:58\u201375` gives an existing session precedence, otherwise returning `joining <project>` for the newest scoped match or `joining` for an unscoped match. `internal/cli/statusline_test.go:115\u2013136,176\u2013182` checks both local-only outputs, request counts, and session precedence.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-20T23:22:21.453285+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "`internal/cli/statusline.go:75,138\u2013139,153\u2013166` combines local project and role with presence and fresh readiness from one `wake.self` GET. `internal/cli/statusline_test.go:39\u201344,137\u2013145,176\u2013182` checks the request, exact output, and count for fresh, stale, and absent readiness.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-20T23:22:23.483843+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "`internal/cli/statusline.go:24,39\u201342,75,138\u2013142` preserves local project and role and renders `bus unreachable` on a failed or timed-out request. `internal/cli/statusline_test.go:186\u2013198,205\u2013223` checks a closed port and a silent controller, including a 2.5-second bound for the latter.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-20T23:22:25.574209+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "`internal/cli/statusline.go:143\u2013149` maps `session_expired`, `not_member`, and `unauthenticated` to `not live`. `internal/cli/statusline_test.go:149\u2013154,281\u2013296` checks the rendered line, and `docs/design/slice-4a-contracts/vectors/wake-status.json:1744,1805` pins the expired and departed server cases.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-20T23:22:27.656785+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "`internal/status/wake_self.go:17\u201344` declares a session-only GET with no selector and `RenewNever`, reads by the authenticated session ID, and returns only presence and readiness in the data payload. `internal/status/wake_self_test.go:81\u201399` checks caller-only reads and selector rejection, while `internal/api/wake_self_lease_test.go:103\u2013127` checks unchanged session state and lapse at the original deadline.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-20T23:22:29.693092+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "The command row and renewal exception are at `docs/design/slice-1-contracts/surfaces.md:1644,413`, the response fields at `docs/design/slice-4a-contracts/schemas/http/wake.self.response.schema.json:49\u201368`, and freeze row D94 at `docs/design/slice-1-contracts/freeze.md:340`. `docs/design/target-design.md:992\u2013993` splits out the command, `docs/roadmap.md:25` records it, and `docs/design/slice-4a-contracts/vectors/wake-status.json:1618\u20131655` pins the GET and response schema.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-20T23:22:31.764031+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "manual",
+      "evidence": "Settings text prepared at the fix223 evidence directory, statusline-settings.md (Linux, macOS and Windows statusLine blocks plus the load note); Codex verifier found no PR body yet.",
+      "pass_fail": "deferred",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-20T23:22:51.708332+00:00",
+      "notes": "TODO: replace with a real acceptance criterion",
+      "deferral_reason": "FR-009 is satisfied by the PR body, which is opened after consolidate; verified when the PR is published.",
+      "deferral_follow_up": "https://github.com/kentonium3/agent-bus/issues/223"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "`internal/cli/statusline.go:25,116\u2013127,145\u2013147,189\u2013210` suppresses requests for five minutes after `unauthenticated` and clears the marker when the session or bearer changes. `internal/cli/statusline_test.go:286\u2013296,307\u2013333,346\u2013359` checks `not live`, request counts across expiry and rejoin, and one request across overlapping redraws. The accepted \u201conly local write\u201d wording drift is the per-conversation lock file documented at `docs/design/slice-4a-contracts/surfaces.md:140`.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:verifier",
+      "verified_at": "2026-12-20T23:22:34.924070+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

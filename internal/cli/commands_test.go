@@ -76,6 +76,7 @@ func TestCommandTable(t *testing.T) {
 		"project.roster conversation project role machine provider capability",
 		"wake.configure conversation conduct wake wake-group-progress",
 		"wake.status conversation project session include-departed",
+		"status.line",
 		"session.offer conversation selection project role",
 		"session.cancel intent",
 		"governance.inspect conversation project role scope base",
@@ -114,8 +115,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 50 {
-		t.Errorf("got %d result shape rows, want 50", len(resultShapes))
+	if len(resultShapes) != 51 {
+		t.Errorf("got %d result shape rows, want 51", len(resultShapes))
 	}
 }
 
