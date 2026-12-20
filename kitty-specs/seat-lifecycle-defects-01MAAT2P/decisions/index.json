@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-20T22:46:28.209943Z",
+      "decision_id": "01MAAT53KH8TS4G6EKHNXM89C1",
+      "final_answer": "Project and program scope for FR-001, FR-003 and FR-004; FR-002 is project-only by nature. Answered by the lead (requester) on the bus, 2026-12-20, message m-j4gkdljbaxhbc4emi7s4deen2z; if program scope needs a separate mechanism that materially grows the mission, raise it at plan time. Note: asked over the bus before this Decision Moment was opened; recorded afterwards.",
+      "input_key": "program_ack_scope",
+      "mission_id": "01MAAT2PGWHHKBYG5MTJX9XDT7",
+      "mission_slug": "seat-lifecycle-defects-01MAAT2P",
+      "opened_by": "cli",
+      "options": [
+        "Project scope only",
+        "Project and program scope",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Does the 12-18 ruling (a stale acknowledgement never blocks assignment or hides messages) also cover program-directive acknowledgements?",
+      "rationale": null,
+      "resolved_at": "2026-12-20T22:46:32.264904Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.program-acknowledgements",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAAT2PGWHHKBYG5MTJX9XDT7",
+  "version": 1
+}
