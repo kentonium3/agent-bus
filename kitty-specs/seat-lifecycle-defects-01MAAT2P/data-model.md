@@ -20,7 +20,7 @@ No new stored entities. One store format step (3 → 4) changes what existing ac
 - **Fields used**: session, scope (`project` or `program:<P>`), `digest`, `notified_digest`, acknowledged time.
 - **Standing**: `current` when `digest` equals the digest now served for the scope; `stale` otherwise.
 - **What standing gates after this mission**: project standing gates nothing. Program standing gates only the caller of program send, reply and history.
-- **Format 3 → 4 step**: every project-scope record's `digest` and `notified_digest` become the fixed marker `pre-formula-2`. That value never equals a served digest, so the record reads stale and the next republish notifies. Program-scope records are unchanged. Re-running the step changes nothing.
+- **Format 3 → 4 step (revised after round 2)**: every project-scope record keeps its old, valid SHA-256 `digest`. The digest no longer matches the new formula, so the record reads stale through the existing comparison. The step sets `state` to `stale` and clears `notified_digest` if the shape allows an empty value. If it does not, the field is left as it is: the served digest differs, so notice deduplication still lets the next notice through. No new value form is introduced, so the stored shapes keep their SHA-256 patterns. Program-scope records are unchanged. Re-running the step changes nothing.
 
 ## Program eligibility (split)
 
@@ -34,7 +34,14 @@ Neither predicate needs project standing.
 ## Stale-standing reference
 
 - **In a refusal that still depends on standing** (participant gate only): the refusal message names the session, role and scope whose acknowledgement is stale, e.g. `Session s-… (worker) has not acknowledged the current directive for program:<P>.` The same values appear in `data.stale: [{session, role, scope}]`.
-- **In the `acknowledgement_stale` warning**: `{code, message}` only (the existing warning shape). The message lists each of the caller's stale scopes with its inspect command.
+- **In the `acknowledgement_stale` warning**: `{code, message}` only, with the fixed catalogue text that points to `session status` (warnings carry only catalogue messages).
+- **In `session status`**: a new `stale_acknowledgements: [{scope, next_step}]` lists each of the caller's stale scopes with the exact inspect command. `attach` reads it to put the per-scope reminder into wake notifications.
+
+## Operational timers (new refresh path)
+
+- **What**: the project's `expiry` values the client uses (heartbeat, observation interval, lease).
+- **Refresh**: the session refresh (heartbeat) response and the continuity rejoin response both carry the current `expiry`. The client policy cache updates on any difference, and the supervisor restarts the dependent workers.
+- **Invariant**: a timer-only publish reaches every live seat within one heartbeat, with no acknowledgement.
 
 ## Roster candidate (changed)
 

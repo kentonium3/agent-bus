@@ -14,6 +14,7 @@ Four defects can silently cut a seat off from its lead (agent-bus#231 defects 3,
 5. **`launch print` never guesses the workspace.** A bus seat's workspace is authoritative. Otherwise the workspace recorded in the wake config is used. Otherwise the command refuses. The current directory is never used.
 6. **One confirm prompt per process.** The channel confirmation is held for the life of the supervisor and never re-prompted while one is outstanding. It is kept separate from the server's launch challenge, which is refreshed after every binding without prompting the operator.
 7. **Skill text.** Progress on assigned work is sent with `--relates-to <request>`.
+8. **Timers refresh on their own path.** Because timers leave the acknowledgement, heartbeat and rejoin responses carry the current timers, and the wake supervisor applies them (AD-10, added after round 2).
 
 ## Technical Context
 
@@ -35,7 +36,7 @@ The lead asked that calls be made here where the record settles them (assignment
 
 - **AD-1 Two digests.** The policy digest (`ProjectDigest`, compared with `approved_digest` at `internal/governance/publish.go:89`) is unchanged and still covers `expiry`, so the operator's approval still binds timers. Only the acknowledgement digests (`RoleDigests` and the effective role digest at `internal/governance/source.go:23`, `internal/membership/wiring.go:32`) exclude `expiry`. Source: #231 d3.
 - **AD-2 What counts as a timer.** The whole `expiry` object (`internal/core/types.go:69`). Role fields, exceptions and the project stay in. The program directive digest holds no timers and is unchanged.
-- **AD-3 Migration: mark old acknowledgements stale (lead to confirm).** A store step from format 3 to 4 rewrites each **project** acknowledgement's `digest` and `notified_digest` to a fixed pre-formula marker. The marker never equals a served digest, so the acknowledgement reads stale and the next republish notifies. Program acknowledgements are untouched. The step is offline, adjacent (`internal/storage/migrate/step.go:43`), idempotent, and has positive and negative vectors. Source: contract-standard.md:700 requires an explicit migration for any persisted change of meaning, with no dual reader. *Why not translate the digests:* computing the old effective digest needs live inputs (authenticated base, evaluation time, policy and restore generations; `internal/governance/exceptions.go:32`, `internal/membership/wiring.go:12`) that an offline step does not have, and doing it at runtime would be a dual reader. *Cost:* after upgrade, every seat reads stale once and re-acknowledges on its own. Under AD-4 and AD-5 nothing blocks meanwhile, and AD-6 reminds it.
+- **AD-3 Migration: mark old acknowledgements stale (lead to confirm; revised after round 2).** A store step from format 3 to 4 keeps each **project** acknowledgement's old, valid `digest`. An old-formula digest never equals a new-formula one, so standing reads stale through the existing comparison (`internal/membership/wiring.go:41`). The step sets the record's `state` to `stale` and clears `notified_digest`, so the next republish notifies. If the stored shape (`internal/membership/shapes.go:117-119`) does not allow an empty `notified_digest`, the step leaves the field as it is: the digest differs, so the notice deduplication at `internal/membership/standing.go:96` still lets a notice through. Program acknowledgements are untouched. The step is offline, adjacent (`internal/storage/migrate/step.go:43`), idempotent, and pinned by migrate → strict reopen → roster → snapshot/restore → acknowledge vectors. Source: contract-standard.md:700 requires an explicit migration for any persisted change of meaning, with no dual reader. *Why not translate the digests:* computing the old effective digest needs live inputs (authenticated base, evaluation time, policy and restore generations; `internal/governance/exceptions.go:32`, `internal/membership/wiring.go:12`) that an offline step does not have, and doing it at runtime would be a dual reader. *Cost:* after upgrade, every seat reads stale once and re-acknowledges on its own. Under AD-4 and AD-5 nothing blocks meanwhile, and AD-6 reminds it.
 - **AD-4 Project acknowledgement never gates.** Remove project standing from:
   - the caller gate `requireStanding` (`internal/messaging/gate.go:10`) on `message.send`, `message.reply`, `work.assign`, `work.begin`, `work.finish`, `work.defer` and their replay (`internal/api/retry.go:95`, `internal/messaging/defer.go:27`);
   - assignee eligibility (`internal/roster/eligibility.go:82`);
@@ -48,7 +49,10 @@ The lead asked that calls be made here where the record settles them (assignment
   - **Participant** (admitted plus current program acknowledgement): used for the caller of program send, reply and history.
 
   The participant refusal carries the stale party (FR-005). The reply path keeps target concealment for inaccessible parents but returns the caller's own acknowledgement refusal unconcealed (`messages.go:547-550`). Source: the lead's answer, 2026-12-20: messages addressed to the seat are never hidden. Removing the participant gate is a one-predicate change if the lead wants it.
-- **AD-6 Reminder.** The `instruction_changed` notice stays once per digest. A new catalogued warning, `acknowledgement_stale`, uses the existing `{code, message}` warning shape (`internal/contract/envelope.go:13`). Its message names each stale scope and its inspect command. It is added on every successful session-authenticated read by a stale session. The CLI accepts and renders it (`internal/cli/client.go:182`, `:243`, `:251`). `attach` appends the reminder to the wake notification it emits when its inbox poll returns the warning (`internal/wake/poller.go:130`).
+- **AD-6 Reminder (revised after round 2).** The `instruction_changed` notice stays once per digest. A new catalogued warning, `acknowledgement_stale`, has **fixed catalogue text** ("Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."), because warnings carry only catalogue messages (`internal/contract/envelope.go:42`, `internal/cli/client.go:243`, `:260`). It is added on every successful session-authenticated read by a stale session. The per-scope detail goes in the data:
+  - `session status` gains `stale_acknowledgements: [{scope, next_step}]`, where `next_step` is the exact inspect command for that scope.
+  - The CLI accepts and renders the new warning code (`internal/cli/client.go:182`, `:251`).
+  - `attach`, on seeing the warning in its inbox poll (`internal/wake/poller.go:130`), reads `session status` and appends one reminder line per stale scope to the wake notification it emits.
 - **AD-7 Attach terminal report.** On a terminal refusal, `attach` completes the MCP handshake if it has not yet done so (bounded wait). It then sends one final channel notification with `code`, `message` and `next_step`, writes `agent-bus: <code>: <message> Next: <next_step>` to stderr, and exits 2 as today. Source: channel notifications are what Claude shows in the conversation; stderr alone showed nothing on 2026-12-17.
 - **AD-8 Workspace source (lead to confirm).**
   - If the conversation has a bus seat with a workspace, that workspace is authoritative. An explicit `--workspace` must match it, or the command refuses with `workspace_mismatch`.
@@ -70,6 +74,18 @@ The lead asked that calls be made here where the record settles them (assignment
 
   After every successful binding (join or continuity rejoin), the supervisor reads the session's current server launch challenge (`internal/membership/join.go:531`, `internal/membership/seat_join.go:233`). While the local confirmation is confirmed, it restarts the readiness reporter with the current session, credentials and challenge (`internal/wake/timers.go:171`, `internal/membership/seat_evidence.go:239`). A server challenge refresh never prompts the operator.
   - *Note (lean):* a prompt lost before the operator saw it is not re-sent. Recovery is to restart the seat, and `wake status` shows `fresh=false`.
+- **AD-10 Timers refresh without acknowledgement (added after round 2).** Today a client learns new timers only through re-acknowledgement. The supervisor reads heartbeat and observation intervals from its policy cache (`internal/wake/timers.go:75`, `internal/cli/policycache.go:81`), which is filled only from join and acknowledgement responses. The continuity fast path returns `policy: null` (`internal/membership/join.go:586`). Once AD-1 stops timer changes from making acknowledgements stale, a running or rejoined seat would keep its old timers indefinitely.
+  - The fix: the heartbeat (session refresh) response and the continuity rejoin response both carry the current `expiry`.
+  - The supervisor updates its cache on any difference and restarts the heartbeat, observation and readiness workers that depend on it.
+  - This is the operational path for timers; acknowledgement is the path for instructions.
+
+### Smaller folds from round 2
+
+- **AD-4**: the continuity fast path's unconditional "current" acknowledgement write (`internal/membership/join.go:540`) becomes conditional. A rejoin never marks a stale acknowledgement current; only an actual acknowledgement does.
+- **AD-5**: the reply path checks the original author with the **admitted recipient** predicate (`internal/messaging/messages.go:559`). A current participant can reply to an author whose program acknowledgement went stale.
+- **AD-8**:
+  - The bus lookup uses the conversation's own local session bearer (`internal/cli/bearers.go:150`, `internal/cli/client.go:114`). An expired or missing session (`internal/api/pipeline.go:276`, `internal/membership/sessions.go:218`) means the lookup is unavailable, never that no seat exists. That leads to the `workspace_unverified` path, and no operator credential is assumed.
+  - Plain `launch print` writes its output through `TextOutput()` (`internal/install/launchprint.go:21`, `internal/cli/render.go:50`), so `workspace_unverified` goes to stderr before the command line is printed.
 
 ## Charter Check
 
@@ -193,6 +209,14 @@ No charter violations.
 - **Affected surfaces**: `internal/wake/supervisor.go`, `confirm.go`, `timers.go`; tests in `confirm_test.go`, `supervisor_test.go`; K-9
 - **Sequencing/depends-on**: IC-03 (both touch the supervisor's rejoin path)
 - **Risks**: tests reproduce more than one outstanding prompt on the base commit before the fix: repeated `session_expired` → rejoin for attended seats, and repeated launch-deadline expiry for seated ones. Seated tests run against the server-enforced readiness check.
+
+### IC-10 — Timers refresh without acknowledgement
+
+- **Purpose**: AD-10.
+- **Relevant requirements**: FR-001 (a timer change still takes effect without acknowledgement), NFR-001
+- **Affected surfaces**: `internal/membership/join.go` (continuity response), the session refresh handler and response schema; `internal/cli/policycache.go`; `internal/wake/timers.go`, `supervisor.go`; K-13
+- **Sequencing/depends-on**: IC-01 (must ship together, so no release drops the only timer refresh path)
+- **Risks**: restarting workers mid-flight must not double a heartbeat or drop a readiness report. Test a timer-only publish followed by a heartbeat, and a timer-only publish followed by a rejoin.
 
 ### IC-09 — Skill text
 

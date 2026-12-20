@@ -13,7 +13,11 @@ go test ./...   # full suite, including the contract vectors
 |-------|--------|
 | Republish with only `expiry` changed: role digests equal, no `instruction_changed`; with `instructions` changed: digests differ, one notice (reproduce first) | FR-001, SC-001 |
 | Program reconfigured with no directive change: digest equal (ratchet) | FR-001 (program half) |
-| Format 3 store migrated to 4: project acknowledgements read stale, program ones unchanged; re-run changes nothing; a corrupt record fails with `record_corrupt` | FR-001 (K-2) |
+| Format 3 store migrated to 4, then strict reopen, roster, snapshot/restore and acknowledge: project acknowledgements read stale with valid digests, program ones unchanged; re-run changes nothing; a corrupt record fails with `record_corrupt` | FR-001 (K-2) |
+| Timer-only publish, then a heartbeat: the supervisor runs at the new heartbeat cadence and readiness stays fresh, with no acknowledgement; same after a continuity rejoin (reproduce first: old cadence kept) | FR-001 (K-13) |
+| Continuity rejoin with a stale acknowledgement: the acknowledgement stays stale (not written current) | FR-004 |
+| A current participant replies to an author whose program acknowledgement went stale: succeeds | FR-003 |
+| `session status` for a stale session lists `stale_acknowledgements` with one inspect command per scope; the wake notification carries the same lines | FR-004 |
 | Stale lead assigns to a stale worker: succeeds (reproduce first: `acknowledgement_not_current`) | FR-002 |
 | Stale worker sends, replies, begins, finishes and defers: all succeed with `acknowledgement_stale` (reproduce first: `acknowledgement_required`) | FR-002, FR-004 |
 | Project message to a stale seat appears in its inbox (ratchet; already true) | FR-003 (project half) |

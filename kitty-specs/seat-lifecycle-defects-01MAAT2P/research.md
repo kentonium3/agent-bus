@@ -120,6 +120,24 @@ Listed in [contracts/contract-deltas.md](contracts/contract-deltas.md). Rule: sc
 
 Round 2 (the charter allows two per checkpoint) re-reviews the revised plan; its result is recorded in R-11.
 
+## R-11 Post-plan review, round 2 (2026-12-20)
+
+**Reviewer**: Codex CLI 0.164.0, `gpt-6.1-sol`, reasoning effort high, read-only (same model as round 1; the most capable available to this account).
+
+**Round-1 blockers**: 1, 2, 3, 4, 6 and 7 were reported resolved. Blocker 5 (the reminder) was reported partly resolved, because warnings carry only catalogue text (`internal/contract/envelope.go:42`, `internal/cli/client.go:243`, `:260`).
+
+| # | Severity | Finding | Disposition |
+|---|----------|---------|-------------|
+| R1-5 | Partly | Variable warning messages cannot travel | Folded: AD-6 now uses fixed warning text, puts per-scope detail in `session status`, and has `attach` read it for wake text; K-6 |
+| B1 | Blocker | A literal marker digest breaks the stored SHA-256 shapes (`internal/membership/shapes.go:117-119`, store schema `:63`), so upgraded stores would reopen as corrupt | Folded: AD-3 keeps the old valid digest (it is stale under the new formula), sets `state` stale, clears `notified_digest` where allowed; K-2 pins all three shape layers and migrate → reopen → roster → restore → acknowledge |
+| B2 | Blocker | With timers out of the acknowledgement, nothing refreshes client timers: the policy cache is filled only by join and acknowledgement (`internal/wake/timers.go:75`, `internal/cli/policycache.go:81`), and continuity returns `policy: null` (`internal/membership/join.go:586`) | Folded as AD-10, IC-10 and K-13: heartbeat and rejoin responses carry current timers. The planner widened the reviewer's framing: a running seat that never rejoins needs this too, not only rejoin |
+| B3 | Note | The reply path should check the original author as an admitted recipient (`internal/messaging/messages.go:559`) | Folded (AD-5) |
+| B4 | Note | The continuity fast path writes the acknowledgement current unconditionally (`internal/membership/join.go:540`) | Folded (AD-4) |
+| B5 | Note | `launch print`'s bus lookup credential and expired-session handling | Folded (AD-8) |
+| B6 | Note | Plain `launch print` bypasses envelope rendering, so the warning goes to stderr | Folded (AD-8) |
+
+**Status under the charter's lean rule**: this was the second and last allowed round. The two new blockers have folded fixes that no reviewer has yet checked. Per the charter, the lead decides whether to accept the folds with these notes, order a further review on a new reason, or park.
+
 ## Open items
 
 - AD-3 (stale-marking migration) and AD-8 (workspace source) are planner's calls; the lead confirms or amends them at the plan-review report.
