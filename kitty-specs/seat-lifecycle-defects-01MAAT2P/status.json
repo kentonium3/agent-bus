@@ -97,6 +97,9 @@
       "last_event_id": "01MABBR58DN707RGKCG2MWH6GH",
       "last_transition_at": "2026-12-21T03:53:58.285591+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Store format 4 (K-2/D95); 90bd31d7"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 3871784,
