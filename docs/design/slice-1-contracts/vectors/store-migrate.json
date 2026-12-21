@@ -581,7 +581,7 @@
     },
     {
       "id": "st-migrate-format-3-unchanged",
-      "title": "A current format-3 store is unchanged without a snapshot or journal entry",
+      "title": "A current format-4 store is unchanged without a snapshot or journal entry",
       "cites": [
         "CR-S5-7"
       ],

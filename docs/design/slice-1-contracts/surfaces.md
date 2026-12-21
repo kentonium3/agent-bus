@@ -303,8 +303,9 @@ intent and returns `retry_key_reused` (D90, agent-bus#176).
   current refusal is returned and the saved result is not disclosed. Otherwise
   the original status code, envelope and HTTP status are returned with
   `replayed: true`, plus the current-state members the operation names
-  (`work.begin` `current`). A replay writes only the
-  reservation's replay count; it renews no lease.
+  (`work.begin` `current`; `session.refresh`, and a `session.join` result
+  that carries a session, the project's current `expiry`, D102). A replay
+  writes only the reservation's replay count; it renews no lease.
 - Slice 1 has no in-progress reservations: a reservation is written only
   together with its committed result.
 - `observation.report` uses its `observation_id` as the key, in the same
@@ -1941,7 +1942,7 @@ agent-bus launch print --wake-config F [--resume] [--workspace P] [--json]
 |---|---|---|
 | `ok` | `F` was absent; minted and published | see below, `mode` `"new"` |
 | `unchanged` | `F` present (either mode) | see below |
-| `usage_invalid` | relative `F`; CR, LF, U+2028 or U+2029 in `F`, `P` or the resolved executable path; `P` not a directory | null |
+| `usage_invalid` | relative `F`; CR, LF, U+2028 or U+2029 in `F`, `P` or the resolved executable path; an empty `P` (a `P` that is not an existing directory is `workspace_missing`, step 4 above) | null |
 | `credential_missing` | no client configuration | null |
 | `unsafe_location` | `F` is not owner-only, or is a reparse point or link; on Windows, also when `F`'s existing immediate parent fails `platform.CheckOwnerOnly`: wrong owner, permissive DACL or reparse point (F-03, 2026-12-12); or the client configuration fails the owner-only check, passed through from the configuration read (post-merge review P-3, 2026-12-12) | `{"role": "wake_config", "path": <the refused path, F or its parent>}`, or `{"role": "config"}` for the client configuration |
 | `state_conflict` | `F` is not a wake file for `attach --conversation C`; or `--resume` with no `F` | null |
@@ -1975,7 +1976,7 @@ For `ok` and `unchanged`, `next_step` is null; the command is `data.command`. Wi
 
 ### Secrets (FR-005)
 
-The command reads no bearer store, registration secret, launch proof or channel state, and writes none of them to output. The wake file carries `command`, `args` and `env: {}` only.
+The command reads no registration secret, launch proof or channel state. From the bearer store it reads only the conversation's own session bearer, to ask the bus for the seat workspace (D100); never the base or operator bearer. It writes no secret to output. The wake file carries `command`, `args` and `env: {}` only.
 
 
 ## The wake channel: agent-bus attach
@@ -2152,7 +2153,9 @@ machine and one client profile; it does not stop other CLI commands for `C`
    already hinted, the next read waits `heartbeat_seconds` first.
    When an inbox read carries `acknowledgement_stale`, attach reads
    `session status` and appends one reminder line per stale scope, naming
-   its `next_step`, to the wake notification it emits (D98).
+   its `next_step`, to the wake notification it emits (D98). Each line
+   follows a newline and reads exactly
+   `agent-bus: instructions for <scope> changed; inspect them with <next_step>, then acknowledge.`
 6. **Exit.** Attach exits 0 when stdin closes and 2 after a refused join or
    an ended session (D99). Before exit 2 it completes the MCP handshake if
    it has not yet done so, waiting at most the provider handshake bound,

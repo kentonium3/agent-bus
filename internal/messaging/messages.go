@@ -319,9 +319,6 @@ func (s *Service) send(c *op.Call) (contract.Result, error) {
 	if !ok || request.Session != c.Principal.SessionID || request.Project != caller.Project {
 		return contract.Result{}, contract.Refuse(contract.CodeNotMember).WithData(data{"reason": "membership_changed"})
 	}
-	if err := s.requireStanding(c); err != nil {
-		return contract.Result{}, err
-	}
 	if request.RelatesTo != nil {
 		return s.sendRelated(c, caller, request)
 	}
@@ -503,9 +500,6 @@ func (s *Service) reply(c *op.Call) (contract.Result, error) {
 		Body    string `json:"body"`
 	}
 	if err := json.Unmarshal(c.Body, &request); err != nil {
-		return contract.Result{}, err
-	}
-	if err := s.requireStanding(c); err != nil {
 		return contract.Result{}, err
 	}
 	target, ok, err := s.loadMessageByID(c.Tx, request.ReplyTo)
