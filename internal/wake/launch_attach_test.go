@@ -95,7 +95,7 @@ func TestLaunchReadinessKeepsChallengePrivate(t *testing.T) {
 		ctx, cancel := context.WithCancel(testCtx)
 		var diagnostics bytes.Buffer
 		s := supervisor{local: local, client: client, conversation: conversation, second: 50 * time.Millisecond,
-			nonceDeadline: time.Now().Add(-time.Second), peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: &diagnostics}}
+			peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: &diagnostics}}
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -157,8 +157,7 @@ func TestLaunchReadinessKeepsChallengePrivate(t *testing.T) {
 			}
 		}
 
-		first, _ := notice()
-		deadline := time.Now().Add(defaultSeconds * s.second)
+		first, argv := notice()
 		if first == retryKey || first == expired {
 			t.Fatal("the handle reused the private retry key or an expired candidate")
 		}
@@ -169,22 +168,6 @@ func TestLaunchReadinessKeepsChallengePrivate(t *testing.T) {
 		consumed("the wrong answer")
 		quiet("after a wrong answer before expiry")
 
-		// The first handle, put in place after the last check before its deadline,
-		// is compared at the expiry check. It must not confirm, even though its
-		// private challenge was obtained; that check prompts again instead.
-		settle(time.Until(deadline) - time.Nanosecond)
-		must(t, local.WriteNonce(conversation, first))
-		settle(s.second / 4)
-		consumed("the expired handle")
-		select {
-		case req := <-observations:
-			t.Fatalf("an expired handle confirmed and reported %s", req.Operation)
-		default:
-		}
-		current, argv := notice()
-		if current == first {
-			t.Fatal("replacement confirmation reused the old handle")
-		}
 		echo := func(argv []string) {
 			t.Helper()
 			var stdout, stderr bytes.Buffer
@@ -193,13 +176,15 @@ func TestLaunchReadinessKeepsChallengePrivate(t *testing.T) {
 			}
 		}
 
-		// The replacement handle confirms and authenticates the current launch.
+		// The outstanding handle confirms and authenticates the binding's
+		// challenge (launch deadlines are owned by
+		// TestLaunchDeadlinesAndRejoinsKeepOnePrompt, D101).
 		echo(argv)
 		req := awaitEvent(t, ctx, observations, "confirmed channel readiness report")
 		digest := sha256.Sum256([]byte(proof))
-		expected, err := core.LaunchReadinessConfirmation(hex.EncodeToString(digest[:]), testLaunch, sessionID, currentChallenge, req.Body)
+		expected, err := core.LaunchReadinessConfirmation(hex.EncodeToString(digest[:]), testLaunch, sessionID, firstChallenge, req.Body)
 		must(t, err)
-		if req.Query["launch_id"] != testLaunch || req.Query["launch_nonce"] != currentChallenge || req.Query["launch_confirmation"] != expected {
+		if req.Query["launch_id"] != testLaunch || req.Query["launch_nonce"] != firstChallenge || req.Query["launch_confirmation"] != expected {
 			t.Fatal("observation did not authenticate the current launch and nonce")
 		}
 
@@ -210,7 +195,7 @@ func TestLaunchReadinessKeepsChallengePrivate(t *testing.T) {
 		consumed("the replayed handle")
 		quiet("right after a replayed handle")
 		req = awaitEvent(t, ctx, observations, "readiness report after a replayed handle")
-		if req.Query["launch_nonce"] != currentChallenge {
+		if req.Query["launch_nonce"] != firstChallenge {
 			t.Fatal("readiness after a replayed handle used a different challenge")
 		}
 		synctest.Wait()
