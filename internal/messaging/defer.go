@@ -24,9 +24,6 @@ func (s *Service) deferWork(c *op.Call) (contract.Result, error) {
 	if err := json.Unmarshal(c.Body, &request); err != nil {
 		return contract.Result{}, err
 	}
-	if err := s.requireStanding(c); err != nil {
-		return contract.Result{}, err
-	}
 	d, found, err := s.loadDelivery(c.Tx, request.Delivery)
 	if err != nil {
 		return contract.Result{}, err
@@ -76,12 +73,4 @@ func (s *Service) deferWork(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	return contract.Result{Code: contract.CodeOK, Data: data{"delivery": d.ID, "state": "pending"}}, nil
-}
-
-// A saved disposition still requires current instructions on replay.
-func (s *Service) replayDefer(c *op.Call, saved contract.Result) (contract.Result, error) {
-	if err := s.requireStanding(c); err != nil {
-		return contract.Result{}, err
-	}
-	return saved, nil
 }

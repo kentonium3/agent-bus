@@ -1,22 +1,8 @@
 package messaging
 
-import (
-	"errors"
+import "github.com/kentonium3/agent-bus/internal/api/op"
 
-	"github.com/kentonium3/agent-bus/internal/api/op"
-	"github.com/kentonium3/agent-bus/internal/contract"
-)
-
-func (s *Service) requireStanding(c *op.Call) error {
-	if s.deps.Standing == nil {
-		return errors.New("standing not wired")
-	}
-	standing, err := s.deps.Standing.Standing(c.Tx, c.Principal.SessionID)
-	if err != nil {
-		return err
-	}
-	if !standing.Current {
-		return contract.Refuse(contract.CodeAcknowledgementRequired)
-	}
-	return nil
-}
+// requireStanding no longer refuses: project acknowledgement is advisory and
+// gates no write (AD-4). Grants are still checked from current policy by the
+// pipeline. Delete it together with its last caller.
+func (s *Service) requireStanding(*op.Call) error { return nil }

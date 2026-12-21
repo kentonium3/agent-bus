@@ -20,7 +20,7 @@ func TestOperatorHandoffPrecedesRoleRouting(t *testing.T) {
 		{name: "operator first", to: []string{"role:operator", workerID}, pointer: "/to/0", found: true, live: true},
 		{name: "vacant role", to: []string{"role:operator"}, pointer: "/to/0", found: true},
 		{name: "absent role", to: []string{"role:operator"}, pointer: "/to/0"},
-		{name: "stale sender", to: []string{"role:operator"}, found: true, live: true, stale: true},
+		{name: "stale sender", to: []string{"role:operator"}, pointer: "/to/0", found: true, live: true, stale: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newMessagingTest(t)
@@ -46,9 +46,6 @@ func TestOperatorHandoffPrecedesRoleRouting(t *testing.T) {
 				"number": 1, "label": "Ask the operator directly; the bus has no verified route to a human in slice 1",
 				"command": nil, "approver": "operator",
 			}}}
-			if tc.stale {
-				code, want = contract.CodeAcknowledgementRequired, nil
-			}
 			before := f.storedRows()
 			f.refused("message.send", principal(leadID, "send"), discussionBody("question", tc.to...), nil, code, want, "")
 			f.assertRowsUnchanged(before)
