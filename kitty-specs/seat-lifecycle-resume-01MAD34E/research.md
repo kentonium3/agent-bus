@@ -234,3 +234,21 @@ Also fixed:
 - M-1's topology.
 
 **Mission C** (C1) is told: `resumeSeat` must admit an eligible rule-retired session, since today it requires a future `retire_deadline` and its reconnect hint is gone-only. It must also consume B's same-session eligibility decision and recheck launch evidence, and `seatSlot(reclaim)` must not subtract a slot that retirement already released.
+
+## R-17 Scoped round 3 (security deltas): dispositions
+
+Codex gpt-6.2-astra at xhigh effort, read-only, 2026-12-21, against 8f7b0c13. The lead scoped this round to four deltas (m-hpzw0heg1bb7h0b66zqp8cdg02). Verdict REJECT, with 5 blockers and 4 notes, all fixable inside the existing test owners. Each is folded in below, and the artifacts are revised to match.
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | Blocker: a quiet held poll's timeout snapshot uses `scanning=false`, like first admission (`api/longpoll.go:41`, `:62`) | Every post-wait snapshot is an internal recheck. `msg-held-read` gains a quiet-timeout case, and an independent reader asserts the caller stays away until its next external request |
+| 1n | Note: the rerun is triggered only for an away caller, but a pure read can meet an unswept `gone` row whose retirement is due | The writable rerun is triggered whenever `advance` has a due transition. `lx-away-overdue-pure-read` checks the effective retirement timestamp. The return vectors assert presence idle on a plain return and `working` when supplied |
+| 2 | Blocker: the operator roster has its own branch and schemas, and the CLI rejects `excluded` in operator responses (`roster/roster.go:97`; HTTP and CLI `project.roster.response.schema.json` :102, :116; `cli/shapes.go:73`) | Add an away-only projection to both operator schemas and the CLI validator. Quickstart row 21 runs through the operator CLI with one away and one live peer |
+| 2n | Note: forced cancel may skip the target lookup | `work-force-cancel-away` uses a still-leased delivery and an overdue, unswept target, then asserts the delivery is withdrawn and the target's lease is unchanged |
+| 3 | Blocker: conversation ownership spans `(agent, conversation)`, but the index key includes project and role (`surfaces.md:709`; `membership/sessions.go:152`; `join.go:276`) | Check conversation ownership across scopes, at resume redemption and at fresh admission. In `join-resume-conversation-taken`, the holder is in another role and the old role is free. `join-resume-away` asserts the away holder keeps its conversation |
+| 3n | Note: a revoked base's session bearer still resolves; "refused" alone doesn't prove removal superseded rule retirement | `join-resume-revoked-base` presents the still-resolvable session bearer after real base revocation and asserts credential recovery. `join-resume-wrong-session` uses an otherwise eligible caller. `join-resume-after-removal` asserts the removal effect and reads back `rule → deliberate` before attempting resume. Stale epoch stays with the issuer tests, and the lost reply with `rec-rejoin-rotation-lost` |
+| 4 | Blocker: `refusal_data.reason` rejects `session_retired` (`common.schema.json:1559`); in-window heartbeat with a taken slot or conversation has two answers | Admit `session_retired` in the shared enum. The fresh-conversation hint goes in `data.fresh_conversation: true` (the command itself is unchanged). The join-eligibility decision applies to every call: a heartbeat whose resume would be refused gets the `session_retired` refusal, not `session_expired`. The taken-conversation owner asserts the tag, `--project` and the hint |
+| 5 | Blocker: a direct `session join` can swallow the refusal and retransmit with the base bearer (`cli/join.go:410`) | The CLI handles the tagged refusal before the ordinary join fallback. It clears only the matching binding, using the exact-entry comparison (`cli/bearers.go:166`), so a newer binding survives a delayed reply. The `join-resume-retired-past-window` owner exercises both a direct join and a heartbeat-first start |
+| 5n | Note: A-5 isn't proved by strict reopen | K-2's migration fixture includes a format-4 row with a recent rule retirement and a valid deadline, and asserts `cause = deliberate` after migration |
+
+Under the lead's ruling, these are folded in without a fourth round. Each WP review and the post-merge Codex review check them.

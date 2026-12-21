@@ -33,13 +33,13 @@ Membership has one function, `advance(session, now)`, that the request path and 
 - `held_until` → `gone`;
 - `retire_deadline` → `retired`.
 
-The request is judged only after that. The request path tells three kinds of call apart:
+The request is judged only after that. The pipeline reruns authorization writable whenever `advance` has a due transition, not only for an away caller (R-17 #1n). The request path tells three kinds of call apart:
 
 | Call kind | Away session, `now < held_until` | Notes |
 |---|---|---|
 | First external admission (any session-authenticated operation) | Returns in place | The return is committed in its own step of the transaction. A business refusal of the operation rolls back only the operation, so the return stays |
 | Continuity `session join` | Returns with rotation (A-4) | |
-| Internal recheck (a held poll's rescan or final snapshot, a write-rollback re-auth) | Never returns | A held poll that meets an away caller ends with an empty page, and the client's next request returns it |
+| Internal recheck (a held poll's rescan or any post-wait snapshot including a quiet timeout, a write-rollback re-auth) | Never returns | A held poll that meets an away caller ends with an empty page, and the client's next request returns it |
 
 **Return.** Return sets `state = idle` and `presence = idle`, then applies any presence the operation supplies. The status line's `wake.self` is a genuine request, so it returns an away session; this is documented in IC-07.
 
@@ -62,7 +62,7 @@ The request is judged only after that. The request path tells three kinds of cal
 | `retired` with `cause = rule` | `session remove` or base revocation | `retired` | `retirement.cause` becomes `deliberate`. The result is an effect, not `unchanged` (R-14 finding 3) |
 | `gone` | Rule `retirement` | `retired` | `retirement = {rule, at: retire_deadline}`; occupancy and the conversation index are released, as today |
 
-A heartbeat from a rule-retired session within the window returns `session_expired`, whose next step is `agent-bus session join --conversation <C>`, so wake takes its existing continuity path (R-14 finding 5). Resume rechecks base revocation and the identity epoch at redemption.
+A call from a rule-retired session that **would** resume (within the window, slot free, conversation free across all scopes) returns `session_expired`, whose next step is `agent-bus session join --conversation <C>`, so wake takes its existing continuity path (R-14 finding 5). A call whose resume would be refused gets the `session_retired` refusal instead, so every call gets the same answer the join would (R-17 #4). Conversation ownership is checked per `(agent, conversation)` across every project and role (R-17 #3). The fresh-conversation hint is `data.fresh_conversation: true`. Resume rechecks base revocation and the identity epoch at redemption.
 
 ## Migration 4 → 5 (spec A-5)
 
