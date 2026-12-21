@@ -1824,7 +1824,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus controller run` | `controller.run` | `--root P` |
 | `agent-bus controller migrate` | `controller.migrate` | `--root P` |
 | `agent-bus install configure` | `install.configure` | `--origin URL --hat H --machine M --trust-root-file F [--operator-bearer-file F] [--connect HOST:PORT] [--wake-config F] [--provider-program F]` |
-| `agent-bus attach` | (none: the MCP stdio server, below) | `--conversation C [--channel-nonce N]` |
+| `agent-bus attach` | (none: MCP listener or local channel answer, below) | `--conversation C [--channel-nonce N]` |
 | `agent-bus identity issue` | `identity.issue` | `--max-registrations N --expires-in-seconds S --secret-out F` |
 | `agent-bus identity register` | `identity.register` | `--registration-secret-file F --provider P --model M [--capability C]...` |
 | `agent-bus identity revoke` | `identity.revoke` | one of `--agent A`, `--registration-key K` |
@@ -1877,7 +1877,8 @@ repeated builds `to`, `--body-file` supplies `body`, `--delivery` repeated
 builds `deliveries`, `--tracks` repeated builds `tracks`, `--wait` is `wait_seconds`, `--include-departed` is
 `include_departed=true`, `--effect-key`, `--reference` and `--note-file` fill `evidence`).
 `--channel-nonce` stays local and is never sent; `governance acknowledge`
-keeps it in the attempt record (R-10).
+keeps it in the attempt record (R-10). The wake channel's step 3 specifies
+how each command submits its local answer.
 At most one option may read stdin: two `-` values are `usage_invalid`.
 
 **Which bearer.** A command with `--conversation C` uses the session bearer
@@ -2177,8 +2178,8 @@ held by another live session on this machine; close the duplicate session, or
 restart the seat`, writes nothing to stdout, never answers `initialize`, makes no
 bus request, and exits 2. The holder is untouched. A restart whose old listener is
 exiting acquires the lock once that listener exits. Attach with `--channel-nonce`
-(one-shot channel confirmation) does not take the lock. The lock covers only one
-machine and one client profile; it does not stop other CLI commands for `C`
+(one-shot channel confirmation) does not take the conversation lock. The lock
+covers only one machine and one client profile; it does not stop other CLI commands for `C`
 (agent-bus#227).
 
 1. **MCP handshake.** To `initialize` it answers `{"protocolVersion":
@@ -2279,8 +2280,31 @@ machine and one client profile; it does not stop other CLI commands for `C`
    `$XDG_STATE_HOME/agent-bus/channel/<C>.nonce` as a candidate.
    `governance acknowledge` writes it after an `ok` acknowledgement and
    before making the newly minted session entry visible to attach.
-   The `attach` command with `--channel-nonce` writes the candidate and
-   exits 0 with no output. The option stays local to the CLI.
+   Under the channel lock, both commands first remove any old
+   `<C>.submission`, stopping with the local-state code if removal fails,
+   then write the candidate to `<C>.nonce` in its existing format.
+   `governance acknowledge` gets no receipt and does not wait.
+   `attach --channel-nonce` then publishes a fresh random submission id in
+   `<C>.submission` before releasing the channel lock. The option stays local.
+
+   The writer waits up to 2 seconds for its own `<C>.<id>.receipt`, which it
+   reads and deletes. One deadline from command entry bounds every lock wait.
+   With no receipt by the deadline, it withdraws its own submission id and
+   leaves the answer in place. A malformed argument is `usage_invalid`; an
+   unsafe or unwritable state file gives the existing local-state refusal
+   before any wait.
+
+   | Receipt | Exit | stdout | stderr |
+   |---|---|---|---|
+   | `accepted` | 0 | empty | empty |
+   | `already_confirmed` | 0 | empty | `agent-bus: this wake channel is already confirmed; nothing to do.` |
+   | `stale` | 2 | empty | `agent-bus: channel_answer_stale: <message> Next: <next_step>` |
+   | none within 2 s | 2 | empty | `agent-bus: channel_answer_not_consumed: <message> Next: agent-bus wake status --conversation C`, with the real conversation |
+
+   The message and next step come from the catalogue. The listener takes the
+   answer and its submission id, compares the answer and publishes the receipt
+   in one channel-lock scope. An answer without a submission id gets no receipt.
+   The listener never reads a receipt.
 
    Once the session is live, the running attach process compares any
    candidate against its outstanding in-memory nonce before sending another
@@ -2329,9 +2353,16 @@ machine and one client profile; it does not stop other CLI commands for `C`
    follows a newline and reads exactly
    `agent-bus: instructions for <scope> changed; inspect them with <next_step>, then acknowledge.`
 6. **Exit.** Attach exits 0 when stdin closes and 2 after a refused join or
-   an ended session (D100). Before exit 2 it completes the MCP handshake if
-   it has not yet done so, waiting at most the provider handshake bound,
-   then sends one final channel notification whose `params.meta` is
+   an ended session (D100). The provider handshake bound is 60 seconds from
+   when attach holds the conversation lock. If `notifications/initialized`
+   has not arrived by then, attach writes one stderr line,
+   `agent-bus: handshake_timeout: <catalogue message> Next: <catalogue next_step>`.
+   It writes nothing more to stdout, sends no channel notification, makes no
+   bus request and exits 2, releasing the conversation lock. A stdin close
+   before the bound still exits 0.
+
+   After the handshake completes, a refused join or an ended session gets
+   the D100 terminal report. Attach sends one final channel notification whose `params.meta` is
    `{"code": <catalogue code>, "message": <catalogue message>, "next_step":
    <next step text>}`, all strings like every channel meta value, and
    writes one stderr line `agent-bus: <code>: <message> Next: <next_step>`.
