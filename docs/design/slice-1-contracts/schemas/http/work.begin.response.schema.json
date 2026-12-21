@@ -27,7 +27,6 @@
             "unauthenticated",
             "internal_error",
             "retry_key_reused",
-            "acknowledgement_required",
             "busy"
           ]
         }
