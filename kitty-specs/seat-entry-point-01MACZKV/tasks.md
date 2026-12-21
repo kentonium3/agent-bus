@@ -88,7 +88,7 @@ T004 Repo pointers, questions, list and alert contracts (WP01)
 T005 Service, consent and provider boundary contracts (WP01)
 T006 Catalogue, mirrors, runners and one D110 freeze row (WP01)
 
-**Owns**: `docs/design/slice-1-contracts/**`, `docs/design/slice-4-contracts/**`, `docs/design/slice-4a-contracts/**`, `docs/design/slice-6-contracts/**`, `internal/contract/**`, `internal/core/types.go`, `internal/contracttest/gates/**`, `internal/contracttest/run/**`, `internal/wake/tools.go`, `internal/wake/tools_test.go`, `internal/wake/testdata/tool-schema-bundles.json`.
+**Owns**: `docs/design/slice-1-contracts/**`, `docs/design/slice-4-contracts/**`, `docs/design/slice-4a-contracts/**`, `docs/design/slice-6-contracts/**`, `internal/contract/**`, `internal/core/types.go`, `internal/contracttest/gates/**`, `internal/contracttest/run/**`, `internal/wake/tools.go`, `internal/wake/tools_test.go`, `internal/wake/testdata/tool-schema-bundles.json`, and the two slice-5 schemas above.
 **Dependencies**: none. **R-17 allocation**: 180 non-test Go lines; +20% allowance 216. **Risks**: Contract breadth can hide a missing mirror. Use the C-1..C-17 checklist, one D110 row and explicitly assigned downstream behavioural vectors. Keep the prompt below 700 lines; split only with planner-approved disjoint ownership.
 **Directive 6**: Close codes, shapes, authority, command context and vector outcomes for each mechanical decision; D110 is one append-only freeze row.
 
@@ -300,6 +300,7 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
 - WP01 may update the two hard-coded counts in `internal/schemacheck/check_test.go`, which no package owns.
 - WP01 may raise the exact contract budget and the wake cap in `internal/buildgate/gates_test.go` by exactly the measured delta. WP12 still owns that file and reconciles every cap at the end.
 - `internal/messaging/messages.go` joins WP09's files, for the stored alert decoder.
+- WP01 owns `docs/design/slice-5-contracts/schemas/local/log-line.schema.json` and `docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json`, and adds `seat_unready` and `seat.questions` to their closed lists (lead ruling, 2026-12-21, m-lmwp3vsdpyg5ef7e6nqqz5jyrp). Missions B and #252 add to the same lists.
 - Contracted vectors that wait on later work are held back with `ci: false` and the note "Expected red until WPnn.", naming the package that turns them on.
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
