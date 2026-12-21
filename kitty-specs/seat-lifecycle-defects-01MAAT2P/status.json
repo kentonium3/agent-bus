@@ -313,7 +313,7 @@
     },
     "WP10": {
       "actor": "user",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": "claude:claude-opus-5-5:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -342,9 +342,9 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "approved"
       },
-      "role": "reviewer",
-      "shell_pid": 3858880,
-      "shell_pid_created_at": "1797859363.8",
+      "role": "implementer",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
         "T043": "done",
         "T044": "done",
