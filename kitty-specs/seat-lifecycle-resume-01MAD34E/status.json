@@ -1,7 +1,7 @@
 {
-  "event_count": 18,
-  "last_event_id": "01MADCTGBVBN18EA68NP440HNY",
-  "materialized_at": "2026-12-21T22:51:12.635109+00:00",
+  "event_count": 20,
+  "last_event_id": "01MADCTKZ4A1NP1JH09GQVTE2F",
+  "materialized_at": "2026-12-21T22:51:16.241563+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-resume-01MAD34E",
   "mission_type": "software-dev",
@@ -13,21 +13,21 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 10
+    "planned": 9
   },
   "work_packages": {
     "WP01": {
-      "actor": "codex",
-      "agent": null,
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "planned",
-      "last_event_id": "01MADCTGBVBN18EA68NP440HNY",
-      "last_transition_at": "2026-12-21T22:51:12.635109+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MADCTKZ4A1NP1JH09GQVTE2F",
+      "last_transition_at": "2026-12-21T22:51:16.241563+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-21T22:37:49Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1815274 – Out-of-map edits (2b0533d3):\n- not_member next-step text in 27 steps across 11 vector files (slices 1, 4, 4a and 5), with the lead's K-10 wording (m-j9yi9p9y0nv6h17p75kph8r5i3); WP02 owns the vector files.\n- internal/contracttest/gates/frozen_fields_test.go: applyFrozenAwayResume, a gate exception for that text in 12 frozen vector steps.\n- internal/core/types_test.go: TestViewMembers compares the required view members (optional away and retirement on session_view); WP03 owns core.\nDecisions: D-7 (lead-agreed): the four session members and the away counter are optional until WP03 makes them required with format 5. D-1: format const stays 4.",
@@ -46,8 +46,8 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "shell_pid": 3084510,
+      "shell_pid_created_at": "1797893469.07",
       "subtasks": {
         "T001": "planned",
         "T002": "planned",
