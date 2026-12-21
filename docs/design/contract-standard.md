@@ -220,7 +220,7 @@ An example refusal, as written to stdout under `--json`:
   "code": "not_member",
   "message": "The session is not a member of this conversation.",
   "data": null,
-  "next_step": { "text": "Ask the project lead to add this session, then send again.", "command": null },
+  "next_step": { "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.", "command": null },
   "warnings": [],
   "exclusions": []
 }
@@ -405,7 +405,7 @@ sessions), `credentials`, `install` (install, update, rollback), `lifecycle`
 | `unauthenticated` | 401 | no | The credential is not valid for this bus. | Ask the operator for a current credential. | credentials |
 | `session_expired` | 401 | no | The session's lease has ended. | Join again. | store |
 | `forbidden` | 403 | no | The credential does not allow this action on this resource. | Ask the operator or lead for the capability in `data.capability`. | credentials |
-| `not_member` | 403 | no | The session is not a member of this conversation. | Ask the project lead to add this session, then send again. | store |
+| `not_member` | 403 | no | The session is not a member of this conversation. | Run next_step.command when one is given; otherwise stop and report it to the project lead. | store |
 
 ### State (`refused`, exit 2)
 

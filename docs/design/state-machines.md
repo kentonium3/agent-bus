@@ -68,21 +68,32 @@ its rows by number (E1 to E14, cases A1 to G).
 A session is one provider conversation's membership in one project and role on
 one bus. It is created when the join flow ends in `joined`. The charter's
 leases (`working`, `idle`, `gone`) are its presence states (section 10).
+`away` (D109) sits between live and `gone`: the lease lapsed, no stop is
+confirmed, and the session keeps its slot, conversation, seat and claims
+until `held_until`, which is `away_since` plus the away hold.
 
 ```mermaid
 stateDiagram-v2
     [*] --> idle : join flow reaches joined
     idle --> working : activity with presence working
     working --> idle : refresh idle, or last work claim released
-    idle --> gone : lease deadline passed
-    working --> gone : lease deadline passed
+    idle --> away : lease deadline passed
+    working --> away : lease deadline passed
+    away --> idle : own request before held_until, or session join
+    away --> gone : held_until passed
+    idle --> gone : confirmed stop
+    working --> gone : confirmed stop
+    away --> gone : confirmed stop
     gone --> idle : rejoin from the same conversation
     gone --> retired : gone longer than the retirement window
+    retired --> idle : rule-retired, session join within the resume window
     idle --> left : session leave
     working --> left : session leave
+    away --> left : session leave
     gone --> left : session leave
     idle --> retired : session remove, or base credential revoked
     working --> retired : session remove, or base credential revoked
+    away --> retired : session remove, or base credential revoked
     left --> [*]
     retired --> [*]
 ```
@@ -92,11 +103,19 @@ stateDiagram-v2
 | none | Join flow reaches `joined` | `idle` | The mint guards of the join flow (digest, approval, slot) | Lease starts. The session secret's hash is registered with `identity`. A seat whose launch id the join carried stays `starting` until a fresh positive wake observation from this conversation, then becomes `ready`, or `paused` when the operator hold was set while it was `starting` (seat machine). A hold carried forward from an earlier launch never reaches this row: a start on a held `vacant` seat is refused with `operator_stopped`, so no launch begins under an inherited hold. |
 | `idle` | Authenticated activity with presence `working` (`session refresh`, `work begin`) | `working` | Caller is the session | Lease renewed. |
 | `working` | `session refresh` with presence `idle`, or the last held work claim is finished or deferred | `idle` | Caller is the session | Lease renewed. |
-| `idle`, `working` | Rule: lease deadline passed without renewal | `gone` | None | Every work claim the session holds goes to `stalled` (delivery D6). Handover state is not touched. The roster excludes the session. A bound seat becomes `uncertain`, or `vacant` only if the backend confirms both that the process is absent and that the dispatch ended (seat machine). An operator hold on the seat is kept. |
-| `gone` | `session join` from the same agent and conversation, for the same project and role, with authenticated continuity | `idle` | Continuity as defined in the join flow (for a native session, authenticated by the gone session's own bearer; the base bearer alone is `state_conflict`). A stale acknowledgement does not hold the rejoin (D97) | A new session secret is registered. Stalled claims stay stalled until resumed or reconciled. The acknowledgement keeps its standing: a rejoin never marks a stale one current. The result carries the project's current `expiry` (D103). |
-| `gone` | Rule: gone longer than the retirement window (stale-session expiry) | `retired` | None | Live authority ends. History, authorship, addressed mail and open obligations are kept for the lead's disposition. |
-| `idle`, `working`, `gone` | `session leave` | `left` | Caller is the session | Access is revoked. In the same transaction every work claim the session holds goes to `stalled` (delivery D6). `data.effects` lists open obligations as `kept`. |
-| any non-terminal | `session remove` by the lead or operator, or revocation of the base credential | `retired` | Caller holds the remove capability for the project | In the same transaction every work claim the session holds goes to `stalled` (delivery D6). `data.effects`: session record retired (kept, not deleted), access revoked, mail kept (contract standard, required vector 2). |
+| `idle`, `working` | Rule `session_lease`, or lazily on any request: the lease deadline passed and the backend has not confirmed a stop | `away` | None | `away_since` is the lease deadline and `away_episode` is incremented. The `away_hold` deadline is written at `held_until`. The `session_away` alert record is created. The session's `inactive` and `not_begun` deadlines are deleted, the active `inactive` stall on each leased claim ends (its published message stays as history) and open unpublished episodes close. Claims stay `leased` (delivery D6). Lead absence opens once if no other lead is live. Owned commitments pause with source `away`. The seat and occupancy are unchanged, and the roster excludes the session. |
+| `away` | Any request authenticated by the session's own bearer on a session route, other than an internal recheck (a held poll's rescan or post-wait check, or a write's rollback re-authorization) | `idle` | `now < held_until` | Authorization reruns writable and commits the return in its own step, so a business refusal of the request leaves the session returned. A lease starts, `away_hold` is removed, `away_since` is cleared and `returned_at` is set. The leased `inactive` and pending `not_begun` clocks are re-armed from the return time with a new alarm episode; no work activity is written. `state` and `presence` become `idle`, then take any presence the request supplies. A commitment pause with source `away` clears. Lead arrival runs if it is the lead. Same credential, same `incarnation`. The `session_away` alert record is kept until published. |
+| `away` | `session join` with authenticated continuity | `idle` | `now < held_until`; the session's own bearer | As the row above, except that the credential rotates and `incarnation` is incremented. Omitted project, role and workspace are taken from the session. The result carries the project's current `expiry` (D103). |
+| `away` | Rule `away_hold`, or lazily on any request: `now` is at or past `held_until` | `gone` | None | Dated at `held_until`. Every work claim the session holds goes to `stalled` (delivery D6) and pending work raises `assignee_gone`. Handover state is not touched. A bound seat becomes `uncertain`, or `vacant` only if the backend confirms both that the process is absent and that the dispatch ended (seat machine). An operator hold on the seat is kept. `retire_deadline` is `held_until` plus `retirement_seconds`. The `away` commitment pause clears and the ladder proceeds as for gone. Lead absence is not reopened. |
+| `idle`, `working`, `away` | Confirmed stop (seat evidence, `stopped=true`) | `gone` | None | The `gone` effects of the row above, dated from the accepted stop evidence and not from the old lease deadline. From `away` it also removes `away_hold` and clears the `away` pause in the same transaction. |
+| `gone` | `session join` from the same agent and conversation, for the same project and role, with authenticated continuity | `idle` | Continuity as defined in the join flow (for a native session, authenticated by the gone session's own bearer; the base bearer alone is `state_conflict`). A stale acknowledgement does not hold the rejoin (D97) | A new session secret is registered and `incarnation` is incremented. Stalled claims stay stalled until resumed or reconciled. The acknowledgement keeps its standing: a rejoin never marks a stale one current. The result carries the project's current `expiry` (D103). |
+| `gone` | Rule: gone longer than the retirement window (stale-session expiry) | `retired` | None | `retirement` is `{cause: rule, at: retire_deadline}`. Live authority ends, and occupancy and the conversation index are released. History, authorship, addressed mail, stalled claims, pending assignments and open obligations are kept. |
+| `retired`, cause `rule` | `session join` with authenticated continuity, by the session's own bearer and conversation | `idle` | `now` is at most `retirement.at` plus the resume window (inclusive); the role's slot is free; the conversation is held by no other session of the agent in any project or role; base revocation and the identity epoch are rechecked | As a gone rejoin. `retirement` is cleared, and occupancy and the conversation index are taken again. Stalled claims and pending assignments were kept by retirement and are continued through `work begin` with evidence. |
+| `retired`, cause `rule` | `session join`, or any other call, when the row above's guard fails | unchanged | Past the window, or the slot or the conversation is taken | Refused `not_member` with `data.reason` `session_retired` and `next_step.command` `agent-bus enroll advance --conversation <C> --project <P> --role <R>`; `data.fresh_conversation` is true when the old conversation is taken. There is no resume past the window and no operator approval that grants one. |
+| `retired`, cause `deliberate` | `session join`, or any other call | unchanged | None | The same refusal and command. A revoked base credential or a stale identity epoch fails authentication first and goes to credential recovery, not enrolment. |
+| `retired`, cause `rule` | `session remove`, or revocation of the base credential | `retired` | As for `session remove` | `retirement.cause` becomes `deliberate`. The result is an effect, not `unchanged`. |
+| `idle`, `working`, `away`, `gone` | `session leave` | `left` | Caller is the session | Access is revoked. In the same transaction every work claim the session holds goes to `stalled` (delivery D6). `data.effects` lists open obligations as `kept`. |
+| any non-terminal, including `away` | `session remove` by the lead or operator, or revocation of the base credential | `retired` | Caller holds the remove capability for the project | `retirement` is `{cause: deliberate, at: now}`. From `away`, `away_hold` is removed and the `away` pause clears. In the same transaction every work claim the session holds goes to `stalled` (delivery D6). `data.effects`: session record retired (kept, not deleted), access revoked, mail kept (contract standard, required vector 2). |
 | any non-terminal | Offline `controller restore`, rule `restore` (CR-S5-4) | `retired` | Verified snapshot and confirmed restore under the root lock | Access is revoked and held claims are stalled as for `identity.revoke`. The restore transaction stalls open work before retiring sessions. |
 
 A session stays live while its lease is renewed. Nothing about a delivery's
@@ -346,14 +365,14 @@ stateDiagram-v2
 |---|---|---|---|---|---|
 | D1 | none | Send commits (E3) | `pending` | One per resolved recipient session | |
 | D2 | `pending` | `message ack` naming the delivery id | `acknowledged` | Caller is the recipient session; the delivery is not a work request | `ok`. A work request is refused with `state_conflict`, next step `agent-bus work begin`. |
-| D3 | `pending` | `work begin` | `leased` | Caller is the addressed assignee session; **obligation `open`**. A stale acknowledgement does not refuse (D97). | `ok`. The claim lasts while the holder's session lease is live. Any handover state is irrelevant. |
+| D3 | `pending` | `work begin` | `leased` | Caller is the addressed assignee session; **obligation `open`**. A stale acknowledgement does not refuse (D97). | `ok`. The claim lasts while the holder's session lease is live, and while the holder is `away` before `held_until` (D109). Any handover state is irrelevant. |
 | D4 | `leased` | `work finish` | `acknowledged` | See obligation O2 | Same transaction as the reply and the obligation's close. |
 | D5 | `leased` | `work defer` | `pending` | Holder states that no external effect started | `ok`. The disposition is recorded with the delivery. |
-| D6 | `leased` | The holder session went `gone` (rule), or left, was removed or had its base credential revoked (in that transaction) | `stalled` | None | Never requeued automatically. `manager` alerts the lead. A claim is never left `leased` by a holder without live authority, so a forced cancel (D10) always finds it. |
+| D6 | `leased` | The holder session went `gone` (rule `away_hold` at `held_until`, or a confirmed stop), or left, was removed or had its base credential revoked (in that transaction) | `stalled` | None | Never requeued automatically. `manager` alerts the lead. A claim may stay `leased` while its holder is `away` with `now < held_until` (D109); otherwise a claim is never left `leased` by a holder without live authority. A forced cancel (D10) finds it in either case. |
 | D7 | `stalled` | `work begin` by the same agent conversation that held the claim, after rejoin with authenticated continuity, **with evidence that another submission is safe** (`holder_no_effect` from that conversation, `destination_absent` with the effect key, or `destination_idempotent` with the key and the destination's reference) | `leased` | **Obligation `open`** | `ok`; the evidence is recorded on the delivery. Without it, `state_conflict` and the delivery stays `stalled`: the first attempt's effect is uncertain, so a resumed claim never repeats it blind (WP17 ARCH-07). Finishing from the recovered result (D8) needs no new lease. |
 | D8 | `stalled` | `work finish` with the recovered outcome and evidence that supports it: `completed` needs `recovered_result`; `failed` needs `holder_no_effect` (holder's conversation) or `destination_absent` with the effect key (WP17 XV-16) | `acknowledged` | As O2, except that the claim is stalled instead of held; caller is the assignee conversation with continuity; **obligation `open`** | The reply, the evidence, the obligation's close and the acknowledgement commit together. |
 | D9 | `stalled` | `message reconcile` with outcome `safe_to_retry` | `pending` | **Obligation `open`**; the retry evidence rule below; caller is the assignee conversation or the project lead | Same delivery id. Without sufficient evidence, refused with `state_conflict` and the delivery stays `stalled`. |
-| D10 | `stalled` | `work cancel` with force | `withdrawn` | See obligation O6 | Terminal, and records the external effect as `unknown`, so the uncertainty stays in history. A withdrawn delivery can never be requeued or begun. |
+| D10 | `stalled`, or `leased` by an `away` holder | `work cancel` with force | `withdrawn` | See obligation O6 | Terminal, and records the external effect as `unknown`, so the uncertainty stays in history. A withdrawn delivery can never be requeued or begun. |
 | D11 | `pending` | `work cancel` by the lead before `work begin` | `withdrawn` | See obligation O4 | |
 
 There is no `done` outcome for a stalled work delivery: the only way to say the
@@ -470,7 +489,7 @@ stateDiagram-v2
 | O3 | `open` | `work finish` with outcome `cancelled` | `cancelled` | As O2, and a cancel was requested. |
 | O4 | `open` | `work cancel` by the lead while the delivery is `pending` | `cancelled` | Caller is the requesting lead. The delivery is `withdrawn` (D11). |
 | O5 | `open` | `work cancel` by the lead after `work begin` | `open` | Records a cancel request and delivers a system message to the assignee. Cooperative: the obligation may still end `completed` or `failed`, and status reports what happened, not what was asked. |
-| O6 | `open` | `work cancel` with force | `cancelled` | Allowed only when the assignee session is `gone`, `left` or `retired`, or the delivery is `stalled`. A stalled delivery becomes `withdrawn` with its external effect recorded as `unknown` (D10). |
+| O6 | `open` | `work cancel` with force | `cancelled` | Allowed only when the assignee session is `away`, `gone`, `left` or `retired` in its effective state at the request time, or the delivery is `stalled`. A stalled delivery, or one still `leased` by an away assignee, becomes `withdrawn` with its external effect recorded as `unknown` (D10). The cancel withdraws the named delivery only and never returns or changes the assignee's session (D109). |
 
 **What never discharges an obligation:** a progress, question or blocker
 message; a discussion `reply` (one whose `reply_to` is a discussion message);
@@ -760,11 +779,13 @@ defaults below are the slice's.
 
 | Rule | Default | Applied by | Effect |
 |---|---|---|---|
-| Session lease | 90 seconds; renewed by authenticated activity, reads included (WP18 FR-01), and by the wake channel's heartbeat every 30 seconds | `membership` | `idle` or `working` to `gone` |
-| Stale-session retirement | 7 days `gone` | `membership` | `gone` to `retired`; history kept |
+| Session lease | 90 seconds; renewed by authenticated activity, reads included (WP18 FR-01), and by the wake channel's heartbeat every 30 seconds | `membership` | `idle` or `working` to `away` |
+| Away hold | 72 hours from the lapse; an admin setting, not governance data | `membership` | `away` to `gone` at `held_until`, with the effects `gone` has always had |
+| Stale-session retirement | 7 days `gone`, counted from `held_until` after a lapse | `membership` | `gone` to `retired`; history and work kept |
+| Resume window | 7 days from the rule retirement, inclusive; an admin setting, not governance data | `membership` | A rule-retired session resumes through `session join`; past it, the session enrols fresh |
 | Observation freshness (component health, wake readiness, dispatcher health) | Three missed stated intervals | `status` | The fact reads as stale, then `unknown`; a departed process is never shown idle. The same rule as the session lease |
 | Handover lease | 5 minutes | `messaging` | `handing` to `handover_uncertain` (H3) |
-| Work claim | While the holder's session lease is live | `messaging` | `leased` to `stalled` (D6) |
+| Work claim | While the holder's session lease is live or the holder is `away` before `held_until` | `messaging` | `leased` to `stalled` (D6) |
 | Join intent | 30 minutes without progress | `membership` | `expired` |
 | Launch join deadline | 120 seconds after dispatch | `membership` | `starting` to `uncertain`; to `vacant` only on backend confirmation |
 | Stall windows | Not begun 15 minutes after assignment; no activity from the assignee for 60 minutes on begun work; any `stalled` delivery or uncertain handover at once | `manager` | An alert to the lead; no transition |

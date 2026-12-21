@@ -212,9 +212,11 @@ Every request passes these checks in order; the first failure answers.
      `governance.acknowledge` accepts a base bearer for a join intent or a
      live session bearer for its own scope. A session bearer on an
      operator-only route is `forbidden` in every session state.
-     `session.join` accepts a session bearer only as a `gone` session's proof
-     of continuity ([Join flow](#join-flow)); the bearer of a live, `left`
-     or `retired` session there is `forbidden`, with `data.capability` `base`.
+     `session.join` accepts a session bearer only as proof of continuity
+     from an `away` or `gone` session, or from a `retired` one
+     ([Join flow](#join-flow), D109); the bearer of a live or `left`
+     session there is `forbidden`, with `data.capability` `base`. A `retired`
+     session's join gets the answer of step 3c.
      This check runs before decoding, so a wrong kind with an invalid body
      is `forbidden`.
    - **3c. Session state, on session routes only.** A session route is one
@@ -222,8 +224,14 @@ Every request passes these checks in order; the first failure answers.
      or operator` and live-session acknowledgement included). There, a
      session bearer of a `gone` session is
      `session_expired` (401, `WWW-Authenticate: Bearer`, command
-     `agent-bus session join`), and of a `left` or `retired` session is
-     `not_member` (403).
+     `agent-bus session join --conversation <C>`, with the session's own
+     conversation reference), and of a `left` session is `not_member` (403).
+     An `away` session's first request before `held_until` returns it in
+     place and proceeds ([Sessions](#sessions), D109). A `retired` session
+     that would resume answers `session_expired` with the same command. One
+     whose resume would be refused answers `not_member` with `data.reason`
+     `session_retired` on every call, the join included, so every call gets
+     the answer the join would give.
 4. **Decoding** (POST bodies), strictly:
    - not JSON, or more than one document: `request_invalid`, pointer `""`,
      reason `not_json`;
@@ -348,9 +356,10 @@ absolute server times.
 
 | Rule name | Applies when | Effect |
 |---|---|---|
-| `session_lease` | an `idle` or `working` session's `lease_deadline` passes | the session becomes `gone`, `retire_deadline` = `lease_deadline` + retirement, its lease deadline entry is replaced by its retirement entry, and every delivery it holds `leased` becomes `stalled` with its claim kept, all in the same transaction |
+| `session_lease` | an `idle` or `working` session's `lease_deadline` passes and no stop is confirmed | the session becomes `away` with `away_since` = `lease_deadline` and `away_episode` incremented, its lease deadline entry is replaced by its `away_hold` entry at `held_until` (`away_since` + the away hold), its `session_away` alert record is created, and every delivery it holds stays `leased`, all in the same transaction (D109) |
+| `away_hold` | an `away` session's `held_until` passes | the session becomes `gone` at `held_until`, `retire_deadline` = `held_until` + retirement, its `away_hold` entry is replaced by its retirement entry, and every delivery it holds `leased` becomes `stalled` with its claim kept, all in the same transaction |
 | `holder_gone` | (the name recorded on each delivery a departure stalls) | consumption `leased` to `stalled` |
-| `retirement` | a `gone` session's `retire_deadline` passes | the session becomes `retired`; its bearer then answers `not_member` |
+| `retirement` | a `gone` session's `retire_deadline` passes | the session becomes `retired` with `retirement` = `{cause: "rule", at: retire_deadline}`; its bearer then answers `session_expired` while a resume would succeed and `not_member` otherwise ([Sessions](#sessions)) |
 | `intent_deadline` | a non-terminal join intent's deadline passes | the intent becomes `expired` |
 | Authentication lockout | 5 counted authentication failures in 15 minutes per server-observed peer and route class | lock that peer out of that class for 15 minutes. Successful authentication of an accepted kind resets the class's counter |
 
@@ -371,21 +380,30 @@ registration counter even if a fresh registration is refused.
 
 - **Application.** The server applies each rule within 1 s after its deadline.
   Rules due at the same instant apply in the order `session_lease`,
-  `retirement`, `not_begun`, `delivery_stalled`, then `handover_uncertain`
-  under D75. Within each rule, order by subject ID.
+  `away_hold`, `retirement`, `not_begun`, `delivery_stalled`, then
+  `handover_uncertain` under D75; `away_hold` also sorts before
+  `commitment_abandoned` (D109). Within each rule, order by subject ID.
   The order is independent of the deadline keys' byte order, which sorts rule
   names alphabetically. At authorization, including a held read's final check
   and a write's renewal, the server compares its time with the session's
-  `lease_deadline` and `retire_deadline`. When authorization finds a passed
-  lease, the request is refused with `session_expired` and its transaction
-  stores the same whole `session_lease` transition as the sweep (R-38,
-  XV-15). The session becomes `gone` with `retire_deadline` equal to
-  `lease_deadline` plus retirement and `last_change` by rule `session_lease`.
-  Its `session_lease` entry is replaced by its `retirement` entry, and every
-  delivery it holds `leased` becomes `stalled` with `last_change` by rule
-  `holder_gone` and its claim kept. Stall alerts follow the Stall alerts
-  rules. A passed retirement deadline is also applied in the request's
-  transaction. Vectors leave at least 1 s of margin around the sweep window.
+  `lease_deadline`, `held_until` and `retire_deadline`. Authorization
+  applies every due transition at its own effective time, through the same
+  transition function as the sweep, before it judges the request (D109,
+  superseding R-38 and N1). A passed lease makes the session `away` at
+  `lease_deadline` with `last_change` by rule `session_lease`; nothing
+  stalls and no stall alert is raised. A passed `held_until` makes it
+  `gone` at `held_until` with `retire_deadline` equal to `held_until` plus
+  retirement and `last_change` by rule `away_hold`. Its `away_hold` entry
+  is replaced by its `retirement` entry, and every delivery it holds
+  `leased` becomes `stalled` with `last_change` by rule `holder_gone` and
+  its claim kept; stall alerts follow the Stall alerts rules. A passed
+  retirement deadline is applied the same way. Then an `away` caller's
+  first request returns it in place, a `gone` caller is refused with
+  `session_expired`, and a `retired` caller gets the answer in
+  [Sessions](#sessions). A held read's rescan or final check and a write's
+  rollback re-authorization are internal rechecks: they never return an
+  `away` session, and a held read that meets one ends with an empty page.
+  Vectors leave at least 1 s of margin around the sweep window.
   The fault rehearsals `lx-expired-before-sweep` and `st-request-expiry`
   hold the sweep to test request-time expiry.
 - **Catch-up and the restart floor.** Let R be the time of the server's startup
@@ -393,8 +411,11 @@ registration counter even if a fresh registration is refused.
   commits. The transaction first applies rules other than `session_lease`
   whose deadlines passed while the server was stopped, in deadline order
   with the equal-deadline order above, using the missed deadline as the
-  transition time. A session already `gone` at shutdown retires at catch-up
-  if its retirement deadline passed. For every session still `idle` or
+  transition time. A session already `away` at shutdown keeps `away_since`:
+  catch-up applies its `away_hold` and then its `retirement` when they came
+  due while the server was stopped, in that order, before readiness, and
+  raises no second `session_away` note. A session already `gone` at shutdown
+  retires at catch-up if its retirement deadline passed. For every session still `idle` or
   `working` at startup, including one whose lease still has seconds left,
   the transaction sets `lease_deadline` to max(lease deadline, R + one
   session lease) and replaces its `membership/deadlines` entry. Each
@@ -402,8 +423,9 @@ registration counter even if a fresh registration is refused.
   `{"by": "rule", "name": "session_lease_floor", "actor": null}` as its
   `last_change`. The stored deadline is the one effective deadline for the
   sweep, request-time expiry and `session.status`. No `session_lease`
-  transition runs at catch-up, so no session goes `gone` by expiry and no
-  departure stall alert is raised before R + one session lease. A refresh
+  transition runs at catch-up, so no stored live session goes `away` before
+  R + one session lease. Only stored live rows get this floor; an `away` row
+  keeps its `held_until` (D109, amending OI-61). A refresh
   during that window renews the lease (K-17, FR-005).
 - **Lease renewal.** Every successful write authenticated by a session bearer
   (any keyed write except a replay, `observation.report` or `identity.renew`) sets
@@ -764,9 +786,12 @@ left to the caller (WP17 D6-L-01).
 3. The conversation already has a live session (any scope): `state_conflict`,
    with `next_step.command` set to `agent-bus session leave --conversation <C>`,
    using the request’s conversation reference.
-4. The conversation has a `gone` session for that scope: **rejoin with
-   continuity** is allowed only when the request is authenticated by that gone
-   session's own bearer, which proves continuity. Every slice-1 session is
+4. The conversation has an `away` or `gone` session for that scope, or the
+   request carries a `retired` session's bearer ([Sessions](#sessions),
+   Resume): **rejoin with continuity** is allowed only when the request is
+   authenticated by that session's own bearer, which proves continuity.
+   Every continuity join rotates the credential, increments `incarnation`
+   and carries the project's current `expiry` in `data` (D103, D109). Every slice-1 session is
    native. A later migration may define its own rule for sessions imported
    without credential hashes. With the base bearer, the result is
    `state_conflict` because the gone session still holds that scope and the
@@ -1024,12 +1049,78 @@ No bearer, prospective secret, registration secret, launch proof or channel nonc
 ## Sessions
 
 A session's `state` is `idle` or `working` while live (equal to its
-`presence`), then `gone`, `left` or `retired`. `presence` keeps its last value
-afterwards. `last_notified_at` is the time of the session's latest wake
+`presence`), then `away`, `gone`, `left` or `retired`. `presence` keeps its
+last value afterwards. `last_notified_at` is the time of the session's latest wake
 notification observation, or null. A session belongs to one assignee identity:
 a later session of the same conversation (after it left or was retired) is a
 different session and cannot act on the earlier session's claims or
 obligations.
+
+**Away** (D109). A session whose lease lapses without a confirmed stop is
+`away`, not `gone`. It is neither live nor departed: it keeps its role's
+slot, its conversation, its seat and every claim it holds `leased`, and the
+roster excludes it. Its views carry `away: {since, held_until}`. `since` is
+the lease deadline that lapsed. `held_until` is `since` plus the away hold, an
+admin setting of 72 hours that no flag, policy member or tool changes.
+`held_until` is derived and never stored. The bus decides away, the hold's
+end and the way back; a client only runs the command a reply gives it.
+
+- **Return in place.** Before `held_until`, the session's first request with
+  its own bearer on any session route returns it: `state` and `presence`
+  become `idle`, then take any presence the request supplies; a lease starts;
+  `returned_at` is set; the credential and `incarnation` are unchanged. This
+  includes the reads `message.read`, `session.status` and `wake.self`, so a
+  status-line request returns an away session. The return commits in its own
+  step: a business refusal of the request rolls back only the request, and
+  the session stays returned. An internal recheck never returns a session
+  ([Expiry, rules and timing](#expiry-rules-and-timing)).
+- **Return through `session join`.** A continuity join from an `away` session
+  returns it too, rotates the credential and increments `incarnation`, as
+  every continuity join does. Omitted `project`, `role` and workspace are
+  taken from the session.
+- **The hold's end.** At `held_until` the session becomes `gone` with the
+  effects `gone` has always had: held claims stall, pending work raises
+  `assignee_gone`, a bound seat becomes `uncertain`, and
+  `retire_deadline` is `held_until` plus `retirement_seconds`. A request at
+  exactly `held_until` gets the `gone` answer. A retirement window shorter
+  than the hold changes nothing here: retirement still counts from
+  `held_until`.
+- **Other exits.** A confirmed stop, `session.remove`, revocation of the base
+  credential and restore act on an `away` session at once, dated from that
+  event and not from the old lease deadline.
+- **Another session's request** never returns an away session. The roster,
+  `work.assign` and a forced `work.cancel` judge the target's effective state
+  at the request time without changing it.
+
+**Resume** (D109). A `retired` session records `retirement: {cause, at}`.
+`cause` is `rule` for stale-session retirement, where `at` is the
+`retire_deadline` that passed, and `deliberate` for `session.remove`,
+revocation and restore. A rule-retired session resumes through
+`agent-bus session join --conversation <C>` with its own bearer when all of
+these hold: the request time is at most `at` plus the resume window (an admin
+setting of 7 days, inclusive); its role's slot is free; and its conversation
+is held by no other session of the same agent in any project or role. The
+resume is a continuity join: the same session id, a rotated credential, an
+incremented `incarnation`, `retirement` cleared, and the result carries the
+project's current `expiry` (D103). Retirement releases no work, so the
+resumed session keeps its stalled claims and pending assignments, and
+continues a stalled claim through `work begin` with evidence. There is no
+resume past the window and no operator approval that grants one.
+
+| Caller's session | Every session-route request, `session.join` included |
+|---|---|
+| `gone`, or `retired` by rule and a resume would succeed | `session_expired`, `next_step.command` `agent-bus session join --conversation <C>` |
+| `retired` by rule and past the window, or its slot or conversation taken; or `retired` deliberately | `not_member`, `data.reason` `session_retired`, `next_step.command` `agent-bus enroll advance --conversation <C> --project <P> --role <R>` |
+| `left` | `not_member`, `data` null, `next_step.command` null |
+
+`<C>`, `<P>` and `<R>` are the session's own conversation reference, project
+and role. When the old conversation is held by another session, `data` also
+carries `fresh_conversation: true`: enrol in a new conversation. The command
+text is the same; the member is the only signal. A revoked base credential
+or a stale identity epoch fails authentication first, so those callers get
+`unauthenticated` and the credential-recovery path, never `session_retired`.
+On `not_member` with `session_retired`, the CLI removes exactly the stored
+entry that received it ([CLI](#cli)), so the printed command enrols fresh.
 
 **`session.refresh`.** Renews the lease; `presence`, when given, sets it.
 The result carries the `session` and the project's current `expiry` (D103),
@@ -1065,8 +1156,12 @@ preview plus `effects_sha256`, the SHA-256 of the RFC 8785 form of its
 carries `expected_effects_sha256` when `dry_run` is false (required). A dry run
 that carries it is `request_invalid`, reason `not_allowed`. After request
 validation, the grant check and target lookup precede the digest comparison.
-An already retired session returns `unchanged` with `effects` `[]` before
-the comparison. Otherwise, inside the removal transaction the server
+A session already retired with cause `deliberate` returns `unchanged` with
+`effects` `[]` before the comparison. Removing a rule-retired session is an
+effect, not `unchanged`: its `retirement.cause` becomes `deliberate`, so it
+can no longer resume (D109). `session.status` with `include_departed=true`
+shows `retirement` on a retired session's item to a reader allowed to list
+it. An `away` session is removed at once, as a live one is. Otherwise, inside the removal transaction the server
 recomputes the preview. A different digest returns `approval_stale` with
 command `agent-bus session remove --session <id> --dry-run` and changes
 nothing. A successful removal retires the session (record kept), revokes its
@@ -1611,11 +1706,21 @@ Both end an `active` commitment from any stage, paused or not: `state` becomes
 (`by` the session id, or `"operator"`), `pause` is null, and the ladder is never
 evaluated again. A commitment that is not `active` is `state_conflict`.
 `commitment.pause` (operator only; `reason`, 1–2000 characters) holds the
-clock: `pause` becomes `{source: "operator", reason, since}`; a paused
-commitment answers `unchanged`. `commitment.resume` (operator only) clears
+clock: `pause` becomes `{source: "operator", reason, since}`; a commitment
+already paused by the operator answers `unchanged`, and one paused with
+source `away` takes the operator's source and reason. The bus itself sets
+`{source: "away", reason, since}`, with a fixed `reason`, on an unpaused active commitment when its
+owner's session goes away, and on a commitment created while its owner's
+session is away; a vacant owner keeps the owner-unreachable ladder. The
+owner's return clears only a pause whose source is `away` and then restarts
+the ladder as `commitment.resume` does; an operator pause is left alone. At
+`held_until` the `away` pause clears and the ladder proceeds as for a gone
+owner (D109). `commitment.resume` (operator only) clears
 `pause`, sets `ladder.clock_start` to the resume time and returns the ladder to
 `stage: none` with every stage member cleared and `episode` kept; a commitment
-that is not paused answers `unchanged`. A session bearer on pause or resume is
+that is not paused answers `unchanged`. It clears an `away` pause too, and
+the bus does not pause that commitment again until the owner's next lapse.
+A session bearer on pause or resume is
 `forbidden` with `capability: operator`. No commitment operation assigns,
 reassigns, pauses or changes work, claims, seats or sessions.
 
@@ -1637,7 +1742,7 @@ order:
 
 | Reason | When |
 |---|---|
-| `lease_expired` | the session is `gone` |
+| `lease_expired` | the session is `away` or `gone`. It is checked first, before any check that needs a live session |
 | `wake_not_ready` | its readiness is fresh and `not_ready` |
 | `wake_stale` | it has a readiness observation that is not fresh |
 | `wake_unknown` | it has never reported readiness |
@@ -1654,7 +1759,9 @@ require `role` and return `not_found` when the project policy has no such role.
 A session reads its own project. Supplying `project`, including its own
 project, returns 400 `request_invalid` at `/project` with reason `not_allowed`.
 A session's candidates are the project's sessions in that role that are
-`idle`, `working` or `gone`. `eligible` lists those with no reason, ordered by
+`idle`, `working`, `away` or `gone`, each judged in its effective state at
+`observed_at`. An away candidate's `excluded` row also carries
+`away: {since, held_until}`. `eligible` lists those with no reason, ordered by
 open obligations (fewest first), then `idle_since` (earliest first; working
 sessions after idle ones), then session id; `excluded` lists the others with
 their reasons, by session id. `idle_since` is set when the presence becomes
@@ -1674,7 +1781,9 @@ changes its order or raises an alert.
 
 The operator supplies `project`. Omitting it returns 400 `request_invalid`
 at `/project` with reason `missing`. The operator response data contains
-`observed_at`, `revision`, `role` and `available`. Each waiting entry
+`observed_at`, `revision`, `role` and `available`, plus `away` when the role
+has away sessions: `[{session, since, held_until}]` by session id, and
+omitted when there are none. Each waiting entry
 includes `agent`, `waiting_since` and `selection`. The waiting list can be
 empty, and the envelope's `warnings` and `exclusions` are always empty.
 `scope` carries the origin and project.
@@ -1686,7 +1795,8 @@ empty, and the envelope's `warnings` and `exclusions` are always empty.
 The manager raises an alert as one message of kind `alert` from the system
 sender (`{"kind": "system", "component": "manager"}`), `to` the project's
 first [current lead](#transport) in storage-key order, with one delivery
-and the `alert` event (`rule`, `delivery`, `request`, `episode`). With no
+and the `alert` event (`rule`, `delivery`, `request`, `episode`; a
+`session_away` event has `session` and `away` in place of `delivery`). With no
 current lead, the record is held undelivered (`manager/alerts` with
 `message` null).
 
@@ -1716,6 +1826,26 @@ not-begun detection and increments episode_seq.
 | `delivery_stalled` | a work delivery becomes `stalled` | `Stalled delivery` / `A work delivery stalled because its holder lost live authority. Let the assignee resume or finish it, reconcile it, or cancel the work.` |
 | `inactive` | leased work with no assignee-related progress for `stall_inactive_seconds` (optional, default 3600; range 1–31536000) | `Work inactive` / `Begun work has had no related activity within the stall window.` |
 | `assignee_gone` | pending work with an open obligation whose assignee becomes gone, left or retired | `Assignee gone` / `Assigned work has not been begun and its assignee is no longer current.` |
+| `session_away` | a session's lease lapses and it becomes `away` | `Session away` / `Session <S> (<role>, seat <seat or none>) went away at <T>; its claims are held until <T+hold>.` |
+
+`session_away` (D109) is informational and needs no action. Its record is
+keyed by the session and its `away_episode`, so each lapse raises one note
+and a restart raises no second one. The record stores its own subject
+(`away`: project, role, seat, `since`, `held_until`). `<S>` is the session
+id, `<T>` is `since` and `<T+hold>` is `held_until`. The text is past tense
+because the note can be read after the session has returned. It is published
+to the live lead at the lapse. With no live lead it is retained and published
+on lead arrival, even when the session has already returned or the away
+session was the lead itself; it closes only when its message commits. The
+message's `next_step.command` is rendered at publication for the receiving
+lead:
+`agent-bus session status --project <P> --conversation <lead's C> --session <S> --include-departed`.
+While a session is `away` no stall alert is raised for its work: at the
+lapse its `not_begun` and `inactive` clocks stop, an active `inactive` stall
+ends and open unpublished episodes close. A return re-arms both clocks from
+the return time (`returned_at`) with a new episode. `delivery_stalled` and
+`assignee_gone` follow at `held_until`. Lead absence opens once, at the
+lapse, and is not reopened at `held_until`.
 
 The policy `expiry` also accepts five optional commitment thresholds. Omitting
 any of them keeps every existing policy digest; the default applies at use.
@@ -1884,10 +2014,16 @@ At most one option may read stdin: two `-` values are `usage_invalid`.
 stored for C (a conversation has at most one live session).
 `governance acknowledge --intent J` uses the base bearer.
 **`session join`** uses the session
-bearer stored for C when the store holds one (the gone session's own bearer is
+bearer stored for C when the store holds one (the session's own bearer is
 the conversation's proof of continuity, [Join flow](#join-flow)), else the
 base bearer. On `unauthenticated`, first apply the rotation recovery rule
-in [Sessions](#sessions). A join that answers `not_member`, or
+in [Sessions](#sessions). A join that answers `not_member` with
+`data.reason` `session_retired` is handled before the rules below (D109):
+the CLI removes the stored entry only if it still matches the one that
+received the refusal, keeps a newer entry, sends nothing with the base
+bearer and returns that refusal with its `next_step.command`. A non-OK
+attempt replay keeps the bus's command in the same way. A join that answers
+any other `not_member`, or
 `unauthenticated` after rotation recovery was ruled out or refused, uses the
 stale-entry rule. For `forbidden` with `data.capability` `base`, first send
 `GET /v1/session/status` with the same session bearer and its stored
@@ -2552,7 +2688,9 @@ writes only its reservation, in a transaction of its own.
 8-byte big-endian unsigned. The first part of a `membership/deadlines` or
 `messaging/deadlines` key is the subject record's deadline at capture, as
 integer Unix milliseconds. For `session_lease` this is the session's
-`lease_deadline`. For `retirement` this is its `retire_deadline`. Vectors
+`lease_deadline`. For `away_hold` this is its `held_until`, written at the
+lapse and removed on any exit from `away`. For `retirement` this is its
+`retire_deadline`. Vectors
 assert the exact key part with `unix_ms:` (OI-5).
 
 | Family | Key parts | Record `id` |
@@ -2584,7 +2722,7 @@ assert the exact key part with `unix_ms:` (OI-5).
 | `messaging/cursors` | session id | same |
 | `messaging/obligations` | request id, assignee session id | `<request>/<assignee>` |
 | `messaging/deadlines` | deadline, rule name, subject id | (index) |
-| `manager/alerts` | rule, delivery id, episode | `<rule>/<delivery>/<episode>` |
+| `manager/alerts` | rule, delivery id, episode; for `session_away`: rule, session id, `away_episode` | `<rule>/<delivery>/<episode>`; `session_away/<session>/<away_episode>` |
 | `manager/commitments` | project, commitment id | commitment id (`cm-`) |
 | `manager/operator_steps` | project, step id | step id (`os-`) |
 | `manager/lead_absence` | project | project |
