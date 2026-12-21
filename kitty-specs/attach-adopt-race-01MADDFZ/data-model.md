@@ -22,14 +22,15 @@
 | `conversation_ref` | conversation reference | must match the file name |
 | `attempt` | attempt reference | the unfinished acknowledgement |
 | `deadline` | time | when `attach` stops waiting |
+| `waiting` | boolean | an `attach` is waiting now; trusted only while the conversation lock is held |
 
-It holds no state field, because a stored state could be out of date.
+It does not store saving or needs action, because that could be out of date.
 
 ## Wait states (computed)
 
 | State | Condition |
 |---|---|
-| none | no wait file, `attach` lock free, deadline passed, record finished, session saved, or the join belongs to another profile |
+| none | no wait file, `waiting` false, `attach` lock free, deadline passed, record finished, session saved, or the join belongs to another profile |
 | `saving` | record unfinished, attempt lock held |
 | `needs_action` | record unfinished, attempt lock free |
 
@@ -47,6 +48,7 @@ stateDiagram-v2
 ## Invariants
 
 - A saved session always wins over the record.
-- A wait file on disk belongs to the process that holds the conversation lock: `attach` removes any older one right after taking the lock.
+- The deadline for a record never moves later once it is saved.
+- The wait file exists until its record is finished; `attach` sets `waiting` to false right after taking the conversation lock.
 - `attach` never writes to the journal and never sends an acknowledgement.
 - At most one notification per record in one `attach` process.

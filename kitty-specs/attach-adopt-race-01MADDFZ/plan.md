@@ -55,7 +55,8 @@ Only the `mintConflict` branch of `join` changes.
 
 **First, find the intent the conflict is about:**
 
-- The reply names an intent other than the pin: no long wait. Today's 1-second grace and pin adoption run unchanged.
+- The reply names another intent that is already joined, and this conversation has a local pending join and an unfinished acknowledgement for exactly that intent: use it as the pin and wait. This covers a join started with its own new credential while a poll for the old intent was in flight.
+- The reply names any other intent: no long wait. Today's 1-second grace and pin adoption run unchanged.
 - The reply names the pin, or names no intent: read the conversation. If it now has a newer pending intent, adopt it with `AdoptJoinCandidate`, as the loop already does before a poll, and use it as the pin. This covers a role choice that moved to a new intent while a poll for the old one was in flight.
 
 **Then, every quarter second, in this order:**
@@ -75,12 +76,12 @@ The two checks matter because the client writes the record just before it takes 
 
 1. the intent deadline in the conflict reply, if it names the pin;
 2. the deadline `join` already tracks, if it is for the pin;
-3. the deadline saved by an earlier `attach` for the same record;
+3. the deadline saved in the wait file by an earlier `attach` for the same record, even if it has passed;
 4. the record's creation time plus 1800 seconds (accepted by the lead for this rare case).
 
 **Expiry**: same code as `expiredJoin` (`state_conflict`). Both the terminal channel report and the diagnostic name the replay command instead of the general next step. Other `state_conflict` exits keep today's report.
 
-**Wait file life**: right after taking the conversation lock, `attach` reads any old wait file into memory and deletes it. So a file on disk always belongs to the process that holds the lock. It is deleted again when the wait returns.
+**Wait file life**: the file stays as long as its record is unfinished, so a restart after an expiry or a provider exit finds the same deadline and cannot start a new 1800-second wait. Its `waiting` field says whether an `attach` is waiting now. `attach` sets it to false right after taking the conversation lock and when a wait ends, and to true while it waits. It deletes the file when the record is finished.
 
 ### 4. Wake status (`internal/cli`)
 
@@ -88,7 +89,7 @@ The client checks for a wait only when the profile is configured and `wake.statu
 
 It reports the wait only if all of these hold:
 
-- the attach lock for the conversation is held and the wait file exists;
+- the attach lock for the conversation is held, and the wait file exists with `waiting` true;
 - the deadline has not passed;
 - the record named in the file is unfinished, and has this profile's bus origin;
 - this profile's credential store has a pending join for the same conversation and intent. This excludes another profile that shares the state directory.
@@ -100,7 +101,7 @@ The answer is the new refusal `acknowledgement_unsettled` (exit 2, retry true), 
 ### 5. Contract
 
 - Slice 1: freeze row D113; the `attach` section of `surfaces.md`; the code in the catalogue, the envelope schema and `internal/contract/codes.go`; a schema for the wait file; `attach` file-role values for its read errors.
-- Slice 4a, which owns the `wake status` response: the code in the CLI response schema, a branch for its data, the surface text, and vectors for both states.
+- Slice 4a, which owns the `wake status` response: the code in the CLI response schema, `record_corrupt` for an unreadable local record, a branch for the new code's data, the surface text, and vectors for both states.
 - Pins: the schema copy in `internal/wake/tools.go` and its golden file, the catalogue count, and a test that D113 and the new vectors exist. Without that test the validators pass on today's package.
 
 ## Known limits
@@ -108,6 +109,7 @@ The answer is the new refusal `acknowledgement_unsettled` (exit 2, retry true), 
 - If a replay is refused, the record stays unfinished and the state stays "needs action" until the deadline. The agent sees the refusal and its next step from the replay itself.
 - "Needs action" can appear briefly if a process stalls between writing the record and taking its lock for more than 1 second. Running the command then is safe: it waits for the lock and rereads the record.
 - Only the first join is covered. A reconnecting session already has a saved session.
+- When an `attach` replaces one that died while waiting, `wake status` can still show the old wait for the few milliseconds between taking the lock and resetting `waiting`. The record is unfinished in that case, so the advice is still right.
 - On Windows, a probe that is open while a record is cleaned up can leave an empty lock file. It is harmless.
 - `enroll advance` can delete the record after a busy or interrupted replay: https://github.com/kentonium3/agent-bus/issues/270. It is an existing bug, reproduced on `main`. The wait then ends early as "no session". It should be fixed first.
 - Remote visibility: https://github.com/kentonium3/agent-bus/issues/269
@@ -129,6 +131,8 @@ Step 3 is the assertion that fails today.
 | Local save held | FR-001, FR-002 | fails |
 | `attach` restarted after the acknowledgement was sent | FR-001, FR-005 | fails |
 | Role choice moves to intent B, and B commits while a poll for A is in flight | FR-001, FR-004 | fails |
+| Join B starts with its own credential and commits while a poll for A is in flight, so the reply names joined B; B's save held past the grace period | FR-001, FR-004 | fails |
+| Restart after the provider closed `attach` during a wait: same deadline. Restart right after expiry: expires at once | FR-005 | new |
 | Reply names a different, unjoined intent while an old record exists: adopted as promptly as today | FR-003 | passes |
 | Each of the three `mintConflict` reply forms, with no record: same code, no later than the old grace period | FR-003, NFR-002 | passes; same fixture as row 1 |
 | Record for another conversation, another intent, or both an old and a new intent | FR-004 | passes; same fixture as row 1 |

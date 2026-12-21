@@ -55,3 +55,13 @@ Codex gpt-6.2-astra, high effort, read-only, 2026-12-21, on the plan at `9d1f9b0
 | The slice 4a schema governs the `wake status` response | Accepted |
 | The regression tests could pass on unfixed code | Accepted. Tests are ordered by events and assert survival past the old grace period |
 | Notes on the final read, filtering, probes, notification delivery, expiry text, missing assertions and the D113 check | Accepted |
+
+### Second round
+
+Same reviewer and settings, on the revision at `7c36a1c7`. Four of the six blockers are resolved. Two parts remained. Both were changed in the plan afterwards; no reviewer has checked those changes, because the project allows two rounds. The lead decides.
+
+| Finding | Change |
+|---|---|
+| A reply that names a different, already joined intent still ended `attach` after 1 second | Wait on that intent when this machine holds its pending join and its unfinished acknowledgement |
+| Deleting the wait file at expiry or exit let a restart begin a new 1800-second wait | Keep the file until the record is finished; a `waiting` field shows whether a wait is active |
+| Notes: a replaced `attach` can show an old wait for milliseconds; `record_corrupt` missing from the response schema | The first is a known limit; the second is added |
