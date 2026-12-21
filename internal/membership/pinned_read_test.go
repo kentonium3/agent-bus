@@ -278,7 +278,9 @@ func TestPinnedReadKeepsContinuityBoundaries(t *testing.T) {
 			caller := base
 			var pending joinData
 			if name == "base on continuity intent" {
-				pending, _ = mustJoin(t, s, store, gone, 70, body)
+				// A stale rejoin resumes since D96, so seed the waiting continuity
+				// intent an upgraded store can still hold from before it.
+				pending = seedWaitingContinuity(t, s, store, gone, session.ID)
 				delete(body, "project")
 				delete(body, "role")
 				delete(body, "workspace_ref")
@@ -305,4 +307,29 @@ func TestPinnedReadKeepsContinuityBoundaries(t *testing.T) {
 			assertPinnedChoiceRefusal(t, refusal, pending.Intent, choices)
 		})
 	}
+}
+
+// seedWaitingContinuity stores a continuity intent awaiting acknowledgement,
+// as a stale rejoin created it before D96.
+func seedWaitingContinuity(t *testing.T, s *Service, store *storage.Store, gone op.Principal, sessionID string) joinData {
+	t.Helper()
+	var pending joinData
+	mustUpdate(t, store, exampleTime.Add(70*time.Second), func(tx *storage.Tx) error {
+		call := &op.Call{Tx: tx, Now: tx.Now(), Principal: gone}
+		r, err := s.newIntent(call, joinBody{ConversationRef: exampleConversation, BearerSHA256: exampleOtherHash})
+		if err != nil {
+			return err
+		}
+		r.Scope, r.Session = &core.IntentScope{Project: exampleProject, Role: "worker"}, &sessionID
+		policy, err := s.intentPolicy(tx, r)
+		if err == nil {
+			err = r.present(policy)
+		}
+		if err == nil {
+			err = s.createIntent(call, &r, policy)
+		}
+		pending = joinData{Intent: r.view(), Choices: r.Choices, Policy: presentedPolicy(r, policy)}
+		return err
+	})
+	return pending
 }

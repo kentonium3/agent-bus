@@ -198,7 +198,7 @@ func (f *fakeBus) serve(w http.ResponseWriter, r *http.Request) {
 func (f *fakeBus) normal(w http.ResponseWriter, r *http.Request, req busRequest) {
 	switch req.Operation {
 	case "session.refresh":
-		f.reply(w, req, contract.CodeOK, object{"session": sessionFixture()})
+		f.reply(w, req, contract.CodeOK, object{"session": sessionFixture(), "expiry": policyFixture(f.heartbeat, f.observation)})
 	case "message.read":
 		<-r.Context().Done()
 	case "wake.status":
@@ -395,7 +395,11 @@ func intentFixture(id, state string, scope any) object {
 var scopeFixture = object{"project": "example", "role": "worker"}
 
 func joinFixture(id, state string, scope any, choices []object, policy, session any) object {
-	return object{"intent": intentFixture(id, state, scope), "choices": choices, "policy": policy, "session": session}
+	data := object{"intent": intentFixture(id, state, scope), "choices": choices, "policy": policy, "session": session}
+	if session != nil {
+		data["expiry"] = policyFixture(defaultSeconds, defaultSeconds) // D102: a joined session carries expiry.
+	}
+	return data
 }
 
 func itemFixture(id, consumption string, sequence int) object {
@@ -627,7 +631,7 @@ func TestFakeReplySchemas(t *testing.T) {
 	}{
 		{"session.join", contract.CodeOK, joinFixture(scopedIntent, "joined", scopeFixture, []object{}, nil, sessionFixture())},
 		{"session.join", contract.CodeForbidden, object{"capability": "base"}},
-		{"session.refresh", contract.CodeOK, object{"session": sessionFixture()}},
+		{"session.refresh", contract.CodeOK, object{"session": sessionFixture(), "expiry": policyFixture(defaultSeconds, defaultSeconds)}},
 		{"session.refresh", contract.CodeSessionExpired, nil},
 		{"session.refresh", contract.CodeNotMember, nil},
 		{"session.refresh", contract.CodeUnauthenticated, nil},
