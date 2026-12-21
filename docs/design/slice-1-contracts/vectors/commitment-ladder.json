@@ -6601,6 +6601,263 @@
             }
           },
           "note": "Risk (NFR-002, SC-004): the start re-sends the delivered step alert. The count is unchanged."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/commitment/create",
+            "auth": {
+              "bearer": "lead.session_bearer3"
+            },
+            "idempotency_key": "example-key-restart-07",
+            "body": {
+              "schema_version": 1,
+              "owner_role": "worker",
+              "statement": "Example statement: keep the example release moving."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.create.request:1",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.commitment.create.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.create",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000002",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.create",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "worker"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000023"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/generation"
+            ],
+            "bind": {
+              "/data/commitment/id": "cm.d",
+              "/data/commitment/created_at": "cm.d.created_at",
+              "/data/commitment/ladder/clock_start": "cm.d.clock0"
+            },
+            "vars": {
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/last_change/actor": "lead.session",
+              "/data/commitment/updated_at": "cm.d.created_at",
+              "/data/commitment/owner_session": "worker.session"
+            }
+          },
+          "note": "Delayed entry: a second worker-owned commitment, created at T."
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 5
+            }
+          },
+          "note": "The worker's heartbeat renews its lease to at least T + 9 s."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/refresh",
+            "auth": {
+              "bearer": "lead.session_bearer3"
+            },
+            "idempotency_key": "example-key-restart-08",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.refresh.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.refresh",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000020",
+                  "agent": "a-example0000000000000000005",
+                  "conversation_ref": "example-conv-lead",
+                  "project": "example-project",
+                  "role": "lead",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 3,
+                  "seat": null,
+                  "last_notified_at": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline",
+              "/data/session/last_notified_at"
+            ],
+            "vars": {
+              "/data/session/id": "lead.session",
+              "/data/session/agent": "lead.agent"
+            }
+          },
+          "note": "The lead refreshes once, to about T + 11 s, past the quiet deadline at T + 8 s."
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          },
+          "note": "The sweep is delayed to about T + 13 s: quiet is due at T + 8 s while both leases are live, and is entered after both have expired."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/commitment/read",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "commitment": "cm-example0000000000000000002"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
+          "subst": {
+            "/http/query/commitment": "cm.d"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitments": [
+                  {
+                    "id": "cm-example0000000000000000002",
+                    "revision": 1,
+                    "generation": 1,
+                    "created_at": "2000-01-01T00:00:00.000Z",
+                    "updated_at": "2000-01-01T00:00:00.000Z",
+                    "last_change": {
+                      "by": "command",
+                      "name": "commitment.create",
+                      "actor": "s-example0000000000000000020"
+                    },
+                    "project": "example-project",
+                    "owner": {
+                      "role": "worker"
+                    },
+                    "statement": "Example statement: keep the example release moving.",
+                    "tracks": [],
+                    "created_by": "s-example0000000000000000020",
+                    "state": "active",
+                    "pause": null,
+                    "last_progress_at": null,
+                    "ladder": {
+                      "stage": "quiet",
+                      "episode": 1,
+                      "clock_start": "2000-01-01T00:00:00.000Z",
+                      "due_at": "2000-01-01T00:00:00.000Z",
+                      "entered_at": "2000-01-01T00:00:00.000Z",
+                      "owner_prompt": null,
+                      "owner_unreachable": true,
+                      "lead_alert": {
+                        "rule": "commitment_quiet",
+                        "message": null
+                      },
+                      "step": null
+                    },
+                    "end": null,
+                    "owner_session": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/commitments/0/revision",
+              "/data/commitments/0/generation",
+              "/data/commitments/0/updated_at",
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/ladder/due_at",
+              "/data/commitments/0/ladder/entered_at"
+            ],
+            "vars": {
+              "/data/commitments/0/id": "cm.d",
+              "/data/commitments/0/created_at": "cm.d.created_at",
+              "/data/commitments/0/ladder/clock_start": "cm.d.clock0",
+              "/data/commitments/0/created_by": "lead.session"
+            }
+          },
+          "note": "Risk (F-11): a delayed entry resolves liveness at the stage's deadline and tells sessions whose leases have since expired. Neither is live at entry: the owner is not prompted, owner_unreachable is true and the lead alert is retained, not delivered."
         }
       ]
     }

@@ -107,7 +107,9 @@ func (s *Service) Due(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {
 // Apply enters the due stage. It always writes (an Apply that declined would
 // loop the sweep), and the stage, episode and alert ids are written in the
 // transaction that publishes the alerts, so a restart never re-enters a stage
-// (NFR-002). Liveness changes only who is told.
+// (NFR-002). Liveness changes only who is told, and is resolved at the actual
+// entry time: a delayed sweep must not tell a session whose lease has since
+// expired.
 func (s *Service) Apply(tx *storage.Tx, due core.Due) error {
 	if due.Rule == core.RuleLeadAbsent {
 		return s.applyAbsence(tx, due)
@@ -130,17 +132,17 @@ func (s *Service) Apply(tx *storage.Tx, due core.Due) error {
 	}
 	dueAt, entered := contract.FormatTime(due.Deadline), contract.FormatTime(at)
 	l.Stage, l.DueAt, l.EnteredAt, l.LeadAlert = ladderSteps[due.Rule], &dueAt, &entered, nil
-	lead, live, err := s.deps.Leads.LiveLeadAt(tx, r.Project, due.Deadline)
+	lead, live, err := s.deps.Leads.LiveLeadAt(tx, r.Project, at)
 	if !live {
 		lead = ""
 	}
-	alert := func(to string) (*string, error) { return s.ladderAlert(tx, r, due.Rule, to, due.Deadline) }
+	alert := func(to string) (*string, error) { return s.ladderAlert(tx, r, due.Rule, to, at) }
 	var told *string
 	switch due.Rule {
 	case core.RuleCommitmentQuiet:
 		var owner string
 		if err == nil {
-			owner, live, _, err = s.deps.Members.OwnerSession(tx, r.Project, r.Owner.Role, r.Owner.Seat, due.Deadline)
+			owner, live, _, err = s.deps.Members.OwnerSession(tx, r.Project, r.Owner.Role, r.Owner.Seat, at)
 		}
 		l.OwnerUnreachable = !live
 		if err == nil && live && owner != lead {
