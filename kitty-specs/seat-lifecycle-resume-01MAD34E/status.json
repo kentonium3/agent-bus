@@ -1,7 +1,7 @@
 {
-  "event_count": 9,
-  "last_event_id": "01MAD6VDTMXE0G4JBC94THVSVX",
-  "materialized_at": "2026-12-21T21:06:51.348160+00:00",
+  "event_count": 10,
+  "last_event_id": "01MAD6VEH55FA9VXDP68W8ZHYD",
+  "materialized_at": "2026-12-21T21:06:52.069209+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-resume-01MAD34E",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 9
+    "planned": 10
   },
   "work_packages": {
     "WP01": {
@@ -80,6 +80,13 @@
       "lane": "planned",
       "last_event_id": "01MAD6VDTMXE0G4JBC94THVSVX",
       "last_transition_at": "2026-12-21T21:06:51.348160+00:00"
+    },
+    "WP10": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAD6VEH55FA9VXDP68W8ZHYD",
+      "last_transition_at": "2026-12-21T21:06:52.069209+00:00"
     }
   }
 }
