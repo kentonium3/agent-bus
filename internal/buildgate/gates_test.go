@@ -33,7 +33,7 @@ var budgets = []budget{
 	{"storage", 3409, []string{"internal/storage"}},                                       // WP04: measured +23 for the inclusive history scan; slice 3 WP02: +34 format-3 shapes and capacity layout; merge with main: measured 3,409
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1396, []string{"internal/governance"}}, // program-messaging WP02: role filter and stale notice, +94 measured
-	{"membership", 5429, []string{"internal/membership"}}, // program-messaging WP02: role admission, replay and holder reads, +86 measured; slice 3 WP06: +28 departure and continuity hooks; seat-lifecycle WP06: stale-scope list, expiry on refresh and rejoin, +83 measured
+	{"membership", 5457, []string{"internal/membership"}}, // program-messaging WP02: role admission, replay and holder reads, +86 measured; slice 3 WP06: +28 departure and continuity hooks; seat-lifecycle WP06: stale-scope list, expiry on refresh, rejoin and their replays, +111 measured
 	{"messaging", 3387, []string{"internal/messaging"}},   // WP04: measured +86 for program history, paging and per-snapshot access; slice 3: +444 related discussion, cancel, defer and stall rules
 	{"roster", 357, []string{"internal/roster"}},
 	{"manager", 603, []string{"internal/manager"}},           // WP06: measured +53 for rule-specific episode retention and queued-alert guards

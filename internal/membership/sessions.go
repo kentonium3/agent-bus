@@ -258,7 +258,7 @@ func (s *Service) sessionOps() []op.Op {
 		{Name: "session.refresh", Method: "POST", Bearers: op.Session, Owner: "membership", OK: 200, Shape: refreshShape,
 			Policy: func(json.RawMessage, op.Principal) op.Policy {
 				return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewByHandler}
-			}, Handle: s.refresh},
+			}, Handle: s.refresh, Replay: s.replayCurrentExpiry},
 		{Name: "session.leave", Method: "POST", Bearers: op.Session, Owner: "membership", OK: 200, Shape: leaveShape,
 			Policy: func(json.RawMessage, op.Principal) op.Policy {
 				return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewIfStillLive}
@@ -297,6 +297,34 @@ func (s *Service) refresh(c *op.Call) (contract.Result, error) {
 		return contract.Result{Code: contract.CodeOK, Data: map[string]any{"session": view}}, err
 	}
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"session": view, "expiry": expiry}}, nil
+}
+
+// replayCurrentExpiry swaps the project's current expiry into a replayed
+// result that carries a session, so a retry never restores old timers or a
+// receipt saved before expiry was served (D102). The saved session is kept.
+func (s *Service) replayCurrentExpiry(c *op.Call, saved contract.Result) (contract.Result, error) {
+	raw, ok := saved.Data.(json.RawMessage)
+	var data map[string]json.RawMessage
+	if !ok || json.Unmarshal(raw, &data) != nil {
+		return saved, nil
+	}
+	var session struct{ Project string }
+	if json.Unmarshal(data["session"], &session) != nil || session.Project == "" {
+		return saved, nil
+	}
+	expiry, err := s.currentExpiry(c.Tx, session.Project)
+	if err != nil || expiry == nil {
+		return saved, err
+	}
+	if data["expiry"], err = json.Marshal(expiry); err != nil {
+		return saved, err
+	}
+	encoded, err := json.Marshal(data)
+	if err != nil {
+		return saved, err
+	}
+	saved.Data = json.RawMessage(encoded)
+	return saved, nil
 }
 
 // currentExpiry reads the project's current published expiry: the operational

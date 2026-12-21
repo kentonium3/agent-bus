@@ -75,7 +75,7 @@ var configureHostedAttach func(*Service, *op.Op)
 func (s *Service) joinOps() []op.Op {
 	join := op.Op{Name: "session.join", Method: "POST", Bearers: op.Base | op.Session, Owner: "membership",
 		OK: 200, Shape: joinShape, Policy: joinPolicy, Scope: s.joinRetryScope, Handle: s.join, Warnings: joinWarnings,
-		Project: s.projectLaunchChallenge}
+		Project: s.projectLaunchChallenge, Replay: s.replayCurrentExpiry}
 	if configureHostedAttach != nil {
 		configureHostedAttach(s, &join)
 	}

@@ -2,6 +2,7 @@ package membership
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -213,5 +214,54 @@ func TestSessionStatusListsStaleScopes(t *testing.T) {
 	want := wire(t, []item{{projectScope, inspect}, {"program:alpha", inspect + " --scope program:alpha"}, beta})
 	if got := status(); got != want {
 		t.Fatalf("project and program status = %s, want %s", got, want)
+	}
+}
+
+// replayed answers a committed retry as the API pipeline does
+// (internal/api/retry.go): the saved result, through the operation's hook.
+func replayed(t *testing.T, s *Service, store *storage.Store, p op.Principal, name string, saved json.RawMessage) json.RawMessage {
+	t.Helper()
+	index := slices.IndexFunc(s.Ops(), func(o op.Op) bool { return o.Name == name })
+	result := contract.Result{Code: contract.CodeOK, Data: saved}
+	if hook := s.Ops()[index].Replay; hook != nil {
+		mustView(t, store, func(tx *storage.Tx) error {
+			tx.SetNow(exampleTime.Add(20 * time.Second))
+			var err error
+			result, err = hook(&op.Call{Tx: tx, Now: tx.Now(), Principal: p, Body: json.RawMessage(`{"schema_version":1}`)}, result)
+			return err
+		})
+	}
+	return result.Data.(json.RawMessage)
+}
+
+// Risk (B2 on retry, D102): a heartbeat or continuity join whose reply was
+// lost replays the receipt's old timers, or, for a receipt saved before
+// expiry existed, a body the upgraded CLI rejects as response_invalid.
+func TestReplayCarriesCurrentExpiry(t *testing.T) {
+	s, store, base := joinStore(t)
+	view, session := enrolledWorker(t, s, store, base)
+	timers := core.Expiry{JoinIntentSeconds: 100, SessionLeaseSeconds: 60, RetirementSeconds: 604800, HeartbeatSeconds: 9}
+	publish(s, func(p *core.PolicyView) { p.Expiry = timers })
+	old := core.Expiry{JoinIntentSeconds: 100, SessionLeaseSeconds: 60, RetirementSeconds: 604800, HeartbeatSeconds: 1}
+	for _, tc := range []struct {
+		name, op string
+		saved    map[string]any
+	}{
+		{"refresh saved before expiry", "session.refresh", map[string]any{"session": view}},
+		{"refresh with old timers", "session.refresh", map[string]any{"session": view, "expiry": old}},
+		{"continuity join with old timers", "session.join", map[string]any{"intent": map[string]any{"id": "j-example"},
+			"choices": []any{}, "policy": nil, "session": view, "expiry": old}},
+	} {
+		got := replayed(t, s, store, session, tc.op, json.RawMessage(wire(t, tc.saved)))
+		if expiry, want := member(t, got, "expiry"), wire(t, timers); expiry != want {
+			t.Errorf("%s: replay expiry = %s, want the current %s", tc.name, expiry, want)
+		}
+		if saved := member(t, got, "session"); saved != wire(t, view) {
+			t.Errorf("%s: replay session = %s, want the saved %s", tc.name, saved, wire(t, view))
+		}
+	}
+	pending := json.RawMessage(wire(t, map[string]any{"intent": map[string]any{"id": "j-example"}, "choices": []any{}, "policy": nil, "session": nil}))
+	if got := replayed(t, s, store, base, "session.join", pending); string(got) != string(pending) {
+		t.Errorf("replay of a join without a session = %s, want it unchanged", got)
 	}
 }
