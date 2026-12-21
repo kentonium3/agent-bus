@@ -49,16 +49,16 @@
       "wp": "WP03"
     },
     "#241": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Contract in WP01 (d204015d); behaviour in WP02.",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
-      "wp": null
+      "title": "attach waits forever for notifications/initialized; the D99 \"provider handshake bound\" is undefined",
+      "verdict": "in-mission",
+      "wp": "WP02"
     }
   },
   "schema_version": 1
