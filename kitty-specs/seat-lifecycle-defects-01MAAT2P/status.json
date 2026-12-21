@@ -1,7 +1,7 @@
 {
-  "event_count": 74,
-  "last_event_id": "01MABFB1Y5D7DCT39DTRC6R66V",
-  "materialized_at": "2026-12-21T04:56:43.205885+00:00",
+  "event_count": 75,
+  "last_event_id": "01MABFDNQ90K0BQQQVVQECZ2AJ",
+  "materialized_at": "2026-12-21T04:58:09.001758+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-defects-01MAAT2P",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 2,
+    "for_review": 1,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 2
   },
   "work_packages": {
@@ -87,15 +87,15 @@
       }
     },
     "WP03": {
-      "actor": "claude",
+      "actor": "codex",
       "agent": "claude:claude-opus-5-5:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
-      "lane": "for_review",
-      "last_event_id": "01MABFATZQW4S4QATCK4EKHH05",
-      "last_transition_at": "2026-12-21T04:56:36.087553+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MABFDNQ90K0BQQQVVQECZ2AJ",
+      "last_transition_at": "2026-12-21T04:58:09.001758+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Store format 4 (K-2/D95); 90bd31d7",
@@ -109,7 +109,7 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
+      "role": "reviewer",
       "shell_pid": 743181,
       "shell_pid_created_at": "1797825450.31",
       "subtasks": {
