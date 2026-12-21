@@ -21,10 +21,11 @@ var (
 	// Format 4 changes the meaning of project acknowledgements (step4.go), not
 	// any stored shape. Strict migration reopen must match the live reader, so
 	// it also checks the additive capacity family that a format-3 store may hold.
-	format4 = widen(format3, nil, storage.Family{Name: "messaging/capacity", Additive: true, Kind: storage.Record,
+	format4 = widen(format3, nil, append([]storage.Family{{Name: "messaging/capacity", Additive: true, Kind: storage.Record,
 		Shape: storage.RecordShape(pattern(`^cp-[0-9a-z]{26}$`), req("project", slug), req("role", slug), req("proposer", session),
 			req("proposed_capacity", &contract.Shape{Kind: contract.Integer, HasMin: true, HasMax: true, Max: 64}),
-			req("reason", boundedText(1, 2000)), req("at", timestamp))})
+			req("reason", boundedText(1, 2000)), req("at", timestamp))}},
+		commitmentFamilies()...)...)
 	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4}
 )
 
@@ -112,7 +113,8 @@ var (
 		"identity/credentials":       change(credential2, epoch),
 		"identity/registration_keys": change(key2, epoch),
 		"governance/programs": change(program2, opt("role_filter", array(object(req("project", slug),
-			req("roles", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}))))),
+			req("roles", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true})))),
+			opt("floors", object(opt("commitment_unresponsive_windows", number(1, 100)), opt("lead_absent_seconds", longTimer)))),
 		"membership/acknowledgements": change(ack2, opt("notified_digest", hash)),
 		"membership/seats": change(format1Seat, req("reservation", nullable(change(reservation,
 			opt("readiness_challenge", pattern(`^[A-Za-z0-9_-]{43}$`)),
@@ -340,13 +342,63 @@ func lifecycleChanges(source []storage.Family) map[string]*contract.Shape {
 	}
 	rules := enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone")
 	msg := shapes["messaging/messages"]
+	relation := object(opt("request", message), opt("commitment", id("cm")))
+	relation.Check = func(o *contract.Object) *contract.Refusal {
+		if o.Has("request") == o.Has("commitment") {
+			return invalid
+		}
+		return nil
+	}
 	policy := shapes["governance/policies"]
 	export := member(policy, "policy")
 	return map[string]*contract.Shape{
 		"messaging/obligations": change(shapes["messaging/obligations"], opt("cancel_requested_by", session), opt("cancel_requested_at", timestamp), opt("cancel_reason", boundedText(1, 2000))),
 		"messaging/deliveries":  change(shapes["messaging/deliveries"], opt("last_activity_at", timestamp), opt("episode_seq", positive), opt("last_defer", object(req("at", timestamp), req("by", session))), opt("stall", object(req("rule", enum("not_begun", "inactive", "delivery_stalled", "assignee_gone")), req("since", timestamp)))),
-		"messaging/messages":    change(msg, opt("relates_to", object(req("request", message))), req("alert", nullable(change(member(msg, "alert"), req("rule", rules))))),
-		"manager/alerts":        change(shapes["manager/alerts"], req("rule", rules)),
-		"governance/policies":   change(policy, req("policy", change(export, req("expiry", change(member(export, "expiry"), opt("stall_inactive_seconds", longTimer)))))),
+		"messaging/messages": change(msg, opt("relates_to", relation), req("alert", nullable(change(member(msg, "alert"),
+			req("rule", enum(append(slices.Clone(rules.Enum), "commitment_quiet", "commitment_unresponsive", "commitment_abandoned", "lead_absent")...)),
+			opt("delivery", delivery), opt("commitment", id("cm")), opt("project", slug), opt("owner_unreachable", boolean))))),
+		"manager/alerts": change(shapes["manager/alerts"], req("rule", rules)),
+		"governance/policies": change(policy, req("policy", change(export, req("expiry", change(member(export, "expiry"), opt("stall_inactive_seconds", longTimer),
+			opt("commitment_window_seconds", longTimer), opt("commitment_unresponsive_windows", number(1, 100)), opt("commitment_abandoned_seconds", longTimer),
+			opt("commitment_away_limit_seconds", longTimer), opt("lead_absent_seconds", longTimer)))))),
+	}
+}
+
+// commitmentFamilies freezes the three additive manager families of
+// agent-bus#114 part 1 (D104) in format 4, so strict reopen checks them.
+func commitmentFamilies() []storage.Family {
+	one := func(first, second string) func(*contract.Object) *contract.Refusal {
+		return func(o *contract.Object) *contract.Refusal {
+			if o.Has(first) == o.Has(second) {
+				return invalid
+			}
+			return nil
+		}
+	}
+	statement, msgID, stepID := boundedText(1, 2000), id("m"), id("os")
+	by := pattern(`^(?:s-[0-9a-z]{26}|operator)$`)
+	owner := object(opt("role", slug), opt("seat", slug))
+	owner.Check = one("role", "seat")
+	end := nullable(object(req("by", by), req("at", timestamp), opt("evidence_ref", boundedText(1, 200)), opt("reason", statement)))
+	end.Check = one("evidence_ref", "reason")
+	tracks := &contract.Shape{Kind: contract.Array, Items: boundedText(1, 200), Unique: true, HasMaxLen: true, MaxLen: 32}
+	ladder := object(req("stage", enum("none", "quiet", "unresponsive", "abandoned")), req("episode", number(0, 0)),
+		req("clock_start", timestamp), req("due_at", nullable(timestamp)), req("entered_at", nullable(timestamp)),
+		req("owner_prompt", nullable(msgID)), req("owner_unreachable", boolean),
+		req("lead_alert", nullable(object(req("rule", enum("commitment_quiet", "commitment_abandoned")), req("message", nullable(msgID))))),
+		req("step", nullable(stepID)))
+	return []storage.Family{
+		{Name: "manager/commitments", Kind: storage.Record, Additive: true, Shape: storage.RecordShape(id("cm"),
+			req("project", slug), req("owner", owner), req("statement", statement), req("tracks", tracks),
+			req("created_by", by), req("state", enum("active", "kept", "withdrawn")),
+			req("pause", nullable(object(req("source", enum("operator")), req("reason", statement), req("since", timestamp)))),
+			req("last_progress_at", nullable(timestamp)), req("ladder", ladder), req("end", end))},
+		{Name: "manager/operator_steps", Kind: storage.Record, Additive: true, Shape: storage.RecordShape(id("os"),
+			req("project", slug), req("cause", enum("commitment_unresponsive", "lead_absent")),
+			req("subject", pattern(`^(?:cm-[0-9a-z]{26}|[a-z][a-z0-9-]{0,47})$`)), req("episode", positive),
+			req("lead_message", nullable(msgID)))},
+		{Name: "manager/lead_absence", Kind: storage.Record, Additive: true, Shape: storage.RecordShape(slug,
+			req("project", slug), req("episode", positive), req("since", timestamp),
+			req("outcome", nullable(enum("raised", "ended"))), req("step", nullable(stepID)))},
 	}
 }

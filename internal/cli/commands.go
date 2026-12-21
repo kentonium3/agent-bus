@@ -256,6 +256,13 @@ var commands = slices.Concat([]command{
 	define("work.read", get, sessionBearer, 200, false, "conversation:C view:requested|assigned", ""),
 	define("capacity.request", post, sessionBearer, 200, true, "conversation:C role:R proposed-capacity:N reason:T", ""),
 	define("capacity.read", get, sessionBearer, 200, false, "conversation:C", ""),
+	define("commitment.create", post, sessionOrOperatorBearer, 201, true,
+		"[conversation:C] [project:P] [owner-role:R] [owner-seat:SEAT] [tracks:REF]... statement:T", "conversation project"),
+	define("commitment.read", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P] [commitment:ID]", "conversation project"),
+	define("commitment.keep", post, sessionBearer, 200, true, "conversation:C commitment:ID evidence-ref:REF", ""),
+	define("commitment.withdraw", post, sessionOrOperatorBearer, 200, true, "[conversation:C] commitment:ID reason:T", ""),
+	define("commitment.pause", post, operatorBearer, 200, true, "commitment:ID reason:T", ""),
+	define("commitment.resume", post, operatorBearer, 200, true, "commitment:ID", ""),
 	define(
 		"project.roster",
 		get,

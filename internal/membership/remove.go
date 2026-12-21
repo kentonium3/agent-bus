@@ -117,7 +117,7 @@ func departureEffects(id, applied, kept string) []contract.Effect {
 }
 
 func (s *Service) depart(tx *storage.Tx, r *sessionRecord, state string, at time.Time) ([]contract.Effect, error) {
-	rule := core.RuleSessionLease
+	rule, lead := core.RuleSessionLease, leadCandidate(*r, r.Project)
 	deadline, err := contract.ParseTime(r.LeaseDeadline)
 	if r.State == "gone" {
 		rule = core.RuleRetirement
@@ -142,6 +142,9 @@ func (s *Service) depart(tx *storage.Tx, r *sessionRecord, state string, at time
 		return nil, err
 	}
 	if err := s.noteAssignee(tx, r.ID, at, false); err != nil {
+		return nil, err
+	}
+	if err := s.leadDeparted(tx, r.Project, lead, at); err != nil {
 		return nil, err
 	}
 	return append(departureEffects(r.ID, "applied", "kept"), claims...), nil

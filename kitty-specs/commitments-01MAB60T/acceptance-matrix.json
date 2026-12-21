@@ -1,0 +1,159 @@
+{
+  "mission_slug": "commitments-01MAB60T",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "All existing slice-1, 4a and 5 suites pass unchanged at every WP (go test ./..., all-ci vectorgate 0 gaps/0 failures); NFR-006 rehearsal 2ccd7c15",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:25.447544+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector commitment-create (slice-1), commitment-create-seat (slice-4); WP02 2078b9f+72459ea; all-ci vectorgate slice-1/4a/5 green at every WP; Codex approvals",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:28.481073+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector commitment-progress (equality matching, untagged no progress); WP04 9e2bf0d; mutation checks",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:31.648739+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector commitment-progress (HTTP, CLI --relates-to cm-), TestToolArguments cm- row (MCP); WP03 4e62b64, WP04 9e2bf0d",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:35.093285+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector commitment-quiet; WP05 9a7242a",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:38.426792+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector commitment-ladder (operator step via OperatorChannel), TestOperatorChannelStep; WP05 9a7242a",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:41.450121+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors commitment-ladder, commitment-pause (reassignment proposal only); WP05 9a7242a",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:44.308696+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors commitment-end (pause/resume record), commitment-pause (clock hold, away limit); WP03 4e62b64, WP05 9a7242a",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:47.121156+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector commitment-end (keep with evidence_ref, withdraw by lead/operator); WP03 4e62b64",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:49.948581+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector lead-absent (one step + one retained alert per absence, floor, restart); WP06 eee68b7+72fff6f",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:52.716074+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector program-floors, TestCanonicalPolicyDigests rows, lead-absent floor step; WP01 3dada63+77a0dfe",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:55.633909+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector commitment-create (create/read views with record metadata and owner_session); WP02 72459ea",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T13:59:58.576227+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector roster-commitments (slice-4 seated); WP07 7d12b61",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T14:00:01.333503+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "TestAgentInstructionCommandsParse; skill text in internal/install/skills/agent-bus/shared.md checked by Codex against CLI rows; WP07 7d12b61",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T14:00:04.122937+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "code_review",
+      "evidence": "pause/resume reach SetAway (internal/manager/lifecycle.go), the single named away seam for agent-bus#225; Codex WP03 review approve 2026-12-21",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-21T14:00:20.366699+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

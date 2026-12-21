@@ -20,6 +20,7 @@ type Members interface {
 	LiveInRole(tx *storage.Tx, project, role string) ([]string, error)
 	LiveInProject(tx *storage.Tx, project string) ([]string, error)
 	Activity(tx *storage.Tx, sessionID string, presence *string, at time.Time) (core.SessionView, error)
+	LiveLeadAt(tx *storage.Tx, project string, at time.Time) (string, bool, error)
 }
 
 // Policy.Role is checked first. An unknown role is recipient_unknown at
@@ -42,6 +43,14 @@ type StallHook interface {
 	Stalled(tx *storage.Tx, ref core.DeliveryRef, rule string, at time.Time) error
 }
 
+// Commitments counts progress (F-07, F-08): a work step on a request whose
+// work_ref equals a tracked ref, and a message tagged with a commitment, whose
+// refusals (not_found, state_conflict) the send returns unchanged.
+type Commitments interface {
+	WorkProgress(tx *storage.Tx, project, workRef string, at time.Time) error
+	Tagged(tx *storage.Tx, project, commitment string, at time.Time) error
+}
+
 // ProviderProof checks a trusted, local record. Epoch is nonzero for a conclusive
 // rejection, and zero for a receipt or provider-enforced key deduplication.
 // Return false when verification is unavailable or inconclusive.
@@ -54,6 +63,7 @@ type Deps struct {
 	Eligibility   Eligibility
 	Programs      Programs
 	StallHook     StallHook
+	Commitments   Commitments
 	Notifier      *Notifier
 	// CapacityStanding gates capacity proposals only (gate.go).
 	CapacityStanding CapacityStanding
@@ -83,6 +93,7 @@ func (s *Service) Families() []storage.Family { return Families() }
 func (s *Service) SetEligibility(eligibility Eligibility) { s.deps.Eligibility = eligibility }
 func (s *Service) SetPrograms(programs Programs)          { s.deps.Programs = programs }
 func (s *Service) SetStallHook(hook StallHook)            { s.deps.StallHook = hook }
+func (s *Service) SetCommitments(c Commitments)           { s.deps.Commitments = c }
 
 // Notifier is zero-value ready. Subscribe captures the current generation and
 // its wake channel. The API broadcasts after a committed change, including
@@ -112,7 +123,8 @@ type messageRecord struct {
 	IntentSHA256 *string            `json:"intent_sha256"`
 }
 type requestRelation struct {
-	Request string `json:"request"`
+	Request    string `json:"request,omitempty"`
+	Commitment string `json:"commitment,omitempty"`
 }
 type deferRecord struct {
 	At string `json:"at"`

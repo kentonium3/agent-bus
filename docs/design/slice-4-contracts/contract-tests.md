@@ -1,12 +1,12 @@
 # Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. There are 82 active cases on Linux and macOS. The 66
+the repository root. There are 84 active cases on Linux and macOS. The 66
 Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
 D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
 WP03 added `hc-hosted-re-pair-required` (80). WP05 adds
 `hc-hosted-create-open-control` (81), superseding the enabled-policy tails
-under their existing IDs. D84 adds `ho-program-excluded` (82). `ho-guards` owns literal coverage of
+under their existing IDs. D84 adds `ho-program-excluded` (82). Commitments WP02 adds `commitment-create-seat` (83). Commitments WP07 adds `roster-commitments` (84). `ho-guards` owns literal coverage of
 `lease_not_held`. See the
 [freeze decisions D69–D75](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
@@ -23,6 +23,18 @@ File `vectors/seat.json`, surface `http`, setup `team`.
 | `seat-late-dispatch` | Late dispatch after the join deadline: uncertain until one report proves both facts | `ok`, `could_not_check`, `busy` | E, rule-1, SM-seat, V-c2 |
 | `seat-report-guards` | Report and pause guards | `not_found`, `ok`, `state_conflict`, `request_invalid`, `forbidden`, `unsupported` | SM-seat, CS-DEC |
 | `seat-stale-launch-ack` | A delayed acknowledgement for a released launch never binds the seat's replacement launch | `ok`, `state_conflict` | SM-seat, launch-binding, ARCH-05, XV-10 |
+
+## Commitments owned by a seat (commitments WP02)
+
+File `vectors/commitments-seat.json`, surface `http`, setup `seated`. The
+other `commitment.create` and `commitment.read` cases are the Slice 1 vector
+`commitment-create`. The roster fact lives here because the seated setup is
+the one with a roster-eligible owner (commitments WP07).
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `commitment-create-seat` | The lead and the seated member itself create commitments owned by a configured seat, and the owner's live session is the seat's bound session in create and read, with the stored record metadata; a seat configured for another project, named by the lead or by the operator, is the same `/owner_seat` `unknown` refusal as an absent seat | `ok`, `request_invalid` | FR-002, FR-012, D104 |
+| `roster-commitments` | The lead's roster shows the seated worker2 with `commitments` holding the active commitment its seat owns, the unseated worker with no `commitments` member, and no member on any candidate after the owner keeps it | `ok` | FR-013, D104 |
 
 ## A seat-launched worker: readiness, hold epochs and case G
 

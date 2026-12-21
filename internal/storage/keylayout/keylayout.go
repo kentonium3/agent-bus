@@ -68,7 +68,10 @@ var layouts = map[string]map[string][]PartKind{
 		"deadlines":   {PartUint64, PartString, PartString},
 	},
 	"manager": {
-		"alerts": {PartString, PartString, PartUint64},
+		"alerts":         {PartString, PartString, PartUint64},
+		"commitments":    {PartString, PartString},
+		"operator_steps": {PartString, PartString},
+		"lead_absence":   {PartString},
 	},
 	"status": {
 		"observations": {PartString, PartString},

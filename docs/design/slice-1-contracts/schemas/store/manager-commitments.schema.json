@@ -1,0 +1,357 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:store.manager.commitments:1",
+  "title": "Stored record manager/commitments, format version 1",
+  "description": "A commitment, keyed by [project, id]. Additive: an older store may lack the family.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "id": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "created_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "updated_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "last_change": {
+      "type": "object",
+      "properties": {
+        "by": {
+          "enum": [
+            "command",
+            "rule"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.]{0,63}$"
+        },
+        "actor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "by",
+        "name",
+        "actor"
+      ],
+      "additionalProperties": false
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "owner": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "role": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            }
+          },
+          "required": [
+            "role"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "seat": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            }
+          },
+          "required": [
+            "seat"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "A role whose policy limit is 1, or a seat configured for the project. Never a session id."
+    },
+    "statement": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "maxItems": 32,
+      "uniqueItems": true
+    },
+    "created_by": {
+      "oneOf": [
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        },
+        {
+          "const": "operator"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "active",
+        "kept",
+        "withdrawn"
+      ]
+    },
+    "pause": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "source": {
+              "enum": [
+                "operator"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            },
+            "since": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          },
+          "required": [
+            "source",
+            "reason",
+            "since"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "last_progress_at": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      ]
+    },
+    "ladder": {
+      "type": "object",
+      "properties": {
+        "stage": {
+          "enum": [
+            "none",
+            "quiet",
+            "unresponsive",
+            "abandoned"
+          ]
+        },
+        "episode": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "clock_start": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "due_at": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          ]
+        },
+        "entered_at": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          ]
+        },
+        "owner_prompt": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            }
+          ]
+        },
+        "owner_unreachable": {
+          "type": "boolean"
+        },
+        "lead_alert": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "rule": {
+                  "enum": [
+                    "commitment_quiet",
+                    "commitment_abandoned"
+                  ]
+                },
+                "message": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "rule",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "step": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^os-[0-9a-z]{26}$"
+            }
+          ]
+        }
+      },
+      "required": [
+        "stage",
+        "episode",
+        "clock_start",
+        "due_at",
+        "entered_at",
+        "owner_prompt",
+        "owner_unreachable",
+        "lead_alert",
+        "step"
+      ],
+      "additionalProperties": false
+    },
+    "end": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "by": {
+              "oneOf": [
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                },
+                {
+                  "const": "operator"
+                }
+              ]
+            },
+            "at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            },
+            "evidence_ref": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "by",
+            "at",
+            "evidence_ref"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "by": {
+              "oneOf": [
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                },
+                {
+                  "const": "operator"
+                }
+              ]
+            },
+            "at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000
+            }
+          },
+          "required": [
+            "by",
+            "at",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "Set when kept (by the owner's session, with evidence_ref) or withdrawn (by a session or the operator, with reason)."
+    }
+  },
+  "required": [
+    "schema_version",
+    "id",
+    "revision",
+    "generation",
+    "created_at",
+    "updated_at",
+    "last_change",
+    "project",
+    "owner",
+    "statement",
+    "tracks",
+    "created_by",
+    "state",
+    "pause",
+    "last_progress_at",
+    "ladder",
+    "end"
+  ],
+  "additionalProperties": false
+}

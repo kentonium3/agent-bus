@@ -1,0 +1,77 @@
+{
+  "rows": {
+    "#114": {
+      "evidence_ref": "Part 1 (commitments, absence ladder, lead absence) delivered by mission commitments-01MAB60T. Follow-up: kentonium3/agent-bus#114 mission 2 (waits) per the approved split",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Commitments and waits",
+      "verdict": "deferred-with-followup",
+      "wp": "WP07"
+    },
+    "#225": {
+      "evidence_ref": "Follow-up: kentonium3/agent-bus#225 mission B owns the closed-lid signal; this mission leaves the SetAway seam",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Closed-lid away signal (mission B)",
+      "verdict": "deferred-with-followup",
+      "wp": null
+    },
+    "#237": {
+      "evidence_ref": "Design principle cited for context; no work owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Everything ships inside the Go system",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#495": {
+      "evidence_ref": "kentonium3/local-agent-bus PR #495, research input",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "stall-detection research (local-agent-bus PR)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#496": {
+      "evidence_ref": "kentonium3/local-agent-bus PR #496, research input",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "promises-and-waits research (local-agent-bus PR)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#82": {
+      "evidence_ref": "Cited for the downgrade note; no work owed",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Snapshot restore as rollback",
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

@@ -106,6 +106,9 @@ func (s *Service) assign(c *op.Call) (contract.Result, error) {
 	if err := s.addNotBegun(c.Tx, ref.ID, deadline); err != nil {
 		return contract.Result{}, err
 	}
+	if err := s.workStep(c, message.ID); err != nil {
+		return contract.Result{}, err
+	}
 	d, err := s.obligationDelivery(c.Tx, o)
 	if err != nil {
 		return contract.Result{}, err
@@ -189,6 +192,9 @@ func (s *Service) begin(c *op.Call) (contract.Result, error) {
 		if err := s.deleteNotBegun(c.Tx, d.ID); err != nil {
 			return contract.Result{}, err
 		}
+		if err := s.workStep(c, d.Message.ID); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	working := "working"
 	if err := s.workActivity(c, &working); err != nil {
@@ -232,6 +238,19 @@ func (s *Service) replayBegin(c *op.Call, saved contract.Result) (contract.Resul
 	receipt["current"] = data{"consumption": d.Consumption, "claim_epoch": d.ClaimEpoch, "holder": holder}
 	saved.Data = receipt
 	return saved, nil
+}
+
+// workStep counts a work step on request as progress for every commitment
+// tracking its work_ref (F-07). Replays never reach it.
+func (s *Service) workStep(c *op.Call, request string) error {
+	if s.deps.Commitments == nil {
+		return nil
+	}
+	m, found, err := s.loadMessageByID(c.Tx, request)
+	if err != nil || !found || m.WorkRef == nil {
+		return err
+	}
+	return s.deps.Commitments.WorkProgress(c.Tx, m.Conversation, *m.WorkRef, c.Now)
 }
 
 func heldBy(d deliveryRecord, id string) bool { return d.Claim != nil && d.Claim.Holder == id }
@@ -335,6 +354,9 @@ func (s *Service) finish(c *op.Call) (contract.Result, error) {
 		d.Evidence = append(d.Evidence, request.Evidence)
 	}
 	if err := s.closeWork(c.Tx, &o, &d); err != nil {
+		return contract.Result{}, err
+	}
+	if err := s.workStep(c, o.Request); err != nil {
 		return contract.Result{}, err
 	}
 	presence, err := s.presenceAfterRelease(c, id)

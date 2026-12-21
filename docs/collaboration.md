@@ -161,8 +161,25 @@ The tools do not cover everything the CLI does:
 - `message_send` has no program option.
 - There is no MCP tool for `program read`.
 - There are no MCP tools for capacity proposals.
+- There are no MCP tools for commitments.
 
-Use the CLI for program reads and sends and for `capacity request` and `capacity read`.
+Use the CLI for program reads and sends, for `capacity request` and `capacity read`, and for commitments.
+
+## Commitments and the absence ladder
+
+A **commitment** records that a role or seat keeps moving toward a statement (`agent-bus commitment create`, `read`, `keep`, `withdraw`). The manager watches each active commitment for counted progress: a `question`, `progress` or `blocker` sent with `--relates-to <cm- id>`, or a work step (begin, defer, finish, cancel) on one of its tracked work refs. Reads, refreshes, acknowledgements and untagged messages are activity, not progress.
+
+Without counted progress, the commitment climbs a ladder. Each stage is entered once per episode, and the next counted progress ends the episode:
+
+| Stage | When (policy `expiry`, defaults) | What happens |
+|---|---|---|
+| quiet | no progress for the window W (`commitment_window_seconds`, 1 hour) | The owner's live session is prompted and the live lead told. |
+| unresponsive | still quiet N×W after that (`commitment_unresponsive_windows`, 3) | An operator step is recorded and the lead told. |
+| abandoned | still unresponsive A later (`commitment_abandoned_seconds`, 1 day) | The lead gets a reassignment proposal. |
+
+A program's `floors` can raise N and the lead-absence limit for its projects, never lower them. Only the operator pauses a commitment (`commitment pause` and `resume`) while its owner is away; a paused commitment does not go quiet, but is abandoned after the away limit (`commitment_away_limit_seconds`, 3 days). A project with no live lead for `lead_absent_seconds` (600 by default) while it owes work gets one operator step and one alert retained for the next lead. Lead alerts raised with no live lead wait for the next lead. Operator steps are recorded at a named seam (`OperatorChannel`); delivering them to the operator is separate work.
+
+The bus records and alerts only. It never assigns, reassigns or changes work because of a commitment. The roster shows each eligible candidate's active commitments as a fact, not a stall.
 
 ## Program messaging
 

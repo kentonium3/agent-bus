@@ -245,6 +245,9 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 			if key, ok := strings.CutPrefix(o.member, "evidence."); ok {
 				evidence[key] = value
 			} else if key, ok := strings.CutPrefix(o.member, "relates_to."); ok {
+				if strings.HasPrefix(value, "cm-") { // A commitment id relates to the commitment (F-08).
+					key = "commitment"
+				}
 				body["relates_to"] = map[string]string{key: value}
 			} else {
 				body[o.member] = value

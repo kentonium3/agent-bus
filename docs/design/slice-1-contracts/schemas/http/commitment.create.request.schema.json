@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.commitment.create.request:1",
+  "title": "commitment.create request body, version 1",
+  "description": "Create a commitment owned by exactly one of a role (policy limit 1) or a seat of the project. The current lead and the operator may name any owner; another member only its own seat or its own role. project is required for the operator and refused for a session.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "owner_role": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "owner_seat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "statement": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "tracks": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "maxItems": 32,
+      "uniqueItems": true
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    }
+  },
+  "required": [
+    "schema_version",
+    "statement"
+  ],
+  "oneOf": [
+    {
+      "required": [
+        "owner_role"
+      ],
+      "not": {
+        "required": [
+          "owner_seat"
+        ]
+      }
+    },
+    {
+      "required": [
+        "owner_seat"
+      ],
+      "not": {
+        "required": [
+          "owner_role"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": false
+}

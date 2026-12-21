@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "mission_slug": "commitments-01MAB60T",
+  "mission_id": "01MAB60T5RCW4VBA8DS4PBJB2K",
+  "mission_branch": "kitty/mission-commitments-01MAB60T",
+  "target_branch": "feat/commitments",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/schemas/cli/program.configure.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/program.read.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/program.status.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/common.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/program.configure.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/program.configure.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/program.read.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/program.status.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/governance-policies.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/governance-programs.schema.json",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/program.json",
+        "internal/api/wire.go",
+        "internal/buildgate/gates_test.go",
+        "internal/contracttest/gates/testdata/freeze-rows.txt",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt",
+        "internal/core/types.go",
+        "internal/governance/digest_test.go",
+        "internal/governance/programs.go",
+        "internal/governance/shapes.go",
+        "internal/membership/standing.go",
+        "internal/storage/migrate/frozen.go",
+        "internal/wake/testdata/tool-schema-bundles.json",
+        "internal/wake/tools_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/schemas/http/commitment.create.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/commitment.create.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/commitment.read.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/commitment.read.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/manager-commitments.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/manager-lead_absence.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/manager-operator_steps.schema.json",
+        "docs/design/slice-1-contracts/vectors/commitments.json",
+        "docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json",
+        "docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json",
+        "docs/design/slice-5-contracts/schemas/local/log-line.schema.json",
+        "docs/design/slice-5-contracts/surfaces.md",
+        "docs/design/slice-5-contracts/vectors/compact.json",
+        "docs/design/slice-5-contracts/vectors/logs.json",
+        "docs/design/slice-5-contracts/vectors/migrate-report.json",
+        "docs/design/slice-5-contracts/vectors/retention.json",
+        "docs/design/slice-5-contracts/vectors/snapshot.json",
+        "docs/design/slice-5-contracts/vectors/status.json",
+        "internal/api/logops_test.go",
+        "internal/api/routes_test.go",
+        "internal/contracttest/gates/frozen_fields_test.go",
+        "internal/contracttest/validate/validate_test.go",
+        "internal/manager/api.go",
+        "internal/manager/commitments.go",
+        "internal/membership/owner.go",
+        "internal/status/controller.go",
+        "internal/status/types_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/schemas/cli/commitment.create.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/commitment.keep.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/commitment.pause.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/commitment.read.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/commitment.resume.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/commitment.withdraw.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/commitment.keep.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/commitment.keep.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/commitment.pause.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/commitment.pause.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/commitment.resume.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/commitment.resume.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/commitment.withdraw.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/commitment.withdraw.response.schema.json",
+        "docs/design/slice-1-contracts/vectors/cli.json",
+        "docs/design/slice-1-contracts/vectors/commitment-end.json",
+        "internal/cli/commands.go",
+        "internal/cli/commands_test.go",
+        "internal/cli/grammar.go",
+        "internal/cli/help.go",
+        "internal/cli/shapes.go",
+        "internal/manager/lifecycle.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/schemas/http/message.send.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/messaging-messages.schema.json",
+        "docs/design/slice-1-contracts/vectors/commitment-progress.json",
+        "docs/design/slice-4a-contracts/schemas/local/mcp-tools.schema.json",
+        "internal/manager/progress.go",
+        "internal/messaging/api.go",
+        "internal/messaging/cancel.go",
+        "internal/messaging/defer.go",
+        "internal/messaging/messages.go",
+        "internal/messaging/related.go",
+        "internal/messaging/work.go",
+        "internal/wake/tools.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-c"
+      ],
+      "parallel_group": 3
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "README.md",
+        "docs/design/slice-1-contracts/schemas/events/alert.schema.json",
+        "docs/design/slice-1-contracts/vectors/commitment-ladder.json",
+        "internal/core/due.go",
+        "internal/manager/helpers_test.go",
+        "internal/manager/ladder.go",
+        "internal/manager/publish.go",
+        "internal/manager/steps.go",
+        "internal/manager/steps_test.go",
+        "internal/manager/sweeper.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-d"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/vectors/lead-absent.json",
+        "internal/manager/absence.go",
+        "internal/membership/api.go",
+        "internal/membership/expiry.go",
+        "internal/membership/helpers_test.go",
+        "internal/membership/remove.go",
+        "internal/messaging/obligations.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-e"
+      ],
+      "parallel_group": 5
+    },
+    {
+      "lane_id": "lane-g",
+      "wp_ids": [
+        "WP07"
+      ],
+      "write_scope": [
+        "docs/collaboration.md",
+        "docs/design/slice-1-contracts/schemas/cli/project.roster.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/project.roster.response.schema.json",
+        "docs/design/slice-1-contracts/vectors/roster.json",
+        "internal/cli/agent_instructions_test.go",
+        "internal/install/skills/agent-bus/shared.md",
+        "internal/manager/owned.go",
+        "internal/roster/api.go",
+        "internal/roster/roster.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-f"
+      ],
+      "parallel_group": 6
+    }
+  ],
+  "computed_at": "2026-12-21T04:03:27.836331+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "e7ddbda88e2a638a83517c2e51fc8445f20d3ee3"
+}
