@@ -50,7 +50,7 @@ func TestAttachDuplicateMakesNoRequest(t *testing.T) {
 	}
 
 	// The one-shot channel confirmation does not take the lock.
-	runCandidate(t, strings.Repeat("A", 43))
+	runCandidate(t, strings.Repeat("A", 43), notConsumed)
 }
 
 // TestAttachWaitsForExitingHolder covers a restart that overlaps the old

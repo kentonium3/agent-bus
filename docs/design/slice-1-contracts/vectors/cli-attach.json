@@ -6308,6 +6308,14 @@
         },
         {
           "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 3
+            }
+          }
+        },
+        {
+          "harness": {
             "action": "server_stop",
             "args": {}
           }

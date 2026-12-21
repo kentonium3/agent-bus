@@ -2280,14 +2280,18 @@ covers only one machine and one client profile; it does not stop other CLI comma
    `$XDG_STATE_HOME/agent-bus/channel/<C>.nonce` as a candidate.
    `governance acknowledge` writes it after an `ok` acknowledgement and
    before making the newly minted session entry visible to attach.
-   Under the channel lock, both commands first remove any old
+   Under the channel lock `<C>.nonce.lock`, both commands first remove any old
    `<C>.submission`, stopping with the local-state code if removal fails,
    then write the candidate to `<C>.nonce` in its existing format.
    `governance acknowledge` gets no receipt and does not wait.
    `attach --channel-nonce` then publishes a fresh random submission id in
    `<C>.submission` before releasing the channel lock. The option stays local.
 
-   The writer waits up to 2 seconds for its own `<C>.<id>.receipt`, which it
+   The submission and receipt files are owner-only and share the directory
+   containing `<C>.nonce`. Only `<C>.nonce` holds a nonce. The random id is
+   independent of it.
+
+   From command entry, `attach --channel-nonce` waits up to 2 seconds for its own `<C>.<id>.receipt`, which it
    reads and deletes. One deadline from command entry bounds every lock wait.
    With no receipt by the deadline, it withdraws its own submission id and
    leaves the answer in place. A malformed argument is `usage_invalid`; an
@@ -2304,7 +2308,10 @@ covers only one machine and one client profile; it does not stop other CLI comma
    The message and next step come from the catalogue. The listener takes the
    answer and its submission id, compares the answer and publishes the receipt
    in one channel-lock scope. An answer without a submission id gets no receipt.
-   The listener never reads a receipt.
+   A confirmed listener reports `already_confirmed` for any answer. Otherwise,
+   equality with the outstanding nonce gives `accepted`. Every other answer,
+   including one with no outstanding nonce, gives `stale`. The listener never
+   reads a receipt.
 
    Once the session is live, the running attach process compares any
    candidate against its outstanding in-memory nonce before sending another

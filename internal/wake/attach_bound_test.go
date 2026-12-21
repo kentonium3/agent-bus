@@ -178,12 +178,7 @@ func TestHandshakeBoundOrderings(t *testing.T) {
 			} else {
 				once.Do(func() {}) // EOF settled the exit before the timer fired.
 			}
-			peer, ok := any(mcpPeer{ready: ready}).(interface {
-				handshakeExpired(*sync.Once, *diagnostic, func(int)) bool
-			})
-			if !ok {
-				t.Fatal("missing handshake timeout arbitration")
-			}
+			peer := mcpPeer{ready: ready}
 			expired := peer.handshakeExpired(&once, &diagnostic{out: &stderr}, func(int) {
 				t.Error("timeout claimed an already settled handshake or exit")
 			})

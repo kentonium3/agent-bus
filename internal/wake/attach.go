@@ -46,6 +46,7 @@ func MainWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, ti
 }
 
 func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration, timing AttachTiming) int {
+	answerDeadline := time.Now().Add(2 * second)
 	log := diagnostic{out: stderr}
 	conversation, launch, candidate, ok := attachArgs(args)
 	if !ok {
@@ -58,11 +59,7 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		return 2
 	}
 	if candidate != "" {
-		if err := local.WriteNonce(conversation, candidate); err != nil {
-			log.write(string(codeOf(cli.Reply{}, err)))
-			return 2
-		}
-		return 0
+		return reportAnswer(local, conversation, candidate, answerDeadline, second, &log)
 	}
 	// One listener per conversation (D92): hold the lock before any MCP or bus
 	// traffic, and keep it until attach returns.

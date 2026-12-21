@@ -38,7 +38,7 @@ func TestWrongNonce(t *testing.T) {
 	for range 5 {
 		wrong, err := cli.GenerateSecret()
 		must(t, err)
-		runCandidate(t, wrong)
+		runCandidate(t, wrong, stale)
 		awaitCandidateConsumed(t, f.state, window)
 	}
 	// Prompts are buffered, so one window after the backlog catches any.
@@ -46,7 +46,7 @@ func TestWrongNonce(t *testing.T) {
 	if len(f.requestsFor("observation.report", "wake_readiness")) != 0 {
 		t.Fatal("an outdated answer produced a readiness report")
 	}
-	runCandidate(t, first)
+	runCandidate(t, first, accepted)
 	f.await("observation.report", "wake_readiness", 1)
 	assertCandidateAbsent(t, f)
 	p.quiet(window)
@@ -62,13 +62,13 @@ func TestConfirmedListenerIgnoresLaterAnswers(t *testing.T) {
 	p := f.startPeer(t, 40*time.Millisecond)
 	p.handshake()
 	first := confirmation(t, p.next())
-	runCandidate(t, first)
+	runCandidate(t, first, accepted)
 	f.await("observation.report", "wake_readiness", 1)
 	window := p.quietWindow()
 	wrong, err := cli.GenerateSecret()
 	must(t, err)
 	for _, answer := range []string{wrong, first} {
-		runCandidate(t, answer)
+		runCandidate(t, answer, alreadyConfirmed)
 		awaitCandidateConsumed(t, f.state, window)
 	}
 	reported := len(f.requestsFor("observation.report", "wake_readiness"))
@@ -82,7 +82,7 @@ func TestCandidateCommand(t *testing.T) {
 	_, _, state := startLocal(t)
 	nonce, err := cli.GenerateSecret()
 	must(t, err)
-	runCandidate(t, nonce)
+	runCandidate(t, nonce, notConsumed)
 	file := filepath.Join(state, "channel", conversation+".nonce")
 	must(t, ownerOnly(file, 0600))
 	raw, err := platform.ReadFile(file)
