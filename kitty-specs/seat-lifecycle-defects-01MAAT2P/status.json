@@ -1,20 +1,20 @@
 {
-  "event_count": 90,
-  "last_event_id": "01MABNW7BWA9C4012Y0112YJBZ",
-  "materialized_at": "2026-12-21T06:50:57.276348+00:00",
+  "event_count": 91,
+  "last_event_id": "01MABNW843YDNR0W1QS9YAFD4E",
+  "materialized_at": "2026-12-21T06:50:58.051300+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-defects-01MAAT2P",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 8,
+    "approved": 9,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 0,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 1
   },
   "work_packages": {
@@ -254,9 +254,9 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01MABNW7BWA9C4012Y0112YJBZ",
-      "last_transition_at": "2026-12-21T06:50:57.276348+00:00",
+      "lane": "approved",
+      "last_event_id": "01MABNW843YDNR0W1QS9YAFD4E",
+      "last_transition_at": "2026-12-21T06:50:58.051300+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Attach terminal report, warnings, reminders; b647aabe",
@@ -265,10 +265,9 @@
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-lifecycle-defects-01MAAT2P/tasks/WP08-attach-failures-and-reminders/review-cycle-1.md",
-        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP08-attach-failures-and-reminders/review-cycle-1.md",
+        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP08-attach-failures-and-reminders/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
-        "verdict": "changes_requested"
+        "verdict": "approved"
       },
       "role": "reviewer",
       "shell_pid": 1636076,
