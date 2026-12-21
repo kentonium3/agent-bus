@@ -333,7 +333,8 @@
         "- 2026-12-21T13:18:13Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: the messaging.Standing dependency and 2 vacuous tests deleted (600b4f11), lead m-eanhwptg4povvl5nebi94m1uoe. Row 20 fell back to existing real-server coverage TestSeatLifecycleReopensAndFences (red when the challenge check is skipped) plus TestLaunchDeadlinesAndRejoinsKeepOnePrompt and attach-wrong-nonce; composed test is too large (seat reservation, launch proof, dispatch, separate clocks)",
         "WP10 a2961c9e + 600b4f11",
         "- 2026-12-21T13:56:31Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3858880 – out-of-map: docs/diagrams/d-where-definitions-live.svg footer no longer claims stale project standing blocks writes (D96), review r1 (e2c61cec)",
-        "Round 2: e2c61cec"
+        "Round 2: e2c61cec",
+        "dca46c1e: FR-007 IsAbs fix after acceptance verification (lead ruling m-9ww13morbcuudrujdxgozz6p8w)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
