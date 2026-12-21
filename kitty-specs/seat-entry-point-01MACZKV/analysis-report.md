@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: seat-entry-point-01MACZKV
 mission_id: 01MACZKV71E2B9PWKPJ726NC6S
-generated_at: '2026-12-21T20:45:12.869546+00:00'
+generated_at: '2026-12-21T21:52:44.487681+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -15,16 +15,16 @@ input_artifacts:
     sha256: fc9c6d25c81d75440439440085f551e967997c813503642448a352aac281f77c
   tasks.md:
     path: .worktrees/seat-entry-point-01MACZKV-coord/kitty-specs/seat-entry-point-01MACZKV/tasks.md
-    sha256: 84d9f19172e908a051c0a4795a0d89593bd50eaa07c45796e49edbad54ff3047
+    sha256: 494d62202f68e08e305c537820e2765378fbded831e372f92420ce9cc524a73a
   charter:
     path: .kittify/charter/charter.yaml
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
-  high: 0
+  critical: 0
   low: 5
   medium: 1
-  critical: 0
+  high: 0
   info: 0
 findings:
 - id: D1
@@ -65,6 +65,8 @@ Analyst: Claude Opus 5.5 (lab-worker-c), 2026-12-21. Inputs: spec.md, plan.md, t
 | C1 | Underspecification | LOW | contract-deltas.md Codes table and opening | session_live isn't in the table; the row count is stale. | WP01 catalogues session_live and covers C-1 to C-17. |
 | S1 | Sizing | LOW | tasks.md R-17 allocation | One effect moved between packages. | Record the measured split in the ledger. The total is unchanged. |
 | E1 | Dependency | LOW | contract-deltas.md C-16; research.md R-19 | Mission B isn't merged. | Compare C-16 with B's frozen contract before WP11 starts. |
+
+**Re-recorded 2026-12-21** after tasks.md gained the lead's file-ownership rulings (m-ofjw5pibuvhmsakrjfvuc6brgv) and the model routing (m-yn7by57a0y9h5c7q3cgo4xvegl), which also settles F2. The findings are otherwise unchanged.
 
 **Resolved before this report** (lead rulings, m-c00eexuuotr8wjaisbe6fwogl4): no package owned the slice-4a contracts; a plain start or autostart past the 7-day window was undefined; WP01 was asked to freeze shapes from #256 and #257 before they exist.
 
