@@ -147,6 +147,13 @@ Step 3 is the assertion that fails today.
 
 The new focused tests run 20 times in a row, not only the acceptance tests.
 
+## Review brief (lead's condition, 2026-12-21)
+
+The lead accepted this plan with two changes that no reviewer had checked. They are the first two items in every work package review brief and in the pre-merge review brief:
+
+1. A reply that names a different, already joined intent: `attach` waits on that intent only when this machine holds its pending join and its unfinished acknowledgement (section 3).
+2. The saved deadline is kept until the record is finished, so a restart after expiry expires at once and never starts a second wait (section 3, wait file life).
+
 ## Project Structure
 
 ### Documentation (this mission)

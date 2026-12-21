@@ -58,7 +58,7 @@ Codex gpt-6.2-astra, high effort, read-only, 2026-12-21, on the plan at `9d1f9b0
 
 ### Second round
 
-Same reviewer and settings, on the revision at `7c36a1c7`. Four of the six blockers are resolved. Two parts remained. Both were changed in the plan afterwards; no reviewer has checked those changes, because the project allows two rounds. The lead decides.
+Same reviewer and settings, on the revision at `7c36a1c7`. Four of the six blockers are resolved. Two parts remained. Both were changed in the plan afterwards; no reviewer has checked those changes, because the project allows two rounds. The lead accepted the plan on 2026-12-21, on condition that both points come first in the later review briefs (bus message `m-pvo0mhdw7d3v6k7hn9p73naia1`).
 
 | Finding | Change |
 |---|---|
