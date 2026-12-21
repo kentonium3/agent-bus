@@ -1,7 +1,7 @@
 {
-  "event_count": 82,
-  "last_event_id": "01MABHBY9D7A36A1WXWFX84HWR",
-  "materialized_at": "2026-12-21T05:32:09.389880+00:00",
+  "event_count": 84,
+  "last_event_id": "01MABHC3K7D0Q03VE4ARRMBG9W",
+  "materialized_at": "2026-12-21T05:32:14.708099+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-defects-01MAAT2P",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 2
+    "planned": 1
   },
   "work_packages": {
     "WP01": {
@@ -248,11 +248,20 @@
       }
     },
     "WP08": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:claude-opus-5-5:implementer-ivan",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MAAWTFPHK887Q9853QKT9EBH",
-      "last_transition_at": "2026-12-20T23:33:05.873769+00:00"
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "in_progress",
+      "last_event_id": "01MABHC3K7D0Q03VE4ARRMBG9W",
+      "last_transition_at": "2026-12-21T05:32:14.708099+00:00",
+      "model": "__resolved_model_absent__",
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 1407973,
+      "shell_pid_created_at": "1797831123.34"
     },
     "WP09": {
       "actor": "codex",
