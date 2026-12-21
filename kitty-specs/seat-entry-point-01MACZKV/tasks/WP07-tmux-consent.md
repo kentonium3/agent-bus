@@ -1,11 +1,14 @@
 ---
 work_package_id: WP07
-title: "Visible-pane consent confirmation for detached seats"
+title: Visible-pane consent confirmation for detached seats
 dependencies: [WP01]
 requirement_refs: [FR-007, C-003, NFR-003]
 planning_base_branch: feat/seat-entry-point
 merge_target_branch: feat/seat-entry-point
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-entry-point. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-entry-point unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-seat-entry-point-01MACZKV
+base_commit: 2b6ada30720ae55762c9c9d6636afd7b8931563e
+created_at: '2026-12-21T23:01:52.963536+00:00'
 subtasks: [T032, T033, T034, T035]
 phase: Phase 2 — Store, launch and provisioning
 agent: claude
@@ -15,10 +18,10 @@ history:
   action: Prompt generated via /spec-kitty.tasks
 agent_profile: implementer-ivan
 authoritative_surface: internal/launcher/
-create_intent: ["internal/launcher/consent.go","internal/launcher/consent_test.go"]
+create_intent: [internal/launcher/consent.go, internal/launcher/consent_test.go]
 execution_mode: code_change
 model: ''
-owned_files: ["internal/launcher/consent*.go","internal/contracttest/fakeprovider/**"]
+owned_files: [internal/launcher/consent*.go, internal/contracttest/fakeprovider/**]
 role: implementer
 tags: []
 task_type: implement
