@@ -63,6 +63,7 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
   - **`agent-bus start --seat S` is the launch line for every seat.** With no `--new` or `--resume`, it decides the mode itself (round 2, B3), with the same decision function `autostart run` uses (AD-6):
     - never-joined conversation: new;
     - resumable session: resume;
+    - session past the 7-day window: a fresh conversation recorded on the same seat, then new, with output saying the old identity could not resume (lead ruling, 2026-12-21, m-c00eexuuotr8wjaisbe6fwogl4);
     - a live local process for the current launch: no launch, exit 0 with `already_running` and the exact reach command;
     - anything else: a typed refusal or a seat question.
 
@@ -149,7 +150,8 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
     |---|---|
     | Held (`hold` true, in any state; `pauseSeat` can leave a held seat `starting` or `uncertain`) | leave |
     | `vacant`, conversation never joined | start new |
-    | `vacant`, its session away, gone or rule-retired | resume |
+    | `vacant`, its session away, gone or rule-retired within the window | resume |
+    | `vacant`, its session past the 7-day window | record a fresh conversation on the same seat, start new, and report that the old identity could not resume (lead ruling, 2026-12-21, m-c00eexuuotr8wjaisbe6fwogl4) |
     | `starting`, `ready` or `uncertain`, process alive | leave |
     | `starting`, `ready` or `uncertain`; journal dispatch `completed` with an earlier boot id, or the same boot id and the process absent | report `absent` plus `completed` with `stop: true`, pinned to the launch and epoch (the explicit-stop path, so a current lease doesn't block it); then reread the seat and apply this table again, so a never-joined conversation starts new and an eligible session resumes (round 3, B1) |
     | Process evidence `unknown`, or dispatch `outstanding` or `unknown` (missing or corrupt journal, launcher crash) | leave; the seat's `late_launch` or `session_lost` question names the exact inspection command |

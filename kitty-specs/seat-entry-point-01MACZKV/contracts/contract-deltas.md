@@ -56,7 +56,7 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
 - `seat.start` and `agent-bus start --seat S` work for `backend: attended`. The CLI response schema adds the attended dispatch outcome. The dispatch journal schema (slice 4 local) adds the attended target, with no tmux socket.
 - `start --new` uses a never-joined `conversation_ref`.
 - `start --new` for an approval role succeeds when the seat carries `role_approval`. Governance `IssueSeatGrant` writes an ordinary grant with `basis`; the grant store schema gains `basis`.
-- `start --seat S` with no mode decides it (new, resume, `already_running`, refusal). `--new` on a joined conversation refuses `state_conflict`. A configured or reserved conversation can't be recorded on a second seat (`state_conflict`).
+- `start --seat S` with no mode decides it (new, resume, fresh past the window, `already_running`, refusal; lead ruling, 2026-12-21, m-c00eexuuotr8wjaisbe6fwogl4). `--new` on a joined conversation refuses `state_conflict`. A configured or reserved conversation can't be recorded on a second seat (`state_conflict`).
 - Attended `start --json` refuses `usage_invalid` before reservation; with no interactive terminal it refuses `unsupported`, reason `terminal_required`. Both happen before any reservation.
 - Attended adoption of a live session refuses `session_live` (new catalogue code; next step: close the provider and rerun once the session is away).
 - Vectors:
@@ -174,7 +174,8 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
   - `run` follows the AD-6 condition table, with one case per row, including quick reboot with a current lease, a missing journal and a launcher crash;
   - `run` waits for a late endpoint;
   - a held seat in `starting` is left alone;
-  - after a reboot, a never-joined launch restarts new and a joined one resumes (reread after the stop).
+  - after a reboot, a never-joined launch restarts new and a joined one resumes (reread after the stop);
+  - a seat whose session is past the 7-day window gets a fresh conversation and starts new, and the run result says the old identity could not resume (lead ruling, 2026-12-21, m-c00eexuuotr8wjaisbe6fwogl4).
 - Native survival checks on Linux and macOS: a dispatched seat keeps running after the runner exits, after the unit is stopped and after `autostart disable`; a rerun leaves live seats alone.
 - Freeze row.
 

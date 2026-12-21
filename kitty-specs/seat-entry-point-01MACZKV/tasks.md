@@ -88,7 +88,7 @@ T004 Repo pointers, questions, list and alert contracts (WP01)
 T005 Service, consent and provider boundary contracts (WP01)
 T006 Catalogue, mirrors, runners and one D110 freeze row (WP01)
 
-**Owns**: `docs/design/slice-1-contracts/**`, `docs/design/slice-4-contracts/**`, `docs/design/slice-6-contracts/**`, `internal/contract/**`, `internal/core/types.go`, `internal/contracttest/gates/**`, `internal/contracttest/run/**`, `internal/wake/tools.go`, `internal/wake/tools_test.go`, `internal/wake/testdata/tool-schema-bundles.json`.
+**Owns**: `docs/design/slice-1-contracts/**`, `docs/design/slice-4-contracts/**`, `docs/design/slice-4a-contracts/**`, `docs/design/slice-6-contracts/**`, `internal/contract/**`, `internal/core/types.go`, `internal/contracttest/gates/**`, `internal/contracttest/run/**`, `internal/wake/tools.go`, `internal/wake/tools_test.go`, `internal/wake/testdata/tool-schema-bundles.json`.
 **Dependencies**: none. **R-17 allocation**: 180 non-test Go lines; +20% allowance 216. **Risks**: Contract breadth can hide a missing mirror. Use the C-1..C-17 checklist, one D110 row and explicitly assigned downstream behavioural vectors. Keep the prompt below 700 lines; split only with planner-approved disjoint ownership.
 **Directive 6**: Close codes, shapes, authority, command context and vector outcomes for each mechanical decision; D110 is one append-only freeze row.
 
@@ -288,6 +288,13 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
 - WP07 must verify real consent text/keys on the implementation host (M3). If unverifiable, FR-007 is explicitly deferred under AD-7; attended seats are excluded by the dated spec amendment.
 - Late integrated checks of WP04's mode/lifecycle and WP06's adoption run after WP05/WP11/B consolidate. Their single owning test files remain with WP04/WP06; WP12 collects results. Test fixture contract coverage permits the earlier dependency handoff; it does not authorize claiming the late real integration passed.
 
+**Amendments, 2026-12-21** (lead ruling, 2026-12-21, m-c00eexuuotr8wjaisbe6fwogl4):
+
+- WP01 owns `docs/design/slice-4a-contracts/**`.
+- WP01 freezes everything except the shapes from #256 and #257. WP10 adds those to the contract files and to D110. That is WP10's one permitted edit outside its own files.
+- WP04 implements the fresh start past the 7-day window. WP08 and WP11 use it.
+- Codex gpt-6.2-astra implements and Claude Fable 5.2 reviews (research.md R-19).
+
 **MVP**: contracts → B's predecessor migration → repos/seat approval → seat add plus unified start. No interim restart identity path. Autostart, alerts and questions use the same records and deterministic decisions.
 
 ## Shared-file ownership and integration
@@ -332,7 +339,7 @@ Every row has exactly one WP Definition of Done owner. Multiple tests in one row
 | 17 | WP06 | TestSeatAddAdoptionSameIdentity (after WP11) |
 | 18 | WP02 | TestFormat6MigrateReopenRestore; TestFormat6CorruptSeat |
 | 19 | WP12 | TestSeatFlowSkillText |
-| 20 | WP11 | TestSeatRestartUsesMissionB; TestSeatRestartPastWindowApproval; TestSeatRestartRemovedFreshConversation |
+| 20 | WP11 | TestSeatRestartUsesMissionB; TestSeatRestartPastWindowFresh; TestSeatRestartRemovedFreshConversation |
 | 21 | WP12 | Existing TestSizeGate plus measured R-17 allocation ledger |
 | 22 | WP04 | TestStartSeatModeDecision (after WP05/WP11) |
 | 23 | WP12 | TestEnrollProviderBoundary |

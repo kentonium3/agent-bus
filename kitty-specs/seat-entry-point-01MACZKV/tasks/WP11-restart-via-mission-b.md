@@ -94,6 +94,7 @@ Done when:
 - Use Go 1.27.4 and the standard library only. Reuse existing packages, owner APIs and harnesses. Git and tmux are external product tools where the plan requires them, not new Go dependencies.
 - R-16/R-17/R-18 dispositions and plan amendments supersede older research proposals: no launch_mode field, proof-free binding, seat:<id> grant or pre-clone-only final seat write. R-18 fixes were folded without another review round; their named regression checks are mandatory.
 - IC-10; AD-10; C-16; R-14 seam as corrected. External dependency: mission B merged with frozen operation name, refusal codes, format-5 step and resume window (7 days); do not invent an interim resume path. B owns rejoin/joinSession in join.go, API session-state gate, acknowledge continuity retirement guards and expiry away transition. C owns resumeSeat in seat_join.go. This is the last behavioural feature WP; WP12 is acceptance/docs. Allocation: 120 of shared CLI 360; seat guard edits replace code rather than add a new membership component. WP05 already enforces conversation uniqueness; final bindSeat explicit equality guard belongs here. WP06 retains ownership of quickstart 17 and runs its adoption integration after this WP.
+- **Amendment, 2026-12-21** (lead ruling, 2026-12-21, m-c00eexuuotr8wjaisbe6fwogl4). WP04 implements the fresh start past the 7-day window once. `seat restart` calls it for a past-window, removed or revoked session.
 - **Directive 6:** Resumability within the 7-day window comes from mission B's entry point; removal, revocation or a session past the window selects a fresh conversation on the same seat, and no question is asked (no past-window resume approval exists (Kent's decision, relayed by the lead, 2026-12-21, m-8ofdavaz5zp03r2ieemhz1ed69): past the 7-day window the restart enrols fresh).
 - **Ownership:** only the frontmatter `owned_files` entries may be changed. New files are declared in `create_intent`; no `kitty-specs/` path is owned. A cited context path outside ownership is read-only. Shared-file owners prepare concrete call-site seams; later WPs add implementation in their disjoint files. Do not make an out-of-map edit even if the earlier mission's model allowed it: ask the planner to reallocate first.
 - New helper/test names below are planned names, not claims they already exist. Existing paths were checked at authoring; `create_intent` identifies planned-new paths. Preserve existing behavioural tests unless this contract deliberately changes their outcome.
@@ -209,7 +210,7 @@ Run identity and adopted-seat integration after B within WP11's contract and own
 
 **Validation**
 
-- [ ] Quickstart 20 owner: TestSeatRestartUsesMissionB, TestSeatRestartPastWindowApproval and TestSeatRestartRemovedFreshConversation. Quickstart 17 remains WP06's single owner.
+- [ ] Quickstart 20 owner: TestSeatRestartUsesMissionB, TestSeatRestartPastWindowFresh and TestSeatRestartRemovedFreshConversation. Quickstart 17 remains WP06's single owner.
 - [ ] The changed surface matches its WP01 schema, catalogue and vector, including a meaningful refusal/control case where applicable.
 
 **Edge cases / notes**
@@ -231,7 +232,7 @@ Run identity and adopted-seat integration after B within WP11's contract and own
 
 - [ ] Every listed subtask and Objective check has implementation and verification evidence.
 - [ ] Relevant contract vectors pass; schemas, catalogue, embedded/golden mirrors and freeze pins agree. Unconsolidated downstream behaviour vectors, if any, are explicitly named with owner and remain incomplete acceptance until they pass.
-- [ ] **Quickstart 20 — sole owner WP11:** TestSeatRestartUsesMissionB; TestSeatRestartPastWindowApproval; TestSeatRestartRemovedFreshConversation passes all clauses and controls of that row.
+- [ ] **Quickstart 20 — sole owner WP11:** TestSeatRestartUsesMissionB; TestSeatRestartPastWindowFresh; TestSeatRestartRemovedFreshConversation passes all clauses and controls of that row.
 - [ ] Authority and identity controls remain intact: no agent self-approval, no unverified launch release, no second resume implementation.
 - [ ] **Lean audit before the PR:** remove untested/non-normal-use machinery; no machinery for rare cases. Record any retained limitation and test/size overrun with its reason.
 - [ ] **R-17 size:** at most 120 planned added non-test Go lines, with allowance 144 (+20%), or a recorded justified overrun under NFR-003. Count shared component lines once; use tasks.md's allocation ledger.

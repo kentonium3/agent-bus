@@ -321,3 +321,16 @@ The fixes below were folded in without a round 4. They are narrow and each names
 | N8 | Stale citations; channel predicate | Fixed: citations updated; Summary matches AD-4; the predicate is the provider recorded on the join (AD-13). |
 
 **Freeze row.** The lead allocated D110 to mission C. It's one row, appended at the end of the table.
+
+## R-19 Mission B's published seam and the start of implementation (2026-12-21)
+
+Source: lab-worker-b, m-2vj9lwpfnam4xyj2g85vcpf499, and mission B's plan on `kitty/mission-seat-lifecycle-resume-01MAD34E` at 8f7b0c13. B's security review was still running, so small changes are possible. This section supersedes R-14 where they differ.
+
+- **Entry point.** Resume is `agent-bus session join --conversation <C>`. Every continuity join rotates the credential and raises the incarnation, from away too. An ordinary call within the 72-hour hold returns an away session in place, with no join.
+- **Not resumable.** The bus refuses `not_member` with `data.reason = "session_retired"` and the exact enrol command in `next_step.command`. This covers a deliberate removal, a session past 7 days, a taken slot or conversation, and any retirement made before the upgrade. A revoked base or a stale epoch goes to credential recovery instead.
+- **Seat-side obligations for this mission:**
+  - `resumeSeat` consumes B's same-session eligibility decision and still rechecks launch evidence. Today it requires a future `retire_deadline`, and its reconnect hint is gone-only (WP11, `internal/membership/seat_join.go`).
+  - `seatSlot(reclaim=true)` subtracts only occupancy actually held. A rule-retired session has already released its slot; an away session still holds its own (WP05, `internal/membership/seat_start.go`).
+  - A seat is unchanged while its session is away. It goes uncertain when the hold ends, 72 hours after the lapse, or on a confirmed stop.
+  - Call B's `advance(session, now)` admission function; don't reimplement it.
+- **Models.** By the lead's assignment (m-hlvx6rnpztvismjhadzbbp3bmr), Codex gpt-6.2-astra implements at high effort, and at xhigh for WP04 and WP08. Claude Fable 5.2 reviews, with Opus 5.5 as fallback. This replaces the implementer and reviewer named in tasks.md, the work package prompts and the plan's Charter Check.
