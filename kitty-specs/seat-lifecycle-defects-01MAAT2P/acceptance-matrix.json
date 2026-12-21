@@ -2,7 +2,7 @@
   "mission_slug": "seat-lifecycle-defects-01MAAT2P",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
@@ -98,11 +98,11 @@
       "criterion_id": "FR-009",
       "description": "Verify FR-009 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "internal/install/launchprint_test.go TestSkillProgressOnAssignedWorkRelatesToRequest; skills/agent-bus/shared.md:92",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-21T14:10:53.372722+00:00",
+      "notes": "Independent Codex acceptance verifier, 2026-12-21"
     }
   ],
   "negative_invariants": []
