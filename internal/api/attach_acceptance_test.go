@@ -86,6 +86,8 @@ type attachRequest struct {
 	response    []byte // the full response body, for interceptors
 	replay      bool
 	completedAt time.Time
+	elapsed     time.Duration // spent in the handler
+	contextErr  error         // the request context's state when the handler returned
 }
 
 func (r attachRequest) read() bool {
@@ -185,6 +187,10 @@ func (f *attachAcceptance) startClient(dir string, local *cli.Local) bool {
 		ResponseTimeoutSeconds: f.responseTimeoutSeconds}
 	attachMust(t, platform.WriteAtomic(cfg.TrustRootFile, root, 0600))
 	attachMust(t, f.local.WriteConfig(cfg, root))
+	// A zero override is omitted from the file. Budgets follow what the client reads.
+	effective, err := f.local.ReadConfig()
+	attachMust(t, err)
+	f.responseTimeoutSeconds = effective.ResponseTimeoutSeconds
 	var base op.Principal
 	attachMust(t, f.store.View(func(tx *storage.Tx) error {
 		var err error
@@ -242,7 +248,9 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result := httptest.NewRecorder()
+	started := time.Now()
 	f.h.ServeHTTP(result, r)
+	request.elapsed, request.contextErr = time.Since(started), r.Context().Err()
 	request.status = result.Code
 	var envelope struct {
 		Code     contract.Code
@@ -687,8 +695,7 @@ func (p *runningAttach) assertReady(start int, cutoff time.Time, session, candid
 	report := p.firstReadiness(start, cutoff)
 	if candidateHash == "" || report.bearerHash != candidateHash || report.body.Value != "ready" ||
 		report.status != http.StatusOK || report.code != contract.CodeOK {
-		p.f.t.Fatalf("first wake_readiness report: matching bearer=%t value=%q HTTP %d %s",
-			candidateHash != "" && report.bearerHash == candidateHash, report.body.Value, report.status, report.code)
+		p.f.t.Fatal(p.readinessMismatch(report, candidateHash))
 	}
 	attachMust(p.f.t, p.f.store.View(func(tx *storage.Tx) error {
 		ready, err := p.f.h.app.Status.Readiness(tx, session, p.f.clock.Now())
@@ -701,6 +708,40 @@ func (p *runningAttach) assertReady(start int, cutoff time.Time, session, candid
 		return nil
 	}))
 	return report
+}
+
+// readinessMismatch states what the recorder saw and leaves the cause to the
+// reader. A response without an envelope code gets the handler-side facts.
+func (p *runningAttach) readinessMismatch(report attachRequest, candidateHash string) string {
+	text := fmt.Sprintf("first wake_readiness report: matching bearer=%t value=%q HTTP %d %s",
+		candidateHash != "" && report.bearerHash == candidateHash, report.body.Value, report.status, report.code)
+	if report.code == "" {
+		text += fmt.Sprintf("; no envelope code: handler_elapsed=%s response_bytes=%d request_context_error=%v response_timeout=%ds",
+			report.elapsed, len(report.response), report.contextErr, p.f.responseTimeoutSeconds)
+	}
+	return text
+}
+
+func TestReadinessMismatchStatesRecordedFacts(t *testing.T) {
+	f := &attachAcceptance{
+		wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), responseTimeoutSeconds: 4,
+	}
+	p := &runningAttach{f: f, drained: make(chan struct{})}
+	// The handler writes nothing once its request context has ended.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	f.record(httptest.NewRecorder(), request(http.MethodPost, observationPath,
+		`{"subject":"wake_readiness","value":"ready"}`, "").WithContext(ctx))
+	report := p.firstReadiness(0, time.Now().Add(time.Second))
+	got := p.readinessMismatch(report, "")
+	for _, want := range []string{
+		"matching bearer=false value=\"ready\" HTTP 200 ;", "handler_elapsed=" + report.elapsed.String(), "response_bytes=0",
+		"request_context_error=context canceled", "response_timeout=4s",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("readiness failure text %q lacks %q", got, want)
+		}
+	}
 }
 
 const readinessPhaseDelay = 4500 * time.Millisecond
