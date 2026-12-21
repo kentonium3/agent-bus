@@ -1,6 +1,6 @@
 # Admin settings and the admin role
 
-Status: design for #252, 2026-12-21. Revised after one read-only Codex review (findings and dispositions at the end), then updated with Kent's decisions (Kent, 2026-12-21, relayed by the lead in m-lpx36d546eqj8zpbdd9qim77x9), listed under "Decided 2026-12-21". No code. One question remains open.
+Status: design for #252, 2026-12-21. Revised after one read-only Codex review (findings and dispositions at the end), then updated with Kent's decisions (Kent, 2026-12-21, relayed by the lead in m-lpx36d546eqj8zpbdd9qim77x9), listed under "Decided 2026-12-21". No code. No question remains open: role capacity was decided by the lead.
 
 ## Why
 
@@ -45,7 +45,7 @@ Every value the admin file would hold, by leaf. "Owning change" is the release t
 | Auth lockout (5 failures, 15 min); execution budgets (launcher 45 s, service 20 s, PowerShell 60 s) | Constants (`internal/identity/lockout.go:29-32`, `internal/platform/powershell.go:15`) | Controller and client | Stay constants (decided 9) |
 | Client response timeout | `client.json` | Client | Stays a client setting |
 | Role limits (`roles[].limit`, 1–64) | Project policy | Controller: join, menu, acknowledgement, offers, seat start (`internal/membership/choices.go:49`, `acknowledge.go:146`, `seat_start.go:95`) | **Admin file** (decided 7) |
-| Role open-work capacity (`roles[].capacity`, 0–64) | Project policy | Controller (`internal/messaging/capacity.go:125`, `internal/roster/eligibility.go:47`) | Open question 1 |
+| Role open-work capacity (`roles[].capacity`, 0–64) | Project policy | Controller (`internal/messaging/capacity.go:125`, `internal/roster/eligibility.go:47`) | **Admin file** (decided 13) |
 
 ## The file
 
@@ -74,7 +74,8 @@ Every value the admin file would hold, by leaf. "Owning change" is the release t
   "projects": {
     "<project-id>": {
       "session_lease_seconds": 120,
-      "role_limits": { "worker": 4, "lead": 1 }
+      "role_limits": { "worker": 4, "lead": 1 },
+      "role_capacity": { "worker": 3 }
     }
   },
   "program_floors": { "<program-id>": { "lead_absent_seconds": 900 } }
@@ -87,6 +88,7 @@ Every value the admin file would hold, by leaf. "Owning change" is the release t
 - **Bounds.** Each leaf has today's policy bounds, which are hard failures.
 - **Timing combinations.** `heartbeat_seconds < session_lease_seconds` and `observation_interval_seconds <= heartbeat_seconds` are **warnings**, not failures. Today's export validation doesn't enforce them (`internal/governance/shapes.go:130`), so making them fatal could refuse a bus that runs today. `settings check` and `controller status` report each violating effective set as `combination_warning`, with its project and pointers. That includes the inherited `defaults`, checked even when no project exists.
 - **Role limits.** `projects.<id>.role_limits.<role>` is an integer, 1–64. A role the project's policy defines but the file doesn't list gets the built-in limit **1**. `controller status` lists each role running on that built-in default, so the fallback is visible. A `role_limits` entry for a role the policy doesn't define is reported under `admin_settings_unmatched`, like any other unmatched reference. How a changed limit takes effect is under Activation.
+- **Role capacity** (decided 13). `projects.<id>.role_capacity.<role>` is an integer, 0–64. Its built-in default is 0 when absent, which is today's lowest bound. Every role is copied at migration, so no role changes, and an unmatched entry is reported like any other. A changed capacity applies at the next admission of open work. Work already open stays.
 - **Groups.** There are no empty reserved groups. Mission B, #114 part 2 and the notification decisions each add their group, and remove their constant, in the same release.
 - **Versioning.** A new optional leaf or group keeps version 1. A rename, a removal or a unit change is version 2, converted once by `controller migrate`, with no dual reader (charter P15).
 
@@ -154,7 +156,7 @@ A change applies after `agent-bus controller start --root <root> --restart` (dec
 
 | Timer | Effect of a change after restart |
 |---|---|
-| Lease | Each session record keeps the lease length it was last **presented**, `presented_lease_seconds`. The migration seeds it from the policy value in force at the cutover. Renewal by an ordinary read uses the session's own recorded length (`internal/membership/renew.go:55`). The recorded length changes only when a response presents the current expiry to that session: a join, a continuity join or `session refresh` (D103). That response also delivers the new heartbeat, so a shortened lease can't expire a client still on its cached heartbeat (`internal/wake/timers.go:75`). The restart floor (`internal/membership/floor.go:26`) uses the session's recorded length. Repeated restarts change nothing until that presentation. A deadline already stored is never shortened (decided 8). |
+| Lease | Each session record keeps the lease length it was last **presented**, `presented_lease_seconds`. The migration seeds it from the policy value in force at the cutover. Renewal by an ordinary read uses the session's own recorded length (`internal/membership/renew.go:55`). The recorded length changes only when a response presents the current expiry to that session: a join, a continuity join, `session refresh` (D103), or the **mint** that completes a pending join. The mint response gains the current `expiry` (`internal/membership/acknowledge.go:226`), every mint consumer adopts it, and the same transaction sets `presented_lease_seconds`. So a timer change between a join's presentation and its acknowledgement can't leave the client on the old heartbeat. That response also delivers the new heartbeat, so a shortened lease can't expire a client still on its cached heartbeat (`internal/wake/timers.go:75`). The restart floor (`internal/membership/floor.go:26`) uses the session's recorded length. Repeated restarts change nothing until that presentation. A deadline already stored is never shortened (decided 8). |
 | Heartbeat, observation | Clients take them from the next presentation, as today. |
 | Retirement, join intent, launch join | Deadlines already stored keep their stored value (`internal/membership/expiry.go:67`). New deadlines use the new value. |
 | Not-begun stall | Indexed deadlines keep theirs. New deliveries use the new value. |
@@ -163,18 +165,18 @@ A change applies after `agent-bus controller start --root <root> --restart` (dec
 
 **Role limits after a change.** Admission is split by what it does:
 - **Adds occupancy** (new join, offer acceptance that mints a new holder, a new seat reservation for a conversation that doesn't hold the role): checked against the new effective limit.
-- **Continues a retained slot** (continuity join, seat resume, refresh, a pending join or reservation for a conversation that already holds the role): never refused for a lowered limit. `seatSlot` (`internal/membership/seat_start.go:160`) stops counting the reclaiming holder against the limit for that case. Gone sessions still occupy slots, as today (`internal/membership/choices.go:26`).
+- **Continues a retained slot** (continuity join, seat resume, refresh, a pending join or reservation for a conversation that already holds the role): never refused for a lowered limit. Once the operation is verified to retain the conversation's existing slot, it skips the occupancy-limit comparison entirely. `seatSlot` (`internal/membership/seat_start.go:160-165`) today subtracts the reclaiming holder and still requires `count < limit`, which refuses two retained holders under a new limit of 1. That comparison is applied only to operations that add occupancy, for both seat resume and continuity join. Gone sessions still occupy slots, as today (`internal/membership/choices.go:26`).
 
 A refusal for adding occupancy keeps today's code. It adds `data.limit`, `data.occupancy` and `data.source` (`admin_settings`), and names the admin file as the place to change the limit.
 
 **Role-owned commitments.**
-- **Creating one** requires the role's effective limit to be 1 **and** its current occupancy to be at most 1. Otherwise it refuses `role_owner_ambiguous`, with `data.role`, `data.holders` (session ids) and the next step: wait for occupancy to fall to 1, or assign the commitment to a session (`internal/manager/commitments.go:281-288`, `internal/membership/owner.go:45`).
+- **Creating one** requires the role's effective limit to be 1 **and** its current occupancy to be at most 1. Otherwise it refuses `role_owner_ambiguous`. Its `data` reports each failed predicate separately: `limit_not_one` (with the effective limit and the admin-file pointer to change) and `occupancy_above_one` (with `data.holders`, session ids). The next step names, for each predicate, what clears it: the admin sets the role's limit to 1; occupancy falls to 1. Where the role's holder sits on a known seat, it also offers creating the commitment with `--owner-seat <seat>` (`internal/manager/commitments.go:116`, `:281-288`, `internal/membership/owner.go:45`).
 - **Raising a limit.** When a role owns active commitments and its effective limit rises above 1, the controller still starts. Admissions that add occupancy stay held at 1 while those commitments are active. `controller status` lists the role under `admin_settings_constrained`, with the commitment ids.
 
 ### What stays where
 
-- **Admin file:** all 14 `expiry` leaves, program floors and role limits (decided 3 and 7).
-- **Project policy:** role definitions, `needs_approval`, grants, lead, approvals, instructions and the repo list (#232); `capacity` pending open question 1.
+- **Admin file:** all 14 `expiry` leaves, program floors, role limits and role capacity (decided 3, 7 and 13).
+- **Project policy:** role definitions, `needs_approval`, grants, lead, approvals, instructions and the repo list (#232).
 - **`program configure`:** keeps `projects`, `directives` and `role_filter`.
 - **Constants:** the long-poll cap, auth lockout and execution budgets (decided 9).
 - **Seat machine:** mission C's client-side constants stay constants (decided 1).
@@ -223,7 +225,7 @@ One release and one direction. `controller migrate` does all of it offline, unde
 - **Other leaves.** `defaults` gets a leaf's value when every project agrees, and the built-in default otherwise. A differing project gets an override.
 - **Unscoped behaviour** (no project) uses the built-in defaults, as today.
 - **Program floors** are copied to `program_floors`.
-- **Role limits.** Every role's current `limit` is copied to `projects.<id>.role_limits.<role>`, for every project and role. That includes limits of 1, so no project's admission changes.
+- **Role limits and capacity.** Every role's current `limit` and `capacity` are copied to `projects.<id>.role_limits.<role>` and `role_capacity.<role>`, for every project and role. That includes 1s and 0s, so no project's admission changes.
 - **Legacy values** are never changed. A value that only breaks a combination rule is extracted as it is and reported as `combination_warning`.
 
 New projects created after the cutover inherit `defaults`, and their roles get the built-in limit until the admin lists them (decided 2).
@@ -234,39 +236,40 @@ New projects created after the cutover inherit `defaults`, and their roles get t
 |---|---|
 | No file | Write a temporary file, fsync it, validate it, rename it into place, then fsync the root directory. |
 | A file whose bytes equal the regenerated extraction | Adopt it. This covers a crash after the rename. |
-| A file with any other bytes, on any attempt | Refuse `admin_settings_conflict`, with `data.path`, `data.found_sha256`, `data.expected_sha256` and `data.expected_path`. The regenerated file is written beside it as `admin-settings.expected.json`. Next step: compare the two, keep one as `admin-settings.json`, delete the other, and rerun `controller migrate`. |
+| A file with any other bytes, on any attempt | Refuse `admin_settings_conflict`, with `data.path`, `data.found_sha256`, `data.expected_sha256` and `data.expected_path`. The regenerated file is written beside it as `admin-settings.expected.json`. Next step: move the found file aside, rename `admin-settings.expected.json` to `admin-settings.json`, and rerun `controller migrate`. Migration completes only with the regenerated file. Any customisation wanted from the old file is applied after the cutover, by editing the file and restarting. |
 
 The format step's journal record gains `admin_settings_sha256`. It is committed atomically with Step 3, as the format step is today (`internal/storage/migration.go:257`). Nothing is removed from the store until the file is in place.
 
 **Step 3: convert the store** (a store format step numbered after missions B and C; one transaction):
-- **Policies.** Every retained policy revision is converted to a stored export of version 3, which has no `expiry` and no `roles[].limit`. The old v1 and v2 decoders live only in the migration's frozen package (`internal/storage/migrate/frozen.go`), so the live reader accepts version 3 only.
+- **Policies.** Every retained policy revision is converted to a stored export of version 3, which has no `expiry`, `roles[].limit` or `roles[].capacity`. The old v1 and v2 decoders live only in the migration's frozen package (`internal/storage/migrate/frozen.go`), so the live reader accepts version 3 only.
 - **`project_digest`** is recomputed without them. No stored approval field depends on it, because staleness is judged at publish against the request's freshly compiled export (`internal/governance/publish.go:19`, `:89`).
 - **Digest semantics.**
   - Version 3 keeps today's semantic version rule: an acknowledgement digest uses version 1 when no exceptions or programs take part, and 2 when they do (`internal/governance/exceptions.go:62-72`, `internal/governance/digest.go:33`).
-  - The role entry hashed in both published role digests and effective acknowledgement digests is the **published role** without `limit`.
-  - Because `limit` leaves the hashed entry, role digests and effective acknowledgement digests change.
+  - The role entry hashed in both published role digests and effective acknowledgement digests is the **published role** without `limit` and `capacity`.
+  - Because `limit` and `capacity` leave the hashed entry, role digests and effective acknowledgement digests change.
 - **Acknowledgement remap.**
   1. For every session and base with a stored acknowledgement, the step computes the old effective digest from the pre-cutover policy and the new one from the converted policy.
-  2. An acknowledgement equal to the old digest is rewritten to the new one. Only `limit` and `expiry` left, so the instructions acknowledged are identical.
+  2. An acknowledgement equal to the old digest is rewritten to the new one. Only `limit`, `capacity` and `expiry` left, so the instructions acknowledged are identical.
   3. An acknowledgement that was already stale stays stale.
-  4. Pending join intents that present an old digest get the new one.
+  4. Pending join intents that present an old digest get the new one, and their stored acknowledgement choices, which embed the digest in a runnable command (`internal/membership/choices.go:65`), are regenerated in the same transaction. Otherwise the pending read returns the stored choices unchanged (`internal/membership/join.go:390`) and the command fails the digest check (`internal/membership/acknowledge.go:93`). Notice bodies, which are history, are still not rewritten.
 - **Programs.** Floors are dropped, and each program digest is recomputed without them (`internal/governance/programs.go:25`). Program acknowledgements are remapped by the same rule (`internal/membership/standing.go:116`).
 - **Outstanding notices.** Their bodies are not rewritten. A notice whose embedded acknowledgement command (`internal/messaging/instruction.go:28`) carries an old digest is refused if run, as any superseded notice is today, and the refusal returns the exact current `governance acknowledge` command.
 - **Sessions.** Each live session gets `presented_lease_seconds`, from its project's lease value at the cutover.
 
 **Step 4: snapshot and restore** (decided 11).
-- **Manifests.** Every snapshot from this release records `admin_settings: {sha256, size}`. The snapshot's identity and retry key cover the store bytes and the settings bytes together (`internal/storage/migrate/snapshot.go:77`).
+- **Which snapshots carry settings** depends on the store format, not the release. A snapshot of a pre-cutover store, including the migration's own safety snapshot taken before any step (`internal/storage/migrate/migrate.go:106`), has no settings and restores through staging (below). A snapshot of a cut-over store must carry the pair.
+- **Manifests.** Every snapshot of a cut-over store records `admin_settings: {sha256, size}`. The snapshot's identity and retry key cover the store bytes and the settings bytes together (`internal/storage/migrate/snapshot.go:77`).
   - A snapshot taken by a running controller copies the bytes it **loaded**, not the file on disk, so it captures the settings the bus actually ran with.
   - An offline snapshot copies the file.
 - **Restore.** `controller restore` checks both digests and binds its confirmation to the pair (`internal/install/restore.go:156`). It publishes the store and the settings file together, replacing the root's current file, and keeps restore's existing credential and reset guarantees.
-- **Pre-cutover snapshots** have no `admin_settings` member. Restore accepts them through a staging path: it opens the snapshot with the frozen definitions, then runs this migration's Steps 1 to 3 in staging (`internal/install/restore.go:82` today refuses every non-current format). It then publishes the converted store and the extracted file together, replacing the root's current file. The restored bus starts on the settings derived from that snapshot's own policies, with no `admin_settings_missing`.
+- **Pre-cutover snapshots** have no `admin_settings` member, by the rule above. Restore accepts them through a staging path: it opens the snapshot with the frozen definitions, then runs this migration's Steps 1 to 3 in staging (`internal/install/restore.go:82` today refuses every non-current format). It then publishes the converted store and the extracted file together, replacing the root's current file. The restored bus starts on the settings derived from that snapshot's own policies, with no `admin_settings_missing`.
 
 **Step 5: exports and configure after the cutover.** The order of checks on `governance plan` and `governance publish` (`internal/api/pipeline.go:104`, `internal/governance/publish.go:42`):
 1. Authorization, then JSON syntax and duplicate members, as today.
-2. **The admin-member check.** An export containing `expiry` or any `roles[].limit` (any version), or an export of version 1 or 2, is refused `admin_setting_in_export`, which is added to the catalogue and to the CLI's accepted codes. Its `data` gives:
+2. **The admin-member check.** An export containing `expiry`, any `roles[].limit` or any `roles[].capacity` (any version), or an export of version 1 or 2, is refused `admin_setting_in_export`, which is added to the catalogue and to the CLI's accepted codes. Its `data` gives:
    - every obsolete member, by JSON pointer;
    - `required_version: 3`;
-   - the exact command that writes a repaired file: `agent-bus governance convert-export --export-file <F> --out <G>`.
+   - the conversion command. The server receives export bytes, not a file name (`internal/cli/grammar.go:230`), so the **CLI** completes the command from the `--export-file` path it was given: `agent-bus governance convert-export --export-file <path> --out <path minus extension>.v3.json`.
 3. The version-3 shape check.
 4. Approval. A repaired version-3 export whose project approval predates the cutover is refused `approval_stale`, as today, with the full next step `agent-bus governance plan --project <P> --export-file <G>`.
 
@@ -274,17 +277,17 @@ The format step's journal record gains `admin_settings_sha256`. It is committed 
 
 **The local generator** (decided 12) is `agent-bus governance convert-export --export-file <F> --out <G>`, an operator command in this repository.
 - **Input:** a governance export of version 1, 2 or 3, which includes the spec-kitty charter export.
-- **Process:** it validates the input, then drops `expiry` and `roles[].limit`, sets `schema_version` to 3 and writes `<G>`.
+- **Process:** a local command with no bearer and no HTTP. It validates the input, then drops `expiry`, `roles[].limit` and `roles[].capacity`, sets `schema_version` to 3 and writes `<G>`.
 - **Output:** `{dropped: [pointers], out}`. A refusal names the input pointer.
-- **Leftover values:** if a dropped value differs from the current admin file, it prints those pointers. It never writes the admin file.
+- **Leftover values:** with `--root <root>`, it compares each dropped value with that root's admin file and prints the pointers that differ. Without `--root`, or when the file can't be read, it reports the comparison as `unchecked`. It never writes the admin file.
 
 **Step 6: contracts**, which change together under one lead-allocated freeze row.
 - **Schemas.**
-  - `common.schema.json`: `expiry` stays for the presented policy only; `role_policy` and the published role entry lose `limit`, and the session-facing role views keep the effective limit.
+  - `common.schema.json`: `expiry` stays for the presented policy only; `role_policy` and the published role entry lose `limit` and `capacity`, and the session-facing role views keep the effective values. The advisory capacity workflow (`internal/messaging/capacity.go`) names the admin as the one who changes capacity.
   - Governance export version 3, and the stored policy schema, which accepts version 3 only.
   - The `governance.plan` and `governance.publish` requests.
   - The `program.configure` request and program projections.
-  - Snapshot manifest (`admin_settings`), the migration journal record (`admin_settings_sha256`) and the session record (`presented_lease_seconds`).
+  - Snapshot manifest (`admin_settings`), the migration journal record (`admin_settings_sha256`), the session record (`presented_lease_seconds`) and the acknowledgement (mint) response, which gains `expiry`.
   - `controller.status` (`admin_settings`, warnings).
   - Response schemas for `controller settings check`, `controller settings init`, `controller configure` and `governance convert-export`.
   - The new `local/admin-settings.schema.json`.
@@ -292,7 +295,7 @@ The format step's journal record gains `admin_settings_sha256`. It is committed 
 - **Fixtures.** They publish shortened timers through policy today (`docs/design/slice-1-contracts/README.md:272`). They will write an admin settings file before controller start instead, and the frozen expectations of those timers (`internal/contracttest/gates/frozen_fields_test.go:1718`) move with them.
 - **Vectors.**
   - Changed: `gov-export-v1-digest`, `gov-timer-only-republish`, `program-floors`, the commitment-ladder set, `lead-absent`, the `lx-*` lease set, `attach-readiness-timing`, `hc-hosted-preflight`, and slice-5's restore and retention vectors.
-  - New: acknowledgement remap (current stays current, stale stays stale); restoring a pre-cutover snapshot; lowered-limit continuation; `role_owner_ambiguous`; migration crash at each Step 2 state.
+  - New: acknowledgement remap (current stays current, stale stays stale, pending choices regenerated); mint presenting changed timers; restoring a pre-cutover snapshot; lowered-limit continuation; `role_owner_ambiguous`; migration crash at each Step 2 state.
   - Old exports stay as migration and refusal inputs only.
 - **Freeze rows amended.** OI-39, CR-3, D9, D89, D95, D103 and D104.
 
@@ -311,7 +314,7 @@ Agents never see the file or its commands. The only admin values they see are th
 
 ## Decided 2026-12-21
 
-Kent decided questions 1 to 12 of the first revision (Kent, 2026-12-21, relayed by the lead in m-lpx36d546eqj8zpbdd9qim77x9). The numbers below are the original question numbers.
+Kent decided questions 1 to 12 of the first revision, and the lead decided 13 (Kent, 2026-12-21, relayed by the lead in m-lpx36d546eqj8zpbdd9qim77x9). The numbers below are the original question numbers.
 
 1. Seat-machine settings (mission C) stay code constants.
 2. Bus-wide `defaults` with per-project overrides kept. Quality posture is project-level (2026-11-25). New projects inherit `defaults`.
@@ -326,16 +329,14 @@ Kent decided questions 1 to 12 of the first revision (Kent, 2026-12-21, relayed 
 11. A restore brings back the snapshot's settings.
 12. The version-3 export change is made in a local generator, not upstream.
 
-## Open question for Kent
-
-1. **Role open-work capacity** (`roles[].capacity`, 0–64). It caps how much open work a role's holders take (`internal/messaging/capacity.go:125`). Decision 7 moved role *limits*, and capacity sits beside them in the same role entry. Does capacity move to the admin file too?
-   Recommendation: move it too. Capacity controls how much open work the bus admits to a role's holders, and admitting work is an operating setting, like the limit, not a rule about who may hold the role. If it moves, the existing advisory capacity workflow must name the admin as the one who changes it. Until this is decided, capacity stays in project policy.
+13. **Role open-work capacity moves to the admin file with the limit** (the lead's decision, 2026-12-21, m-86lmm854obxokve6xbjmzxrfg6). The lead's reason: Kent ruled role limits to be admin settings because they are capacity, and `roles[].capacity` is the same kind of operating setting.
 
 ## Review record
 
-Both rounds were run by Codex `gpt-6.1-sol` at xhigh effort, read-only, on 2026-12-21, cross-vendor from the author (Claude Opus 5.5). Round 2 was the last, by the lead's ruling, so **the round-2 fixes below are not re-reviewed.**
+Both rounds were run by Codex `gpt-6.1-sol` at xhigh effort, read-only, on 2026-12-21, cross-vendor from the author (Claude Opus 5.5). The lead then ordered a narrowed round 3 on the round-2 fixes. **The round-3 fixes are not re-reviewed.**
 
 | Round | Verdict | Main findings | Dispositions |
 |---|---|---|---|
 | 1 (first draft) | REJECT: 14 blockers, 3 notes | Stored digest name; digest semantics; program digests; stored format; extraction coordination; effective values; snapshots; activation; required header; unmatched references; credential path; diagnostics; refusal path; contract closure | All folded. Round 2 rated 5 resolved and 9 partly or not resolved; those are covered in the next row. |
 | 2 (after Kent's decisions) | REJECT: 10 blockers, 7 notes | B1 acknowledgement remap; B2 snapshots of settings never applied; B3 pre-cutover restore; B4 publish crash window; B5 lease grace without durable state; B6 invented inherited combinations; B7 commitment owner after limit changes; B8 lowered-limit continuation; B9 refusal precedence; B10 configure modes. N1 validator shape; N2 generator entry point; N3 credential exceptions; N4 registry-wide surface test; N6 capacity rationale; N7 lean | **B1** effective-digest remap per session and base, notices refused with the current command. **B2** loaded bytes and manifest pairing. **B3** staging restore through the migration. **B4** state table with deterministic regeneration. **B5** `presented_lease_seconds`. **B6** coupled tuple, combinations as warnings. **B7** `role_owner_ambiguous` and `admin_settings_constrained`. **B8** occupancy-adding versus continuing admissions. **B9** explicit order, `program configure` keeps version 1. **B10** three configure modes and `settings init`. **N1–N4, N6** folded. **N7**: the speculative Admin Op is cut. N5 needed no change. |
+| 3 (round-2 fixes only, narrowed) | REJECT: 4 blockers, 3 notes. Rated 9 of the 16 round-2 fixes resolved and 7 partly. | 1 pending choices embed the old digest; 2 the migration's own safety snapshot has no settings; 3 the mint starts a lease without presenting new timers; 4 `seatSlot` still compares against the limit. Notes: conflict recovery, `role_owner_ambiguous` recovery, `convert-export` paths and comparison input | **1** choices regenerated with the remap. **2** settings carried by cut-over stores only. **3** the mint response presents `expiry` and records the length. **4** retained slots skip the comparison. Notes: only the regenerated file finishes migration; predicates reported separately, with `--owner-seat`; the CLI builds the command, and `--root` selects the comparison, else `unchecked`. |
