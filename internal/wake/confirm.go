@@ -97,15 +97,19 @@ func (s *supervisor) launchChallenge(ctx context.Context, session sessionView, d
 
 // prompt sends the process's one confirmation request and returns its handle,
 // or "" if it could not be sent. A lost prompt is not re-sent: restarting the
-// seat is the recovery (AD-9 lean note).
+// seat is the recovery (AD-9 lean note). The wait is bounded so a stalled
+// provider cannot stall live; a prompt the writer accepted keeps its handle,
+// since a stdout that resumes still delivers it.
 func (s *supervisor) prompt(ctx context.Context) string {
 	handle, err := cli.GenerateSecret()
 	if err != nil {
 		s.log.write("could not generate a channel confirmation handle.")
 		return ""
 	}
-	if !s.peer.notify(ctx, "Confirm this wake channel by running: agent-bus attach --conversation "+s.conversation+" --channel-nonce "+handle,
-		map[string]string{"channel_nonce": handle}) {
+	ctx, cancel := context.WithTimeout(ctx, terminalNoticeSeconds*s.second)
+	defer cancel()
+	if accepted, _ := s.peer.post(ctx, "Confirm this wake channel by running: agent-bus attach --conversation "+s.conversation+" --channel-nonce "+handle,
+		map[string]string{"channel_nonce": handle}); !accepted {
 		return ""
 	}
 	return handle

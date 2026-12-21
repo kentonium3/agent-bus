@@ -370,7 +370,8 @@ and read back the result.
   memory and presents an independently generated, single-use handle in the
   existing MCP channel notification and `attach --channel-nonce` command.
   Only the attach instance bound to that session and launch can redeem the
-  handle before it expires. Attach then uses the private challenge for the
+  handle, which lasts for the life of the attach process (slice 1 D101);
+  the server challenge is read again for each binding. Attach then uses the private challenge for the
   authenticated readiness report. The command and provider transcript carry
   only the handle.
   The enrollment nonce is used for acknowledgement before binding.
