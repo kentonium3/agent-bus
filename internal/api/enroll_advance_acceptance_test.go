@@ -367,9 +367,11 @@ func TestEnrollIsolationUsesDefaultResponseTimeout(t *testing.T) {
 	}
 	cfg, err := f.local.ReadConfig()
 	attachMust(t, err)
-	if f.responseTimeoutSeconds != cfg.ResponseTimeoutSeconds || f.transportBudget() <= 0 {
-		t.Errorf("isolation fixture budgets use %ds (transport budget %s), effective response timeout is %ds",
-			f.responseTimeoutSeconds, f.transportBudget(), cfg.ResponseTimeoutSeconds)
+	// One budget each for dial/TLS, write and response read.
+	effective := time.Duration(cfg.ResponseTimeoutSeconds) * time.Second
+	if f.responseTimeoutSeconds != cfg.ResponseTimeoutSeconds || f.transportBudget() != 3*effective {
+		t.Errorf("isolation fixture budgets use %ds (transport budget %s), effective response timeout is %s",
+			f.responseTimeoutSeconds, f.transportBudget(), effective)
 	}
 }
 

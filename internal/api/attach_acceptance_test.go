@@ -722,26 +722,41 @@ func (p *runningAttach) readinessMismatch(report attachRequest, candidateHash st
 	return text
 }
 
+// handlerDelay spends delay on the fake clock at each handler clock read.
+type handlerDelay struct {
+	platform.Clock
+	delay time.Duration
+}
+
+func (c handlerDelay) Now() time.Time {
+	time.Sleep(c.delay)
+	return c.Clock.Now()
+}
+
 func TestReadinessMismatchStatesRecordedFacts(t *testing.T) {
-	f := &attachAcceptance{
-		wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), responseTimeoutSeconds: 4,
-	}
-	p := &runningAttach{f: f, drained: make(chan struct{})}
-	// The handler writes nothing once its request context has ended.
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	f.record(httptest.NewRecorder(), request(http.MethodPost, observationPath,
-		`{"subject":"wake_readiness","value":"ready"}`, "").WithContext(ctx))
-	report := p.firstReadiness(0, time.Now().Add(time.Second))
-	got := p.readinessMismatch(report, "")
-	for _, want := range []string{
-		"matching bearer=false value=\"ready\" HTTP 200 ;", "handler_elapsed=" + report.elapsed.String(), "response_bytes=0",
-		"request_context_error=context canceled", "response_timeout=4s",
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("readiness failure text %q lacks %q", got, want)
+	synctest.Test(t, func(t *testing.T) {
+		f := &attachAcceptance{
+			wiringFixture: newWiringFixture(t), changed: make(chan struct{}, 1), responseTimeoutSeconds: 4,
 		}
-	}
+		f.h.clock = handlerDelay{f.h.clock, 3 * time.Second}
+		p := &runningAttach{f: f, drained: make(chan struct{})}
+		// The handler reads its clock once, then writes nothing because its
+		// request context has ended.
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		f.record(httptest.NewRecorder(), request(http.MethodPost, observationPath,
+			`{"subject":"wake_readiness","value":"ready"}`, "").WithContext(ctx))
+		report := p.firstReadiness(0, time.Now().Add(time.Second))
+		got := p.readinessMismatch(report, "")
+		for _, want := range []string{
+			"matching bearer=false value=\"ready\" HTTP 200 ;", "handler_elapsed=3s ", "response_bytes=0",
+			"request_context_error=context canceled", "response_timeout=4s",
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("readiness failure text %q lacks %q", got, want)
+			}
+		}
+	})
 }
 
 const readinessPhaseDelay = 4500 * time.Millisecond
