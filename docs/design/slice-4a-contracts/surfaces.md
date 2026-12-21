@@ -164,5 +164,5 @@ CLI command and no nonce, then exits 2 with `acknowledgement_required`;
 after acknowledgement, restarting attach completes the rejoin of the
 original session. Neither path requests fresh channel confirmation;
 confirmation follows only the process-start rule (slice 1 D101). Apart from
-the `expiry` object an ok join carries (slice 1 D102), the existing join and
-acknowledge result shapes remain frozen.
+the `expiry` object a continuity join with a non-null session carries
+(slice 1 D102), the existing join and acknowledge result shapes remain frozen.

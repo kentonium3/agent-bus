@@ -204,3 +204,23 @@ func TestSavedReceiptStalledNotice(t *testing.T) {
 func continuityCommand(intent, digest string) string {
 	return "agent-bus governance acknowledge --conversation " + conversation + " --intent " + intent + " --digest " + digest
 }
+
+// Risk guarded (post-merge review round 2): a prompt the writer accepted but
+// could not finish within the bound must keep its handle, or a stdout that
+// resumes delivers a prompt whose answer attach would discard.
+func TestPromptKeepsAcceptedHandle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		out := make(chan outputLine)
+		go func() {
+			line := <-out
+			time.Sleep(2 * terminalNoticeSeconds * time.Second) // stdout stalls past the bound, then resumes
+			close(line.written)
+		}()
+		s := supervisor{conversation: conversation, second: time.Second, log: &diagnostic{out: io.Discard},
+			peer: mcpPeer{out: out}}
+		if handle := s.prompt(t.Context()); handle == "" {
+			t.Fatal("an accepted prompt lost its handle")
+		}
+		time.Sleep(2 * terminalNoticeSeconds * time.Second) // let the writer finish
+	})
+}
