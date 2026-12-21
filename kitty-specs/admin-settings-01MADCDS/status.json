@@ -20,7 +20,7 @@
   "work_packages": {
     "WP01": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-21T23:38:37.489244+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "- 2026-12-21T23:38:31Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3711788 – Out-of-map edit: internal/buildgate/gates_test.go gains the size budget (634, measured) and import edges for the new package. Implementer: Claude Fable 5.2, commit d05a3fb2."
+        "- 2026-12-21T23:38:31Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3711788 – Out-of-map edit: internal/buildgate/gates_test.go gains the size budget (634, measured) and import edges for the new package. Implementer: Claude Fable 5.2, commit d05a3fb2.",
+        "Ready for review: d05a3fb2"
       ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
