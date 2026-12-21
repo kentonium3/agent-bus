@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.capacity.read.request:1",
+  "title": "capacity.read request query, version 1",
+  "description": "Read the caller's project's capacity proposals with each role's effective capacity.",
+  "type": "object",
+  "properties": {},
+  "required": [],
+  "additionalProperties": false
+}

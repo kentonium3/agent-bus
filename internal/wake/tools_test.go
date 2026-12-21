@@ -49,7 +49,7 @@ func TestToolDescriptors(t *testing.T) {
 	if !bytes.Equal(want.Bytes(), got.Bytes()) {
 		t.Fatal("embedded descriptors differ from the frozen tool table")
 	}
-	if len(advertisedTools) != 21 {
+	if len(advertisedTools) != 22 {
 		t.Fatalf("advertised %d tool descriptors", len(advertisedTools))
 	}
 	for _, tool := range advertisedTools {
@@ -135,8 +135,8 @@ func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 
 	common := sources[strings.TrimSuffix(commonToolRef, "#/$defs/")]
 	frozenDefs, _ := common.doc["$defs"].(map[string]any)
-	if len(frozenDefs) != 68 || len(commonToolDefinitions) != len(frozenDefs) {
-		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 68 each",
+	if len(frozenDefs) != 69 || len(commonToolDefinitions) != len(frozenDefs) {
+		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 69 each",
 			len(commonToolDefinitions), len(frozenDefs))
 	}
 	keys := make([]string, 0, len(frozenDefs)+len(toolSchemaDefinitions))
@@ -218,6 +218,9 @@ func TestToolArguments(t *testing.T) {
 		{"message_send", `{"kind":"question","to":["role:lead"],"body_file":"example"}`, false},
 		{"message_send", `{"kind":"progress","attempt":"example"}`, false},
 		{"message_send", `{"attempt":"example"}`, true},
+		// Related discussion over MCP: relates_to stands in for to, and one of them is required.
+		{"message_send", `{"kind":"progress","relates_to":"m-` + zeroID + `","body":"hello"}`, true},
+		{"message_send", `{"kind":"progress","body":"hello"}`, false},
 		{"message_reconcile", `{"delivery":"` + deliveryID + `","facet":"consumption","outcome":"done","evidence":"provider_received"}`, true},
 		{"message_ack", `{}`, false},
 		{"message_ack", `{"deliveries":[]}`, false},
@@ -227,7 +230,14 @@ func TestToolArguments(t *testing.T) {
 		{"work_begin", `{"delivery":"` + deliveryID + `","reference":"example"}`, false},
 		{"work_begin", `{"delivery":"` + deliveryID + `","evidence":"provider_received","reference":"example"}`, true},
 		{"work_finish", `{"request":"m-` + zeroID + `","outcome":"completed","body":"hello"}`, true},
-		{"work_cancel", `{"request":"m-` + zeroID + `","force":false}`, false},
+		{"work_finish", `{"request":"m-` + zeroID + `","outcome":"cancelled","body":"hello"}`, true},
+		// Defer must declare no external effect, as a bare CLI flag.
+		{"work_defer", `{"delivery":"` + deliveryID + `","no_external_effect":true}`, true},
+		{"work_defer", `{"delivery":"` + deliveryID + `"}`, false},
+		// Cooperative cancel (force false or absent, with a reason); old force:true callers still validate.
+		{"work_cancel", `{"request":"m-` + zeroID + `","force":false}`, true},
+		{"work_cancel", `{"request":"m-` + zeroID + `","reason":"no longer needed"}`, true},
+		{"work_cancel", `{"request":"m-` + zeroID + `","reason":""}`, false},
 		{"work_cancel", `{"request":"m-` + zeroID + `","force":{}}`, false},
 		{"work_cancel", `{"request":"m-` + zeroID + `","force":true}`, true},
 		{"work_read", `{"view":"assigned"}`, true},

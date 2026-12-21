@@ -73,6 +73,8 @@ func TestCommandTable(t *testing.T) {
 		"work.finish conversation request outcome body-file evidence effect-key reference note-file",
 		"work.cancel conversation request force reason",
 		"work.read conversation view",
+		"capacity.request conversation role proposed-capacity reason", // Risk: the proposed limit must be an integer option.
+		"capacity.read conversation",                                  // Risk: the read is scoped to the caller's project; no project option.
 		"project.roster conversation project role machine provider capability",
 		"wake.configure conversation conduct wake wake-group-progress",
 		"wake.status conversation project session include-departed",
@@ -115,8 +117,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 51 {
-		t.Errorf("got %d result shape rows, want 51", len(resultShapes))
+	if len(resultShapes) != 53 {
+		t.Errorf("got %d result shape rows, want 53", len(resultShapes))
 	}
 }
 

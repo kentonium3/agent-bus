@@ -55,6 +55,7 @@ func (s *Service) StallOpenWork(tx *storage.Tx, now time.Time) (int, error) {
 			return 0, fmt.Errorf("restore delivery %s: open obligation has %s delivery", d.ID, d.Consumption)
 		}
 		d.Consumption = "stalled"
+		d.markStalled(core.RuleDeliveryStalled, now)
 		tx.Change(change)
 		if err := s.saveDelivery(tx, &d); err != nil {
 			return 0, err

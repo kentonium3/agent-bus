@@ -70,6 +70,10 @@ func (s *Service) applyInactive(tx *storage.Tx, due core.Due) error {
 	if err != nil || !found || o.State != "open" {
 		return err
 	}
+	d.markStalled(core.RuleInactive, due.Deadline)
+	if err := s.saveDelivery(tx, &d); err != nil {
+		return err
+	}
 	ref, err := s.deliveryRef(tx, d)
 	if err != nil {
 		return err
@@ -98,6 +102,15 @@ func (s *Service) NoteAssigneeGone(tx *storage.Tx, sessionID string, at time.Tim
 		return err
 	}
 	for _, d := range deliveries {
+		// A second departure notice (an operator removing an assignee whose lease
+		// already expired) keeps the original start; its alert already exists.
+		if d.Stall != nil && d.Stall.Rule == core.RuleAssigneeGone {
+			continue
+		}
+		d.markStalled(core.RuleAssigneeGone, at)
+		if err := s.saveDelivery(tx, &d); err != nil {
+			return err
+		}
 		ref, err := s.deliveryRef(tx, d)
 		if err != nil {
 			return err
@@ -123,7 +136,7 @@ func (s *Service) NoteAssigneeReturn(tx *storage.Tx, sessionID string, at time.T
 		if err != nil {
 			return err
 		}
-		d.EpisodeSeq = d.episode() + 1
+		d.EpisodeSeq, d.Stall = d.episode()+1, nil
 		if err := s.saveDeliveryAndStamp(tx, &d); err != nil {
 			return err
 		}
@@ -137,13 +150,15 @@ func (s *Service) NoteAssigneeReturn(tx *storage.Tx, sessionID string, at time.T
 	return nil
 }
 
-// WorkStallState supplies the new rules' counter and the assignee's membership
-// state without changing the claim-based episodes returned by DeliveryState.
-func (s *Service) WorkStallState(tx *storage.Tx, id string) (episode uint64, current bool, err error) {
+// WorkStallState supplies the new rules' counter, the assignee's membership and
+// whether a not_begun stall is current (a return clears it), apart from DeliveryState.
+func (s *Service) WorkStallState(tx *storage.Tx, id string) (episode uint64, live, notBegun bool, err error) {
 	d, found, err := s.loadDelivery(tx, id)
 	if err != nil || !found {
-		return 0, false, err
+		return 0, false, false, err
 	}
 	member, found, err := s.deps.Members.Session(tx, d.Recipient)
-	return d.episode(), found && liveSession(member), err
+	live = found && liveSession(member)
+	notBegun = live && d.Consumption == "pending" && d.Stall != nil && d.Stall.Rule == core.RuleNotBegun
+	return d.episode(), live, notBegun, err
 }

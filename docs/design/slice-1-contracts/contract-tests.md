@@ -655,6 +655,15 @@ File `vectors/work-defer.json`, surface `http`, setup `team` (includes CLI trans
 | `work-defer-two-open` | Deferring one request retains its open obligation when another finishes. | `ok` | D5, SC-002 |
 | `cli-work-defer` | The flag-only declaration reaches the server, and server refusals keep their shape through the CLI. | `ok`, `state_conflict`, `request_invalid`, `not_found`, `forbidden`, `busy`, `acknowledgement_required` | D5, FR-004 |
 
+### Capacity proposals (slice 3 follow-up, WP01)
+
+File `vectors/capacity.json`, surface `http`, setup `team` (includes CLI transport coverage).
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `capacity-proposal` | A proposal changes effective capacity or roster eligibility, accumulates instead of replacing, replays as a second record, names a role outside the policy, crosses projects, or is replayed or read with stale standing. | `ok`, `request_invalid`, `forbidden`, `acknowledgement_required`, `busy` | FR-002, FR-003, NFR-002, NFR-003, C-002, PP-2, PP-3 |
+| `capacity-proposal-cli` | The CLI drops or mistypes the integer limit, or the read loses the effective capacity. | `ok` | FR-002, FR-003 |
+
 ## Slice 3 advisory stall episodes
 
 File `vectors/work-stall.json`, surface `http`, setup `team`. It runs on the contract clock (`--logical-time` with a `contractclock` candidate). The configured 10 s threshold is tested by the vector; `internal/governance/digest_test.go` covers the 3600 s default.
@@ -663,3 +672,12 @@ File `vectors/work-stall.json`, surface `http`, setup `team`. It runs on the con
 |---|---|---|---|
 | `work-inactive` | Heartbeats and reads cannot hide inactivity; related progress resets its clock under a configured 10 s threshold (the accessor table covers the 3600 s default); a retained current episode publishes once after restart, preserving open work. | `ok` | stall-detection, SEM-4 |
 | `work-assignee-gone` | Gone pending work alerts without reassignment; return starts a new episode; retirement cannot duplicate it; held work uses only delivery_stalled and stale not_begun is suppressed after restart. | `ok` | stall-detection, SM-obligation |
+| `work-not-begun-return` | A not_begun alert retained without a lead is not published to a lead arriving after the assignee's return and before the restarted deadline; the restarted deadline then delivers exactly one not_begun alert (#182, slice 3 follow-up WP04). | `ok` | stall-detection, FR-008 |
+
+### Work-read facts (slice 3 follow-up, WP03)
+
+File `vectors/work-read-facts.json`, surface `http`, setup `team`. It uses the same 10 s inactivity policy as `work-stall.json`.
+
+| Vector | Risk guarded | Result codes | Cites |
+|---|---|---|---|
+| `work-read-facts` | Work reads omit or misstate the cancellation request, the last defer or the live stall rule; a stall survives progress or an assignee return; `since` is estimated instead of the alert's time; a successor lead sees less; a read changes state. | `ok` | FR-005, stall-detection |

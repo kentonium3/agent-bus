@@ -193,6 +193,9 @@ custom retry keys and discard. Except for enrollment acknowledge and `reply_to_b
 tool can instead take an `attempt` alone. Replay is bound to that tool,
 conversation and membership under the attempt lock. A replay from another
 tool, channel or replaced membership is refused before any outbound write.
+Slice 3 adds `work_defer` (`no_external_effect` must be true) and makes
+`work_cancel` cooperative unless `force` is true, with an optional `reason`;
+`work_finish` accepts `cancelled` and `message_send` takes `relates_to`.
 
 A well-formed call returns one envelope in both text `content` and
 `structuredContent`. `isError` is true exactly when the envelope's

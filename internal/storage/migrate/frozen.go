@@ -338,7 +338,7 @@ func lifecycleChanges(source []storage.Family) map[string]*contract.Shape {
 	export := member(policy, "policy")
 	return map[string]*contract.Shape{
 		"messaging/obligations": change(shapes["messaging/obligations"], opt("cancel_requested_by", session), opt("cancel_requested_at", timestamp), opt("cancel_reason", boundedText(1, 2000))),
-		"messaging/deliveries":  change(shapes["messaging/deliveries"], opt("last_activity_at", timestamp), opt("episode_seq", positive), opt("last_defer", object(req("at", timestamp), req("by", session)))),
+		"messaging/deliveries":  change(shapes["messaging/deliveries"], opt("last_activity_at", timestamp), opt("episode_seq", positive), opt("last_defer", object(req("at", timestamp), req("by", session))), opt("stall", object(req("rule", enum("not_begun", "inactive", "delivery_stalled", "assignee_gone")), req("since", timestamp)))),
 		"messaging/messages":    change(msg, opt("relates_to", object(req("request", message))), req("alert", nullable(change(member(msg, "alert"), req("rule", rules))))),
 		"manager/alerts":        change(shapes["manager/alerts"], req("rule", rules)),
 		"governance/policies":   change(policy, req("policy", change(export, req("expiry", change(member(export, "expiry"), opt("stall_inactive_seconds", longTimer)))))),

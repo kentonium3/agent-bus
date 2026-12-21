@@ -1,0 +1,186 @@
+{
+  "event_count": 35,
+  "last_event_id": "01MAB1C17SJGPQN3QD2X9SHZA9",
+  "materialized_at": "2026-12-21T00:52:35.193251+00:00",
+  "mission_number": "25",
+  "mission_slug": "slice-3-followup-01MAANAM",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 5,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "codex",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAB1BPJNB1497P3AT042WDWW",
+      "last_transition_at": "2026-12-21T00:52:24.277896+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented: f646b4a, 476efda (sanctioned slice-5 enum + slice4b pin edits). go test ./... green, contractclock green, vectors 2/2.",
+        "Review passed (Codex gpt-6.1-sol, read-only, medium effort, 2026-12-20; implementer Claude Opus 5.5). No blocking findings; size-cap raises match measured deltas. Note R1 (plausible): replay step checks the saved id but not that a replay after replacement leaves the replacement; kept as a note. Codex ran static checks only (sandbox refused Go temp dir); implementer's full go test, contractclock and vector runs were green."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-3-followup-01MAANAM/tasks/WP01-capacity-proposals/review-cycle-1.md",
+        "reference": "review-cycle://slice-3-followup-01MAANAM/WP01-capacity-proposals/review-cycle-1.md",
+        "reviewer": "codex",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2005712,
+      "shell_pid_created_at": "1797804219.8",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAB1BS9Q5HSZ5VZHVMJE4SSN",
+      "last_transition_at": "2026-12-21T00:52:27.063178+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented: 123f021 (sanctioned freeze.md note, freeze-rows, slice4b pins). go test ./... green; slice-5 vectorgate all-ci 76 passed, 0 gaps.",
+        "Review passed (Codex gpt-6.1-sol, read-only, medium effort, 2026-12-20; implementer Claude Opus 5.5). No findings: 27 vector changes touch only the capacity family read; schemas, code and baseline agree with a dated D89 note."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-3-followup-01MAANAM/tasks/WP02-controller-status-capacity-read/review-cycle-1.md",
+        "reference": "review-cycle://slice-3-followup-01MAANAM/WP02-controller-status-capacity-read/review-cycle-1.md",
+        "reviewer": "codex",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2245897,
+      "shell_pid_created_at": "1797804744.46",
+      "subtasks": {
+        "T007": "done",
+        "T008": "done",
+        "T009": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAB1BVYT73P5DM1YMWKMBB18",
+      "last_transition_at": "2026-12-21T00:52:29.786214+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented: 88cc9df. Orchestrator ruling: additive work.read members sanctioned in 11 frozen vector steps (D89 freeze delta). go test ./... green; 31/31 work vectors (logical time); NFR-006 store vectors 16 passed, 1 pre-existing pending.",
+        "Review passed (Codex gpt-6.1-sol, read-only, medium effort, 2026-12-20; implementer Claude Opus 5.5). No likely, data-loss, secret or security findings. F1 (plausible): NoteAssigneeGone re-stamps assignee_gone.since when an operator removes an already-gone assignee; folded into WP04, which owns inactive.go (keep an existing assignee_gone stamp until an episode reset)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-3-followup-01MAANAM/tasks/WP03-delivery-stall-and-read-facts/review-cycle-1.md",
+        "reference": "review-cycle://slice-3-followup-01MAANAM/WP03-delivery-stall-and-read-facts/review-cycle-1.md",
+        "reviewer": "codex",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2706167,
+      "shell_pid_created_at": "1797806598.46",
+      "subtasks": {
+        "T010": "done",
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAB1BYK7ZB7S5QR0TJVB0171",
+      "last_transition_at": "2026-12-21T00:52:32.487544+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented: c971122 (new vector work-not-begun-return; F1 fold in NoteAssigneeGone). go test ./... green; 32/32 work vectors logical time; non-vacuity shown for both halves.",
+        "Review passed (Codex gpt-6.1-sol, read-only, medium effort, 2026-12-20; implementer Claude Opus 5.5). Only R1 (rare): a never-published not_begun alert retained before the upgrade has no stall stamp and stays suppressed until an episode reset; README limitation line folded into WP05."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-3-followup-01MAANAM/tasks/WP04-retained-not-begun/review-cycle-1.md",
+        "reference": "review-cycle://slice-3-followup-01MAANAM/WP04-retained-not-begun/review-cycle-1.md",
+        "reviewer": "codex",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2907105,
+      "shell_pid_created_at": "1797807663.64",
+      "subtasks": {
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAB1C17SJGPQN3QD2X9SHZA9",
+      "last_transition_at": "2026-12-21T00:52:35.193251+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented: 27c4165 (22 MCP tools), 4c30427 and fe34278 (sanctioned: complete WP03 freeze delta in rs-open-work-stalled and st-migrate-slice1). Full local CI mirror green: go test, contractclock, hostedintegration, validate all slices, vectorgate slice-1 354/0, slice-5 76/0, slice-4a 29/0.",
+        "Review passed (Codex gpt-6.1-sol, read-only, medium effort, 2026-12-21; implementer Claude Opus 5.5). No actionable findings; descriptor pins match, argv mappings keep new inputs and existing callers, both frozen-vector edits within the rulings."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/slice-3-followup-01MAANAM/tasks/WP05-mcp-tool-contracts/review-cycle-1.md",
+        "reference": "review-cycle://slice-3-followup-01MAANAM/WP05-mcp-tool-contracts/review-cycle-1.md",
+        "reviewer": "codex",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3507866,
+      "shell_pid_created_at": "1797814120.23",
+      "subtasks": {
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T024": "done"
+      }
+    }
+  }
+}

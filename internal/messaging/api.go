@@ -24,10 +24,12 @@ type Members interface {
 
 // Policy.Role is checked first. An unknown role is recipient_unknown at
 // /to/<i>. A known role with no eligible live recipients is role_vacant.
-// Expiry supplies the not_begun deadline interval.
+// Expiry supplies the not_begun deadline interval. ProjectRoles lists the
+// current policy's roles, with capacity, for the capacity read.
 type Policy interface {
 	Role(tx *storage.Tx, project, role string) (core.RoleEntry, bool, error)
 	Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error)
+	ProjectRoles(tx *storage.Tx, project string) ([]core.RoleEntry, error)
 }
 
 type Eligibility interface {
@@ -76,7 +78,7 @@ func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	return &Service{owned: owned, clock: clock, deps: deps}
 }
 func (s *Service) Ops() []op.Op {
-	return slices.Concat(s.messageOps(), s.workOps(), s.handoverOps(), s.programReadOps())
+	return slices.Concat(s.messageOps(), s.workOps(), s.handoverOps(), s.programReadOps(), s.capacityOps())
 }
 func Families() []storage.Family {
 	return append(messagingFamilies(), storage.Family{Name: "messaging/capacity", Additive: true, Kind: storage.Record, Shape: storage.RecordShape(contract.PatternedString(`^cp-[0-9a-z]{26}$`),
@@ -143,6 +145,7 @@ type deliveryRecord struct {
 	LastActivityAt string       `json:"last_activity_at,omitempty"`
 	EpisodeSeq     uint64       `json:"episode_seq,omitempty"`
 	LastDefer      *deferRecord `json:"last_defer,omitempty"`
+	Stall          *stallRecord `json:"stall,omitempty"`
 	storage.RecordMeta
 	Message        messagePointer    `json:"message"`
 	Recipient      string            `json:"recipient"`

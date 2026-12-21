@@ -9,6 +9,17 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+type stallRecord struct {
+	Rule  string `json:"rule"`
+	Since string `json:"since"`
+}
+
+// markStalled records the work stall rule with the time its alert carries.
+// Episode resets (onActivity, enterPending, assignee return, closeWork) clear it.
+func (d *deliveryRecord) markStalled(rule string, since time.Time) {
+	d.Stall = &stallRecord{Rule: rule, Since: contract.FormatTime(since)}
+}
+
 // Claims belong to the recipient and are kept in the inbox until terminal.
 // The inbox key orders them by message sequence.
 func (s *Service) visitHeldClaims(tx *storage.Tx, sessionID string, visit func(deliveryRecord) error) error {
@@ -61,6 +72,7 @@ func (s *Service) StallHeldBy(tx *storage.Tx, sessionID string, at time.Time) ([
 		}
 		tx.Change(storage.Change{By: "rule", Name: core.RuleHolderGone})
 		d.Consumption = "stalled"
+		d.markStalled(core.RuleDeliveryStalled, at)
 		if err := s.deleteInactive(tx, d.ID); err != nil {
 			return nil, err
 		}
@@ -203,6 +215,10 @@ func (s *Service) Apply(tx *storage.Tx, due core.Due) error {
 	}
 	assignee, found, err := s.deps.Members.Session(tx, d.Recipient)
 	if err != nil || !found || !liveSession(assignee) {
+		return err
+	}
+	d.markStalled(core.RuleNotBegun, due.Deadline)
+	if err := s.saveDelivery(tx, &d); err != nil {
 		return err
 	}
 	ref, err := s.deliveryRef(tx, d)

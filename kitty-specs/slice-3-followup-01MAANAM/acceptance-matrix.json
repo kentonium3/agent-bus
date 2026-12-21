@@ -1,0 +1,89 @@
+{
+  "mission_slug": "slice-3-followup-01MAANAM",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "Every pre-existing vector gate green on the WP05 CI mirror (vectorgate slice-1 354/0, slice-5 76/0, slice-4a 29/0; go test, contractclock, hostedintegration). Frozen vectors changed only additively under D89 freeze deltas (WP03 88cc9df, WP05 4c30427/fe34278).",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-21T00:51:35.751482+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01 f646b4a/476efda: vectors capacity-proposal (steps a-h incl. roster unchanged, replay, other project, forbidden, busy) and capacity-proposal-cli; non-vacuity with two broken binaries.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-21T00:51:38.696518+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP01: capacity-proposal read steps (own project only, standing required); capacity.read routes and CLI rows.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-21T00:51:41.656417+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP02 123f021: controller.status reports read capacity.read for messaging/capacity; slice-5 schemas, surfaces and 27 vector lines; slice-5 vectorgate 76/0.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-21T00:51:44.563126+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP03 88cc9df: vector work-read-facts (cancellation, last_defer, inactive since = alert raised_at, clear on progress, successor lead, nonconsuming, assignee_gone and clear on return); readView in obligations.go.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-21T00:51:47.578257+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP05 27c4165: work_defer tool, cooperative work_cancel with reason, cancelled finish, message_send relates_to; TestToolArguments rows; 22 tools.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-21T00:51:50.353914+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP05 27c4165: descriptions name each work/message tool's action class and whether it closes an obligation; pinned in mcp-tools.schema.json and tool-schema-bundles.json.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-21T00:51:53.284343+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "WP04 c971122: vector work-not-begun-return (no stale alert before the restarted deadline, exactly one after); non-vacuity: base fails step 8, currency-only fails step 13. Already-published dedupe documented in README.",
+      "pass_fail": "pass",
+      "verified_by": "claude:opus-5.5:orchestrator",
+      "verified_at": "2026-12-21T00:51:56.059240+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

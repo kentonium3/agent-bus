@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.capacity.request.request:1",
+  "title": "capacity.request request body, version 1",
+  "description": "Record an advisory capacity proposal for a role in the caller's project. It changes no effective capacity or roster eligibility.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "role": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "proposed_capacity": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 64
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    }
+  },
+  "required": [
+    "schema_version",
+    "role",
+    "proposed_capacity",
+    "reason"
+  ],
+  "additionalProperties": false
+}

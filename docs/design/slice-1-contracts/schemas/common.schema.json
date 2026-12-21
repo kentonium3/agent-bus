@@ -1868,6 +1868,44 @@
         "message"
       ],
       "additionalProperties": false
+    },
+    "capacity_proposal": {
+      "type": "object",
+      "description": "An advisory capacity proposal. Recording one changes no effective capacity or roster eligibility.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^cp-[0-9a-z]{26}$"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "proposer": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+        },
+        "proposed_capacity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "at": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "proposer",
+        "proposed_capacity",
+        "reason",
+        "at"
+      ],
+      "additionalProperties": false
     }
   }
 }

@@ -254,6 +254,8 @@ var commands = slices.Concat([]command{
 	define("work.finish", post, sessionBearer, 201, true, "conversation:C request:M outcome:completed|failed|cancelled body-file:F|-"+evidence, ""),
 	define("work.cancel", post, sessionBearer, 200, true, "conversation:C request:M [force] [reason:R]", ""),
 	define("work.read", get, sessionBearer, 200, false, "conversation:C view:requested|assigned", ""),
+	define("capacity.request", post, sessionBearer, 200, true, "conversation:C role:R proposed-capacity:N reason:T", ""),
+	define("capacity.read", get, sessionBearer, 200, false, "conversation:C", ""),
 	define(
 		"project.roster",
 		get,

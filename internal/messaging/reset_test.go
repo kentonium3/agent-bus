@@ -124,6 +124,7 @@ func TestStallOpenWork(t *testing.T) {
 				want.Generation = generation
 				want.UpdatedAt = contract.FormatTime(now)
 				want.LastChange = storage.Change{By: "rule", Name: "restore"}
+				want.Stall = &stallRecord{Rule: core.RuleDeliveryStalled, Since: contract.FormatTime(now)}
 				if tc.delivery == pending {
 					want.ClaimEpoch++
 					want.Claim = &claimRecord{Holder: workerID, ClaimEpoch: want.ClaimEpoch}
