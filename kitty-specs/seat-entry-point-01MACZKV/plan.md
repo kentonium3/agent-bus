@@ -1,6 +1,6 @@
 # Implementation Plan: Seat entry point
 
-**Branch**: `feat/seat-entry-point` (working branch `kitty/mission-seat-entry-point-01MACZKV`) | **Date**: 2026-12-21 (revised the same day after post-plan review round 1) | **Spec**: [spec.md](spec.md)
+**Branch**: `feat/seat-entry-point` (working branch `kitty/mission-seat-entry-point-01MACZKV`) | **Date**: 2026-12-21 (revised the same day after post-plan review rounds 1 and 2) | **Spec**: [spec.md](spec.md)
 **Input**: Mission specification from `kitty-specs/seat-entry-point-01MACZKV/spec.md`
 
 ## Summary
@@ -37,7 +37,7 @@ So every seat joins with a launch proof, and no proof-free binding exists. The e
 **Project Type**: single Go module (`cmd/`, `internal/`)
 **Performance Goals**: `autostart run` dispatches without waiting for readiness, so boot never blocks on one seat. No hot paths change.
 **Constraints**: contracts first (P2); every new refusal catalogued with an exact next step (P6, Directive 6); one explicit migration with no dual reader (P15, contract standard 9.15); admin settings are constants that never appear on an everyday surface (C-001, #252); nothing on the host outside the Go binary (C-003, #237)
-**Scale/Scope**: about 2,600 non-test Go lines across `storage`, `governance`, `membership`, `manager`, `status`, `install`, `cli`, `launcher`, `service` and `wake`, plus contracts and docs (research.md R-15, revised)
+**Scale/Scope**: about 3,460 non-test Go lines across `storage`, `governance`, `membership`, `manager`, `status`, `install`, `cli`, `launcher`, `service` and `wake`, plus contracts and docs (research.md R-15, revised)
 
 **Implementation host**: Office4 for most work packages (Go 1.27.4, tmux, a live Claude Code). The `attended` backend on Windows needs a Windows check (Office3 has no Go toolchain, so the Windows CI job is the build and test host, plus manual check M2).
 
@@ -51,80 +51,116 @@ The lead asked that calls be made here where the record settles them (assignment
 - **AD-6**, the one-shot reconciling autostart;
 - **AD-8**, the health check on the server.
 
-AD-8 also amends one phrase of FR-006.
+Two items need a spec amendment, which the lead confirms: AD-8 changes one phrase of FR-006, and AD-7 proposes excluding attended seats from FR-007.
 
 - **AD-1 Phases are names (R-3).**
   - `seat.status`, the menu read and the status page add a derived `phase`: requested = `vacant`, launched = `starting`, enrolled = `ready`; `paused`, `uncertain` and `retired` keep their names.
   - The stored `state` and its transitions are unchanged.
   - `seat list --all` includes retired seats.
   - Source: FR-004; charter P4.
-- **AD-2 One start command, two backends (R-4, R-16). Planner's call.**
+- **AD-2 One start command, two backends (R-4, R-16; round 2 B2, B3). Planner's call.**
   - The seat's existing `backend` enum (`terminal` | `hosted`, `docs/design/slice-1-contracts/schemas/common.schema.json:135`) gains `attended`.
-  - `agent-bus start --seat S` is the launch line for every seat. For an `attended` seat it reserves the launch, writes the launch proof and private MCP config as today, then runs the provider **in the invoking terminal**, in the foreground, from the workspace. The attended backend:
-    - uses the invoking profile rather than a seat copy, so an adopted conversation's session credential is already there;
-    - reports dispatch completed and the process alive while the provider runs;
-    - reports the process absent when the provider exits, which moves the seat back to `vacant` through the existing evidence rule.
+  - **`agent-bus start --seat S` is the launch line for every seat.** With no `--new` or `--resume`, it decides the mode itself (round 2, B3), with the same decision function `autostart run` uses (AD-6):
+    - never-joined conversation: new;
+    - resumable session: resume;
+    - a live local process for the current launch: no launch, exit 0 with `already_running` and the exact reach command;
+    - anything else: a typed refusal or a seat question.
+
+    Explicit `--new` or `--resume` is still accepted and checked against that decision.
+  - **Attended foreground protocol** (round 2, B2). The existing `Child` seam stays for the terminal backend only. It is JSON over stdin/stdout with a 45 s limit and the launch lock held across the call (`internal/launcher/child.go:59`, `internal/cli/seat_attempt.go:286`). The attended path is a separate launcher function, `Foreground`:
+    1. Under the launch lock, as today: reserve, write the proof and private MCP config, and write the dispatch journal entry `outstanding`. Release the lock.
+    2. Spawn the provider with the terminal's own handles inherited: stdin, stdout and stderr, or the Windows console. There is no control data on those streams.
+    3. On successful spawn, write the journal entry `completed` with the provider's process id, its start time and the boot id. This is durable evidence that can be probed and stopped without the launcher.
+    4. Wait for the provider. On a known exit, report `process: absent` with dispatch `completed` and `stop: true`, pinned to the launch id and epoch. This is the existing explicit-stop path (`internal/membership/seat_evidence.go:86`), so the seat returns to requested at once, even with a current lease.
+    5. If the launcher itself is killed, the provider keeps running. The journal still identifies it, and the next `start`, `seat list` or `autostart run` probes it.
+  - **Evidence rules.** Process evidence comes from the journal's process id plus start time plus boot id, so a reused process id or a different boot reads as `absent`. A failed probe reads as `unknown`. Unknown evidence never releases a launch; it raises a seat question with the exact inspection command.
+  - **Windows.** Launcher trust checks use the existing owner-only primitives (`internal/platform/owner_windows.go:67`, `atomic_windows.go:16`) instead of the Unix owner check (`internal/launcher/owner_other.go:7`). Provider lookup and environment building get Windows forms (`child.go:141`, `backend.go:184`).
+  - **Where the files live.** Launch material stays where it is today: the proof and MCP config under the profile's config directory (`internal/cli/launch_child.go:85`, `internal/cli/join.go:82`), the journal under state.
   - **Choosing the backend.** `seat add` chooses `terminal` when the machine supports tmux dispatch, otherwise `attended`. `--attended` forces attended.
-  - **Platform work.** `internal/launcher` and `launch-child` are gated to Linux and macOS today (`internal/launcher/child.go:42`, `backend.go:48`). The attended backend lifts that gate for itself only. On Windows, the private launch files rely on the per-user profile directory's ACL. The same-UID boundary (D73, #119) is unchanged.
-  - **Effect.** A seat's join is always launch-bound. It bypasses workspace resolution as today (`internal/membership/join.go:318`). It gets launch-bound readiness, a challenge and reconnect handling as today (`internal/wake/supervisor.go:187`, `internal/membership/seat_join.go:260`), and the policy join deadline (`internal/membership/seat_start.go:132`). That replaces the round-1 design's proof-free bind (round 1, blockers 2–4).
-  - Source: FR-001, FR-002; lead decision Q1; round 1, blocker 3.
-- **AD-3 Approval recorded at `seat add` (round 1, blocker 1). Planner's call.**
+  - **Effect.** Every join is launch-bound. It bypasses workspace resolution (`internal/membership/join.go:318`) and gets launch-bound readiness, challenge and reconnect handling (`internal/wake/supervisor.go:187`, `internal/membership/seat_join.go:260`), plus the policy join deadline (`internal/membership/seat_start.go:132`).
+  - Source: FR-001, FR-002; lead decision Q1; review round 1, blocker 3; round 2, blockers 2 and 3.
+- **AD-3 Approval recorded at `seat add`, issued as a real grant (round 1 blocker 1; round 2 B1). Planner's call.**
   - **Workspace approval.** The operator's `seat add` is the workspace approval. A launch-bound join never reaches the workspace boundary.
-  - **Role approval.** For a role whose policy requires approval, `seat.configure` (operator authority) records `role_approval: {by: "operator", at}` on the seat. Then:
-    - `start --new` stops refusing such roles (`internal/membership/seat_start.go:91`) when the seat carries that approval;
-    - a launch-bound join for the seat's reserved conversation records its intent's approval as `seat:<id>`, in the same write that admits it, so the grant checks at join and acknowledgement (`internal/membership/intents.go:200`, `internal/membership/acknowledge.go:118`) see an approved intent.
-  - The approval covers that seat's conversations only. It is cleared when `seat.configure` changes the seat's project or role. A policy change to the role keeps it, because the operator approved the seat, not a digest. A role without an approval requirement is unaffected.
-  - Source: FR-003; round 1, blocker 1.
-- **AD-4 `seat add` (R-7).** Client-side orchestration in `internal/install`, on the seat's machine, with the operator credential:
+  - **Role approval: recording it.** For a role whose policy requires approval, the operator's `seat.configure` records `role_approval: {by: "operator", at}` on the seat. `start --new` stops refusing such roles when the seat carries it (`internal/membership/seat_start.go:91`).
+  - **Role approval: issuing the grant.**
+    1. The approval reference keeps its existing shape (`p-…`, `internal/membership/shapes.go:88`), so the grant checks at join, poll and acknowledgement work unchanged (`intents.go:207`, `core/types.go:41`, `acknowledge.go:213`).
+    2. When a launch-bound join is admitted for a seat with `role_approval`, membership calls a new governance operation, `IssueSeatGrant`. Governance writes an approved, intent-bound grant record for that project and role, with `basis: {seat, launch_id, approved_by: "operator", approved_at}`. Governance remains the one writer of grants.
+    3. Before issuing, governance checks the current seat, its project and role, the reservation's launch id and conversation, and the seat's `role_approval`.
+    4. The join stores the returned `p-…` reference, and acknowledgement consumes the grant as it consumes any other.
+  - **Limits.**
+    - **Seat-scoped.** The standing approval covers only new joins and in-window resumes for that seat's own conversation.
+    - **Past-window resumes are excluded.** Mission B's past-window resume still raises the operator approval intent and needs a fresh operator answer (spec.md:113, :174).
+    - **Cleared** when the seat's project or role changes.
+  - The join-intent store schema (`schemas/store/membership-join_intents.schema.json:128`) is unchanged. The grant store schema gains `basis`.
+  - Source: FR-003; round 1, blocker 1; round 2, blocker 1.
+- **AD-4 `seat add` (R-7; round 2 B4–B6).** Client-side orchestration in `internal/install`, on the seat's machine, with the operator credential:
 
   `seat add --project P --role R [--seat S] [--repo owner/name | --workspace DIR] [--attended] [--no-autostart] [--conversation C]`
 
-  - **Identity first** (round 1, blocker 6). The seat id defaults to `<project>-<role>-<machine>`. A second seat for the same tuple needs `--seat`.
-    1. Before any effect, the command writes a local provisioning checkpoint, `<client state>/seats/<S>/provision.json`. It holds the inputs, the minted conversation and the retry key.
-    2. A re-run with the same inputs resumes from the checkpoint. A re-run with different inputs refuses `state_conflict` and names the checkpoint.
-  - **Workspace.**
-    - **One repo:** clone it into a staging directory `<seats root>/<project>/.<S>.partial` that carries a marker. Rename it to `<seats root>/<project>/<S>` on success.
-    - **Several repos and no `--repo`:** refuse `choice_required` with numbered choices.
-    - **None, and no `--workspace`:** refuse `repo_unknown`.
-    - **A foreign target directory:** refuse `workspace_exists`. A partial directory carrying the seat's own marker is resumed.
-    - **A separate launch account** (`internal/launcher/child.go:51`): the default clone is refused with `unsupported` and the next step `--workspace` (round 1, blocker 8). The existing start prerequisites check that workspace as today.
-  - **Server write.** One `seat.configure` with every field, after the workspace exists, so a failed clone records nothing on the server.
-  - **Output.** One launch line: `agent-bus start --seat <S>`, prefixed with the operator profile selection when the operator ran `seat add` outside the default profile (AD-9 rendering). Under `--json` it goes in `data.launch_line`.
-  - **Adoption** (`--conversation C`, FR-013): records that conversation on an `attended` seat in the invoking profile. The seat stays requested, and `seat list` shows the conversation's live session state beside it. The next `start --seat S --resume` binds it through mission B's resume (round 1, blocker 7). No direct `vacant`→`ready` jump is made.
-  - **Constants** (C-001): the seats root and clone settings.
-  - Source: FR-001, FR-013; lead decisions Q3 and Q4.
+  1. **Resolve before freezing** (round 2, B5). With no effects yet, the command:
+     - resolves the seat id (default `<project>-<role>-<machine>`);
+     - reads the project's repos (refusing `choice_required` with numbered choices, or `repo_unknown`);
+     - checks the target directory (`workspace_exists`);
+     - checks for a separate launch account (`unsupported`, next step `--workspace`).
+
+     A refusal here writes nothing, so the prescribed retry with `--repo` or `--workspace` is a fresh run.
+  2. **Checkpoint.** Once every input is resolved, it takes an exclusive local lock `<client state>/seats/<S>/provision.lock` and writes `provision.json`, holding the resolved recipe, the bus origin, the minted conversation and two retry keys.
+     - An identical re-run resumes from the checkpoint.
+     - A different recipe for the same seat refuses `state_conflict`, naming the checkpoint and the exact command to discard it (`seat add --seat S --discard`). The discard is allowed only while the seat is requested and was never launched.
+  3. **Requested seat first** (round 2, B6; spec.md:153). The command runs `seat.configure` (retry key 1) with the project, role, machine, backend, conversation, autostart and role approval, and **no workspace**. The seat is now requested, with nothing approved for a workspace.
+  4. **Clone** (round 2, B5).
+     - It creates an owned staging parent, `<seats root>/<project>/.<S>.staging/`, holding a marker file. It clones into an empty child directory, `repo/`, verifies the clone (`git rev-parse HEAD`, the remote URL), moves it to `<seats root>/<project>/<S>` and writes `.agent-bus-seat` there.
+     - An incomplete owned staging directory is deleted and re-cloned. Git can't resume a clone.
+     - A failed clone leaves the seat requested with no workspace, and reports the next step.
+  5. **Approve the workspace.** It runs `seat.configure` (retry key 2) with the workspace. Filling an absent workspace is already allowed (`internal/membership/seats.go:160-165`).
+  6. **Output.** It prints one launch line: `agent-bus start --seat <S>`, run on `<machine>`, with the profile prefix when the operator profile isn't the default (AD-9). Under `--json` this is `data.launch_line` and `data.machine`.
+  - **Conversation uniqueness** (round 2, B4).
+    - Inside the membership transaction, `seat.configure` refuses `state_conflict` when a `conversation_ref` is already recorded on another non-retired seat or held by an outstanding reservation.
+    - A session that already exists for it is allowed only for adoption.
+    - The reservation write rechecks the same conditions.
+    - `--new` against a conversation that has joined refuses `state_conflict`, with next step `start --seat S` (mode decided). It never mints a replacement.
+  - **Adoption** (`--conversation C`, FR-013; round 2, B3) records that conversation on an `attended` seat, and the seat stays requested. Then `start --seat S` decides the mode from the session's state:
+    - away, gone or rule-retired: resume through mission B;
+    - live (`idle` or `working`): refuse `session_live`, with the next step to close that provider. The session goes `away` when its lease lapses, and `start --seat S` then resumes it, so two providers never share the conversation.
+    - The invoking profile must hold that session's credential, or the command refuses `credential_missing` and names the profile.
+  - **Constants** (C-001): the seats root and the clone settings.
+  - Source: FR-001, FR-013; lead decisions Q3 and Q4; round 2, blockers 4–6.
 - **AD-5 Store format 6.**
   - **Seat records gain:** `autostart`, `role_approval`, and `operator_profile` (a non-secret profile path used only to render commands, or null for the default profile). `backend` may be `attended`. `conversation_ref` may be set before any binding, and new starts use it (AD-10).
   - **Policy documents** may carry `repos`.
   - **The step from 5 to 6** fills existing seats with `autostart: false`, `role_approval: null`, `operator_profile: null`. It takes a format-5 snapshot. Its vectors: migrate, strict reopen, seat status, snapshot restore, and a corrupt-record negative.
   - **Numbering.** Format 5 belongs to mission B (m-mdqc074flwnearqyq67nxrd3j3). If B needs no step, this step is 4 to 5.
   - Source: contract standard 9.15; charter P15.
-- **AD-6 Autostart: a one-shot reconciling unit (R-9, round 1 blockers 11–12). Planner's call.**
-  - **Service kind.** `internal/service` gains a closed `Kind` (`controller` | `autostart`). Names, argv, ownership comparison, records and installer steps become kind-aware, and controller names are unchanged.
+- **AD-6 Autostart: a one-shot reconciling unit (R-9; round 1 blockers 11–12; round 2 B7). Planner's call.**
+  - **Service kind.** `internal/service` gains a closed `Kind` (`controller` | `autostart`). Names, argv, ownership comparison, records and installer steps become kind-aware. Controller names are unchanged.
   - **`autostart enable`** registers:
-    - a systemd user unit with `Type=oneshot`, `RemainAfterExit=yes` and `KillMode=process`, so the tmux servers it dispatches survive the runner's exit and a later stop of the unit; it requires user lingering, which the command checks and names;
+    - a systemd user unit with `Type=oneshot`, `RemainAfterExit=yes` and `KillMode=process`; it needs user lingering, which the command checks and names;
     - a launchd agent with `RunAtLoad` and `AbandonProcessGroup`.
-  - **`autostart disable`** removes the unit and leaves running seats alone. On Windows both commands refuse with `unsupported`, naming #254.
-  - **`autostart run`** reconciles each autostart seat on this machine, using the seat state, the hold, local process evidence (the existing journal and probe, `internal/cli/seat_evidence.go`) and mission B's resume eligibility:
+
+    `autostart disable` removes the unit and leaves running seats alone. On Windows both refuse `unsupported`, naming #254.
+  - **`autostart run`** waits for the bus endpoint for up to a constant (5 minutes, at 5 s intervals), so a controller that starts later isn't missed. Then, for each autostart seat on this machine, it applies the shared start decision (AD-2). The decision reads the seat state, the hold, the lease, the dispatch journal (with its boot id) and the local process probe:
 
     | Seat condition | Action |
     |---|---|
     | Held (`paused`) | leave |
-    | `vacant`, conversation never joined | `start --new` (uses the recorded conversation) |
-    | `vacant`, its session away, gone or rule-retired | `start --resume` |
-    | `starting`, `ready` or `uncertain`, local process alive | leave |
-    | `starting`, `ready` or `uncertain`, local process absent | report the absent evidence (the existing `seat.report`, which moves the seat to `vacant`), then resume as above |
+    | `vacant`, conversation never joined | start new |
+    | `vacant`, its session away, gone or rule-retired | resume |
+    | `starting`, `ready` or `uncertain`, process alive | leave |
+    | `starting`, `ready` or `uncertain`; journal dispatch `completed` with an earlier boot id, or the same boot id and the process absent | report `absent` plus `completed` with `stop: true`, pinned to the launch and epoch (the explicit-stop path, so a current lease doesn't block it), then resume |
+    | Process evidence `unknown`, or dispatch `outstanding` or `unknown` (missing or corrupt journal, launcher crash) | leave; the seat's `late_launch` or `session_lost` question names the exact inspection command |
     | Session retired by removal or revocation | leave; the `session_lost` question asks the operator (AD-10) |
 
-    It dispatches without waiting for readiness: the server's deadline and `seat_unready` cover a seat that never enrols. Then it exits.
-  - The unit uses client calls only and never takes the controller's store lock. It also never uses the controller's run record or `WaitReady` (`internal/service/wait.go:100`).
+    A different boot id is local proof that the process died (round 2, B7). The boot id is `/proc/sys/kernel/random/boot_id` on Linux and `kern.boottime` on macOS.
+  - **Exit.** `autostart run` dispatches without waiting for readiness; the server's deadline and `seat_unready` cover a seat that never enrols. Then it exits.
+  - **Separation from the controller.** The unit uses client calls only. It never takes the controller's store lock, run record or `WaitReady` (`internal/service/wait.go:100`).
   - Source: FR-006; #237.
 - **AD-7 Consent confirmation (R-10, round 1 note 18).**
   - After `Terminal.Start`, the tmux backend polls `capture-pane` on the exact target for a bounded time. It looks for the consent screen in the **current visible pane**, not in scrollback. It sends the confirming keys once with `send-keys`, records `consent: confirmed` in the dispatch journal, and checks that the screen has gone.
   - The screen text and keys are pinned from the real exchange: the first task reads the Office4 host helper and checks it against the supported Claude Code version (manual check M3).
   - The fake provider gains a mode that prints the screen and waits for the keys. Tests cover a stale-screen negative and a no-screen negative.
-  - In the attended backend the operator is at the terminal, so nothing is automated there.
+  - **Attended backend: needs a lead decision** (round 2, B8). The provider owns the operator's terminal handles (AD-2), so the launcher can't read the screen or type into it, and putting a pseudo-terminal between the two would be a terminal emulator per OS. The operator is at that terminal, and the start command prints one line before it hands over: "confirm the dev-channels prompt if the provider shows it". Until the lead confirms, FR-007 stays as written and this is recorded as a gap. The proposed amendment: FR-007 applies to seats the launcher starts detached, and attended seats are excluded.
   - If the exchange cannot be verified, FR-007 is reported as deferred, not done.
+  - The journal's `consent` value (`confirmed` | `not_seen`) feeds the `late_launch` question (AD-9).
   - Source: FR-007.
 - **AD-8 Seat alert on the server (R-8, round 1 blocker 13). Planner's call; amends FR-006 only.**
   - **The rule.** A manager alert rule, `seat_unready`, fires once per launch on either of these:
@@ -138,14 +174,25 @@ AD-8 also amends one phrase of FR-006.
 - **AD-9 Questions, rendering and the seat list (R-11; round 1 blockers 9–10, notes 15 and 20).**
   - **What `seat questions` derives** (operator; a session may read its own seat), from records membership owns:
     - **`approval` and `workspace`.** A join intent for the seat's conversation in `awaiting_approval` or `choosing_workspace`. This includes mission B's past-window resume approval.
-    - **`late_launch`.** A seat `uncertain` after a missed join deadline. Choices: answer consent in the terminal (navigation, not an answer); restart; or stop.
+    - **`late_launch`.** A seat `uncertain` after a missed join deadline. The prompt states the observed cause from the journal and probe: consent confirmed, consent not seen, process absent, or cause unknown. It never guesses that a consent screen exists (round 2, Directive 6 note). Choices:
+      - inspect: the exact `seat attach` command on its machine (navigation, not an answer);
+      - restart;
+      - stop.
     - **`session_lost`.** A seat `uncertain` whose session is away, gone or retired, or a seat whose session was removed. Choices: restart (resume, or a fresh conversation after removal); or stop.
   - **Pinned commands.** Every mutating choice carries the expected launch id and hold epoch (`--launch L --epoch E`). The target operation refuses `state_conflict` when the current launch or epoch differs, so an old "stop" can't affect a newer launch. `session stop`, `start --resume` and `seat restart` gain these optional pins. An idempotent approval may still answer `unchanged`, as `project configure` does today (`internal/governance/project.go:76`).
   - **Rendering for the operator** (Directive 6; #225 step 8). Every operator choice and every printed operator command is rendered with the profile that holds the operator credential on that machine:
     - the seat's `operator_profile`, recorded by `seat add`, gives the exact prefix: `XDG_CONFIG_HOME=… XDG_STATE_HOME=…` on POSIX, `$env:XDG_CONFIG_HOME='…'; $env:XDG_STATE_HOME='…';` in PowerShell, or nothing for the default profile;
-    - `credential_missing` on an operator operation gains the exact next step, naming the profile it looked in and the profile recorded for the seat.
+    - `credential_missing` on an operator operation gains the exact next step, naming the profile it looked in. For a seat on this machine, the client reads the seat's operator profile from the local provisioning checkpoint, which needs no authentication. It never fetches the protected seat record without a credential (round 2 note, `internal/membership/seats.go:210-231`).
+
+    **Execution context** (round 2 note). Every command a question or list row carries is labelled with where it runs:
+    - **on the seat's machine:** start, attach, restart and stop with local evidence. These are rendered in that machine's shell form (POSIX for Linux and macOS, PowerShell for Windows) with the recorded profile.
+    - **from any operator machine:** `project configure --approve-intent`, `seat list` and `seat questions`. These are rendered as the bare command, plus the line "using your operator profile".
 
     No one reconstructs environment variables.
+  - **Formatting and envelope (lead direction, 2026-12-21, m-5a5jup3wnrmsphmqvnc57cee7x).**
+    - Questions use #256's menu formatter for choices (labels, numbers, approvers), so the enrolment menu and seat questions read the same.
+    - Where a question surfaces as a warning on another command's envelope, it uses #257's envelope `command` field.
+    - #256 and #257 are therefore dependencies of IC-09.
   - **In the seat's session.** `attach` relays questions read-only, through two paths:
     - **Before enrolment:** from the pending-join response, whose choices already ride the `choice_required` refusal. Today the supervisor's `awaiting_approval` branch emits nothing (`internal/wake/supervisor.go:499`); it will emit them.
     - **After enrolment:** from `seat questions` on its own seat.
@@ -153,7 +200,7 @@ AD-8 also amends one phrase of FR-006.
     Operator choices show the rendered command and "the operator runs this with `!`". The `!` text is not an authorization mechanism. Authority stays with the target operation (C-005). There is no MCP tool or other answer path.
   - **`seat list`** (operator) extends the menu read with `--all`. Each row shows the phase, the bound session's state (including `away`), the number of pending questions and an exact reach line for that machine:
     - `terminal` backend: `agent-bus seat attach --seat <S>`, a new local wrapper over the existing `launch-child --attach`;
-    - `attended` backend: `agent-bus start --seat <S> --resume` to run it in a terminal there.
+    - `attended` backend: the reach line comes from the condition (round 2, B3). For a live process it names the machine and says the provider is in a terminal there, with no command, since a foreground terminal can't be attached from elsewhere. Otherwise it is `agent-bus start --seat <S>` on that machine, which decides the mode itself.
 
     The status page gains the same table.
   - Source: FR-009, FR-010; lead decision Q2; ruling #225 card 2.
@@ -173,8 +220,14 @@ AD-8 also amends one phrase of FR-006.
   - `launch print` looks up the seat even when `--workspace` is given, and refuses a different normalised path with `workspace_mismatch`.
   - `start --seat` always uses the seat's workspace, so it needs no check.
   - Source: FR-011; #238.
-- **AD-13 Skill and docs.**
-  - The shared skill text says only two things: seat questions arrive in wake notifications, and agents never run operator choices.
+- **AD-13 Channel boundary, skill and docs (lead direction, 2026-12-21, m-5a5jup3wnrmsphmqvnc57cee7x; Directive 6 review #255, finding 11).**
+  - **Channel boundary.** `enroll advance` and attach (`internal/cli/enroll.go:317-326`, `internal/wake/attach.go:57-63`) stop returning a command containing `<from the prompt>`. Instead:
+    - **Seats that poll by hand** (Codex, no wake channel) get a separate terminal boundary that says enrolment is complete and no channel is expected.
+    - **Seats with a wake channel** that haven't been prompted yet get `awaiting_prompt`, with no command.
+  - **Not in this mission.**
+    - The result of an attach answer is #234's.
+    - #197 is recorded as superseded by D102 (one prompt per attach process). Closing it is the lead's call.
+  - **Skill text.** The shared skill text says only two things: seat questions arrive in wake notifications, and agents never run operator choices. The "wait, check, answer once more" rule is removed (`shared.md:59`, `claude.md:14`, `codex.md:8`).
   - The deployment guide replaces the hand-kept steps with `seat add`, `agent-bus start --seat`, `seat list`, `seat restart` and `autostart enable`.
   - `docs/design/state-machines.md` gains the attended backend and the phase names.
   - Source: FR-014.
@@ -190,6 +243,7 @@ Added 2026-12-21 under Kent's instruction relayed by the lead (m-q9l8dlvwuskbt61
 | Autostart | The per-seat action from state, hold, local process evidence and resume eligibility (AD-6) | None |
 | Health | `seat_unready` from the join deadline or exhausted absence (AD-8) | The lead: what to do about the alert |
 | Questions | Which questions exist, their choices, approvers, launch pins and operator-profile rendering (AD-9). Authority is enforced by the target operation. | The operator picks a choice. The agent relays the question verbatim and never chooses. |
+| Channel boundary | Which boundary a seat gets (polls by hand, awaiting a prompt, or channel confirmed), with no placeholder command (AD-13) | The agent answers a real prompt with one attach |
 | Restart | Resumable or not, past the window or not, removed or not: decided by `resumeSeat` and mission B's entry point, and returned as a result or a question (AD-10) | The operator approves a past-window resume, or stops the seat |
 | Launch print | The workspace source and `workspace_mismatch` (AD-12) | None |
 | Repos | Validation, ordering, the digest split, serving at attach (AD-11) | The operator authors the list |
@@ -304,14 +358,14 @@ No charter violations.
 - **Relevant requirements**: FR-001, FR-002, FR-003
 - **Affected surfaces**: `internal/launcher/backend.go`, `child.go`; `internal/cli/launch_child.go`, `seat_attempt.go`, `seat_evidence.go`
 - **Sequencing/depends-on**: IC-01
-- **Risks**: lifting the platform gate for the attended backend on Windows (private files, process evidence); Windows is checked in CI and M2.
+- **Risks**: the foreground protocol (handles, journal, probes by process id plus start time plus boot id) and its Windows forms (owner-only files, provider lookup). Windows is checked in CI and M2.
 
 ### IC-05 — Seat record, approval and recorded conversation
 - **Purpose**: a seat started from its record joins with its own conversation and approval, with no workspace or approval stop.
 - **Relevant requirements**: FR-003, FR-004, FR-013; C-005
-- **Affected surfaces**: `internal/membership/seats.go`, `shapes.go`, `seat_start.go`, `seat_join.go`, `intents.go`, `acknowledge.go` (seat-approval branch only)
+- **Affected surfaces**: `internal/membership/seats.go`, `shapes.go`, `seat_start.go`, `seat_join.go` (conversation uniqueness at reservation), `intents.go`; `internal/governance` (`IssueSeatGrant`, grant `basis`)
 - **Sequencing/depends-on**: IC-01, IC-02, IC-04
-- **Risks**: `acknowledge.go` is also edited by mission B; C limits itself to the seat-approval branch and rebases on B.
+- **Risks**: the seat grant must not widen past-window resumes (AD-3 limits). `acknowledge.go` is left unchanged because the grant is an ordinary one.
 
 ### IC-06 — `seat add` and `launch print`
 - **Purpose**: one command creates everything and prints one rendered launch line; `launch print` refuses a mismatched workspace.
@@ -338,7 +392,7 @@ No charter violations.
 - **Purpose**: the bus shows where every seat is, alerts only when something is wrong, and serves exact, pinned, operator-rendered questions in both places.
 - **Relevant requirements**: FR-004, FR-005, FR-009, FR-010
 - **Affected surfaces**: `internal/manager/alerts.go`, `internal/membership/questions.go`, `internal/status/page.go`, `internal/cli/seat.go`, `attempts.go`, `internal/wake/supervisor.go`
-- **Sequencing/depends-on**: IC-05; mission B for the exhausted-absence trigger
+- **Sequencing/depends-on**: IC-05; mission B for the exhausted-absence trigger; #256 (menu formatter) and #257 (envelope command field)
 - **Risks**: duplicate questions for one condition; the stable ids and one kind per condition prevent that.
 
 ### IC-10 — Restart through mission B
@@ -351,6 +405,6 @@ No charter violations.
 ### IC-11 — Skill, docs and acceptance
 - **Purpose**: nobody needs private notes to start an agent, and every quickstart row has an owning test.
 - **Relevant requirements**: FR-014; NFR-001 to NFR-003; SC-001 to SC-006
-- **Affected surfaces**: `internal/install/skills/agent-bus/*.md`, `docs/deployment.md`, `docs/concepts.md`, `docs/design/state-machines.md`
+- **Affected surfaces**: `internal/cli/enroll.go`, `internal/wake/attach.go` (channel boundary), `internal/install/skills/agent-bus/*.md`, `docs/deployment.md`, `docs/concepts.md`, `docs/design/state-machines.md`
 - **Sequencing/depends-on**: all others
 - **Risks**: the reboot check needs a real Linux machine, and the attended check a real Windows machine.

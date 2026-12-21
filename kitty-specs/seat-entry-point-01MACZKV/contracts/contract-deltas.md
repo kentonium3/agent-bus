@@ -55,12 +55,18 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
 
 - `seat.start` and `agent-bus start --seat S` work for `backend: attended`. The CLI response schema adds the attended dispatch outcome. The dispatch journal schema (slice 4 local) adds the attended target, with no tmux socket.
 - `start --new` uses a never-joined `conversation_ref`.
-- `start --new` for an approval role succeeds when the seat carries `role_approval`. The intent is approved as `seat:<id>`.
+- `start --new` for an approval role succeeds when the seat carries `role_approval`. Governance `IssueSeatGrant` writes an ordinary grant with `basis`; the grant store schema gains `basis`.
+- `start --seat S` with no mode decides it (new, resume, `already_running`, refusal). `--new` on a joined conversation refuses `state_conflict`. A configured or reserved conversation can't be recorded on a second seat (`state_conflict`).
+- Attended adoption of a live session refuses `session_live` (new catalogue code; next step: close the provider and rerun once the session is away).
 - Vectors:
   - an attended start with the fake provider reaches `ready` with no workspace or approval boundary;
   - when the provider exits, the seat goes back to `vacant` through absent evidence;
   - an approval role with `role_approval` succeeds;
   - an approval role without it is refused as today (positive control);
+  - a past-window resume still raises the operator approval intent;
+  - duplicate conversation across seats, and concurrent reservation, are refused;
+  - an attended exit takes the explicit-stop path even with a current lease;
+  - a reused process id, or a different boot id, reads as absent; a failed probe reads as unknown;
   - the recorded conversation is used.
 - Freeze row.
 
@@ -165,8 +171,9 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
   - controller units unchanged (ratchet);
   - a linger check on Linux;
   - Windows `unsupported`;
-  - `run` follows the AD-6 condition table, with one case per row.
-- A native survival check: a dispatched seat keeps running after the runner exits and after `systemctl --user stop` of the unit.
+  - `run` follows the AD-6 condition table, with one case per row, including quick reboot with a current lease, a missing journal and a launcher crash;
+  - `run` waits for a late endpoint.
+- Native survival checks on Linux and macOS: a dispatched seat keeps running after the runner exits, after the unit is stopped and after `autostart disable`; a rerun leaves live seats alone.
 - Freeze row.
 
 ## C-15 Consent confirmation
@@ -176,6 +183,12 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
   - the screen is confirmed;
   - no screen means no keys sent;
   - a stale screen in scrollback, not the visible pane, means no keys sent.
+
+## C-17 Channel boundary (FR-014; #255 finding 11)
+
+- The `enroll advance` and attach responses gain a boundary for seats that poll by hand, and `awaiting_prompt` with a null command. The `<from the prompt>` placeholder command is removed.
+- Vectors: a Codex seat after joining; a Claude seat before its first prompt.
+- Freeze row.
 
 ## C-16 `seat restart` and widened `resumeSeat` (after mission B)
 

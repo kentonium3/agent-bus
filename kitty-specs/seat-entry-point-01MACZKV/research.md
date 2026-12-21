@@ -253,3 +253,47 @@ Deletable outside the repository once the estate cuts over:
 | 18 | The fake consent mode doesn't test the detector | Fixed: a fake screen-and-keys mode, a visible-pane-only match, a stale-screen negative; FR-007 is deferred if the exchange can't be verified (AD-7). |
 | 19 | B dependency is broader | Fixed: the plan's order section now puts the format step, and so most work packages, after B. The deadline is the policy join deadline, not a constant. |
 | 20 | Retired seats, attended reach, estimates | Fixed: `seat list --all`; an exact attended reach line; R-15 revised. |
+
+## R-17 Post-plan review round 2 (2026-12-21): dispositions
+
+**Reviewer and verdict.** Codex `gpt-6.1-sol` at xhigh effort, read-only. **Verdict: REJECT**, with 8 blockers and 5 notes. Of round 1's 13 blockers it marked:
+- resolved: 2, 3, 8, 9, 10, 12, 13;
+- partly: 4, 5, 6, 7, 11;
+- not resolved: 1.
+
+This was the second and final planned round. The fixes below are **not yet re-reviewed**.
+
+| # | Finding | Disposition |
+|---|---|---|
+| B1 | `seat:<id>` isn't a verified grant | Fixed: governance `IssueSeatGrant` writes an ordinary approved, intent-bound `p-…` grant with a `basis` after checking the seat, launch and conversation. B's past-window resume is excluded (AD-3). |
+| B2 | Attended needs its own control protocol | Fixed: a separate `Foreground` path. The launch lock covers only the reservation. Handles are inherited. The journal records process id, start time and boot id after spawn. A known exit takes the explicit-stop path. Windows uses the owner-only primitives. Proof files stay under config (AD-2). |
+| B3 | The launch line still needs mode inference | Fixed: `start --seat S` decides the mode with the same function as autostart. Live adoption refuses `session_live` until the lease lapses. Reach comes from the condition (AD-2, AD-4, AD-9). |
+| B4 | Pre-recorded conversations need uniqueness | Fixed: checked transactionally at configure and at reservation; `--new` on a joined conversation refuses (AD-4). |
+| B5 | The checkpoint rejects its own recovery commands | Fixed: choices and prerequisites are resolved before the checkpoint. Staging is an owned parent with an empty clone child; an incomplete clone is re-cloned. Provisioning is serialized by a lock. `--discard` covers a never-launched seat (AD-4). |
+| B6 | A failed clone contradicts spec.md:153 | Fixed per the spec: the requested seat is created first with no workspace, and the workspace is approved after clone verification, each with its own retry key (AD-4). |
+| B7 | Absent evidence doesn't implement the table | Fixed: the table covers dispatch state, boot id and unknown evidence. A reboot or a known exit uses the pinned explicit-stop path. Unknown evidence leaves the seat and raises a question (AD-6). |
+| B8 | Attended consent dropped without a spec change | **Lead decision needed**: proposed FR-007 amendment to exclude attended seats; gap recorded meanwhile (AD-7). |
+| N1 | Survival checks are uneven | Fixed: quickstart M1/M4 add exit, stop, disable and rerun checks on Linux and macOS; `autostart run` waits up to 5 minutes for the endpoint. |
+| N2 | Rendering needs an execution context | Fixed: each command is labelled seat-machine or any-operator-machine. The local checkpoint supplies the profile for `credential_missing` (AD-9). |
+| N3 | Directive 6: consent guessed from a missed deadline | Fixed: `late_launch` states the observed cause or "unknown", with the inspection command (AD-9). |
+| N4 | The FR-006 ownership amendment is pending | Still pending with the lead (AD-8). |
+| N5 | Attended and provisioning estimates are optimistic | Re-estimated below. |
+
+**Lead direction folded at the same time** (m-5a5jup3wnrmsphmqvnc57cee7x):
+- the channel boundary and skill text move into FR-014 (AD-13);
+- questions use #256's formatter and #257's envelope command field (AD-9);
+- #197 is recorded as superseded by D102.
+
+**Re-estimate after round 2** (non-test Go lines):
+
+| Change | Before | After |
+|---|---:|---:|
+| Attended backend | 220 | 560 |
+| `seat add` | 520 | 640 |
+| Autostart | 330 | 420 |
+| Membership | 380 | 400 |
+| Governance seat grant | 0 | 110 |
+| Channel boundary | 0 | 90 |
+| Wake | 80 | 90 |
+
+Revised total about **3,460 non-test lines** (2,680 + 780) **and 8,200 test lines**, against a NFR-003 ceiling of about 4,150. spec.md NFR-003 allows a justified overrun instead of dropping required behaviour.

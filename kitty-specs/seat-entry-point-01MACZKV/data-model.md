@@ -10,7 +10,7 @@ These existing fields are kept: `id`, `project`, `role`, `machine`, `backend`, `
 |---|---|---|---|
 | `backend` | `"terminal"` \| `"hosted"` \| `"attended"` | widened | `attended` runs the provider in the invoking terminal through `agent-bus start --seat S` (plan AD-2). `terminal` stays the detached tmux backend, Linux and macOS only. |
 | `autostart` | bool | yes | Read by `autostart run` on the seat's machine. Allowed only with `backend: terminal`. The migration sets false. |
-| `role_approval` | `{by: "operator", at}` \| null | yes | Written only by an operator `seat.configure` for a role that requires approval. A launch-bound join for this seat's reserved conversation is approved as `seat:<id>`. Cleared when the seat's project or role changes. The migration sets null. |
+| `role_approval` | `{by: "operator", at}` \| null | yes | Written only by an operator `seat.configure` for a role that requires approval. A launch-bound join for this seat's reserved conversation gets an ordinary `p-…` grant issued by governance (`IssueSeatGrant`, plan AD-3). Past-window resumes are excluded. Cleared when the seat's project or role changes. The migration sets null. |
 | `operator_profile` | `{config_home, state_home}` \| null | yes | Non-secret paths of the client profile that held the operator credential when `seat add` ran. Used only to render operator commands for this seat. Null means the default profile. The migration sets null. |
 | `conversation_ref` | string \| null | widened | It may be set by `seat.configure` before any binding: by `seat add`, by adoption, or by `seat restart` after a removal. `start --new` uses it when it has never joined. Binding never overwrites it with a different value. |
 
@@ -36,7 +36,7 @@ These existing fields are kept: `id`, `project`, `role`, `machine`, `backend`, `
 
 ## Join intent (owner: membership; existing)
 
-A launch-bound intent for a seat with `role_approval` records `approval: {by: "seat:<id>", at}` in the write that admits it. Grant checks at join and acknowledgement then see an approved intent (`internal/membership/intents.go:200`, `internal/membership/acknowledge.go:118`). No other change.
+Unchanged shape. A launch-bound intent for a seat with `role_approval` stores the `p-…` reference of the grant governance issues for it. The grant record (owner: governance) gains `basis: {seat, launch_id, approved_by: "operator", approved_at}`. The checks at join, poll and acknowledgement are unchanged.
 
 ## Seat question (derived; owner: membership; never stored)
 
@@ -74,10 +74,11 @@ The list is optional and sorted by `repo`. It enters the project approval digest
 
 | File | Where | Content |
 |---|---|---|
-| Provisioning checkpoint | `<client state>/seats/<seat>/provision.json` | `{seat, project, role, machine, backend, repo or workspace, conversation, retry_key, step}`. Written before any effect; resumed by an identical re-run. |
-| Workspace marker | `<workspace>/.agent-bus-seat`, also in the staging directory `<seats root>/<project>/.<seat>.partial`, and excluded from Git through `.git/info/exclude` | `{"seat": "<id>", "bus": "<origin>"}` |
+| Provisioning checkpoint | `<client state>/seats/<seat>/provision.json`, with an exclusive `provision.lock` | `{bus_origin, seat, project, role, machine, backend, repo or workspace, conversation, operator_profile, retry_keys[2], step}`. Written after every input is resolved and before any effect. An identical re-run resumes; `--discard` removes it while the seat was never launched. Also the local source of the operator profile for `credential_missing`. |
+| Staging marker | `<seats root>/<project>/.<seat>.staging/.agent-bus-staging`; the clone goes into the empty child `repo/` | `{"seat": "<id>", "bus": "<origin>"}` |
+| Workspace marker | `<workspace>/.agent-bus-seat`, written after the clone is verified and moved; excluded from Git through `.git/info/exclude` | `{"seat": "<id>", "bus": "<origin>"}` |
 
-Launch material (proof, private MCP config, dispatch journal) is unchanged. The attended backend writes it under the invoking profile's state directory.
+Launch material is unchanged in place: the proof and the private MCP config under the profile's config directory, the dispatch journal under state. For the attended backend, the journal also records `pid`, `process_start` and `boot_id` after spawn. On Windows, files use the owner-only primitives.
 
 ## Service unit (owner: service)
 
