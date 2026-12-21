@@ -54,6 +54,8 @@ Neither predicate needs project standing.
 3. The bus cannot be asked: the recorded wake-config workspace is used, with a `workspace_unverified` warning.
 4. The chosen path must exist and be a directory, or the command refuses with `workspace_missing`. The current directory is never a source.
 
+**Amended 2026-12-20 (lead ruling m-260g0loit6brcmb0iiaslj71ih):** `workspace_mismatch` is dropped from this mission. Attended seats have `seat: null` until mission C creates seats, so the check could never fire, and mission C enforces it (agent-bus#238). An explicit `--workspace` is used as given. With the bus unreachable it carries no warning: `workspace_unverified` applies only to the fallback to the recorded workspace.
+
 ## Channel confirmation (process-local) and server launch challenge
 
 - **Channel confirmation**: `none`, `outstanding(handle)` or `confirmed`. It is held by the supervisor for the life of the process. The transitions are in plan.md AD-9: one prompt from `none` only; elapsed deadlines and rejoins never prompt.

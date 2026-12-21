@@ -193,6 +193,7 @@ Return honest workspace refusals and the unverified warning (FR-007, NFR-003; AD
 **Steps**
 
 1. Map explicit mismatch against a known bus seat to workspace_mismatch with WP01's catalogue next step and no launch command.
+   - **Amended 2026-12-20 (lead ruling m-260g0loit6brcmb0iiaslj71ih):** `workspace_mismatch` is dropped from this mission. Attended seats have `seat: null` until mission C creates seats, so the check could never fire, and mission C enforces it (agent-bus#238). An explicit `--workspace` is used as given. With the bus unreachable it carries no warning: `workspace_unverified` applies only to the fallback to the recorded workspace. Skip this step.
 2. Map absent allowed workspace sources to workspace_unknown, including unavailable lookup with no recorded fallback.
 3. Require the selected path to exist and be a directory; otherwise return workspace_missing without replacing it with cwd.
 4. Return workspace_unverified for recorded fallback after unavailable lookup; plain TextOutput writes it to stderr before command output.

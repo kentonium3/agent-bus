@@ -59,6 +59,7 @@ The lead asked that calls be made here where the record settles them (assignment
   - If there is no bus seat, an explicit `--workspace` is used and recorded in the wake config. Without one, the wake config's recorded workspace is used. Otherwise the command refuses with `workspace_unknown`.
   - If the bus cannot be asked (no credential, unreachable), the recorded wake-config workspace is used and the output carries a `workspace_unverified` warning.
   - A chosen path that no longer exists is refused with `workspace_missing`. The current directory is never a source.
+  - **Amended 2026-12-20 (lead ruling m-260g0loit6brcmb0iiaslj71ih):** `workspace_mismatch` is dropped from this mission. Attended seats have `seat: null` until mission C creates seats, so the check could never fire, and mission C enforces it (agent-bus#238). An explicit `--workspace` is used as given. With the bus unreachable it carries no warning: `workspace_unverified` applies only to the fallback to the recorded workspace.
 
   The spec's FR-007 is amended to match (spec.md, Amendments). Source: the lead's wording "from the seat record". Attended seats enrolled with `enroll advance` have no bus seat (`seat: null`), so a local record is needed until mission C creates seats.
 - **AD-9 One prompt per process.** The process-local channel confirmation and the server's launch challenge are two separate things. Transition table:

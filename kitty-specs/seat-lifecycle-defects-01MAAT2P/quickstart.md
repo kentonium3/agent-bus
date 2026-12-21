@@ -29,6 +29,8 @@ go test ./...   # full suite, including the contract vectors
 | Program send by a stale participant: `acknowledgement_required` naming that session, role and `program:<P>`; reply by a stale caller to an accessible parent: same refusal, not `reply_target_invalid` | FR-005 |
 | Fake bus returns `not_member` at attach start: one final channel notification with code, message and next step; stderr carries all three; exit 2 | FR-006 |
 | `launch print --resume` from an unrelated directory: seat workspace printed; explicit mismatch → `workspace_mismatch`; no seat and no record → `workspace_unknown`; deleted path → `workspace_missing`; bus unreachable → recorded path with `workspace_unverified` | FR-007 |
+
+**Amended 2026-12-20 (lead ruling m-260g0loit6brcmb0iiaslj71ih):** `workspace_mismatch` is dropped from this mission. Attended seats have `seat: null` until mission C creates seats, so the check could never fire, and mission C enforces it (agent-bus#238). An explicit `--workspace` is used as given. With the bus unreachable it carries no warning: `workspace_unverified` applies only to the fallback to the recorded workspace.
 | Attended seat, 10 cycles of `session_expired` → rejoin with no answer: exactly 1 outstanding prompt (reproduce first: >1) | FR-008, NFR-001 |
 | Seated (launch-bound) session, unanswered past 3 launch deadlines and 2 rejoins: exactly 1 prompt (reproduce first: >1); then answer → readiness accepted by the server-enforced check with the current challenge; late answers change nothing | FR-008, FR-008a |
 | Skill text: `--relates-to` in the progress-on-assigned-work instruction of all three variants | FR-009 |
