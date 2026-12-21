@@ -13,7 +13,7 @@
       "wp": null
     },
     "#192": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Fixed by kentonium3/agent-bus PR 235 (squash 1e2e6f27, freeze D93), which is this mission's base; AD-9 / D101 amend D93's re-prompt on expiry",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -21,7 +21,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "verified-already-fixed",
       "wp": null
     },
     "#197": {
