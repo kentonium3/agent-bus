@@ -8,7 +8,7 @@ requirement_refs:
 - FR-012
 planning_base_branch: feat/admin-settings
 merge_target_branch: feat/admin-settings
-branch_strategy: Work happens in the computed lane worktree and merges back into feat/admin-settings.
+branch_strategy: Planning artifacts for this mission were generated on feat/admin-settings. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/admin-settings unless the human explicitly redirects the landing branch.
 subtasks:
 - T027
 - T028
@@ -16,7 +16,6 @@ subtasks:
 - T030
 - T031
 phase: Phase B - after the rebase
-agent: claude
 history:
 - at: '2026-12-21T23:25:02Z'
   actor: claude-opus-5.6 (tasks author)
@@ -43,7 +42,9 @@ owned_files:
 - internal/api/renew_test.go
 - internal/api/hosted_renew_test.go
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 
 # WP06: Lease guard and replay renewal

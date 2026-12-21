@@ -10,7 +10,7 @@ requirement_refs:
 - NFR-005
 planning_base_branch: feat/admin-settings
 merge_target_branch: feat/admin-settings
-branch_strategy: Work happens in the computed lane worktree and merges back into feat/admin-settings.
+branch_strategy: Planning artifacts for this mission were generated on feat/admin-settings. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/admin-settings unless the human explicitly redirects the landing branch.
 subtasks:
 - T001
 - T002
@@ -18,7 +18,6 @@ subtasks:
 - T004
 - T005
 phase: Phase A - before the rebase
-agent: claude
 history:
 - at: '2026-12-21T23:25:02Z'
   actor: claude-opus-5.6 (tasks author)
@@ -33,7 +32,9 @@ owned_files:
 - internal/adminsettings/**
 - docs/design/slice-1-contracts/schemas/local/admin-settings.schema.json
 role: implementer
+tags: []
 task_type: implement
+tracker_refs: []
 ---
 
 # WP01: Settings file package
