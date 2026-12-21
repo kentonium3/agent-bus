@@ -2,10 +2,12 @@ package install
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -589,5 +591,26 @@ func TestLaunchPrintRecordingWorkspaceKeepsUnchanged(t *testing.T) {
 	maintenanceOK(t, json.Unmarshal(raw, &cfg))
 	if exit != 0 || envelope.Code != contract.CodeUnchanged || cfg.Workspace != workspace {
 		t.Fatalf("exit %d, recorded %q: %s", exit, cfg.Workspace, out)
+	}
+}
+
+// TestLaunchPrintRelativeRecordRefuses pins FR-007's "never the current
+// directory": a recorded workspace that is not absolute under this OS (C:/work
+// on Unix) is refused even when a same-named directory exists under the cwd.
+func TestLaunchPrintRelativeRecordRefuses(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("C:/work is absolute on Windows")
+	}
+	launchFixture(t)
+	local, err := cli.DefaultLocal()
+	maintenanceOK(t, err)
+	cwd := t.TempDir()
+	maintenanceOK(t, os.MkdirAll(filepath.Join(cwd, "C:", "work"), 0o700))
+	t.Chdir(cwd)
+	p := wakePublication{ref: "00000000-0000-4000-8000-000000000999", cfg: wakeConfig{Workspace: "C:/work"}}
+	_, _, err = chooseWorkspace(context.Background(), local, p, "")
+	var refusal *contract.Refusal
+	if !errors.As(err, &refusal) || refusal.Code != contract.CodeWorkspaceMissing {
+		t.Fatalf("recorded relative workspace: got %v, want %s", err, contract.CodeWorkspaceMissing)
 	}
 }

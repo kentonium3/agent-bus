@@ -143,7 +143,7 @@ func chooseWorkspace(ctx context.Context, local *cli.Local, p wakePublication, e
 	if launchLineBreak(workspace) {
 		return "", nil, contract.Refuse(contract.CodeUsageInvalid)
 	}
-	if info, err := os.Stat(workspace); err != nil || !info.IsDir() {
+	if info, err := os.Stat(workspace); (explicit == "" && !filepath.IsAbs(workspace)) || err != nil || !info.IsDir() {
 		return "", nil, contract.Refuse(contract.CodeWorkspaceMissing).WithData(map[string]string{"path": platform.ToContractPath(workspace)})
 	}
 	return workspace, warnings, nil
