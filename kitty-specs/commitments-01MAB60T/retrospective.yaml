@@ -94,6 +94,22 @@ not_helpful:
   evidence_refs:
   - e-016
   details: WP WP07 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-006
+  category: doc
+  summary: consolidate kept lane-g's tip under refs/spec-kitty/discarded/ with no recoverable line; intended
+  evidence_refs:
+  - e-012
+  details: 'Added 2026-12-21 by the worker at the lead''s ruling (agent bus, #114 thread). The consolidate cleanup report
+    named refs/spec-kitty/lane-tip/ for lanes a-f (recoverable) but printed only a recreate command for lane-g, whose
+    tip landed at refs/spec-kitty/discarded/kitty/mission-commitments-01MAB60T-lane-g. Diagnosed against the installed
+    4.0.0rc9 source (version string only; provenance not checked). This is the intended behaviour. In
+    specify_cli/consolidation/lane_cleanup.py, GuardedLaneRemover._after_branch_deleted keeps the lane-tip ref, and
+    prints it as recoverable, only for lanes removed on the Mission-branch proof alone (superseded per path by later
+    approved work). It clears the ref for a lane whose content the content proof found on the target, which is
+    lane-g, the last lane. Under the squash strategy that lane''s own commits are on no other ref. The landed-removal
+    guard (specify_cli/git/destructive_guard.py, LANDED_INTENT) therefore keeps the tip under
+    refs/spec-kitty/discarded/<branch>. WP07''s content on feat/commitments matches lane-g exactly, so no work was
+    lost. The only gap is cosmetic: the report does not name the discarded ref.'
 gaps: []
 proposals: []
 evidence_refs:
