@@ -1,15 +1,15 @@
 # Implementation Plan: Seat lifecycle: resume instead of rejoin, and the away state
 
-**Branch**: `feat/seat-lifecycle-resume` (working branch `kitty/mission-seat-lifecycle-resume-01MAD34E`) | **Date**: 2026-12-21 (revised the same day after post-plan review round 1) | **Spec**: [spec.md](spec.md)
+**Branch**: `feat/seat-lifecycle-resume` (working branch `kitty/mission-seat-lifecycle-resume-01MAD34E`) | **Date**: 2026-12-21 (revised the same day after post-plan review rounds 1 and 2) | **Spec**: [spec.md](spec.md)
 **Input**: Mission specification from `kitty-specs/seat-lifecycle-resume-01MAD34E/spec.md`
 
 ## Summary
 
-Today a lapsed lease is final within hours: claims stall, alarms blame the agent, and once the session is retired the seat comes back only as a new identity (agent-bus#231 defect 1; agent-bus#233 items 3 and 5). The approach, from [research.md](research.md), was revised after the post-plan review (research.md R-14) and the rulings recorded as spec amendments A-1 to A-4:
+Today a lapsed lease is final within hours: claims stall, alarms blame the agent, and once the session is retired the seat comes back only as a new identity (agent-bus#231 defect 1; agent-bus#233 items 3 and 5). The approach, from [research.md](research.md), was revised after post-plan review rounds 1 and 2 (research.md R-14, R-16) and the rulings recorded as spec amendments A-1 to A-6:
 
 1. **A lapse makes a session `away`, not `gone`.** Its claims stay leased and its work raises no alarm. The lead gets one note, and owned commitments pause through agent-bus#243's away seam. Today's gone effects move, unchanged, to `held_until`, 72 hours later.
 2. **An away session returns in place.** Its next session-authenticated call, read or write, before `held_until` makes it live again. It keeps the same id, claims, credential and incarnation, with no rejoin.
-3. **Resume replaces new identities.** The existing continuity join, `agent-bus session join --conversation <C>`, is widened to accept away, gone and rule-retired sessions. It always rotates the credential (A-4). A rule-retired session resumes only within 7 days, and only if its role slot and conversation are still free. Otherwise, as after a deliberate removal, it is refused with the exact enrol command (Kent, A-1; A-2).
+3. **Resume replaces new identities.** The existing continuity join, `agent-bus session join --conversation <C>`, is widened to accept away, gone and rule-retired sessions. It always rotates the credential (A-4). A rule-retired session resumes only within 7 days, and only if its role slot and conversation are still free. Otherwise, as after a deliberate removal, it is refused `not_member` with `data.reason = "session_retired"` and the exact enrol command (Kent, A-1; A-2; A-6). Every session already retired before the upgrade counts as deliberately retired (A-5).
 4. **The lead keeps control.** Forced cancel and `session remove` work on an away session at once.
 5. **Exact next steps.** The `session_expired` next step becomes the full join command. Wake reports carry the server's exact command, from both attach and the running workers (Directive 6 review findings 7 and 10).
 6. **One store step (format 5)** carries the new state and fields. Mission C builds format 6 on it.
@@ -17,7 +17,7 @@ Today a lapsed lease is final within hours: claims stall, alarms blame the agent
 ## Technical Context
 
 **Language/Version**: Go 1.27.4 (`go.mod`)
-**Primary Dependencies**: Go standard library only (charter P12); no new modules
+**Primary Dependencies**: the existing modules in `go.mod` (bbolt, jsonschema, websocket, x/sys); this mission adds none (charter P12)
 **Storage**: the bus store (`internal/storage`, format 4 on `main` → 5); `membership/sessions`, the deadline index, `manager/alerts`, `manager/commitments`
 **Testing**: `go test ./...`; contract vectors, freeze rows and schemas under `docs/design/slice-1-contracts/` (charter P2), run by `vectorgate --logical-time` against a `contractclock` build. Multi-day crossings use inline logical schedules (research.md R-10). Migration positive and negative vectors (contract-standard 9.15). CI on Linux, macOS and Windows
 **Target Platform**: the `agent-bus` controller, CLI and wake channel on Linux, macOS and Windows
@@ -26,7 +26,7 @@ Today a lapsed lease is final within hours: claims stall, alarms blame the agent
 **Constraints**: the public schema and black-box test land before implementation in each WP (charter lean-delivery tightening); every refusal and alert catalogued (P6); one explicit migration with no dual reader (P15); admin constants with no flag (NFR-001); no new operation or refusal code where one fits (C-005)
 **Scale/Scope**: seven concerns across `internal/membership`, `internal/messaging`, `internal/manager`, `internal/roster`, `internal/api`, `internal/storage`, `internal/contract`, `internal/status`, `internal/cli`, `internal/wake`, `internal/install` and `docs/design`
 
-**Implementation host**: Office4 (Go 1.27.4). The lead assigns the implementers: Codex gpt-6.2-astra at high effort, xhigh for IC-02 and IC-05. The reviewers are Fable 5.2, falling back to Opus 5.5 (lead m-35m5ropkwk91cbcryjrauaewrb). Kent's allowance for top models through 2026-12-26 overrides the charter's one-level-lower default (lead m-vz2ipemdb7sjcgzpzc26m2f3zq).
+**Implementation host**: Office4 (Go 1.27.4). The lead assigns the implementers: Codex gpt-6.2-astra at high effort, xhigh for IC-02 and IC-05. The reviewers are Fable 5.2, falling back to Opus 5.5 (lead m-35m5ropkwk91cbcryjrauaewrb). Review effort: the lead's ruling (m-vz2ipemdb7sjcgzpzc26m2f3zq), under Kent's allowance for top models through 2026-12-26, sets the post-plan and post-merge reviews at xhigh in place of the charter's one-level-lower effort default. The reviewer-tier rule is unchanged.
 
 ## Engineering Alignment (decisions)
 
@@ -41,7 +41,9 @@ Confirmed by the lead on 2026-12-21 (m-t5tucw3mouglnis36siwiwz7hm), with AD-2 co
 - **AD-7, D6 and D10.** Amended for away (R-8). One freeze row, D109, which names the guarantees it supersedes.
 - **AD-8, admin constants.** `AwayHold` and `ResumeWindow` live in `internal/membership/adminsettings.go`, with a pointer to agent-bus#252.
 - **AD-9, an away join rotates** (lead, A-4). Only the ordinary-call return keeps the credential.
-- **AD-10, no past-window resume** (Kent, A-1). Past 7 days, or when the slot or conversation has been taken (A-2), the bus refuses `not_member` with the exact enrol command.
+- **AD-10, no past-window resume** (Kent, A-1). Past 7 days, or when the slot or conversation has been taken (A-2), the bus refuses `not_member` with `data.reason = "session_retired"` and the exact enrol command with `--project` (A-6). The CLI clears only the binding that received it. A revoked base or stale epoch goes to credential recovery.
+- **AD-11, one admission rule** (R-16 item 2). Membership's `advance(session, now)` applies every due transition at its effective time for both the request path and the sweeper. First admission, continuity join and internal recheck are distinguished. A return survives a business refusal, and a target's state is judged without returning it.
+- **AD-12, legacy retirements** (lead, A-5). The migration marks every format-4 retired session deliberate.
 
 ## Charter Check
 
@@ -56,7 +58,7 @@ Confirmed by the lead on 2026-12-21 (m-t5tucw3mouglnis36siwiwz7hm), with AD-2 co
 | P5 Idempotent | The lapse, the return and the hold's end are each one transaction. A repeated call after a return is an ordinary renewal. Lost-reply replay of a join is unchanged |
 | P6 Honest results | The new alert rule is in the alert-rule table. Existing refusals (`not_member`, `session_expired`) carry exact commands |
 | P7 Nothing hidden | Away, its since time and `held_until` appear in session status, the session view and the roster's excluded rows |
-| P11 Least privilege | A resume requires the session's own bearer and conversation, and rechecks base revocation and the identity epoch. A deliberate removal, including one after a rule retirement, can't be undone by the agent |
+| P11 Least privilege | A resume requires the session's own bearer and conversation, and rechecks base revocation and the identity epoch, with rejection vectors at the widened join. A deliberate removal, including one after a rule retirement or any pre-upgrade retirement, can't be undone by the agent |
 | P15, 9.15 | One explicit 4→5 migration. The pre-upgrade format-4 snapshot reopens with a format-4 reader with outstanding work intact. No shim |
 | P16 Deletion | No transitional code. The `retirement` field replaces inference from `last_change` |
 | Review rule | Codex implements; Fable 5.2 (or Opus 5.5) reviews each WP. The post-plan and post-merge reviews are Codex at xhigh effort. No model reviews its own work |
@@ -72,8 +74,8 @@ Kent, 2026-12-21 (m-yjb36cutmjlf2h2i8qabr4g1ll). The transitions, sweeps, commit
 | After a sleep, the seat's next heartbeat or read | Mechanical; the bus resumes it | Unchanged envelope | 0, which saves today's rejoin, acknowledgement and prompt loop |
 | A gone or rule-retired seat's heartbeat | Mechanical; `session_expired` with the exact join command | 40–70 tokens | 1 `session join --conversation <C>`, which wake runs itself |
 | Resume through join | Mechanical | The existing join envelope | 0 |
-| Past the window, slot taken, or deliberately removed | Mechanical refusal, `not_member` with the exact enrol command | 40–70 tokens | 1 enrol, which the operator starts |
-| The lead reads the away note | Judgment: wait, or end the hold | 60–100 tokens | 0, or 1 forced cancel or `session remove` (exact command in the note) |
+| Past the window, slot taken, or deliberately removed | Mechanical refusal, `not_member` with `session_retired` and the exact enrol command | 40–70 tokens | 1 enrol, which the operator starts |
+| The lead reads the away note | Judgment: wait, or end the hold | 60–100 tokens | 0, or 1 `session status` (exact command, rendered for the lead), then a forced cancel or `session remove` if it ends the hold |
 | Stalled claims after a gone resume | Judgment: evidence for `work begin` | Unchanged | 1 `work begin` per claim, as today |
 
 ## Project Structure
@@ -134,12 +136,16 @@ No violations.
 - **Relevant requirements**: FR-001, FR-003, FR-004, FR-010, NFR-005, SC-001, SC-005
 - **Affected surfaces**: `internal/membership/expiry.go`, `rules.go`, `sessions.go`, `remove.go`, `presence.go`, `reset.go`, `floor.go`, `choices.go`; `internal/api/pipeline.go`, `longpoll.go`, `renew.go`; `internal/messaging/stall.go`, `inactive.go`, `cancel.go`; `internal/manager/catchup.go`; `internal/core/due.go`; `internal/roster/eligibility.go`; `state-machines.md`, `surfaces.md`, freeze D109 (K-3, K-4, K-9, K-14, K-15)
 - **Sequencing/depends-on**: IC-01
-- **Reader answers** (R-14 finding 22). The implementer confirms each one and adds any site found by grepping `live()`, `"gone"` and `State ==`:
-  - **Authority, away = no:** program admission, current lead and lead standing, assignment eligibility, seat hold, verified readiness.
-  - **Occupancy, away = yes:** role slots, the conversation index, hosted disable (a bound away seat blocks it).
-  - **Historical standing, away = kept:** program standing, addressed project mail.
-  - **Pending-work counts:** they count live assignees only.
-  - **Retention:** an away session is treated as live. A WP note lists receipts a resumed session may have lost.
+- **Reader answers** (R-14 finding 22; R-16 item 11, from the round-2 review). Readers whose answer changes are changed. Existing positive authority checks stay.
+
+  | Reader | Disposition and sites |
+  |---|---|
+  | Rules, consumption and handover | Membership applies the new due rule. Messaging keeps the independently expiring handover and its epoch checks. An existing leased `work.begin` by its holder is unchanged after a return. A stalled begin or reconcile keeps its evidence guard. `membership/rules.go:41-56`, `manager/sweeper.go:118-147`, `messaging/stall.go:159-190`, `:231-268`, `messaging/handover.go:91-101`, `:142-152`, `messaging/work.go:168-188`, `messaging/reconcile.go:62-79` |
+  | Program eligibility, standing and mail | Program fan-out and policy-change notices require live authority. Historical project and program standing include nondeparted sessions. Role-addressed project mail uses live recipients. Direct session-addressed mail, including a cancellation notice, may reach an away session. `membership/standing.go:135-175`, `:294-325`, `membership/wiring.go:57-81`, `governance/programs.go:91-109`, `messaging/program_access.go:46-55`, `messaging/messages.go:446-475`, `:505-525`, `messaging/cancel.go:115-132` |
+  | Lead and work visibility | Keep the lease and published-role checks for current lead. Related-work routing may fall back to a successor, and the successor's requested-work view uses the original requester's liveness. Open obligations and pending-live-assignee counts answer different questions. `membership/lead.go:19-53`, `messaging/related.go:31-58`, `messaging/obligations.go:79-87`, `:128-145`, `messaging/pending.go:38-45`, `manager/absence.go:98-120` |
+  | Seat evidence, readiness and hosted disable | Observation freshness measures age. Verified readiness also checks the bound launch and current lease. Launcher-authenticated `seat.renew` doesn't count as the session's return. A starting reservation keeps its own deadline. Hosted disable gets a separate away-occupancy indication, because `row.Live` stays false. `status/readiness.go:28-45`, `membership/seat_evidence.go:154-190`, `membership/seat_start.go:212-245`, `membership/hosted_renew.go:27-43`, `membership/seats.go:306-316`, `install/hosted_feature.go:371-377` |
+  | Restore, retention, compaction and status | Restore advances the epoch and stalls work before retiring sessions. `EndedSessions` drives retention of aged observations and selected receipts. Compaction copies and verifies the store digest. Away is added to session counters, the wake-status projection and the MCP bundles without widening live authority. `api/reset.go:36-52`, `membership/reset.go:15-24`, `membership/summary.go:10-43`, `status/retention.go:111-125`, `:133-171`, `install/compact.go:43-49`, `status/types.go:10-15`, `status/wake.go:109-119`, `wake/tools.go:534`, `:569`, `:572` |
+  | Roster, assignment, cancel | Judge a target's effective state with read-only `advance`. The operator roster includes away candidates (AD-11) |
 - **Risks**: many existing vectors change (K-15), and each change is a deliberate flip.
 
 ### IC-03 — The away note
@@ -184,12 +190,12 @@ No violations.
 
 ## Seam with mission C
 
-Mission C (`seat-entry-point-01MACZKV`, lab-worker-win) restarts and re-enrols through **`agent-bus session join --conversation <C>`**, which rotates the credential. There is no past-window approval (Kent, A-1). When the bus refuses `not_member`, mission C runs the returned enrol command (`agent-bus enroll advance --conversation <C> --role <R>`). That happens past 7 days, when the slot or conversation is taken, or after a deliberate removal.
+Mission C (`seat-entry-point-01MACZKV`, implemented by lab-worker-c since 2026-12-21) restarts and re-enrols through **`agent-bus session join --conversation <C>`**, which rotates the credential. There is no past-window approval (Kent, A-1). When the bus refuses `not_member` with `data.reason = "session_retired"`, mission C runs the returned enrol command. That happens past 7 days, when the slot or conversation is taken, or after a deliberate or pre-upgrade retirement.
 
 | Area | Mission B owns | Mission C owns |
 |---|---|---|
 | Session side | the continuity join, the pipeline gate, the retirement check, the away transitions, occupancy while away | |
-| Seat side | | `resumeSeat` (`internal/membership/seat_join.go`) and the seat guards. They read "away or gone" where they read gone today |
+| Seat side | | `resumeSeat` (`internal/membership/seat_join.go`) and the seat guards. They consume B's same-session eligibility decision (away, gone, and rule-retired within the window), recheck launch evidence, and subtract only occupancy actually held in `seatSlot(reclaim)` (R-16, C1) |
 | Store format | format 5 | format 6 on top of B |
 
-Recorded in mission C's research R-14. Mission C is told of the A-1 change when this plan is pushed.
+Recorded in mission C's research R-14. Mission C is told of the A-1, A-4, A-6 and C1 changes when this plan is pushed.

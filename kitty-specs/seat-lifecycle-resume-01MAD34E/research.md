@@ -37,7 +37,7 @@ In one transaction it:
 
 ## R-3 The resume entry point
 
-**Finding.** `agent-bus session join --conversation <C>` is the continuity path (CLI define at `internal/cli/commands.go:189-197`). `expiredSession()` already names `agent-bus session join` without `--conversation` (`sessions.go:232-236`; Directive 6 review finding 7). Rejoin keeps the session id, swaps the credential (`ReplaceSession`, `join.go:546`) and bumps `Incarnation` (`join.go:550`).
+**Finding.** `agent-bus session join --conversation <C>` is the continuity path (CLI define at `internal/cli/commands.go:189-197`). `expiredSession()` already names `agent-bus session join` without `--conversation` (`sessions.go:232-236`; Directive 6 review finding 7). Rejoin keeps the session id, swaps the credential and bumps `Incarnation` (`join.go:566`, `:570`).
 
 **Decision.** No new operation. The resume entry point is `session.join` continuity, widened:
 - **away:** accepted, resumes in place;
@@ -120,7 +120,7 @@ The hold (72 h) and `commitment_away_limit_seconds` (72 h default) are separate 
 ## R-8 D6 and D10
 
 **Finding.**
-- **D6:** "A claim is never left `leased` by a holder without live authority, so a forced cancel (D10) always finds it" (`docs/design/state-machines.md:336`).
+- **D6:** "A claim is never left `leased` by a holder without live authority, so a forced cancel (D10) always finds it" (`docs/design/state-machines.md:336`; rows D6 and D10 at `:352`, `:356`).
 - **D10's forced-cancel guard** requires `stalled`, or the assignee `gone|left|retired` (`messaging/cancel.go:71-80`).
 
 **Decision.**
@@ -203,3 +203,34 @@ Codex gpt-6.2-astra at xhigh effort, read-only, 2026-12-21, against 7e9c4f5b. Ve
 ## R-15 Past-window approval: out of scope
 
 Kent decided (b) on 2026-12-21 (m-2gk2tvhs4937wdkq3b97idp7x0): past the 7-day window a session enrols fresh, and no approval path is planned. Review findings 4 and 5 recorded why the existing approval path couldn't have carried it.
+
+## R-16 Post-plan review round 2: dispositions
+
+Codex gpt-6.2-astra at xhigh effort, read-only, 2026-12-21, against 92e98445. Verdict REJECT. Round 1 stood at 6 resolved and 17 partly resolved, with 12 new blockers and 3 notes. That was the second review at this checkpoint, so the lead triaged it (m-hpzw0heg1bb7h0b66zqp8cdg02):
+- Fix all of it in the plan.
+- Rulings: spec A-5 and A-6.
+- A scoped round 3 covers only the security-relevant deltas (items 2, 3 and 7 below, and A-6), because the widened join accepts an old bearer.
+
+| Item | Round-2 findings | Fix in the plan |
+|---|---|---|
+| 1 | A1, B1 | The CLI keeps `workspace_ref` omitted on `session join` when it holds a saved session for the conversation (`cli/join.go:128-136`, `cli/grammar.go:180-187`). An explicit `--workspace` is still validated, and first enrolment keeps its default. K-7 runs the printed command from a different directory |
+| 2 | A7, A9, B4, C4 | One admission rule in membership (data-model.md "Admission"). It advances every due transition (lapse, hold end, retirement) at its effective time, then judges the request. A first external request is told apart from a continuity join and from an internal recheck. A return survives a business refusal: the return commits and the rejected work doesn't. A held poll that meets an away caller ends with an empty result, and the client's next request returns it. Return sets state idle and presence idle, then applies any presence the operation supplies |
+| 3 | A10, B5 | Effective state for a target. Roster, assignment and forced cancel judge the target's effective state at `now`, without advancing it, and a lead's request never counts as the target's return. The operator roster includes the away projection. The closed exclusion schema (`common.schema.json:1452-1478`) is widened |
+| 4 | A11, B6 | At the lapse, the active `inactive` stall on each leased claim ends and its published message stays as history. After return, a new episode starts, with a return-time baseline that survives rule application and writes no work progress |
+| 5 | A13, B7 | Note text is past tense: "Session <S> (<role>, seat <seat or none>) went away at <T>; its claims are held until <T+hold>." The command is rendered at publication for the receiving lead: `agent-bus session status --project <P> --conversation <lead's C> --session <S> --include-departed` (`cli/commands.go:211-217`). It runs from a lead-only profile in the K-5 vector |
+| 6 | A17, B8 | The rollback rehearsal pins a format-4 reader built from `218db550` as its secondary executable. The format-2 check stays. The migration step array and journal counts are updated (`vectors/store-migrate.json:61-83`, `:113-119`; slice-5 `migrate-report.json:354-370`) |
+| 7 | A20, B9, C6 | `rec-attach-rotation-lost` seeds gone. `msg-held-read` is extended for internal rescans, replacing the new rescan vector. `st-request-expiry`, `cli-lost-begin` and `gov-republish` are reclassified. `rec-rejoin-rotation-lost` owns the lost reply. New rejection vectors at the widened join cover a wrong session's bearer, a revoked base and a stale epoch. One owner per risk |
+| 8 | A19, B10 | D109 adds the closed roster exclusion schema, slice-5 `controller.status` (`:135-140`, `:449-499`), the rule names `away_hold` and `session_away` in rule and change metadata, and the superseded rows `freeze.md:73`, `:154`, `:185`, `:351` and `surfaces.md:1613-1618`, `:1883-1903` |
+| 9 | A21, C3 | A non-OK attempt replay keeps the bus's prerequisite command as `next_step.command`, with the attempt handle in `attempt` (`cli/attempts.go:500-507`, `:548-558`). Wake uses the returned acknowledgement choice instead of building one |
+| 10 | A12, A14, B11, B12 | A confirmed stop during away dates its gone effects and retirement from the accepted stop evidence. A commitment starts paused only when its owner has an actual away holder, so a vacant owner keeps its owner-unreachable ladder. An explicit operator `commitment.resume` during away clears the pause, and the away hook doesn't re-pause until the next lapse |
+| 11 | A22, C5 | The IC-02 reader table in plan.md takes Codex's C5 dispositions |
+| A-5 | A3, A16, C2 | The migration maps every format-4 `retired` session to `{deliberate, at: retire_deadline or last change}` |
+| A-6 | A5, A6, B2, B3 | `not_member` with `data.reason = "session_retired"`, as in spec A-6. Removal readback exposes `retirement.cause` to an authorized reader. Revocation and a stale epoch go to credential recovery |
+
+Also fixed:
+- the "standard library only" claim (`go.mod` has four direct modules; this mission adds none);
+- the R-3 and R-8 pointers (`membership/join.go:566`, `:570`; `state-machines.md:352`, `:356`);
+- the dispatch-effort wording;
+- M-1's topology.
+
+**Mission C** (C1) is told: `resumeSeat` must admit an eligible rule-retired session, since today it requires a future `retire_deadline` and its reconnect hint is gone-only. It must also consume B's same-session eligibility decision and recheck launch evidence, and `seatSlot(reclaim)` must not subtract a slot that retirement already released.
