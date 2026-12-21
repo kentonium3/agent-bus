@@ -134,9 +134,13 @@ program acknowledgement per conversation: the program digest that this
 conversation was shown and acknowledged, `none`, `current` or `stale`.
 *(Amended 2026-12-20, seat-lifecycle defects, agent-bus#225.)* Two predicates replace the single program gate (D97). An
 *admitted recipient* is live with a lease and in a project and role the program
-admits; it is resolved as an addressee, lists, reads and acknowledges its
-program deliveries, is woken for them and gets program-change notices, whatever
-its project or program acknowledgement. A *participant* is an admitted recipient
+admits, whatever its project or program acknowledgement. A direct address
+resolves to that session, a qualified role to the role's admitted holders, and
+an omitted `to` to every other admitted session. A recipient lists, reads and
+acknowledges its program deliveries and is woken for them. A program-change
+notice goes to each admitted recipient holding an acknowledgement of another
+program digest, so a newly admitted session can receive addressed mail before
+it has one. A *participant* is an admitted recipient
 whose program acknowledgement is `current` for the program's present digest; only
 the caller of program send, reply and history must be one. A held long poll
 rechecks the same predicate before it releases program content. A stale caller is refused
@@ -669,7 +673,7 @@ supervisor:
 
 | Local confirmation | Event | Result |
 |---|---|---|
-| none | First check of the process | One prompt; `outstanding` with its handle |
+| none | First check of the process | One prompt; `outstanding` with its handle. If that check accepts the outstanding enrolment nonce, `confirmed` with no separate prompt |
 | `outstanding` | The matching answer | `confirmed` |
 | `outstanding` | Any other answer | Discarded; stays `outstanding` (D93) |
 | `outstanding` | A launch deadline passes | Unchanged; **no new prompt** |
@@ -705,7 +709,7 @@ Each row names the single owner of every record it changes.
 | Row | Step | Owner of the change | Records after the step | Sender sees | Recipient sees | Operator sees |
 |---|---|---|---|---|---|---|
 | E1 | The sender's CLI records the attempt (key, fingerprint, full intent, attempt reference) | `cli` | Local attempt `recorded` | Nothing yet | Nothing | Nothing |
-| E2 | The server authenticates, authorizes, resolves recipients and the kind, and checks the acknowledgements. A failed check writes nothing | `api`, `identity`, `membership`, `messaging` | Unchanged; attempt `settled` (refused) | `refused`, exit 2, with the code and next step | Nothing | Nothing |
+| E2 | The server authenticates, authorizes from current grants, and resolves recipients and the kind. For a program send it also checks that the caller is a participant (current program acknowledgement, D97); a stale project acknowledgement is not checked (D96). A failed check writes nothing | `api`, `identity`, `membership`, `messaging` | Unchanged; attempt `settled` (refused) | `refused`, exit 2, with the code and next step | Nothing | Nothing |
 | E3 | **Durable point.** The send transaction commits | `messaging` | Message `committed`; deliveries `pending` and `not_handed`, each with its stable effect key; obligation `open` for a work request, keyed by (request, assignee); retry-key reservation in `storage`'s registry | (reply in flight) | (pending, not yet notified) | The message in history and its deliveries |
 | E4 | The reply reaches the CLI | `cli` | Attempt `settled` | `ok`, exit 0, message id and sequence | | |
 | E5 | The recipient's wake channel, waiting on `message read --wait`, sees the pending delivery and passes the provider a wake hint | `wake` (no bus record); `status` records the notification observation | Delivery unchanged | | A wake hint; it may repeat | Last notification time |

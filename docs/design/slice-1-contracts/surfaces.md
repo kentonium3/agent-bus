@@ -1925,7 +1925,7 @@ belongs to, never which bus receives it.
 agent-bus launch print --wake-config F [--resume] [--workspace P] [--json]
 ```
 
-- Operation id `launch.print`. Local; no secret read and no seat or reservation state change (FR-002, C-002). It may ask the bus for the conversation's seat workspace with the conversation's own session credential (D100).
+- Operation id `launch.print`. Local; no seat or reservation state change (FR-002, C-002). To ask the bus for the conversation's seat workspace it reads the owner-only bearer store and sends only the conversation's own session credential (D100); see Secrets below.
 - `F`: absolute native path. If absent, `C` is minted and `F` is published owner-only through the shared wake publisher (first reference wins under concurrency). If present, `F` is read owner-only and must match `local.wake-config`.
 - `--resume`: render the resume line for `F`'s reference. It requires `F` to exist, else `state_conflict`.
 - `--workspace P`: the directory the line changes to. The current directory is never a source (D100). The workspace is chosen in this order:
@@ -1976,7 +1976,7 @@ For `ok` and `unchanged`, `next_step` is null; the command is `data.command`. Wi
 
 ### Secrets (FR-005)
 
-The command reads no registration secret, launch proof or channel state. From the bearer store it reads only the conversation's own session bearer, to ask the bus for the seat workspace (D100); never the base or operator bearer. It writes no secret to output. The wake file carries `command`, `args` and `env: {}` only.
+The command reads no registration secret, launch proof or channel state. To ask the bus for the seat workspace (D100) it decodes the whole owner-only bearer store and selects only the conversation's session credential for the request; it never sends the base or operator bearer. It writes no secret to output. The wake file carries `command`, `args`, `env: {}` and, once recorded, the top-level `workspace` (step 2 above), and no secret.
 
 
 ## The wake channel: agent-bus attach
