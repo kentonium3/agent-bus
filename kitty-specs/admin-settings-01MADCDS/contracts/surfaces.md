@@ -16,7 +16,7 @@ IC-01 turns these into schemas and vectors. Shapes not listed are unchanged.
 
 | Surface | Change |
 |---|---|
-| `controller.status` | Gains `admin_settings {path, sha256, schema_version}`, `admin_settings_unmatched[]`, `admin_settings_constrained[]`, `combination_warnings[]`, `default_limit_roles[]` |
+| `controller.status` | Gains `admin_settings {path, sha256, schema_version}`, `admin_settings_unmatched[]`, `admin_settings_constrained[]`, `combination_warnings[]`, `short_lease[] {project, seconds, reason}`, `default_limit_roles[]` |
 | `controller migrate` | Gains `admin_settings {path, sha256, superseded[]}` |
 | `controller snapshot`, manifest | Gains `admin_settings {sha256, size}` |
 | `controller start`, when it would stop a running controller | May refuse `admin_settings_invalid` before stopping anything |

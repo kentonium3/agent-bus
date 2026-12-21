@@ -16,7 +16,7 @@ Date: 2026-12-21. Code read at `921e81dd`; design at `080b8822`. Four read-only 
 ## R-03 Leases (checked)
 - **Finding:** `renew` writes the new deadline with no guard (`internal/membership/renew.go`). Hosted renewal and the restart floor do guard (`hosted_renew.go`, `floor.go`).
 - **Finding:** `replayCurrentExpiry` returns current timers without renewing (`internal/membership/sessions.go`). With lengthened timers, a replay leaves a long heartbeat against a short deadline.
-- **Decision (lead, m-awc1jmzlhg0wshr7m8aysqhl03):** no `presented_lease_seconds`. The guard covers every renewal path, replays renew, and the restart floor grants at least 90 seconds. The acknowledgement response is unchanged.
+- **Decision (lead, m-awc1jmzlhg0wshr7m8aysqhl03):** no `presented_lease_seconds`. The guard covers every renewal path, verified replays renew, and the restart floor grants at least 90 seconds. The acknowledgement response is unchanged.
 - **Checked:** the wake listener refreshes when it adopts a session, and takes its timers from that reply (`internal/wake/supervisor.go`).
 
 ## R-04 Digests and acknowledgements (checked unless noted)
@@ -75,7 +75,7 @@ Codex `gpt-6.2-astra`, xhigh, read-only, 2026-12-21, on `312ca7a9`. Author: Clau
 
 | Finding | Disposition |
 |---|---|
-| B1 A slow ordinary client lapses repeatedly after a lowered lease | With the lead (decision `lease_gap`). Recommended: accept and warn below 90 seconds |
+| B1 A slow ordinary client lapses repeatedly after a lowered lease | Accepted gap by the lead, with a narrower FR-012 and a `short_lease` warning |
 | B2 A replay could renew a later incarnation | Accepted. AD-4 verifies binding and incarnation; D81 kept |
 | B3 An ordinary join can take a reserved slot | Accepted. AD-2 uses one occupancy calculation. The hole exists today |
 | B4 The marker can't identify its restore | Accepted. AD-7 uses a durable record and resumes |
