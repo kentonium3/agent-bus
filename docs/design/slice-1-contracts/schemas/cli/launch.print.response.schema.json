@@ -21,6 +21,8 @@
             "state_conflict",
             "busy",
             "unsupported",
+            "workspace_unknown",
+            "workspace_missing",
             "internal_error"
           ]
         }
@@ -122,7 +124,8 @@
             "enum": [
               "usage_invalid",
               "credential_missing",
-              "state_conflict"
+              "state_conflict",
+              "workspace_unknown"
             ]
           }
         },
@@ -191,7 +194,8 @@
         "properties": {
           "code": {
             "enum": [
-              "busy"
+              "busy",
+              "workspace_missing"
             ]
           }
         },

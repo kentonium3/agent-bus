@@ -122,7 +122,7 @@ File `vectors/join.json`, surface `http`, setup `project`.
 | `join-pinned-read-slot-loss` | After slot loss a pinned read returns the original menu and the roster still has one waiting entry | `ok`, `choice_required` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-006 |
 | `join-pinned-read-other-base` | Another base sharing the conversation text gets not_found even with the target hash | `ok`, `not_found` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
 | `join-pinned-read-older-id` | An older pin returns only the newest intent choices while a newest pin returns policy | `ok`, `choice_required` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
-| `join-pinned-read-continuity` | A waiting continuity intent still returns choices without policy to either bearer | `ok`, `session_expired`, `choice_required` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-continuity` | A pinned read returns choices without policy during initial enrolment, and a continuity rejoin with only a stale acknowledgement resumes without a waiting intent. Expected red until WP06. | `ok`, `session_expired` | D38, D96, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
 
 ## Join from the command line
 
@@ -139,7 +139,7 @@ File `vectors/session.json`, surface `http`, setup `team`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `ses-refresh` | Refresh renews the lease and sets presence | `ok` | SEM-1, SM-session |
+| `ses-refresh` | Refresh renews the lease, sets presence and carries the current expiry. Expected red until WP06. | `ok` | SEM-1, SM-session, D102 |
 | `ses-status` | Status lists the project's live sessions in id order | `ok` | SEM-7, TD-membership |
 | `ses-status-unknown` | Status of an unknown project | `not_found` | CS-STATUS4 |
 | `ses-status-other` | Status of a project the caller is not a member of | `ok`, `not_member` | TD-membership |
@@ -345,6 +345,7 @@ File `vectors/cli-local.json`, surface `cli`, setup `root`.
 | `cl-launch-new` | A fresh launch line uses the reference published into its wake file; below-floor provider refuses | `ok`, `unsupported` | NFR-001, NFR-002, FR-002 |
 | `cl-launch-resume` | Resume preserves the wake file conversation and switches only the selector | `ok`, `unchanged` | NFR-001, FR-003 |
 | `cl-launch-unsafe` | A group-readable wake configuration is refused without printing a launch line | `unsafe_location` | FR-006, NFR-002 |
+| `cl-launch-workspace-source` | Launch print never uses the current directory: unknown and missing workspaces refuse without a launch line, an explicit workspace is recorded, and the recorded workspace is reused with workspace_unverified when the bus cannot be asked. Expected red until WP09. | `ok`, `unchanged`, `workspace_unknown`, `workspace_missing` | FR-007, D83, D100 |
 | `cl-enroll-wait-range` | Out-of-range enrollment wait refuses before sending a request | `usage_invalid` | FR-013, NFR-002 |
 | `cl-enroll-boundary` | An open worker role yields the acknowledgement shape without leaking a prospective bearer; bus refusals pass through | `ok`, `not_found`, `choice_required` | FR-005, FR-009, NFR-002 |
 | `join-late-unscoped-same-hash` | A late unscoped join adopts the pending scoped intent on the same bearer hash | `ok` | FR-010, SM-join |
@@ -435,8 +436,8 @@ File `vectors/program-messaging.json`, surface `http`, setup `program_team`.
 |---|---|---|---|
 | `msg-program-three-projects` | Two other projects can read a question and only its author receives the reply | `ok` | SC-001, FR-001, FR-002, FR-005, FR-007 |
 | `msg-program-send-addressed` | Overlapping explicit and qualified addresses preserve the input and deliver once per session | `ok` | FR-002, D84 |
-| `msg-program-room-wide` | A send without a list snapshots precisely the five eligible recipients | `ok` | FR-003, D84 |
-| `msg-program-address-refused` | Malformed or ineligible addresses refuse the whole send, including a list with a valid prefix | `ok`, `request_invalid`, `recipient_unknown`, `role_vacant` | FR-002, FR-004, NFR-003 |
+| `msg-program-room-wide` | A send without a list snapshots the six admitted recipients, including the session that never acknowledged. Expected red until WP05. | `ok` | FR-003, D84, D97 |
+| `msg-program-address-refused` | Malformed or unadmitted addresses refuse the whole send, including a list with a valid prefix | `ok`, `request_invalid`, `recipient_unknown`, `role_vacant` | FR-002, FR-004, NFR-003, D97 |
 | `msg-program-kinds` | Program kinds and aliases publish while a work request is refused | `ok`, `request_invalid` | FR-001 |
 | `msg-program-history` | History pages include unaddressed messages in sequence and leave the inbox intact | `ok` | FR-005 |
 | `msg-program-listen` | Publication during a held read releases the new message and an idle hold returns empty | `ok` | FR-006, NFR-004 |
@@ -444,10 +445,12 @@ File `vectors/program-messaging.json`, surface `http`, setup `program_team`.
 | `msg-program-reply` | A non-addressee can reply to the author, and invalid parents and authors are refused | `ok`, `reply_target_invalid` | FR-007 |
 | `msg-program-replay` | Retries stay local to each program, recheck access and preserve the original deliveries. Reordered selectors replay with the same repeats, and dropping a repeat is refused | `ok`, `retry_key_reused`, `not_member` | FR-010, FR-011 |
 | `msg-program-delivery-view` | Historical parties lose detailed access after filtering while the operator keeps the header view | `ok`, `not_found` | FR-012, NFR-001 |
-| `msg-program-access` | Program membership and each acknowledgement independently control access to history | `ok`, `not_found`, `not_member`, `recipient_unknown`, `acknowledgement_required` | FR-013, SC-003 |
+| `msg-program-access` | Program membership and the program acknowledgement control history; stale project standing does not, and the participant refusal names the stale party in data.stale. Expected red until WP05. | `ok`, `not_found`, `not_member`, `recipient_unknown`, `acknowledgement_required` | FR-013, SC-003, D97, D98 |
 | `msg-program-role-filter` | Filtering gates program operations and wake eligibility and prompts admitted holders to re-acknowledge | `ok`, `not_member`, `forbidden`, `not_found` | FR-014, D85 |
-| `msg-program-isolation` | Equal program and project ids preserve isolation. Program-delivery reconcile checks the grant first | `ok`, `not_found`, `forbidden`, `request_invalid`, `acknowledgement_required` | FR-015, NFR-001 |
-| `msg-program-inbox` | Staleness, filtering and removal hide deliveries and block fresh or replayed acknowledgement | `ok`, `not_found` | NFR-001, D84 |
+| `msg-program-isolation` | Equal program and project ids preserve isolation; the unacknowledged reviewer is refused history with data.stale. Program-delivery reconcile checks the grant first. Expected red until WP05. | `ok`, `not_found`, `forbidden`, `request_invalid`, `acknowledgement_required` | FR-015, NFR-001, D97 |
+| `msg-program-inbox` | Filtering and removal hide deliveries and block fresh or replayed acknowledgement; a stale program acknowledgement does not. Expected red until WP05. | `ok`, `not_found` | NFR-001, D84, D97, D98 |
+| `msg-program-stale-recipient` | Direct, qualified-role and broadcast messages reach admitted recipients whose program acknowledgement is stale or missing; they read and acknowledge them, a reply reaches a stale author, and the stale session itself is refused on send, reply and CLI history with data.stale. Expected red until WP05. | `ok`, `acknowledgement_required` | FR-005, D97, D98 |
+| `msg-program-notice-project-stale` | A program change notifies a holder whose project acknowledgement is stale. Expected red until WP05. | `ok` | FR-005, D97 |
 
 ## Slice-2 vector suites and additions
 
@@ -465,7 +468,7 @@ File `vectors/cli.json`, surface `cli`, default setup `team_cli`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `cli-acknowledgement-required` | A real CLI gated write with stale acknowledgement returns exit 2 | `ok`, `acknowledgement_required` | D4, N2-2 |
+| `cli-acknowledgement-required` | A real CLI write with stale project acknowledgement succeeds with exit 0. Expected red until WP04. | `ok` | D4, N2-2, D96 |
 
 ### Policy republication and scoped standing
 
@@ -473,19 +476,21 @@ File `vectors/governance-republish.json`, surface `http`, default setup `team`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `gov-republish` | Republication makes the acknowledgement stale. The session inspects, acknowledges and sends, then replay is forbidden after its role is removed. HTTP and CLI acknowledge refuse departed and expired sessions. | `ok`, `acknowledgement_required`, `forbidden`, `not_member`, `session_expired` | D1, FR-007, R1-12 |
+| `gov-republish` | Republication makes the acknowledgement stale without blocking writes: the stale send succeeds, reads carry the reminder, the session inspects and acknowledges, the same key replays the send, and writes are forbidden after its role is removed. HTTP and CLI acknowledge refuse departed and expired sessions. Expected red until WP04 (send) and WP06 (warning). | `ok`, `forbidden`, `not_member`, `session_expired` | D1, FR-007, R1-12, D96, D98 |
 | `gov-republish-key-reuse` | Changed export cannot reuse a committed publish key, and approval_stale leaves a key free | `ok`, `approval_stale`, `retry_key_reused` | D2, R1-17 |
-| `gov-export-v1-digest` | Version 1 keeps the independently calculated canonical project and role digests | `ok` | D9, R1-6 |
+| `gov-export-v1-digest` | Version 1 keeps the independently calculated canonical project digest; the role digests exclude the expiry object. Expected red until WP02. | `ok` | D9, R1-6, D94 |
+| `gov-timer-only-republish` | A timer-only republication keeps every role digest and owes no notice; the heartbeat and the continuity rejoin carry the new timers; an instruction change in the same publication still makes the role stale. Expected red until WP02 (digest) and WP06 (expiry, warning). | `ok` | FR-001, FR-008, D94, D102 |
 | `gov-export-v2-exceptions` | Version 2 accepts a named scoped exception and program directives. Plan and publish refuse an invalid exception date at `/export/exceptions/0/valid_until`. | `ok`, `request_invalid` | D9, FR-013 |
 | `gov-scoped-reads-missing` | Inspect and status refuse an unknown project | `not_found` | FR-010 |
 | `gov-inspect-base` | Operator inspect matches the selected session's project digest and grants with a live base exception. The base-less operator view returns the unaffected peer's digest and exact grant list. Program scope retains its digest and directives alongside the base-effective grants. | `ok` | D40, FR-006 |
 | `gov-inspect-base-unknown` | Operator inspect refuses an unknown base in a known project and role. | `not_found` | D40, FR-006 |
 | `gov-inspect-base-session` | A live session supplying its own base is refused at `/base` with `not_allowed`. | `request_invalid` | D40, FR-006 |
-| `gov-stale-work-begin` | A stale worker cannot begin an existing assigned request | `ok`, `acknowledgement_required` | FR-008 |
-| `gov-stale-work-finish` | A stale worker cannot finish its begun request | `ok`, `acknowledgement_required` | FR-008 |
-| `gov-stale-message-reply` | A stale worker cannot reply to an existing question | `ok`, `acknowledgement_required` | FR-008 |
-| `gov-stale-work-assign` | A stale lead cannot assign work | `ok`, `acknowledgement_required` | FR-008 |
-| `gov-stale-assignee` | Wake override does not waive an assignee’s stale standing | `ok`, `state_conflict` | FR-008a, R1-13 |
+| `gov-stale-work-begin` | A worker with stale project acknowledgement still begins an existing request; its own status names the stale scope with the reminder and the current lead sees none. Expected red until WP04 (gate) and WP06 (status). | `ok` | FR-008, D96, D98 |
+| `gov-stale-work-finish` | A worker with stale project acknowledgement still finishes its begun request. Expected red until WP04. | `ok` | FR-008, D96 |
+| `gov-stale-work-defer` | A worker with stale project acknowledgement still defers its begun request. Expected red until WP04. | `ok` | FR-008, D96 |
+| `gov-stale-message-reply` | A worker with stale project acknowledgement still replies to an existing question. Expected red until WP04. | `ok` | FR-008, D96 |
+| `gov-stale-work-assign` | A lead with stale project acknowledgement still assigns work. Expected red until WP04. | `ok` | FR-008, D96 |
+| `gov-stale-assignee` | A stale assignee stays eligible: the roster marks it with the note acknowledgement_not_current and assignment with the wake override succeeds. Expected red until WP04. | `ok` | FR-008a, R1-13, D96 |
 | `gov-exception-expiry` | A live base-scoped deny blocks fresh sends and receipt replays until expiry. A live base-scoped allow permits both only for the selected base. When it expires, both are forbidden before and after re-acknowledgement. | `ok`, `forbidden` | FR-013, R1-14 |
 | `gov-exception-deny-first` | A base-scoped deny listed before a project allow blocks the selected worker's send. A worker on another base can send. | `ok`, `forbidden` | FR-013, R2-4 |
 | `gov-exception-allow-first` | A project allow listed before a base-scoped deny still permits a send only from the worker on the other base. | `ok`, `forbidden` | FR-013, R2-4 |
@@ -544,7 +549,7 @@ File `vectors/join-workspace.json`, surface `http`, default setup `project`.
 | `join-workspace-omitted` | Omitted reference never matches an approved mapping | `ok` | D15, R1-10 |
 | `join-workspace-other-base` | A second base with the same machine label records its own first-use mapping | `ok` | D15, D21, R1-10 |
 | `join-workspace-mint-digest-recheck` | A changed digest blocks mint and offers a read of the current policy while keeping the approved mapping | `ok`, `choice_required` | FR-009a, R1-10 |
-| `join-workspace-rejoin-digest-recheck` | Continuity rejoin presents the replacement digest before minting | `ok` | FR-009a, R1-10 |
+| `join-workspace-rejoin-digest-recheck` | Continuity rejoin with only a stale acknowledgement resumes with the current expiry and the acknowledgement stays stale. Expected red until WP06. | `ok` | FR-009a, R1-10, D96, D98, D102 |
 | `join-workspace-first-use` | A first reference records an approval in the join transaction | `ok` | D15, D21, R1-10 |
 | `join-workspace-first-use-different` | A second reference after first use requires a workspace choice | `ok` | D15, D21, R1-10 |
 | `join-workspace-first-use-omitted` | A join without a reference requires a workspace choice even on first use | `ok` | D15, D21, R1-10 |
@@ -651,9 +656,9 @@ File `vectors/work-defer.json`, surface `http`, setup `team` (includes CLI trans
 
 | Vector | Risk guarded | Results | Cites |
 |---|---|---|---|
-| `work-defer` | Nonholders or missing declarations cannot return work; a defer re-arms exactly one alert and remains cancellable without force. | `ok`, `state_conflict`, `request_invalid`, `not_found`, `forbidden`, `busy`, `acknowledgement_required` | D5, FR-004, PP-4, PP-7 |
+| `work-defer` | Nonholders or missing declarations cannot return work; a defer re-arms exactly one alert and remains cancellable without force; after republication the stale holder reaches the ordinary state check. | `ok`, `state_conflict`, `request_invalid`, `not_found`, `forbidden`, `busy` | D5, FR-004, PP-4, PP-7, D96 |
 | `work-defer-two-open` | Deferring one request retains its open obligation when another finishes. | `ok` | D5, SC-002 |
-| `cli-work-defer` | The flag-only declaration reaches the server, and server refusals keep their shape through the CLI. | `ok`, `state_conflict`, `request_invalid`, `not_found`, `forbidden`, `busy`, `acknowledgement_required` | D5, FR-004 |
+| `cli-work-defer` | The flag-only declaration reaches the server, and server refusals keep their shape through the CLI; a stale holder reaches the ordinary state check. | `ok`, `state_conflict`, `request_invalid`, `not_found`, `forbidden`, `busy` | D5, FR-004, D96 |
 
 ## Slice 3 advisory stall episodes
 

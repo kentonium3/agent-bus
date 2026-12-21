@@ -675,6 +675,26 @@
       "message": "Another live session on this machine already holds this conversation's listener.",
       "next_step": "Close the duplicate session, or restart the seat.",
       "owner": "lifecycle"
+    },
+    {
+      "code": "workspace_unknown",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "No workspace is recorded for this seat, and the current directory is never used.",
+      "next_step": "Re-run with --workspace naming the seat's workspace directory.",
+      "owner": "install"
+    },
+    {
+      "code": "workspace_missing",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The seat's workspace is not an existing directory.",
+      "next_step": "Restore the directory at data.path, or re-run with --workspace naming the seat's workspace.",
+      "owner": "install"
     }
   ],
   "warnings": [
@@ -697,6 +717,14 @@
     {
       "code": "no_eligible_candidate",
       "message": "No candidate is eligible; refresh the roster, recruit, or defer the work."
+    },
+    {
+      "code": "acknowledgement_stale",
+      "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+    },
+    {
+      "code": "workspace_unverified",
+      "message": "The bus could not be asked for this seat's workspace; the workspace recorded in the wake configuration was used unverified."
     }
   ]
 }

@@ -85,6 +85,10 @@
                     "$ref": "urn:agent-bus:contract:common:1#/$defs/session_view"
                   }
                 ]
+              },
+              "expiry": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/expiry",
+                "description": "Present on a continuity result (non-null session): the project's current published expiry, served without an acknowledgement."
               }
             },
             "required": [

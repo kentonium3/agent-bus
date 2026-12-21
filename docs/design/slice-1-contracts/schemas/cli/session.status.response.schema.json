@@ -63,6 +63,29 @@
                 "items": {
                   "$ref": "urn:agent-bus:contract:common:1#/$defs/session_status_item"
                 }
+              },
+              "stale_acknowledgements": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "scope": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
+                    },
+                    "next_step": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300,
+                      "description": "The exact agent-bus governance inspect command for this scope and the caller's conversation."
+                    }
+                  },
+                  "required": [
+                    "scope",
+                    "next_step"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Present for a session caller: each of the caller's own acknowledgement scopes whose standing is stale, ordered with project first, then programs by id. Empty when every scope is current or none."
               }
             },
             "required": [
