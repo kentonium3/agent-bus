@@ -19,6 +19,7 @@ func Path(root string) string { return filepath.Join(root, FileName) }
 // matches fs.ErrNotExist; every other problem is a failure. unsafe_mode means
 // a regular file that fails the owner or mode check, which a mode repair of
 // that file can fix; anything else that cannot be read is unreadable.
+// Known limitation: a regular file whose open is denied also reports unsafe_mode.
 func Load(root, hat string) (*Settings, []Failure, error) {
 	path := Path(root)
 	data, err := platform.ReadOwnerFile(path)

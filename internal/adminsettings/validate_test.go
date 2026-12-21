@@ -78,7 +78,7 @@ var validationCases = append(boundCases(), []validationCase{
 	{name: "later version", input: `{"schema_version":2,"hat":"example"}`, want: []string{"/schema_version version_unsupported"}},
 	{name: "version as a string", input: `{"schema_version":"1","hat":"example"}`, want: []string{"/schema_version wrong_type"}},
 	{name: "hat not a string", input: `{"schema_version":1,"hat":7}`, want: []string{"/hat wrong_type"}},
-	{name: "hat not an ID", input: `{"schema_version":1,"hat":"Not A Hat"}`, want: []string{"/hat invalid_id"}},
+	{name: "hat not an ID", input: `{"schema_version":1,"hat":"Not A Hat"}`, want: []string{"/hat invalid_id", "/hat hat_mismatch"}},
 	{name: "another bus's hat", input: `{"schema_version":1,"hat":"other"}`, want: []string{"/hat hat_mismatch"}, goOnly: true},
 	// Review item 4: a misspelled member still has its value checked, at the pointer as written.
 	{name: "case-folded group with a bad value", input: body(`"Defaults":{"heartbeat_seconds":0}`), want: []string{"/Defaults case_folded_member", "/Defaults/heartbeat_seconds out_of_bounds"}},
@@ -194,7 +194,6 @@ func TestFailureData(t *testing.T) {
 		`{"schema_version":2,"hat":"example"}`:                        {"/schema_version", ReasonVersionUnsupported, map[string]any{"supported": []int{1}}},
 		`{"schema_version":1,"hat":"example" "defaults":{}}`:          {"", ReasonSyntax, map[string]any{"offset": int64(37)}},
 		"{\"schema_version\":1,\"hat\":\"exa\xffmple\"}":              {"", ReasonSyntax, map[string]any{"offset": int64(30)}},
-		`{"schema_version":1,"hat":"Not A Hat"}`:                      {"/hat", ReasonInvalidID, map[string]any{"pattern": `^[a-z][a-z0-9-]{0,47}$`}},
 		body(`"program_floors":{"Estate":{}}`):                        {"/program_floors/Estate", ReasonInvalidID, map[string]any{"pattern": `^[a-z0-9][a-z0-9-]{0,63}$`}},
 		body(`"projects":{"alpha":{"role_limits":{"Lead":1}}}`):       {"/projects/alpha/role_limits/Lead", ReasonInvalidID, map[string]any{"pattern": `^[a-z][a-z0-9-]{0,47}$`}},
 		body(`"projects":{"alpha":{"heartbeat_seconds":3601}}`):       {"/projects/alpha/heartbeat_seconds", ReasonOutOfBounds, map[string]any{"bounds": map[string]int{"min": 1, "max": 3600}}},

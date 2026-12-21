@@ -31,6 +31,8 @@ const (
 // Failure is one reason the file is refused. Pointer is the JSON pointer of
 // the member, and Data carries what the reason needs: the allowed bounds,
 // the expected type or value, the byte offset or the path.
+// A syntax failure's offset is the 0-based index of the first invalid byte for
+// input that is not UTF-8, and encoding/json's count of bytes read otherwise.
 type Failure struct {
 	Pointer string         `json:"pointer"`
 	Reason  string         `json:"reason"`
@@ -258,12 +260,14 @@ func (w *walker) root(n node) File {
 				w.fail(at, ReasonVersionUnsupported, map[string]any{"supported": []int{SchemaVersion}})
 			}
 		case "hat":
-			switch {
-			case value.kind != "string":
+			if value.kind != "string" {
 				w.wrongType(value, at, "string")
-			case !slugID.MatchString(value.text):
+				break
+			}
+			if !slugID.MatchString(value.text) {
 				w.fail(at, ReasonInvalidID, map[string]any{"pattern": slugID.String()})
-			case value.text != w.hat:
+			}
+			if value.text != w.hat {
 				w.fail(at, ReasonHatMismatch, map[string]any{"expected": w.hat})
 			}
 			file.Hat = value.text
