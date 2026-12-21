@@ -126,10 +126,10 @@
       "shell_pid": 3565821,
       "shell_pid_created_at": "1797895303.89",
       "subtasks": {
-        "T032": "planned",
-        "T033": "planned",
-        "T034": "planned",
-        "T035": "planned"
+        "T032": "done",
+        "T033": "done",
+        "T034": "done",
+        "T035": "done"
       }
     },
     "WP08": {
