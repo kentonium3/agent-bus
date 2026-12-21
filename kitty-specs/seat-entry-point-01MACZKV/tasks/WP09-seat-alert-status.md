@@ -18,7 +18,7 @@ authoritative_surface: internal/manager/
 create_intent: ["internal/manager/seat_unready.go","internal/manager/seat_unready_test.go","internal/membership/seat_alert.go","internal/api/seat_alert_wiring.go"]
 execution_mode: code_change
 model: ''
-owned_files: ["internal/manager/alerts.go","internal/manager/alerts_test.go","internal/manager/seat_unready*.go","internal/manager/api.go","internal/status/page.go","internal/status/page_test.go","internal/status/controller.go","internal/status/types.go","internal/status/api.go","internal/membership/seat_alert*.go","internal/api/seat_alert_wiring.go","internal/messaging/messages.go"]
+owned_files: ["internal/manager/alerts.go","internal/manager/alerts_test.go","internal/manager/seat_unready*.go","internal/manager/api.go","internal/status/page.go","internal/status/page_test.go","internal/status/controller.go","internal/status/types.go","internal/status/api.go","internal/membership/seat_alert*.go","internal/api/seat_alert_wiring.go","internal/messaging/messages.go", internal/api/observe.go]
 role: implementer
 tags: []
 task_type: implement
