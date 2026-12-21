@@ -171,9 +171,6 @@ func (a membershipViews) ProgramHolders(tx *storage.Tx, programID string) ([]gov
 	}
 	return out, err
 }
-func (a membershipViews) Current(tx *storage.Tx, id string) (bool, error) {
-	return a.members.Current(tx, id)
-}
 func (a membershipViews) WorkspaceIntent(tx *storage.Tx, project, id string) (governance.WorkspaceIntent, bool, error) {
 	base, reference, found, err := a.members.WorkspaceIntent(tx, project, id)
 	view := governance.WorkspaceIntent{Base: base, Reference: reference}

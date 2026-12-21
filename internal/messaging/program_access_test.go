@@ -2,6 +2,7 @@ package messaging
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -48,29 +49,33 @@ func (f *programAccessFixture) ProgramAcknowledgement(_ *storage.Tx, _, _ string
 	return f.ackDigest, f.acked, nil
 }
 
+// TestProgramEligibility pins the AD-5 split: an admitted recipient needs a
+// live lease and admission only, so stale standing in either scope never hides
+// a delivery, while lost admission or lease still excludes the session.
 func TestProgramEligibility(t *testing.T) {
 	cases := []struct {
 		risk   string
 		change func(*programAccessFixture)
+		want   bool
 	}{
-		{"a missing program policy authorizes delivery", func(f *programAccessFixture) { f.policy.ID = "" }},
-		{"a missing session receives program content", func(f *programAccessFixture) { delete(f.sessions, leadID) }},
+		{"a missing program policy authorizes delivery", func(f *programAccessFixture) { f.policy.ID = "" }, false},
+		{"a missing session receives program content", func(f *programAccessFixture) { delete(f.sessions, leadID) }, false},
 		{"a gone session receives program content", func(f *programAccessFixture) {
 			lead := f.sessions[leadID]
 			lead.State = "gone"
 			f.sessions[leadID] = lead
-		}},
+		}, false},
 		{"an expired-but-unswept holder receives or reads program content", func(f *programAccessFixture) {
 			lead := f.sessions[leadID]
 			lead.LeaseDeadline = contract.FormatTime(exampleTime)
 			f.sessions[leadID] = lead
-		}},
-		{"a removed project still receives program content", func(f *programAccessFixture) { f.policy.Projects = []string{"example-other"} }},
-		{"a filtered role still receives program content", func(f *programAccessFixture) { f.policy.RoleFilter[0].Roles = []string{"worker"} }},
-		{"stale project standing authorizes delivery", func(f *programAccessFixture) { f.current = false }},
-		{"stale program standing authorizes delivery", func(f *programAccessFixture) { f.ackDigest = strings.Repeat("b", 64) }},
-		{"missing program standing authorizes delivery", func(f *programAccessFixture) { f.acked = false }},
-		{"an eligible holder in the same project and role misses delivery", nil},
+		}, false},
+		{"a removed project still receives program content", func(f *programAccessFixture) { f.policy.Projects = []string{"example-other"} }, false},
+		{"a filtered role still receives program content", func(f *programAccessFixture) { f.policy.RoleFilter[0].Roles = []string{"worker"} }, false},
+		{"stale project standing hides a delivery", func(f *programAccessFixture) { f.current = false }, true},
+		{"stale program standing hides a delivery", func(f *programAccessFixture) { f.ackDigest = strings.Repeat("b", 64) }, true},
+		{"missing program standing hides a delivery", func(f *programAccessFixture) { f.acked = false }, true},
+		{"an eligible holder in the same project and role misses delivery", nil, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.risk, func(t *testing.T) {
@@ -79,9 +84,9 @@ func TestProgramEligibility(t *testing.T) {
 				tc.change(f)
 			}
 			f.view(func(tx *storage.Tx) error {
-				got, err := f.service.eligible(tx, leadID, f.policy, exampleTime)
-				if want := tc.change == nil; err != nil || got != want {
-					t.Fatalf("eligible = %v, %v; want %v", got, err, want)
+				got, err := f.service.admitted(tx, leadID, f.policy, exampleTime)
+				if err != nil || got != tc.want {
+					t.Fatalf("admitted = %v, %v; want %v", got, err, tc.want)
 				}
 				return nil
 			})
@@ -89,31 +94,33 @@ func TestProgramEligibility(t *testing.T) {
 	}
 }
 
+// TestProgramAccessRefusalOrderProtectsProgramStanding guards the participant
+// gate: admission is checked before acknowledgement, project standing plays no
+// part (AD-4), and the refusal names the stale party only in data.stale (FR-005).
 func TestProgramAccessRefusalOrderProtectsProgramStanding(t *testing.T) {
 	f := newProgramAccessFixture(t)
 	f.found, f.current, f.acked = false, false, false
 	f.policy.RoleFilter[0].Roles = []string{"worker"}
 	f.view(func(tx *storage.Tx) error {
 		c := &op.Call{Tx: tx, Now: exampleTime, Principal: op.Principal{Kind: op.Session, SessionID: leadID}}
-		check := func(read bool, code contract.Code, command string) {
+		check := func(code contract.Code, wantData any, command string) {
 			t.Helper()
-			_, err := f.service.access(c, "example-program", read)
+			_, err := f.service.access(c, "example-program")
 			var refusal *contract.Refusal
-			if !errors.As(err, &refusal) || refusal.Code != code || refusal.Data != nil || refusal.Command != command {
-				t.Fatalf("refusal = %#v, want %s with null data and command %q", err, code, command)
+			if !errors.As(err, &refusal) || refusal.Code != code || !reflect.DeepEqual(refusal.Data, wantData) || refusal.Command != command {
+				t.Fatalf("refusal = %#v, want %s with data %v and command %q", err, code, wantData, command)
 			}
 		}
-		check(true, contract.CodeNotFound, "")
+		check(contract.CodeNotFound, nil, "")
 		f.found = true
-		check(true, contract.CodeNotMember, "")
+		check(contract.CodeNotMember, nil, "")
 		f.policy.RoleFilter[0].Roles = []string{"lead"}
 		const inspect = "agent-bus governance inspect --conversation example-conversation --scope program:example-program"
-		check(false, contract.CodeAcknowledgementRequired, inspect)
-		f.current = true
-		check(true, contract.CodeAcknowledgementRequired, inspect)
+		stale := data{"stale": []data{{"session": leadID, "role": "lead", "scope": "program:example-program"}}}
+		check(contract.CodeAcknowledgementRequired, stale, inspect)
 		f.acked = true
-		if p, err := f.service.access(c, "example-program", true); err != nil || p.ID != f.policy.ID {
-			t.Fatalf("admitted access = %+v, %v", p, err)
+		if p, err := f.service.access(c, "example-program"); err != nil || p.ID != f.policy.ID {
+			t.Fatalf("participant with stale project standing = %+v, %v", p, err)
 		}
 		return nil
 	})
