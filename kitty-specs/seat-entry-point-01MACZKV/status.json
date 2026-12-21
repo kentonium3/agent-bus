@@ -1,7 +1,7 @@
 {
-  "event_count": 20,
-  "last_event_id": "01MADD4PPV8Y2CEKWM8WDACWCQ",
-  "materialized_at": "2026-12-21T22:56:46.811108+00:00",
+  "event_count": 21,
+  "last_event_id": "01MADD4T68PB09056R548N4AFV",
+  "materialized_at": "2026-12-21T22:56:50.376759+00:00",
   "mission_number": "",
   "mission_slug": "seat-entry-point-01MACZKV",
   "mission_type": "software-dev",
@@ -12,22 +12,22 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 11
   },
   "work_packages": {
     "WP01": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:implementer-ivan",
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "codex:gpt-6.2-astra:implementer-ivan",
-      "lane": "for_review",
-      "last_event_id": "01MADD4PPV8Y2CEKWM8WDACWCQ",
-      "last_transition_at": "2026-12-21T22:56:46.811108+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MADD4T68PB09056R548N4AFV",
+      "last_transition_at": "2026-12-21T22:56:50.376759+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Contracts C-1 to C-17 and D110 at ba16d1d9. Five vectors are active with 'Expected red until WPnn.' notes for the coverage gate; 26 are held back with ci: false. Two out-of-map edits approved by the lead.",
@@ -42,9 +42,9 @@
         "reviewer": "claude:claude-fable-5-2:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 3074765,
-      "shell_pid_created_at": "1797893425.29",
+      "role": "reviewer",
+      "shell_pid": 3211088,
+      "shell_pid_created_at": "1797893801.14",
       "subtasks": {
         "T001": "done",
         "T002": "done",
