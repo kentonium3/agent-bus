@@ -88,11 +88,11 @@
       "criterion_id": "FR-008a",
       "description": "Verify FR-008a is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "TestLaunchDeadlinesAndRejoinsKeepOnePrompt; internal/api/seat_lifecycle_test.go TestSeatLifecycleReopensAndFences (real server, red when the challenge check is skipped)",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-21T14:10:51.242566+00:00",
+      "notes": "Independent Codex acceptance verifier, 2026-12-21"
     },
     {
       "criterion_id": "FR-009",
