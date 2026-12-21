@@ -7,7 +7,7 @@ This is the delta this mission makes to `docs/design/slice-1-contracts/surfaces.
 **Before:** writes N as the candidate and exits 0 with no output.
 
 **After:**
-1. Under the channel lock, the command writes N to `<C>.nonce` (format unchanged) and a fresh random submission id to `<C>.submission`.
+1. Under the channel lock, the command removes any old `<C>.submission`, writes N to `<C>.nonce` (format unchanged), then writes a fresh random submission id to `<C>.submission`. If the removal fails it stops there with the local-state code. `governance acknowledge` removes `<C>.submission` before its nonce write in the same way.
 2. It waits up to 2 seconds for `<C>.<id>.receipt`, which it reads and deletes. One deadline from command entry also bounds every lock wait.
 3. With no receipt by then, it withdraws its submission id and leaves the answer in place.
 

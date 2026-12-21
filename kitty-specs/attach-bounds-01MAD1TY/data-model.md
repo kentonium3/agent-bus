@@ -25,8 +25,9 @@ All live in `$XDG_STATE_HOME/agent-bus/channel/`, mode 0600, and every access ho
 - Only `<C>.nonce` holds a handle. The id is random and not derived from it (NFR-003).
 - A writer reads only the receipt named by its own id.
 - The listener never reads receipts. Confirmation needs the outstanding handle, compared in process memory.
+- **Write order.** An answer writer removes the old submission id before it changes the nonce, and publishes its own id only after the nonce is in place. An id on disk therefore always belongs to the nonce beside it, even if a writer dies part-way.
 - A malformed receipt reads as absent.
-- A writer killed before it finishes can leave one receipt behind; this is accepted.
+- A writer killed before it finishes, or unable to take the lock at its deadline, can leave one receipt behind; this is accepted.
 
 ## Answer outcome (as seen by the writer)
 

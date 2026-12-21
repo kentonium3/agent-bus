@@ -37,7 +37,7 @@ One freeze row records both changes. It takes the next free D-number at PR time;
 | P1 Deterministic core | The outcome, code, exit status and next step are decided in Go. The seat only runs the next step. Directive 6 split below. | Pass |
 | P2 Contracts first | `surfaces.md` steps 3 and 6, the catalogue, the envelope enum and the freeze row change before the code (IC-03 first). Vectors pin the new codes. | Pass |
 | P3 One writer per piece of state | The answer and submission files are written by answer writers and taken by the listener, all under the existing `.nonce.lock`. Each receipt has one writer (the listener) and one reader (the submission it names), which deletes it. | Pass |
-| P6 Honest results | Exit 0 only for accepted and already-confirmed. Every other outcome has a catalogued code and a next step. Not-consumed claims only what is known: nobody took the answer within the bound. | Pass |
+| P6 Honest results | Exit 0 only for accepted and already-confirmed. Every other outcome has a catalogued code and a next step. Not-consumed claims only what is known: no comparison was reported within the bound. | Pass |
 | P7 Nothing hidden | Both files are plain local state, inspectable. | Pass |
 | P8 Small surfaces | No new flags or commands. | Pass |
 | P15 Velocity over compatibility | `attach --channel-nonce` now exits 2 on a stale or unconsumed answer. The only caller in this repository, the harness `echoProviderNonce`, sends a matching answer to a live listener and still sees exit 0. | Pass |
@@ -58,7 +58,7 @@ One freeze row records both changes. It takes the next free D-number at PR time;
 | Classify the writer's outcome: accepted, stale, already confirmed or not consumed | `attach --channel-nonce` | Deterministic (new) |
 | Map the outcome to exit status, code and next step | `attach --channel-nonce` | Deterministic (catalogue) |
 | See whether a different, newer prompt is visible in the seat's own conversation | seat | Judgment (only the seat sees its conversation) |
-| Run the named next step | seat | Judgment, reduced to reading one code. The skill no longer asks the seat to infer state from `wake status` timing. |
+| Run the printed next step | seat | Execution, no judgment. The skill no longer asks the seat to infer state from `wake status` timing. |
 
 ## Design
 
@@ -95,7 +95,7 @@ sequenceDiagram
     participant W as attach --channel-nonce N
     participant F as channel state for C
     participant L as listener check (every second/4, while live)
-    W->>F: lock; write nonce = N and submission = id; unlock
+    W->>F: lock; remove old submission; write nonce = N; write submission = id; unlock
     L->>F: lock; take nonce and submission; compare; write receipt(id) = outcome; unlock
     loop every second/8, until 2 s
         W->>F: lock; read and delete receipt(id); unlock
@@ -106,11 +106,11 @@ sequenceDiagram
 - **Files.** `<C>.nonce` keeps its exact format, so a listener still running an older binary takes the answer as before, and the writer reports not consumed. `<C>.submission` holds the random id. `<C>.<id>.receipt` holds one word: `accepted`, `stale` or `already_confirmed`. No file but `<C>.nonce` holds the handle or anything derived from it.
 - **Listener.** Take, compare and publish happen in one lock scope, through a new `Local` method that takes the comparison as a function. `channelConfirmation.answer` returns the outcome; its decision rules are unchanged. With no submission file there is no receipt. The listener never reads a receipt, so a planted one cannot confirm a channel.
 - **Writer.** One deadline runs from command entry. Every lock wait uses `platform.LockWithin` with the time left.
-  1. Write the nonce and the submission id under the lock.
+  1. Under the lock, in this order: remove any old `<C>.submission`, and stop with the local-state error if that fails; write the nonce; write its own submission id. A writer that dies part-way leaves an answer with no id, never an answer beside another writer's id.
   2. Poll for its own receipt every `second/8`, and delete the receipt when it reads it.
-  3. At the deadline, under one lock, check once more, then remove `<C>.submission` if it still holds its own id. The answer stays on disk, so a listener that becomes live later can still accept it, and then leaves no orphan receipt.
+  3. At the deadline, take the lock once more with the time left, clamped to zero because a negative wait blocks for ever. Check for the receipt again, then remove `<C>.submission` if it still holds its own id. The answer stays on disk, so a listener that becomes live later can still accept it, and then leaves no orphan receipt. If that last lock isn't free, the writer returns not consumed at once and leaves its id in place, at worst leaving one orphan receipt.
 - **Concurrent writers.** A later writer replaces the nonce and the submission together. The replaced writer never gets a receipt and reports not consumed. A receipt already published for the earlier writer is untouched. Identical handles stay distinct because the ids differ.
-- **`governance acknowledge --channel-nonce`.** `WriteNonce` also removes `<C>.submission` under the lock, so its answer is never attributed to an earlier submission. It leaves receipts alone, gets none and does not wait.
+- **`governance acknowledge --channel-nonce`.** `WriteNonce` removes `<C>.submission` under the lock before it writes the nonce, and stops if that fails, so its answer is never attributed to an earlier submission. It leaves receipts alone, gets none and does not wait.
 - **When no check runs.** Nothing is compared before `live`, during a continuity rejoin, or while a launch-bound seat reads its server challenge. An answer sent then reports not consumed and may be accepted later (data-model table).
 - **Accepted limit.** A writer killed between submission and receipt can leave one tiny receipt file behind. It is harmless, and no cleanup is built for it (lean rule).
 - **Outcomes.**
@@ -221,8 +221,8 @@ No charter violations.
 - **Sequencing/depends-on**: IC-03 (the two answer codes).
 - **Risks**:
   - Comparison rules (#192, D93/D102) must not change. `runCandidate` (`fakes_test.go:606`) and the launch replay test (`launch_attach_test.go:171`) currently require exit 0 and silence for stale, replayed and no-listener answers. They take the expected outcome instead, and keep their assertions on candidate removal, prompt count and readiness.
-  - Interleavings to test: a second writer after a receipt is published but unread; a second writer with an identical handle; governance acknowledge between submission and take; late consumption after a delayed rejoin.
-  - NFR-003 tests: exact output for each outcome, owner-only receipt, a submitted raw launch challenge never echoed, and a planted `accepted` receipt that starts no readiness.
+  - Interleavings to test: a second writer after a receipt is published but unread; a second writer with an identical handle; governance acknowledge between submission and take; late consumption after a delayed rejoin; a writer (attach or governance) that fails after each of its file steps, where the earlier submission must never get a receipt for the later answer; the last lock still held at the deadline.
+  - NFR-003 tests: exact output for each outcome, owner-only receipt, a submitted raw launch challenge that appears in no writer output, listener log or receipt, and a planted `accepted` receipt that starts no readiness.
   - The backlog scenario (SC-003): N old answers each report stale, then the current one reports accepted.
   - On Windows, close data handles before replacing or deleting a file.
 

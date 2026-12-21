@@ -87,3 +87,17 @@ Reviewer: Codex CLI 0.179.0, gpt-6.2-astra, xhigh effort, read-only. Verdict: RE
 | 10 | Lock waits aren't bounded | One deadline and `LockWithin`. |
 | 11 | SHA-256 fingerprint acceptable | Moot: nothing derived from the handle is stored. The NFR-003 tests are kept. |
 | 12 | Requirements without owners | Assigned in the concern map. |
+
+## R-9 Post-plan review, round 2 (2026-12-21)
+
+Same reviewer and settings, against d0294aa. Verdict: REVISE, with one blocker. Findings 2 to 9, 11 and 12 are resolved, and 10 is reduced to a note. Directive 6 and NFR-003 pass at design level.
+
+| Finding | Disposition |
+|---|---|
+| BLOCKER: a writer that dies between its nonce and submission writes can leave its answer beside another writer's id, which then gets a false `accepted` | Fixed as prescribed: remove the old id first, stop if that fails, publish the new id last. Governance follows the same order. Tests cover a failure after each step. |
+| NOTE: a negative remaining time makes the last lock wait block for ever | Clamped to zero, with a defined return when the lock is held. |
+| NOTE: "nobody took the answer" overclaims for an older listener | Reworded to "no comparison was reported". |
+| NOTE: running the printed command is execution, not judgment | Relabelled in the Directive 6 table. |
+| NOTE: check listener logs in the raw-challenge test | Added to IC-02. |
+
+Reviews are capped at two rounds per checkpoint (charter, lean rule), so this fix goes to the lead for a decision rather than to a third round.
