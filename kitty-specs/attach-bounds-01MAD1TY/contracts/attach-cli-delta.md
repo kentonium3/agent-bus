@@ -1,6 +1,6 @@
 # Contract delta: agent-bus attach (slice-1 wake channel)
 
-This is the delta this mission makes to `docs/design/slice-1-contracts/surfaces.md`, "The wake channel: agent-bus attach". The amended surfaces text is authoritative once IC-03 lands, and one freeze row, `D<next>`, records it.
+This is the delta this mission makes to `docs/design/slice-1-contracts/surfaces.md`, "The wake channel: agent-bus attach". The amended surfaces text is authoritative once IC-03 lands, and one freeze row, D106, records it.
 
 ## Step 3: `attach --conversation C --channel-nonce N`
 
@@ -50,6 +50,6 @@ All three codes are new, local-only, refused, exit 2, with no HTTP status and ow
 | Id | Asserts |
 |---|---|
 | `attach-handshake-timeout` | `attach --conversation C` with stdin held open and no input: exit 2, empty stdout, `stderr_code` `handshake_timeout`, after the real 60 s. |
-| `attach-answer-stale` | After the confirmation prompt is witnessed, a well-formed wrong answer: exit 2, `stderr_code` `channel_answer_stale`, no readiness. |
+| `attach-answer-stale` | A well-formed wrong answer to a live, unconfirmed listener: exit 2, `stderr_code` `channel_answer_stale`, no readiness. |
 | `attach-answer-not-consumed` | With no listener: exit 2, `stderr_code` `channel_answer_not_consumed`. |
 | `attach-wrong-nonce` | Unchanged. |

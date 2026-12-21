@@ -126,7 +126,7 @@ sequenceDiagram
 
 - **`surfaces.md`, wake channel step 3:** the writer's wait, the four outcomes, the submission and receipt files, and the listener's take-compare-publish step.
 - **`surfaces.md`, wake channel step 6:** "the provider handshake bound" becomes 60 seconds from when attach holds the conversation lock. Add the timeout exit: stderr only, no notification, no bus request.
-- **`freeze.md`:** one row, `D<next>`, dated, citing #241 and #234 and amending D92, D93, D100 and D102.
+- **`freeze.md`:** one row, D106 (allocated by the lead), dated, citing #241 and #234 and amending D92, D93, D100 and D102.
 - **`catalogue.json`:** three local-only codes, each refused, exit 2, no HTTP, owner lifecycle.
 
   | Code | Retry | Message | Next step |
@@ -145,7 +145,7 @@ sequenceDiagram
   - the pending snapshot and histogram in `internal/contracttest/run/registry_test.go`, for provider-backed vectors.
 - **Vectors** in `vectors/cli-attach.json`, each with an index row in `contract-tests.md`. They run in the slice-1 vector gate job, not in `internal/api`.
   - `attach-handshake-timeout`: a direct cli step runs `attach --conversation C` with `stdin_hold: true` and no input. It expects exit 2, `stdout_empty` and `stderr_code: handshake_timeout` after the real 60 s.
-  - `attach-answer-stale`: a consented fake provider. The vector first witnesses the confirmation prompt, which proves the listener is live and unconfirmed. Then a cli step with a well-formed wrong handle expects exit 2 and `stderr_code: channel_answer_stale`.
+  - `attach-answer-stale`: a consented fake provider. After a bounded wait, a cli step with a well-formed wrong handle expects exit 2 and `stderr_code: channel_answer_stale`.
   - `attach-answer-not-consumed`: no listener. A cli step expects exit 2 and `stderr_code: channel_answer_not_consumed`.
 
   `attach-wrong-nonce` stays unchanged as the governance regression.
@@ -234,7 +234,7 @@ No charter violations.
 - **Sequencing/depends-on**: none for the text and codes, which come first. The vectors pass only once IC-01 and IC-02 are in.
 - **Risks**:
   - A missed place in the code chain fails a pin test, which is the intended guard.
-  - The freeze-row number collides with #243 and other follow-ups. Set the number at PR time, after merging `main`.
+  - The freeze-row number collides with other PRs. The lead allocated D106; append the row at the end of the table.
 
 ### IC-04 — Skill text
 
