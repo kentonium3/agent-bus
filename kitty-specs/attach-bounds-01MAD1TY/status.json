@@ -93,6 +93,9 @@
       "last_event_id": "01MADC2QJ9ZBFEDXZ3CTXVD1VK",
       "last_transition_at": "2026-12-21T22:38:13.577230+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Codex gpt-6.2-astra (high). Orchestrator: vector gate 372 passed, 0 gaps, including the three new vectors and attach-wrong-nonce; the one failure, attach-restart-expired (load), passed alone. Packages wake, cli, contracttest/run, api and install pass on an idle machine; one cli flake (TestLaunchAccountPreflightFencesReservation) passes 3/3 with and without WP03. Race subset, vet and Windows vet pass."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 67294,
