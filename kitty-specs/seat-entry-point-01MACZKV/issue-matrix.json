@@ -191,6 +191,18 @@
       "title": "Shared menu formatter",
       "verdict": "not-applicable",
       "wp": null
+    },
+    "#257": {
+      "evidence_ref": "Dependency, delivered by that issue itself; WP10 consumes it and adds its shape to the contracts",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Envelope command field on warnings",
+      "verdict": "not-applicable",
+      "wp": null
     }
   },
   "schema_version": 1
