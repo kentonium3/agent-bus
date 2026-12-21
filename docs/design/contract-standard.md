@@ -658,7 +658,8 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `session_expired`), `busy`, `uncertain` with `internal_error`, or another
   lost reply. The envelope carries the same `attempt`, and its next step is to
   re-run with `--attempt <attempt>`, after restoring access where that is the
-  cause. The caller is never told to send again with a fresh key, which could
+  cause. When the bus's reply names the command that restores access, the
+  envelope keeps that command and the handle stays in `attempt`. The caller is never told to send again with a fresh key, which could
   duplicate the original. Where a catalogue next step says "send again" and the
   envelope carries an `attempt`, it means re-running with that attempt
   reference.

@@ -91,7 +91,7 @@ Every CLI result under `--json` and every HTTP response body uses
 | `governance.plan` | `POST /v1/governance/plan` | operator | no | 200 |
 | `governance.publish` | `POST /v1/governance/publish` | operator | yes | 200 |
 | `project.configure` | `POST /v1/project/configure` | operator | yes | 200 |
-| `session.join` | `POST /v1/session/join` | base (or a `gone` session's own bearer, [Join flow](#join-flow)) | yes | 200 |
+| `session.join` | `POST /v1/session/join` | base (or the own bearer of an `away`, `gone` or rule-retired session, [Join flow](#join-flow)) | yes | 200 |
 | `governance.acknowledge` | `POST /v1/governance/acknowledge` | base (join intent) or session (own scope) | yes | 200 |
 | `session.refresh` | `POST /v1/session/refresh` | session | yes | 200 |
 | `session.leave` | `POST /v1/session/leave` | session | yes | 200 |
@@ -136,8 +136,8 @@ Every CLI result under `--json` and every HTTP response body uses
   with `identity.issue`), a **base** bearer (one per agent, registered with
   `identity.register`) and a **session** bearer (one per session incarnation,
   registered with `session.join`). A **session route** is one whose bearer
-  kind includes `session`; `session.join` is not one (it takes a `gone`
-  session's bearer only as proof of continuity).
+  kind includes `session`; `session.join` is not one (it takes the bearer
+  of an `away`, `gone` or rule-retired session only as proof of continuity).
 - **Grants** come from the session's role in the published policy: `send`,
   `respond`, `assign`, `roster`, `remove`, `work`, `observe`, `wake`,
   `reconcile`. The operator bearer holds the operator capability and no
@@ -168,8 +168,8 @@ Missing, malformed and unknown credentials count. A known but unusable
 credential is refused with the same opaque `unauthenticated` response and
 does not count. Successful authentication with a bearer of an accepted kind
 clears the class's counter even if a later check refuses the request. For
-`session.join` with a session bearer, the gone session must first be
-accepted as continuity proof. A bearer rejected by that check, including
+`session.join` with a session bearer, the `away`, `gone` or rule-retired
+session must first be accepted as continuity proof. A bearer rejected by that check, including
 one whose session is retired during the request, clears nothing. A valid
 bearer that fails the kind check clears nothing. `session_expired` and
 other refusals do not count.
@@ -216,7 +216,10 @@ Every request passes these checks in order; the first failure answers.
      from an `away` or `gone` session, or from a `retired` one
      ([Join flow](#join-flow), D109); the bearer of a live or `left`
      session there is `forbidden`, with `data.capability` `base`. A `retired`
-     session's join gets the answer of step 3c.
+     session's join is decided by the resume rule in [Sessions](#sessions):
+     it either proceeds as a continuity join or is refused `not_member` with
+     `data.reason` `session_retired`, before the join flow's conversation
+     checks.
      This check runs before decoding, so a wrong kind with an invalid body
      is `forbidden`.
    - **3c. Session state, on session routes only.** A session route is one
@@ -228,10 +231,9 @@ Every request passes these checks in order; the first failure answers.
      conversation reference), and of a `left` session is `not_member` (403).
      An `away` session's first request before `held_until` returns it in
      place and proceeds ([Sessions](#sessions), D109). A `retired` session
-     that would resume answers `session_expired` with the same command. One
-     whose resume would be refused answers `not_member` with `data.reason`
-     `session_retired` on every call, the join included, so every call gets
-     the answer the join would give.
+     whose `session join` would resume answers `session_expired` with the
+     same command. One whose resume would be refused answers `not_member`
+     with `data.reason` `session_retired`, the answer its join gets too.
 4. **Decoding** (POST bodies), strictly:
    - not JSON, or more than one document: `request_invalid`, pointer `""`,
      reason `not_json`;
@@ -288,7 +290,7 @@ One registry serves every keyed write. A reservation is keyed by the caller's
 | Caller | Scope array |
 |---|---|
 | Session bearer | `["session", <session id>]`: one membership. A rejoin with continuity keeps the session id, so its retries share the scope; any later session of the conversation, in this project or another, is a new scope and never sees an earlier session's reservation |
-| Base bearer, or a gone session's bearer on `session.join` | `["base", <agent id>, <conversation ref of the request or of the intent>]` |
+| Base bearer, or the bearer of an `away`, `gone` or rule-retired session on `session.join` (every continuity join) | `["base", <agent id>, <conversation ref of the request or of the intent>]` |
 | Operator bearer | `["operator", <operator credential id>]` |
 | Base or session bearer on `identity.renew` | `["credential", <credential id>]` |
 | Registration secret | `["registration", <registration key id>]` |
@@ -442,8 +444,10 @@ registration counter even if a fresh registration is refused.
   is refused renews nothing, and a read under the operator bearer or a base
   bearer renews no session. `observation.report` never renews: a status
   report is evidence about a session, not the session acting. `wake.self` is a
-  pure read: it renews no session and changes no session or lease record
-  (D94).
+  pure read: it renews no live session and changes no live session's
+  session or lease record (D94). As a session-authenticated request it is
+  still an away session's first request, so it applies the away return and
+  the lease that starts with it (D109).
 - **Freshness.** A wake readiness observation is fresh while the server time
   is before its `received_at` plus three times its `interval_seconds`. No
   fresh observation reads as stale or unknown, never as `not_ready`.
@@ -485,11 +489,17 @@ land with `identity configure` in slice 2; until then the OS account is the boun
   revoked key is `unchanged` with `effects` `[]`.
 - **`agent`** (an unknown agent is `not_found`). Revokes the
 agent's base credential and, in one transaction, retires every session of the
-agent that is `idle`, `working` or `gone`, revokes their bearers and stalls
-every delivery they hold. `effects`: `credential` (target the base credential
+agent that is `idle`, `working`, `away` or `gone` with `retirement` =
+`{cause: "deliberate", at: now}`, revokes their bearers and stalls
+every delivery they hold; an `away` session's claims stall at once, its
+`away_hold` entry is removed and its `away` commitment pause clears. A
+session already retired by rule has its `retirement.cause` set to
+`deliberate`, so it can no longer resume (D109). `effects`: `credential`
+(target the base credential
 id, `applied`), then per session in session-id order `session_record`
 (`applied`), `access` (`applied`), `addressed_mail` (`kept`), then that
-session's `work_claim` entries. An already revoked agent is `unchanged` with
+session's `work_claim` entries. A rule-retired session whose cause changes
+contributes its `session_record` (`applied`) entry only. An already revoked agent is `unchanged` with
 `effects` `[]`.
 
 **Hash uniqueness (OI-48).** `identity.issue`, `identity.register` and `session.join` each propose the
@@ -729,12 +739,13 @@ including when the wake-readiness override is set.
 
 A join intent belongs to one agent (its base bearer) and one
 `conversation_ref`. **Open slot**: a role whose `limit` exceeds the number of
-its sessions that are `idle`, `working` or `gone`. A **conversation** is the
+its sessions that are `idle`, `working`, `away` or `gone`. A **conversation** is the
 pair (agent, `conversation_ref`); its reference is minted locally by
 `install configure` into the per-conversation configuration, or chosen by
 the operator, and the server never mints one for an interactive join (F4).
 **A conversation holds at most one live session** (`idle` or `working`), in
-any scope. Two agents that use the same `conversation_ref` are two conversations.
+any scope. An `away` or `gone` session still holds its conversation, across
+every project and role, until it leaves or is retired (D109). Two agents that use the same `conversation_ref` are two conversations.
 
 **Choices.** Every join result lists numbered choices (`number` from 1), each
 with a fixed `label`, a `command` (or null) and its `approver`. **A command is
@@ -785,17 +796,25 @@ left to the caller (WP17 D6-L-01).
    never asked to acknowledge a policy it was not shown.
 3. The conversation already has a live session (any scope): `state_conflict`,
    with `next_step.command` set to `agent-bus session leave --conversation <C>`,
-   using the request’s conversation reference.
-4. The conversation has an `away` or `gone` session for that scope, or the
-   request carries a `retired` session's bearer ([Sessions](#sessions),
-   Resume): **rejoin with continuity** is allowed only when the request is
-   authenticated by that session's own bearer, which proves continuity.
-   Every continuity join rotates the credential, increments `incarnation`
-   and carries the project's current `expiry` in `data` (D103, D109). Every slice-1 session is
+   using the request’s conversation reference. A request that carries a
+   `retired` session's bearer is decided before this step, by the resume
+   rule in [Sessions](#sessions): refused `not_member` with `data.reason`
+   `session_retired`, or continued in step 4.
+4. The conversation has an `away` or `gone` session of this agent, in any
+   project or role, or the request carries a rule-retired session's bearer
+   that may resume: **rejoin with continuity** is allowed only when the
+   request is authenticated by that session's own bearer, which proves
+   continuity. Omitted `project`, `role` and workspace are taken from the
+   session. Every continuity join rotates the credential, increments
+   `incarnation` and carries the project's current `expiry` in `data`
+   (D103, D109). Every slice-1 session is
    native. A later migration may define its own rule for sessions imported
    without credential hashes. With the base bearer, the result is
-   `state_conflict` because the gone session still holds that scope and the
-   bearer does not prove continuity.
+   `state_conflict` because the away or gone session still holds the
+   conversation and the bearer does not prove continuity. This holds
+   whatever scope the request names, so a fresh join can never take a
+   conversation that an away or gone session holds in another project or
+   role.
    - If the role was removed from the published policy, the result is
      `state_conflict` before the digest comparison.
    - If the role still exists, the session rejoins immediately whether or
@@ -1014,7 +1033,7 @@ Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, f
 | `ok` | any boundary reached, including `ready` |
 | `usage_invalid` | bad `C`, slug or digest form; `--wait` outside 0–30; `--digest` together with `--project` or `--role` |
 | `acknowledgement_required` | `--digest` differs from the presented digest, or the server refused the acknowledgement because the policy changed after the read (one pinned reread follows). `data` carries the new boundary, nothing is acknowledged |
-| `state_conflict` | `--project`/`--role` differ from the conversation's session or pending scope (local, step 0, with the unscoped rerun command); or the server refuses for a live session in another scope (passed through with its command) |
+| `state_conflict` | `--project`/`--role` differ from the conversation's session or pending scope (local, step 0, with the unscoped rerun command); or the server refuses for a live, away or gone session in another scope (passed through with its command) |
 | `outcome_unknown` | an inner write's outcome is unknown. `next_step.command` is the same `enroll advance` command (a rerun converges by I-1) |
 | other bus or local refusals | passed through unchanged (`credential_missing`, `bus_unreachable`, `insecure_endpoint`, …) |
 
@@ -1107,11 +1126,14 @@ resumed session keeps its stalled claims and pending assignments, and
 continues a stalled claim through `work begin` with evidence. There is no
 resume past the window and no operator approval that grants one.
 
-| Caller's session | Every session-route request, `session.join` included |
-|---|---|
-| `gone`, or `retired` by rule and a resume would succeed | `session_expired`, `next_step.command` `agent-bus session join --conversation <C>` |
-| `retired` by rule and past the window, or its slot or conversation taken; or `retired` deliberately | `not_member`, `data.reason` `session_retired`, `next_step.command` `agent-bus enroll advance --conversation <C> --project <P> --role <R>` |
-| `left` | `not_member`, `data` null, `next_step.command` null |
+| Caller's session | A session-route request | `session.join` with the session's own bearer |
+|---|---|---|
+| `gone`, or `retired` by rule and a resume would succeed | `session_expired`, `next_step.command` `agent-bus session join --conversation <C>` | the continuity join proceeds and rotates the credential |
+| `retired` by rule and past the window, or its slot or conversation taken; or `retired` deliberately | `not_member`, `data.reason` `session_retired`, `next_step.command` `agent-bus enroll advance --conversation <C> --project <P> --role <R>` | the same refusal |
+| `left` | `not_member`, `data` null, `next_step.command` null | `forbidden`, `data.capability` `base` (pipeline step 3b) |
+
+The resume decision is one rule: a session-route request and a join by the
+same session at the same time agree on whether the resume would succeed.
 
 `<C>`, `<P>` and `<R>` are the session's own conversation reference, project
 and role. When the old conversation is held by another session, `data` also
@@ -1255,8 +1277,8 @@ resolve each `to` entry in order:
   than the sender is `role_vacant`; otherwise it resolves to those sessions;
 - a session id: the caller's own is `request_invalid` (pointer `/to/<i>`,
   reason `self_address`); one that does not exist, is in another project, or
-  is `left` or `retired` is `recipient_unknown`; a `gone` session still
-  receives.
+  is `left` or `retired` is `recipient_unknown`; an `away` or `gone` session
+  still receives.
 
 One transaction commits the message (next store-wide sequence) and one
 `pending`, `not_handed` delivery per resolved recipient, in `to` order with
@@ -1285,7 +1307,11 @@ page token only: nothing is consumed or acknowledged, so a later delivery is
 reachable while earlier ones stay pending. With `wait_seconds` (0 to 60) and nothing
 matching, the read waits and answers as soon as a match arrives; an idle wait
 ends with `ok` and empty `items`. **A held read is authorized again
-immediately before it answers**: if the session is no longer live it answers
+immediately before it answers**, after a notification and on a quiet
+timeout alike. That check is an internal recheck and never returns an
+`away` session: if the caller is `away` the read answers `ok` with empty
+`items` and `more` false, renews nothing, and the caller's next request
+returns it. If the session is `gone`, `left` or `retired` the read answers
 with the current refusal (`session_expired` or `not_member`) and releases
 nothing. `cursor` is the caller's cursor (0 until set). Reading changes no
 delivery, cursor or message; it renews the reader's lease ([Lease
@@ -1603,9 +1629,13 @@ obligation stays `open`; the existing result adds
 returns `unchanged` without changing the first request or sending another
 notice; replay with the same key returns the original result without effects.
 
-**With `force: true`:** the existing guard is unchanged: allowed when the
-delivery is pending and never begun, the assignee session is `gone`, `left`
-or `retired`, or the delivery is `stalled`; otherwise `state_conflict`.
+**With `force: true`:** allowed when the
+delivery is pending and never begun, the assignee session is `away`, `gone`,
+`left` or `retired` in its effective state at the request time, or the
+delivery is `stalled`; otherwise `state_conflict`. A delivery still `leased`
+by an away assignee is withdrawn like a stalled one (D10, O6, D109). The
+cancel withdraws the named delivery only: it never returns, advances or
+otherwise changes the assignee's session, whose lease record is unchanged.
 One transaction closes the obligation as `cancelled` and withdraws the
 delivery. `external_effect` is `unknown` if force closes ever-begun work,
 otherwise null. Closing cancellation returns `effects`: `obligation`
@@ -1826,7 +1856,7 @@ not-begun detection and increments episode_seq.
 | `delivery_stalled` | a work delivery becomes `stalled` | `Stalled delivery` / `A work delivery stalled because its holder lost live authority. Let the assignee resume or finish it, reconcile it, or cancel the work.` |
 | `inactive` | leased work with no assignee-related progress for `stall_inactive_seconds` (optional, default 3600; range 1–31536000) | `Work inactive` / `Begun work has had no related activity within the stall window.` |
 | `assignee_gone` | pending work with an open obligation whose assignee becomes gone, left or retired | `Assignee gone` / `Assigned work has not been begun and its assignee is no longer current.` |
-| `session_away` | a session's lease lapses and it becomes `away` | `Session away` / `Session <S> (<role>, seat <seat or none>) went away at <T>; its claims are held until <T+hold>.` |
+| `session_away` | a session's lease lapses and it becomes `away` | `Session away` / `Session <S> (<role>, seat <seat or none>) went away at <T>; its claims are held until <T+hold>.`, then a line break and the inspection command |
 
 `session_away` (D109) is informational and needs no action. Its record is
 keyed by the session and its `away_episode`, so each lapse raises one note
@@ -1836,9 +1866,10 @@ id, `<T>` is `since` and `<T+hold>` is `held_until`. The text is past tense
 because the note can be read after the session has returned. It is published
 to the live lead at the lapse. With no live lead it is retained and published
 on lead arrival, even when the session has already returned or the away
-session was the lead itself; it closes only when its message commits. The
-message's `next_step.command` is rendered at publication for the receiving
-lead:
+session was the lead itself; it closes only when its message commits. A
+message has no `next_step`, so the inspection command is the last line of
+the alert body, after one line break. It is rendered at publication, not at
+the lapse, with the receiving lead's own conversation reference:
 `agent-bus session status --project <P> --conversation <lead's C> --session <S> --include-departed`.
 While a session is `away` no stall alert is raised for its work: at the
 lapse its `not_begun` and `inactive` clocks stop, an active `inactive` stall
@@ -2144,8 +2175,11 @@ return `credential_missing` (exit 2), retain the attempt, and send nothing
 
 `--attempt` with `--retry-key-file` is `usage_invalid`. A result that is `ok`
 settles the attempt. Any other result keeps it (`pending_reconciliation`):
-the envelope gets `attempt` and command `agent-bus <command path> --attempt
-<attempt>`, with the code's catalogue text unchanged. `--attempt A --discard`
+the envelope gets `attempt`, with the code's catalogue text unchanged. When
+the bus's reply carries a `next_step.command` (a prerequisite such as
+`agent-bus session join --conversation <C>` or the enrol command), the
+envelope keeps that command and the handle is in `attempt` (D109).
+Otherwise the command is `agent-bus <command path> --attempt <attempt>`. `--attempt A --discard`
 removes the record and returns `ok` with `data` `{"attempt": A, "effects":
 [{"kind": "attempt", "target": A, "result": "applied"}]}`; nothing is sent.
 
@@ -2161,11 +2195,14 @@ set to the digest of the preview it wrote to stderr. A changed effect set
 returns `approval_stale` without removing anything. `--attempt` resends the
 retained removal body with that digest (R-30). When the keyed removal's reply
 is lost, the CLI reads `session status` for the target with
-`include_departed=true` to verify what it can: when the session is `retired`,
+`include_departed=true` to verify what it can: when the session is `retired`
+with `retirement.cause` `deliberate`,
 `session_record` is `applied` and `addressed_mail` `kept` (the record that owns
 the mail exists); `access` and every `work_claim` stay `unknown`, because one
-session cannot test another's bearer or claims; when the read fails or shows
-the session live, every entry is `unknown`. The result is `outcome_unknown`,
+session cannot test another's bearer or claims; when the read fails, or shows
+the session live, away, gone or retired with cause `rule` (a rule-retired
+session can still resume, so the removal is not verified), every entry is
+`unknown`. The result is `outcome_unknown`,
 exit 3, with `data.effects` in preview order.
 
 **Reads after a transport failure** keep their own code: a redirect is
@@ -2326,7 +2363,7 @@ machine and one client profile; it does not stop other CLI commands for `C`
    - **Reconnect:** With a session entry for `C`, attach sends
      `session.refresh` with that session's own bearer and without presence.
      On `ok`, the session is live. On `session_expired`, attach rejoins with
-     continuity by the CLI's `session join` rule, using the gone session's
+     continuity by the CLI's `session join` rule, using the session's
      own bearer and installing the pending replacement secret on the verified
      `joined` result. On `unauthenticated`, attach first applies the recovery
      rule in [Sessions](#sessions) and CLI attempts (R-05). A remaining
@@ -2747,7 +2784,8 @@ cancel. The `membership/seats` family, `seat_report` observations and
 the sessions' `seat` member are the named seam for slice 4. Slice 1 writes
 no seat record and `seat` stays null. Every lease renewal and restart floor
 replaces the session's `membership/deadlines` entry in the same transaction,
-so exactly one `session_lease` entry exists per live session.
+so exactly one `session_lease` entry exists per live session, and exactly
+one `away_hold` entry per `away` session.
 
 **Message intent.** A message's `intent_sha256` is the digest of the keyed
 write that created it, equal to the digest in its retry-key reservation. A
