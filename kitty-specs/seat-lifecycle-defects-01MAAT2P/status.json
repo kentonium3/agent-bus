@@ -56,7 +56,7 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": "claude:claude-opus-5-5:implementer-ivan",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
