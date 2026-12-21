@@ -1,7 +1,7 @@
 # Slice-4a contract tests
 
 Each row freezes one vector id. See [the harness rules](../slice-1-contracts/README.md#harness-and-matching-rules).
-All 29 vectors are active in CI (two declare Windows exclusions: `wake-cli-interrupted` and `wake-prefs-cli-unsafe`).
+All 34 vectors are active in CI (two declare Windows exclusions: `wake-cli-interrupted` and `wake-prefs-cli-unsafe`).
 
 ## Wake preferences
 
@@ -29,6 +29,18 @@ Surface `http`, default setup `team`.
 | `wake-status-malformed` | Invalid ids name the field in request_invalid. | `request_invalid` | FR-006, B9 |
 | `wake-status-expired` | A gone caller must recover its session before reading preferences. | `session_expired` | FR-006, CS-HTTP |
 | `wake-status-busy` | The dual-bearer read uses its shared authentication lockout. | `unauthenticated`, `busy` | CS-HTTP |
+
+## Wake self read
+
+Surface `http`, default setup `team`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `wake-self-own` | The caller reads its own presence and wake readiness. | `ok` | status-line, B9 |
+| `wake-self-selector` | No selector exists: a live peer's session id and a missing one are refused identically. | `request_invalid` | status-line, B9 |
+| `wake-self-expired` | A caller past its lease is refused and must join again. | `session_expired` | status-line, CS-HTTP |
+| `wake-self-departed` | A caller that has left the project is refused. | `not_member` | status-line, CS-HTTP |
+| `wake-self-busy` | The session read uses its agent-class authentication lockout. | `unauthenticated`, `busy` | CS-HTTP |
 
 ## Wake commands and CLI transport
 

@@ -410,7 +410,9 @@ registration counter even if a fresh registration is refused.
   conversation that keeps re-issuing its long poll never lapses. A read that
   is refused renews nothing, and a read under the operator bearer or a base
   bearer renews no session. `observation.report` never renews: a status
-  report is evidence about a session, not the session acting.
+  report is evidence about a session, not the session acting. `wake.self` is a
+  pure read: it renews no session and changes no session or lease record
+  (D94).
 - **Freshness.** A wake readiness observation is fresh while the server time
   is before its `received_at` plus three times its `interval_seconds`. No
   fresh observation reads as stale or unknown, never as `not_ready`.
@@ -1639,6 +1641,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus capacity read` | `capacity.read` | `--conversation C`. This command is descoped from slice 3 to a follow-up (#182); not implemented. |
 | `agent-bus work read` | `work.read` | `--conversation C --view requested\|assigned` |
 | `agent-bus project roster` | `project.roster` | `--role R [--machine M] [--provider P] [--capability C]` and one of `--conversation C`, `--project P` |
+| `agent-bus statusline` | `status.line` | No options. Reads the provider's status-line JSON on stdin and prints one line; see the [slice-4a wake self read](../slice-4a-contracts/surfaces.md#wake-self-read-and-the-status-line). |
 
 The `project roster` filters `--machine`, `--provider`, and `--capability` apply
 only to session candidates. With `--project`, the operator receives every waiting

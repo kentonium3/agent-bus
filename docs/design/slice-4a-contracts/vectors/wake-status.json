@@ -1601,6 +1601,523 @@
           "request_schema": "urn:agent-bus:contract:op.wake.status.request:1"
         }
       ]
+    },
+    {
+      "id": "wake-self-own",
+      "title": "The caller reads its own presence and wake readiness",
+      "cites": [
+        "status-line",
+        "B9"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/self",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.self",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "presence": "idle",
+                "readiness": {
+                  "value": "ready",
+                  "observed_at": "2000-01-01T00:00:00.000Z",
+                  "received_at": "2000-01-01T00:00:00.000Z",
+                  "fresh": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/readiness/observed_at",
+              "/data/readiness/received_at"
+            ]
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.self.request:1"
+        }
+      ]
+    },
+    {
+      "id": "wake-self-selector",
+      "title": "No selector exists: a live peer's session id and a missing one are refused identically",
+      "cites": [
+        "status-line",
+        "B9"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/self",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.self",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "",
+                "reason": "unknown_member"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/query/session": "lead.session"
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/self",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "session": "s-example0000000000000000099"
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.self",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "",
+                "reason": "unknown_member"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-self-expired",
+      "title": "A caller past its lease is refused and must join again",
+      "cites": [
+        "status-line",
+        "CS-HTTP"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          },
+          "note": "Matches the lease-expiry timing in lx-gone."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/self",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.self",
+              "status": "refused",
+              "code": "session_expired",
+              "message": "The session's lease has ended.",
+              "data": null,
+              "next_step": {
+                "text": "Join again.",
+                "command": "agent-bus session join"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.self.request:1"
+        }
+      ]
+    },
+    {
+      "id": "wake-self-departed",
+      "title": "A caller that has left the project is refused",
+      "cites": [
+        "status-line",
+        "CS-HTTP"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/leave",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-wake-self-leave",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.leave.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.leave.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.leave",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "left",
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "effects": [
+                  {
+                    "kind": "session_record",
+                    "target": "s-example0000000000000000023",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "access",
+                    "target": "s-example0000000000000000023",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "addressed_mail",
+                    "target": "s-example0000000000000000023",
+                    "result": "kept"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/self",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.self.request:1",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.self",
+              "status": "refused",
+              "code": "not_member",
+              "message": "The session is not a member of this conversation.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the project lead to add this session, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "wake-self-busy",
+      "title": "The session read uses its agent-class authentication lockout",
+      "cites": [
+        "CS-HTTP"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/self",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.self",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.self.request:1"
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/self",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.self",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.self.request:1"
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/self",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.self",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.self.request:1"
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/self",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.self",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.self.request:1"
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/self",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.self",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.self.request:1"
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wake/self",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wake.self",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          },
+          "request_schema": "urn:agent-bus:contract:op.wake.self.request:1"
+        }
+      ]
     }
   ]
 }
