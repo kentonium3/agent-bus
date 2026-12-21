@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -30,7 +31,8 @@ type supervisor struct {
 	client         attachClient
 	conversation   string
 	launch         string
-	confirm        channelConfirmation // process-local; survives rejoins (AD-9)
+	confirm        channelConfirmation       // process-local; survives rejoins (AD-9)
+	timers         atomic.Pointer[intervals] // the live binding's current timers (AD-10)
 	second         time.Duration
 	now            func() time.Time
 	peer           mcpPeer
@@ -669,6 +671,9 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 		heartbeat = startWorker(ctx, func(ctx context.Context) { s.heartbeat(ctx, timing, failures, changes) })
 	}
 	startHeartbeat(timing)
+	current := timing // a copy: timing changes below
+	s.timers.Store(&current)
+	defer s.timers.Store(nil)
 	if !s.confirm.checked && nonce != "" && session.launch == "" {
 		s.confirm.handle = nonce // the enrolment nonce is the outstanding handle
 	}
@@ -711,10 +716,10 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	if err := s.client.RecoverHandoverConfirms(ctx); err != nil {
 		s.log.write("could not recover handover confirmations.")
 	}
-	startPoll := func(timing intervals) {
-		poll = startWorker(ctx, func(ctx context.Context) { s.poll(ctx, session, timing, failures, &preferences) })
-	}
-	startPoll(timing)
+	// The poller lives for the whole binding: it keeps the presented and
+	// hinted deliveries, and reads changed timers through s.timers.
+	initial := timing
+	poll = startWorker(ctx, func(ctx context.Context) { s.poll(ctx, session, initial, failures, &preferences) })
 	// Confirmation is a local file handoff and is independent of refresh.
 	ticker := time.NewTicker(s.second / 4)
 	defer ticker.Stop()
@@ -725,18 +730,20 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 		case code := <-failures:
 			return code
 		case next := <-changes:
-			// Changed timers (AD-10): stop every timed worker before its
-			// replacement starts, so no heartbeat doubles; a restarted readiness
-			// reporter reports at once, so no report is dropped.
-			for _, w := range []*worker{heartbeat, poll, readiness} {
+			// Changed timers (AD-10): stop heartbeat and readiness before their
+			// replacements start, so no heartbeat doubles; a restarted readiness
+			// reporter reports at once, so no report is dropped. The poller
+			// keeps running and picks the new timers up from s.timers.
+			for _, w := range []*worker{heartbeat, readiness} {
 				if w != nil {
 					w.stop()
 				}
 			}
-			heartbeat, poll, readiness = nil, nil, nil
+			heartbeat, readiness = nil, nil
 			timing = s.makeIntervals(next)
+			current := timing
+			s.timers.Store(&current)
 			startHeartbeat(timing)
-			startPoll(timing)
 			check(timing)
 		case <-ticker.C:
 			check(timing)

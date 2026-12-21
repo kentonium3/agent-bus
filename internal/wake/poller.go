@@ -91,7 +91,7 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 				var complete bool
 				notified, code, complete = s.notifyPending(ctx, session.ID, programs, ids, presented)
 				if notified {
-					s.observe(ctx, timing, "wake_notification", "notified", session, "")
+					s.observe(ctx, s.currentTimers(timing), "wake_notification", "notified", session, "")
 				}
 				if !complete {
 					return
@@ -110,7 +110,7 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 				continue
 			}
 		}
-		if !wait(ctx, timing.heartbeat) {
+		if !wait(ctx, s.currentTimers(timing).heartbeat) {
 			return
 		}
 	}

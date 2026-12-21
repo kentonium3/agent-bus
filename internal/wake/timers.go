@@ -106,6 +106,15 @@ func (s *supervisor) refreshWrite() call {
 	})
 }
 
+// currentTimers returns the live binding's timers, which a timer change
+// updates without replacing the poller (AD-10), or fallback outside live.
+func (s *supervisor) currentTimers(fallback intervals) intervals {
+	if current := s.timers.Load(); current != nil {
+		return *current
+	}
+	return fallback
+}
+
 // replyExpiry returns the current timers an ok session.refresh or continuity
 // session.join carries (D102), or nil.
 func replyExpiry(reply cli.Reply) *expiry {

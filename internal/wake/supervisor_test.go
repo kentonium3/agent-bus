@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -1183,4 +1184,97 @@ func TestRejoinExpiryRestartsHeartbeat(t *testing.T) {
 	}
 	p.input.Close()
 	p.finish(0, f)
+}
+
+// Risk guarded: a timer change (AD-10) must not disturb deliveries the binding
+// already handled. Replacing the poller would forget presented program
+// deliveries and repeat their event (slice-4a one event per delivery), or
+// cancel an emitted hint's wake_notification report so last_notified_at stays
+// stale. Each delivery here stays pending across the change.
+func TestExpiryChangeKeepsDeliveryState(t *testing.T) {
+	for _, program := range []bool{true, false} {
+		name := "project wake"
+		if program {
+			name = "program delivery"
+		}
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				local, _, _ := startLocal(t)
+				item := itemFixture(deliveryID, "pending", 1)
+				if program {
+					message := item["message"].(object)
+					message["conversation"] = "program:example-program"
+					message["to"] = []string{"example:worker"}
+				}
+				page, err := json.Marshal(object{"items": []object{item}})
+				must(t, err)
+				release := make(chan struct{})
+				var refreshes, reports int
+				client := wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
+					switch req.Operation {
+					case "session.refresh":
+						refreshes++
+						raw, err := json.Marshal(object{"session": sessionFixture(), "expiry": policyFixture(5, 7)})
+						return cli.Reply{Code: contract.CodeOK, Data: raw}, err
+					case "message.read":
+						return cli.Reply{Code: contract.CodeOK, Data: page}, nil
+					case "wake.status":
+						return cli.Reply{Code: contract.CodeOK, Data: fmt.Appendf(nil,
+							`{"sessions":[{"session":%q,"preferences":{"wake":"on"}}]}`, sessionID)}, nil
+					case "observation.report":
+						select { // the report is in flight when the timers change
+						case <-release:
+							reports++
+						case <-ctx.Done():
+							return cli.Reply{}, ctx.Err()
+						}
+					}
+					return cli.Reply{Code: contract.CodeOK}, nil
+				}}
+				s := supervisor{local: local, client: client, conversation: conversation, second: time.Second, hinted: make(map[string]bool),
+					peer: mcpPeer{out: make(chan outputLine), tools: &channelTools{}}, log: &diagnostic{out: io.Discard}}
+				events := map[string]int{}
+				ctx, cancel := context.WithCancel(t.Context())
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					s.live(ctx, sessionView{ID: sessionID}, intervals{2 * time.Second, 3 * time.Second, 3}, "")
+				}()
+				go func() {
+					for {
+						select {
+						case line := <-s.peer.out:
+							meta, _ := line.message.Params.(map[string]any)["meta"].(map[string]string)
+							switch {
+							case meta["delivery"] != "":
+								events["program "+meta["delivery"]]++
+							case meta["deliveries"] != "":
+								events["hint "+meta["deliveries"]]++
+							}
+							close(line.written)
+						case <-done:
+							return
+						}
+					}
+				}()
+				time.Sleep(3 * time.Second) // the refresh at 2 s changes the timers
+				synctest.Wait()
+				close(release)
+				time.Sleep(20 * time.Second)
+				synctest.Wait()
+				cancel()
+				<-done
+				want := map[string]int{"hint " + deliveryID: 1}
+				if program {
+					want = map[string]int{"program " + deliveryID: 1}
+				}
+				if refreshes == 0 || !reflect.DeepEqual(events, want) {
+					t.Fatalf("events %v after %d refreshes, want %v", events, refreshes, want)
+				}
+				if reports != 1 {
+					t.Fatalf("%d wake_notification reports completed, want 1", reports)
+				}
+			})
+		})
+	}
 }
