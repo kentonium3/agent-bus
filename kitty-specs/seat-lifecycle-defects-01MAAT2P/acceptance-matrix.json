@@ -57,12 +57,12 @@
     {
       "criterion_id": "FR-006",
       "description": "Verify FR-006 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "manual_check",
+      "evidence": "T045 PASS (lead-run 2026-12-21 06:16Z, Claude Code 2.1.353, record fix225/t045/t045-result.md); internal/wake/attach_terminal_test.go TestAttachTerminalReport",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-21T14:10:44.669236+00:00",
+      "notes": "PASS by lead ruling m-9ww13morbcuudrujdxgozz6p8w with the D92 exception: a duplicate attach (conversation_held) refuses on stderr only by design while the live holder keeps working"
     },
     {
       "criterion_id": "FR-007",
