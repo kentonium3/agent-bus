@@ -62,6 +62,9 @@
       "last_event_id": "01MAD5KS0PSS12SKG0NE3PVV5S",
       "last_transition_at": "2026-12-21T20:45:12.086475+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Codex gpt-6.2-astra (high). Orchestrator ran the socket tests outside the sandbox: red without attach.go's change, green 5x with -race. wake, cli, buildgate, vet and Windows vet pass."
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 56715,
