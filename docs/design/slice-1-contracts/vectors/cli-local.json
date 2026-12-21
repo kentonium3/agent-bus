@@ -2067,7 +2067,7 @@
           },
           "subst": {
             "/cli/argv/4": "launch.wakefile",
-            "/cli/argv/6": "template:{root}.missing-workspace"
+            "/cli/argv/6": "missing.root"
           },
           "expect": {
             "exit": 2,
@@ -2088,8 +2088,8 @@
               "warnings": [],
               "exclusions": []
             },
-            "templates": {
-              "/data/path": "{root}.missing-workspace"
+            "vars": {
+              "/data/path": "missing.root"
             }
           }
         },
