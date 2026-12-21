@@ -38,11 +38,11 @@
       "criterion_id": "FR-004",
       "description": "Verify FR-004 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "internal/wake/poller_test.go TestStaleWakeReminder; vector gov-stale-work-begin; catalogue acknowledgement_stale",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-21T14:10:40.348388+00:00",
+      "notes": "PASS under AD-6 by lead ruling m-9ww13morbcuudrujdxgozz6p8w: a stale read carries the catalogue warning pointing to session status, which names the scopes; wakes name them directly. spec.md amendment f93aeab"
     },
     {
       "criterion_id": "FR-005",
