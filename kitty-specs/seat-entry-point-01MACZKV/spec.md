@@ -183,6 +183,7 @@ Every decision the flow needs from the operator is a numbered question served by
 
 - **FR-006.** The seat health check lives on the server, not in the autostart component: manager rule `seat_unready` (plan AD-8). FR-006 now reads "… to start every autostart seat on its Linux or macOS machine at boot or login through the same start path, with the seat health check on the server, so that …". FR-005's coverage is unchanged.
 - **FR-007.** Applies to seats the launcher starts detached (the `terminal` backend). Attended seats are excluded: the operator is at that terminal and sees the prompt, and the start command prints a reminder line (plan AD-7). The lead records this decision on the decisions page.
+- **FR-008, US story 2 scenario 2, SC-004 and the Dependencies line** (Kent's decision, relayed by the lead, 2026-12-21 (m-8ofdavaz5zp03r2ieemhz1ed69)). There is no past-window resume approval. A rule-retired session resumes within 7 days only. Past that, `seat restart` goes through the fresh-enrol path: a new conversation on the same seat, then a new start, and the output says the old identity could not resume. FR-008 serves no past-window confirmation question. Scenario 2 and the Independent Test are read that way: past the window, the restart enrols fresh and asks nothing.
 - **FR-014.** Also covers the channel boundary: seats that poll by hand get their own boundary, and `awaiting_prompt` replaces the placeholder command (lead direction m-5a5jup3wnrmsphmqvnc57cee7x; Directive 6 review #255, finding 11; plan AD-13).
 
 ### Non-Functional Requirements

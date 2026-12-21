@@ -11,7 +11,7 @@ How to check the mission end to end. "Automated" rows each need an owning test o
 | 3 | `seat add --workspace <existing>`: no clone, and that workspace is recorded. Two repos and no `--repo`: `choice_required` with 2 numbered choices. No repos: `repo_unknown`. A foreign directory: `workspace_exists`. A separate launch account: `unsupported`, with next step `--workspace`. | FR-001 |
 | 4 | Attended backend with the fake provider: `start --seat S` reaches `starting`, then `ready`, with no workspace or approval boundary and no pasted prompt. When the provider exits, the seat goes back to `vacant`. | FR-002, FR-003, SC-002 |
 | 5 | Terminal backend with the fake provider: the same with tmux dispatch. The recorded conversation is used. | FR-002 |
-| 6 | Approval role: a seat with `role_approval` starts and joins with no approval stop, and its intent carries an ordinary grant issued by governance with a seat `basis`. A past-window resume still asks the operator. Without it, the seat is refused as today (positive control). | FR-003 |
+| 6 | Approval role: a seat with `role_approval` starts and joins with no approval stop, and its intent carries an ordinary grant issued by governance with a seat `basis`. Without it, the seat is refused as today (positive control). | FR-003 |
 | 7 | Consent: the fake provider's screen is confirmed once and the seat reaches `ready`. No screen: no keys sent. A stale screen in scrollback: no keys sent. | FR-007 |
 | 8 | `seat list` and the status page show requested, launched and enrolled for three seats, with session state and an exact reach line per backend. `--all` includes a retired seat. | FR-004, FR-010, SC-005 |
 | 9 | `seat_unready`: a launch past its join deadline alerts once. A session leaving mission B's away hold alerts once. A `vacant`, an `away` and a paused seat never alert. | FR-005, NFR-002 |
@@ -25,7 +25,7 @@ How to check the mission end to end. "Automated" rows each need an owning test o
 | 17 | `seat add --conversation C` gives an attended seat with that conversation. Its first `start --seat S --resume` binds the same session id. | FR-013 |
 | 18 | Store 5 → 6: migrate, strict reopen, seat status, snapshot restore to format 5. A corrupt seat gives `record_corrupt`. | C-004 (P15) |
 | 19 | Skill text says questions arrive in notifications and agents never run operator choices. The removed hand steps are absent. | FR-014 |
-| 20 | (After mission B) `seat restart` within the window keeps the same session id. Past it, an `approval` question appears, and its operator command completes the resume. A removed session gets a new conversation on the same seat. | FR-008, SC-004 |
+| 20 | (After mission B) `seat restart` within the window keeps the same session id. Past it, no question appears: the restart enrols fresh, with a new conversation on the same seat, and says the old identity could not resume. A removed session does the same. | FR-008, SC-004 |
 | 22 | `start --seat S` with no mode: a never-joined seat starts new, an away session resumes, a live process gives `already_running`. A duplicate conversation and `--new` on a joined conversation are refused. | FR-001, FR-013 |
 | 23 | Channel boundary: a Codex seat gets the polls-by-hand boundary; a Claude seat before its first prompt gets `awaiting_prompt` with no command. | FR-014 |
 | 24 | Attended `start --json` and attended start with no terminal are both refused before any reservation. A provider that outlives a killed launcher is still probed alive. | FR-002 |

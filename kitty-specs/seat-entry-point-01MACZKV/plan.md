@@ -94,7 +94,7 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
     4. The join stores the returned `p-…` reference, and acknowledgement consumes the grant as it consumes any other.
   - **Limits.**
     - **Seat-scoped.** The standing approval covers only new joins and in-window resumes for that seat's own conversation.
-    - **Past-window resumes are excluded.** Mission B's past-window resume still raises the operator approval intent and needs a fresh operator answer (spec.md:113, :174).
+    - **No past-window resume exists** (Kent's decision, relayed by the lead, 2026-12-21 (m-8ofdavaz5zp03r2ieemhz1ed69)). Past the 7-day window the seat enrols fresh (AD-10), and the grant covers that new conversation as it covers any new join for the seat.
     - **Cleared** when the seat's project or role changes.
   - The join-intent store schema (`schemas/store/membership-join_intents.schema.json:128`) is unchanged. The grant store schema gains `basis`.
   - Source: FR-003; round 1, blocker 1; round 2, blocker 1.
@@ -179,7 +179,7 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
   - **Before mission B.** A lapse goes straight to `gone`, so the second trigger would fire on a closed lid. This work package therefore lands after B (it depends on the format step anyway).
 - **AD-9 Questions, rendering and the seat list (R-11; round 1 blockers 9–10, notes 15 and 20).**
   - **What `seat questions` derives** (operator; a session may read its own seat), from records membership owns:
-    - **`approval` and `workspace`.** A join intent for the seat's conversation in `awaiting_approval` or `choosing_workspace`. This includes mission B's past-window resume approval.
+    - **`approval` and `workspace`.** A join intent for the seat's conversation in `awaiting_approval` or `choosing_workspace`. There is no past-window resume approval (seam change, 2026-12-21).
     - **`late_launch`.** A seat `uncertain` after a missed join deadline. The prompt states the observed cause from the journal and probe: consent confirmed, consent not seen, process absent, or cause unknown. It never guesses that a consent screen exists (round 2, Directive 6 note). Choices:
       - inspect (navigation, not an answer), by backend (round 3, note 5): for `terminal`, the exact `seat attach` command on its machine; for `attended`, "look at the terminal running `agent-bus start --seat S` on <machine>", plus the pinned `session stop` if that terminal is gone;
       - restart;
@@ -213,8 +213,8 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
   - Source: FR-009, FR-010; lead decision Q2; ruling #225 card 2.
 - **AD-10 Restart through mission B (R-14). Built after B.**
   - **New starts use the recorded conversation** (round 1, blocker 5). `start --new` on a seat whose recorded `conversation_ref` has never joined uses it, instead of minting one (`internal/membership/seat_start.go:128`). Binding no longer overwrites it.
-  - **`start --resume`** (`resumeSeat`, `internal/membership/seat_join.go:18`) accepts a seat whose recorded conversation has a session that mission B's resume entry point accepts: away, gone, or rule-retired within the window. That replaces today's "prior launch-bound joined intent" guard. Past the window, B's join approval intent appears as an `approval` question.
-  - **`seat restart --seat S [--launch L --epoch E]`** is `start --resume`, or, for a session retired by removal or revocation, a fresh conversation on the same seat followed by `start --new`. The output says the old identity could not resume.
+  - **`start --resume`** (`resumeSeat`, `internal/membership/seat_join.go:18`) accepts a seat whose recorded conversation has a session that mission B's resume entry point accepts: away, gone, or rule-retired within the 7-day window. That replaces today's "prior launch-bound joined intent" guard. **Past the window there is no approval question** (Kent's decision, relayed by the lead, 2026-12-21 (m-8ofdavaz5zp03r2ieemhz1ed69)): the session can't resume, and the shared mode decision treats the seat as needing a fresh enrolment.
+  - **`seat restart --seat S [--launch L --epoch E]`** is `start --resume`. For a session retired by removal or revocation, or one past the resume window, it records a fresh conversation on the same seat (`seat.configure`) and runs `start --new`. The output says the old identity could not resume.
   - **Ownership.** Mission B owns the session side; C owns `resumeSeat` and its seat guards (m-mdqc074flwnearqyq67nxrd3j3).
   - Source: FR-008; C-002.
 - **AD-11 Repos in project policy (R-12, round 1 note 17).**
@@ -256,7 +256,7 @@ Added 2026-12-21 under Kent's instruction relayed by the lead (m-q9l8dlvwuskbt61
 | Health | `seat_unready` from the join deadline or exhausted absence (AD-8) | The lead: what to do about the alert |
 | Questions | Which questions exist, their choices, approvers, launch pins and operator-profile rendering (AD-9). Authority is enforced by the target operation. | The operator picks a choice. The agent relays the question verbatim and never chooses. |
 | Channel boundary | Which boundary a seat gets (polls by hand, awaiting a prompt, or channel confirmed), with no placeholder command (AD-13) | The agent answers a real prompt with one attach |
-| Restart | Resumable or not, past the window or not, removed or not: decided by `resumeSeat` and mission B's entry point, and returned as a result or a question (AD-10) | The operator approves a past-window resume, or stops the seat |
+| Restart | Resumable, or fresh enrolment (past the window, removed or revoked): decided by `resumeSeat` and mission B's entry point, and returned as a result (AD-10) | The operator chooses restart or stop |
 | Launch print | The workspace source and `workspace_mismatch` (AD-12) | None |
 | Repos | Validation, ordering, the digest split, serving at attach (AD-11) | The operator authors the list |
 
@@ -377,7 +377,7 @@ No charter violations.
 - **Relevant requirements**: FR-003, FR-004, FR-013; C-005
 - **Affected surfaces**: `internal/membership/seats.go`, `shapes.go`, `seat_start.go`, `seat_join.go` (conversation uniqueness at reservation), `intents.go`; `internal/governance` (`IssueSeatGrant`, grant `basis`)
 - **Sequencing/depends-on**: IC-01, IC-02, IC-04
-- **Risks**: the seat grant must not widen past-window resumes (AD-3 limits). `acknowledge.go` is left unchanged because the grant is an ordinary one.
+- **Risks**: the seat grant must stay scoped to the seat's own conversations (AD-3 limits). `acknowledge.go` is left unchanged because the grant is an ordinary one.
 
 ### IC-06 — `seat add` and `launch print`
 - **Purpose**: one command creates everything and prints one rendered launch line; `launch print` refuses a mismatched workspace.

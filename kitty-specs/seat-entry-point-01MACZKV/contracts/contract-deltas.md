@@ -64,7 +64,6 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
   - when the provider exits, the seat goes back to `vacant` through absent evidence;
   - an approval role with `role_approval` succeeds;
   - an approval role without it is refused as today (positive control);
-  - a past-window resume still raises the operator approval intent;
   - duplicate conversation across seats, and concurrent reservation, are refused;
   - an attended exit takes the explicit-stop path even with a current lease;
   - a reused process id, or a different boot id, reads as absent; a failed probe reads as unknown;
@@ -201,7 +200,7 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
 - The `start --resume` guard text in surfaces.md.
 - Vectors:
   - restart within the window keeps the same session id;
-  - past the window: an `approval` question, then `project configure --approve-intent` completes it;
+  - past the window: no question; a fresh conversation on the same seat and a new start (seam change 2026-12-21);
   - a removed session gets a new conversation on the same seat;
   - an adopted seat binds at its first resume.
 - Freeze row.
