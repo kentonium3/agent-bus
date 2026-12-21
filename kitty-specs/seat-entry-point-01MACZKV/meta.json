@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/seat-entry-point",
+  "created_at": "2026-12-21T19:00:23.624941+00:00",
+  "flattened": false,
+  "friendly_name": "Seat entry point",
+  "mid8": "01MACZKV",
+  "mission_base_sha": "e7ddbda88e2a638a83517c2e51fc8445f20d3ee3",
+  "mission_branch": "kitty/mission-seat-entry-point-01MACZKV",
+  "mission_id": "01MACZKV71E2B9PWKPJ726NC6S",
+  "mission_number": null,
+  "mission_slug": "seat-entry-point-01MACZKV",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Adding a seat today takes nine manual steps and host scripts that live outside agent-bus (agent-bus#225, #237). This mission gives the operator one command or /agent-bus flow that creates the seat's conversation, workspace, wake config and autostart entry, records the workspace approval and prints one launch line, with the enrol prompt carried by the bus; shows requested, launched and enrolled seat states so health checks stop alerting on seats never started; and routes restart and re-enrolment through the same flow with numbered operator questions, reusing mission B's resume.",
+  "purpose_tldr": "Add, start, restart and re-enrol an agent seat through one operator flow, with seat states the bus can see.",
+  "slug": "seat-entry-point-01MACZKV",
+  "target_branch": "feat/seat-entry-point",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
