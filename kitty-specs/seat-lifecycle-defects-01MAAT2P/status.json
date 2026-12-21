@@ -31,7 +31,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Contracts K-1..K-13; 42 expected product failures mapped to WP02/04/05/06",
-        "Round 2: Codex R1 findings folded; expiry stays optional until WP06 (orchestrator call)"
+        "Round 2: Codex R1 findings folded; expiry stays optional until WP06 (orchestrator call)",
+        "Round 3 (lead-approved, narrow): Codex R2 findings fixed in f0a40d65"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
