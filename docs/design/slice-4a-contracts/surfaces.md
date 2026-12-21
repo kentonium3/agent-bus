@@ -227,10 +227,10 @@ with no command. Server refusals pass through with `isError: true`.
 Continuity acknowledgement stays CLI-only in 4a. A fresh continuity
 rejoin with only a stale acknowledgement resumes on a verified `joined`
 result without waiting (slice 1 D97). When a saved `awaiting_acknowledgement`
-receipt is replayed, attach shows the updated policy once, with the exact
-CLI command and no nonce, then exits 2 with `acknowledgement_required`;
-after acknowledgement, restarting attach completes the rejoin of the
-original session. Neither path requests fresh channel confirmation;
+receipt is replayed, attach settles it, keeps the stored session and pending
+bearer, and continues with ordinary refresh and rejoin. Attach shows and
+sends nothing from the receipt. A stale acknowledgement stays stale and the
+session gets the ordinary reminder. Neither path requests fresh channel confirmation;
 confirmation follows only the process-start rule (slice 1 D102). Apart from
 the `expiry` object a continuity join with a non-null session carries
 (slice 1 D103), the existing join and acknowledge result shapes remain frozen.

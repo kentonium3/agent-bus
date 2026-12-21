@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "mission_slug": "mission-a-followups-01MAD107",
+  "mission_id": "01MAD1074828RHT2ACQEAK5DYM",
+  "mission_branch": "kitty/mission-mission-a-followups-01MAD107",
+  "target_branch": "feat/mission-a-followups",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01",
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-4a-contracts/surfaces.md",
+        "docs/design/slice-4a-contracts/vectors/wake-notify.json",
+        "internal/contracttest/gates/testdata/freeze-rows.txt",
+        "internal/wake/attach_terminal_test.go",
+        "internal/wake/policy_wait_test.go",
+        "internal/wake/supervisor.go"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-21T20:01:40.810124+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "0fc97b2369d2a2aeb8b565f55bfd1eb9561e1c00"
+}
