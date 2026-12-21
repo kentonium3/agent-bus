@@ -2,15 +2,23 @@ package install
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -246,9 +254,13 @@ func TestLaunchPrintOutputHasNoSecrets(t *testing.T) {
 			t.Run(fmt.Sprintf("%s-json-%t-secret-leak", name, asJSON), func(t *testing.T) {
 				wake := filepath.Join(tempInstallRoot(t), "wake.json")
 				args := []string{"--wake-config", wake}
+				workspace := []string{"--workspace", t.TempDir()}
 				var expectedCommand string
-				if name != "new" {
-					data := launchData(t, args...)
+				if name == "new" {
+					args = append(args, workspace...)
+				} else {
+					// Later runs read the recorded workspace past the planted bearer store.
+					data := launchData(t, append(args, workspace...)...)
 					expectedCommand = data["command"].(string)
 				}
 				if name == "resume" {
@@ -305,5 +317,277 @@ func TestLaunchPrintOutputHasNoSecrets(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Risk: launch print binds the directory it runs from as the seat's workspace
+// (#231 defect 5), or, without a record, silently picks another default.
+func TestLaunchPrintNeverUsesCurrentDirectory(t *testing.T) {
+	launchFixture(t)
+	recorded := t.TempDir()
+	wake := filepath.Join(tempInstallRoot(t), "wake.json")
+	launchData(t, "--wake-config", wake, "--workspace", recorded)
+	t.Chdir(t.TempDir())
+	if got := launchData(t, "--wake-config", wake, "--resume")["workspace"]; got != platform.ToContractPath(recorded) {
+		t.Fatalf("resume from an unrelated directory used workspace %v, want the recorded %q", got, recorded)
+	}
+	fresh := filepath.Join(tempInstallRoot(t), "fresh.json")
+	exit, out, _ := launchCLI("--wake-config", fresh, "--json")
+	var envelope struct {
+		Code contract.Code
+		Data any
+	}
+	maintenanceOK(t, json.Unmarshal(out, &envelope))
+	if exit == 0 || envelope.Code != contract.CodeWorkspaceUnknown || envelope.Data != nil {
+		t.Fatalf("no workspace source was not refused: exit %d: %s", exit, out)
+	}
+	requireMissing(t, fresh)
+}
+
+// Risk: the D100 source order is wrong for a resumed conversation (a bus seat
+// workspace is ignored, a refused lookup reads as "no seat", the unverified
+// warning is lost or follows the pasteable line, a stale record is replaced),
+// or the lookup uses authority beyond the conversation's session bearer: after
+// a refusal with a lost rotation pending, an unbound client replays session.join
+// (with the base bearer) and promotes a credential (WP09 review r1).
+// cl-launch-workspace-source covers the no-credential path through the binary.
+func TestLaunchPrintWorkspaceSource(t *testing.T) {
+	const session, conversationProject = "s-00000000000000000000000001", "project"
+	for _, tc := range []struct {
+		name      string
+		reply     string // session.status: "seat", "no-seat" or "refused"
+		noRecord  bool
+		explicit  bool
+		removeRec bool
+		want      contract.Code
+		wantSeat  bool
+		warn      bool
+	}{
+		{name: "bus-seat-workspace-wins", reply: "seat", want: contract.CodeUnchanged, wantSeat: true},
+		{name: "confirmed-no-seat-uses-record", reply: "no-seat", want: contract.CodeUnchanged},
+		{name: "refused-uses-record-unverified-without-replay", reply: "refused", want: contract.CodeUnchanged, warn: true},
+		{name: "refused-without-record-refuses", reply: "refused", noRecord: true, want: contract.CodeWorkspaceUnknown},
+		{name: "removed-record-refuses", reply: "no-seat", removeRec: true, want: contract.CodeWorkspaceMissing},
+		{name: "explicit-file-refuses", explicit: true, want: contract.CodeWorkspaceMissing},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			launchFixture(t)
+			local, err := cli.DefaultLocal()
+			maintenanceOK(t, err)
+			cfg, err := local.ReadConfig()
+			maintenanceOK(t, err)
+			seatDir := t.TempDir()
+			var mu sync.Mutex
+			var seen []string // "<path> <bearer>"
+			var ref string
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				defer mu.Unlock()
+				bearer := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+				seen = append(seen, r.URL.Path+" "+bearer)
+				scope := &contract.Scope{Origin: cfg.Origin, Project: conversationProject, Session: session}
+				switch {
+				case r.URL.Path == "/v1/session/join" && len(seen) == 1:
+					// Lose the reply so a rotation stays pending in the bearer store.
+					if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
+						conn.Close()
+					}
+				case r.URL.Path == "/v1/session/status" && tc.reply == "refused":
+					w.WriteHeader(http.StatusUnauthorized)
+					w.Write(contract.RefusalEnvelope("session.status", contract.Refuse(contract.CodeUnauthenticated)))
+				case r.URL.Path == "/v1/session/status":
+					var seat any
+					if tc.reply == "seat" {
+						seat = "desk"
+					}
+					w.Write(contract.Envelope("session.status", contract.Result{Code: contract.CodeOK, Scope: scope, Data: map[string]any{
+						"sessions": []map[string]any{{"id": session, "agent": "a-00000000000000000000000001", "conversation_ref": ref,
+							"project": conversationProject, "role": "worker", "state": "idle", "presence": "idle", "lease_deadline": "2000-01-01T00:00:00.000Z",
+							"retire_deadline": nil, "incarnation": 1, "seat": seat, "last_notified_at": nil}}}}))
+				case r.URL.Path == "/v1/seat/status":
+					w.Write(contract.Envelope("seat.status", contract.Result{Code: contract.CodeOK, Scope: scope, Data: map[string]any{
+						"seat": map[string]any{"id": "desk", "state": "vacant", "hold_epoch": 0, "workspace": platform.ToContractPath(seatDir)}}}))
+				default:
+					w.WriteHeader(http.StatusInternalServerError)
+				}
+			}))
+			ca, cert, key, err := certificates(cfg.Hat, cfg.Origin)
+			maintenanceOK(t, err)
+			pair, err := tls.X509KeyPair(cert, key)
+			maintenanceOK(t, err)
+			server.TLS = &tls.Config{Certificates: []tls.Certificate{pair}}
+			server.Config.ErrorLog = log.New(io.Discard, "", 0)
+			server.StartTLS()
+			t.Cleanup(server.Close)
+			maintenanceOK(t, os.WriteFile(cfg.TrustRootFile, ca, 0600))
+			address := server.Listener.Addr().String()
+			cfg.Connect, cfg.ResponseTimeoutSeconds = &address, 2
+			maintenanceOK(t, local.WriteConfig(cfg, nil))
+
+			record := filepath.Join(t.TempDir(), "record")
+			maintenanceOK(t, os.Mkdir(record, 0700))
+			wake := filepath.Join(tempInstallRoot(t), "wake.json")
+			if tc.noRecord {
+				publication, err := prepareWake(wake)
+				maintenanceOK(t, err)
+				maintenanceOK(t, publication.publish(wake))
+				mu.Lock()
+				ref = publication.ref
+				mu.Unlock()
+			} else {
+				conversation := launchData(t, "--wake-config", wake, "--workspace", record)["conversation_ref"].(string)
+				mu.Lock()
+				ref = conversation
+				mu.Unlock()
+			}
+			mu.Lock()
+			conversation := ref
+			mu.Unlock()
+			sum := sha256.Sum256(ca)
+			store, err := json.Marshal(map[string]any{"schema_version": 1, "origin": cfg.Origin, "hat": cfg.Hat, "trust_root_sha256": hex.EncodeToString(sum[:]),
+				"operator": nil, "base": map[string]string{"id": "c-00000000000000000000000001", "agent": "a-00000000000000000000000001", "bearer": "example-base"},
+				"sessions": []map[string]string{{"conversation_ref": conversation, "session": session, "project": conversationProject, "role": "worker", "bearer": "example-session"}},
+				"pending":  []any{}})
+			maintenanceOK(t, err)
+			maintenanceOK(t, platform.WriteAtomic(filepath.Join(filepath.Dir(local.ConfigFile()), "bearers.json"), store, 0600))
+			if reply, err := cli.NewClient(local, nil).Join(t.Context(), conversation, nil); err != nil || reply.Code != contract.CodeOutcomeUnknown {
+				t.Fatalf("lost rotation fixture: %s, %v", reply.Code, err)
+			}
+			storeBefore, err := os.ReadFile(filepath.Join(filepath.Dir(local.ConfigFile()), "bearers.json"))
+			maintenanceOK(t, err)
+			mu.Lock()
+			seen = nil
+			mu.Unlock()
+			if tc.removeRec {
+				maintenanceOK(t, os.Remove(record))
+			}
+			args := []string{"--wake-config", wake, "--resume"}
+			if tc.explicit {
+				notDir := filepath.Join(t.TempDir(), "file")
+				writeTestFile(t, notDir, "x", 0600)
+				args = append(args, "--workspace", notDir)
+			}
+			wakeBefore, _ := os.ReadFile(wake)
+			checkRequests := func() {
+				t.Helper()
+				mu.Lock()
+				defer mu.Unlock()
+				want := []string{}
+				switch tc.reply {
+				case "seat":
+					want = []string{"/v1/session/status example-session", "/v1/seat/status example-session"}
+				case "no-seat", "refused":
+					want = []string{"/v1/session/status example-session"}
+				}
+				if !slices.Equal(seen, want) {
+					t.Errorf("bus requests %q, want %q", seen, want)
+				}
+				if storeAfter, _ := os.ReadFile(filepath.Join(filepath.Dir(local.ConfigFile()), "bearers.json")); !bytes.Equal(storeBefore, storeAfter) {
+					t.Error("launch print changed the bearer store")
+				}
+			}
+			if tc.want != contract.CodeUnchanged {
+				exit, out, _ := launchCLI(append(args, "--json")...)
+				var envelope struct {
+					Code contract.Code
+					Data map[string]string
+				}
+				maintenanceOK(t, json.Unmarshal(out, &envelope))
+				if exit == 0 || envelope.Code != tc.want || tc.want == contract.CodeWorkspaceMissing && envelope.Data["path"] == "" {
+					t.Fatalf("got exit %d: %s", exit, out)
+				}
+				if after, _ := os.ReadFile(wake); !bytes.Equal(wakeBefore, after) {
+					t.Fatal("a refusal changed the wake file")
+				}
+				checkRequests()
+				return
+			}
+			// One writer for both streams proves the warning precedes the line.
+			var combined bytes.Buffer
+			exit := cli.MainWithHandlers(append([]string{"launch", "print"}, args...), nil, &combined, &combined, Handlers())
+			want := record
+			if tc.wantSeat {
+				want = seatDir
+			}
+			lines := strings.Split(strings.TrimSuffix(combined.String(), "\n"), "\n")
+			warned := len(lines) == 2 && strings.HasPrefix(lines[0], "agent-bus: workspace_unverified: ")
+			if exit != 0 || !strings.Contains(lines[len(lines)-1], strings.TrimPrefix(shellCommand(want, nil, runtime.GOOS == "windows"), "& ")) ||
+				warned != tc.warn || !tc.warn && len(lines) != 1 {
+				t.Fatalf("exit %d, output %q, want workspace %q, warning %t", exit, combined.String(), want, tc.warn)
+			}
+			checkRequests()
+		})
+	}
+}
+
+// Risk: an expired or missing session, or any refusal, is read as "no seat"
+// (plan AD-8 fold), which would let a recorded value pass unverified silently.
+func TestSessionSeatOnlyOkReplyIsAnAnswer(t *testing.T) {
+	ok := func(data string) cli.Reply { return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(data)} }
+	for _, tc := range []struct {
+		name  string
+		reply cli.Reply
+		err   error
+		seat  string
+		known bool
+	}{
+		{"seat", ok(`{"sessions":[{"id":"s1","seat":"desk"}]}`), nil, "desk", true},
+		{"no-seat", ok(`{"sessions":[{"id":"s1","seat":null}]}`), nil, "", true},
+		{"session-expired", cli.Reply{Code: contract.CodeSessionExpired}, nil, "", false},
+		{"unauthenticated", cli.Reply{Code: contract.CodeUnauthenticated}, nil, "", false},
+		{"unreachable", cli.Reply{}, contract.Refuse(contract.CodeBusUnreachable), "", false},
+		{"session-not-listed", ok(`{"sessions":[{"id":"other","seat":null}]}`), nil, "", false},
+	} {
+		if seat, known := sessionSeat(tc.reply, tc.err, "s1"); seat != tc.seat || known != tc.known {
+			t.Errorf("%s: got (%q, %t), want (%q, %t)", tc.name, seat, known, tc.seat, tc.known)
+		}
+	}
+}
+
+// Risk: a shipped skill variant tells an assignee to send progress without
+// --relates-to, so the progress never restarts the inactivity timer and the
+// lead is alerted about live work (K-10, FR-009).
+func TestSkillProgressOnAssignedWorkRelatesToRequest(t *testing.T) {
+	related := 0
+	for _, name := range []string{"shared.md", "claude.md", "codex.md"} {
+		raw, err := os.ReadFile(filepath.Join("skills", "agent-bus", name))
+		maintenanceOK(t, err)
+		doc := string(raw)
+		if strings.Contains(doc, "request ID in the body") {
+			t.Errorf("%s still puts the request ID only in the body", name)
+		}
+		for _, line := range strings.Split(doc, "\n") {
+			if strings.Contains(line, "--kind progress") && !strings.Contains(line, "--program") {
+				if !strings.Contains(line, "--relates-to <REQ>") || strings.Contains(line, "--to ") {
+					t.Errorf("%s: progress example without --relates-to <REQ> alone: %q", name, line)
+				}
+				related++
+			}
+		}
+	}
+	if related == 0 {
+		t.Fatal("no progress example found; the check is vacuous")
+	}
+}
+
+// Risk: recording a workspace in an existing wake file (one install configure
+// wrote) reports "ok", which the result table reserves for a new reference or a
+// replaced command; an existing file is "unchanged" (WP09 review r1).
+func TestLaunchPrintRecordingWorkspaceKeepsUnchanged(t *testing.T) {
+	launchFixture(t)
+	wake := filepath.Join(tempInstallRoot(t), "wake.json")
+	publication, err := prepareWake(wake)
+	maintenanceOK(t, err)
+	maintenanceOK(t, publication.publish(wake))
+	workspace := t.TempDir()
+	exit, out, _ := launchCLI("--wake-config", wake, "--resume", "--workspace", workspace, "--json")
+	var envelope struct{ Code contract.Code }
+	maintenanceOK(t, json.Unmarshal(out, &envelope))
+	raw, err := platform.ReadOwnerFile(wake)
+	maintenanceOK(t, err)
+	var cfg wakeConfig
+	maintenanceOK(t, json.Unmarshal(raw, &cfg))
+	if exit != 0 || envelope.Code != contract.CodeUnchanged || cfg.Workspace != workspace {
+		t.Fatalf("exit %d, recorded %q: %s", exit, cfg.Workspace, out)
 	}
 }
