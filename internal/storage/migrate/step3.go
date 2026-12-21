@@ -32,7 +32,9 @@ func applyFormat3(tx *storage.Tx) error {
 			return err
 		}
 	}
-	return nil
+	// Only a final step is validated by migrate. A later step must not find a
+	// committed format-3 store corrupt, such as a half-scoped approval (D36).
+	return tx.ValidateMigrationTarget(format3)
 }
 
 func stampIdentityRows(bucket *storage.Bucket, family string, source, target *contract.Shape, epoch uint64) error {

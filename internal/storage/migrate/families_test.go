@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -18,11 +17,13 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage/keylayout"
 )
 
-func TestFrozenFormat3MatchesLiveFamilies(t *testing.T) {
+// Risk: strict migration reopen and the live reader disagree on a stored shape,
+// for example a format-4 digest form the live reader rejects (B1).
+func TestFrozenCurrentFormatMatchesLiveFamilies(t *testing.T) {
 	live := Families()
-	frozen, ok := live.MigrationFamilies(3)
+	frozen, ok := live.MigrationFamilies(storage.CurrentFormat)
 	if !ok {
-		t.Fatal("no frozen format-3 registry")
+		t.Fatal("no frozen current-format registry")
 	}
 	byName := make(map[string]storage.Family, len(frozen))
 	for _, family := range frozen {
@@ -35,7 +36,7 @@ func TestFrozenFormat3MatchesLiveFamilies(t *testing.T) {
 		// Capacity is additive on first write, not produced by the 2→3 migration.
 		if want.Additive {
 			if _, exists := byName[want.Name]; exists {
-				t.Errorf("additive family %s appears in frozen format 3", want.Name)
+				t.Errorf("additive family %s appears in the frozen current format", want.Name)
 			}
 			continue
 		}
@@ -164,7 +165,7 @@ func TestFrozenFamilyNamesKindsAndKeyLayouts(t *testing.T) {
 		{"status/counters", "s", record},
 	}
 	v2 := slices.Concat(v1, []definition{{"identity/lockouts", "s", index}, {"governance/programs", "s", record}})
-	for format, want := range map[int][]definition{1: v1, 2: v2, 3: v2} {
+	for format, want := range map[int][]definition{1: v1, 2: v2, 3: v2, 4: v2} {
 		got := frozenFamilies[format]
 		if len(got) != len(want) {
 			t.Fatalf("format %d has %d families, want %d", format, len(got), len(want))
@@ -219,56 +220,42 @@ func TestPre4aFormat3StoreReopensAndRollsBack(t *testing.T) {
 
 	// The frozen format-3 registry at 09628dd inherited the session shape unchanged.
 	oldFamilies := widen(frozenFamilies[3], map[string]*contract.Shape{"membership/sessions": session1})
-	readOnly := storage.Options{ReadOnly: true}
-	store, err := storage.Open(root, oldFamilies, readOnly)
-	must(t, err)
-	defer func() {
-		if store != nil {
-			must(t, store.Close())
-		}
-	}()
-	pending := func(tx *storage.Tx) (delivery, obligation []byte) {
-		bucket := store.Owner("messaging").In(tx)
-		get := func(family string, key []any) []byte {
-			raw, found, err := bucket.Get(family, key)
-			must(t, err)
-			if !found {
-				t.Fatalf("missing %s row", family)
-			}
-			return bytes.Clone(raw)
-		}
-		return get("deliveries", []any{deliveryID}), get("obligations", []any{requestID, assignee})
+	// The old binary strictly reopens only format 3 with its own shapes.
+	oldReader := func() error {
+		return storage.WithMigrationStore(root, oldFamilies, false, func(m *storage.MigrationStore, _ int) error {
+			return m.StrictReopen(3, nil)
+		})
 	}
-	var delivery, obligation []byte
-	must(t, store.View(func(tx *storage.Tx) error {
-		delivery, obligation = pending(tx)
-		for _, check := range []struct {
-			raw          []byte
-			field, value string
-		}{
-			{delivery, "consumption", "pending"}, {obligation, "state", "open"},
-		} {
-			var row map[string]any
-			must(t, json.Unmarshal(check.raw, &row))
-			if row[check.field] != check.value {
-				t.Fatalf("pre-4a fixture %s = %v, want %s", check.field, row[check.field], check.value)
-			}
-		}
-		return nil
-	}))
-	must(t, store.Close())
-	store = nil
-
-	snapshotDir := filepath.Join(parent, "snapshots")
-	must(t, platform.CreateOwnerOnlyDir(snapshotDir))
-	manifest, err := Snapshot(root, snapshotDir)
-	must(t, err)
-	if manifest.FormatVersion != 3 {
-		t.Fatalf("snapshot format = %d, want 3", manifest.FormatVersion)
+	pending := func() (delivery, obligation []byte) {
+		return stoppedRow(t, root, "messaging", "deliveries", []any{deliveryID}),
+			stoppedRow(t, root, "messaging", "obligations", []any{requestID, assignee})
 	}
-	snapshotName, _ := SnapshotFiles(manifest)
+	delivery, obligation := pending()
+	for _, check := range []struct {
+		raw          []byte
+		field, value string
+	}{
+		{delivery, "consumption", "pending"}, {obligation, "state", "open"},
+	} {
+		var row map[string]any
+		must(t, json.Unmarshal(check.raw, &row))
+		if row[check.field] != check.value {
+			t.Fatalf("pre-4a fixture %s = %v, want %s", check.field, row[check.field], check.value)
+		}
+	}
+	assertPending := func(phase string) {
+		if gotDelivery, gotObligation := pending(); !bytes.Equal(gotDelivery, delivery) || !bytes.Equal(gotObligation, obligation) {
+			t.Fatalf("the pending delivery or open obligation changed after %s", phase)
+		}
+	}
+	must(t, oldReader())
 
-	store, err = storage.Open(root, Families(), storage.Options{})
+	// Upgrading takes the format-3 rollback snapshot before any write.
+	result, err := Migrate(root, storage.CurrentFormat, filepath.Join(parent, "snapshots"))
+	must(t, err)
+	assertMigrationSnapshot(t, result, 3)
+
+	store, err := storage.Open(root, Families(), storage.Options{})
 	must(t, err)
 	must(t, store.Update(func(tx *storage.Tx) error {
 		bucket := store.Owner("membership").In(tx)
@@ -290,39 +277,18 @@ func TestPre4aFormat3StoreReopensAndRollsBack(t *testing.T) {
 		return bucket.PutRecord("sessions", []any{assignee}, session)
 	}))
 	must(t, store.Close())
-	store = nil
 
 	must(t, offline(root, false, func(m *storage.MigrationStore, format int) error {
-		if format != 3 {
-			t.Fatalf("store format = %d, want 3", format)
+		if format != storage.CurrentFormat {
+			t.Fatalf("store format = %d, want %d", format, storage.CurrentFormat)
 		}
 		return m.StrictReopen(format, nil)
 	}))
-	store, err = storage.Open(root, Families(), readOnly)
-	must(t, err)
-	assertPending := func(phase string) {
-		must(t, store.View(func(tx *storage.Tx) error {
-			gotDelivery, gotObligation := pending(tx)
-			if !bytes.Equal(gotDelivery, delivery) || !bytes.Equal(gotObligation, obligation) {
-				t.Fatalf("the pending delivery or open obligation changed after %s", phase)
-			}
-			return nil
-		}))
-	}
 	assertPending("strict reopen")
-	must(t, store.Close())
-	store = nil
+	refusal(t, oldReader(), contract.CodeMigrationRequired)
 
-	store, err = storage.Open(root, oldFamilies, readOnly)
-	var refusal *contract.Refusal
-	wantData := map[string]any{"bucket": "membership", "family": "sessions"}
-	if !errors.As(err, &refusal) || refusal.Code != contract.CodeRecordCorrupt || !reflect.DeepEqual(refusal.Data, wantData) {
-		t.Fatalf("old reader after declaration: got %+v, want record_corrupt for membership/sessions", err)
-	}
-
-	copySnapshot(t, filepath.Join(snapshotDir, snapshotName), storePath)
-	store, err = storage.Open(root, oldFamilies, readOnly)
-	if err != nil {
+	copySnapshot(t, *result.Snapshot, storePath)
+	if err := oldReader(); err != nil {
 		t.Fatalf("old reader after snapshot restore: %v", err)
 	}
 	assertPending("snapshot restore")

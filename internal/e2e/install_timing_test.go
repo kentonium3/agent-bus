@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 func TestInstallApplyTiming(t *testing.T) {
@@ -21,7 +22,7 @@ func TestInstallApplyTiming(t *testing.T) {
 	assertOIPopulation(t, r.status(t))
 	r.installPrevious(t)
 
-	update := r.release(t, "0.5.0", 3, format3)
+	update := r.release(t, "0.5.0", storage.CurrentFormat, format3)
 	args, digest := r.applyArgs(t, update)
 	start := time.Now()
 	r.installer.run(t, "apply format-3 release at OI-56 scale", 0, contract.CodeRestartRequired, args...)

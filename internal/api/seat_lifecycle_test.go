@@ -187,7 +187,7 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 		if err := store.View(func(tx *storage.Tx) error {
 			meta, err := tx.Meta()
 			generation = meta.Generation
-			if meta.FormatVersion != 3 {
+			if meta.FormatVersion != storage.CurrentFormat {
 				t.Errorf("store format = %d", meta.FormatVersion)
 			}
 			return err

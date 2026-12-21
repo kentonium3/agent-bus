@@ -57,9 +57,15 @@ func applyFixtureChild(ctx context.Context, _ string, args ...string) ([]byte, e
 		case "--journal":
 			return []byte(`{"code":"ok"}`), nil
 		case "--plan":
-			return []byte(`{"code":"unchanged","data":{"from_version":3,"to_version":3}}`), nil
+			format, err := migrate.ReadFormat(args[4])
+			return fmt.Appendf(nil, `{"code":"unchanged","data":{"from_version":%[1]d,"to_version":%[1]d}}`, format), err
 		case "--root":
-			_, err := migrate.MigrateContext(ctx, args[3], 3, filepath.Join(args[3], "snapshots"))
+			// The fake release binary writes format 3 and keeps a store already at a newer format.
+			format, err := migrate.ReadFormat(args[3])
+			if err != nil {
+				return nil, err
+			}
+			_, err = migrate.MigrateContext(ctx, args[3], max(3, format), filepath.Join(args[3], "snapshots"))
 			return nil, err
 		}
 	}

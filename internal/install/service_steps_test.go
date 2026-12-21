@@ -129,7 +129,8 @@ func newServiceApply(t *testing.T, format int, state service.State, manager stri
 		return nil
 	}
 	useApplyChild(t, applyFixtureChild)
-	opts, plan := rollbackApplyOptions(t, f.root, f.bus, "1.0.0", 3)
+	// Like applyFixtureChild, the release writes format 3 unless the store is newer.
+	opts, plan := rollbackApplyOptions(t, f.root, f.bus, "1.0.0", max(3, format))
 	return m, f, opts, plan
 }
 

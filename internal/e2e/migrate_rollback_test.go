@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 func migrationRehearsalBinaries(t *testing.T) (format2, format3, moduleRoot string) {
@@ -38,9 +40,9 @@ func migrateForRehearsal(t *testing.T, current actor, root string) (rehearsalSna
 		Snapshot    string
 	}
 	decodeData(t, reply, &result)
-	if result.FromVersion != 2 || result.ToVersion != 3 || len(result.Steps) != 1 ||
+	if result.FromVersion != 2 || result.ToVersion != storage.CurrentFormat || len(result.Steps) != storage.CurrentFormat-2 ||
 		result.Steps[0].From != 2 || result.Steps[0].To != 3 {
-		t.Fatal("expected one applied migration step from format 2 to 3")
+		t.Fatal("expected adjacent migration steps from format 2 to the current format")
 	}
 	snap := rehearsalSnapshot{Snapshot: filepath.Base(result.Snapshot)}
 	if !strings.HasPrefix(snap.Snapshot, "store-f2-") {
