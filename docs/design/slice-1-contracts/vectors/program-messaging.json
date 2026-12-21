@@ -12823,7 +12823,7 @@
                     "id": "d-example0000000000000000001",
                     "message": "m-example0000000000000000001",
                     "recipient": "s-example0000000000000000001",
-                    "consumption": "pending",
+                    "consumption": "acknowledged",
                     "handover": "not_handed",
                     "claim_epoch": 0,
                     "handover_epoch": 0,

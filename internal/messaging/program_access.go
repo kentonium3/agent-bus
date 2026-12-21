@@ -38,8 +38,11 @@ func (s *Service) programAcknowledged(tx *storage.Tx, sessionID string, p Progra
 	return ok && digest == p.Digest, err
 }
 
-// eligible checks a recipient against the program policy loaded in the same transaction.
-func (s *Service) eligible(tx *storage.Tx, sessionID string, p ProgramPolicy, now time.Time) (bool, error) {
+// admitted reports whether a session may receive program content: a live
+// lease and program admission for its project and role. No acknowledgement
+// standing is needed, so a message addressed to the seat is never hidden
+// (AD-5); project standing gates nothing (AD-4).
+func (s *Service) admitted(tx *storage.Tx, sessionID string, p ProgramPolicy, now time.Time) (bool, error) {
 	if p.ID == "" {
 		return false, nil
 	}
@@ -48,19 +51,13 @@ func (s *Service) eligible(tx *storage.Tx, sessionID string, p ProgramPolicy, no
 		return false, err
 	}
 	deadline, err := contract.ParseTime(session.LeaseDeadline)
-	if err != nil || !deadline.After(now) {
-		return false, err
-	}
-	standing, err := s.deps.Standing.Standing(tx, sessionID)
-	if err != nil || !standing.Current {
-		return false, err
-	}
-	return s.programAcknowledged(tx, sessionID, p)
+	return err == nil && deadline.After(now), err
 }
 
-// access checks an authorized session. Writes enter after the grant and
-// project standing checks, while reads check project standing here.
-func (s *Service) access(c *op.Call, programID string, read bool) (ProgramPolicy, error) {
+// access is the participant gate for the caller of program send, reply and
+// history: admitted to the program, with a current program acknowledgement.
+// The refusal names the stale party only in data.stale (FR-005).
+func (s *Service) access(c *op.Call, programID string) (ProgramPolicy, error) {
 	if s.deps.Programs == nil {
 		return ProgramPolicy{}, errors.New("programs not wired")
 	}
@@ -79,18 +76,15 @@ func (s *Service) access(c *op.Call, programID string, read bool) (ProgramPolicy
 	if !ok || !admission.Admits(p.Projects, p.RoleFilter, caller.Project, caller.Role) {
 		return ProgramPolicy{}, contract.Refuse(contract.CodeNotMember)
 	}
-	if read {
-		if err := s.requireStanding(c); err != nil {
-			return ProgramPolicy{}, err
-		}
-	}
 	acknowledged, err := s.programAcknowledged(c.Tx, sessionID, p)
 	if err != nil {
 		return ProgramPolicy{}, err
 	}
 	if !acknowledged {
-		command := programInspectCommand(caller.ConversationRef, "program:"+programID)
-		return ProgramPolicy{}, contract.Refuse(contract.CodeAcknowledgementRequired).WithCommand(command)
+		scope := "program:" + programID
+		command := programInspectCommand(caller.ConversationRef, scope)
+		stale := []data{{"session": sessionID, "role": caller.Role, "scope": scope}}
+		return ProgramPolicy{}, contract.Refuse(contract.CodeAcknowledgementRequired).WithData(data{"stale": stale}).WithCommand(command)
 	}
 	return p, nil
 }
