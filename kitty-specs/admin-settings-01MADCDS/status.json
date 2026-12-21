@@ -1,7 +1,7 @@
 {
-  "event_count": 25,
-  "last_event_id": "01MADG7B4XKDN8Z8B506H9F4WS",
-  "materialized_at": "2026-12-21T23:50:38.937813+00:00",
+  "event_count": 27,
+  "last_event_id": "01MADGKSHBM6BF8SK0FFBWSZXX",
+  "materialized_at": "2026-12-21T23:57:26.955407+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,27 +13,28 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 12
   },
   "work_packages": {
     "WP01": {
-      "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
       "force_count": 2,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MADG7B4XKDN8Z8B506H9F4WS",
-      "last_transition_at": "2026-12-21T23:50:38.937813+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MADGKSHBM6BF8SK0FFBWSZXX",
+      "last_transition_at": "2026-12-21T23:57:26.955407+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-21T23:38:31Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3711788 – Out-of-map edit: internal/buildgate/gates_test.go gains the size budget (634, measured) and import edges for the new package. Implementer: Claude Fable 5.2, commit d05a3fb2.",
         "Ready for review: d05a3fb2",
         "Round 1 findings fixed: 9190e0f6",
-        "- 2026-12-21T23:49:54Z – codex:gpt-6.2-astra:reviewer-renata – shell_pid=201647 – Codex review round 2 on 9190e0f6: REJECT, 2 blockers (denied open reported as unsafe_mode; hat pattern failure hides hat_mismatch). Two-round cap reached; closing decision is with the lead."
+        "- 2026-12-21T23:49:54Z – codex:gpt-6.2-astra:reviewer-renata – shell_pid=201647 – Codex review round 2 on 9190e0f6: REJECT, 2 blockers (denied open reported as unsafe_mode; hat pattern failure hides hat_mismatch). Two-round cap reached; closing decision is with the lead.",
+        "Lead decision A applied: 4ec8eef1"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -43,15 +44,15 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 277540,
-      "shell_pid_created_at": "1797897032.0",
+      "role": "reviewer",
+      "shell_pid": 384298,
+      "shell_pid_created_at": "1797897435.54",
       "subtasks": {
-        "T001": "planned",
-        "T002": "planned",
-        "T003": "planned",
-        "T004": "planned",
-        "T005": "planned"
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
       }
     },
     "WP02": {
@@ -109,7 +110,8 @@
       "last_event_id": "01MADERSMCKGC70PGX55CH292E",
       "last_transition_at": "2026-12-21T23:25:13.740090+00:00",
       "notes": [
-        "- 2026-12-21T23:41:46Z – unknown – From the WP01 review: evaluate warnings for every known project, including projects with no entry in the settings file (FR-004)."
+        "- 2026-12-21T23:41:46Z – unknown – From the WP01 review: evaluate warnings for every known project, including projects with no entry in the settings file (FR-004).",
+        "- 2026-12-21T23:50:41Z – unknown – Lead decision m-3ki6gg2qtx24d8ep79672ld2lc: the unsafe_mode message also names the owner check, since the permission command alone can't repair a file owned by another account. The WP01 failure data holds only the path. Don't change internal/platform for it."
       ]
     },
     "WP09": {
