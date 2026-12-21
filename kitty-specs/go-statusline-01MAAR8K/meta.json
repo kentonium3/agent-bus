@@ -1,0 +1,51 @@
+{
+  "accept_commit": "e8aa6c1986c578e7afdd7903d26230e2e71a5fc6",
+  "acceptance_history": [
+    {
+      "accept_commit": "e8aa6c1986c578e7afdd7903d26230e2e71a5fc6",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-20T23:22:54.592162+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "a3329a4e3a7a5a300cb0645906e43acdae955310",
+      "path_conventions_waived": {
+        "reason": "Go repository layout: spec-kitty path conventions (src/, tests/) do not apply; known registry row (spec-kitty#2330)"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-20T23:22:54.592162+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "a3329a4e3a7a5a300cb0645906e43acdae955310",
+  "baseline_merge_commit": "2fa2914bc0df525097e3fffba202c0fb73cf975d",
+  "create_return_branch": "feat/go-statusline",
+  "created_at": "2026-12-20T22:13:25.830838+00:00",
+  "flattened": true,
+  "friendly_name": "Go status line",
+  "merged_at": "2026-12-20T23:23:12.152896+00:00",
+  "merged_commit": "49a056c1836acce4a2f01e239ae99608a0dfa917",
+  "mid8": "01MAAR8K",
+  "mission_base_sha": "2fa2914bc0df525097e3fffba202c0fb73cf975d",
+  "mission_branch": "kitty/mission-go-statusline-01MAAR8K",
+  "mission_id": "01MAAR8KNBCCZQJ7892W0FDTT9",
+  "mission_number": 25,
+  "mission_slug": "go-statusline-01MAAR8K",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "The Claude Code status line on every machine still calls the retired Python client, so every Go session shows 'not joined' (agent-bus#223). The Go client has no statusline command. Add one that reads Claude's status-line JSON, maps session_id to the conversation, and prints one short line with project, role and wake or presence, without renewing the session lease and tolerating a stopped controller.",
+  "purpose_tldr": "Add a read-only agent-bus statusline command so Claude Code status lines show Go bus sessions correctly.",
+  "slug": "go-statusline-01MAAR8K",
+  "status_phase": "1",
+  "target_branch": "feat/go-statusline",
+  "topology_decision": {
+    "code_lane_count": 3,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 3
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-20T22:29:53.336003+00:00"
+}

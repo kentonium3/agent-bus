@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#192": {
+      "evidence_ref": "context-only citation in tasks/WP02 (source of freeze row D93); delivered by PR 235, owes this mission no work",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

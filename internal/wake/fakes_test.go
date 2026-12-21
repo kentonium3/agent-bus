@@ -691,3 +691,45 @@ func approvalFixture(id string) []object {
 		{"number": 2, "label": "Wait for approval", "command": nil, "approver": "agent"},
 	}
 }
+
+// quiet fails if the attach process sends any MCP message within window. It
+// guards negative claims ("no new confirmation prompt") without ever blocking
+// past the window, so a regression fails fast instead of hanging the package.
+func (p *testPeer) quiet(window time.Duration) {
+	p.t.Helper()
+	select {
+	case msg, ok := <-p.messages:
+		if !ok {
+			p.t.Fatal("peer stdout closed while expecting no message")
+		}
+		p.t.Fatalf("unexpected MCP message %q", msg.Method)
+	case <-time.After(window):
+	}
+}
+
+// quietWindow covers two confirmation checks (a quarter attach-second each),
+// one heartbeat and a scheduling allowance. A prompt for a session without a
+// launch binding is a local notification with no bus round-trip, so a prompt
+// the old rule would send has time to appear.
+func (p *testPeer) quietWindow() time.Duration {
+	p.t.Helper()
+	return p.bus.second/2 + time.Duration(p.bus.heartbeat)*p.bus.second + 250*time.Millisecond
+}
+
+// awaitCandidateConsumed waits, with a local deadline, until the attach process
+// has read (and so removed) the confirmation answer file. Successive answers
+// overwrite one file, so a test must wait for each to be compared.
+func awaitCandidateConsumed(t *testing.T, state string, within time.Duration) {
+	t.Helper()
+	path := filepath.Join(state, "channel", conversation+".nonce")
+	deadline := time.Now().Add(within)
+	for {
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			return
+		}
+		if !time.Now().Before(deadline) {
+			t.Fatal("the attach process did not consume the confirmation answer")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}

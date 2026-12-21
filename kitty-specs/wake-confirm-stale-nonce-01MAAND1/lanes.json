@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "mission_slug": "wake-confirm-stale-nonce-01MAAND1",
+  "mission_id": "01MAAND1089WQ3GVZTB425VWPY",
+  "mission_branch": "kitty/mission-wake-confirm-stale-nonce-01MAAND1",
+  "target_branch": "feat/wake-confirm-stale-nonce",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01",
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "internal/cli/agent_instructions_test.go",
+        "internal/contracttest/gates/testdata/freeze-rows.txt",
+        "internal/install/skills/agent-bus/claude.md",
+        "internal/wake/attach_test.go",
+        "internal/wake/confirm_test.go",
+        "internal/wake/fakes_test.go",
+        "internal/wake/launch_attach_test.go",
+        "internal/wake/supervisor.go"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-20T21:46:48.951033+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "38bb6bf64b943babf75f57401a05c2583fc7c5cb"
+}

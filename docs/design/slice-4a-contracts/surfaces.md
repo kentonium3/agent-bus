@@ -10,6 +10,7 @@ inherited catalogue and adds the following routes.
 |---|---|---|---|---|
 | `wake.configure` | `POST /v1/wake/configure` | session | yes | 200 |
 | `wake.status` | `GET /v1/wake/status` | session or operator | no | 200 |
+| `wake.self` | `GET /v1/wake/self` | session | no | 200 |
 
 ## Wake preferences
 
@@ -81,6 +82,70 @@ method and size checks, and `busy` with the retry hint. Configure uses the
 class. Both CLI commands preserve server envelopes and use the existing CLI
 usage, credential, transport and uncertainty rules for a keyed write or unkeyed
 read.
+
+## Wake self read and the status line
+
+`GET /v1/wake/self` serves a session its own presence and wake readiness for
+the provider's status line (agent-bus#223). It is a pure read: it renews no
+session and changes no session or lease record, so a seat whose status line
+keeps being redrawn still lapses on schedule. The shared authentication
+bookkeeping (for example, clearing an earlier failure for the same peer) and
+telemetry apply to it as to every request, so the store generation can still
+advance. A passed lease is refused with `session_expired` and the sweep owns
+the transition.
+
+The query is a closed empty object. There is no selector: the bearer is the
+only subject, and any query member is refused as `request_invalid` with
+pointer `""` and reason `unknown_member`, the same for a live peer's session
+id as for a missing one. The result data is `presence` (`idle` or `working`) and
+`readiness`, the slice-1 readiness observation view or null, with origin and
+project scope. Refusals are `unauthenticated`, `session_expired`,
+`not_member` (a departed caller), `forbidden` (a wrong bearer kind),
+`request_invalid`, `busy` and the inherited `method_not_allowed`,
+`request_too_large` and `internal_error`. It uses the `agent` lockout class,
+which it shares with every route that accepts only session or base bearers.
+Routes that also accept the operator bearer, such as `wake.status`, use the
+`shared` class.
+
+`agent-bus statusline` takes no options apart from the global `--json`. It
+reads the provider's status-line JSON on standard input, up to 64 KiB, with a
+read that cancellation can interrupt. It uses only `session_id`, which must
+match the conversation-ref grammar. A leading UTF-8 byte order mark and
+surrounding whitespace, including CRLF, are accepted. Oversized or malformed
+input, any data after the one JSON object, or an invalid id means not joined.
+It prints one line of at most 80 characters and always exits 0 with nothing
+on standard error. `--json` carries the line only, as data `{"line"}`.
+
+| Local state | Remote outcome | Line |
+|---|---|---|
+| none | not called | `agent-bus: not joined` |
+| pending join, no session | not called | `agent-bus: joining <project>`, or `agent-bus: joining` without a project |
+| session | ok, readiness ready and fresh | `agent-bus: <project> <role> · <presence> · wake ready` |
+| session | ok, otherwise | `agent-bus: <project> <role> · <presence> · wake not ready` |
+| session | `session_expired`, `not_member` or `unauthenticated` | `agent-bus: <project> <role> · not live` |
+| session | anything else, a timeout, or a local tuple mismatch (nothing sent) | `agent-bus: <project> <role> · bus unreachable` |
+
+With a session it sends at most one `wake.self` request, without rotation, to
+the destination its stored credential was provisioned for, and gives up after
+2 seconds. Over 80 characters, the project and then the role are shortened
+with `…` and the status suffix is kept whole. After an `unauthenticated` reply
+it writes a local marker, `<state>/statusline/<conversation>`, atomically with
+mode 0600, holding the session id, the SHA-256 digest of the refused bearer
+(the digest the bus stores, never the bearer) and the time. While the marker
+is younger than 5 minutes and names the same session id and bearer digest,
+the line is `not live` and nothing is sent. Any other marker is cleared, so a
+renewal or rejoin that stores a new bearer is checked on the next run, while
+an unrelated write to the credential store keeps the back-off. Runs for one
+conversation take turns on a local lock file,
+`<state>/statusline-lock/<conversation>.lock`, so overlapping redraws send at
+most one request before the marker exists; a run whose time is spent sends
+nothing and does not wait for the lock. Each `unauthenticated` reply the
+status line receives and records therefore stops it for 5 minutes for that
+stored bearer. A refusal the bus counted but whose reply never arrived (the
+provider ended the run first), or a marker that could not be written, does not
+stop the next run, so it can add another failure; several sessions on one
+machine can each add one. The marker
+and the lock file are its only writes, and neither holds a bearer.
 
 ## Notifications
 

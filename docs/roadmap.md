@@ -22,7 +22,7 @@ The operator set promises and waits as the first item on 2026-12-15, and on 2026
 | Item | What it is | Link |
 |---|---|---|
 | 1. Promises and waits | Treat waiting as a state of its own rather than as silence, and detect stalls across all of it: stall detection becomes part of this item, so an agent waiting on an external event never stalls silently. | [issue 114](../../../issues/114) |
-| 2. Go status line | Show each agent's bus status in its status line. Today the status line still calls the retired Python client, so sessions on this bus show "not joined". | [issue 223](../../../issues/223) |
+| 2. Go status line | Show each agent's bus status in its status line. `agent-bus statusline` reads it through a read that never renews the lease. Each machine's `statusLine` setting moves to the Go binary as an operator step. | [issue 223](../../../issues/223) |
 | 3. Single entry point | `/agent-bus` becomes the one way to start, restart or re-enrol an agent. Local state holds only enough to reach the control suite, and the control suite completes enrolment through numbered operator questions. Related: rejoining after a pause ([issue 231](../../../issues/231)) and stale project instructions ([issue 232](../../../issues/232)). | [issue 225](../../../issues/225) |
 | Promised Outcomes RFC | A request for comments; not public yet. | no public issue yet |
 | Decisions RFC | A request for comments; not public yet. | no public issue yet |

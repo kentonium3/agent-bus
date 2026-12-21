@@ -492,6 +492,7 @@
             "wake.configure",
             "wake.handover_claim",
             "wake.handover_confirm",
+            "wake.self",
             "wake.status",
             "work.assign",
             "work.begin",

@@ -674,11 +674,12 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 					s.readiness(ctx, session, timing, challenge)
 				})
 			}
-		} else if initial || found || expired {
-			if readiness != nil {
-				readiness.stop()
-				readiness = nil
-			}
+		} else if initial || expired {
+			// A non-matching answer was already removed by TakeNonce and is
+			// discarded. Prompts go out only on the first check of each live
+			// attachment and on launch-bound expiry (agent-bus#192, D93). Neither
+			// can follow a confirmation, which clears the handle, so no reporter
+			// is running here.
 			var code contract.Code
 			confirmation, code = s.challenge(ctx, session, initial && session.currentChallenge, timing.heartbeat)
 			return code
