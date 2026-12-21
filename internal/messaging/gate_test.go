@@ -2,9 +2,7 @@ package messaging
 
 import (
 	"reflect"
-	"testing"
 
-	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -44,26 +42,6 @@ func (f *messagingTest) assertRowsUnchanged(before map[string][]storedRow) {
 	}
 }
 
-func setCurrent(f *messagingTest, current bool) {
-	f.service.SetStanding(&fakeStanding{StandingFunc: func(*storage.Tx, string) (SessionStanding, error) {
-		return SessionStanding{Current: current}, nil
-	}})
-}
-
 func discussionBody(kind string, to ...string) data {
 	return data{"kind": kind, "to": to, "body": "Example message.", "session": leadID, "project": exampleProject}
-}
-
-func TestStaleStandingAllowsReads(t *testing.T) {
-	f := newWorkTest(t)
-	question := f.publish("question", workerID)
-	setCurrent(f.messagingTest, false)
-	p := principal(workerID, "send")
-	f.messagingTest.ok("message.read", p, nil, nil)
-	f.messagingTest.ok("message.plan", p, nil, map[string]string{"intent": "ask"})
-	f.messagingTest.ok("message.delivery", p, nil, map[string]string{"message": question.ID})
-	result, err := f.call("work.read", workerID, nil, map[string]string{"view": "assigned"})
-	if err != nil || result.Code != contract.CodeOK {
-		t.Fatalf("work.read = %+v, %v", result, err)
-	}
 }

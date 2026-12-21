@@ -15,9 +15,9 @@ import (
 
 type programAccessFixture struct {
 	*messagingTest
-	policy                ProgramPolicy
-	found, current, acked bool
-	ackDigest             string
+	policy       ProgramPolicy
+	found, acked bool
+	ackDigest    string
 }
 
 func newProgramAccessFixture(t *testing.T) *programAccessFixture {
@@ -27,7 +27,7 @@ func newProgramAccessFixture(t *testing.T) *programAccessFixture {
 			ID: "example-program", Digest: strings.Repeat("a", 64), Projects: []string{exampleProject},
 			RoleFilter: []ProgramRoles{{Project: exampleProject, Roles: []string{"lead"}}},
 		},
-		found: true, current: true, acked: true,
+		found: true, acked: true,
 	}
 	f.ackDigest = f.policy.Digest
 	lead := f.sessions[leadID]
@@ -35,9 +35,6 @@ func newProgramAccessFixture(t *testing.T) *programAccessFixture {
 	lead.LeaseDeadline = contract.FormatTime(exampleTime.Add(time.Minute))
 	f.sessions[leadID] = lead
 	f.service.SetPrograms(f)
-	f.service.SetStanding(&fakeStanding{StandingFunc: func(_ *storage.Tx, _ string) (SessionStanding, error) {
-		return SessionStanding{Current: f.current}, nil
-	}})
 	return f
 }
 
@@ -72,7 +69,6 @@ func TestProgramEligibility(t *testing.T) {
 		}, false},
 		{"a removed project still receives program content", func(f *programAccessFixture) { f.policy.Projects = []string{"example-other"} }, false},
 		{"a filtered role still receives program content", func(f *programAccessFixture) { f.policy.RoleFilter[0].Roles = []string{"worker"} }, false},
-		{"stale project standing hides a delivery", func(f *programAccessFixture) { f.current = false }, true},
 		{"stale program standing hides a delivery", func(f *programAccessFixture) { f.ackDigest = strings.Repeat("b", 64) }, true},
 		{"missing program standing hides a delivery", func(f *programAccessFixture) { f.acked = false }, true},
 		{"an eligible holder in the same project and role misses delivery", nil, true},
@@ -99,7 +95,7 @@ func TestProgramEligibility(t *testing.T) {
 // part (AD-4), and the refusal names the stale party only in data.stale (FR-005).
 func TestProgramAccessRefusalOrderProtectsProgramStanding(t *testing.T) {
 	f := newProgramAccessFixture(t)
-	f.found, f.current, f.acked = false, false, false
+	f.found, f.acked = false, false
 	f.policy.RoleFilter[0].Roles = []string{"worker"}
 	f.view(func(tx *storage.Tx) error {
 		c := &op.Call{Tx: tx, Now: exampleTime, Principal: op.Principal{Kind: op.Session, SessionID: leadID}}

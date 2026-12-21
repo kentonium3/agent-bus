@@ -113,7 +113,6 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	governanceService.SetProgramStanding(membershipViews{memberService})
 	governanceService.SetNotifier(messageService)
 	memberService.SetEffective(governanceService)
-	messageService.SetStanding(messageStanding{memberService})
 	messageService.SetPrograms(messagePrograms{governanceService, memberService})
 	memberService.SetCredentials(identityService)
 	memberService.SetHolds(messageService)
@@ -145,7 +144,6 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 type (
 	membershipViews struct{ members *membership.Service }
 	programViews    struct{ governance *governance.Service }
-	messageStanding struct{ members *membership.Service }
 	messagePrograms struct {
 		governance *governance.Service
 		members    *membership.Service
@@ -200,10 +198,6 @@ func (a programViews) Program(tx *storage.Tx, id string) (membership.ProgramView
 	return membership.ProgramView{ID: view.ID, Projects: view.Projects, Directives: view.Directives,
 		Digest: view.Digest, Revision: int(view.Revision), RoleFilter: filter}, found, err
 }
-func (a messageStanding) Standing(tx *storage.Tx, id string) (messaging.SessionStanding, error) {
-	current, grants, err := a.members.EffectiveStanding(tx, id)
-	return messaging.SessionStanding{Current: current, Grants: grants}, err
-}
 func (a messagePrograms) Program(tx *storage.Tx, id string) (messaging.ProgramPolicy, bool, error) {
 	view, found, err := a.governance.Program(tx, id)
 	policy := messaging.ProgramPolicy{ID: view.ID, Digest: view.Digest, Projects: view.Projects}
@@ -227,7 +221,6 @@ var (
 	_ membership.Effective        = (*governance.Service)(nil)
 	_ membership.Readiness        = (*status.Service)(nil)
 	_ messaging.Members           = (*membership.Service)(nil)
-	_ messaging.Standing          = messageStanding{}
 	_ roster.Standing             = (*membership.Service)(nil)
 	_ roster.Selections           = membershipViews{}
 	_ Authenticator               = (*identity.Issuer)(nil)
