@@ -2,6 +2,7 @@ package install
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -246,9 +247,13 @@ func TestLaunchPrintOutputHasNoSecrets(t *testing.T) {
 			t.Run(fmt.Sprintf("%s-json-%t-secret-leak", name, asJSON), func(t *testing.T) {
 				wake := filepath.Join(tempInstallRoot(t), "wake.json")
 				args := []string{"--wake-config", wake}
+				workspace := []string{"--workspace", t.TempDir()}
 				var expectedCommand string
-				if name != "new" {
-					data := launchData(t, args...)
+				if name == "new" {
+					args = append(args, workspace...)
+				} else {
+					// Later runs read the recorded workspace past the planted bearer store.
+					data := launchData(t, append(args, workspace...)...)
 					expectedCommand = data["command"].(string)
 				}
 				if name == "resume" {
@@ -305,5 +310,173 @@ func TestLaunchPrintOutputHasNoSecrets(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Risk: launch print binds the directory it runs from as the seat's workspace
+// (#231 defect 5), or, without a record, silently picks another default.
+func TestLaunchPrintNeverUsesCurrentDirectory(t *testing.T) {
+	launchFixture(t)
+	recorded := t.TempDir()
+	wake := filepath.Join(tempInstallRoot(t), "wake.json")
+	launchData(t, "--wake-config", wake, "--workspace", recorded)
+	t.Chdir(t.TempDir())
+	if got := launchData(t, "--wake-config", wake, "--resume")["workspace"]; got != platform.ToContractPath(recorded) {
+		t.Fatalf("resume from an unrelated directory used workspace %v, want the recorded %q", got, recorded)
+	}
+	fresh := filepath.Join(tempInstallRoot(t), "fresh.json")
+	exit, out, _ := launchCLI("--wake-config", fresh, "--json")
+	var envelope struct {
+		Code contract.Code
+		Data any
+	}
+	maintenanceOK(t, json.Unmarshal(out, &envelope))
+	if exit == 0 || envelope.Code != contract.CodeWorkspaceUnknown || envelope.Data != nil {
+		t.Fatalf("no workspace source was not refused: exit %d: %s", exit, out)
+	}
+	requireMissing(t, fresh)
+}
+
+// Risk: the D100 source order is wrong for a resumed conversation: a bus seat
+// workspace is ignored, a failed lookup is treated like a confirmed "no seat",
+// the unverified warning is lost or follows the pasteable line, or a stale
+// record is replaced instead of refused. The vector cl-launch-workspace-source
+// covers a fresh file without a source, a missing explicit path and the
+// no-credential fallback through the real binary.
+func TestLaunchPrintWorkspaceSource(t *testing.T) {
+	launchFixture(t)
+	seatDir := t.TempDir()
+	notDir := filepath.Join(t.TempDir(), "file")
+	writeTestFile(t, notDir, "x", 0600)
+	for _, tc := range []struct {
+		name      string
+		seat      string
+		known     bool
+		noRecord  bool
+		explicit  string
+		removeRec bool
+		want      contract.Code
+		wantDir   string // "seat" or "record"
+		warn      bool
+	}{
+		{name: "bus-seat-workspace-wins", seat: seatDir, known: true, want: contract.CodeUnchanged, wantDir: "seat"},
+		{name: "confirmed-no-seat-uses-record", known: true, want: contract.CodeUnchanged, wantDir: "record"},
+		{name: "unavailable-uses-record-unverified", want: contract.CodeUnchanged, wantDir: "record", warn: true},
+		{name: "unavailable-without-record-refuses", noRecord: true, want: contract.CodeWorkspaceUnknown},
+		{name: "removed-record-refuses", known: true, removeRec: true, want: contract.CodeWorkspaceMissing},
+		{name: "explicit-file-refuses", explicit: notDir, want: contract.CodeWorkspaceMissing},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lookups := 0
+			previous := lookupSeatWorkspace
+			lookupSeatWorkspace = func(context.Context, *cli.Local, string) (string, bool) {
+				lookups++
+				return tc.seat, tc.known
+			}
+			t.Cleanup(func() { lookupSeatWorkspace = previous })
+			record := filepath.Join(t.TempDir(), "record")
+			maintenanceOK(t, os.Mkdir(record, 0700))
+			wake := filepath.Join(tempInstallRoot(t), "wake.json")
+			if tc.noRecord {
+				publication, err := prepareWake(wake)
+				maintenanceOK(t, err)
+				maintenanceOK(t, publication.publish(wake))
+			} else {
+				launchData(t, "--wake-config", wake, "--workspace", record)
+			}
+			if lookups != 0 {
+				t.Fatal("a fresh wake file asked the bus")
+			}
+			if tc.removeRec {
+				maintenanceOK(t, os.Remove(record))
+			}
+			args := []string{"--wake-config", wake, "--resume"}
+			if tc.explicit != "" {
+				args = append(args, "--workspace", tc.explicit)
+			}
+			before, _ := os.ReadFile(wake)
+			if tc.want != contract.CodeUnchanged {
+				exit, out, _ := launchCLI(append(args, "--json")...)
+				var envelope struct {
+					Code contract.Code
+					Data map[string]string
+				}
+				maintenanceOK(t, json.Unmarshal(out, &envelope))
+				if exit == 0 || envelope.Code != tc.want || strings.Contains(string(out), "--resume'") {
+					t.Fatalf("got exit %d: %s", exit, out)
+				}
+				if tc.want == contract.CodeWorkspaceMissing && envelope.Data["path"] == "" {
+					t.Fatal("workspace_missing without data.path")
+				}
+				if after, _ := os.ReadFile(wake); !bytes.Equal(before, after) {
+					t.Fatal("a refusal changed the wake file")
+				}
+				return
+			}
+			// One writer for both streams proves the warning precedes the line.
+			var combined bytes.Buffer
+			exit := cli.MainWithHandlers(append([]string{"launch", "print"}, args...), nil, &combined, &combined, Handlers())
+			want := record
+			if tc.wantDir == "seat" {
+				want = seatDir
+			}
+			lines := strings.Split(strings.TrimSuffix(combined.String(), "\n"), "\n")
+			command := lines[len(lines)-1]
+			warned := len(lines) == 2 && strings.HasPrefix(lines[0], "agent-bus: workspace_unverified: ")
+			if exit != 0 || lookups != 1 || !strings.Contains(command, strings.TrimPrefix(shellCommand(want, nil, runtime.GOOS == "windows"), "& ")) ||
+				warned != tc.warn || !tc.warn && len(lines) != 1 {
+				t.Fatalf("exit %d, lookups %d, output %q, want workspace %q, warning %t", exit, lookups, combined.String(), want, tc.warn)
+			}
+		})
+	}
+}
+
+// Risk: an expired or missing session, or any refusal, is read as "no seat"
+// (plan AD-8 fold), which would let a recorded value pass unverified silently.
+func TestSessionSeatOnlyOkReplyIsAnAnswer(t *testing.T) {
+	ok := func(data string) cli.Reply { return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(data)} }
+	for _, tc := range []struct {
+		name  string
+		reply cli.Reply
+		err   error
+		seat  string
+		known bool
+	}{
+		{"seat", ok(`{"sessions":[{"id":"s1","seat":"desk"}]}`), nil, "desk", true},
+		{"no-seat", ok(`{"sessions":[{"id":"s1","seat":null}]}`), nil, "", true},
+		{"session-expired", cli.Reply{Code: contract.CodeSessionExpired}, nil, "", false},
+		{"unauthenticated", cli.Reply{Code: contract.CodeUnauthenticated}, nil, "", false},
+		{"unreachable", cli.Reply{}, contract.Refuse(contract.CodeBusUnreachable), "", false},
+		{"session-not-listed", ok(`{"sessions":[{"id":"other","seat":null}]}`), nil, "", false},
+	} {
+		if seat, known := sessionSeat(tc.reply, tc.err, "s1"); seat != tc.seat || known != tc.known {
+			t.Errorf("%s: got (%q, %t), want (%q, %t)", tc.name, seat, known, tc.seat, tc.known)
+		}
+	}
+}
+
+// Risk: a shipped skill variant tells an assignee to send progress without
+// --relates-to, so the progress never restarts the inactivity timer and the
+// lead is alerted about live work (K-10, FR-009).
+func TestSkillProgressOnAssignedWorkRelatesToRequest(t *testing.T) {
+	related := 0
+	for _, name := range []string{"shared.md", "claude.md", "codex.md"} {
+		raw, err := os.ReadFile(filepath.Join("skills", "agent-bus", name))
+		maintenanceOK(t, err)
+		doc := string(raw)
+		if strings.Contains(doc, "request ID in the body") {
+			t.Errorf("%s still puts the request ID only in the body", name)
+		}
+		for _, line := range strings.Split(doc, "\n") {
+			if strings.Contains(line, "--kind progress") && !strings.Contains(line, "--program") {
+				if !strings.Contains(line, "--relates-to <REQ>") || strings.Contains(line, "--to ") {
+					t.Errorf("%s: progress example without --relates-to <REQ> alone: %q", name, line)
+				}
+				related++
+			}
+		}
+	}
+	if related == 0 {
+		t.Fatal("no progress example found; the check is vacuous")
 	}
 }

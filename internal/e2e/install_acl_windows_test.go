@@ -443,6 +443,18 @@ func auditWakeRefusals(t *testing.T, a *smokeAllocation, protected string) {
 						t.Fatal("could not encode replacement fixture")
 					}
 				}
+				if command == "print" {
+					// launch print never uses the current directory; give it a recorded workspace (D100).
+					var cfg map[string]any
+					if json.Unmarshal(raw, &cfg) != nil {
+						t.Fatal("could not decode wake fixture")
+					}
+					cfg["workspace"] = root
+					var err error
+					if raw, err = json.Marshal(cfg); err != nil {
+						t.Fatal("could not encode workspace fixture")
+					}
+				}
 				if err := platform.WriteAtomic(wake, raw, 0600); err != nil {
 					t.Fatal("could not write protected wake fixture")
 				}

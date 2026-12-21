@@ -48,6 +48,10 @@ func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, han
 		var reply Reply
 		if err == nil {
 			if text, ok := result.Data.(interface{ TextOutput() string }); ok && !inv.json {
+				// Plain output stays pasteable, so warnings go to stderr first (D100).
+				for _, warning := range result.Warnings {
+					fmt.Fprintf(stderr, "agent-bus: %s: %s\n", warning, contract.Message(warning))
+				}
 				return writeOutput(stdout, []byte(text.TextOutput()+"\n"), contract.ExitCode(result.Code))
 			}
 			reply = resultReply(inv.operation, result)
