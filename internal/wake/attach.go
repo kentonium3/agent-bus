@@ -88,7 +88,11 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	peer := mcpPeer{out: make(chan outputLine), ready: make(chan struct{}),
 		tools: &channelTools{client: client, conversation: conversation}}
 	var workers sync.WaitGroup
-	workers.Go(func() { peer.write(ctx, stdout, exit) })
+	writerDone := make(chan struct{})
+	go func() {
+		defer close(writerDone)
+		peer.write(ctx, stdout, exit)
+	}()
 	readerDone := make(chan struct{})
 	go func() {
 		defer close(readerDone)
@@ -126,6 +130,13 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		}
 	}
 	workers.Wait()
+	// A writer blocked in a stdout write the provider never reads cannot be
+	// interrupted; after a short grace attach exits anyway, so the
+	// conversation lock (D92) is released (WP08 review r1).
+	select {
+	case <-writerDone:
+	case <-time.After(second):
+	}
 	return code
 }
 

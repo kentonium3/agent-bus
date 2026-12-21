@@ -236,8 +236,17 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 	if reply.Replayed && joined.Intent.State == "awaiting_acknowledgement" {
 		// A waiting receipt saved before D96: the replay settled it and kept
 		// the pending bearer. Present it once and exit 2 (acknowledge, then
-		// restart attach to complete the rotation).
-		return cli.Reply{}, s.continuityWait(parent, reply)
+		// restart attach to complete the rotation). The notice is bounded like
+		// the terminal report; if it stalls, stderr still gets the command.
+		ctx, cancel := context.WithTimeout(parent, terminalNoticeSeconds*s.second)
+		defer cancel()
+		code := s.continuityWait(ctx, reply)
+		if code == "" && parent.Err() == nil {
+			s.log.write("the project policy changed. Acknowledge it, then restart attach.\n" +
+				s.continuityCommand(joined.Intent.ID, joined.Policy.Digest))
+			code = contract.CodeAcknowledgementRequired
+		}
+		return cli.Reply{}, code
 	}
 	deadline, err := contract.ParseTime(joined.Intent.Deadline)
 	if err != nil || !s.continuityPending(joined) || joined.Intent.Scope == nil {
