@@ -1,7 +1,7 @@
 {
-  "event_count": 5,
-  "last_event_id": "01MAD3ERBXM9SNB7R70TH3KF3K",
-  "materialized_at": "2026-12-21T20:07:28.873927+00:00",
+  "event_count": 7,
+  "last_event_id": "01MAD4BBQKMD85N8YSE95FY2Z0",
+  "materialized_at": "2026-12-21T20:23:07.763639+00:00",
   "mission_number": "",
   "mission_slug": "attach-bounds-01MAD1TY",
   "mission_type": "software-dev",
@@ -13,26 +13,36 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 2
   },
   "work_packages": {
     "WP01": {
-      "actor": "codex",
-      "agent": "codex",
+      "actor": "claude",
+      "agent": "claude",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "codex",
-      "lane": "in_progress",
-      "last_event_id": "01MAD3ERBXM9SNB7R70TH3KF3K",
-      "last_transition_at": "2026-12-21T20:07:28.873927+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAD4BBQKMD85N8YSE95FY2Z0",
+      "last_transition_at": "2026-12-21T20:23:07.763639+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Codex gpt-6.2-astra (high). Orchestrator reran contract, schemacheck, buildgate, contracttest, wake, cli, validate and vet outside the sandbox: all pass. The three new vectors run in WP03."
+      ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 41659,
-      "shell_pid_created_at": "1797883619.063186"
+      "role": "reviewer",
+      "shell_pid": 51224,
+      "shell_pid_created_at": "1797884575.449654",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
     },
     "WP02": {
       "actor": "finalize-tasks",
