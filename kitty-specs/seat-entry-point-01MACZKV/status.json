@@ -71,7 +71,7 @@
     },
     "WP04": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -81,9 +81,11 @@
       "last_transition_at": "2026-12-21T23:53:12.546807+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Built by Fable 5.2; client side of attended start; server-side vectors wait on WP05/WP11/B"
+        "Built by Fable 5.2; client side of attended start; server-side vectors wait on WP05/WP11/B",
+        "Changes requested, round 1 (Codex gpt-6.2-astra): 8 blockers; R1-1 pending lead ruling on retirement cause"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP04-attended-start/review-cycle-1.md",
         "reference": "review-cycle://seat-entry-point-01MACZKV/WP04-attended-start/review-cycle-1.md",
@@ -91,15 +93,15 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 198174,
-      "shell_pid_created_at": "1797896881.1",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T015": "done",
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done"
+        "T015": "planned",
+        "T016": "planned",
+        "T017": "planned",
+        "T018": "planned",
+        "T019": "planned",
+        "T020": "planned"
       }
     },
     "WP05": {
