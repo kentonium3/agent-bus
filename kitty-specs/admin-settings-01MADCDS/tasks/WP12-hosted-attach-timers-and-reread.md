@@ -1,0 +1,129 @@
+---
+work_package_id: WP12
+title: Usable next step on a changed digest
+dependencies:
+- WP07
+requirement_refs:
+- FR-020
+planning_base_branch: feat/admin-settings
+merge_target_branch: feat/admin-settings
+branch_strategy: Work happens in the computed lane worktree and merges back into feat/admin-settings.
+subtasks:
+- T061
+- T062
+- T063
+- T064
+phase: Phase B - after the rebase
+agent: claude
+history:
+- at: '2026-12-21T23:24:53Z'
+  actor: claude-opus-5.6 (tasks author)
+  action: Prompt generated via /spec-kitty.tasks
+agent_profile: implementer-ivan
+authoritative_surface: internal/cli/
+create_intent: []
+execution_mode: code_change
+model: claude-fable-5-2
+owned_files:
+- internal/cli/hosted_attach_integration.go
+- internal/cli/hosted_attach_integration_test.go
+- internal/membership/hosted_attach_integration.go
+- internal/membership/hosted_attach_integration_test.go
+- internal/membership/standing.go
+- internal/membership/standing_test.go
+- internal/membership/intents.go
+- internal/membership/intents_test.go
+role: implementer
+task_type: implement
+---
+
+# WP12: Usable next step on a changed digest
+
+## ⚡ Do This First: Load Agent Profile
+
+Use the `/spk-charter-profile-load` skill to load the agent profile named in the frontmatter, and follow it before reading the rest of this prompt.
+
+- **Profile**: `implementer-ivan`
+- **Role**: `implementer`
+- **Agent/tool**: `claude`
+
+**HOLD:** do not start until mission C is on `main`, the orchestrator has brought `main` into this mission's branch, and the lead has confirmed the store format number.
+
+## Objective
+
+A join that meets changed instructions gets a working next step, and hosted attach reports readiness on current timers.
+
+**Done when:** Hosted attach finishes after the digest changes between its join and its acknowledgement.
+
+**Requirements:** FR-020
+
+## Context
+
+Read first. Mission files are under `kitty-specs/admin-settings-01MADCDS/`; where the plan and the design differ, the plan wins.
+- AD-5 and AD-9 in `plan.md`
+- `internal/cli/hosted_attach_integration.go`: it drops the refusal's recovery data and reads the confirmation reply only for the challenge
+
+## Branch Strategy
+
+- **Planning base and merge target**: `feat/admin-settings`
+- `lanes.json` gives the worktree and branch for this package. Work only there. Never commit to `main` or to the mission branch.
+- **Start command (run by the orchestrator)**: `spec-kitty agent action implement WP12 --agent claude --mission admin-settings-01MADCDS`
+
+## Subtasks
+
+### T061 - Next commands
+
+- Every digest-mismatch refusal names a usable command: the join read for a pending join, the current acknowledgement for a joined session, and an authenticated re-read for a redeemed hosted launch. Don't rewrite saved receipts.
+
+### T062 - Hosted re-read
+
+- Hosted attach uses its saved launch proof to read the same pending intent, shows the replacement instructions, acknowledges them and finishes. Allow one re-read per attach, then refuse with the command.
+
+### T063 - Current timers
+
+- Take the observation interval from the channel confirmation reply. The acknowledgement response stays unchanged.
+
+### T064 - Tests
+
+- Both orders of a digest change, for a pending join, a joined session and a hosted launch. A timer change between join and confirmation.
+
+## Tests
+
+- Tests are required. For each behaviour change, write the test first and see it fail.
+- Run `gofmt -l .` (must print nothing), `go vet ./...`, `go build ./...` and `go test ./...` before handing over.
+- Run the vector gate for each slice whose behaviour you changed, and list any vector that is still red with the package that will fix it.
+- Record the size-gate figures you measured. Raise a cap only by the measured amount, with the reason.
+
+## Rules
+
+- Stay within `owned_files`. For a small edit elsewhere, record one line with `spec-kitty agent tasks add-history`.
+- Scratch roots only. Never touch a live bus root, controller, service, or any token, key or bearer file. Never use `--operator-approved`.
+- This repository is public. Use synthetic data only, and no bare issue numbers in code or docs.
+- If spec-kitty behaves unexpectedly, stop and report the exact command and error.
+- Fix forward: no compatibility reader, no dual format.
+
+**Lean delivery (Kent, 2026-12-05).** Working code first; real use shows which edge cases matter. Reviews look for real design misses, not licence to engineer for rare or theoretical cases.
+1. Triage every finding as likely, plausible or rare. Fix likely ones, and any that could lose or corrupt data, leak a secret or weaken security. Fold plausible ones only when cheap (wording or one test). Rare ones get one line in known limitations or one follow-up issue: no defence, no test.
+2. Every test names the risk it guards. One owning test per behaviour, at one layer. Don't duplicate what upstream or project CI already covers.
+3. Budget tests up front: the plan states the test layers and must-cover security cases before work starts.
+4. Caps: two review rounds per checkpoint (one for test-only or tooling fixes); after the cap the lead decides fix, accept with a note, or park. Harden test tools only when they actually gave a wrong result.
+5. Quote this rule verbatim in every reviewer and test-author prompt. Paraphrase is where drift starts.
+6. Lean audit at each mission or slice end: cut untested or non-normal-use machinery, and record any overrun with its reason.
+
+## Risks
+
+- These files build with the `hostedintegration` tag. Run the tagged suites.
+- Some refusals are sent from `acknowledge.go` (owned by WP07; record the edit).
+
+## Definition of Done
+
+- Every subtask is done and the "Done when" statement is shown by a named test.
+- All checks under "Tests" pass, or the exceptions are listed.
+- The completion note names the files changed outside `owned_files`, the tests added, and anything not checked.
+
+## Review Guidance
+
+Reviewer: Codex `gpt-6.2-astra` at high, read-only. The implementer never reviews its own work. Record the models used and the date.
+
+1. Are the replacement instructions really shown before they are acknowledged?
+2. Does the re-read reveal the launch proof anywhere?
