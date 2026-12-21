@@ -1,11 +1,14 @@
 ---
 work_package_id: WP01
-title: "Contracts for every changed surface (C-1..C-17)"
+title: Contracts for every changed surface (C-1..C-17)
 dependencies: []
 requirement_refs: [C-004, C-005, NFR-003]
 planning_base_branch: feat/seat-entry-point
 merge_target_branch: feat/seat-entry-point
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-entry-point. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-entry-point unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-seat-entry-point-01MACZKV
+base_commit: cf84985bca7e126ead068d342d6819a4d7849258
+created_at: '2026-12-21T20:45:20.966539+00:00'
 subtasks: [T001, T002, T003, T004, T005, T006]
 phase: Phase 1 — Contracts first
 agent: claude
@@ -15,10 +18,10 @@ history:
   action: Prompt generated via /spec-kitty.tasks
 agent_profile: implementer-ivan
 authoritative_surface: docs/design/slice-1-contracts/
-create_intent: ["docs/design/slice-4-contracts/schemas/cli/seat.add.response.schema.json","docs/design/slice-4-contracts/schemas/local/seat-provision.schema.json","docs/design/slice-4-contracts/schemas/local/seat-workspace-marker.schema.json"]
+create_intent: [docs/design/slice-4-contracts/schemas/cli/seat.add.response.schema.json, docs/design/slice-4-contracts/schemas/local/seat-provision.schema.json, docs/design/slice-4-contracts/schemas/local/seat-workspace-marker.schema.json]
 execution_mode: code_change
 model: ''
-owned_files: ["docs/design/slice-1-contracts/**","docs/design/slice-4-contracts/**","docs/design/slice-4a-contracts/**","docs/design/slice-6-contracts/**","internal/contract/**","internal/core/types.go","internal/contracttest/gates/**","internal/contracttest/run/**","internal/wake/tools.go","internal/wake/tools_test.go","internal/wake/testdata/tool-schema-bundles.json"]
+owned_files: [docs/design/slice-1-contracts/**, docs/design/slice-4-contracts/**, docs/design/slice-4a-contracts/**, docs/design/slice-6-contracts/**, internal/contract/**, internal/core/types.go, internal/contracttest/gates/**, internal/contracttest/run/**, internal/wake/tools.go, internal/wake/tools_test.go, internal/wake/testdata/tool-schema-bundles.json]
 role: implementer
 tags: []
 task_type: implement
