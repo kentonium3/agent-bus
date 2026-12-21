@@ -226,6 +226,9 @@
       "last_event_id": "01MABFB1Y5D7DCT39DTRC6R66V",
       "last_transition_at": "2026-12-21T04:56:43.205885+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Wake supervisor (D101, D102 client half); 7faea44e"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 767588,
