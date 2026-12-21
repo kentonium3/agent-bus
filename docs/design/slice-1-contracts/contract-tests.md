@@ -377,6 +377,9 @@ to `attach-restart`, `start-attach-restart-expired` to
 | `attach-channel-unconfirmed` | The muted provider attaches from the pending join’s workspace and completes its MCP handshake while the conversation stays absent from the roster and session status. | `ok` | TD-wake, channel, s2 |
 | `attach-ack-out-of-band` | A session joined from the attach workspace and minted without a channel acknowledgement is excluded with `wake_unknown`. | `ok` | channel, ARCH-04, XV-11 |
 | `attach-wrong-nonce` | A wrong nonce for the join in the attach workspace still permits acknowledgement, leaves readiness unknown and stores zero readiness observations. | `ok` | channel, R-21, R-28 |
+| `attach-handshake-timeout` | A provider holding stdin open without a handshake times out. | `handshake_timeout` | D106 |
+| `attach-answer-stale` | A live unconfirmed listener reports a different answer as stale. | `channel_answer_stale` | D106 |
+| `attach-answer-not-consumed` | An answer without a running listener reports no receipt. | `channel_answer_not_consumed` | D106 |
 | `attach-muted-replacement` | After joining from the attach workspace, readiness becomes stale while the muted replacement keeps the same session live. | `ok` | channel, R-04, R-21 |
 | `attach-readiness-timing` | After a join from the attach workspace, readiness appears before either interval elapses, a later report stores the 4 s observation interval, and the session remains live. | `ok` | attach, OI-22, OI-39 |
 | `attach-last-notified` | After joining from the attach workspace and reopening the store, session status has the exact receipt time bound from the wake notification observation. | `ok` | attach, OI-1, OI-38 |
