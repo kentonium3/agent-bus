@@ -13,15 +13,15 @@
       "wp": null
     },
     "#231": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Cited for context: rejoin after a pause is out of scope in spec.md.",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "title": "Rejoin after a pause: retired seats are a dead end, policy-only changes force re-acknowledgement, attach fails silently",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#233": {
