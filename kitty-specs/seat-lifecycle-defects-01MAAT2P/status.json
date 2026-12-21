@@ -113,6 +113,9 @@
       "last_event_id": "01MAB9M9C76WATMAW9E6SQ2659",
       "last_transition_at": "2026-12-21T03:16:54.279874+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Project standing gates nothing (AD-4); 36e8d3bd"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 3874071,
