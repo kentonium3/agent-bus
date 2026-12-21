@@ -39,7 +39,7 @@ Confirmed by the lead on 2026-12-21 (m-t5tucw3mouglnis36siwiwz7hm), with AD-2 co
 - **AD-5, the seat while away.** The seat is unchanged, and away keeps role occupancy and the conversation index. It goes `uncertain` at `held_until`, as today for gone. Agreed with mission C (m-wbn6ljjtocelxhkx3peimc6g21).
 - **AD-6, store format 5.** One step with backfill from the stored retire deadline. Mission C takes format 6 (R-9; R-14 finding 16).
 - **AD-7, D6 and D10.** Amended for away (R-8). One freeze row, D109, which names the guarantees it supersedes.
-- **AD-8, admin constants.** `AwayHold` and `ResumeWindow` live in `internal/membership/adminsettings.go`, with a pointer to agent-bus#252.
+- **AD-8, admin constants.** `AwayHold` and `ResumeWindow` live in `internal/membership/windows.go`, with a pointer to agent-bus#252. *(File renamed from `adminsettings.go` on 2026-12-21, agreed with the agent-bus#252 worker, whose package is `internal/adminsettings` and does not hold these constants.)*
 - **AD-9, an away join rotates** (lead, A-4). Only the ordinary-call return keeps the credential.
 - **AD-10, no past-window resume** (Kent, A-1). Past 7 days, or when the slot or conversation has been taken (A-2), the bus refuses `not_member` with `data.reason = "session_retired"` and the exact enrol command with `--project` (A-6). The CLI clears only the binding that received it. A revoked base or stale epoch goes to credential recovery.
 - **AD-11, one admission rule** (R-16 item 2). Membership's `advance(session, now)` applies every due transition at its effective time for both the request path and the sweeper. First admission, continuity join and internal recheck are distinguished. A return survives a business refusal, and a target's state is judged without returning it.
@@ -100,7 +100,7 @@ kitty-specs/seat-lifecycle-resume-01MAD34E/
 internal/membership/   expiry.go (split endLease; away_hold rule; one deadline function), sessions.go (Authorize; expiredSession),
                        join.go (continuity: away, gone, rule-retired; scope from the session; capacity and conversation checks),
                        remove.go and presence.go (away exits; deliberate supersedes rule), reset.go, floor.go, choices.go (occupancy),
-                       rules.go, shapes.go, api.go, summary.go, adminsettings.go (AwayHold, ResumeWindow; agent-bus#252)
+                       rules.go, shapes.go, api.go, summary.go, windows.go (AwayHold, ResumeWindow; agent-bus#252)
 internal/messaging/    stall.go and inactive.go (no stall at the lapse; close episodes; re-arm on return), cancel.go (D10), program_read.go
 internal/manager/      alerts.go and publish.go (session_away subject), lifecycle.go and commitments.go (away source, hook, creation), catchup.go
 internal/core/         due.go (away_hold before commitment_abandoned at equal times)

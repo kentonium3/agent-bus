@@ -2,7 +2,7 @@
 
 All changes are in store format 5 (research.md R-9). Revised 2026-12-21 after post-plan review rounds 1 and 2 (research.md R-14, R-16) and the rulings in spec A-1 to A-6.
 
-The admin constants live in one file, `internal/membership/adminsettings.go`:
+The admin constants live in one file, `internal/membership/windows.go`:
 
 | Constant | Value | Meaning |
 |---|---|---|
