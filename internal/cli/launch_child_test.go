@@ -78,10 +78,11 @@ func TestLaunchAccountPreflightFencesReservation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// One row keeps the production wiring; the others run no external tool.
 			realChild := tc.name == "operator only through the launch child"
-			terminal, provider := fixtureRefusingTools(t)
+			tools := fixtureRefusingTools
 			if realChild {
-				terminal, provider = fixtureLaunchTools(t)
+				tools = fixtureLaunchTools
 			}
+			terminal, provider := tools(t)
 			workspace := t.TempDir()
 			reservations := 0
 			fixture := wpFake(t, func(req *http.Request) (int, []byte) {
@@ -141,6 +142,7 @@ func TestLaunchAccountPreflightFencesReservation(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			var child launcher.ChildResult
 			previousRead, previousInvoke := readDial, invokeSeatChild
 			readDial = writeDial
 			invokeSeatChild = func(_ launcher.Child, _ context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
@@ -148,7 +150,8 @@ func TestLaunchAccountPreflightFencesReservation(t *testing.T) {
 				t.Setenv("XDG_CONFIG_HOME", home)
 				t.Setenv("XDG_STATE_HOME", home)
 				if realChild {
-					return runLaunchChildFixture(t, mode, input)
+					child = runLaunchChildFixture(t, mode, input)
+					return child
 				}
 				var account launchAccount
 				term, err := launcher.TerminalForAccount(terminal)
@@ -165,9 +168,15 @@ func TestLaunchAccountPreflightFencesReservation(t *testing.T) {
 			request := writeCommand{Request: Request{Operation: "seat.start", RetryKey: "launch-authority-test-key"},
 				Options: map[string]string{"seat": "seat", tc.mode: "true"}}
 			reply, err := NewClient(fixture.local, nil).seatWrite(t.Context(), request)
-			for _, tool := range []string{terminal, provider} {
-				if _, err := os.Stat(tool + ".invoked"); !errors.Is(err, os.ErrNotExist) {
-					t.Errorf("preflight ran the %s tool", filepath.Base(tool))
+			if realChild {
+				if child.Failure != "prerequisite" || child.Program != "launch_account" {
+					t.Fatalf("launch child reported failure %q for program %q, want prerequisite for launch_account", child.Failure, child.Program)
+				}
+			} else {
+				for _, tool := range []string{terminal, provider} {
+					if _, err := os.Stat(tool + ".invoked"); !errors.Is(err, os.ErrNotExist) {
+						t.Errorf("preflight ran the %s tool", filepath.Base(tool))
+					}
 				}
 			}
 			code := reply.Code
@@ -211,7 +220,7 @@ func TestLaunchDispatchRequiresExactResumeContinuity(t *testing.T) {
 	}
 	profile := launchProfile(term, store.tuple(), input.Title)
 	if result := runLaunchChildFixture(t, "--check", input); result.Failure != "continuity" {
-		t.Fatalf("resume without saved continuity passed preflight: %+v", result)
+		t.Fatalf("check before the saved session reported failure %q for program %q, want continuity", result.Failure, result.Program)
 	}
 	saved := sessionEntry{wpConversation, wpSession, "project", "worker", strings.Repeat("S", 43), ""}
 	if err := profile.updateBearers(func(st *bearerStore) error {
