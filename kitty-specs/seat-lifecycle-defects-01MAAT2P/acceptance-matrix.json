@@ -18,11 +18,11 @@
       "criterion_id": "FR-002",
       "description": "Verify FR-002 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "internal/api/stale_standing_acceptance_test.go TestStaleProjectStandingKeepsLeadAndWorkerConnected (real server, both parties stale); vector join-workspace-rejoin-digest-recheck",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-21T14:10:35.984676+00:00",
+      "notes": "Independent Codex acceptance verifier, 2026-12-21"
     },
     {
       "criterion_id": "FR-003",
