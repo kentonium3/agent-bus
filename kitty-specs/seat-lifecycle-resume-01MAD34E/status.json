@@ -20,7 +20,7 @@
   "work_packages": {
     "WP01": {
       "actor": "codex",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -34,7 +34,8 @@
         "Ready for review: 2b0533d3. Validate errors=0 (slices 1, 4, 4a, 5); vectorgate http-only clean on 1, 4a, 5; full go test 39 ok.",
         "Codex gpt-6.2-astra (high) review r1: REJECT, 7 blockers in surfaces.md prose, 2 should-fix",
         "- 2026-12-21T22:47:07Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2949751 – Round 2 (54d83b4a): all nine Codex r1 findings fixed, none disputed. Out-of-map: slice-4a surfaces.md wake.self wording (two sentences). Wording choices left open by the record: finding 2 uses base-bearer state_conflict; finding 4 puts the command alone on the alert body's last line; finding 7 adds one session_record entry for a rule-to-deliberate change.",
-        "Round 2 ready: 54d83b4a"
+        "Round 2 ready: 54d83b4a",
+        "Codex gpt-6.2-astra (high) review r2: REJECT on 4 prose items (#8, #10, #11, #12). Lead (m-78rw1jm2gsqjm8zqjdga1qnqnz): one narrow fix pass, then a confirmation of those four only."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -45,14 +46,14 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 2949751,
-      "shell_pid_created_at": "1797892941.47",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done"
+        "T001": "planned",
+        "T002": "planned",
+        "T003": "planned",
+        "T004": "planned",
+        "T005": "planned"
       }
     },
     "WP02": {
