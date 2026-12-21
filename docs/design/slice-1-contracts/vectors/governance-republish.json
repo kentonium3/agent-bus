@@ -471,6 +471,88 @@
           }
         },
         {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-stale-send",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000020",
+              "project": "example-project",
+              "kind": "question",
+              "to": [
+                "role:lead"
+              ],
+              "body": "Example question."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/session": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000057",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "role:lead"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000058",
+                    "recipient": "s-example0000000000000000023"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "vars": {
+              "/data/message/sender/agent": "worker.agent",
+              "/data/message/sender/session": "worker.session",
+              "/data/deliveries/0/recipient": "lead.session",
+              "/data/message/id": "m.q",
+              "/data/deliveries/0/id": "d.q"
+            }
+          },
+          "note": "The stale caller replays its own successful send before acknowledging."
+        },
+        {
           "harness": {
             "action": "write_cli_state",
             "args": {
@@ -639,87 +721,6 @@
               "/data/sessions/1/session": "reviewer.session",
               "/data/sessions/2/session": "worker.session",
               "/data/project_digest": "publish.a"
-            }
-          }
-        },
-        {
-          "http": {
-            "actor": "worker",
-            "method": "POST",
-            "path": "/v1/message/send",
-            "auth": {
-              "bearer": "worker.session_bearer"
-            },
-            "idempotency_key": "example-stale-send",
-            "body": {
-              "schema_version": 1,
-              "session": "s-example0000000000000000020",
-              "project": "example-project",
-              "kind": "question",
-              "to": [
-                "role:lead"
-              ],
-              "body": "Example question."
-            }
-          },
-          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
-          "subst": {
-            "/http/body/session": "worker.session"
-          },
-          "expect": {
-            "status": 201,
-            "schema": "urn:agent-bus:contract:op.message.send.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "message.send",
-              "status": "ok",
-              "code": "ok",
-              "message": "The operation completed.",
-              "data": {
-                "message": {
-                  "id": "m-example0000000000000000057",
-                  "sequence": 1,
-                  "conversation": "example-project",
-                  "kind": "question",
-                  "sender": {
-                    "kind": "session",
-                    "agent": "a-example0000000000000000005",
-                    "session": "s-example0000000000000000020",
-                    "role": "worker"
-                  },
-                  "to": [
-                    "role:lead"
-                  ],
-                  "subject": null,
-                  "body": "Example question.",
-                  "reply_to": null,
-                  "outcome": null,
-                  "work_ref": null,
-                  "alert": null,
-                  "created_at": "2000-01-01T00:00:00.000Z"
-                },
-                "deliveries": [
-                  {
-                    "id": "d-example0000000000000000058",
-                    "recipient": "s-example0000000000000000023"
-                  }
-                ]
-              },
-              "next_step": null,
-              "warnings": [],
-              "exclusions": [],
-              "replayed": true
-            },
-            "ignore": [
-              "/data/message/sequence",
-              "/data/message/created_at"
-            ],
-            "vars": {
-              "/data/message/sender/agent": "worker.agent",
-              "/data/message/sender/session": "worker.session",
-              "/data/deliveries/0/recipient": "lead.session",
-              "/data/message/id": "m.q",
-              "/data/deliveries/0/id": "d.q"
             }
           }
         },
@@ -2568,7 +2569,7 @@
     },
     {
       "id": "gov-timer-only-republish",
-      "title": "A timer-only republication keeps role digests, owes no notice and reaches the heartbeat and the continuity rejoin; an instruction change in the same publication still makes the role stale",
+      "title": "A timer-only republication changes the approval digest but keeps role digests, owes no notice and reaches the heartbeat and the continuity rejoin; an instruction change in the same publication changes the role digest, makes the role stale and sends exactly one notice",
       "cites": [
         "FR-001",
         "FR-008",
@@ -3099,6 +3100,9 @@
               "/data/roles/0/digest": "lead.digest",
               "/data/roles/1/digest": "reviewer.digest",
               "/data/roles/2/digest": "worker.digest"
+            },
+            "differs": {
+              "/data/project_digest": "timer.a"
             }
           }
         },
@@ -3416,15 +3420,17 @@
               "exclusions": []
             },
             "bind": {
-              "/data/project_digest": "timer.c"
+              "/data/project_digest": "timer.c",
+              "/data/roles/2/digest": "worker.digest.c"
             },
             "vars": {
               "/data/roles/0/digest": "lead.digest",
               "/data/roles/1/digest": "reviewer.digest"
             },
-            "ignore": [
-              "/data/roles/2/digest"
-            ]
+            "differs": {
+              "/data/project_digest": "timer.b",
+              "/data/roles/2/digest": "worker.digest"
+            }
           }
         },
         {
@@ -3541,11 +3547,9 @@
             "vars": {
               "/data/roles/0/digest": "lead.digest",
               "/data/roles/1/digest": "reviewer.digest",
-              "/data/project_digest": "timer.c"
-            },
-            "ignore": [
-              "/data/roles/2/digest"
-            ]
+              "/data/project_digest": "timer.c",
+              "/data/roles/2/digest": "worker.digest.c"
+            }
           }
         },
         {
@@ -3554,7 +3558,7 @@
             "method": "GET",
             "path": "/v1/governance/inspect",
             "auth": {
-              "bearer": "worker.session_bearer"
+              "bearer": "worker.session_bearer3"
             },
             "idempotency_key": null
           },
@@ -3600,12 +3604,96 @@
               }
             },
             "vars": {
-              "/scope/session": "worker.session"
+              "/scope/session": "worker.session",
+              "/data/digest": "worker.digest.c"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer3"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "instruction_changed"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000058",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000057",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "instruction_changed",
+                      "sender": {
+                        "kind": "system",
+                        "component": "governance"
+                      },
+                      "to": [
+                        "s-example0000000000000000023"
+                      ],
+                      "subject": "Instructions changed",
+                      "body": "Example instruction change.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/items/0/message/to/0": "worker.session"
             },
             "ignore": [
-              "/data/digest"
-            ]
-          }
+              "/data/items/0/delivery/id",
+              "/data/items/0/message/id",
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at"
+            ],
+            "templates": {
+              "/data/items/0/message/body": "The instructions for project changed (digest {worker.digest.c}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+            }
+          },
+          "note": "Exactly one notice: the timer-only publications owed none, and the instruction change owes one."
         }
       ]
     },
@@ -7709,7 +7797,12 @@
                 ]
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -7763,7 +7856,12 @@
                 ]
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -7961,7 +8059,12 @@
                 ]
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -8018,7 +8121,12 @@
                 ]
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -9059,7 +9167,12 @@
                 ]
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -12027,7 +12140,8 @@
       "cites": [
         "D39",
         "R1-23",
-        "R1-14"
+        "R1-14",
+        "D98"
       ],
       "steps": [
         {
@@ -12335,7 +12449,12 @@
                 ]
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -12526,7 +12645,12 @@
                 ]
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -12575,7 +12699,12 @@
                 "more": false
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -12781,7 +12910,12 @@
                 "more": false
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -12999,7 +13133,12 @@
                 "more": false
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -13503,7 +13642,8 @@
       "title": "Operator inspect matches the selected base, with peer, base-less and program controls",
       "cites": [
         "D40",
-        "FR-006"
+        "FR-006",
+        "D98"
       ],
       "steps": [
         {
@@ -14058,7 +14198,12 @@
                 ]
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -14112,7 +14257,12 @@
                 ]
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",

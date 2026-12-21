@@ -194,8 +194,7 @@
         "properties": {
           "code": {
             "enum": [
-              "busy",
-              "workspace_missing"
+              "busy"
             ]
           }
         },
@@ -207,6 +206,36 @@
         "properties": {
           "data": {
             "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "workspace_missing"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "path"
+                ],
+                "description": "The chosen workspace path that is not an existing directory (D100)."
+              }
+            ]
           }
         }
       }

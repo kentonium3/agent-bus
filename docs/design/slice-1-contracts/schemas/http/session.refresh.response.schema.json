@@ -50,7 +50,7 @@
               },
               "expiry": {
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/expiry",
-                "description": "The project's current published expiry, served on the operational timer path without an acknowledgement."
+                "description": "The project's current published expiry, served on the operational timer path without an acknowledgement (D102)."
               }
             },
             "required": [

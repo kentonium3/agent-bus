@@ -1155,7 +1155,7 @@
             "const": "refused"
           },
           "message": {
-            "const": "The current instructions must be acknowledged before this write."
+            "const": "The current instructions must be acknowledged before this operation."
           },
           "next_step": {
             "type": "object",

@@ -1543,24 +1543,28 @@
             "/http/body/delivery": "d.r"
           },
           "expect": {
-            "status": 409,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.work.defer.response:1",
             "body": {
               "schema_version": 1,
               "operation": "work.defer",
-              "status": "refused",
-              "code": "state_conflict",
-              "message": "The object's current state does not allow this change.",
-              "data": null,
-              "next_step": {
-                "text": "Read the current state, decide, and send a new request.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": "d-example0000000000000000055",
+                "state": "pending"
               },
+              "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "replayed": true
+            },
+            "vars": {
+              "/data/delivery": "d.r"
             }
           },
-          "note": "Current standing is checked even when replaying the saved successful defer after governance changes."
+          "note": "An identical repeat of the first defer replays its saved pending result, even after the request was cancelled and while the acknowledgement is stale."
         },
         {
           "http": {

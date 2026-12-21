@@ -332,7 +332,7 @@
         409
       ],
       "retry": false,
-      "message": "The current instructions must be acknowledged before this write.",
+      "message": "The current instructions must be acknowledged before this operation.",
       "next_step": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
       "owner": "membership"
     },

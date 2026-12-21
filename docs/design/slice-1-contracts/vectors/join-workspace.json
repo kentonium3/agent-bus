@@ -2724,7 +2724,7 @@
             "method": "GET",
             "path": "/v1/session/status",
             "auth": {
-              "bearer": "worker.session_bearer"
+              "bearer": "worker.session_bearer3"
             },
             "idempotency_key": null,
             "query": {

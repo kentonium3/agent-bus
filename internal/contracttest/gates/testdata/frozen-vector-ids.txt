@@ -639,3 +639,5 @@ gov-stale-work-defer
 gov-timer-only-republish
 msg-program-notice-project-stale
 msg-program-stale-recipient
+st-migrate-format-4-acknowledgements
+st-migrate-format-4-corrupt-acknowledgement

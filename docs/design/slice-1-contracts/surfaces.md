@@ -661,9 +661,13 @@ which is the only remaining `acknowledgement_required` refusal on a message
 write or read. That refusal carries this message and next step, and
 `data.stale` lists `{session, role, scope}` for each stale party.
 
-> The current instructions must be acknowledged before this write.
+> The current instructions must be acknowledged before this operation.
 >
 > Inspect the current instructions with agent-bus governance inspect, then acknowledge them.
+
+The message is fixed catalogue text and holds for send, reply and history
+alike; the stale party is named only in `data.stale` (K-5 ruling,
+2026-12-20).
 
 **Reminder (D98).** Every successful session-authenticated read by a session
 with a stale project or program acknowledgement carries the warning
@@ -1919,11 +1923,11 @@ agent-bus launch print --wake-config F [--resume] [--workspace P] [--json]
 - `F`: absolute native path. If absent, `C` is minted and `F` is published owner-only through the shared wake publisher (first reference wins under concurrency). If present, `F` is read owner-only and must match `local.wake-config`.
 - `--resume`: render the resume line for `F`'s reference. It requires `F` to exist, else `state_conflict`.
 - `--workspace P`: the directory the line changes to. The current directory is never a source (D100). The workspace is chosen in this order:
-  1. The conversation has a bus seat with a workspace: that workspace is authoritative. An explicit `--workspace` must name the same path.
+  1. The conversation has a bus seat with a workspace and no `--workspace` is given: that workspace is used. An explicit `--workspace` is used as given (D100).
   2. The bus reports no seat, or the wake file is published by this run: an explicit `--workspace` is used and recorded in the wake configuration's optional `workspace`. Otherwise the recorded `workspace` is used. Otherwise the command refuses with `workspace_unknown`.
   3. The bus cannot be asked (no session credential for the conversation, expired session, or bus unreachable) and no `--workspace` is given: the recorded wake-config `workspace` is used and the result carries the warning `workspace_unverified` (on stderr before the line in text mode); with nothing recorded the command refuses with `workspace_unknown`. An explicit `--workspace` is used and recorded as in step 2, without the warning.
   4. The chosen path must be an existing directory, else `workspace_missing` with `data.path`.
-  A refusal prints no launch line. Pending (see the freeze change log, D100): the refusal for an explicit path that differs from an authoritative seat workspace is not yet catalogued, because no slice-1 vector can create a bus seat.
+  A refusal prints no launch line. No refusal compares an explicit path with a seat workspace: attended seats have `seat: null` until seats are created, and that check belongs to the mission that creates them (lead ruling 2026-12-20, agent-bus#238).
 - Needs the client configuration for `provider_program`. *(Revised 2026-12-12, F-09.)* The program is resolved with `exec.LookPath` and then made absolute with `filepath.Abs` against the directory `launch print` runs in, before rendering. The version floor (`launcher.ClaudeCode{}.CheckVersion`) is checked on that exact absolute path, which is also the path printed. A relative `provider_program` can therefore never resolve differently after the line changes directory.
 
 ### Result (`--json`: exactly one JSON document on stdout)
@@ -2013,17 +2017,16 @@ machine and one client profile; it does not stop other CLI commands for `C`
      `joined` result. On `unauthenticated`, attach first applies the recovery
      rule in [Sessions](#sessions) and CLI attempts (R-05). A remaining
      `not_member` or `unauthenticated` ends attach with exit 2 and a
-     diagnostic on stderr. If a retained rotation replayed at startup (before
-     the refresh), or the continuity rejoin after `session_expired`, answers
-     `awaiting_acknowledgement` with no session because the policy changed
-     while the session was gone, attach settles that waiting reply, sends the
-     role's replacement instructions in one channel notification using the
-     quoted block in step 3 ([D68](freeze.md)), ending at `(end of instructions)`
-     with no trailing newline. Its `params.meta` is
-     `{"intent": <intent id>, "digest": <role digest>}`. Attach prints the
-     `governance acknowledge` command with conversation, intent and digest on
-     stderr, and exits 2. After the agent acknowledges, a restarted attach
-     completes the continuity rejoin.
+     diagnostic on stderr. A retained rotation replayed at startup (before
+     the refresh), or the continuity rejoin after `session_expired`, whose
+     only difference is a policy change while the session was gone resumes
+     the session (D96): the result is `joined` with the session, attach
+     installs the replacement secret and continues, and it does not exit 2.
+     The acknowledgement stays stale, so the session's reads carry
+     `acknowledgement_stale` and step 6 appends the reminder until the agent
+     inspects and acknowledges. No instructions notification and no
+     confirmation request follow a continuity rejoin (D101). Initial
+     enrolment (the two paths below) still awaits acknowledgement.
    - **Resume a join:** With a pending join and no session entry for `C`,
      attach uses the base bearer, the pending entry's prospective secret
      hash, and its current intent ID as `from_intent`, with no `choice`.
@@ -2074,9 +2077,12 @@ machine and one client profile; it does not stop other CLI commands for `C`
    before the end marker. The command occupies the final line with no
    trailing newline.
 
-   On reconnect, rejoin with continuity, or an acknowledgement outside the
-   channel, attach requests confirmation for the live session with a fresh
-   nonce:
+   Once per attach process, at its first check after start (D101, below),
+   attach requests confirmation for the live session with a fresh nonce
+   unless that check accepts the outstanding enrolment nonce. This startup
+   request covers a startup reconnect and an acknowledgement made outside
+   the channel; a later continuity rejoin or launch-bound handle expiry in
+   the same process sends no fresh nonce. The request is:
    `{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params":
    {"content": "Confirm this wake channel by running: agent-bus attach
    --conversation <C> --channel-nonce <nonce>", "meta":
@@ -2190,7 +2196,10 @@ acknowledgements, outstanding deliveries and every other family are
 unchanged. No digest is recomputed and no dual reader exists. Coverage:
 migrate, then strict reopen, roster, snapshot and restore, and acknowledge;
 a corrupt acknowledgement record returns `record_corrupt` and leaves the
-store unchanged; a cutover with outstanding deliveries keeps them.
+store unchanged; a cutover with outstanding deliveries keeps them
+(`st-migrate-format-4-acknowledgements`,
+`st-migrate-format-4-corrupt-acknowledgement`; the remaining stages are
+listed in contract-tests.md and executed by the format-4 implementation).
 Per the 2026-12-12 slice 3 plan amendment, the store stays at format 3,
 widened in place with optional lifecycle and inactivity-policy fields, two
 alert rules and the advisory messaging/capacity family. An older binary ignores
