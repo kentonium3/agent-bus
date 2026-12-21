@@ -41,8 +41,7 @@ any other state is `state_conflict`; an unknown seat is `not_found`.
 
 `seat.start` is a keyed operator write. An unknown or retired seat returns
 `not_found`. `mode: resume` reuses the saved conversation and requires its
-authenticated continuity. Its own gone session still occupies a role slot and
-is eligible for revival at capacity. An unrelated new conversation gets the
+authenticated continuity through `session join --conversation C`. Away retains its slot. Rule retirement releases it. Only occupied capacity can be reclaimed. An unrelated new conversation gets the
 existing wait choice at capacity. Missing or invalid continuity returns
 `state_conflict` without opening a different conversation.
 
@@ -273,12 +272,12 @@ owner-only launch material. Child config and argv carry no operator authority.
 
 | Command | Operation | Options |
 |---|---|---|
-| `agent-bus seat configure` | `seat.configure` | `--seat S --project P --role R --machine M --backend B --provider V [--workspace W] [--remove]` |
-| `agent-bus start` | `seat.start` | `--seat S` or `--project P --role R`, and one of `--new`, `--resume`; or `--attempt A` |
+| `agent-bus seat configure` | `seat.configure` | `--seat S --project P --role R --machine M --backend B --provider V [--workspace W] [--autostart] [--role-approval] [--conversation C] [--remove]` |
+| `agent-bus start` | `seat.start` | `--seat S [--new / --resume] [--launch L --epoch E]`, existing project/role selection, or `--attempt A` |
 | `agent-bus seat report` | `seat.report` | `--seat S --launch-id L --hold-epoch N [--dispatch D] [--process P]` |
 | `agent-bus seat pause` | `seat.pause` | `--seat S [--release]` |
 | `agent-bus seat status` | `seat.status` | `--seat S [--conversation C]` |
-| `agent-bus session stop` | `session.stop` | `--seat S` |
+| `agent-bus session stop` | `session.stop` | `--seat S [--launch L --epoch E]` |
 
 `GET /v1/seat/status?menu=true&project=P&role=R` is a pure operator-only
 lookup. For a valid pair return its eligible seats sorted by seat ID. Omitted or
@@ -301,6 +300,7 @@ and read back the result.
 | `seat.report` | `POST /v1/seat/report` | operator | yes | 200 |
 | `seat.pause` | `POST /v1/seat/pause` | operator | yes | 200 |
 | `seat.status` | `GET /v1/seat/status` | operator or scoped session | no | 200 |
+| `seat.questions` | `GET /v1/seat/questions` | operator or the bound session | no | 200 |
 | `session.stop` | `POST /v1/session/stop` | operator | yes | 200 |
 
 - A fresh occupied start uses inline request `probe` with the observed
@@ -384,3 +384,124 @@ and read back the result.
   leaves the start pending. Reconnect issues a fresh channel confirmation
   when necessary. Suppress hints while held or while the hold is unreadable
   and recheck eligibility when assigning.
+
+## Seat entry contract (D110)
+
+### Configure and launch
+
+The operator can record a conversation on a requested seat. Configuration and
+reservation each check that another non-retired seat or outstanding reservation
+does not own it. A conflict leaves both records unchanged. Binding must match the
+recorded conversation. A bound seat refuses a different conversation. Changing
+project or role clears the stamped role approval. The configure flag is boolean.
+Only the server writes its author and time. Autostart requires a terminal backend.
+
+`agent-bus start --seat S` reserves once and writes a launch proof. A never-joined
+conversation starts new. An eligible session resumes. A live provider for this
+launch returns exit 0 with outcome `already_running` and its reach information.
+Explicit `--new` on a joined conversation returns `state_conflict`. Run the
+plain start command. A live adopted session returns `session_live`. Close its
+provider and run the plain command once the session is away.
+
+The terminal backend uses the existing detached Child protocol. The attended
+backend uses Foreground with the invoking terminal's stdin, stdout and stderr.
+It refuses JSON output with `usage_invalid` and a noninteractive terminal with
+`unsupported`, reason `terminal_required`. Both refuse before reservation and
+name the exact plain command to run in a terminal. Before handover, print the
+reservation and remind the operator to confirm dev channels if prompted. Print
+one result line after exit.
+
+Write the outstanding journal under the launch lock. Release the lock before
+spawning. A completed dispatch identifies the provider by pid, process start
+and boot id. The attended target has no tmux endpoint. A different start stamp
+or boot proves absence. A denied probe is unknown and cannot release the launch.
+A known foreground exit uses pinned explicit stop with completed dispatch and
+absent process, even while the lease is current. Terminating just the launcher
+leaves the provider observable.
+
+Stop, resume and restart accept `--launch L --epoch E`. Compare the supplied
+pins with the current launch before mutation. Mismatch returns `state_conflict`
+and the command to read current seat status. The existing evidence-bearing
+stop request still requires both evidence pins.
+
+### Provision a seat
+
+`seat add --project P --role R [--seat S] [--repo owner/name | --workspace DIR]
+[--attended] [--no-autostart] [--conversation C]` runs on the seat's machine.
+The default id is project-role-machine. Choose terminal where tmux dispatch is
+supported, otherwise attended. Adoption uses attended and requires the existing
+session credential in the invoking profile.
+
+Resolve the repo choice, directory and launch account before taking an effect.
+Several repos require a numbered choice. No matching repo returns `repo_unknown`.
+An unmarked target returns `workspace_exists`. A separate launch account needs
+an explicit workspace. An identical retry resumes under the provision lock.
+Changed inputs return `state_conflict`, naming the checkpoint and the exact
+discard command. Discard is allowed only before the first launch.
+
+Checkpoint the resolved recipe, bus origin, conversation and two distinct retry
+keys. With the first key record the requested seat without an approved workspace.
+Clone into the empty `repo/` child of the marked staging directory. On retry,
+reclone only in owned staging. Verify HEAD and origin. Exclude the workspace
+marker through `.git/info/exclude`. Write the marker in the verified child
+before its atomic rename. Both markers contain exactly seat and bus. After a
+rename, revalidate the final marker and clone under the lock before applying
+fresh-path checks. Use the second key to approve the workspace. A clone failure
+leaves the requested seat without a workspace.
+
+The add reply names seat, workspace, backend, autostart, conversation and
+machine. Its single launch line uses the recorded operator profile. POSIX uses
+`XDG_CONFIG_HOME=… XDG_STATE_HOME=…`. PowerShell uses
+`$env:XDG_CONFIG_HOME='…'; $env:XDG_STATE_HOME='…';`. Quote for that shell.
+A null profile has an empty prefix. On a missing operator credential, identify
+the searched profile. In the seat's launch profile, discover the operator profile
+by reading that seat with its session credential. Return the rendered retry.
+The provisioning checkpoint is unnecessary for this read.
+
+### Read, reach and restart
+
+`GET /v1/seat/questions?seat=S` and `seat questions --seat S` return
+`questions`. A session may read its own seat. An operator may read any seat.
+A question has id, seat, kind, prompt, numbered choices and since. Intent
+questions use the intent id. A seat condition uses `<seat>:<launch_id>`.
+Repeated reads preserve id and since. Approval and workspace come from a
+pending intent. A missed deadline produces just late_launch. A lost bound or
+removed session produces session_lost. Inspect the journal and probe before
+describing the cause. Report unknown evidence as unknown.
+
+Each choice carries label, number, command, runs_on, shell, profile_prefix,
+approver and navigation. Attach opens a terminal and answers nothing. Seat
+mutations pin the launch and epoch. An operator action requires operator
+authority even when its command appeared in an agent's notification. A
+remote CLI read adds the local form rendered with its authenticated profile.
+WP10 reconciles choice formatting with #256 and adds #257's warning command.
+
+`seat list` is operator-only. It reads the status menu. `--all` sets
+`all=true` and includes retired seats. Status and menu rows expose the phase,
+nullable bound session state, pending question count and reach. Vacant maps to
+requested, starting to launched and ready to enrolled. Paused, uncertain and
+retired keep their names. Phase is derived. Away belongs to the session.
+Detached reach is `agent-bus seat attach --seat S` on the recorded machine.
+The wrapper uses the existing attach target. Live attended reach names the
+machine and its terminal, with a null command. Otherwise attended reach is
+the plain start command on that machine. Existing hosted reach is preserved.
+
+`seat restart --seat S [--launch L --epoch E]` consumes the same eligibility
+decision as `start --resume`. The conversation need not have a prior seated
+join. Mission B owns `agent-bus session join --conversation C`. Away, gone
+and rule-retired sessions within the seven-day window resume the same id.
+The seat still rechecks launch evidence. B refuses an ineligible retirement
+with `not_member`, `data.reason = "session_retired"` and the exact enrol
+command. Credential recovery still applies to revocation of the base or a
+stale epoch. Past the window, start, restart and autostart record a fresh
+conversation on the same seat and start new. Report that the old identity
+could not resume. No question or work handover occurs. Restart after deliberate
+removal also enrols fresh. Autostart leaves a removed or revoked session for
+the operator.
+
+### Detached consent
+
+On the exact tmux target, match the verified consent exchange in the visible
+pane. Confirm once and verify it cleared. Journal `confirmed` or `not_seen`.
+No prompt or stale scrollback sends zero keys. M3 verifies the actual provider
+screen and keys. Without that observation the real exchange is deferred.

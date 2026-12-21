@@ -754,3 +754,9 @@ File `vectors/work-read-facts.json`, surface `http`, setup `team`. It uses the s
 | Vector | Risk guarded | Result codes | Cites |
 |---|---|---|---|
 | `work-read-facts` | Work reads omit or misstate the cancellation request, the last defer or the live stall rule; a stall survives progress or an assignee return; `since` is estimated instead of the alert's time; a successor lead sees less; a read changes state. | `ok` | FR-005, stall-detection |
+
+## Seat entry point (D110)
+
+| Vector | What the test asserts | Behaviour owner |
+|---|---|---|
+| `cl-launch-seat-workspace` | Compare explicit paths against the bound workspace. | WP06 |

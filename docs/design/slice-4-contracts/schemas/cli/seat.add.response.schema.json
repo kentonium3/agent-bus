@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.seat.add.response:1",
+  "title": "seat.add result, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "seat.add"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "workspace_exists",
+            "repo_unknown",
+            "choice_required",
+            "credential_missing",
+            "unsupported",
+            "state_conflict",
+            "usage_invalid",
+            "unsafe_location",
+            "prerequisite_missing",
+            "bus_unreachable"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "seat": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "workspace": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+              },
+              "backend": {
+                "enum": [
+                  "terminal",
+                  "attended"
+                ]
+              },
+              "autostart": {
+                "type": "boolean"
+              },
+              "launch_line": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(XDG_CONFIG_HOME=.+ XDG_STATE_HOME=.+ |\\$env:XDG_CONFIG_HOME='(?:[^']|'')+'; \\$env:XDG_STATE_HOME='(?:[^']|'')+'; )?agent-bus start --seat [a-z][a-z0-9-]{0,47}$"
+              },
+              "conversation": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+              },
+              "machine": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              }
+            },
+            "required": [
+              "seat",
+              "workspace",
+              "backend",
+              "autostart",
+              "launch_line",
+              "conversation",
+              "machine"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "autostart": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "autostart"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "backend": {
+                      "const": "terminal"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "workspace_exists"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "path"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "credential_missing"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "profile",
+              "seat_operator_profile"
+            ]
+          },
+          "next_step": {
+            "type": "object",
+            "required": [
+              "command"
+            ],
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

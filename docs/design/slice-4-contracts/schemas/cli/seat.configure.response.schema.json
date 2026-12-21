@@ -84,6 +84,39 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "credential_missing"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": [
+              "profile"
+            ]
+          },
+          "next_step": {
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

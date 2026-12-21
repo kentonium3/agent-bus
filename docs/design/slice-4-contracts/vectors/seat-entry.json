@@ -1,0 +1,1854 @@
+{
+  "schema_version": 1,
+  "suite": "seat-entry",
+  "title": "Seat entry point",
+  "surface": "cli",
+  "setup": "",
+  "vectors": [
+    {
+      "id": "entry-format-six",
+      "title": "Migrate a seated store and verify rollback",
+      "cites": [
+        "D110",
+        "C-1"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "migrate": {
+                  "given": "Format 5 contains a configured terminal seat and a bound conversation",
+                  "when": "Migrate once and reopen strictly twice",
+                  "expect": "Format 6. Seat status preserves the binding and reports autostart false, role_approval null and operator_profile null."
+                },
+                "restore": {
+                  "given": "The pre-migration snapshot exists",
+                  "when": "Restore it before a format-6 write and reopen with the format-5 binary",
+                  "expect": "Format 5 and the original seat, policy and conversation are readable."
+                },
+                "corrupt": {
+                  "given": "A format-5 seat has an invalid backend",
+                  "when": "Attempt migration and read the original store",
+                  "expect": "record_corrupt. No format-6 stamp or partial migration."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP02 owns the candidate check. Expected red until WP02."
+    },
+    {
+      "id": "entry-configure",
+      "title": "Keep authority and conversation ownership on the seat",
+      "cites": [
+        "D110",
+        "C-2",
+        "C-3"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "autostart": {
+                  "given": "Attended seat, autostart requested",
+                  "when": "Configure through the CLI",
+                  "expect": "usage_invalid. The seat is unchanged."
+                },
+                "bound": {
+                  "given": "A seat is bound to conversation C",
+                  "when": "Configure it with conversation D",
+                  "expect": "state_conflict. Status still names C."
+                },
+                "clear-project": {
+                  "given": "Operator approved a role on project P",
+                  "when": "Configure the seat for project Q",
+                  "expect": "role_approval is null."
+                },
+                "clear-role": {
+                  "given": "Operator approved role R",
+                  "when": "Configure the seat for role T",
+                  "expect": "role_approval is null."
+                },
+                "duplicate": {
+                  "given": "A non-retired seat records C",
+                  "when": "Configure a second seat for C",
+                  "expect": "state_conflict. Exactly one seat owns C."
+                },
+                "reservation": {
+                  "given": "Another seat holds an outstanding launch for C",
+                  "when": "Configure an attended seat for C",
+                  "expect": "state_conflict. The original reservation is unchanged."
+                },
+                "race": {
+                  "given": "Two operators try to reserve the same conversation on distinct seats",
+                  "when": "Send both requests concurrently",
+                  "expect": "Exactly one reservation succeeds. The loser receives state_conflict."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP05 owns the candidate check. Expected red until WP05."
+    },
+    {
+      "id": "entry-role-grant",
+      "title": "Bind an ordinary approval to the admitted join",
+      "cites": [
+        "D110",
+        "C-3"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "approved": {
+                  "given": "Approval role with workspace, standing operator approval and recorded conversation",
+                  "when": "Start new, join with this launch proof and acknowledge",
+                  "expect": "No approval or workspace question. The consumed p- grant names this intent and approved_by matches role_approval.by. Its basis matches the seat, launch and role_approval.at."
+                },
+                "unapproved": {
+                  "given": "Same policy and workspace, role_approval null",
+                  "when": "Start new",
+                  "expect": "choice_required with the interactive join command. No launch or grant."
+                },
+                "scope": {
+                  "given": "Seat has approval for its own reserved conversation",
+                  "when": "Join a different conversation for that role",
+                  "expect": "No seat grant. Ordinary operator approval is required."
+                },
+                "expired": {
+                  "given": "Rule retirement is more than seven days old",
+                  "when": "Start the same seat",
+                  "expect": "A new conversation can use a new grant. The old identity never resumes on the seat approval."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP05 owns the candidate check. Expected red until WP05."
+    },
+    {
+      "id": "entry-attended",
+      "title": "Run the provider in the invoking terminal",
+      "cites": [
+        "D110",
+        "C-3"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "foreground": {
+                  "given": "Attended seat with a workspace, approval and a never-joined recorded conversation",
+                  "when": "Run plain start in a terminal with a fake provider",
+                  "expect": "One reservation, one proof-bound join for that conversation, no workspace or approval stop, ready. The provider inherits the terminal handles and sees no child protocol."
+                },
+                "exit": {
+                  "given": "Ready attended seat has a current lease",
+                  "when": "Exit the provider normally and read seat status",
+                  "expect": "Pinned explicit stop reports completed and absent. Seat becomes vacant immediately."
+                },
+                "alive": {
+                  "given": "Launcher has exited but provider remains on this boot",
+                  "when": "Start again",
+                  "expect": "Exit 0, already_running, one provider. Output identifies the terminal on the seat machine."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+    },
+    {
+      "id": "entry-process",
+      "title": "Use provider identity for evidence",
+      "cites": [
+        "D110",
+        "C-3"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "reused-pid": {
+                  "given": "Completed journal, same boot, reused provider pid with a different start time",
+                  "when": "Probe",
+                  "expect": "absent."
+                },
+                "reboot": {
+                  "given": "Completed journal, same pid and start stamp, different boot",
+                  "when": "Probe",
+                  "expect": "absent."
+                },
+                "unknown": {
+                  "given": "Matching journal but provider probe is denied",
+                  "when": "Probe then start",
+                  "expect": "unknown. Reservation stays held. Offer inspection on the seat machine."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+    },
+    {
+      "id": "entry-mode",
+      "title": "Decide start mode from conversation history",
+      "cites": [
+        "D110",
+        "C-3",
+        "C-16"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "recorded": {
+                  "given": "Never-joined recorded C on a detached seat",
+                  "when": "Start without flags",
+                  "expect": "One terminal child receives C. The launch-bound join uses C."
+                },
+                "joined-new": {
+                  "given": "C already joined",
+                  "when": "Start with --new",
+                  "expect": "state_conflict. Next command is agent-bus start --seat desk. C is unchanged."
+                },
+                "resume": {
+                  "given": "C is away and the profile holds its credential",
+                  "when": "Start without flags",
+                  "expect": "Resume through session join --conversation C. Session id is unchanged."
+                },
+                "expired": {
+                  "given": "Rule retirement older than seven days",
+                  "when": "Start without flags",
+                  "expect": "New conversation on the same seat. No question. Report that the old identity could not resume."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+    },
+    {
+      "id": "entry-pins",
+      "title": "Fence stop and resume against a newer launch",
+      "cites": [
+        "D110",
+        "C-4"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "stale-launch": {
+                  "given": "L2 is current at epoch E",
+                  "when": "Stop with --launch L1 --epoch E",
+                  "expect": "state_conflict. L2 remains live. Read current seat status before retrying."
+                },
+                "stale-epoch": {
+                  "given": "Same launch, hold epoch advanced",
+                  "when": "Start --resume with the old epoch",
+                  "expect": "state_conflict and no reservation change."
+                },
+                "current": {
+                  "given": "L2 and epoch E match the observation",
+                  "when": "Stop with both pins and absent provider evidence",
+                  "expect": "ok. L2 is released."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+    },
+    {
+      "id": "entry-provision",
+      "title": "Publish a verified local Git checkout and recover it",
+      "cites": [
+        "D110",
+        "C-5"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "clone": {
+                  "given": "Project lists one local Git fixture",
+                  "when": "Add desk",
+                  "expect": "Requested seat exists before clone. After verification the final workspace has the expected origin and HEAD, an excluded ownership marker and an approved workspace. Output names desk, workspace, backend, autostart, conversation, machine and one launch line."
+                },
+                "retry": {
+                  "given": "Provision succeeded",
+                  "when": "Repeat identical add",
+                  "expect": "Same seat, conversation, two retry keys and workspace. No second clone."
+                },
+                "changed": {
+                  "given": "A requested seat has an incomplete checkpoint",
+                  "when": "Retry with another repo",
+                  "expect": "state_conflict with checkpoint path and exact seat add --seat desk --discard command. Discard is refused after first launch."
+                },
+                "interrupted": {
+                  "given": "Clone stopped before verification inside marked staging parent",
+                  "when": "Read seat then rerun the same add",
+                  "expect": "Requested with no approved workspace. Reclone in the empty repo child using the same keys."
+                },
+                "renamed": {
+                  "given": "Interrupted after marker and rename but before second configure",
+                  "when": "Repeat identical add",
+                  "expect": "Revalidate existing marker, HEAD and origin. Approve final path with key two and never overwrite a foreign directory."
+                },
+                "workspace": {
+                  "given": "No project repos and an existing explicit workspace",
+                  "when": "Add with --workspace",
+                  "expect": "Uses that directory. No clone."
+                },
+                "multiple": {
+                  "given": "Project lists two repos",
+                  "when": "Add without --repo, then run the second numbered choice",
+                  "expect": "choice_required, no checkpoint on refusal. Retry clones the named repo."
+                },
+                "account": {
+                  "given": "Launch account differs from operator",
+                  "when": "Add without --workspace",
+                  "expect": "unsupported. Next command names --workspace. No checkpoint."
+                },
+                "adopt": {
+                  "given": "Unseated conversation C and its credential in the invoking profile",
+                  "when": "Add with --conversation C",
+                  "expect": "One requested attended seat records C. No new identity or running provider."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP06 owns the candidate check. Expected red until WP06."
+    },
+    {
+      "id": "entry-profile",
+      "title": "Render the launch line for the recorded profile",
+      "cites": [
+        "D110",
+        "C-6"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "posix": {
+                  "given": "desk on unix-node with config_home /profiles/team/config and state_home /profiles/team/state",
+                  "when": "Render start",
+                  "expect": "runs_on unix-node, shell posix, profile_prefix XDG_CONFIG_HOME=/profiles/team/config XDG_STATE_HOME=/profiles/team/state. Command equals that prefix, one space and agent-bus start --seat desk."
+                },
+                "powershell": {
+                  "given": "desk on win-node with config_home C:\\Team Config and state_home C:\\Team State",
+                  "when": "Render start",
+                  "expect": "runs_on win-node, shell powershell, profile_prefix $env:XDG_CONFIG_HOME='C:\\Team Config'; $env:XDG_STATE_HOME='C:\\Team State';. Command equals that prefix, one space and agent-bus start --seat desk."
+                },
+                "default": {
+                  "given": "desk uses default profile",
+                  "when": "Render start",
+                  "expect": "Empty prefix. Exact command agent-bus start --seat desk."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP06 owns the candidate check. Expected red until WP06."
+    },
+    {
+      "id": "entry-policy-repos",
+      "title": "Publish pointers without changing acknowledgements",
+      "cites": [
+        "D110",
+        "C-8"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "handwritten": {
+                  "given": "Hand-written v2 export with no tool provenance and two valid pointers in reverse order",
+                  "when": "Plan, publish and inspect",
+                  "expect": "Inspect lists both sorted by repo with only repo, agents_md and optional charter."
+                },
+                "republish": {
+                  "given": "A session acknowledged the published scope",
+                  "when": "Change only a repo pointer and publish again",
+                  "expect": "Project approval digest changes. Role and effective acknowledgement digests are identical. Session receives no instruction_changed."
+                },
+                "invalid": {
+                  "given": "Duplicate repo names, an unknown pointer field or a parent path segment",
+                  "when": "Plan each invalid export",
+                  "expect": "request_invalid. Current policy is unchanged."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP03 owns the candidate check. Expected red until WP03."
+    },
+    {
+      "id": "entry-questions",
+      "title": "Return stable questions and exact commands",
+      "cites": [
+        "D110",
+        "C-6",
+        "C-10"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "approval": {
+                  "given": "Pending intent J awaiting approval for desk",
+                  "when": "Read twice as operator and own session",
+                  "expect": "One approval question with id J and identical since. Session running the operator choice gets forbidden. Operator command approves J."
+                },
+                "workspace": {
+                  "given": "Intent J choosing a workspace for desk",
+                  "when": "Read questions",
+                  "expect": "One workspace question with id J. Each choice has a number, label, command, approver and navigation flag."
+                },
+                "late": {
+                  "given": "Launch L missed join deadline. Provider probe unknown",
+                  "when": "Read questions",
+                  "expect": "Exactly one late_launch with id desk:L. Report unknown. Attach is navigation. Restart and stop carry --launch L --epoch E. No guessed consent prompt."
+                },
+                "lost": {
+                  "given": "Bound session left the away hold with seat uncertain",
+                  "when": "Read questions",
+                  "expect": "One session_lost with restart and stop commands pinned to the current launch and epoch."
+                },
+                "remote": {
+                  "given": "POSIX seat uses /team/config and /team/state. Remote reader uses a different profile",
+                  "when": "Read the same question locally and from the remote CLI",
+                  "expect": "Seat-machine command and prefix use the recorded profile. The local command and prefix use the authenticated local profile. Both name runs_on and shell."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP10 owns the candidate check. Expected red until WP10."
+    },
+    {
+      "id": "entry-credential",
+      "title": "Recover the operator command with an own-seat read",
+      "cites": [
+        "D110",
+        "C-6"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "own": {
+                  "given": "Seat session has only its session credential and a nondefault operator profile",
+                  "when": "Invoke an operator choice",
+                  "expect": "credential_missing names the searched profile and seat_operator_profile, with the exact prefixed next command. No provision checkpoint needed."
+                },
+                "elsewhere": {
+                  "given": "Profile with no seat credential",
+                  "when": "Invoke an operator choice",
+                  "expect": "credential_missing names the searched profile only."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP10 owns the candidate check. Expected red until WP10."
+    },
+    {
+      "id": "entry-list",
+      "title": "List phases, counts and reachable processes",
+      "cites": [
+        "D110",
+        "C-12"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "phases": {
+                  "given": "Seats in vacant, starting, ready, paused, uncertain and retired states",
+                  "when": "Read status, list, list --all and status page",
+                  "expect": "requested, launched, enrolled, paused, uncertain, retired. Default list omits retired. --all includes it. Each row has session_state and question count."
+                },
+                "reach": {
+                  "given": "Detached seat, live attended seat and stopped attended seat on node",
+                  "when": "Read the menu and local and remote lists",
+                  "expect": "Detached uses seat attach on node. Live attended identifies the foreground terminal on node with null command. Stopped attended uses start on node. Commands carry the correct machine, shell and prefix."
+                },
+                "attach": {
+                  "given": "Occupied detached seat",
+                  "when": "Run the printed seat attach command on its machine",
+                  "expect": "Attaches to the current target, without creating another launch."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP10 owns the candidate check. Expected red until WP10."
+    },
+    {
+      "id": "entry-unready",
+      "title": "Alert once for the launch and cause",
+      "cites": [
+        "D110",
+        "C-13"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "deadline": {
+                  "given": "Launched seat misses its enrolment deadline",
+                  "when": "Sweep twice and read lead inbox",
+                  "expect": "One seat_unready for this seat and launch with cause join_deadline and original since. No delivery id."
+                },
+                "absence": {
+                  "given": "Enrolled unheld seat leaves its away hold for gone or rule retirement",
+                  "when": "Sweep twice and read lead inbox",
+                  "expect": "One seat_unready with cause absence_exhausted. A later launch can alert again."
+                },
+                "requested": {
+                  "given": "Never-launched requested seat beside a late launched seat",
+                  "when": "Advance beyond the late seat deadline and sweep",
+                  "expect": "Zero alerts name the requested seat. Exactly one names the late launch."
+                },
+                "away": {
+                  "given": "Bound session is still in its 72-hour away hold",
+                  "when": "Sweep and read lead inbox",
+                  "expect": "Zero seat_unready events."
+                },
+                "paused": {
+                  "given": "Held seat has exhausted absence",
+                  "when": "Sweep and read lead inbox",
+                  "expect": "Zero seat_unready events."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP09 owns the candidate check. Expected red until WP09."
+    },
+    {
+      "id": "entry-consent",
+      "title": "Send keys only to the visible detached prompt",
+      "cites": [
+        "D110",
+        "C-15"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "visible": {
+                  "given": "Fake provider blocks at the verified consent screen in the current pane",
+                  "when": "Dispatch detached",
+                  "expect": "Send the pinned confirmation once, screen clears, journal consent confirmed."
+                },
+                "none": {
+                  "given": "No consent screen",
+                  "when": "Dispatch detached",
+                  "expect": "Send zero keys. Journal consent not_seen."
+                },
+                "scrollback": {
+                  "given": "Consent text is present only in scrollback",
+                  "when": "Dispatch detached",
+                  "expect": "Send zero keys. Journal consent not_seen."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP07 owns the candidate check. Expected red until WP07."
+    },
+    {
+      "id": "entry-restart",
+      "title": "Restart through the existing conversation join",
+      "cites": [
+        "D110",
+        "C-16",
+        "C-4"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "within": {
+                  "given": "Recorded conversation C eligible within seven days",
+                  "when": "Restart and join through session join --conversation C",
+                  "expect": "Same session id, rotated credential, raised incarnation."
+                },
+                "expired": {
+                  "given": "Rule retirement past seven days",
+                  "when": "Restart",
+                  "expect": "B returns not_member with data.reason session_retired. Fresh conversation on same seat, no approval question, no work transfer. Report that the old identity could not resume."
+                },
+                "removed": {
+                  "given": "Session was deliberately removed",
+                  "when": "Restart",
+                  "expect": "Fresh conversation on the same seat. Never bind the old identity."
+                },
+                "adopt": {
+                  "given": "Requested attended seat has recorded unseated conversation C, now away",
+                  "when": "First resume with the correct profile",
+                  "expect": "Join with the launch proof. Seat binds the same session and C."
+                },
+                "pins": {
+                  "given": "A newer launch replaced the pinned launch or epoch",
+                  "when": "Run the old restart choice",
+                  "expect": "state_conflict. The newer provider is unchanged."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP11 owns the candidate check. Expected red until WP11."
+    },
+    {
+      "id": "entry-repo-unknown",
+      "title": "Refuse an unpublished repo before recording a seat",
+      "cites": [
+        "D110",
+        "C-5"
+      ],
+      "ci": true,
+      "setup": "project",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "add",
+              "--seat",
+              "desk",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.seat.add.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.add",
+              "status": "refused",
+              "code": "repo_unknown",
+              "message": "The project lists no repos and no --workspace was given, or --repo names an unlisted repo.",
+              "data": null,
+              "next_step": {
+                "text": "Publish the repo, select a listed repo with --repo, or use --workspace instead.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP06."
+    },
+    {
+      "id": "entry-foreign-directory",
+      "title": "Refuse an existing unmarked checkout",
+      "cites": [
+        "D110",
+        "C-5"
+      ],
+      "ci": true,
+      "setup": "project",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 2,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                },
+                "repos": [
+                  {
+                    "repo": "example/project",
+                    "agents_md": "AGENTS.md"
+                  }
+                ]
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000e"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000f"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000010"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "repos.project_digest",
+              "/data/roles/0/digest": "repos.lead.digest",
+              "/data/roles/1/digest": "repos.reviewer.digest",
+              "/data/roles/2/digest": "repos.worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0006-repos",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 2,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                },
+                "repos": [
+                  {
+                    "repo": "example/project",
+                    "agents_md": "AGENTS.md"
+                  }
+                ]
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "repos.project_digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000e"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000f"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000010"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "repos.project_digest",
+              "/data/roles/0/digest": "repos.lead.digest",
+              "/data/roles/1/digest": "repos.reviewer.digest",
+              "/data/roles/2/digest": "repos.worker.digest"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "actors/operator/home/agent-bus-seats/example-project/desk",
+              "mode": "0700"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "add",
+              "--seat",
+              "desk",
+              "--project",
+              "example-project",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.seat.add.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.add",
+              "status": "refused",
+              "code": "workspace_exists",
+              "message": "The target directory already exists.",
+              "data": {
+                "path": "/example/foreign"
+              },
+              "next_step": {
+                "text": "Pass --workspace to use that directory, or remove it and rerun.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/path": "foreign.dir"
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP06."
+    },
+    {
+      "id": "entry-live-adoption",
+      "title": "Refuse a live adopted identity",
+      "cites": [
+        "D110",
+        "C-3"
+      ],
+      "ci": true,
+      "setup": "team_cli",
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "entry-configure-desk",
+            "body": {
+              "schema_version": 1,
+              "seat": "desk",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-operator",
+              "backend": "attended",
+              "provider": "claude_code",
+              "workspace": "/example/path",
+              "conversation_ref": "example-conv-worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {
+            "/http/body/workspace": "workspace.dir"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "desk",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-operator",
+                  "backend": "attended",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "conversation_ref": "example-conv-worker",
+                  "phase": "requested",
+                  "session_state": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/start",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "entry-resume-live",
+            "body": {
+              "schema_version": 1,
+              "seat": "desk",
+              "mode": "resume",
+              "launch_proof_sha256": "00000000000000000000000000000000000000000000000000000000000000f1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.start.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "session_live",
+              "message": "This conversation still has a live provider.",
+              "data": null,
+              "next_step": {
+                "text": "Close the provider and rerun the start command once the session is away.",
+                "command": "agent-bus start --seat desk"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "A retired seat no longer exists.",
+          "subst": {
+            "/http/body/launch_proof_sha256": "sha256:launch.other.proof"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "seat",
+              "restart",
+              "--seat",
+              "desk",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.seat.restart.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.restart",
+              "status": "refused",
+              "code": "session_live",
+              "message": "This conversation still has a live provider.",
+              "data": null,
+              "next_step": {
+                "text": "Close the provider and rerun the start command once the session is away.",
+                "command": "agent-bus start --seat desk"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "note": "Operator attempts to reserve the adopted conversation while its original session is live. Close that provider and rerun the plain start command when away. Expected red until WP04."
+    },
+    {
+      "id": "entry-attended-preflight",
+      "title": "Reject JSON and noninteractive starts before reservation",
+      "cites": [
+        "D110",
+        "C-3"
+      ],
+      "ci": false,
+      "setup": "project",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "entry-configure-desk",
+            "body": {
+              "schema_version": 1,
+              "seat": "desk",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-operator",
+              "backend": "attended",
+              "provider": "claude_code",
+              "workspace": "/example/path",
+              "conversation_ref": "example-new"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {
+            "/http/body/workspace": "workspace.dir"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "desk",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-operator",
+                  "backend": "attended",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "conversation_ref": "example-new",
+                  "phase": "requested",
+                  "session_state": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "start",
+              "--seat",
+              "desk",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.seat.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.start",
+              "status": "refused",
+              "code": "usage_invalid",
+              "message": "The command line is not valid for this command.",
+              "data": null,
+              "next_step": {
+                "text": "agent-bus <command> --help for a resolved command path; agent-bus --help when the command is unresolved.",
+                "command": "agent-bus start --seat desk"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "start",
+              "--seat",
+              "desk"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "stderr_code": "unsupported",
+            "stdout_empty": true
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "membership",
+              "family": "seats",
+              "key": [
+                "desk"
+              ],
+              "expect": {
+                "state": "vacant",
+                "reservation": null
+              }
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP04."
+    },
+    {
+      "id": "entry-question-access",
+      "title": "Only the operator and bound session can read the seat",
+      "cites": [
+        "D110",
+        "C-10"
+      ],
+      "ci": false,
+      "setup": "seated",
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/questions",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "query": {
+              "seat": "example-seat"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.questions.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.questions.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.questions",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "questions": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker2",
+            "method": "GET",
+            "path": "/v1/seat/questions",
+            "auth": {
+              "bearer": "worker2.session_bearer"
+            },
+            "query": {
+              "seat": "example-seat"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.questions.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.questions.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.questions",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "questions": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/seat/questions",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "query": {
+              "seat": "example-seat"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.questions.request:1",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.seat.questions.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.questions",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "session"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/questions",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "query": {
+              "seat": "missing"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.questions.request:1",
+          "expect": {
+            "status": 404,
+            "schema": "urn:agent-bus:contract:op.seat.questions.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.questions",
+              "status": "refused",
+              "code": "not_found",
+              "message": "The named object does not exist in the scope examined.",
+              "data": null,
+              "next_step": {
+                "text": "List the scope with the matching read command and check the id.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP10."
+    },
+    {
+      "id": "entry-question-busy",
+      "title": "Questions respect the same authenticated lockout as status",
+      "cites": [
+        "D110",
+        "C-10"
+      ],
+      "ci": false,
+      "setup": "project",
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": null,
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/questions",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-missing"
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.seat.questions.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.questions",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        }
+      ],
+      "note": "Expected red until WP10."
+    },
+    {
+      "id": "entry-seated-mismatch",
+      "title": "Refuse the wrong existing path on a bound seat",
+      "cites": [
+        "D110",
+        "C-7"
+      ],
+      "ci": true,
+      "setup": "seated",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker2",
+              "programs": "fake",
+              "conversation": "example"
+            }
+          },
+          "subst": {
+            "/harness/args/conversation": "launch.1.conv"
+          }
+        },
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "launch",
+              "mode": "0700"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/wake",
+              "content": "{\"mcpServers\": {\"agent-bus\": {\"command\": \"/example/bin\", \"args\": [\"attach\", \"--conversation\", \"CONV\"], \"env\": {}}}}",
+              "mode": "0600"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "launch.wakefile",
+            "/harness/args/content": "template:{\"mcpServers\": {\"agent-bus\": {\"command\": \"/example/bin\", \"args\": [\"attach\", \"--conversation\", \"{launch.1.conv}\"], \"env\": {}}}}"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker2",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/wake",
+              "--workspace",
+              "/example/other",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "refused",
+              "code": "workspace_mismatch",
+              "message": "The given workspace differs from the recorded seat workspace.",
+              "data": {
+                "path": "/example/other",
+                "seat_workspace": "/example/workspace"
+              },
+              "next_step": {
+                "text": "Run from the seat workspace, or drop --workspace.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/path": "root",
+              "/data/seat_workspace": "workspace.dir"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "launch.wakefile",
+            "/cli/argv/6": "root"
+          }
+        }
+      ],
+      "note": "Expected red until WP06."
+    },
+    {
+      "id": "entry-terminal-required",
+      "title": "Return the exact remedy when stdin or stdout is not a terminal",
+      "cites": [
+        "D110",
+        "C-3"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "redirected": {
+                  "given": "Attended desk, either stdin or stdout redirected",
+                  "when": "Plain start",
+                  "expect": "unsupported, reason terminal_required. Run agent-bus start --seat desk in a terminal. No reservation, proof or journal."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+    }
+  ]
+}

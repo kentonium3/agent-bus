@@ -593,3 +593,33 @@ Strict install writes use write-through `MoveFileEx`. The nonstrict
 `Root.Rename` fallback keeps shared-open replacement available, flushes the
 replaced file and attempts to flush its directory. A filesystem can reject the
 directory flush. Ordinary-user acceptance is a separate manual check.
+
+## Autostart contract (D110)
+
+A controller record with no kind denotes the existing controller unit.
+An autostart record has kind `autostart` and a distinct autostart name.
+Its argv runs the binary with `autostart run`. The environment supplies
+`XDG_CONFIG_HOME` and `XDG_STATE_HOME`. The runner uses client calls only.
+Linux uses Type=oneshot, RemainAfterExit=yes and KillMode=process. Check user
+lingering before enable. macOS uses RunAtLoad and AbandonProcessGroup.
+Windows enable and disable return `unsupported` and name #254.
+
+Run waits for the endpoint at five-second intervals for up to five minutes.
+Only marked seats on this machine are considered. Each result identifies
+the seat, action and reason. Return after dispatch without waiting for readiness.
+
+| First matching condition | Action |
+|---|---|
+| Held, including starting or uncertain | Leave. |
+| Vacant, never joined | Start new with the recorded conversation. |
+| Vacant, eligible away, gone or rule-retired session | Resume. |
+| Vacant, past the seven-day window | Record a fresh conversation, start new and report the lost identity. |
+| Starting, ready or uncertain with a live provider | Leave. |
+| Completed dispatch on an earlier boot, or completed and absent on this boot | Pin explicit stop to launch and epoch, reread and decide again. A current lease does not block this stop. |
+| Unknown probe or outstanding, missing or corrupt journal | Leave. The question names the exact inspection command. |
+| Deliberate removal or revocation | Leave. Present the session_lost question. |
+
+M1 on Linux and M4 on macOS check survival after runner exit, unit stop and
+disable. Rerun leaves live providers alone. The native checks also cover boot
+or login and the Linux linger setting. The deterministic vectors cover unit
+contents and decisions. M3 separately observes real provider consent.
