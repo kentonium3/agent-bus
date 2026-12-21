@@ -10,6 +10,9 @@ requirement_refs:
 planning_base_branch: feat/seat-lifecycle-resume
 merge_target_branch: feat/seat-lifecycle-resume
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-lifecycle-resume. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-lifecycle-resume unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-seat-lifecycle-resume-01MAD34E
+base_commit: 8f7ffd50df2a4b630943ddfddd4a22f1a96cce16
+created_at: '2026-12-21T22:56:56.155868+00:00'
 subtasks: [T006, T007, T008, T009, T010, T011]
 phase: Phase 1 — Contracts first
 agent: codex
