@@ -2,135 +2,197 @@
 
 Each surface below gets its schema, catalogue entry, vectors and freeze row before or with its code (charter P2, C-004).
 
-**Freeze rows.** Numbering follows main at implementation time. After PR #251, main ends at D103, and mission B takes the next rows. The rows are listed here as C-1 to C-13.
+This version was revised on 2026-12-21 after post-plan review round 1, note 16 (research.md R-16).
+
+**Freeze rows.** Numbering follows main at implementation time: after PR #251 main ends at D103, and mission B takes the next rows. The rows are listed here as C-1 to C-15.
+
+**Every row also updates:**
+- catalogue delegation, the embedded and golden schemas, the frozen vector ids and fields;
+- the slice-4b content pins (`internal/contracttest/gates/slice4b_pins_test.go:19`);
+- the buildgate size caps per package.
 
 ## Codes (catalogue)
 
 | Code | Owner | HTTP | Meaning and next step |
 |---|---|---|---|
-| `workspace_mismatch` | install (`launch print`); membership (attended join) | 409 (join); CLI-only for `launch print` | The workspace given differs from the seat's recorded workspace. `data.path`, `data.seat_workspace`. Next: run from the seat's workspace, or drop `--workspace`. |
-| `workspace_exists` | install (`seat add`) | CLI-only | The target directory exists and is not this seat's. `data.path`. Next: pass `--workspace` to use it on purpose, or remove it. |
+| `workspace_mismatch` | install (`launch print`) | CLI-only | The workspace given differs from the seat's recorded workspace. `data.path`, `data.seat_workspace`. Next: run from the seat's workspace, or drop `--workspace`. |
+| `workspace_exists` | install (`seat add`) | CLI-only | The target directory exists and isn't this seat's. `data.path`. Next: pass `--workspace` to use it on purpose, or remove it. |
 | `repo_unknown` | install (`seat add`) | CLI-only | The project lists no repos and no `--workspace` was given, or `--repo` names a repo the project doesn't list. Next: publish the project's repos, or pass `--workspace`. |
 
-Reused codes:
+**Changed code.** `credential_missing` on an operator operation gains `data.profile`, the profile searched, and `data.seat_operator_profile` where a seat is named. Its next step is the exact rendered command.
+
+**Reused codes:**
 - `choice_required`: several repos and no `--repo`, with numbered choices.
-- `unsupported`: autostart or managed mode on Windows; the next step names #254.
-- `state_conflict`: a late answer to a question; a seat bound elsewhere.
-- `forbidden`: a session answering an operator choice. This is the existing behaviour of `project.configure`.
+- `unsupported`: `terminal` backend, autostart or auto-clone where not supported. The next step names #254, or `--workspace`.
+- `state_conflict`: a `seat add` re-run with different inputs (names the checkpoint); a pinned command whose launch or epoch moved; a seat bound elsewhere.
+- `forbidden`: a session running an operator choice. This is the existing behaviour of `project.configure`.
 
 ## C-1 Seat record and store format 6
 
-- `docs/design/slice-4-contracts/schemas/store/seat.schema.json` (or its current name): adds `launch_mode`, `base`, `workspace_ref` and `autostart`; `conversation_ref` is writable before binding; reservation `mode` gains `attended`.
-- Store format 6 step vectors: migrate 5 to 6, strict reopen, seat status, snapshot restore to format 5, and a corrupt seat record giving `record_corrupt`.
+- `docs/design/slice-1-contracts/schemas/store/membership-seats.schema.json`:
+  - adds `autostart`, `role_approval`, `operator_profile`;
+  - `conversation_ref` may be set before binding.
+- `docs/design/slice-1-contracts/schemas/common.schema.json`:
+  - the `backend` enum (`:135`) adds `attended`;
+  - `seat_view` and `reservation_view` (`:1186` onward) gain `phase`, `session_state` and the new fields, with their nullability.
+- Store format 6 step vectors:
+  - migrate 5 to 6;
+  - strict reopen;
+  - seat status;
+  - snapshot restore to format 5;
+  - a corrupt seat record gives `record_corrupt`.
 - Freeze row: format 6, its fields and defaults.
 
 ## C-2 `seat.configure` request and CLI
 
-- New members: `launch_mode`, `base`, `workspace_ref`, `autostart`, `conversation_ref`.
-- Operator authority, as today.
+- New members: `autostart`, `role_approval` (a flag; the server stamps `by` and `at`), `operator_profile`, `conversation_ref`. Operator authority, as today.
 - Vectors cover each of the following:
-  - an attended seat without `base` is refused with `usage_invalid`;
-  - `conversation_ref` cannot be changed on a bound seat (`state_conflict`).
+  - `autostart` with a non-terminal backend is refused with `usage_invalid`;
+  - `conversation_ref` can't be changed on a bound seat (`state_conflict`);
+  - a project or role change clears `role_approval`.
 
-## C-3 `seat.status` and the menu read gain `phase`; `seat list`
+## C-3 Attended backend and unified start
 
-- `seat.status` response: `phase`, and `session_state` (the bound session's state, including mission B's `away`).
-- Menu read (`GET /v1/seat/status?menu=true`): the same members plus `questions` (a count) and `reach`.
-- New CLI `seat list` (operator) over the menu read. Vectors: one seat in each phase.
+- `seat.start` and `agent-bus start --seat S` work for `backend: attended`. The CLI response schema adds the attended dispatch outcome. The dispatch journal schema (slice 4 local) adds the attended target, with no tmux socket.
+- `start --new` uses a never-joined `conversation_ref`.
+- `start --new` for an approval role succeeds when the seat carries `role_approval`. The intent is approved as `seat:<id>`.
+- Vectors:
+  - an attended start with the fake provider reaches `ready` with no workspace or approval boundary;
+  - when the provider exits, the seat goes back to `vacant` through absent evidence;
+  - an approval role with `role_approval` succeeds;
+  - an approval role without it is refused as today (positive control);
+  - the recorded conversation is used.
 - Freeze row.
 
-## C-4 Attended join binding
+## C-4 Launch pins
 
-- `session.join` (slice 1): an ordinary join that matches an attended seat goes straight to the acknowledgement boundary, with project and role from the seat. A different `workspace_ref` gives `workspace_mismatch`.
-- Vectors:
-  - matched join, no workspace choice;
-  - a wrong base gets the ordinary path, not a bind (positive control: the seat stays `vacant`);
-  - workspace mismatch;
-  - seat bound to another live session (`state_conflict`);
-  - attended deadline gives `uncertain`;
-  - readiness gives `ready`.
-- Freeze row naming the security property (plan AD-3).
+- `session.stop`, `seat.start` (resume) and `seat restart` accept optional `launch_id` and `hold_epoch`, and refuse `state_conflict` on mismatch.
+- Vectors: a pinned stop after a newer launch is refused; the current pin succeeds.
+- Freeze row.
 
 ## C-5 `seat add` (new CLI, local orchestration)
 
-- `docs/design/slice-4-contracts/schemas/cli/seat.add.response.schema.json`: `data.seat`, `data.workspace`, `data.launch_mode`, `data.autostart`, `data.launch_line`, `data.conversation`.
-- Refusals: `workspace_exists`, `repo_unknown`, `choice_required`, `credential_missing`, `unsupported`, `usage_invalid`.
+- New schemas:
+  - `docs/design/slice-4-contracts/schemas/cli/seat.add.response.schema.json`: `data.seat`, `data.workspace`, `data.backend`, `data.autostart`, `data.launch_line`, `data.conversation`;
+  - local schemas for the provisioning checkpoint and the workspace marker.
+- Refusals: `workspace_exists`, `repo_unknown`, `choice_required`, `credential_missing`, `unsupported`, `state_conflict`, `usage_invalid`.
 - CLI vectors with a local Git fixture:
   - a fresh add;
-  - re-run idempotency;
+  - an identical re-run, which resumes;
+  - a re-run with changed inputs (`state_conflict`);
+  - an interrupted clone, which resumes from the staging directory;
   - `--workspace`;
   - several repos;
   - no repos;
   - a foreign directory;
-  - `--conversation` adoption.
+  - a separate launch account (`unsupported`);
+  - `--conversation` adoption;
+  - a non-default operator profile, rendered in the launch line.
 - Freeze row.
 
-## C-6 `launch print` `workspace_mismatch` (#238)
+## C-6 Operator-profile rendering
+
+- The rule: given a seat's `operator_profile` and the target shell (POSIX or PowerShell), the rendered prefix is exact.
+- A golden vector set.
+- Freeze row.
+
+## C-7 `launch print` `workspace_mismatch` (#238)
 
 - `docs/design/slice-1-contracts/schemas/cli/launch.print.response.schema.json`: the refusal enum adds `workspace_mismatch`.
 - Vectors in `vectors/cli-local.json`: a seated conversation with a different `--workspace` (refused); the same `--workspace` (ok, positive control).
 - A seat-slice vector.
 - Freeze row amending D101.
 
-## C-7 Repos in project policy
+## C-8 Repos in project policy
 
 - `schemas/inputs/governance-export-v2.schema.json`: optional `repos` (closed entries).
 - The stored policy schema and the `governance inspect` response gain `repos`.
-- Digest vectors: a repo-only republish changes the project digest and leaves the role and effective acknowledgement digests unchanged, with no `instruction_changed` notice.
+- Digest vectors: a repo-only republish changes the project digest, leaves the role and effective acknowledgement digests unchanged, and sends no `instruction_changed` notice.
 - A vector for a hand-written export file with no spec-kitty provenance.
 - Freeze row.
 
-## C-8 `seat questions` (new read)
+## C-9 Repo pointers at attach
 
-- Operator read for any seat; a session may read its own seat's questions.
-- Schema: `questions: [{id, seat, kind, prompt, choices[{number,label,command,approver}], since}]`.
-- Vectors: one per kind; a session reading another seat's questions is refused with `forbidden`; the stable id holds across reads.
+- The slice-4a instructions notification appends the repo pointers after the quoted instructions.
+- A notification-stream vector.
+
+## C-10 `seat questions` (new read: HTTP and CLI)
+
+- An HTTP route and CLI envelope schema: `questions: [{id, seat, kind, prompt, choices[{number,label,command,approver,navigation}], since}]`.
+- The operator may read any seat; a session may read only its own seat.
+- Vectors:
+  - one per kind;
+  - a session reading another seat's questions is refused with `forbidden`;
+  - the stable id holds across reads;
+  - operator commands are rendered with the profile and pinned with launch and epoch.
 - Freeze row.
 
-## C-9 Questions in wake notifications
+## C-11 Questions in wake notifications
 
-- Slice 4a notification text: the seat's pending questions are appended, and operator choices carry the "run with `!`" line.
-- A vector on the attach notification stream.
+- Slice-4a notification text: pending-join choices before enrolment, from the `choice_required` data; seat questions after enrolment. Operator choices carry the rendered command and the "run with `!`" line.
+- Notification-stream vectors for both cases.
 
-## C-10 `seat_unready` alert
+## C-12 `seat list`, `seat attach` and phase
 
-- A manager alert rule in the alert catalogue. It fires once per launch on the move from `starting` to `uncertain` on the join deadline.
+- `seat.status` and the menu read (`GET /v1/seat/status?menu=true`): `phase`, `session_state`, `questions` (a count) and `reach` (an exact command).
+- New CLI commands:
+  - `seat list [--all]` (operator) over the menu read; `--all` includes retired seats (`internal/membership/seats.go:288` excludes them today);
+  - `seat attach --seat S`, a local wrapper over `launch-child --attach`.
+- Vectors: one seat in each phase, a retired seat with `--all`, a reach line per backend.
+- Freeze row.
+
+## C-13 `seat_unready` alert
+
+- `docs/design/slice-1-contracts/schemas/events/alert.schema.json`: a seat-scoped form `{rule, seat, launch_id, cause, since}` with no delivery id. The alert store shape and the alert catalogue are updated to match.
 - Vectors:
-  - a late launch alerts once;
+  - a late launch alerts once (`join_deadline`);
+  - a session leaving mission B's away hold alerts once (`absence_exhausted`);
   - a `vacant` seat never alerts (no-op control);
-  - an `uncertain` seat whose session lapsed does not alert.
+  - an `away` session doesn't alert;
+  - a paused seat doesn't alert.
 - Freeze row.
 
-## C-11 Service kind `autostart`, `autostart enable/disable/run`
+## C-14 Service kind `autostart`, `autostart enable/disable/run`
 
-- `docs/design/slice-6-contracts/schemas/local/service-unit.schema.json`: `kind`; the name pattern allows `autostart`.
-- CLI schemas for `autostart enable`, `autostart disable` and `autostart run`.
+- `docs/design/slice-6-contracts/schemas/local/service-unit.schema.json`:
+  - `kind`;
+  - the name pattern allows `autostart`;
+  - kind-dependent argv and environment (the profile is selected by XDG variables, not `--root`).
+- CLI schemas for `autostart enable`, `autostart disable` and `autostart run`; the run result lists the action per seat.
 - Vectors:
-  - systemd and launchd rendering for the autostart kind;
+  - systemd rendering with `Type=oneshot`, `RemainAfterExit=yes` and `KillMode=process`;
+  - launchd rendering with `RunAtLoad` and `AbandonProcessGroup`;
   - controller units unchanged (ratchet);
+  - a linger check on Linux;
   - Windows `unsupported`;
-  - `run` starts never-joined seats with new and lapsed seats with restart, and leaves enrolled seats alone.
+  - `run` follows the AD-6 condition table, with one case per row.
+- A native survival check: a dispatched seat keeps running after the runner exits and after `systemctl --user stop` of the unit.
 - Freeze row.
 
-## C-12 Consent confirmation
+## C-15 Consent confirmation
 
-- Dispatch journal (slice 4 local schema): `consent: confirmed | not_seen`.
-- Fake provider vectors: `consent_pending` cleared by the launcher; no screen means no keys sent.
+- The dispatch journal gains `consent: confirmed | not_seen`.
+- The fake provider gains a mode that prints the consent screen and waits for the pinned keys. Vectors:
+  - the screen is confirmed;
+  - no screen means no keys sent;
+  - a stale screen in scrollback, not the visible pane, means no keys sent.
 
-## C-13 `seat restart`, widened `start --resume` (after mission B)
+## C-16 `seat restart` and widened `resumeSeat` (after mission B)
 
-- `seat restart` CLI schema.
-- `start --resume` guard text in surfaces.md.
+- The `seat restart` CLI schema.
+- The `start --resume` guard text in surfaces.md.
 - Vectors:
-  - restart within the window: same session id;
+  - restart within the window keeps the same session id;
   - past the window: an `approval` question, then `project configure --approve-intent` completes it;
-  - removed session: a new conversation on the same seat.
+  - a removed session gets a new conversation on the same seat;
+  - an adopted seat binds at its first resume.
 - Freeze row.
 - Mission B's entry-point name and codes are taken from B's frozen contract.
 
 ## Unchanged (ratchets)
 
-- Managed launch join and launch proof.
+- Terminal-backend launch, join and launch proof.
 - The approval digest's coverage of `expiry`.
 - Existing controller service units.
 - `enroll advance` for unseated conversations.
+- Join-intent choices for unseated joins.

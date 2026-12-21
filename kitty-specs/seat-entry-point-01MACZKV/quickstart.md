@@ -1,35 +1,37 @@
 # Quickstart: Seat entry point
 
-How to check the mission end to end. "Automated" rows each need an owning test or vector in the mission's tasks. "Manual" rows are run once by the lead on a real machine before the PR leaves draft.
+How to check the mission end to end. "Automated" rows each need an owning test or vector in the mission's tasks. "Manual" rows are run once by the lead on a real machine before the PR leaves draft. This version was revised on 2026-12-21 after post-plan review round 1.
 
 ## Automated
 
 | # | Check | Requirement |
 |---|---|---|
-| 1 | `seat add` on a scratch bus with a local Git fixture repo listed in the project: a `vacant` seat with all new fields; the clone has the marker; one launch line; a re-run returns the same seat and line | FR-001, NFR-001, SC-001 |
-| 2 | `seat add --workspace <existing>`: no clone; that workspace recorded | FR-001 |
-| 3 | `seat add` with two repos and no `--repo`: `choice_required` with 2 numbered choices; with none: `repo_unknown`; a foreign directory: `workspace_exists` | FR-001 |
-| 4 | Attended seat: attach with the recorded conversation and pinned base reaches `starting` with no workspace or role choice, then `ready` after acknowledgement and confirmation; the fake provider received no pasted prompt | FR-002, FR-003, SC-002 |
-| 5 | Attended seat, wrong base: the ordinary path, and the seat stays `vacant` (positive control); a different workspace: `workspace_mismatch` | FR-003, C-005 |
-| 6 | Managed seat with the fake provider in `consent_pending`: the launcher confirms the consent screen and the seat reaches `ready`; no screen means no keys sent | FR-002, FR-007 |
-| 7 | `seat list` and the status page show requested, launched and enrolled for three seats, with session state and a reach line | FR-004, FR-010, SC-005 |
-| 8 | A launch past its join deadline: one `seat_unready` alert to the lead; a `vacant` seat: none; a seat whose session lapsed: none | FR-005, NFR-002 |
-| 9 | `seat questions`: one question per source kind with exact commands; a session credential running an operator choice gets `forbidden`; a second answer gets `state_conflict` | FR-009, C-005 |
-| 10 | Wake notification of a seat with a pending operator question carries the choices and the "run with `!`" line | FR-009 |
-| 11 | `autostart enable` renders systemd and launchd units of kind `autostart`; controller units unchanged; Windows: `unsupported` naming #254 | FR-006 |
-| 12 | `autostart run` with two autostart seats (one never joined, one lapsed) and one enrolled: starts the first with new, restarts the second, leaves the third | FR-006 |
-| 13 | `launch print --workspace <other>` for a seated conversation: `workspace_mismatch`; the same path: ok | FR-011 |
-| 14 | A hand-written export with `repos` and no spec-kitty provenance publishes; `governance inspect` returns the list; a repo-only republish changes no acknowledgement digest and sends no notice | FR-012 |
-| 15 | `seat add --conversation C` for a live unseated session: the seat is `ready` with the same session id | FR-013 |
-| 16 | Store 5 → 6: migrate, strict reopen, seat status, snapshot restore to format 5; a corrupt seat gives `record_corrupt` | C-004 (P15) |
-| 17 | Skill text: questions arrive in notifications and agents never run operator choices; the removed hand steps are absent | FR-014 |
-| 18 | (After mission B) `seat restart` within the window: same session id; past it: an `approval` question whose operator command completes it; a removed session: a new conversation on the same seat | FR-008, SC-004 |
-| 19 | Size: buildgate within the plan's per-component estimate plus 20% | NFR-003 |
+| 1 | `seat add` on a scratch bus, with a local Git fixture repo listed in the project, gives a `vacant` seat with all its fields, the clone with its marker, and one launch line `agent-bus start --seat S`. An identical re-run resumes from the checkpoint and returns the same seat and line. A changed re-run gets `state_conflict`. | FR-001, NFR-001, SC-001 |
+| 2 | An interrupted clone is resumed from the staging directory. A failed clone records nothing on the server. | FR-001 |
+| 3 | `seat add --workspace <existing>`: no clone, and that workspace is recorded. Two repos and no `--repo`: `choice_required` with 2 numbered choices. No repos: `repo_unknown`. A foreign directory: `workspace_exists`. A separate launch account: `unsupported`, with next step `--workspace`. | FR-001 |
+| 4 | Attended backend with the fake provider: `start --seat S` reaches `starting`, then `ready`, with no workspace or approval boundary and no pasted prompt. When the provider exits, the seat goes back to `vacant`. | FR-002, FR-003, SC-002 |
+| 5 | Terminal backend with the fake provider: the same with tmux dispatch. The recorded conversation is used. | FR-002 |
+| 6 | Approval role: a seat with `role_approval` starts and joins with no approval stop, and its intent is approved as `seat:<id>`. Without it, the seat is refused as today (positive control). | FR-003 |
+| 7 | Consent: the fake provider's screen is confirmed once and the seat reaches `ready`. No screen: no keys sent. A stale screen in scrollback: no keys sent. | FR-007 |
+| 8 | `seat list` and the status page show requested, launched and enrolled for three seats, with session state and an exact reach line per backend. `--all` includes a retired seat. | FR-004, FR-010, SC-005 |
+| 9 | `seat_unready`: a launch past its join deadline alerts once. A session leaving mission B's away hold alerts once. A `vacant`, an `away` and a paused seat never alert. | FR-005, NFR-002 |
+| 10 | `seat questions` gives one question per source kind, with exact commands rendered with the seat's operator profile and pinned with launch and epoch. A session credential running an operator choice gets `forbidden`. A pinned stop after a newer launch gets `state_conflict`. | FR-009, C-005 |
+| 11 | Wake notifications: a pending approval before enrolment and a seat question after it both carry the choices, the rendered operator command and the "run with `!`" line. | FR-009 |
+| 12 | `credential_missing` on an operator command names the searched profile and the seat's recorded profile, with the exact rendered next step. | FR-009 (#225 step 8) |
+| 13 | `autostart enable` renders systemd (`Type=oneshot`, `RemainAfterExit=yes`, `KillMode=process`) and launchd (`RunAtLoad`, `AbandonProcessGroup`) units of kind `autostart`. Controller units are unchanged. Windows: `unsupported`, naming #254. | FR-006 |
+| 14 | `autostart run` follows the AD-6 condition table, one fixture per row: held, never joined, away, process alive, process absent, removed. | FR-006 |
+| 15 | `launch print --workspace <other>` for a seated conversation: `workspace_mismatch`. The same path: ok. | FR-011 |
+| 16 | A hand-written export with `repos` and no spec-kitty provenance publishes. `governance inspect` returns the list. The attach instructions notification carries the pointers. A repo-only republish changes no acknowledgement digest and sends no notice. | FR-012 |
+| 17 | `seat add --conversation C` gives an attended seat with that conversation. Its first `start --seat S --resume` binds the same session id. | FR-013 |
+| 18 | Store 5 → 6: migrate, strict reopen, seat status, snapshot restore to format 5. A corrupt seat gives `record_corrupt`. | C-004 (P15) |
+| 19 | Skill text says questions arrive in notifications and agents never run operator choices. The removed hand steps are absent. | FR-014 |
+| 20 | (After mission B) `seat restart` within the window keeps the same session id. Past it, an `approval` question appears, and its operator command completes the resume. A removed session gets a new conversation on the same seat. | FR-008, SC-004 |
+| 21 | Size: buildgate within the plan's per-component estimate plus 20% (research.md R-15, revised) | NFR-003 |
 
 ## Manual (lead, before the PR leaves draft)
 
 | # | Check | Requirement |
 |---|---|---|
-| M1 | On a Linux machine: `seat add` for one autostart worker and one requested-only seat; `autostart enable`; reboot. The autostart seat reaches enrolled with no operator action, 0 alerts name the requested seat, and `seat list` from another machine shows both. | NFR-002, SC-003, SC-006 |
-| M2 | On Windows: `seat add` gives an attended seat and one launch line; running it reaches enrolled with nothing pasted and no approval stop. | FR-002, FR-003, SC-002 |
-| M3 | The consent screen text and keys pinned in AD-7 match the installed Claude Code version. | FR-007 |
+| M1 | On a Linux machine with lingering on: `seat add` for one autostart worker and one requested-only seat, then `autostart enable`, then reboot. The autostart seat reaches enrolled with no operator action. 0 alerts name the requested seat. `seat list` from another machine shows both. The tmux seat survives the runner's exit. | NFR-002, SC-003, SC-006 |
+| M2 | On Windows: `seat add` gives an attended seat and one launch line. Running it in PowerShell reaches enrolled with nothing pasted and no approval stop. Closing the provider returns the seat to requested. | FR-002, FR-003, SC-002 |
+| M3 | The consent screen text and keys pinned in AD-7 match the installed Claude Code version. If not, FR-007 is recorded as deferred. | FR-007 |

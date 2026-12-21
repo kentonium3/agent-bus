@@ -51,6 +51,8 @@ Both read `origin/main` at `e7ddbda8` and the integrate branch of PR #251 (`orig
 
 ## R-4 Decision: two launch modes on one seat record
 
+**Revised 2026-12-21 by R-16.** Both modes now start with `agent-bus start --seat S`. The attended mode is a new `attended` value of the seat's existing `backend` field, not a separate `launch_mode` field. Plan AD-2 is authoritative.
+
 - **Decision**: a seat has `launch_mode`, either `managed` or `attended`.
   - **Managed** is the existing tmux path, Linux and macOS only. Its launch line is `agent-bus start --seat S`.
   - **Attended** is the operator's own terminal, on any OS. Its launch line is the provider command that `launch print` builds from the seat's wake config, run from the workspace.
@@ -58,7 +60,10 @@ Both read `origin/main` at `e7ddbda8` and the integrate branch of PR #251 (`orig
 - **Rationale**: Windows seats and laptop seats the operator drives (Office3, the Mac) can't use tmux dispatch, and lead decision Q1 keeps Windows to the launch line.
 - **Alternatives**: managed only (leaves Windows and Mac seats outside the flow, against FR-002 and FR-003); attended only (loses autostart).
 
-## R-5 Decision: attended seats bind by recorded conversation plus pinned base, without a launch proof
+## R-5 Superseded: proof-free attended binding
+
+**Superseded 2026-12-21 by R-16 (post-plan review round 1, blockers 2–4 and 7).** Every seat now starts through `agent-bus start --seat S` with a launch proof. The text below is kept as the record of the rejected design.
+
 
 - **Decision**: `seat add` records on the seat the conversation it minted and the base credential id of the local client profile that will run the seat, which it reads on that machine. When an ordinary join arrives, the server binds the intent to that seat only if all of these hold:
   - the authenticated base equals the seat's pinned base;
@@ -75,7 +80,10 @@ Both read `origin/main` at `e7ddbda8` and the integrate branch of PR #251 (`orig
 - **Workspace approval** (FR-003): the operator's `seat add` is the approval. The seat stores the workspace path and its `workspace_ref`, computed by the same client function the join uses (`internal/cli/join.go:149-186`). No separate mapping preapproval operation is needed.
 - **Alternatives**: issue attended seats a launch proof file (a secret on disk with the same same-UID exposure, plus rotation machinery); preapprove a workspace mapping without an intent (a new governance write and a second source of truth for the seat's workspace).
 
-## R-6 Decision: attended readiness reuses the reservation machinery
+## R-6 Superseded: server-created attended reservation
+
+**Superseded 2026-12-21 by R-16.** The attended backend reserves through the ordinary start path. The text below is kept as the record.
+
 
 - **Decision**: when an attended join matches a seat, the server records a reservation with `mode: attended`: no dispatch, process or proof, and the existing join deadline. The seat goes `starting` (launched). From there the existing readiness rule makes it `ready` (enrolled), and the deadline rule makes it `uncertain`.
 - **Leaving `uncertain`**: an attended seat has no backend evidence. It goes back to `vacant` when its session leaves or is retired by removal, or when the operator runs `seat report --absent` (an existing operator report, `internal/cli/seat_evidence.go`). A gone session's seat stays `uncertain` until it is resumed (mission B).
@@ -94,6 +102,8 @@ Both read `origin/main` at `e7ddbda8` and the integrate branch of PR #251 (`orig
 - **Buildgate**: `install` may import `cli`, `launcher` and `service` (`internal/buildgate/gates_test.go:199-255`).
 
 ## R-8 Decision: the health alert is a server rule, not part of autostart
+
+**Revised 2026-12-21 by R-16, finding 13.** The second trigger is kept: an enrolled seat whose session leaves mission B's away hold alerts. Plan AD-8 is authoritative.
 
 - **Decision**: a new manager alert rule, `seat_unready`, fires once per launch when a seat goes from `starting` to `uncertain` on its join deadline, and routes to the project lead like existing alerts (`internal/manager/alerts.go:42-57`).
   - A seat that was never launched (`vacant`) has no reservation, so it can't fire.
@@ -166,6 +176,8 @@ Agreed with lab-worker-b on the bus: m-08e3j00tjzqtnjtpypbjax6glt, corrected by 
 
 ## R-15 Size and deletion
 
+**Revised 2026-12-21 after review round 1** (note 20). The first table is the round-1 estimate, kept for the record; the revised table follows it.
+
 Planning estimates, in non-test Go lines added against A. The test lines are separate. Schemas, vectors and docs are not counted.
 
 | Component | Package | Go | Tests |
@@ -184,10 +196,60 @@ Planning estimates, in non-test Go lines added against A. The test lines are sep
 | Skill and help text | install | 30 | 100 |
 | **Total** | | **2,030** | **5,150** |
 
-NFR-003 ceiling: 2,436 non-test lines (estimate plus 20%).
+Round-1 NFR-003 ceiling: 2,436 non-test lines (superseded).
+
+**Revised estimate (after round 1).** The attended binding is gone and the attended backend added. Other additions: the provisioning checkpoint, the approval record, command rendering, launch pins, autostart reconciliation and seat-scoped alerts.
+
+| Component | Package | Go | Tests |
+|---|---|---:|---:|
+| Contracts, codes, shapes | contract, core, docs | 180 | 550 |
+| Store format step | storage | 120 | 350 |
+| Repos in governance, served at attach | governance, wake | 150 | 350 |
+| Seat fields, role approval, recorded conversation, phase, questions derivation | membership | 380 | 950 |
+| `seat add` (checkpoint, staging clone), `launch print` mismatch, operator-profile rendering | install, cli | 520 | 1,100 |
+| `StartSeat` reuse, launch pins, `seat restart`, `seat list`, `seat questions`, `seat attach`, `credential_missing` next step | cli | 360 | 800 |
+| Attended backend (foreground run, process evidence, platform gate) | launcher, cli | 220 | 500 |
+| Consent confirmation | launcher | 140 | 380 |
+| Service kind, `autostart enable/disable/run` with reconciliation | service, install, cli | 330 | 750 |
+| `seat_unready` (two triggers), seat-scoped alerts | manager | 90 | 260 |
+| Seat table on the status page | status | 80 | 150 |
+| Pending-join choices and questions in wake notifications | wake | 80 | 250 |
+| Skill and help text | install | 30 | 100 |
+| **Total** | | **2,680** | **6,490** |
+
+NFR-003 ceiling: 3,216 non-test lines (estimate plus 20%).
 
 Deletable outside the repository once the estate cuts over:
 - the Python autostart script (about 1,340 lines, per #225 and #237; not in this repository, so the count is taken from the issue);
 - its user unit;
 - the `confirm-dev-channels` shell helper;
 - the hand-kept seat files and RESUME notes.
+
+## R-16 Post-plan review round 1 (2026-12-21): dispositions
+
+**Reviewer and verdict.** Codex `gpt-6.1-sol` at xhigh effort, read-only, cross-vendor from the planner (Claude Opus 5.5). The prompt included a Directive 6 check. The first run was killed by the host's low-memory reaper and rerun unchanged. **Verdict: REJECT**, with 13 blockers and 7 notes.
+
+**Central change.** Blocker 3 suggested one bus-owned start command for both modes. With it, every seat joins with a launch proof, and blockers 2, 4, 5 and 7 and note 14 fall away. Plan AD-2 is rebuilt on it.
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | Role approval unresolved | Fixed: AD-3 records the operator's role approval on the seat at `seat add`; launch-bound joins for its conversation are approved as `seat:<id>`; `start --new` stops refusing approval roles for such seats. |
+| 2 | Pinned base has no defined source | Removed: no pinned base. The terminal backend copies the launch account's base as today; the attended backend uses the invoking profile (AD-2). |
+| 3 | Attended launches invisible until join | Fixed: the attended launch line is `agent-bus start --seat S`, which reserves before running the provider (AD-2). |
+| 4 | Readiness requires the launch proof | Fixed: every seat has a launch proof (AD-2). Late attended recovery uses the attended backend's own process evidence. |
+| 5 | Managed start mints a different conversation | Fixed: `start --new` uses the recorded conversation; binding no longer overwrites it (AD-10). |
+| 6 | Retry safety lacks a durable identity | Fixed: a deterministic seat id, a local provisioning checkpoint before any effect, a staging clone with a marker, and one server write after the clone (AD-4). |
+| 7 | Adoption doesn't give a restartable profile | Fixed: an adopted seat is attended in the invoking profile and binds at its next `start --resume` through mission B. No direct jump to `ready` (AD-4). |
+| 8 | Clones may be inaccessible to a separate launch account | Fixed narrowly: auto-clone is refused with `unsupported` when a launch account is configured, with next step `--workspace` (AD-4). |
+| 9 | Stale question commands can hit a newer launch | Fixed: mutating choices carry `--launch L --epoch E`, and target operations refuse on mismatch (AD-9). |
+| 10 | Operator credential-root trap remains | Fixed: commands are rendered with the seat's recorded operator profile, and `credential_missing` names the profiles (AD-9). |
+| 11 | Boot and restart decision table incomplete | Fixed: AD-6 reconciliation table over state, hold, local process evidence and resume eligibility. |
+| 12 | One-shot unit kills dispatched seats | Fixed: systemd `Type=oneshot`, `RemainAfterExit=yes`, `KillMode=process` with a linger check; launchd `AbandonProcessGroup`. No readiness wait. A native survival check is in quickstart. |
+| 13 | AD-8 drops required coverage | Fixed: the exhausted-absence trigger is restored (the session leaves B's away hold); only the FR-006 phrase about where the check lives remains for the lead to confirm. |
+| 14 | Base identity is not possession proof | Moot: no base pinning. |
+| 15 | Pre-enrol questions need a path | Fixed: attach relays the choices from the pending-join response (AD-9). |
+| 16 | Missing contract pins | Fixed in contracts/contract-deltas.md: the real seat store schema path, `seat_view` and `reservation_view`, the marker and checkpoint schemas, `seat attach`, question envelopes, seat-scoped alerts, service-record fields, slice-4b pins and size gates. |
+| 17 | Repo pointers not served | Fixed: attach appends them outside the acknowledged text (AD-11). |
+| 18 | The fake consent mode doesn't test the detector | Fixed: a fake screen-and-keys mode, a visible-pane-only match, a stale-screen negative; FR-007 is deferred if the exchange can't be verified (AD-7). |
+| 19 | B dependency is broader | Fixed: the plan's order section now puts the format step, and so most work packages, after B. The deadline is the policy join deadline, not a constant. |
+| 20 | Retired seats, attended reach, estimates | Fixed: `seat list --all`; an exact attended reach line; R-15 revised. |
