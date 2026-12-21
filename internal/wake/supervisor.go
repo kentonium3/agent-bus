@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -31,7 +30,7 @@ type supervisor struct {
 	client         attachClient
 	conversation   string
 	launch         string
-	nonceDeadline  time.Time
+	confirm        channelConfirmation // process-local; survives rejoins (AD-9)
 	second         time.Duration
 	now            func() time.Time
 	peer           mcpPeer
@@ -153,6 +152,11 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			session, policy, nonce, needsBind = sessionView{}, nil, "", true
 			useCurrentChallenge = true
 		}
+		// A refresh, a continuity rejoin and any other join that returns a
+		// session carry the project's current timers (AD-10, D102).
+		if current := replyExpiry(reply); current != nil {
+			policy = current
+		}
 		if session.ID == "" {
 			if reply.Code != contract.CodeOK {
 				return reply.Code
@@ -182,6 +186,9 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 					return contract.CodeResponseInvalid
 				}
 				session = joined.Session
+				if current := replyExpiry(refresh); current != nil {
+					policy = current
+				}
 			}
 		}
 		if session.Seat != nil {
@@ -647,59 +654,67 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	ctx, cancel := context.WithCancel(ctx)
 	s.peer.tools.bind(ctx)
 	defer s.peer.tools.bind(nil)
-	var workers sync.WaitGroup
+	failures := make(chan contract.Code)
+	changes := make(chan expiry)
+	var heartbeat, poll, readiness *worker
 	defer func() {
 		cancel()
-		workers.Wait()
+		for _, w := range []*worker{heartbeat, poll, readiness} {
+			if w != nil {
+				w.stop()
+			}
+		}
 	}()
-	failures := make(chan contract.Code)
-	workers.Go(func() { s.heartbeat(ctx, timing, failures) })
+	startHeartbeat := func(timing intervals) {
+		heartbeat = startWorker(ctx, func(ctx context.Context) { s.heartbeat(ctx, timing, failures, changes) })
+	}
+	startHeartbeat(timing)
+	if !s.confirm.checked && nonce != "" && session.launch == "" {
+		s.confirm.handle = nonce // the enrolment nonce is the outstanding handle
+	}
+	// The server launch challenge proves this binding; it is re-read after
+	// every binding and never prompts (AD-9, D101).
+	var challenge string
+	if session.launch != "" {
+		var code contract.Code
+		if challenge, code = s.launchChallenge(ctx, session, timing.heartbeat); code != "" {
+			return code
+		}
+	}
 
 	var preferences preferenceCache
-	var readiness *worker
-	confirmation := channelConfirmation{handle: nonce}
-	check := func(initial bool) contract.Code {
+	check := func(timing intervals) {
 		candidate, found, err := s.local.TakeNonce(s.conversation)
 		if err != nil {
 			s.log.write("could not read the channel confirmation candidate.")
 		}
-		expired := session.launch != "" && confirmation.handle != "" && !time.Now().Before(s.nonceDeadline)
-		if found && err == nil && !expired && matchesNonce(confirmation.handle, candidate) &&
-			(session.launch == "" || confirmation.challenge != "") {
-			challenge := confirmation.challenge
-			confirmation = channelConfirmation{}
-			if readiness == nil {
+		if found && err == nil {
+			s.confirm.answer(candidate)
+		}
+		if s.confirm.confirmed {
+			s.confirm.checked = true
+			if readiness == nil && (session.launch == "" || challenge != "") {
 				readiness = startWorker(ctx, func(ctx context.Context) {
 					s.printWakesFor(ctx, session.ID, &preferences)
 					s.readiness(ctx, session, timing, challenge)
 				})
 			}
-		} else if initial || expired {
-			// A non-matching answer was already removed by TakeNonce and is
-			// discarded. Prompts go out only on the first check of each live
-			// attachment and on launch-bound expiry (agent-bus#192, D93). Neither
-			// can follow a confirmation, which clears the handle, so no reporter
-			// is running here.
-			var code contract.Code
-			confirmation, code = s.challenge(ctx, session, initial && session.currentChallenge, timing.heartbeat)
-			return code
+		} else if !s.confirm.checked {
+			// The process's one prompt (D101), unless this check accepted the
+			// outstanding enrolment nonce. A binding that ends before the
+			// prompt is sent leaves it to the next binding's first check.
+			s.confirm.handle = s.prompt(ctx)
+			s.confirm.checked = s.confirm.handle != "" || ctx.Err() == nil
 		}
-		return ""
 	}
-	defer func() {
-		if readiness != nil {
-			readiness.stop()
-		}
-	}()
-	if code := check(true); code != "" {
-		return code
-	}
+	check(timing)
 	if err := s.client.RecoverHandoverConfirms(ctx); err != nil {
 		s.log.write("could not recover handover confirmations.")
 	}
-	pollCtx, stopPoll := context.WithCancel(ctx)
-	defer stopPoll()
-	workers.Go(func() { s.poll(pollCtx, session, timing, failures, &preferences) })
+	startPoll := func(timing intervals) {
+		poll = startWorker(ctx, func(ctx context.Context) { s.poll(ctx, session, timing, failures, &preferences) })
+	}
+	startPoll(timing)
 	// Confirmation is a local file handoff and is independent of refresh.
 	ticker := time.NewTicker(s.second / 4)
 	defer ticker.Stop()
@@ -709,10 +724,22 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 			return ""
 		case code := <-failures:
 			return code
-		case <-ticker.C:
-			if code := check(false); code != "" {
-				return code
+		case next := <-changes:
+			// Changed timers (AD-10): stop every timed worker before its
+			// replacement starts, so no heartbeat doubles; a restarted readiness
+			// reporter reports at once, so no report is dropped.
+			for _, w := range []*worker{heartbeat, poll, readiness} {
+				if w != nil {
+					w.stop()
+				}
 			}
+			heartbeat, poll, readiness = nil, nil, nil
+			timing = s.makeIntervals(next)
+			startHeartbeat(timing)
+			startPoll(timing)
+			check(timing)
+		case <-ticker.C:
+			check(timing)
 		}
 	}
 }
