@@ -118,7 +118,7 @@ A worker reports progress on assigned work as the skill tells it to, tagged to t
 - The lead's own acknowledgement is stale when it assigns work: the assignment still succeeds; any remaining refusal names the lead's own session.
 - `attach` ends on a refusal that is not terminal (a transient error it will retry): behaviour is unchanged; only terminal refusals are reported.
 - `launch print` for a seat whose recorded workspace no longer exists on disk: refused with a code and next step, not silently replaced.
-- A dark wake during which the channel is answered and then sleeps again: a later lapse may raise a new prompt, but never more than one outstanding.
+- A dark wake during which the channel is answered and then sleeps again: a later lapse may raise a new prompt, but never more than one outstanding. *(Superseded 2026-12-20 by AD-9 and research.md R-12: one prompt per process, no new prompt on a later lapse; WP07.)*
 - Rare internal faults while reporting a refusal or reminder (for example the provider not exposing the error): accepted as documented notes under the charter's lean rule.
 
 ## Requirements *(mandatory)*

@@ -35,7 +35,7 @@ Four defects can silently cut a seat off from its lead (agent-bus#231 defects 3,
 The lead asked that calls be made here where the record settles them (assignment m-u3k22afxpjuzo1jo3hxkne65xr). Each decision cites its source. **AD-3 and AD-8 (accepted by the lead 2026-12-20; research.md R-12) were planner's calls that the lead confirms or amends at the plan-review report.**
 
 - **AD-1 Two digests.** The policy digest (`ProjectDigest`, compared with `approved_digest` at `internal/governance/publish.go:89`) is unchanged and still covers `expiry`, so the operator's approval still binds timers. Only the acknowledgement digests (`RoleDigests` and the effective role digest at `internal/governance/source.go:23`, `internal/membership/wiring.go:32`) exclude `expiry`. Source: #231 d3.
-- **AD-2 What counts as a timer.** The whole `expiry` object (`internal/core/types.go:69`). Role fields, exceptions and the project stay in. The program directive digest holds no timers and is unchanged.
+- **AD-2 What counts as a timer.** The whole `expiry` object (`internal/core/types.go:69`). Role fields, exceptions and the project stay in. The program directive digest holds no timers and is unchanged. *(Citation correction 2026-12-20: the `Expiry` type is at `internal/core/types.go:77`.)*
 - **AD-3 Migration: mark old acknowledgements stale (accepted 2026-12-20, research.md R-12; revised after round 2).** A store step from format 3 to 4 keeps each **project** acknowledgement's old, valid `digest`. An old-formula digest never equals a new-formula one, so standing reads stale through the existing comparison (`internal/membership/wiring.go:41`). The step sets the record's `state` to `stale` and clears `notified_digest`, so the next republish notifies. If the stored shape (`internal/membership/shapes.go:117-119`) does not allow an empty `notified_digest`, the step leaves the field as it is: the digest differs, so the notice deduplication at `internal/membership/standing.go:96` still lets a notice through. Program acknowledgements are untouched. The step is offline, adjacent (`internal/storage/migrate/step.go:43`), idempotent, and pinned by migrate → strict reopen → roster → snapshot/restore → acknowledge vectors. Source: contract-standard.md:700 requires an explicit migration for any persisted change of meaning, with no dual reader. *Why not translate the digests:* computing the old effective digest needs live inputs (authenticated base, evaluation time, policy and restore generations; `internal/governance/exceptions.go:32`, `internal/membership/wiring.go:12`) that an offline step does not have, and doing it at runtime would be a dual reader. *Cost:* after upgrade, every seat reads stale once and re-acknowledges on its own. Under AD-4 and AD-5 nothing blocks meanwhile, and AD-6 reminds it.
 - **AD-4 Project acknowledgement never gates.** Remove project standing from:
   - the caller gate `requireStanding` (`internal/messaging/gate.go:10`) on `message.send`, `message.reply`, `work.assign`, `work.begin`, `work.finish`, `work.defer` and their replay (`internal/api/retry.go:95`, `internal/messaging/defer.go:27`);
@@ -99,7 +99,7 @@ The lead asked that calls be made here where the record settles them (assignment
 | P3 One writer | Acknowledgements stay owned by membership; the migration runs through the store's migration path. |
 | P4 State machines | The confirmation transition table (AD-9) is the one place prompting is decided. |
 | P5 Idempotent | The migration is idempotent (a marked record stays marked). |
-| P6 Honest results | New refusals (`workspace_unknown`, `workspace_missing`, `workspace_mismatch`) and warnings (`acknowledgement_stale`, `workspace_unverified`) are catalogued with next steps. |
+| P6 Honest results | New refusals (`workspace_unknown`, `workspace_missing`, `workspace_mismatch`) and warnings (`acknowledgement_stale`, `workspace_unverified`) are catalogued with next steps. *(Superseded 2026-12-20, lead ruling m-260g0loit6brcmb0iiaslj71ih: `workspace_mismatch` is dropped from this mission; agent-bus#238.)* |
 | P7 Nothing hidden | Stale standing stays visible in the roster, in warnings and in `session status`. |
 | P11 Least privilege | Grants are still enforced from the current policy, and the approval digest still binds timers. |
 | P15, 9.15 | One explicit migration, no dual reader, no shim. The cutover has a tested restore to the pre-cutover state: the 3 → 4 migration takes a format-3 snapshot, and WP03 T015 restores it and strictly reopens it as format 3 with acknowledgements and outstanding deliveries intact, after the pattern of `TestFormat2SnapshotRestoresToFormat1` (`internal/storage/migrate/step2_test.go:103`). After the first format-4 write, recovery is a forward fix (P15 amendment 2026-11-28). Added 2026-12-20, analyze C2. |
@@ -219,7 +219,7 @@ No charter violations.
 - **Relevant requirements**: FR-007, SC-004
 - **Affected surfaces**: `internal/install/launchprint.go`, `render.go`, `wakeconfig.go`; `internal/cli` launch flags; K-8
 - **Sequencing/depends-on**: none
-- **Risks**: AD-8 awaits the lead's confirmation.
+- **Risks**: AD-8 awaits the lead's confirmation. *(Resolved 2026-12-20: AD-8 accepted in research.md R-12, then amended by the lead's ruling m-260g0loit6brcmb0iiaslj71ih.)*
 
 ### IC-08 — One prompt per process
 

@@ -33,7 +33,7 @@ Neither predicate needs project standing.
 
 ## Stale-standing reference
 
-- **In a refusal that still depends on standing** (participant gate only): the refusal message names the session, role and scope whose acknowledgement is stale, e.g. `Session s-… (worker) has not acknowledged the current directive for program:<P>.` The same values appear in `data.stale: [{session, role, scope}]`.
+- **In a refusal that still depends on standing** (participant gate only): the refusal message names the session, role and scope whose acknowledgement is stale, e.g. `Session s-… (worker) has not acknowledged the current directive for program:<P>.` The same values appear in `data.stale: [{session, role, scope}]`. *(Superseded 2026-12-20, FR-005 amendment in spec.md: the stale party goes only in `data.stale`; the catalogue message is fixed text.)*
 - **In the `acknowledgement_stale` warning**: `{code, message}` only, with the fixed catalogue text that points to `session status` (warnings carry only catalogue messages).
 - **In `session status`**: a new `stale_acknowledgements: [{scope, next_step}]` lists each of the caller's stale scopes with the exact inspect command. `attach` reads it to put the per-scope reminder into wake notifications.
 

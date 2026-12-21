@@ -220,9 +220,9 @@ Retain honest participant refusals and precise reply concealment (FR-005; AD-5).
 **Steps**
 
 1. Locate program send/reply/history participant checks in `internal/messaging/program_access.go`, messages.go and read.go.
-2. Return acknowledgement_required with the stale session, role and program scope named in both the message and `data.stale`.
+2. Return acknowledgement_required with the stale session, role and program scope named in both the message and `data.stale`. *(Superseded 2026-12-20, FR-005 amendment in spec.md: the stale party goes only in `data.stale`; the catalogue message is fixed text.)*
 3. Keep inaccessible reply parent failures concealed as reply_target_invalid under the existing rules.
-4. Return the caller's own acknowledgement refusal unconcealed when replying to an accessible parent, preserving the stale party details.
+4. Return the caller's own acknowledgement refusal unconcealed when replying to an accessible parent, preserving the stale party details. *(Superseded 2026-12-20, FR-005 amendment in spec.md: the stale party goes only in `data.stale`; the catalogue message is fixed text.)*
 5. Check the original author through admitted-recipient eligibility, allowing a current participant to reply after that author's program acknowledgement becomes stale.
 6. Add paired stale-caller/current-author, current-caller/stale-author and inaccessible-parent rows to the owning regression fixture.
 
@@ -232,7 +232,7 @@ Retain honest participant refusals and precise reply concealment (FR-005; AD-5).
 
 **Validation**
 
-- [ ] Refusal identifies the actual stale party.
+- [ ] Refusal identifies the actual stale party. *(Superseded 2026-12-20, FR-005 amendment in spec.md: the stale party goes only in `data.stale`; the catalogue message is fixed text.)*
 - [ ] Accessible-parent stale caller sees acknowledgement_required.
 - [ ] Current caller can reply to stale admitted author.
 - [ ] Inaccessible parent remains concealed.
