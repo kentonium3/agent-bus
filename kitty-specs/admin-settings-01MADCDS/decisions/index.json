@@ -27,7 +27,7 @@
     {
       "created_at": "2026-12-21T22:55:22.427914Z",
       "decision_id": "01MADD249V34BFMHM65BMVRAC7",
-      "final_answer": null,
+      "final_answer": "all four (lead, m-awc1jmzlhg0wshr7m8aysqhl03, 2026-12-21): 1 rename the found file aside, never delete it, report both paths; 2 no presented_lease_seconds, the never-shorten guard covers every renewal path and is tested on each; 3 acknowledgement response unchanged, and the post-plan Codex review tests this one specifically; 4 pending joins untouched. Each remaining gap is stated in the plan as an accepted rare case. Corrections accepted, with slot occupancy of retired sessions to be confirmed against mission B's contract",
       "input_key": "design_simplifications",
       "mission_id": "01MADCDSJ659S1RY0ZVXPFYM3A",
       "mission_slug": "admin-settings-01MADCDS",
@@ -42,10 +42,10 @@
       "other_answer": false,
       "question": "Which of the four proposed simplifications to the merged admin-settings design should the plan adopt?",
       "rationale": null,
-      "resolved_at": null,
+      "resolved_at": "2026-12-21T22:57:27.974574Z",
       "resolved_by": null,
       "slot_key": "plan.design.simplifications",
-      "status": "open",
+      "status": "resolved",
       "step_id": null,
       "summary_json": null
     }

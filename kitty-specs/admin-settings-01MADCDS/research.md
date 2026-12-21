@@ -16,7 +16,8 @@ Date: 2026-12-21. Code read at `921e81dd`; design at `080b8822`. Four read-only 
 ## R-03 Leases (checked)
 - **Finding:** `renew` writes the new deadline with no guard (`internal/membership/renew.go`). Hosted renewal and the restart floor do guard (`hosted_renew.go`, `floor.go`).
 - **Finding:** `replayCurrentExpiry` returns current timers without renewing (`internal/membership/sessions.go`). With lengthened timers, a replay leaves a long heartbeat against a short deadline.
-- **Decision:** pending the lead's answer on `presented_lease_seconds` and the acknowledgement response.
+- **Decision (lead, m-awc1jmzlhg0wshr7m8aysqhl03):** no `presented_lease_seconds`. The guard covers every renewal path, replays renew, and the restart floor grants at least 90 seconds. The acknowledgement response is unchanged.
+- **Checked:** the wake listener refreshes when it adopts a session, and takes its timers from that reply (`internal/wake/supervisor.go`).
 
 ## R-04 Digests and acknowledgements (checked unless noted)
 - **Finding:** exceptions and programs enter a digest only when the version is exactly 2 (`internal/governance/digest.go`). A stored version 3 passed through would drop live exceptions.
@@ -29,7 +30,7 @@ Date: 2026-12-21. Code read at `921e81dd`; design at `080b8822`. Four read-only 
 
 ## R-05 Pending joins (checked)
 - **Finding:** a join read presents again when the stored digest differs from the current one (`internal/membership/join.go`). An acknowledgement carrying the stored digest is answered with the read command when the policy has changed (`acknowledge.go`).
-- **Decision:** pending the lead's answer. The proposal is to leave these records untouched.
+- **Decision (lead, same message):** leave these records untouched.
 
 ## R-06 Migration (checked)
 - **Finding:** a step's `Apply` gets only the transaction, and any refusal inside a step except `record_corrupt` becomes `state_conflict` (`internal/storage/migrate/migrate.go`).
@@ -64,4 +65,5 @@ Date: 2026-12-21. Code read at `921e81dd`; design at `080b8822`. Four read-only 
 - **Mission B:** format 5. Away sessions count as holders. Its constants file becomes `membership/windows.go`.
 - **Mission C (checked):** format 6. It adds a repo list to export version 2 and to the approval digest, but to no acknowledgement digest. Version 3 and the converter must carry it.
 - **D6 foundations:** the join menu's limit logic moves into one function, with text that already calls the limit an admin setting.
+- **Slot of a rule-retired session:** mission B's spec A-2 and data model say it is released. The lead recalled "retirement releases nothing" and was sent both citations. The plan follows mission B's occupancy count either way.
 - **Checked:** D109 is the only row above D105 on a remote branch today. D112 stays as assigned.
