@@ -1,7 +1,7 @@
 {
-  "event_count": 72,
-  "last_event_id": "01MABC4HA9C2BKHADR1MJRXAXP",
-  "materialized_at": "2026-12-21T04:00:43.728830+00:00",
+  "event_count": 73,
+  "last_event_id": "01MABFATZQW4S4QATCK4EKHH05",
+  "materialized_at": "2026-12-21T04:56:36.087553+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-defects-01MAAT2P",
   "mission_type": "software-dev",
@@ -12,8 +12,8 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 0,
-    "in_progress": 2,
+    "for_review": 1,
+    "in_progress": 1,
     "in_review": 0,
     "planned": 2
   },
@@ -93,9 +93,9 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MABBYWHJQ6SBAD0X7K2VTE6M",
-      "last_transition_at": "2026-12-21T03:57:38.626586+00:00",
+      "lane": "for_review",
+      "last_event_id": "01MABFATZQW4S4QATCK4EKHH05",
+      "last_transition_at": "2026-12-21T04:56:36.087553+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Store format 4 (K-2/D95); 90bd31d7"
