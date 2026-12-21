@@ -114,7 +114,8 @@
         "Built by Fable 5.2; consent helper and fake screen; entry-consent parked until WP08 per lead ruling",
         "Changes requested, round 1 (Codex gpt-6.2-astra): R1-1 pane id, R1-2 two predicates, R1-3 whole-operation deadline",
         "Round 2: R1-1 to R1-5 folded",
-        "Changes requested, round 2 (Codex): R2-1 stalled capture returns not_seen; lead ruled a narrow fix (m-wj1z78lfxgs3qryi2juiq58o70)"
+        "Changes requested, round 2 (Codex): R2-1 stalled capture returns not_seen; lead ruled a narrow fix (m-wj1z78lfxgs3qryi2juiq58o70)",
+        "Narrow R2-1 fix per lead ruling"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
