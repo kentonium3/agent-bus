@@ -8,11 +8,11 @@
       "criterion_id": "FR-001",
       "description": "Verify FR-001 is satisfied",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "internal/governance/publish_test.go TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne; vector store-migrate.json st-migrate-format-4-acknowledgements",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-21T14:10:33.829230+00:00",
+      "notes": "Independent Codex acceptance verifier, 2026-12-21, on lane-j"
     },
     {
       "criterion_id": "FR-002",
