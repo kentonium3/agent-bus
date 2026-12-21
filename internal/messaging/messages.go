@@ -544,12 +544,10 @@ func (s *Service) reply(c *op.Call) (contract.Result, error) {
 
 func (s *Service) checkProgramReplyTarget(c *op.Call, program string, target messageRecord) error {
 	invalid := contract.Refuse(contract.CodeReplyTargetInvalid)
-	p, err := s.access(c, program)
+	p, caller, err := s.admittedCaller(c, program)
 	if err != nil {
-		// An inaccessible parent stays concealed, but an admitted caller's own
-		// stale acknowledgement is returned as it is (AD-5).
 		var refusal *contract.Refusal
-		if errors.As(err, &refusal) && refusal.Code != contract.CodeAcknowledgementRequired {
+		if errors.As(err, &refusal) {
 			return invalid
 		}
 		return err
@@ -559,10 +557,14 @@ func (s *Service) checkProgramReplyTarget(c *op.Call, program string, target mes
 		return invalid
 	}
 	ok, err := s.admitted(c.Tx, author, p, c.Now)
-	if err == nil && !ok {
+	if err != nil {
+		return err
+	}
+	if !ok {
 		return invalid
 	}
-	return err
+	// Only a valid target exposes the caller's own stale acknowledgement (AD-5).
+	return s.requireProgramAcknowledgement(c, p, caller)
 }
 
 func (s *Service) sendRetryScope(c *op.Call) ([]any, error) {

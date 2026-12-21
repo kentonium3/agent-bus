@@ -8,6 +8,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance/admission"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -56,35 +57,46 @@ func (s *Service) admitted(tx *storage.Tx, sessionID string, p ProgramPolicy, no
 
 // access is the participant gate for the caller of program send, reply and
 // history: admitted to the program, with a current program acknowledgement.
-// The refusal names the stale party only in data.stale (FR-005).
 func (s *Service) access(c *op.Call, programID string) (ProgramPolicy, error) {
+	p, caller, err := s.admittedCaller(c, programID)
+	if err != nil {
+		return ProgramPolicy{}, err
+	}
+	return p, s.requireProgramAcknowledgement(c, p, caller)
+}
+
+// admittedCaller loads the program and checks that it admits the caller.
+func (s *Service) admittedCaller(c *op.Call, programID string) (ProgramPolicy, core.SessionView, error) {
 	if s.deps.Programs == nil {
-		return ProgramPolicy{}, errors.New("programs not wired")
+		return ProgramPolicy{}, core.SessionView{}, errors.New("programs not wired")
 	}
 	p, ok, err := s.deps.Programs.Program(c.Tx, programID)
 	if err != nil {
-		return ProgramPolicy{}, err
+		return ProgramPolicy{}, core.SessionView{}, err
 	}
 	if !ok {
-		return ProgramPolicy{}, contract.Refuse(contract.CodeNotFound)
+		return ProgramPolicy{}, core.SessionView{}, contract.Refuse(contract.CodeNotFound)
 	}
-	sessionID := c.Principal.SessionID
-	caller, ok, err := s.deps.Members.Session(c.Tx, sessionID)
+	caller, ok, err := s.deps.Members.Session(c.Tx, c.Principal.SessionID)
 	if err != nil {
-		return ProgramPolicy{}, err
+		return ProgramPolicy{}, core.SessionView{}, err
 	}
 	if !ok || !admission.Admits(p.Projects, p.RoleFilter, caller.Project, caller.Role) {
-		return ProgramPolicy{}, contract.Refuse(contract.CodeNotMember)
+		return ProgramPolicy{}, core.SessionView{}, contract.Refuse(contract.CodeNotMember)
 	}
-	acknowledged, err := s.programAcknowledged(c.Tx, sessionID, p)
-	if err != nil {
-		return ProgramPolicy{}, err
+	return p, caller, nil
+}
+
+// requireProgramAcknowledgement refuses an admitted caller whose program
+// acknowledgement is not current. The refusal names the stale party only in
+// data.stale (FR-005).
+func (s *Service) requireProgramAcknowledgement(c *op.Call, p ProgramPolicy, caller core.SessionView) error {
+	acknowledged, err := s.programAcknowledged(c.Tx, caller.ID, p)
+	if err != nil || acknowledged {
+		return err
 	}
-	if !acknowledged {
-		scope := "program:" + programID
-		command := programInspectCommand(caller.ConversationRef, scope)
-		stale := []data{{"session": sessionID, "role": caller.Role, "scope": scope}}
-		return ProgramPolicy{}, contract.Refuse(contract.CodeAcknowledgementRequired).WithData(data{"stale": stale}).WithCommand(command)
-	}
-	return p, nil
+	scope := "program:" + p.ID
+	command := programInspectCommand(caller.ConversationRef, scope)
+	stale := []data{{"session": caller.ID, "role": caller.Role, "scope": scope}}
+	return contract.Refuse(contract.CodeAcknowledgementRequired).WithData(data{"stale": stale}).WithCommand(command)
 }

@@ -5344,6 +5344,44 @@
           "http": {
             "actor": "other_lead",
             "method": "POST",
+            "path": "/v1/message/reply",
+            "auth": {
+              "bearer": "other_lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-reply-14",
+            "body": {
+              "schema_version": 1,
+              "reply_to": "m-example0000000000000000001",
+              "body": "P: A stale caller still cannot reach a filtered author."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.reply.request:1",
+          "subst": {
+            "/http/body/reply_to": "m.worker-parent"
+          },
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.message.reply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.reply",
+              "status": "refused",
+              "code": "reply_target_invalid",
+              "message": "The reply refers to a request that is unknown, closed or not addressed to the caller.",
+              "data": null,
+              "next_step": {
+                "text": "Read the conversation and reply to an open request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "other_lead",
+            "method": "POST",
             "path": "/v1/governance/acknowledge",
             "auth": {
               "bearer": "other_lead.session_bearer"
@@ -5733,6 +5771,64 @@
             },
             "bind": {
               "/data/program/digest": "p.v2"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-replay-send",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "P: Retain the original recipient snapshot.",
+              "program": "example-program",
+              "to": [
+                "example-other:lead",
+                "example-third:lead"
+              ]
+            }
+          },
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this operation.",
+              "data": {
+                "stale": [
+                  {
+                    "session": "s-example0000000000000000001",
+                    "role": "lead",
+                    "scope": "program:example-program"
+                  }
+                ]
+              },
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": "agent-bus governance inspect --conversation example-conv --scope program:example-program"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus governance inspect --conversation example-conv-lead --scope program:example-program"
+            },
+            "vars": {
+              "/data/stale/0/session": "lead.session"
             }
           }
         },
@@ -14419,6 +14515,62 @@
               "exclusions": []
             },
             "bind": {
+              "/data/program/digest": "p.v2"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-pm-notice-04",
+            "body": {
+              "schema_version": 1,
+              "program": "example-program",
+              "projects": [
+                "example-other",
+                "example-project",
+                "example-third"
+              ],
+              "directives": [
+                "Read the changed program instructions."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "program": {
+                  "id": "example-program",
+                  "projects": [
+                    "example-other",
+                    "example-project",
+                    "example-third"
+                  ],
+                  "directives": [
+                    "Read the changed program instructions."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 2
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
               "/data/program/digest": "p.v2"
             }
           }
