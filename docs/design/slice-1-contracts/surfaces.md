@@ -1072,14 +1072,19 @@ pending entry or its replay is refused, a non-join command returns the
 original `unauthenticated` and keeps the stored entry. An explicit join
 can remove the stale entry and rejoin with the base bearer. Attach exits 2.
 
-Attach also accepts a verified `awaiting_acknowledgement` continuity reply
-with replacement policy and a null session, on expiry or on startup replay.
-It presents the replacement role instructions through its MCP channel,
-prints `agent-bus governance acknowledge --conversation C --intent J --digest D`
+A fresh continuity rejoin on expiry whose only difference is a stale
+acknowledgement returns `joined` with the session (D96); attach promotes the
+pending bearer on that verified result and continues without exiting.
+Attach also accepts a verified saved `awaiting_acknowledgement` continuity
+reply with replacement policy and a null session on startup replay of a
+receipt written before D96. It presents the replacement role instructions
+through its MCP channel, prints
+`agent-bus governance acknowledge --conversation C --intent J --digest D`
 with the receipt's values, and exits 2 with `acknowledgement_required`.
 Attach settles the join journal and keeps the stored session and pending
 bearer without promoting a session. After acknowledgement, restart attach to
-complete the rotation.
+complete the rotation. Channel confirmation follows only the process-start
+rule (D101).
 
 ## Observations
 
@@ -2017,16 +2022,25 @@ machine and one client profile; it does not stop other CLI commands for `C`
      `joined` result. On `unauthenticated`, attach first applies the recovery
      rule in [Sessions](#sessions) and CLI attempts (R-05). A remaining
      `not_member` or `unauthenticated` ends attach with exit 2 and a
-     diagnostic on stderr. A retained rotation replayed at startup (before
-     the refresh), or the continuity rejoin after `session_expired`, whose
-     only difference is a policy change while the session was gone resumes
-     the session (D96): the result is `joined` with the session, attach
-     installs the replacement secret and continues, and it does not exit 2.
-     The acknowledgement stays stale, so the session's reads carry
-     `acknowledgement_stale` and step 6 appends the reminder until the agent
-     inspects and acknowledges. No instructions notification and no
-     confirmation request follow a continuity rejoin (D101). Initial
-     enrolment (the two paths below) still awaits acknowledgement.
+     diagnostic on stderr. A fresh continuity rejoin after `session_expired`
+     whose only difference is a policy change while the session was gone
+     resumes the session (D96). Attach promotes the pending replacement
+     secret only on a verified `joined` result with the session, then
+     continues without exiting. The acknowledgement stays stale, so the
+     session's reads carry `acknowledgement_stale` and step 6 appends the
+     reminder until the agent inspects and acknowledges. A retained rotation
+     replayed at startup (before the refresh) returns its saved result. A
+     saved `joined` result is promoted the same way. A saved
+     `awaiting_acknowledgement` result with a null session (a receipt written
+     before D96) is settled as before: attach sends the role's replacement
+     instructions in one channel notification using the quoted block in
+     step 3 ([D68](freeze.md)) with `params.meta`
+     `{"intent": <intent id>, "digest": <role digest>}`, prints the
+     `governance acknowledge` command on stderr, keeps the stored session
+     and pending bearer without promoting, and exits 2. After the agent
+     acknowledges, a restarted attach completes the rotation. Confirmation
+     follows only the process-start rule in step 3 (D101). Initial enrolment
+     (the two paths below) still awaits acknowledgement.
    - **Resume a join:** With a pending join and no session entry for `C`,
      attach uses the base bearer, the pending entry's prospective secret
      hash, and its current intent ID as `from_intent`, with no `choice`.

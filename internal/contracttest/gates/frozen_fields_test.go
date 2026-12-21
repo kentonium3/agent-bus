@@ -928,6 +928,7 @@ func compareFrozenSliceFiveVector(id string, old, current map[string]any, failur
 		}
 	}
 	applyFrozenFamilyChanges(id, old)
+	applyFrozenSliceFiveExpiry(id, old)
 	for site, reference := range sliceFiveRestoreWorkspaceRefs {
 		if site.id == id {
 			replaceFrozenField(old, site.index, sliceFiveRestoreWorkspacePath, nil, reference)
@@ -1563,6 +1564,23 @@ func TestFrozenFieldsRejectsSliceFiveChange(t *testing.T) {
 	want := []string{"frozen vector ret-idle: missing"}
 	if got := checkFrozenFields(control); !slices.Equal(got, want) {
 		t.Fatalf("failures = %q, want %q", got, want)
+	}
+}
+
+// D102 adds the current expiry to every ok refresh. Slice 5 masks it on these
+// refresh expectations and their stored receipts.
+func applyFrozenSliceFiveExpiry(id string, vector map[string]any) {
+	responses := map[string][]int{"ret-settled-reservation": {1, 3}, "ret-protected": {7, 8}, "ret-live-replay": {6}}
+	receipts := map[string][]int{"ret-settled-reservation": {6, 7, 14}, "ret-protected": {16, 17, 32, 33}}
+	steps := frozenArray(vector["steps"])
+	for _, index := range responses[id] {
+		expect := frozenObject(frozenObject(steps[index])["expect"])
+		expect["ignore"] = append(frozenArray(expect["ignore"]), "/data/expiry")
+	}
+	for _, index := range receipts[id] {
+		store := frozenObject(frozenObject(steps[index])["store"])
+		record := frozenObject(frozenArray(store["records"])[0])
+		record["ignore"] = append(frozenArray(record["ignore"]), "/result/data/expiry")
 	}
 }
 

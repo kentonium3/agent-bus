@@ -7856,12 +7856,7 @@
                 ]
               },
               "next_step": null,
-              "warnings": [
-                {
-                  "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
-                }
-              ],
+              "warnings": [],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -8121,12 +8116,7 @@
                 ]
               },
               "next_step": null,
-              "warnings": [
-                {
-                  "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
-                }
-              ],
+              "warnings": [],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -14257,12 +14247,7 @@
                 ]
               },
               "next_step": null,
-              "warnings": [
-                {
-                  "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
-                }
-              ],
+              "warnings": [],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",

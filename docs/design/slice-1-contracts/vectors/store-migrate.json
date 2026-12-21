@@ -1743,7 +1743,7 @@
               ],
               "member": "digest",
               "expect": "0000000000000000000000000000000000000000000000000000000000000000",
-              "value": "1f0c6d1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6"
+              "value": "2e1b7c0d3a4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b"
             }
           },
           "subst": {
@@ -1874,7 +1874,7 @@
               ],
               "expect": {
                 "state": "stale",
-                "digest": "1f0c6d1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6"
+                "digest": "2e1b7c0d3a4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b"
               }
             }
           },
