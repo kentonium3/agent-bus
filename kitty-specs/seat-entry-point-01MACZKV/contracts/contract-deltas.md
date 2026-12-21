@@ -4,7 +4,7 @@ Each surface below gets its schema, catalogue entry, vectors and freeze row befo
 
 This version was revised on 2026-12-21 after post-plan review round 1, note 16 (research.md R-16).
 
-**Freeze rows.** Numbering follows main at implementation time: after PR #251 main ends at D103, and mission B takes the next rows. The rows are listed here as C-1 to C-15.
+**Freeze rows.** Numbering follows main at implementation time. #243 merged as D104 on 2026-12-21 (lead, m-h86fayxgvp1w0d1iqewp6jd0zw), so the next free row is D105; missions A and B take rows before this one. The rows are listed here as C-1 to C-15.
 
 **Every row also updates:**
 - catalogue delegation, the embedded and golden schemas, the frozen vector ids and fields;
