@@ -158,6 +158,7 @@
                 "enum": [
                   "idle",
                   "working",
+                  "away",
                   "gone",
                   "left",
                   "retired"

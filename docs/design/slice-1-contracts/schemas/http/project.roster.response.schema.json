@@ -105,6 +105,30 @@
                       "$ref": "urn:agent-bus:contract:common:1#/$defs/operator_waiting_agent",
                       "description": "Each waiting entry reports the selection handle accepted by session.offer."
                     }
+                  },
+                  "away": {
+                    "type": "array",
+                    "description": "The role's away sessions. An away session holds its slot and is not an eligible candidate.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "session": {
+                          "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                        },
+                        "since": {
+                          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                        },
+                        "held_until": {
+                          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                        }
+                      },
+                      "required": [
+                        "session",
+                        "since",
+                        "held_until"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [
