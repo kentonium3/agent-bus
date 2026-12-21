@@ -2376,10 +2376,12 @@
     },
     {
       "id": "join-workspace-rejoin-digest-recheck",
-      "title": "Continuity rejoin presents the replacement digest before minting",
+      "title": "Continuity rejoin with only a stale acknowledgement resumes the session and leaves the acknowledgement stale",
       "cites": [
         "FR-009a",
-        "R1-12"
+        "R1-12",
+        "D96",
+        "D98"
       ],
       "steps": [
         {
@@ -2662,8 +2664,8 @@
               "message": "The operation completed.",
               "data": {
                 "intent": {
-                  "id": "j-example0000000000000000022",
-                  "state": "awaiting_acknowledgement",
+                  "id": "j-example0000000000000000051",
+                  "state": "joined",
                   "scope": {
                     "project": "example-project",
                     "role": "worker"
@@ -2671,66 +2673,135 @@
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "launch_id": null
                 },
-                "choices": [
-                  {
-                    "number": 1,
-                    "label": "Acknowledge the presented instructions",
-                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
-                    "approver": "agent"
-                  }
-                ],
-                "policy": {
-                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
-                  "policy": {
-                    "schema_version": 1,
-                    "project": "example-project",
-                    "role": {
-                      "role": "worker",
-                      "limit": 3,
-                      "capacity": 2,
-                      "needs_approval": false,
-                      "instructions": "Example worker instructions. example-revision-a",
-                      "grants": [
-                        "send",
-                        "respond",
-                        "work",
-                        "observe",
-                        "wake",
-                        "reconcile"
-                      ]
-                    },
-                    "expiry": {
-                      "session_lease_seconds": 6,
-                      "heartbeat_seconds": 2,
-                      "retirement_seconds": 12,
-                      "observation_interval_seconds": 2,
-                      "handover_lease_seconds": 4,
-                      "join_intent_seconds": 120,
-                      "launch_join_seconds": 4,
-                      "stall_not_begun_seconds": 8
-                    }
-                  }
+                "choices": [],
+                "policy": null,
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 2,
+                  "seat": null,
+                  "last_notified_at": null
                 },
-                "session": null
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
               },
               "next_step": null,
               "warnings": [],
               "exclusions": []
             },
             "ignore": [
-              "/data/intent/deadline"
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/session/last_notified_at"
             ],
             "bind": {
               "/data/intent/id": "worker.workspace.intent"
             },
             "vars": {
-              "/data/policy/digest": "rejoin.changed.worker"
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "worker.session_bearer3"
             },
-            "templates": {
-              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.workspace.intent} --digest {rejoin.changed.worker}"
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
             }
           },
-          "note": "The gone session's own bearer is the continuity proof."
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null,
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    }
+                  }
+                ],
+                "stale_acknowledgements": [
+                  {
+                    "scope": "project",
+                    "next_step": "agent-bus governance inspect --conversation example-conv-worker"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/state",
+              "/data/sessions/0/presence",
+              "/data/sessions/0/lease_deadline",
+              "/data/sessions/0/incarnation",
+              "/data/sessions/0/seat",
+              "/data/sessions/0/last_notified_at",
+              "/data/sessions/0/readiness"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            }
+          }
         }
       ],
       "ci": true,
