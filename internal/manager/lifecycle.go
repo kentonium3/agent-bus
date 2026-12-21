@@ -50,12 +50,9 @@ func loadCommitment(bucket *storage.Bucket, project, id string) (commitmentRecor
 	return r, err
 }
 
-// find loads a commitment within a session's project (another project's id is
-// not_found), or by its globally unique id when project is empty (the operator).
-func (s *Service) find(c *op.Call, project, id string) (commitmentRecord, error) {
-	return findCommitment(s.owned.In(c.Tx), project, id)
-}
-
+// findCommitment loads a commitment within a session's project (another
+// project's id is not_found), or by its globally unique id when project is
+// empty (the operator).
 func findCommitment(bucket *storage.Bucket, project, id string) (commitmentRecord, error) {
 	if project == "" {
 		err := bucket.Scan(commitmentsFamily, nil, func(key []any, _ []byte) error {
@@ -87,7 +84,7 @@ func (s *Service) viewResult(c *op.Call, code contract.Code, r commitmentRecord,
 func (s *Service) save(c *op.Call, r commitmentRecord) (contract.Result, error) {
 	err := s.asOperator(c, func() error { return s.owned.In(c.Tx).PutRecord(commitmentsFamily, []any{r.Project, r.ID}, r) })
 	if err == nil {
-		r, err = s.find(c, r.Project, r.ID)
+		r, err = findCommitment(s.owned.In(c.Tx), r.Project, r.ID)
 	}
 	return s.viewResult(c, contract.CodeOK, r, err)
 }
@@ -116,7 +113,7 @@ func (s *Service) authorizeKeep(c *op.Call) (lifecycleRequest, commitmentRecord,
 		err = json.Unmarshal(c.Body, &request)
 	}
 	if err == nil {
-		r, err = s.find(c, project, request.Commitment)
+		r, err = findCommitment(s.owned.In(c.Tx), project, request.Commitment)
 	}
 	owns := r.Owner.Role != "" && r.Owner.Role == role || r.Owner.Seat != "" && seat != nil && *seat == r.Owner.Seat
 	if err == nil && !owns {
@@ -153,7 +150,7 @@ func (s *Service) authorizeWithdraw(c *op.Call) (lifecycleRequest, commitmentRec
 		}
 	}
 	if err == nil {
-		r, err = s.find(c, project, request.Commitment)
+		r, err = findCommitment(s.owned.In(c.Tx), project, request.Commitment)
 	}
 	return request, r, by, err
 }
@@ -176,7 +173,7 @@ func (s *Service) awayOp(resume bool) func(*op.Call) (contract.Result, error) {
 		err := json.Unmarshal(c.Body, &request)
 		var r commitmentRecord
 		if err == nil {
-			r, err = s.find(c, "", request.Commitment)
+			r, err = findCommitment(s.owned.In(c.Tx), "", request.Commitment)
 		}
 		if err == nil && r.State != "active" {
 			err = contract.Refuse(contract.CodeStateConflict)
@@ -190,7 +187,7 @@ func (s *Service) awayOp(resume bool) func(*op.Call) (contract.Result, error) {
 		}
 		err = s.asOperator(c, func() error { return s.SetAway(c.Tx, r.Project, r.ID, away, c.Now) })
 		if err == nil {
-			r, err = s.find(c, r.Project, r.ID)
+			r, err = findCommitment(s.owned.In(c.Tx), r.Project, r.ID)
 		}
 		return s.viewResult(c, contract.CodeOK, r, err)
 	}

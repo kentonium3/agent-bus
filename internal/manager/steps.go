@@ -31,21 +31,11 @@ type OperatorChannel interface {
 	Step(tx *storage.Tx, step OperatorStep) error
 }
 
-// putStep writes at most one step per (cause, subject, episode), calls the
-// channel and returns the step id.
+// putStep writes a step, calls the channel and returns the step id. Callers
+// write at most one step per (cause, subject, episode): each commits it with
+// the stage or outcome that makes the transition no longer due.
 func (s *Service) putStep(tx *storage.Tx, project, cause, subject string, episode uint64, leadMessage *string) (*string, error) {
 	bucket := s.owned.In(tx)
-	err := bucket.Scan(stepsFamily, []any{project}, func(_ []any, raw []byte) error {
-		var step OperatorStep
-		err := json.Unmarshal(raw, &step)
-		if err == nil && step.Cause == cause && step.Subject == subject && step.Episode == episode {
-			err = errors.New("operator step already recorded for this episode")
-		}
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
 	id, err := contract.NewID('m')
 	if err != nil {
 		return nil, err
