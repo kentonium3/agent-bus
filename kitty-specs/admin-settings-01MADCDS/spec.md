@@ -204,7 +204,7 @@ An operator converts a charter export to the new version with a local command, r
 
 ## Assumptions
 
-- The design was read at PR #263 head `aabe81dd`. It is re-checked against `main` when the lead reports the merge commit, and any difference is recorded here as an amendment.
+- The design was read at PR #263 head `aabe81dd` and merged to `main` as `080b8822`. Re-checked 2026-12-21: the merged file is byte-identical, so no amendment is needed.
 - Mission B confirmed on 2026-12-21 (m-dkof0hdm1cltuak77udkr5zsia) that its two values stay constants, and that `commitment_away_limit_seconds` is a separate setting this mission may take over.
 - D6 foundations lands join-menu text that calls the limit an admin setting (m-1r8t1apfligq8je91kj2qqbv3u). This mission makes that true.
 - The file guards against agents editing a repository file. It doesn't guard against a hostile process on the admin's own OS account, which is today's boundary.
