@@ -88,7 +88,7 @@
     },
     "WP03": {
       "actor": "user",
-      "agent": "claude:claude-opus-5-5:implementer-ivan",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -101,6 +101,7 @@
         "Store format 4 (K-2/D95); 90bd31d7"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-lifecycle-defects-01MAAT2P/tasks/WP03-store-format-4-migration/review-cycle-1.md",
         "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP03-store-format-4-migration/review-cycle-1.md",
@@ -108,13 +109,13 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 3871784,
-      "shell_pid_created_at": "1797819324.46",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T012": "done",
-        "T013": "done",
-        "T014": "done",
-        "T015": "done"
+        "T012": "planned",
+        "T013": "planned",
+        "T014": "planned",
+        "T015": "planned"
       }
     },
     "WP04": {
