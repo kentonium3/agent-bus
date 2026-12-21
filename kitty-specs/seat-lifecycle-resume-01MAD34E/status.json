@@ -20,7 +20,7 @@
   "work_packages": {
     "WP01": {
       "actor": "codex",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -31,9 +31,11 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-21T22:37:49Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1815274 – Out-of-map edits (2b0533d3):\n- not_member next-step text in 27 steps across 11 vector files (slices 1, 4, 4a and 5), with the lead's K-10 wording (m-j9yi9p9y0nv6h17p75kph8r5i3); WP02 owns the vector files.\n- internal/contracttest/gates/frozen_fields_test.go: applyFrozenAwayResume, a gate exception for that text in 12 frozen vector steps.\n- internal/core/types_test.go: TestViewMembers compares the required view members (optional away and retirement on session_view); WP03 owns core.\nDecisions: D-7 (lead-agreed): the four session members and the away counter are optional until WP03 makes them required with format 5. D-1: format const stays 4.",
-        "Ready for review: 2b0533d3. Validate errors=0 (slices 1, 4, 4a, 5); vectorgate http-only clean on 1, 4a, 5; full go test 39 ok."
+        "Ready for review: 2b0533d3. Validate errors=0 (slices 1, 4, 4a, 5); vectorgate http-only clean on 1, 4a, 5; full go test 39 ok.",
+        "Codex gpt-6.2-astra (high) review r1: REJECT, 7 blockers in surfaces.md prose, 2 should-fix"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP01-contract-schemas/review-cycle-1.md",
         "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP01-contract-schemas/review-cycle-1.md",
@@ -41,14 +43,14 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 1815274,
-      "shell_pid_created_at": "1797887903.38",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done"
+        "T001": "planned",
+        "T002": "planned",
+        "T003": "planned",
+        "T004": "planned",
+        "T005": "planned"
       }
     },
     "WP02": {
