@@ -101,7 +101,7 @@
     },
     "WP07": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -111,9 +111,11 @@
       "last_transition_at": "2026-12-21T23:21:47.222814+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Built by Fable 5.2; consent helper and fake screen; entry-consent parked until WP08 per lead ruling"
+        "Built by Fable 5.2; consent helper and fake screen; entry-consent parked until WP08 per lead ruling",
+        "Changes requested, round 1 (Codex gpt-6.2-astra): R1-1 pane id, R1-2 two predicates, R1-3 whole-operation deadline"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP07-tmux-consent/review-cycle-1.md",
         "reference": "review-cycle://seat-entry-point-01MACZKV/WP07-tmux-consent/review-cycle-1.md",
@@ -121,13 +123,13 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 3526339,
-      "shell_pid_created_at": "1797895117.39",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T032": "done",
-        "T033": "done",
-        "T034": "done",
-        "T035": "done"
+        "T032": "planned",
+        "T033": "planned",
+        "T034": "planned",
+        "T035": "planned"
       }
     },
     "WP08": {
