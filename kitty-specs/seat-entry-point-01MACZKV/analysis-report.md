@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: seat-entry-point-01MACZKV
 mission_id: 01MACZKV71E2B9PWKPJ726NC6S
-generated_at: '2026-12-21T22:58:03.070014+00:00'
+generated_at: '2026-12-21T23:03:12.584654+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -15,15 +15,15 @@ input_artifacts:
     sha256: fc9c6d25c81d75440439440085f551e967997c813503642448a352aac281f77c
   tasks.md:
     path: .worktrees/seat-entry-point-01MACZKV-coord/kitty-specs/seat-entry-point-01MACZKV/tasks.md
-    sha256: 21496ba2720973e5b08dcf1d150385867239f1d22220d20c7f8d8bf9373e15d6
+    sha256: f2e6fe4c53915ddc7c5073ab616b2c23b7b12def7d56c8a28d58bf5d07127bd5
   charter:
     path: .kittify/charter/charter.yaml
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
   critical: 0
-  medium: 1
   low: 5
+  medium: 1
   high: 0
   info: 0
 findings:
