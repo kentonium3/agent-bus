@@ -93,8 +93,9 @@ session is `away`, the request is its first request and applies the away
 return (slice-1 D109). The shared authentication
 bookkeeping (for example, clearing an earlier failure for the same peer) and
 telemetry apply to it as to every request, so the store generation can still
-advance. A lease that passed and whose away hold has also passed is refused
-with `session_expired`.
+advance. Once the away hold has also passed, the request gets the answer the
+slice-1 Sessions table gives a session-route request for the session's state
+([Sessions](../slice-1-contracts/surfaces.md#sessions)).
 
 The query is a closed empty object. There is no selector: the bearer is the
 only subject, and any query member is refused as `request_invalid` with
