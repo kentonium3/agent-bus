@@ -22,7 +22,7 @@ subtasks:
 phase: Phase B - after the rebase
 agent: claude
 history:
-- at: '2026-12-21T23:24:53Z'
+- at: '2026-12-21T23:25:02Z'
   actor: claude-opus-5.6 (tasks author)
   action: Prompt generated via /spec-kitty.tasks
 agent_profile: implementer-ivan
@@ -31,9 +31,15 @@ create_intent: []
 execution_mode: code_change
 model: claude-fable-5-2
 owned_files:
-- docs/design/slice-1-contracts/*.md
-- docs/design/slice-1-contracts/*.json
-- docs/design/slice-1-contracts/schemas/*.json
+- docs/design/slice-1-contracts/README.md
+- docs/design/slice-1-contracts/catalogue.json
+- docs/design/slice-1-contracts/contract-tests.md
+- docs/design/slice-1-contracts/coverage-delegation.json
+- docs/design/slice-1-contracts/freeze.md
+- docs/design/slice-1-contracts/schemas/common.schema.json
+- docs/design/slice-1-contracts/schemas/envelope.schema.json
+- docs/design/slice-1-contracts/schemas/vector.schema.json
+- docs/design/slice-1-contracts/surfaces.md
 - docs/design/slice-1-contracts/schemas/http/**
 - docs/design/slice-1-contracts/schemas/cli/**
 - docs/design/slice-1-contracts/schemas/store/**
