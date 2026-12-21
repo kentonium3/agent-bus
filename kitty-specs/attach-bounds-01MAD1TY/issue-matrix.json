@@ -25,15 +25,15 @@
       "wp": null
     },
     "#233": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Cited for context: lid-close tolerance beyond these two fixes is out of scope in spec.md.",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "title": "Tolerate a laptop seat that sleeps with the lid closed: no prompt loop, no stalled claims, automatic resume",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#234": {
