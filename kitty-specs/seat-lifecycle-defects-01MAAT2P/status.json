@@ -159,7 +159,7 @@
     },
     "WP09": {
       "actor": "user",
-      "agent": "claude:claude-opus-5-5:implementer-ivan",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -172,6 +172,7 @@
         "D100 workspace source; skill --relates-to"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-lifecycle-defects-01MAAT2P/tasks/WP09-launch-print-and-skill/review-cycle-1.md",
         "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP09-launch-print-and-skill/review-cycle-1.md",
@@ -179,13 +180,13 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 3880724,
-      "shell_pid_created_at": "1797819363.58",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T039": "done",
-        "T040": "done",
-        "T041": "done",
-        "T042": "done"
+        "T039": "planned",
+        "T040": "planned",
+        "T041": "planned",
+        "T042": "planned"
       }
     },
     "WP10": {
