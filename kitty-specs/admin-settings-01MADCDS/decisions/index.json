@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-21T22:44:37.540971Z",
+      "decision_id": "01MADCEEH47PVXARCBBQKX55Y9",
+      "final_answer": "confirmed (lead, m-l3fej60vyjrfhqv7itmuo0z1py, 2026-12-21): intent as written; lease and expiry fields stay in responses as now; re-check the design against main when PR #263 merges",
+      "input_key": "intent_confirmation",
+      "mission_id": "01MADCDSJ659S1RY0ZVXPFYM3A",
+      "mission_slug": "admin-settings-01MADCDS",
+      "opened_by": "cli",
+      "options": [
+        "confirmed",
+        "corrections",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Does the extracted intent for the admin settings file and admin role (#252, design on PR #263) match the lead's intent?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T22:45:48.370640Z",
+      "resolved_by": null,
+      "slot_key": "specify.intent.confirmation",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MADCDSJ659S1RY0ZVXPFYM3A",
+  "version": 1
+}
