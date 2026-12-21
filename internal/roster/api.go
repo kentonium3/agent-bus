@@ -47,14 +47,20 @@ type SeatHolds interface {
 	SeatHold(tx *storage.Tx, sessionID string) (state string, held bool, err error)
 }
 
+// Commitments lists the active commitments a session owns: a fact, never an exclusion.
+type Commitments interface {
+	Owned(tx *storage.Tx, project string, session core.SessionView) ([]string, error)
+}
+
 type Deps struct {
-	Holds      SeatHolds
-	Standing   Standing
-	Selections Selections
-	Sessions   Sessions
-	Roles      Roles
-	Load       Load
-	Readiness  Readiness
+	Commitments Commitments
+	Holds       SeatHolds
+	Standing    Standing
+	Selections  Selections
+	Sessions    Sessions
+	Roles       Roles
+	Load        Load
+	Readiness   Readiness
 }
 
 type Service struct {

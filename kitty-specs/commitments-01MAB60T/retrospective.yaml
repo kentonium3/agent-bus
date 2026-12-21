@@ -1,0 +1,172 @@
+schema_version: 1
+mission_id: 01MAB60T5RCW4VBA8DS4PBJB2K
+mission_slug: commitments-01MAB60T
+mission_number: 26
+friendly_name: Commitments and the absence ladder
+mission_type: software-dev
+target_branch: feat/commitments
+created_at: '2026-12-21T14:01:22.285965+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-21T14:01:22.285965+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped:
+- id: h-001
+  category: implementation
+  summary: WP03 completed without rejection cycles
+  evidence_refs:
+  - e-012
+- id: h-002
+  category: implementation
+  summary: WP04 completed without rejection cycles
+  evidence_refs:
+  - e-012
+- id: h-003
+  category: implementation
+  summary: WP05 completed without rejection cycles
+  evidence_refs:
+  - e-012
+not_helpful:
+- id: n-005
+  category: doc
+  summary: analysis-report.md records 10 finding(s)
+  evidence_refs:
+  - e-017
+  details: The analysis-report.md artifact for this mission records 10 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-001
+  category: review_loop
+  summary: WP01 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-013
+  details: WP WP01 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP02 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-014
+  details: WP WP02 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-003
+  category: review_loop
+  summary: WP06 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-015
+  details: WP WP06 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-004
+  category: review_loop
+  summary: WP07 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-016
+  details: WP WP07 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-006
+  category: doc
+  summary: consolidate kept lane-g's tip under refs/spec-kitty/discarded/ with no recoverable line; intended
+  evidence_refs:
+  - e-012
+  details: 'Added 2026-12-21 by the worker at the lead''s ruling (agent bus, #114 thread). The consolidate cleanup report
+    named refs/spec-kitty/lane-tip/ for lanes a-f (recoverable) but printed only a recreate command for lane-g, whose
+    tip landed at refs/spec-kitty/discarded/kitty/mission-commitments-01MAB60T-lane-g. Diagnosed against the installed
+    4.0.0rc9 source (version string only; provenance not checked). This is the intended behaviour. In
+    specify_cli/consolidation/lane_cleanup.py, GuardedLaneRemover._after_branch_deleted keeps the lane-tip ref, and
+    prints it as recoverable, only for lanes removed on the Mission-branch proof alone (superseded per path by later
+    approved work). It clears the ref for a lane whose content the content proof found on the target, which is
+    lane-g, the last lane. Under the squash strategy that lane''s own commits are on no other ref. The landed-removal
+    guard (specify_cli/git/destructive_guard.py, LANDED_INTENT) therefore keeps the tip under
+    refs/spec-kitty/discarded/<branch>. WP07''s content on feat/commitments matches lane-g exactly, so no work was
+    lost. The only gap is cosmetic: the report does not name the discarded ref.'
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/tasks/WP01-thresholds-and-floors.md
+- id: e-006
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/tasks/WP02-commitment-record-create-read.md
+- id: e-007
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/tasks/WP03-keep-withdraw-pause-cli.md
+- id: e-008
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/tasks/WP04-progress-seams.md
+- id: e-009
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/tasks/WP05-ladder-engine.md
+- id: e-010
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/tasks/WP06-lead-absence.md
+- id: e-011
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/tasks/WP07-roster-skill-docs-compat.md
+- id: e-012
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/status.events.jsonl
+- id: e-013
+  kind: event_range
+  path: kitty-specs/commitments-01MAB60T/status.events.jsonl
+  range: 01MABGCEN6DJ1WRG8BN30HJX9C
+- id: e-014
+  kind: event_range
+  path: kitty-specs/commitments-01MAB60T/status.events.jsonl
+  range: 01MABPCHBZYYMW201XNY48F8WJ
+- id: e-015
+  kind: event_range
+  path: kitty-specs/commitments-01MAB60T/status.events.jsonl
+  range: 01MAC795ZMXM58J9SJ9V63BT5J
+- id: e-016
+  kind: event_range
+  path: kitty-specs/commitments-01MAB60T/status.events.jsonl
+  range: 01MACDZRRN1XCE15ZS3310YE54
+- id: e-017
+  kind: file
+  path: kitty-specs/commitments-01MAB60T/analysis-report.md
+generator_version: '1.0'
+provenance_history: []

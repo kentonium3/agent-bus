@@ -27,7 +27,7 @@ var (
 )
 
 func managerFamilies() []storage.Family {
-	return []storage.Family{{Name: "manager/" + alertsFamily, Kind: storage.Record, Shape: alertShape}}
+	return append([]storage.Family{{Name: "manager/" + alertsFamily, Kind: storage.Record, Shape: alertShape}}, commitmentFamilies()...)
 }
 
 type alertRecord struct {

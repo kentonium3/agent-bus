@@ -88,15 +88,17 @@ func (s *Service) publish(tx *storage.Tx, record alertRecord, project, lead stri
 }
 
 func (s *Service) LeadArrived(tx *storage.Tx, project, sessionID string, at time.Time) error {
-	return s.publishOpen(tx, at, func(alertProject string) (string, bool, error) {
+	recipient := func(alertProject string) (string, bool, error) {
 		return sessionID, alertProject == project, nil
-	})
+	}
+	return errors.Join(s.publishOpen(tx, at, recipient), s.publishRetained(tx, []any{project}, at, recipient), s.endAbsence(tx, project))
 }
 
 func (s *Service) PublishOpenAlerts(tx *storage.Tx, at time.Time) error {
-	return s.publishOpen(tx, at, func(project string) (string, bool, error) {
+	recipient := func(project string) (string, bool, error) {
 		return s.deps.Leads.LiveLeadAt(tx, project, at)
-	})
+	}
+	return errors.Join(s.publishOpen(tx, at, recipient), s.publishRetained(tx, nil, at, recipient))
 }
 
 func (s *Service) publishOpen(tx *storage.Tx, at time.Time, recipient func(project string) (string, bool, error)) error {

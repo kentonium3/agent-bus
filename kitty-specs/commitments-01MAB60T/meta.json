@@ -1,0 +1,51 @@
+{
+  "accept_commit": "6eb64603d93f9fa6a630e138469640a422d46219",
+  "acceptance_history": [
+    {
+      "accept_commit": "6eb64603d93f9fa6a630e138469640a422d46219",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-21T14:00:29.728836+00:00",
+      "accepted_by": "claude",
+      "accepted_from_commit": "e583c9a8407b8cef7ebb599b59dbb0005d30241e",
+      "path_conventions_waived": {
+        "reason": "Go repository layout (cmd/, internal/, docs/design/) has no src/ or tests/; see open-kitty/spec-kitty#2330"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-21T14:00:29.728836+00:00",
+  "accepted_by": "claude",
+  "accepted_from_commit": "e583c9a8407b8cef7ebb599b59dbb0005d30241e",
+  "baseline_merge_commit": "e7ddbda88e2a638a83517c2e51fc8445f20d3ee3",
+  "create_return_branch": "feat/commitments",
+  "created_at": "2026-12-21T02:13:50.463990+00:00",
+  "flattened": true,
+  "friendly_name": "Commitments and the absence ladder",
+  "merged_at": "2026-12-21T14:01:16.503451+00:00",
+  "merged_commit": "b4b7773a4871c04f8bdf4fcad819580f8cc99334",
+  "mid8": "01MAB60T",
+  "mission_base_sha": "e7ddbda88e2a638a83517c2e51fc8445f20d3ee3",
+  "mission_branch": "kitty/mission-commitments-01MAB60T",
+  "mission_id": "01MAB60T5RCW4VBA8DS4PBJB2K",
+  "mission_number": 26,
+  "mission_slug": "commitments-01MAB60T",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "agent-bus#114 part 1 of 2: commitment records owned by manager, progress from tagged messages and tracked work refs, quiet/unresponsive/presumed-abandoned escalation with prompts to the owner and the lead always told, operator pause as away, lead-absent rule. Waits follow in a second mission.",
+  "purpose_tldr": "Manager-held commitments that keep scopes moving, with an escalating absence ladder",
+  "slug": "commitments-01MAB60T",
+  "status_phase": "1",
+  "target_branch": "feat/commitments",
+  "topology_decision": {
+    "code_lane_count": 7,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 7
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-21T04:08:37.916538+00:00"
+}

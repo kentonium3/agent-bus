@@ -87,6 +87,21 @@ func (s *Service) OpenObligations(tx *storage.Tx, sessionID string) (int, error)
 	return count, err
 }
 
+// OpenWork reports an open obligation whose request is in project. Manager
+// reads it only when a lead-absence deadline is due (research F-13).
+func (s *Service) OpenWork(tx *storage.Tx, project string) (bool, error) {
+	open := false
+	err := s.scanObligations(tx, nil, func(o obligationRecord) error {
+		if open || o.State != "open" {
+			return nil
+		}
+		m, found, err := s.loadMessageByID(tx, o.Request)
+		open = found && m.Conversation == project
+		return err
+	})
+	return open, err
+}
+
 func (s *Service) readWork(c *op.Call) (contract.Result, error) {
 	caller, err := s.caller(c)
 	if err != nil {

@@ -91,6 +91,9 @@ func (s *Service) cancel(c *op.Call) (contract.Result, error) {
 	if err := s.deleteNotBegun(c.Tx, d.ID); err != nil {
 		return contract.Result{}, err
 	}
+	if err := s.workStep(c, o.Request); err != nil {
+		return contract.Result{}, err
+	}
 	detail := deliveryDetail(d, id == o.Requester || id == d.Recipient)
 	if _, visible := detail["evidence"]; !visible {
 		detail["evidence"] = []json.RawMessage{}
@@ -132,6 +135,9 @@ func (s *Service) requestCancellation(c *op.Call, o *obligationRecord, d deliver
 		o.CancelRequested = true
 		o.CancelRequestedBy, o.CancelRequestedAt, o.CancelReason = caller.ID, contract.FormatTime(c.Now), reason
 		if err := s.saveObligation(c.Tx, o); err != nil {
+			return contract.Result{}, err
+		}
+		if err := s.workStep(c, o.Request); err != nil {
 			return contract.Result{}, err
 		}
 		code = contract.CodeOK

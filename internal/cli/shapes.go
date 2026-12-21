@@ -39,7 +39,8 @@ func loadResultShapes() map[string][]*contract.Shape {
 			"identity.issue identity.register identity.revoke message.ack message.delivery message.plan " +
 			"message.read message.reconcile message.reply message.send observation.report project.configure " +
 			"project.roster session.join session.leave session.refresh session.remove session.status " +
-			"work.assign work.begin work.defer work.cancel work.finish work.read capacity.request capacity.read",
+			"work.assign work.begin work.defer work.cancel work.finish work.read capacity.request capacity.read " +
+			"commitment.create commitment.read commitment.keep commitment.withdraw commitment.pause commitment.resume",
 	) {
 		surface := "cli"
 		switch operation {
@@ -178,6 +179,9 @@ func (defs schemaDefs) shape(schema *resultSchema) *contract.Shape {
 		if first.Ref == commonRef+"message_view" && second.Ref == commonRef+"message_header" {
 			return defs.shape(second) // Full messages also satisfy the open header shape.
 		}
+	}
+	if len(schema.OneOf) > 0 {
+		return nil // Other alternatives (commitment owner, creator, end): presence only; the contract tests check the form.
 	}
 	// The reply decoder checks wire types and required fields. The frozen
 	// contract tests enforce value constraints and closed object schemas.

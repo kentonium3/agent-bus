@@ -76,7 +76,7 @@
 8. **Re-enrol each session through the installed skill.** Use a fresh
    conversation and wake configuration. Run enrolment from the participant's
    intended workspace, the same one used for launch. For a participant using the
-   attended launcher, the first `agent-bus launch print --wake-config <wake-file> --json`
+   attended launcher, the first `agent-bus launch print --wake-config <wake-file> --workspace <workspace> --json`
    prepares the wake file and returns the conversation reference.
 
    A lead passes `--role lead` on its first `enroll advance`. The role binds when

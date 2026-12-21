@@ -113,6 +113,12 @@ Every CLI result under `--json` and every HTTP response body uses
 | `work.read` | `GET /v1/work/read` | session | | 200 |
 | `capacity.request` | `POST /v1/capacity/request` | session (grant `send`) | yes | 200 |
 | `capacity.read` | `GET /v1/capacity/read` | session | | 200 |
+| `commitment.create` | `POST /v1/commitment/create` | session or operator | yes | 201 |
+| `commitment.read` | `GET /v1/commitment/read` | session or operator |  | 200 |
+| `commitment.keep` | `POST /v1/commitment/keep` | session | yes | 200 |
+| `commitment.withdraw` | `POST /v1/commitment/withdraw` | session or operator | yes | 200 |
+| `commitment.pause` | `POST /v1/commitment/pause` | operator | yes | 200 |
+| `commitment.resume` | `POST /v1/commitment/resume` | operator | yes | 200 |
 | `project.roster` | `GET /v1/project/roster` | session (grant `roster`) or operator (requires `project`) | | 200 |
 | `identity.renew` | `POST /v1/identity/renew` | base or session (own credential) | yes | 200 |
 | `identity.list` | `GET /v1/identity/list` | operator |  | 200 |
@@ -305,8 +311,9 @@ intent and returns `retry_key_reused` (D90, agent-bus#176).
   current refusal is returned and the saved result is not disclosed. Otherwise
   the original status code, envelope and HTTP status are returned with
   `replayed: true`, plus the current-state members the operation names
-  (`work.begin` `current`). A replay writes only the
-  reservation's replay count; it renews no lease.
+  (`work.begin` `current`; `session.refresh`, and a `session.join` result
+  that carries a session, the project's current `expiry`, D103). A replay
+  writes only the reservation's replay count; it renews no lease.
 - Slice 1 has no in-progress reservations: a reservation is written only
   together with its committed result.
 - `observation.report` uses its `observation_id` as the key, in the same
@@ -494,8 +501,15 @@ then id. The response omits secrets, hashes and registration keys.
 ## Governance and project operations
 
 **Digests.** In the v1 canonical form, a role's **policy** is
-`{"schema_version": 1, "project": <id>, "role": <role entry>, "expiry": <expiry>}`.
+`{"schema_version": 1, "project": <id>, "role": <role entry>}`.
 Its **digest** is the lowercase hex SHA-256 of that object's RFC 8785 form.
+The `expiry` object is not part of a role digest or an effective
+acknowledgement digest (D95). A publication that changes only timers changes
+the project digest, stales no acknowledgement and owes no notice. Live
+sessions receive timers on the operational path instead: every `ok`
+`session.refresh` and every continuity `session.join` carries the project's
+current `expiry` (D103). The role policy presented for acknowledgement still
+shows `expiry` beside the role entry.
 The **project digest** is the SHA-256
 of the RFC 8785 form of `{"schema_version": 1, "project": <id>, "roles":
 <role entries sorted by role>, "expiry": <expiry>}`. Roles are listed by role
@@ -628,6 +642,13 @@ nonempty. Identical input returns
 acknowledgement records. The configured record is authoritative for
 `governance.inspect scope=program:<id>` and for program standing. An export's
 `programs` entry does not create, configure or change a program.
+The request also accepts an optional closed `floors` object
+`{commitment_unresponsive_windows? (1–100), lead_absent_seconds? (1–31536000)}`
+with at least one member; an empty `floors` is `request_invalid`. Floors bound
+the two operator-facing commitment thresholds from below: a project in several
+programs takes the highest floor of each kind. The digest includes `floors`
+when present, and a request without `floors` keeps the digest it had before
+floors existed. The program projection includes `floors` when present.
 
 **`program.status`** (program member or operator read). Returns the
 program and the standing of its admitted sessions, ordered by project, role and
@@ -635,7 +656,8 @@ session id. Standing is `none` without an acknowledgement, `current` when
 the acknowledged digest matches the current program digest, and `stale`
 when the digests differ. `scope` carries the origin. A session whose project
 was removed or whose role is filtered out gets `not_member` from
-`program.status` and from `governance.inspect` for that program.
+`program.status` and from `governance.inspect` for that program. The returned
+program carries the configured `floors` when present.
 
 **Session acknowledgements.** A session may acknowledge its own current
 digest without an intent, defaulting to `project` scope. Program
@@ -646,26 +668,40 @@ acknowledgements.
 An accepted session acknowledgement returns the scope, current digest,
 `current` standing and acknowledgement time.
 
-**Gated writes.** `message.send`, `message.reply`, `work.assign`, `work.begin`
-and `work.finish` check the effective grant before acknowledgement standing,
-including before releasing a saved receipt. A missing grant returns
-`forbidden` with the grant named by `data.capability`. Standing and the write
-gate compare the acknowledged digest with the effective digest. Notice
-deduplication uses `notified_digest`. A held grant with stale standing returns
-`acknowledgement_required` (HTTP 409, CLI exit 2), including immediately after
-an exception expires while the mark still reads `current`. The response carries
-this message and next step.
+**Writes and project standing (D97, 2026-12-20).** Project acknowledgement is
+advisory. `message.send`, `message.reply`, `work.assign`, `work.begin`,
+`work.finish` and `work.defer`, fresh or replayed, check the effective grant
+(`forbidden` with the grant named by `data.capability`) and never refuse on
+stale project standing. Grants always come from the current policy, so a
+stale session gains no authority. Standing compares the acknowledged digest
+with the effective digest; notice deduplication uses `notified_digest`.
+Program scope keeps a participant gate ([Program messages](#program-messages)),
+which is the only remaining `acknowledgement_required` refusal on a message
+write or read. That refusal carries this message and next step, and
+`data.stale` lists `{session, role, scope}` for each stale party.
 
-> The current instructions must be acknowledged before this write.
+> The current instructions must be acknowledged before this operation.
 >
 > Inspect the current instructions with agent-bus governance inspect, then acknowledge them.
 
-Reads and display commands carry no caller-state label and remain available,
-including governance inspection and acknowledgement of the new digest.
-Assignment also rechecks the assignee's standing. A candidate whose
-acknowledgement is non-current is excluded with
-`acknowledgement_not_current`, including when the wake-readiness override is
-set.
+The message is fixed catalogue text and holds for send, reply and history
+alike; the stale party is named only in `data.stale` (K-5 ruling,
+2026-12-20).
+
+**Reminder (D99).** Every successful session-authenticated read by a session
+with a stale project or program acknowledgement carries the warning
+`acknowledgement_stale` with its fixed catalogue text. Writes carry no such
+warning; the reminder arrives on the next read. `session.status` names each
+stale scope in `data.stale_acknowledgements`, each with the exact
+`next_step` inspect command for the caller's conversation:
+`agent-bus governance inspect --conversation <C>` for the project, and
+`agent-bus governance inspect --conversation <C> --scope program:<P>` for a
+program. The member is omitted when nothing is stale. A program scope the
+session never acknowledged has standing `none` and is not listed.
+Reads, governance inspection and acknowledgement of the new digest remain
+available. Assignment does not exclude a stale assignee: the roster lists it
+as eligible with the informational note `acknowledgement_not_current`,
+including when the wake-readiness override is set.
 
 ## Join flow
 
@@ -737,17 +773,18 @@ left to the caller (WP17 D6-L-01).
    bearer does not prove continuity.
    - If the role was removed from the published policy, the result is
      `state_conflict` before the digest comparison.
-   - If the role still exists and the session has no project acknowledgement
-     or its acknowledged digest differs from the current effective project
-     digest, the result is `ok` with an `awaiting_acknowledgement` intent, the
-     current `policy`, and `session: null`.
-   - If the acknowledged project digest matches, the session rejoins
-     immediately and returns to `idle` with `incarnation` + 1,
+   - If the role still exists, the session rejoins immediately whether or
+     not its acknowledged project digest matches the current effective
+     digest (D97, superseding the earlier acknowledgement wait). A stale
+     acknowledgement stays stale and is reminded through
+     `acknowledgement_stale`. The session returns to `idle` with `incarnation` + 1,
      `retire_deadline` null and the new bearer hash. The old bearer stops
      working. If the returning session is a [current lead](#transport),
      the same transaction publishes every undelivered open alert to it ([Stall alerts](#stall-alerts)). The result
      includes an intent in state `joined`, `choices` `[]`, `policy` null,
-     and the `session`.
+     the `session` and the project's current `expiry` (D103). Approval,
+     workspace, role and credential checks still apply, and an initial
+     enrolment still requires acknowledgement.
 5. The conversation has a non-terminal intent for the same scope. If the
    request's `bearer_sha256` differs from the intent's prospective hash,
    the result is `state_conflict` with `data`
@@ -995,6 +1032,10 @@ different session and cannot act on the earlier session's claims or
 obligations.
 
 **`session.refresh`.** Renews the lease; `presence`, when given, sets it.
+The result carries the `session` and the project's current `expiry` (D103),
+so a timer-only publication reaches a live session within one heartbeat and
+needs no acknowledgement. The client updates its cached timers on any
+difference.
 
 **`session.leave`** (the session itself). In one transaction: the session
 becomes `left`, its bearer is revoked, its mail is kept and every delivery it
@@ -1011,7 +1052,10 @@ includes `readiness` with the same observation as `project.roster`, the
 readiness authority. With no observation, the value and both timestamps are
 null and `fresh` is false. Peer and operator-view items omit the member.
 Peer readiness is available only through `project.roster` with the
-`roster` grant.
+`roster` grant. For a session caller with stale acknowledgements, `data`
+also carries `stale_acknowledgements: [{scope, next_step}]` ordered project
+first, then programs by id (D99). It is omitted otherwise and for the
+operator.
 
 **`session.remove`** (operator, or a session with grant `remove` in the same
 project; an unknown session or one in another project is `not_found`).
@@ -1047,14 +1091,19 @@ pending entry or its replay is refused, a non-join command returns the
 original `unauthenticated` and keeps the stored entry. An explicit join
 can remove the stale entry and rejoin with the base bearer. Attach exits 2.
 
-Attach also accepts a verified `awaiting_acknowledgement` continuity reply
-with replacement policy and a null session, on expiry or on startup replay.
-It presents the replacement role instructions through its MCP channel,
-prints `agent-bus governance acknowledge --conversation C --intent J --digest D`
+A fresh continuity rejoin on expiry whose only difference is a stale
+acknowledgement returns `joined` with the session (D97); attach promotes the
+pending bearer on that verified result and continues without exiting.
+Attach also accepts a verified saved `awaiting_acknowledgement` continuity
+reply with replacement policy and a null session on startup replay of a
+receipt written before D97. It presents the replacement role instructions
+through its MCP channel, prints
+`agent-bus governance acknowledge --conversation C --intent J --digest D`
 with the receipt's values, and exits 2 with `acknowledgement_required`.
 Attach settles the join journal and keeps the stored session and pending
 bearer without promoting a session. After acknowledgement, restart attach to
-complete the rotation.
+complete the rotation. Channel confirmation follows only the process-start
+rule (D102).
 
 ## Observations
 
@@ -1201,6 +1250,28 @@ blockers, lead messages, heartbeats, reads and unrelated traffic do not.
 Known limitation: while no requester side is current, assignee progress returns
 `role_vacant` and does not reset the inactivity clock.
 
+**Commitment progress.** `relates_to` may instead be `{commitment: <cm- id>}`
+(exactly one member; `common#/$defs/relates_to`). The kind must be `question`,
+`progress` or `blocker` (else `request_invalid`, pointer `/relates_to`, reason
+`kind`), `program` stays refused (`/relates_to`, `program_address`), an
+unknown commitment or one in another project is `not_found`, and a commitment
+that is not active (kept or withdrawn) is `state_conflict`. Recipients:
+
+| Case | `to` stored | Recipients |
+|---|---|---|
+| `to` named | as given | resolved by the ordinary rules |
+| `to` omitted, a lead is live and the sender is not that lead | `["role:lead"]` | the live lead |
+| `to` omitted, and the sender is the live lead or no lead is live | `[]` | none: recorded without delivery, `deliveries: []` |
+
+Every accepted tagged message is progress for the commitment
+(`last_progress_at`; unless paused, `clock_start` restarts and any episode
+ends). Untagged messages never are. The work operations keep their surfaces
+unchanged, but `work.assign`, `work.begin` (code `ok` only), `work.defer`,
+`work.finish` and `work.cancel` (the cooperative request or the close) are
+progress for every active commitment in the project whose `tracks` contains
+the request's `work_ref` exactly (equality only; refs are never parsed).
+Replays are never progress.
+
 **Effect key and reconciliation.** Every delivery has a stable **effect
 key**: the hex SHA-256 of the RFC 8785 form of `["handover", <delivery id>]`
 (the literal keeps its name so keys stay stable across slices). Every external
@@ -1265,36 +1336,43 @@ or roles absent from the policy or excluded by the filter return
 `recipient_unknown`. A qualified role with no other eligible holder
 returns `role_vacant`.
 
-**Eligibility and snapshot.** The program must exist. An eligible session
-is idle or working, with a lease deadline strictly after the current time,
-a project in the program and a role it admits, current project standing and
-an acknowledgement of the current program digest. This predicate applies to
-explicit targets, role expansion, the program-wide snapshot, reply authors
-and read access. Role expansion skips ineligible holders. Expand entries in
+**Eligibility and snapshot (D98, 2026-12-20).** The program must exist. Two
+predicates apply. An **admitted recipient** is idle or working, with a lease
+deadline strictly after the current time, a project in the program and a role
+it admits. Project standing and program acknowledgement do not matter. A
+**participant** is an admitted recipient with an acknowledgement of the
+current program digest. Admitted recipients are used for explicit targets,
+role expansion, the program-wide snapshot, reply authors, delivery listing,
+reading and acknowledgement, and program-change notices: a message addressed
+to a seat is never hidden from it. The participant predicate governs only
+the caller of program send, reply and history. Role expansion skips holders
+that are not admitted. Expand entries in
 input order and each role in session-id order, keeping the first occurrence
 of each recipient. Store the original entries, including literal repeats.
-If `to` is absent, take a session-id-ordered snapshot of every eligible
-session except the sender and store `to: []`. A refusal anywhere in an
+If `to` is absent, take a session-id-ordered snapshot of every admitted
+recipient except the sender and store `to: []`. A refusal anywhere in an
 address list publishes nothing. The resolved deliveries and the retry
 reservation commit in the same transaction as the message.
 
 **Replies.** The persisted parent chooses the scope. Any eligible program
 member can reply even if the parent was addressed to others. This is the
 program exception to the M5 addressee rule. The reply goes only to the
-author, who must still be eligible, and records the parent in `reply_to`.
+author, who must still be an admitted recipient, and records the parent in
+`reply_to`.
 An unknown or unreadable parent, a caller's own message, an alert or an
 ineligible author yields `reply_target_invalid`.
 
 **Release.** The message conversation is `program:<id>`, which never
 matches a project conversation, even when both ids are the same. Program
-deliveries use each recipient's own inbox. A hidden delivery stays pending
-and is released only while the recipient has current program access.
+deliveries use each recipient's own inbox. A delivery stays hidden only
+while its recipient is not an admitted recipient, and is released again once
+it is.
 
 | Operation on a program delivery | Rule |
 |---|---|
-| `message.read` | The recipient's inbox releases the item only while currently eligible. |
-| `message.delivery` | A session must be the sender or a recipient and currently eligible. Otherwise the result is `not_found`. The sender sees all rows, a recipient sees its own row and the operator sees the header and every row. |
-| `message.ack`, fresh or replayed | The recipient must currently be eligible for every program delivery in the batch. Otherwise the result is `not_found` and no change or saved effects are released. |
+| `message.read` | The recipient's inbox releases the item only while it is an admitted recipient. |
+| `message.delivery` | A session must be the sender or a recipient and currently an admitted recipient. Otherwise the result is `not_found`. The sender sees all rows, a recipient sees its own row and the operator sees the header and every row. |
+| `message.ack`, fresh or replayed | The recipient must currently be an admitted recipient for every program delivery in the batch. Otherwise the result is `not_found` and no change or saved effects are released. |
 | `message.reconcile` | The `reconcile` grant is checked before the delivery lookup. A caller without the grant gets `forbidden` with `data.capability: reconcile`. A caller holding the grant gets `not_found` for a program delivery (D90, agent-bus#176). |
 | Hosted handover claim and confirm | Program deliveries are never handed over. Claim, replayed claim and confirm refuse with `not_found` as specified in [Slice 4](../slice-4-contracts/surfaces.md#handover). They stay `not_handed` with empty evidence. |
 
@@ -1302,18 +1380,22 @@ and is released only while the recipient has current program access.
 "program", <P>]` for sends and for replies whose persisted parent is in
 program P. A matching request replays the original message and deliveries
 only after access is rechecked. Fresh and replayed writes check the effective
-grant first (`forbidden`), then current project standing
-(`acknowledgement_required`), program existence (`not_found`), project and
+grant first (`forbidden`), then program existence (`not_found`), project and
 role admission (`not_member`) and current program acknowledgement
-(`acknowledgement_required`). Fresh sends resolve recipients after those
-checks. Fresh and held reads check program existence, project and role
-admission, project standing and program acknowledgement in that order.
+(`acknowledgement_required`). Project standing is not checked (D97). Fresh
+sends resolve recipients after those checks. Fresh and held reads check
+program existence, project and role admission and program acknowledgement
+in that order.
 The authority order above applies to sends and replays of accepted replies,
 and a fresh reply to a parent in a program the caller cannot access returns
 `reply_target_invalid`.
-A missing or stale program acknowledgement returns null data and the command
+A missing or stale program acknowledgement returns `data.stale`
+`[{"session": <caller>, "role": <caller's role>, "scope": "program:<P>"}]`
+and the command
 `agent-bus governance inspect --conversation <C> --scope program:<P>` with
-the caller's conversation reference.
+the caller's conversation reference. A reply keeps target concealment for an
+inaccessible parent, but the caller's own acknowledgement refusal is returned
+unconcealed.
 
 **History and listen.** `program.read` returns `{program, items, more, cursor}`.
 Each item wraps one `message_view` as `{message}`. Messages are ordered by
@@ -1323,8 +1405,9 @@ The default page limit is 50 and the maximum is 200. Reads leave inbox
 state intact. With `wait_seconds` up to 60, an empty read can wait for new
 messages. Every held snapshot rechecks access before releasing content.
 
-**Program stale notice.** On a digest change, each live, still-admitted
-session eligible apart from its stale program acknowledgement receives one
+**Program stale notice.** On a digest change, each live admitted recipient
+holding a program acknowledgement for another digest, whatever its project
+standing, receives one
 `instruction_changed` system message in its project conversation. Its
 body uses this exact text with the program, new digest and recipient's
 conversation reference filled in:
@@ -1483,6 +1566,59 @@ proposals cannot be named. Proposals are advisory only: neither operation
 changes effective capacity, roster eligibility or assignments. Existing
 configuration authority applies changes.
 
+**Commitments.** The keyed `POST /v1/commitment/create` (HTTP 201),
+`commitment.create`, takes `{schema_version, owner_role | owner_seat,
+statement, tracks?, project?}`: exactly one owner (`request_invalid` at
+`/owner_seat` `not_allowed` for both, at `/owner_role` `missing` for neither),
+`statement` of 1–2000 characters and up to 32 unique `tracks` of 1–200
+characters, compared for equality only. Checks run in this order, on replay
+too: a departed session is `not_member`, stale standing
+`acknowledgement_required`, then authority. The project's current lead may
+name any owner; any other member only its own seat or its own role, otherwise
+`forbidden` with `capability: lead`, without saying whether the seat exists.
+The operator must name `project` (`/project` `missing`; an unknown project is
+`not_found`); a session naming it is `/project` `not_allowed`. An owner role
+must be in the project's policy (`/owner_role` `unknown`) with `limit` 1
+(`/owner_role` `role_not_unique`); an owner seat must be configured for the
+project (`/owner_seat` `unknown`, also for another project's seat). The result
+is `data.commitment`, a `commitment_view`, the stored record without
+`schema_version`: id `cm-` plus 26 lowercase alphanumeric characters, the
+record metadata (`revision`, `generation`, `created_at`, `updated_at`,
+`last_change`), `state: active`, ladder `stage: none`, `episode: 0`,
+`clock_start` the creation time, `created_by` the creating session id or
+`"operator"`, and `owner_session`, the owner's live session or null.
+`commitment.read` (`GET /v1/commitment/read`, HTTP 200) takes optional
+`commitment` and, for the operator only (required, refused for a session),
+`project`, and returns `data.commitments`: the project's commitments ordered by
+creation time then id, or the one named. Any member with current standing may
+read; an id of another project is `not_found`. No record, view or log carries
+bearer material: operator writes record `"operator"` in `created_by`, `end.by`,
+`pause.source` and in the record's `last_change.actor`.
+
+The four lifecycle writes are keyed, answer HTTP 200 with
+`data.commitment` (a `commitment_view`) and take `commitment`, a `cm-` id. A
+session finds only its own project's commitments (another project's id is
+`not_found`); the operator names the commitment by its globally unique id and
+takes no `project`. A replay re-runs membership, standing and authority before
+returning the saved result. `commitment.keep` (session) takes
+`evidence_ref` (1–200 characters, required, compared for equality only): only
+the owner may keep, the session holding the owner role or sitting in the owner
+seat, otherwise `forbidden` with `capability: owner`. `commitment.withdraw`
+(session or operator) takes `reason` (1–2000 characters): the project's
+current lead or the operator, otherwise `forbidden` with `capability: lead`.
+Both end an `active` commitment from any stage, paused or not: `state` becomes
+`kept` or `withdrawn`, `end` is `{by, at, evidence_ref}` or `{by, at, reason}`
+(`by` the session id, or `"operator"`), `pause` is null, and the ladder is never
+evaluated again. A commitment that is not `active` is `state_conflict`.
+`commitment.pause` (operator only; `reason`, 1–2000 characters) holds the
+clock: `pause` becomes `{source: "operator", reason, since}`; a paused
+commitment answers `unchanged`. `commitment.resume` (operator only) clears
+`pause`, sets `ladder.clock_start` to the resume time and returns the ladder to
+`stage: none` with every stage member cleared and `episode` kept; a commitment
+that is not paused answers `unchanged`. A session bearer on pause or resume is
+`forbidden` with `capability: operator`. No commitment operation assigns,
+reassigns, pauses or changes work, claims, seats or sessions.
+
 **Only `work finish` discharges**, apart from a cancel. A discussion reply,
 a read, an acknowledgement, an external-effect submission or a finish of
 another request never closes an obligation; an obligation never expires.
@@ -1508,7 +1644,10 @@ order:
 | `seat_paused` | reserved for the deferred slice-4 seats; never produced in slice 1 (a slice-1 session has `seat` null) |
 | `no_capacity` | its role's `capacity` minus its `open` obligations is 0 or less |
 | `requirement_unmet` | its role lacks the `work` grant, or a roster filter (`machine`, `provider`, `capability`) does not match its agent |
-| `acknowledgement_not_current` | its acknowledgement is missing or stale for the effective policy |
+
+An eligible candidate may carry `notes`, informational codes that never
+exclude it. `acknowledgement_not_current` marks a candidate whose project
+acknowledgement is missing or stale for the effective policy (D97).
 
 **`project.roster`** (session with grant `roster` or operator). Both forms
 require `role` and return `not_found` when the project policy has no such role.
@@ -1528,6 +1667,10 @@ Each entry carries an opaque `selection` for use with `session.offer`.
 `available`: its creation in that state, or its return to it when a mint guard
 fails (OI-37). It restarts on every return. `revision` is the store generation and `observed_at` the server time. An empty `eligible` adds warning
 `no_eligible_candidate`. `scope`: origin, project.
+An eligible candidate carries `commitments`, the ids of the project's active
+commitments (see **Commitments** under Work) its seat or role owns (by `created_at`, then id),
+present only when non-empty. It is a fact: it never excludes a candidate,
+changes its order or raises an alert.
 
 The operator supplies `project`. Omitting it returns 400 `request_invalid`
 at `/project` with reason `missing`. The operator response data contains
@@ -1573,6 +1716,68 @@ not-begun detection and increments episode_seq.
 | `delivery_stalled` | a work delivery becomes `stalled` | `Stalled delivery` / `A work delivery stalled because its holder lost live authority. Let the assignee resume or finish it, reconcile it, or cancel the work.` |
 | `inactive` | leased work with no assignee-related progress for `stall_inactive_seconds` (optional, default 3600; range 1–31536000) | `Work inactive` / `Begun work has had no related activity within the stall window.` |
 | `assignee_gone` | pending work with an open obligation whose assignee becomes gone, left or retired | `Assignee gone` / `Assigned work has not been begun and its assignee is no longer current.` |
+
+The policy `expiry` also accepts five optional commitment thresholds. Omitting
+any of them keeps every existing policy digest; the default applies at use.
+
+| Member | Range | Default |
+|---|---|---|
+| `commitment_window_seconds` | 1–31536000 | 3600 |
+| `commitment_unresponsive_windows` | 1–100 | 3 |
+| `commitment_abandoned_seconds` | 1–31536000 | 86400 |
+| `commitment_away_limit_seconds` | 1–31536000 | 259200 |
+| `lead_absent_seconds` | 1–31536000 | 600 |
+
+The effective `commitment_unresponsive_windows` and `lead_absent_seconds` are
+the maximum of the policy value (or default) and the project's highest program
+`floors` value of the same name.
+
+**Commitment ladder.** Manager evaluates each `active` commitment's ladder at
+every sweep, from the record and the effective thresholds W (window), N
+(unresponsive windows), A (abandoned) and L (away limit) read at that check:
+`quiet` at `clock_start + W` when not paused; `unresponsive` at the quiet
+`entered_at + N×W`; `abandoned` at the unresponsive `entered_at + A`; and,
+while paused, `abandoned` at `pause.since + L`. `due_at` is the computed
+deadline and `entered_at` the time the stage was applied; later stages count
+from `entered_at`. Entering quiet (or abandoned from a pause at stage `none`)
+increments `episode`. Each stage is entered once per episode, and its alert ids
+are written with it, so no alert repeats after a restart. At quiet the owner's
+live session gets one prompt and the live lead one alert, or one alert in all
+when they are the same session; an owner with no live session gets nothing
+(`owner_unreachable: true` on the record and the lead's alert). Unresponsive
+writes one `manager/operator_steps` record (cause `commitment_unresponsive`)
+and alerts the lead. Abandoned alerts the lead with a reassignment proposal;
+nothing else changes. With no live lead, the lead alert is retained (`message`
+null in `ladder.lead_alert`, or the step's `lead_message`) and published at the
+next lead acknowledgement or controller start while its stage still holds; a
+superseded stage's alert is never sent. Alerts carry `request: null`, the
+commitment id and its episode.
+
+| Rule | Condition | Subject and body |
+|---|---|---|
+| `commitment_quiet` | an active, unpaused commitment with no progress for W | `Commitment quiet` / `A commitment has had no progress within its window. Its owner should send progress, a question or a blocker tagged to it.` |
+| `commitment_unresponsive` | still quiet N×W after the quiet stage was entered | `Commitment unresponsive` / `A commitment has had no progress since its owner and lead were told it was quiet. An operator step was recorded.` |
+| `commitment_abandoned` | still unresponsive A after that stage was entered, or paused for L | `Commitment abandoned` / `A commitment has had no progress past its abandonment limit. Proposal: decide whether to reassign, withdraw or keep it. The bus will not reassign it.` |
+| `lead_absent` | the project had no live lead for the effective `lead_absent_seconds` while work was waiting | `Lead absent` / `The project had no live lead past the lead-absence limit while work was waiting. An operator step was recorded.` |
+
+Lead absence: a project whose last live lead departed (leave, removal,
+retirement or lease expiry), or that gets a commitment while no lead is live,
+opens one `manager/lead_absence` record. At `since + T`, where T is the
+effective `lead_absent_seconds` (policy value or 600, raised to the highest
+program floor and never lowered by it), the record is `raised` when no lead is
+live and the project has an active commitment or an open obligation: one
+`manager/operator_steps` record (cause `lead_absent`, subject the project, the
+absence episode) and one `lead_absent` alert retained for the next lead, which
+gets it at its acknowledgement or join, or at the next start. Otherwise the
+record is `ended`, and a lead that goes live ends it too. There is one step and
+one alert per continuous absence: a commitment created while the absence is
+pending or raised does not open another, a repeated observation of a session
+that is already gone is ignored, and a later lead departure starts a new
+episode. Every write of the absence record is attributed to the rule:
+`last_change` is `by` `rule`, `name` `lead_absent`, actor null, whether a
+departure, a create, the sweep or an arriving lead caused it. Known
+limitation: a lead already gone when this version starts has no
+absence record until the next lead departure or commitment create.
 
 The rule value `handover_uncertain` is reserved for the deferred handover
 facet and is never raised in slice 1.
@@ -1632,7 +1837,7 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus session leave` | `session.leave` | `--conversation C` |
 | `agent-bus session status` | `session.status` | `--project P [--conversation C] [--session S] [--include-departed]` |
 | `agent-bus session remove` | `session.remove` | `[--conversation C] --session S` and one of `--dry-run`, `--confirm` |
-| `agent-bus message send` | `message.send` | `--conversation C --kind K [--program P] [--to A]... [--relates-to M] [--subject T] --body-file F\|-`. Omit `--to` only with `--program` or `--relates-to`; `--program` and `--relates-to` exclude each other. |
+| `agent-bus message send` | `message.send` | `--conversation C --kind K [--program P] [--to A]... [--relates-to M] [--subject T] --body-file F\|-`. Omit `--to` only with `--program` or `--relates-to`; `--program` and `--relates-to` exclude each other. `--relates-to` fills `relates_to.commitment` for a `cm-` id and `relates_to.request` otherwise. |
 | `agent-bus message reply` | `message.reply` | `--conversation C --reply-to M --body-file F\|-` |
 | `agent-bus message read` | `message.read` | `--conversation C [--kind K] [--limit N] [--after SEQ] [--wait SECONDS]` |
 | `agent-bus program read` | `program.read` | `--conversation C --program P [--after SEQ] [--limit N] [--wait S]` |
@@ -1647,6 +1852,12 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus work defer` | `work.defer` | `--conversation C --delivery D --no-external-effect` |
 | `agent-bus capacity request` | `capacity.request` | `--conversation C --role R --proposed-capacity N --reason T` |
 | `agent-bus capacity read` | `capacity.read` | `--conversation C` |
+| `agent-bus commitment create` | `commitment.create` | `--owner-role R\|--owner-seat S [--tracks REF]... --statement T` and one of `--conversation C` (session), `--project P` (operator) |
+| `agent-bus commitment read` | `commitment.read` | `[--commitment ID]` and one of `--conversation C` (session), `--project P` (operator) |
+| `agent-bus commitment keep` | `commitment.keep` | `--conversation C --commitment ID --evidence-ref REF` |
+| `agent-bus commitment withdraw` | `commitment.withdraw` | `[--conversation C] --commitment ID --reason T`; without `--conversation` the operator withdraws |
+| `agent-bus commitment pause` | `commitment.pause` | `--commitment ID --reason T` (operator) |
+| `agent-bus commitment resume` | `commitment.resume` | `--commitment ID` (operator) |
 | `agent-bus work read` | `work.read` | `--conversation C --view requested\|assigned` |
 | `agent-bus project roster` | `project.roster` | `--role R [--machine M] [--provider P] [--capability C]` and one of `--conversation C`, `--project P` |
 | `agent-bus statusline` | `status.line` | No options. Reads the provider's status-line JSON on stdin and prints one line; see the [slice-4a wake self read](../slice-4a-contracts/surfaces.md#wake-self-read-and-the-status-line). |
@@ -1663,7 +1874,7 @@ Every keyed command also takes the write controls `--retry-key-file F|-`,
 `--attempt A` and `--discard`; every command takes `--json`. Each option maps
 to the request member of the same name with hyphens as underscores (`--to`
 repeated builds `to`, `--body-file` supplies `body`, `--delivery` repeated
-builds `deliveries`, `--wait` is `wait_seconds`, `--include-departed` is
+builds `deliveries`, `--tracks` repeated builds `tracks`, `--wait` is `wait_seconds`, `--include-departed` is
 `include_departed=true`, `--effect-key`, `--reference` and `--note-file` fill `evidence`).
 `--channel-nonce` stays local and is never sent; `governance acknowledge`
 keeps it in the attempt record (R-10).
@@ -1886,10 +2097,15 @@ belongs to, never which bus receives it.
 agent-bus launch print --wake-config F [--resume] [--workspace P] [--json]
 ```
 
-- Operation id `launch.print`. Local; no secret read, no bus request, no seat or reservation state (FR-002, C-002).
+- Operation id `launch.print`. Local; no seat or reservation state change (FR-002, C-002). To ask the bus for the conversation's seat workspace it reads the owner-only bearer store and sends only the conversation's own session credential (D101); see Secrets below.
 - `F`: absolute native path. If absent, `C` is minted and `F` is published owner-only through the shared wake publisher (first reference wins under concurrency). If present, `F` is read owner-only and must match `local.wake-config`.
 - `--resume`: render the resume line for `F`'s reference. It requires `F` to exist, else `state_conflict`.
-- `--workspace P`: the directory the line changes to. Defaults to the current directory. Must be an existing directory.
+- `--workspace P`: the directory the line changes to. The current directory is never a source (D101). The workspace is chosen in this order:
+  1. The conversation has a bus seat with a workspace and no `--workspace` is given: that workspace is used. An explicit `--workspace` is used as given (D101).
+  2. The bus reports no seat, or the wake file is published by this run: an explicit `--workspace` is used and recorded in the wake configuration's optional `workspace`. Otherwise the recorded `workspace` is used. Otherwise the command refuses with `workspace_unknown`.
+  3. The bus cannot be asked (no session credential for the conversation, expired session, or bus unreachable) and no `--workspace` is given: the recorded wake-config `workspace` is used and the result carries the warning `workspace_unverified` (on stderr before the line in text mode); with nothing recorded the command refuses with `workspace_unknown`. An explicit `--workspace` is used and recorded as in step 2, without the warning.
+  4. The chosen path must be an existing directory, else `workspace_missing` with `data.path`.
+  A refusal prints no launch line. No refusal compares an explicit path with a seat workspace: attended seats have `seat: null` until seats are created, and that check belongs to the mission that creates them (lead ruling 2026-12-20, agent-bus#238).
 - Needs the client configuration for `provider_program`. *(Revised 2026-12-12, F-09.)* The program is resolved with `exec.LookPath` and then made absolute with `filepath.Abs` against the directory `launch print` runs in, before rendering. The version floor (`launcher.ClaudeCode{}.CheckVersion`) is checked on that exact absolute path, which is also the path printed. A relative `provider_program` can therefore never resolve differently after the line changes directory.
 
 ### Result (`--json`: exactly one JSON document on stdout)
@@ -1898,7 +2114,7 @@ agent-bus launch print --wake-config F [--resume] [--workspace P] [--json]
 |---|---|---|
 | `ok` | `F` was absent; minted and published | see below, `mode` `"new"` |
 | `unchanged` | `F` present (either mode) | see below |
-| `usage_invalid` | relative `F`; CR, LF, U+2028 or U+2029 in `F`, `P` or the resolved executable path; `P` not a directory | null |
+| `usage_invalid` | relative `F`; CR, LF, U+2028 or U+2029 in `F`, `P` or the resolved executable path; an empty `P` (a `P` that is not an existing directory is `workspace_missing`, step 4 above) | null |
 | `credential_missing` | no client configuration | null |
 | `unsafe_location` | `F` is not owner-only, or is a reparse point or link; on Windows, also when `F`'s existing immediate parent fails `platform.CheckOwnerOnly`: wrong owner, permissive DACL or reparse point (F-03, 2026-12-12); or the client configuration fails the owner-only check, passed through from the configuration read (post-merge review P-3, 2026-12-12) | `{"role": "wake_config", "path": <the refused path, F or its parent>}`, or `{"role": "config"}` for the client configuration |
 | `state_conflict` | `F` is not a wake file for `attach --conversation C`; or `--resume` with no `F` | null |
@@ -1932,7 +2148,7 @@ For `ok` and `unchanged`, `next_step` is null; the command is `data.command`. Wi
 
 ### Secrets (FR-005)
 
-The command reads no bearer store, registration secret, launch proof or channel state, and writes none of them to output. The wake file carries `command`, `args` and `env: {}` only.
+The command reads no registration secret, launch proof or channel state. To ask the bus for the seat workspace (D101) it decodes the whole owner-only bearer store and selects only the conversation's session credential for the request; it never sends the base or operator bearer. It writes no secret to output. The wake file carries `command`, `args`, `env: {}` and, once recorded, the top-level `workspace` (step 2 above), and no secret.
 
 
 ## The wake channel: agent-bus attach
@@ -1979,17 +2195,25 @@ machine and one client profile; it does not stop other CLI commands for `C`
      `joined` result. On `unauthenticated`, attach first applies the recovery
      rule in [Sessions](#sessions) and CLI attempts (R-05). A remaining
      `not_member` or `unauthenticated` ends attach with exit 2 and a
-     diagnostic on stderr. If a retained rotation replayed at startup (before
-     the refresh), or the continuity rejoin after `session_expired`, answers
-     `awaiting_acknowledgement` with no session because the policy changed
-     while the session was gone, attach settles that waiting reply, sends the
-     role's replacement instructions in one channel notification using the
-     quoted block in step 3 ([D68](freeze.md)), ending at `(end of instructions)`
-     with no trailing newline. Its `params.meta` is
-     `{"intent": <intent id>, "digest": <role digest>}`. Attach prints the
-     `governance acknowledge` command with conversation, intent and digest on
-     stderr, and exits 2. After the agent acknowledges, a restarted attach
-     completes the continuity rejoin.
+     diagnostic on stderr. A fresh continuity rejoin after `session_expired`
+     whose only difference is a policy change while the session was gone
+     resumes the session (D97). Attach promotes the pending replacement
+     secret only on a verified `joined` result with the session, then
+     continues without exiting. The acknowledgement stays stale, so the
+     session's reads carry `acknowledgement_stale` and step 6 appends the
+     reminder until the agent inspects and acknowledges. A retained rotation
+     replayed at startup (before the refresh) returns its saved result. A
+     saved `joined` result is promoted the same way. A saved
+     `awaiting_acknowledgement` result with a null session (a receipt written
+     before D97) is settled as before: attach sends the role's replacement
+     instructions in one channel notification using the quoted block in
+     step 3 ([D68](freeze.md)) with `params.meta`
+     `{"intent": <intent id>, "digest": <role digest>}`, prints the
+     `governance acknowledge` command on stderr, keeps the stored session
+     and pending bearer without promoting, and exits 2. After the agent
+     acknowledges, a restarted attach completes the rotation. Confirmation
+     follows only the process-start rule in step 3 (D102). Initial enrolment
+     (the two paths below) still awaits acknowledgement.
    - **Resume a join:** With a pending join and no session entry for `C`,
      attach uses the base bearer, the pending entry's prospective secret
      hash, and its current intent ID as `from_intent`, with no `choice`.
@@ -2040,9 +2264,12 @@ machine and one client profile; it does not stop other CLI commands for `C`
    before the end marker. The command occupies the final line with no
    trailing newline.
 
-   On reconnect, rejoin with continuity, or an acknowledgement outside the
-   channel, attach requests confirmation for the live session with a fresh
-   nonce:
+   Once per attach process, at its first check after start (D102, below),
+   attach requests confirmation for the live session with a fresh nonce
+   unless that check accepts the outstanding enrolment nonce. This startup
+   request covers a startup reconnect and an acknowledgement made outside
+   the channel; a later continuity rejoin or launch-bound handle expiry in
+   the same process sends no fresh nonce. The request is:
    `{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params":
    {"content": "Confirm this wake channel by running: agent-bus attach
    --conversation <C> --channel-nonce <nonce>", "meta":
@@ -2061,10 +2288,13 @@ machine and one client profile; it does not stop other CLI commands for `C`
    confirms the channel, and that confirmation exists only in this process.
    A mismatch is discarded. It never starts readiness, issues no new
    confirmation request, and does not withdraw a confirmation already made.
-   The process requests confirmation on the first check of each live
-   attachment (at start and after a continuity rejoin), unless that
-   comparison accepts its own outstanding enrollment nonce, and again when a
-   launch-bound handle expires. A provider restart requires a fresh
+   The process requests confirmation at most once per process (D102): on
+   the first check after start, unless that comparison accepts its own
+   outstanding enrollment nonce. A continuity rejoin and the expiry of a
+   launch-bound handle never request confirmation again. After each binding
+   the process re-reads the server launch challenge without prompting; while
+   the channel is confirmed, readiness runs with the current session,
+   credentials and challenge. A provider restart requires a fresh
    comparison in the replacement attach process, so a muted replacement
    cannot report readiness (R-04, R-21, R-28). A completed MCP handshake
    makes no readiness claim.
@@ -2093,8 +2323,18 @@ machine and one client profile; it does not stop other CLI commands for `C`
    `received_at` (OI-1, OI-38). A hint changes no delivery state. A restarted
    process may hint the delivery again. When a read returns only deliveries
    already hinted, the next read waits `heartbeat_seconds` first.
+   When an inbox read carries `acknowledgement_stale`, attach reads
+   `session status` and appends one reminder line per stale scope, naming
+   its `next_step`, to the wake notification it emits (D99). Each line
+   follows a newline and reads exactly
+   `agent-bus: instructions for <scope> changed; inspect them with <next_step>, then acknowledge.`
 6. **Exit.** Attach exits 0 when stdin closes and 2 after a refused join or
-   an ended session, with the reason on stderr for exit 2.
+   an ended session (D100). Before exit 2 it completes the MCP handshake if
+   it has not yet done so, waiting at most the provider handshake bound,
+   then sends one final channel notification whose `params.meta` is
+   `{"code": <catalogue code>, "message": <catalogue message>, "next_step":
+   <next step text>}`, all strings like every channel meta value, and
+   writes one stderr line `agent-bus: <code>: <message> Next: <next_step>`.
 
 ## Local operations
 
@@ -2135,6 +2375,20 @@ A negative or non-integer `format_version` is corrupt metadata. Both
 `controller run` and `controller migrate` return `record_corrupt` with
 `data.bucket` `storage` and `data.family` `meta`. Formats 1 and 2 require an
 offline `controller migrate`. Format 4 and later are newer than this reader.
+**Format 4 (D96, specified; the anchor change lands with its
+implementation).** An offline, adjacent, idempotent 3 → 4 step rewrites
+each **project** acknowledgement only: it keeps the stored `digest`, sets
+`state` to `stale` and removes `notified_digest`, so the next republication
+notifies. An old-formula digest never equals a new-formula one (D95), so
+standing reads stale through the ordinary comparison. Program
+acknowledgements, outstanding deliveries and every other family are
+unchanged. No digest is recomputed and no dual reader exists. Coverage:
+migrate, then strict reopen, roster, snapshot and restore, and acknowledge;
+a corrupt acknowledgement record returns `record_corrupt` and leaves the
+store unchanged; a cutover with outstanding deliveries keeps them
+(`st-migrate-format-4-acknowledgements`,
+`st-migrate-format-4-corrupt-acknowledgement`; the remaining stages are
+listed in contract-tests.md and executed by the format-4 implementation).
 Per the 2026-12-12 slice 3 plan amendment, the store stays at format 3,
 widened in place with optional lifecycle and inactivity-policy fields, two
 alert rules and the advisory messaging/capacity family. An older binary ignores
@@ -2277,7 +2531,8 @@ openers coordinate through the stable owner-only `<root>/store.lock` file.
 one nested bucket per family, named as in the schema file
 `schemas/store/<bucket>-<family>.schema.json`.
 Only explicitly additive families outside the frozen format-3 list (currently
-`messaging/capacity`) may be absent and read as empty until their first write.
+`messaging/capacity`, `manager/commitments`, `manager/operator_steps` and
+`manager/lead_absence`) may be absent and read as empty until their first write.
 A missing non-additive family bucket is `record_corrupt` with its owner and family.
 
 **Values** are RFC 8785 canonical JSON objects. Records carry `schema_version`
@@ -2330,6 +2585,9 @@ assert the exact key part with `unix_ms:` (OI-5).
 | `messaging/obligations` | request id, assignee session id | `<request>/<assignee>` |
 | `messaging/deadlines` | deadline, rule name, subject id | (index) |
 | `manager/alerts` | rule, delivery id, episode | `<rule>/<delivery>/<episode>` |
+| `manager/commitments` | project, commitment id | commitment id (`cm-`) |
+| `manager/operator_steps` | project, step id | step id (`os-`) |
+| `manager/lead_absence` | project | project |
 | `status/observations` | source, subject | `<source>/<subject>`; source is a session id (`wake_readiness`, `wake_notification`) or `seat:<seat id>` (`seat_report`) |
 | `status/counters` | name | same; reserved for slice 5, slice 1 writes none |
 

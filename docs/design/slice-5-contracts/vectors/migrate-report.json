@@ -56,6 +56,9 @@
                   {"name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"},
                   {"name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "manager/commitments", "owner": "manager", "kind": "record", "records": 0, "read": "commitment.read"},
+                  {"name": "manager/lead_absence", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "manager/operator_steps", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/agents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},
@@ -263,7 +266,7 @@
     },
     {
       "id": "mig-plan-format-1",
-      "title": "Migration planning at format 1 lists 2 named steps without writing",
+      "title": "Migration planning at format 1 lists 3 named steps without writing",
       "cites": [
         "FR-015",
         "CR-S5-7"
@@ -347,7 +350,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 1,
-                "to_version": 3,
+                "to_version": 4,
                 "pending": [
                   {
                     "from": 1,
@@ -358,6 +361,11 @@
                     "from": 2,
                     "to": 3,
                     "name": "format-3"
+                  },
+                  {
+                    "from": 3,
+                    "to": 4,
+                    "name": "format-4"
                   }
                 ]
               },
@@ -386,7 +394,7 @@
     },
     {
       "id": "mig-plan-format-2",
-      "title": "Migration planning at format 2 lists 1 named steps without writing",
+      "title": "Migration planning at format 2 lists 2 named steps without writing",
       "cites": [
         "FR-015",
         "CR-S5-7"
@@ -473,12 +481,17 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 3,
+                "to_version": 4,
                 "pending": [
                   {
                     "from": 2,
                     "to": 3,
                     "name": "format-3"
+                  },
+                  {
+                    "from": 3,
+                    "to": 4,
+                    "name": "format-4"
                   }
                 ]
               },
@@ -595,7 +608,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 3,
+                "to_version": 4,
                 "steps": [
                   {
                     "from": 2,
@@ -603,6 +616,13 @@
                     "name": "format-3",
                     "generation_before": 1,
                     "generation_after": 2
+                  },
+                  {
+                    "from": 3,
+                    "to": 4,
+                    "name": "format-4",
+                    "generation_before": 2,
+                    "generation_after": 3
                   }
                 ],
                 "snapshot": "/example/path"
@@ -692,6 +712,16 @@
                     "started_at": "2000-01-01T00:00:00.000Z",
                     "finished_at": "2000-01-01T00:00:00.000Z",
                     "result": "applied"
+                  },
+                  {
+                    "sequence": 3,
+                    "from_version": 3,
+                    "to_version": 4,
+                    "generation_before": 2,
+                    "generation_after": 3,
+                    "started_at": "2000-01-01T00:00:00.000Z",
+                    "finished_at": "2000-01-01T00:00:00.000Z",
+                    "result": "applied"
                   }
                 ]
               },
@@ -704,7 +734,9 @@
             },
             "ignore": [
               "/data/rows/0/started_at",
-              "/data/rows/0/finished_at"
+              "/data/rows/0/finished_at",
+              "/data/rows/1/started_at",
+              "/data/rows/1/finished_at"
             ]
           }
         },
@@ -861,6 +893,27 @@
                   },
                   {
                     "name": "manager/alerts",
+                    "owner": "manager",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "manager/commitments",
+                    "owner": "manager",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "commitment.read"
+                  },
+                  {
+                    "name": "manager/lead_absence",
+                    "owner": "manager",
+                    "kind": "record",
+                    "records": 0,
+                    "read": "controller.status"
+                  },
+                  {
+                    "name": "manager/operator_steps",
                     "owner": "manager",
                     "kind": "record",
                     "records": 0,
@@ -1037,6 +1090,16 @@
                     "started_at": "2000-01-01T00:00:00.000Z",
                     "finished_at": "2000-01-01T00:00:00.000Z",
                     "result": "applied"
+                  },
+                  {
+                    "sequence": 3,
+                    "from_version": 3,
+                    "to_version": 4,
+                    "generation_before": 2,
+                    "generation_after": 3,
+                    "started_at": "2000-01-01T00:00:00.000Z",
+                    "finished_at": "2000-01-01T00:00:00.000Z",
+                    "result": "applied"
                   }
                 ],
                 "sessions": {
@@ -1068,7 +1131,9 @@
               "/data/store/file_bytes",
               "/data/store/last_reopen_ms",
               "/data/migrations/0/started_at",
-              "/data/migrations/0/finished_at"
+              "/data/migrations/0/finished_at",
+              "/data/migrations/1/started_at",
+              "/data/migrations/1/finished_at"
             ],
             "vars": {
               "/data/store/format": "current_format"

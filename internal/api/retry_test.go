@@ -192,7 +192,8 @@ func TestRetryHeaderFormat(t *testing.T) {
 
 func id26(n int) string { return fmt.Sprintf("%026d", n) }
 
-func TestSavedReceiptReplayCannotBypassAcknowledgementGate(t *testing.T) {
+// Risk: a replay re-imposes the removed project acknowledgement gate (AD-4).
+func TestSavedReceiptReplaysForStaleCaller(t *testing.T) {
 	f := newWiringFixture(t)
 	const senderBearer = "example-wiring-sender"
 	intent := f.join(senderBearer, "example-workspace")
@@ -225,9 +226,8 @@ func TestSavedReceiptReplayCannotBypassAcknowledgementGate(t *testing.T) {
 	saved := reservation()
 	f.ok(read(), 200, nil)
 
-	digest := f.publish(1)
+	f.publish(1)
 	before := generation(t, f.store)
-	assertRefusal(t, send(), "message.send", contract.Refuse(contract.CodeAcknowledgementRequired))
 	body["body"] = "Different question"
 	assertRefusal(t, send(), "message.send", contract.Refuse(contract.CodeRetryKeyReused))
 	body["body"] = "Original question"
@@ -236,14 +236,13 @@ func TestSavedReceiptReplayCannotBypassAcknowledgementGate(t *testing.T) {
 	}
 	f.ok(read(), 200, nil)
 
-	f.ok(f.post("governance/acknowledge", senderBearer, "re-acknowledge", map[string]any{"digest": digest}), 200, nil)
 	replayed := send()
 	f.ok(replayed, 201, nil)
 	const marker = `,"replayed":true`
 	if !bytes.Contains(replayed.Body.Bytes(), []byte(marker)) ||
 		!bytes.Equal(original.Body.Bytes(), bytes.Replace(replayed.Body.Bytes(), []byte(marker), nil, 1)) ||
 		reservation().Replays != saved.Replays+1 {
-		t.Fatalf("re-acknowledged request did not replay the original receipt: %s", replayed.Body)
+		t.Fatalf("stale caller's request did not replay the original receipt: %s", replayed.Body)
 	}
 }
 

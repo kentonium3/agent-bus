@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.commitment.withdraw.request:1",
+  "title": "commitment.withdraw request body, version 1",
+  "description": "Withdraw an active commitment: the project's current lead (a session, its own project only) or the operator. The operator names the commitment by its globally unique id and takes no project.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "commitment": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    }
+  },
+  "required": [
+    "schema_version",
+    "commitment",
+    "reason"
+  ],
+  "additionalProperties": false
+}

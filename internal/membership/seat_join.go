@@ -289,7 +289,10 @@ func (s *Service) confirmLaunchChannel(c *op.Call) (contract.Result, error) {
 			}
 		}
 		view, err := s.sessionView(c.Tx, &session)
-		return joinResult(c, intent, nil, &view), err
+		if err != nil {
+			return contract.Result{}, err
+		}
+		return s.joinedResult(c, intent, view)
 	}
 	return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 }

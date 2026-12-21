@@ -7,6 +7,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance/admission"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -23,10 +24,11 @@ func (s *Service) Program(tx *storage.Tx, id string) (ProgramView, bool, error) 
 
 func (s *Service) configureProgram(c *op.Call) (contract.Result, error) {
 	var req struct {
-		Program    string            `json:"program"`
-		Projects   []string          `json:"projects"`
-		Directives []string          `json:"directives"`
-		RoleFilter []RoleFilterEntry `json:"role_filter,omitempty"`
+		Program    string              `json:"program"`
+		Projects   []string            `json:"projects"`
+		Directives []string            `json:"directives"`
+		RoleFilter []RoleFilterEntry   `json:"role_filter,omitempty"`
+		Floors     *core.ProgramFloors `json:"floors,omitempty"`
 	}
 	if err := json.Unmarshal(c.Body, &req); err != nil {
 		return contract.Result{}, err
@@ -59,7 +61,7 @@ func (s *Service) configureProgram(c *op.Call) (contract.Result, error) {
 	if exists && previous.Digest == digest {
 		return contract.Result{Code: contract.CodeUnchanged, Data: map[string]any{"program": previous}}, nil
 	}
-	next := ProgramView{ID: req.Program, Projects: req.Projects, Directives: req.Directives, Digest: digest, Revision: previous.Revision + 1, RoleFilter: req.RoleFilter}
+	next := ProgramView{ID: req.Program, Projects: req.Projects, Directives: req.Directives, Digest: digest, Revision: previous.Revision + 1, RoleFilter: req.RoleFilter, Floors: req.Floors}
 	if err := s.owned.In(c.Tx).PutRecord("programs", []any{req.Program}, next); err != nil {
 		return contract.Result{}, err
 	}
@@ -69,6 +71,21 @@ func (s *Service) configureProgram(c *op.Call) (contract.Result, error) {
 		}
 	}
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"program": next}}, nil
+}
+
+// ProgramFloors returns the highest floor of each kind over the programs that
+// contain project, or 0 when none sets it. Manager applies the floor (P3).
+func (s *Service) ProgramFloors(tx *storage.Tx, project string) (unresponsiveWindows, leadAbsentSeconds int, err error) {
+	err = s.owned.In(tx).Scan("programs", nil, func(_ []any, raw []byte) error {
+		var view ProgramView
+		if err := json.Unmarshal(raw, &view); err != nil || view.Floors == nil || !slices.Contains(view.Projects, project) {
+			return err
+		}
+		unresponsiveWindows = max(unresponsiveWindows, view.Floors.UnresponsiveWindows)
+		leadAbsentSeconds = max(leadAbsentSeconds, view.Floors.LeadAbsentSeconds)
+		return nil
+	})
+	return unresponsiveWindows, leadAbsentSeconds, err
 }
 
 func (s *Service) notifyProgramChange(c *op.Call, program ProgramView) error {
@@ -85,17 +102,12 @@ func (s *Service) notifyProgramChange(c *op.Call, program ProgramView) error {
 		if err != nil {
 			return err
 		}
+		// Admitted recipients get the notice whatever their standing (AD-4, AD-5).
 		if !deadline.After(c.Now) {
 			continue
 		}
-		current, err := s.deps.ProgramStanding.Current(c.Tx, holder.Session)
-		if err != nil {
+		if _, err := s.deps.Notifier.PublishInstructionChanged(c.Tx, holder.Project, holder.Session, "program:"+program.ID, program.Digest); err != nil {
 			return err
-		}
-		if current {
-			if _, err := s.deps.Notifier.PublishInstructionChanged(c.Tx, holder.Project, holder.Session, "program:"+program.ID, program.Digest); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

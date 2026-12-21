@@ -15,6 +15,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
+	"github.com/kentonium3/agent-bus/internal/storage"
 	"golang.org/x/sys/windows"
 )
 
@@ -139,7 +140,7 @@ func auditWindowsApply(t *testing.T, a *smokeAllocation) {
 	}
 	root := filepath.Join(physicalTempDir(t), "install")
 	r := installRehearsal{rootDir: root}
-	release := r.release(t, "0.4.0", 3, a.head)
+	release := r.release(t, "0.4.0", storage.CurrentFormat, a.head)
 	args := approvedACLApply(t, a, root, release)
 	interrupt := func(point string) {
 		t.Helper()
@@ -353,7 +354,7 @@ func approvedACLApply(t *testing.T, a *smokeAllocation, root string, release reh
 
 func auditFailedRelease(t *testing.T, a *smokeAllocation) {
 	t.Helper()
-	release := a.release(t, "0.5.0", 3, a.head)
+	release := a.release(t, "0.5.0", storage.CurrentFormat, a.head)
 	args := approvedACLApply(t, a, a.rootDir, release)
 	artifact := filepath.Join(release.dir, installBinaryName())
 	raw := readRehearsalFile(t, artifact)
@@ -441,6 +442,18 @@ func auditWakeRefusals(t *testing.T, a *smokeAllocation, protected string) {
 					raw, err = json.Marshal(cfg)
 					if err != nil {
 						t.Fatal("could not encode replacement fixture")
+					}
+				}
+				if command == "print" {
+					// launch print never uses the current directory; give it a recorded workspace (D101).
+					var cfg map[string]any
+					if json.Unmarshal(raw, &cfg) != nil {
+						t.Fatal("could not decode wake fixture")
+					}
+					cfg["workspace"] = root
+					var err error
+					if raw, err = json.Marshal(cfg); err != nil {
+						t.Fatal("could not encode workspace fixture")
 					}
 				}
 				if err := platform.WriteAtomic(wake, raw, 0600); err != nil {

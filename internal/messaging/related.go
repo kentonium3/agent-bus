@@ -1,8 +1,6 @@
 package messaging
 
 import (
-	"slices"
-
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -77,9 +75,6 @@ func (s *Service) relatedParty(c *op.Call, request string, sender core.SessionVi
 }
 
 func (s *Service) sendRelated(c *op.Call, sender core.SessionView, request sendRequest) (contract.Result, error) {
-	if !slices.Contains(sendKinds, request.Kind) {
-		return contract.Result{}, contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": "/relates_to", "reason": "kind"})
-	}
 	recipient, d, err := s.relatedParty(c, request.RelatesTo.Request, sender)
 	if err != nil {
 		return contract.Result{}, err
@@ -92,6 +87,24 @@ func (s *Service) sendRelated(c *op.Call, sender core.SessionView, request sendR
 		err = s.onActivity(c, &d)
 	}
 	return result, err
+}
+
+// tagCommitment records a commitment-tagged message as progress (F-08). Without
+// to it addresses the live lead; when the sender is that lead, or no lead is
+// live, the message is recorded without delivery and still counts.
+func (s *Service) tagCommitment(c *op.Call, sender core.SessionView, request sendRequest) ([]string, []string, error) {
+	if s.deps.Commitments == nil {
+		return nil, nil, contract.Refuse(contract.CodeNotFound)
+	}
+	err := s.deps.Commitments.Tagged(c.Tx, sender.Project, request.RelatesTo.Commitment, c.Now)
+	if err != nil || request.To != nil {
+		return request.To, nil, err
+	}
+	lead, live, err := s.deps.Members.LiveLeadAt(c.Tx, sender.Project, c.Now)
+	if err != nil || !live || lead == sender.ID {
+		return []string{}, nil, err
+	}
+	return []string{"role:lead"}, []string{lead}, nil
 }
 
 // publishRelated resolves ordinary request discussion to the other party.

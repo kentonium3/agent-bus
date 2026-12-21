@@ -50,6 +50,7 @@ func (s *Service) endLease(tx *storage.Tx, r *sessionRecord, at time.Time, stopp
 	if !r.live() {
 		return nil, fmt.Errorf("cannot expire lease in state %q", r.State)
 	}
+	lead := leadCandidate(*r, r.Project)
 	lease, err := contract.ParseTime(r.LeaseDeadline)
 	if err != nil {
 		return nil, err
@@ -88,7 +89,10 @@ func (s *Service) endLease(tx *storage.Tx, r *sessionRecord, at time.Time, stopp
 	if err != nil {
 		return nil, err
 	}
-	return effects, s.noteAssignee(tx, r.ID, ended, false)
+	if err := s.noteAssignee(tx, r.ID, ended, false); err != nil {
+		return nil, err
+	}
+	return effects, s.leadDeparted(tx, r.Project, lead, ended)
 }
 
 func (s *Service) retire(tx *storage.Tx, r *sessionRecord, at time.Time) error {

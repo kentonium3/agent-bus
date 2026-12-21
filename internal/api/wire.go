@@ -99,12 +99,14 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	messageService = messaging.New(store.Owner("messaging"), clock, messaging.Deps{
 		Members: memberService, Policy: governanceService, Notifier: notifier, ProviderProof: cfg.ProviderProof,
 	})
+	managerService := manager.New(store.Owner("manager"), clock, manager.Deps{Publisher: messageService, Leads: memberService,
+		Members: memberService, Policy: governanceService, Work: messageService})
 	// Roster derives its state from other owners and has no store bucket.
 	rosterService := roster.New(nil, clock, roster.Deps{
 		Sessions: memberService, Roles: governanceService, Load: messageService, Readiness: statusService,
 		Holds: memberService, Standing: memberService, Selections: membershipViews{memberService},
+		Commitments: managerService,
 	})
-	managerService := manager.New(store.Owner("manager"), clock, manager.Deps{Publisher: messageService, Leads: memberService})
 	governanceService.SetIntents(memberService)
 	governanceService.SetSessions(membershipViews{memberService})
 	governanceService.SetBases(identityService)
@@ -113,13 +115,14 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	governanceService.SetProgramStanding(membershipViews{memberService})
 	governanceService.SetNotifier(messageService)
 	memberService.SetEffective(governanceService)
-	messageService.SetStanding(messageStanding{memberService})
 	messageService.SetPrograms(messagePrograms{governanceService, memberService})
 	memberService.SetCredentials(identityService)
 	memberService.SetHolds(messageService)
 	memberService.SetLeadHook(managerService)
 	messageService.SetEligibility(rosterService)
 	messageService.SetStallHook(managerService)
+	messageService.SetCommitments(managerService)
+	messageService.SetCapacityStanding(memberService) // capacity only (#239 PP-2/PP-3; agent-bus#250)
 	sweeper := manager.NewSweeper(store, managerService, memberService, messageService, manager.Ticker{}, notifier)
 	sweeper.BeforeWrite = func(tx *storage.Tx) error {
 		tx.OnCommitted(func() { logRules(logger, status.ComponentSweeper, tx.Rules()) })
@@ -145,7 +148,6 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 type (
 	membershipViews struct{ members *membership.Service }
 	programViews    struct{ governance *governance.Service }
-	messageStanding struct{ members *membership.Service }
 	messagePrograms struct {
 		governance *governance.Service
 		members    *membership.Service
@@ -170,9 +172,6 @@ func (a membershipViews) ProgramHolders(tx *storage.Tx, programID string) ([]gov
 		out[i] = governance.ProgramHolder(row)
 	}
 	return out, err
-}
-func (a membershipViews) Current(tx *storage.Tx, id string) (bool, error) {
-	return a.members.Current(tx, id)
 }
 func (a membershipViews) WorkspaceIntent(tx *storage.Tx, project, id string) (governance.WorkspaceIntent, bool, error) {
 	base, reference, found, err := a.members.WorkspaceIntent(tx, project, id)
@@ -201,11 +200,7 @@ func (a programViews) Program(tx *storage.Tx, id string) (membership.ProgramView
 		filter = append(filter, membership.RoleFilterEntry(entry))
 	}
 	return membership.ProgramView{ID: view.ID, Projects: view.Projects, Directives: view.Directives,
-		Digest: view.Digest, Revision: int(view.Revision), RoleFilter: filter}, found, err
-}
-func (a messageStanding) Standing(tx *storage.Tx, id string) (messaging.SessionStanding, error) {
-	current, grants, err := a.members.EffectiveStanding(tx, id)
-	return messaging.SessionStanding{Current: current, Grants: grants}, err
+		Digest: view.Digest, Revision: int(view.Revision), RoleFilter: filter, Floors: view.Floors}, found, err
 }
 func (a messagePrograms) Program(tx *storage.Tx, id string) (messaging.ProgramPolicy, bool, error) {
 	view, found, err := a.governance.Program(tx, id)
@@ -230,7 +225,6 @@ var (
 	_ membership.Effective        = (*governance.Service)(nil)
 	_ membership.Readiness        = (*status.Service)(nil)
 	_ messaging.Members           = (*membership.Service)(nil)
-	_ messaging.Standing          = messageStanding{}
 	_ roster.Standing             = (*membership.Service)(nil)
 	_ roster.Selections           = membershipViews{}
 	_ Authenticator               = (*identity.Issuer)(nil)
@@ -247,6 +241,7 @@ var (
 	_ messaging.Policy            = (*governance.Service)(nil)
 	_ messaging.Eligibility       = (*roster.Service)(nil)
 	_ messaging.StallHook         = (*manager.Service)(nil)
+	_ messaging.Commitments       = (*manager.Service)(nil)
 	_ roster.Sessions             = (*membership.Service)(nil)
 	_ roster.Roles                = (*governance.Service)(nil)
 	_ roster.Load                 = (*messaging.Service)(nil)
@@ -254,6 +249,8 @@ var (
 	_ manager.Publisher           = (*messaging.Service)(nil)
 	_ manager.WorkPublisher       = (*messaging.Service)(nil)
 	_ manager.Leads               = (*membership.Service)(nil)
+	_ manager.Members             = (*membership.Service)(nil)
+	_ manager.Policy              = (*governance.Service)(nil)
 	_ manager.RuleSource          = (*membership.Service)(nil)
 	_ manager.RuleSource          = (*messaging.Service)(nil)
 	_ manager.Broadcaster         = (*messaging.Notifier)(nil)

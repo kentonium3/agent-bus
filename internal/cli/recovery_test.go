@@ -76,7 +76,7 @@ func TestRotationRecoveryBeforeKeyedRetry(t *testing.T) {
 			if sha256Hex([]byte(bearer)) != rotationHash {
 				t.Error("refresh retry did not use promoted bearer")
 			}
-			return 200, wpOK("session.refresh", map[string]any{"session": view})
+			return 200, wpOK("session.refresh", map[string]any{"session": view, "expiry": wpExpiry})
 		default:
 			t.Error("unexpected operation")
 			return 500, nil

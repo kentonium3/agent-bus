@@ -104,7 +104,7 @@ func (s *Sweeper) Sweep(upTo time.Time) (err error) {
 
 func (s *Sweeper) collectDue(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {
 	var due []core.Due
-	for _, source := range []RuleSource{s.membership, s.messaging} {
+	for _, source := range []RuleSource{s.membership, s.messaging, s.manager} {
 		entries, err := source.Due(tx, upTo)
 		if err != nil {
 			return nil, err
@@ -153,6 +153,8 @@ func (s *Sweeper) ruleOwner(owner string) (RuleSource, error) {
 		return s.membership, nil
 	case "messaging":
 		return s.messaging, nil
+	case "manager":
+		return s.manager, nil
 	default:
 		return nil, errors.New("unknown deadline rule owner")
 	}

@@ -28,14 +28,14 @@ type programHistoryItem struct {
 
 func (s *Service) programRead(c *op.Call) (contract.Result, error) {
 	program := c.Query["program"]
-	policy, err := s.access(c, program, true)
+	policy, err := s.access(c, program)
 	if err != nil {
 		return contract.Result{}, err
 	}
 	session := c.Principal.SessionID
 	// A held read takes a new snapshot. Recheck the lease along with program
-	// standing before each scan, after access has applied the ordered refusals.
-	eligible, err := s.eligible(c.Tx, session, policy, c.Now)
+	// and admission before each scan, after access has applied the ordered refusals.
+	eligible, err := s.admitted(c.Tx, session, policy, c.Now)
 	if err != nil {
 		return contract.Result{}, err
 	}

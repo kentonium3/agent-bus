@@ -21,6 +21,8 @@ type wakeConfig struct {
 			Env     map[string]struct{} `json:"env"`
 		} `json:"agent-bus"`
 	} `json:"mcpServers"`
+	// Workspace is the directory launch print last used for this conversation (D101).
+	Workspace string `json:"workspace,omitempty"`
 }
 
 var (
@@ -33,6 +35,7 @@ var (
 				contract.RequiredMember("env", &contract.Shape{Kind: contract.ObjectKind}),
 			}}),
 		}}),
+		{Name: "workspace", Shape: nativePathShape},
 	}}
 )
 
@@ -40,6 +43,7 @@ type wakePublication struct {
 	ref     string
 	content []byte
 	fresh   bool
+	cfg     wakeConfig
 }
 
 var linkWakeConfig = os.Link
@@ -82,19 +86,34 @@ func prepareWake(path string) (wakePublication, error) {
 	if err != nil {
 		return publication, err
 	}
+	publication.cfg = cfg
 	if entry.Command == executable {
 		return publication, nil
 	}
-	entry.Command = executable
-	data, err := json.Marshal(cfg)
+	publication.cfg.Servers.AgentBus.Command = executable
+	return publication, publication.encode()
+}
+
+// recordWorkspace stores an explicitly chosen workspace in the wake file (D101).
+// An empty workspace records nothing.
+func (p *wakePublication) recordWorkspace(workspace string) error {
+	if workspace == "" || p.cfg.Workspace == workspace {
+		return nil
+	}
+	p.cfg.Workspace = workspace
+	return p.encode()
+}
+
+func (p *wakePublication) encode() error {
+	data, err := json.Marshal(p.cfg)
 	if err != nil {
-		return publication, err
+		return err
 	}
 	if _, refusal := contract.Decode(data, wakeShape); refusal != nil {
-		return publication, conflict
+		return contract.Refuse(contract.CodeStateConflict)
 	}
-	publication.content = append(data, '\n')
-	return publication, nil
+	p.content = append(data, '\n')
+	return nil
 }
 
 func unsafeWake(path string) *contract.Refusal {

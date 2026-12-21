@@ -1017,12 +1017,6 @@ func TestMaintenanceBackupCollision(t *testing.T) {
 	requireUnchanged(t, filepath.Join(f.root, a), first)
 }
 
-type restoreWorkerStanding string
-
-func (worker restoreWorkerStanding) Standing(_ *storage.Tx, sessionID string) (messaging.SessionStanding, error) {
-	return messaging.SessionStanding{Current: sessionID == string(worker)}, nil
-}
-
 func TestRestorePublishesStalledWorkAndPendingAlert(t *testing.T) {
 	clock := platform.SystemClock{}
 	families := migrate.Families()
@@ -1102,7 +1096,7 @@ func TestRestorePublishesStalledWorkAndPendingAlert(t *testing.T) {
 	st, err = storage.Open(root, families, storage.Options{Clock: clock})
 	maintenanceOK(t, err)
 	defer func() { maintenanceOK(t, st.Close()) }()
-	service := messaging.New(st.Owner("messaging"), clock, messaging.Deps{Standing: restoreWorkerStanding(worker)})
+	service := messaging.New(st.Owner("messaging"), clock, messaging.Deps{})
 	alertOwner := st.Owner("manager")
 	alerts := manager.New(alertOwner, clock, manager.Deps{Publisher: service})
 	alertKey := []any{core.RuleDeliveryStalled, delivery, uint64(1)}

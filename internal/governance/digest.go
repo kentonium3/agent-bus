@@ -9,7 +9,7 @@ import (
 
 func policyDigests(policy policyExport) (string, []RoleDigest, error) {
 	// Published digests cover the exported exceptions, including expired ones.
-	fields := digestFields(policy)
+	fields := acknowledgementFields(policy)
 	roles := make([]RoleDigest, 0, len(policy.Roles))
 	for _, role := range policy.Roles {
 		fields["role"] = role
@@ -19,14 +19,19 @@ func policyDigests(policy policyExport) (string, []RoleDigest, error) {
 		}
 		roles = append(roles, RoleDigest{Role: role.Role, Digest: digest})
 	}
+	// The project digest binds the operator's approval, so it keeps the timers.
 	delete(fields, "role")
 	fields["roles"] = policy.Roles
+	fields["expiry"] = policy.Expiry
 	digest, err := digestOf(fields)
 	return digest, roles, err
 }
 
-func digestFields(policy policyExport) map[string]any {
-	fields := map[string]any{"schema_version": policy.Version, "project": policy.Project, "expiry": policy.Expiry}
+// acknowledgementFields is the shared input for role and effective
+// acknowledgement digests. It leaves out expiry (D95): timers reach sessions
+// on the operational path, so a timer-only change stales no acknowledgement.
+func acknowledgementFields(policy policyExport) map[string]any {
+	fields := map[string]any{"schema_version": policy.Version, "project": policy.Project}
 	if policy.Version == 2 {
 		if len(policy.Exceptions) != 0 {
 			fields["exceptions"] = policy.Exceptions

@@ -4500,6 +4500,16 @@
                   "incarnation": 2,
                   "seat": null,
                   "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
                 }
               },
               "next_step": null,
@@ -6093,10 +6103,11 @@
     },
     {
       "id": "cli-acknowledgement-required",
-      "title": "A real CLI gated write with stale acknowledgement returns exit 2",
+      "title": "A real CLI write with stale project acknowledgement succeeds with exit 0",
       "cites": [
         "D4",
-        "N2-2"
+        "N2-2",
+        "D97"
       ],
       "steps": [
         {
@@ -6353,26 +6364,778 @@
             "/cli/argv/7": "lead.session"
           },
           "expect": {
-            "exit": 2,
+            "exit": 0,
             "schema": "urn:agent-bus:contract:cli.message.send.response:1",
             "body": {
               "schema_version": 1,
               "operation": "message.send",
-              "status": "refused",
-              "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this write.",
-              "data": null,
-              "next_step": {
-                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000116",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000008",
+                    "session": "s-example0000000000000000023",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "s-example0000000000000000020"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000117",
+                    "recipient": "s-example0000000000000000020"
+                  }
+                ]
               },
+              "next_step": null,
               "warnings": [],
               "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.c",
+              "/data/deliveries/0/id": "d.m.c"
+            },
+            "vars": {
+              "/data/message/sender/agent": "worker.agent",
+              "/data/message/sender/session": "worker.session",
+              "/data/message/to/0": "lead.session",
+              "/data/deliveries/0/recipient": "lead.session"
             }
           }
         }
       ],
       "ci": true
+    },
+    {
+      "id": "commitment-cli",
+      "title": "Each commitment command parses, reaches its operation with the right bearer and returns its CLI result",
+      "cites": [
+        "FR-002",
+        "FR-008",
+        "FR-009",
+        "FR-015",
+        "D104"
+      ],
+      "steps": [
+        {
+          "cli": {
+            "actor": "lead",
+            "argv": [
+              "agent-bus",
+              "commitment",
+              "create",
+              "--conversation",
+              "example-conv-lead",
+              "--owner-role",
+              "reviewer",
+              "--tracks",
+              "ref-a",
+              "--tracks",
+              "ref-b",
+              "--statement",
+              "Example statement: keep the example release moving.",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.commitment.create.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.create",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.create",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "reviewer"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [
+                    "ref-a",
+                    "ref-b"
+                  ],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000026"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/generation",
+              "/data/commitment/ladder/clock_start"
+            ],
+            "bind": {
+              "/data/commitment/id": "cm.cli",
+              "/data/commitment/created_at": "cm.cli.created_at"
+            },
+            "vars": {
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/last_change/actor": "lead.session",
+              "/data/commitment/owner_session": "reviewer.session",
+              "/data/commitment/updated_at": "cm.cli.created_at"
+            },
+            "exit": 0
+          },
+          "note": "Risk: the CLI drops a repeated --tracks or sends the session create without its bearer. Both tracked refs reach the record."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "commitment",
+              "create",
+              "--project",
+              "example-project",
+              "--owner-role",
+              "lead",
+              "--statement",
+              "Example statement: keep the example release moving.",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.commitment.create.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.create",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000002",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.create",
+                    "actor": "operator"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "lead"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [],
+                  "created_by": "operator",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000020"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/generation",
+              "/data/commitment/ladder/clock_start"
+            ],
+            "bind": {
+              "/data/commitment/id": "cm.cli.op",
+              "/data/commitment/created_at": "cm.cli.op.created_at"
+            },
+            "vars": {
+              "/data/commitment/owner_session": "lead.session",
+              "/data/commitment/updated_at": "cm.cli.op.created_at"
+            },
+            "exit": 0
+          },
+          "note": "Risk: the operator form loses --project. Without --conversation the operator bearer creates in the named project."
+        },
+        {
+          "cli": {
+            "actor": "reviewer",
+            "argv": [
+              "agent-bus",
+              "commitment",
+              "read",
+              "--conversation",
+              "example-conv-reviewer",
+              "--commitment",
+              "cm-example0000000000000000001",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/6": "cm.cli"
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitments": [
+                  {
+                    "id": "cm-example0000000000000000001",
+                    "revision": 1,
+                    "generation": 1,
+                    "created_at": "2000-01-01T00:00:00.000Z",
+                    "updated_at": "2000-01-01T00:00:00.000Z",
+                    "last_change": {
+                      "by": "command",
+                      "name": "commitment.create",
+                      "actor": "s-example0000000000000000020"
+                    },
+                    "project": "example-project",
+                    "owner": {
+                      "role": "reviewer"
+                    },
+                    "statement": "Example statement: keep the example release moving.",
+                    "tracks": [
+                      "ref-a",
+                      "ref-b"
+                    ],
+                    "created_by": "s-example0000000000000000020",
+                    "state": "active",
+                    "pause": null,
+                    "last_progress_at": null,
+                    "ladder": {
+                      "stage": "none",
+                      "episode": 0,
+                      "clock_start": "2000-01-01T00:00:00.000Z",
+                      "due_at": null,
+                      "entered_at": null,
+                      "owner_prompt": null,
+                      "owner_unreachable": false,
+                      "lead_alert": null,
+                      "step": null
+                    },
+                    "end": null,
+                    "owner_session": "s-example0000000000000000026"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000026"
+              }
+            },
+            "ignore": [
+              "/data/commitments/0/generation",
+              "/data/commitments/0/ladder/clock_start"
+            ],
+            "vars": {
+              "/data/commitments/0/id": "cm.cli",
+              "/data/commitments/0/created_at": "cm.cli.created_at",
+              "/data/commitments/0/updated_at": "cm.cli.created_at",
+              "/data/commitments/0/created_by": "lead.session",
+              "/data/commitments/0/last_change/actor": "lead.session",
+              "/data/commitments/0/owner_session": "reviewer.session",
+              "/scope/session": "reviewer.session"
+            },
+            "exit": 0
+          },
+          "note": "A member reads one commitment through the CLI."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "commitment",
+              "read",
+              "--project",
+              "example-project",
+              "--commitment",
+              "cm-example0000000000000000002",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/6": "cm.cli.op"
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitments": [
+                  {
+                    "id": "cm-example0000000000000000002",
+                    "revision": 1,
+                    "generation": 1,
+                    "created_at": "2000-01-01T00:00:00.000Z",
+                    "updated_at": "2000-01-01T00:00:00.000Z",
+                    "last_change": {
+                      "by": "command",
+                      "name": "commitment.create",
+                      "actor": "operator"
+                    },
+                    "project": "example-project",
+                    "owner": {
+                      "role": "lead"
+                    },
+                    "statement": "Example statement: keep the example release moving.",
+                    "tracks": [],
+                    "created_by": "operator",
+                    "state": "active",
+                    "pause": null,
+                    "last_progress_at": null,
+                    "ladder": {
+                      "stage": "none",
+                      "episode": 0,
+                      "clock_start": "2000-01-01T00:00:00.000Z",
+                      "due_at": null,
+                      "entered_at": null,
+                      "owner_prompt": null,
+                      "owner_unreachable": false,
+                      "lead_alert": null,
+                      "step": null
+                    },
+                    "end": null,
+                    "owner_session": "s-example0000000000000000020"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/commitments/0/generation",
+              "/data/commitments/0/ladder/clock_start"
+            ],
+            "vars": {
+              "/data/commitments/0/id": "cm.cli.op",
+              "/data/commitments/0/created_at": "cm.cli.op.created_at",
+              "/data/commitments/0/updated_at": "cm.cli.op.created_at",
+              "/data/commitments/0/owner_session": "lead.session"
+            },
+            "exit": 0
+          },
+          "note": "Risk: the operator read loses --project. The operator reads by project and id."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "commitment",
+              "pause",
+              "--commitment",
+              "cm-example0000000000000000001",
+              "--reason",
+              "Example reason: the owner is away.",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "cm.cli"
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.commitment.pause.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.pause",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000001",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.pause",
+                    "actor": "operator"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "reviewer"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [
+                    "ref-a",
+                    "ref-b"
+                  ],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "active",
+                  "pause": {
+                    "source": "operator",
+                    "reason": "Example reason: the owner is away.",
+                    "since": "2000-01-01T00:00:00.000Z"
+                  },
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000026"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/generation",
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/updated_at",
+              "/data/commitment/pause/since"
+            ],
+            "vars": {
+              "/data/commitment/id": "cm.cli",
+              "/data/commitment/created_at": "cm.cli.created_at",
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "reviewer.session"
+            },
+            "exit": 0
+          },
+          "note": "The operator pauses by commitment id alone."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "commitment",
+              "resume",
+              "--commitment",
+              "cm-example0000000000000000001",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "cm.cli"
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.commitment.resume.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.resume",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000001",
+                  "revision": 3,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.resume",
+                    "actor": "operator"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "reviewer"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [
+                    "ref-a",
+                    "ref-b"
+                  ],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000026"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/generation",
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/updated_at"
+            ],
+            "vars": {
+              "/data/commitment/id": "cm.cli",
+              "/data/commitment/created_at": "cm.cli.created_at",
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "reviewer.session"
+            },
+            "exit": 0
+          },
+          "note": "The operator resumes by commitment id alone."
+        },
+        {
+          "cli": {
+            "actor": "reviewer",
+            "argv": [
+              "agent-bus",
+              "commitment",
+              "keep",
+              "--conversation",
+              "example-conv-reviewer",
+              "--commitment",
+              "cm-example0000000000000000001",
+              "--evidence-ref",
+              "example-evidence-ref-1",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/6": "cm.cli"
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.commitment.keep.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.keep",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000001",
+                  "revision": 4,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.keep",
+                    "actor": "s-example0000000000000000026"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "reviewer"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [
+                    "ref-a",
+                    "ref-b"
+                  ],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "kept",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": {
+                    "by": "s-example0000000000000000026",
+                    "at": "2000-01-01T00:00:00.000Z",
+                    "evidence_ref": "example-evidence-ref-1"
+                  },
+                  "owner_session": "s-example0000000000000000026"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/generation",
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/updated_at",
+              "/data/commitment/end/at"
+            ],
+            "vars": {
+              "/data/commitment/id": "cm.cli",
+              "/data/commitment/created_at": "cm.cli.created_at",
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "reviewer.session",
+              "/data/commitment/last_change/actor": "reviewer.session",
+              "/data/commitment/end/by": "reviewer.session"
+            },
+            "exit": 0
+          },
+          "note": "Risk: --evidence-ref does not reach evidence_ref. The owner keeps through the CLI."
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "commitment",
+              "withdraw",
+              "--commitment",
+              "cm-example0000000000000000002",
+              "--reason",
+              "Example reason: the release was cancelled.",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "cm.cli.op"
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.commitment.withdraw.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.withdraw",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000002",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.withdraw",
+                    "actor": "operator"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "lead"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [],
+                  "created_by": "operator",
+                  "state": "withdrawn",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": {
+                    "by": "operator",
+                    "at": "2000-01-01T00:00:00.000Z",
+                    "reason": "Example reason: the release was cancelled."
+                  },
+                  "owner_session": "s-example0000000000000000020"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/generation",
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/updated_at",
+              "/data/commitment/end/at"
+            ],
+            "vars": {
+              "/data/commitment/id": "cm.cli.op",
+              "/data/commitment/created_at": "cm.cli.op.created_at",
+              "/data/commitment/owner_session": "lead.session"
+            },
+            "exit": 0
+          },
+          "note": "Risk: withdraw without --conversation picks a session bearer. The operator withdraws by id alone."
+        }
+      ]
     }
   ]
 }

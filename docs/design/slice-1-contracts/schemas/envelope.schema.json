@@ -91,6 +91,8 @@
         "operator_stopped",
         "channel_not_ready",
         "conversation_held",
+        "workspace_unknown",
+        "workspace_missing",
         "internal_error"
       ]
     },
@@ -140,10 +142,12 @@
           "code": {
             "enum": [
               "kind_synonym",
+              "acknowledgement_stale",
               "no_eligible_candidate",
               "scope_not_found",
               "seat_state_changed",
-              "wake_not_observed"
+              "wake_not_observed",
+              "workspace_unverified"
             ]
           },
           "message": {
@@ -233,6 +237,38 @@
               "properties": {
                 "message": {
                   "const": "No candidate is eligible; refresh the roster, recruit, or defer the work."
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "acknowledgement_stale"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "message": {
+                  "const": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "workspace_unverified"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "message": {
+                  "const": "The bus could not be asked for this seat's workspace; the workspace recorded in the wake configuration was used unverified."
                 }
               }
             }
@@ -1119,7 +1155,7 @@
             "const": "refused"
           },
           "message": {
-            "const": "The current instructions must be acknowledged before this write."
+            "const": "The current instructions must be acknowledged before this operation."
           },
           "next_step": {
             "type": "object",
@@ -2151,6 +2187,66 @@
             "properties": {
               "text": {
                 "const": "Check the source is reachable, then run the check again."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "workspace_unknown"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "No workspace is recorded for this seat, and the current directory is never used."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Re-run with --workspace naming the seat's workspace directory."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "workspace_missing"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The seat's workspace is not an existing directory."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Restore the directory at data.path, or re-run with --workspace naming the seat's workspace."
               }
             }
           }

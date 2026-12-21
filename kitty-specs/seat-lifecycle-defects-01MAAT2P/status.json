@@ -1,0 +1,357 @@
+{
+  "event_count": 113,
+  "last_event_id": "01MACF34E87BM46AWQ0T7WDNWN",
+  "materialized_at": "2026-12-21T14:11:38.057008+00:00",
+  "mission_number": "",
+  "mission_slug": "seat-lifecycle-defects-01MAAT2P",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 10,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 0,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MAB6362F78T4BWQ5S3V2S83F",
+      "last_transition_at": "2026-12-21T02:15:08.111523+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Contracts K-1..K-13; 42 expected product failures mapped to WP02/04/05/06",
+        "Round 2: Codex R1 findings folded; expiry stays optional until WP06 (orchestrator call)",
+        "Round 3 (lead-approved, narrow): Codex R2 findings fixed in f0a40d65"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP01-contracts/review-cycle-3.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3810616,
+      "shell_pid_created_at": "1797817712.92",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done",
+        "T007": "done"
+      }
+    },
+    "WP02": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MAB8FJ43E80BAGP59Q434KQA",
+      "last_transition_at": "2026-12-21T02:56:50.819599+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Timer-free acknowledgement digests (D94)",
+        "Round 2: program-digest ratchet test fixed (0b7d592e)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP02-ack-digest-without-timers/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 198431,
+      "shell_pid_created_at": "1797821450.04",
+      "subtasks": {
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done"
+      }
+    },
+    "WP03": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MABFDPFDDENN30DY7A2H4JY9",
+      "last_transition_at": "2026-12-21T04:58:09.773670+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Store format 4 (K-2/D95); 90bd31d7",
+        "Round 2: capacity validation, historical vector, install fake, e2e labels (3f110473)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP03-store-format-4-migration/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 743181,
+      "shell_pid_created_at": "1797825450.31",
+      "subtasks": {
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done"
+      }
+    },
+    "WP04": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MAB9RJ1H7DP672JYN5H13KBP",
+      "last_transition_at": "2026-12-21T03:19:14.225497+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Project standing gates nothing (AD-4); 36e8d3bd"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP04-project-standing-gates-nothing/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3874071,
+      "shell_pid_created_at": "1797819334.15",
+      "subtasks": {
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done"
+      }
+    },
+    "WP05": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MABAH91JHR7YPCP6XJTS5Q4P",
+      "last_transition_at": "2026-12-21T03:32:44.210989+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Admitted recipient vs participant (AD-5); b595ef84",
+        "Round 2: reply target before stale refusal; coverage rows (f025cc3e)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP05-program-eligibility-split/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 390032,
+      "shell_pid_created_at": "1797822337.05",
+      "subtasks": {
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T024": "done"
+      }
+    },
+    "WP06": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MABC40WJ2SX6XE2GNGRV2N7D",
+      "last_transition_at": "2026-12-21T04:00:27.026558+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Membership server (D96-D98, D102); 1d09c6fc",
+        "Round 2: replay carries current expiry; pinned-read negative restored (3f5e46fe)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP06-membership-server/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 521430,
+      "shell_pid_created_at": "1797823819.17",
+      "subtasks": {
+        "T025": "done",
+        "T026": "done",
+        "T027": "done",
+        "T028": "done",
+        "T029": "done"
+      }
+    },
+    "WP07": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MABHBY9D7A36A1WXWFX84HWR",
+      "last_transition_at": "2026-12-21T05:32:09.389880+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Wake supervisor (D101, D102 client half); 7faea44e",
+        "Round 2: poller keeps per-binding state (ca7f64ce)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP07-wake-supervisor/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1199481,
+      "shell_pid_created_at": "1797829199.36",
+      "subtasks": {
+        "T030": "done",
+        "T031": "done",
+        "T032": "done",
+        "T033": "done",
+        "T034": "done"
+      }
+    },
+    "WP08": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MABNW843YDNR0W1QS9YAFD4E",
+      "last_transition_at": "2026-12-21T06:50:58.051300+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Attach terminal report, warnings, reminders; b647aabe",
+        "Round 2: stalled-transport bounds (b5ebd0d5); handshake bound filed as agent-bus#241"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP08-attach-failures-and-reminders/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1636076,
+      "shell_pid_created_at": "1797833872.78",
+      "subtasks": {
+        "T035": "done",
+        "T036": "done",
+        "T037": "done",
+        "T038": "done"
+      }
+    },
+    "WP09": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MAB9KK5F8F639D8WASG1XHHB",
+      "last_transition_at": "2026-12-21T03:16:31.535401+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "D100 workspace source; skill --relates-to",
+        "Round 2: bound session lookup, unchanged result (b032908b)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP09-launch-print-and-skill/review-cycle-2.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 194818,
+      "shell_pid_created_at": "1797821389.03",
+      "subtasks": {
+        "T039": "done",
+        "T040": "done",
+        "T041": "done",
+        "T042": "done"
+      }
+    },
+    "WP10": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MACF34E87BM46AWQ0T7WDNWN",
+      "last_transition_at": "2026-12-21T14:11:38.057008+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-21T12:41:44Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: docs/design/slice-1-contracts/contract-tests.md: :444/:494 wording (lead m-z183vrps5e40omsdh0gs2kkus1)",
+        "- 2026-12-21T12:41:46Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: docs/design/slice-1-contracts/freeze.md + gates/testdata/freeze-rows.txt: D102 stale expiry-optional wording; pin updated",
+        "- 2026-12-21T12:41:47Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: docs/design/slice-1-contracts/surfaces.md: usage_invalid workspace row, Secrets bearer read, replay expiry members, wake step 5 reminder text = poller.go:225 (lead m-enuoud5ncj8gkpkqkscvn8ca7j)",
+        "- 2026-12-21T12:41:49Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: docs/design/slice-1-contracts/vectors/store-migrate.json: st-migrate-format-3-unchanged title says format-4",
+        "- 2026-12-21T12:41:50Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: internal/wake/poller_test.go: reminder asserted as a literal string (lead m-enuoud5ncj8gkpkqkscvn8ca7j)",
+        "- 2026-12-21T12:41:51Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: internal/messaging/gate.go deleted and messages.go call sites: no-op requireStanding (lean cut, lead m-x60cff43zzoyb2d6or0zjnfxvy)",
+        "- 2026-12-21T12:43:16Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – T044: three-platform acceptance relies on the final feat/seat-lifecycle-defects -> main PR CI (lead ruling m-e6vm156r2vcef977y75bk1rxio item 2; marked done now per lead m-eanhwptg4povvl5nebi94m1uoe). Local evidence: validate 0 errors on slices 1/4/4a/5/6, vectorgate slice-1 357 and slice-4a 29, go test ./... 39 ok. CI run IDs are added to the hand-in and PR body when green; fix forward if red.",
+        "- 2026-12-21T13:18:13Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: the messaging.Standing dependency and 2 vacuous tests deleted (600b4f11), lead m-eanhwptg4povvl5nebi94m1uoe. Row 20 fell back to existing real-server coverage TestSeatLifecycleReopensAndFences (red when the challenge check is skipped) plus TestLaunchDeadlinesAndRejoinsKeepOnePrompt and attach-wrong-nonce; composed test is too large (seat reservation, launch proof, dispatch, separate clocks)",
+        "WP10 a2961c9e + 600b4f11",
+        "- 2026-12-21T13:56:31Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3858880 – out-of-map: docs/diagrams/d-where-definitions-live.svg footer no longer claims stale project standing blocks writes (D96), review r1 (e2c61cec)",
+        "Round 2: e2c61cec",
+        "dca46c1e: FR-007 IsAbs fix after acceptance verification (lead ruling m-9ww13morbcuudrujdxgozz6p8w)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "reference": "auto-approval:WP10:20261221",
+        "reviewer": "Kent Gale",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
+      "subtasks": {
+        "T043": "done",
+        "T044": "done",
+        "T045": "done",
+        "T046": "done"
+      }
+    }
+  }
+}

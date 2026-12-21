@@ -11,6 +11,11 @@ const (
 	RuleDeliveryStalled   = "delivery_stalled"
 	RuleSessionLeaseFloor = "session_lease_floor"
 	RuleHolderGone        = "holder_gone"
+	// Commitment ladder and lead absence rules, owned by manager.
+	RuleCommitmentQuiet        = "commitment_quiet"
+	RuleCommitmentUnresponsive = "commitment_unresponsive"
+	RuleCommitmentAbandoned    = "commitment_abandoned"
+	RuleLeadAbsent             = "lead_absent"
 )
 
 func CompareDue(a, b Due) int {

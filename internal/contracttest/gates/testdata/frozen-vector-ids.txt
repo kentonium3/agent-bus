@@ -55,6 +55,14 @@ cli-unknown-command
 cli-unknown-option
 cli-unusable-reply
 cli-work-defer
+commitment-cli
+commitment-create
+commitment-end
+commitment-ladder
+commitment-pause
+commitment-progress
+commitment-quiet
+commitment-restart
 controller-cli-credential-missing
 controller-cli-unreachable
 dep-leave
@@ -184,6 +192,7 @@ join-workspace-omitted
 join-workspace-other-base
 join-workspace-rejoin-digest-recheck
 join-workspace-reuse
+lead-absent
 lx-begin-before-expiry
 lx-expired-before-sweep
 lx-gone
@@ -258,6 +267,7 @@ prj-create-unchanged
 prj-forbidden
 prj-key-reuse
 program-configure-unchanged
+program-floors
 program-standing
 program-standing-gone
 program-standing-readd
@@ -566,6 +576,7 @@ accept-stop-stale-launch
 accept-waiter-exit-deadline
 accept-waiting-cli-abandonment
 accept-waiting-cli-stop
+commitment-create-seat
 ho-case-f
 ho-guards
 ho-program-excluded
@@ -573,6 +584,7 @@ ho-reconcile-scope
 ho-retry-same-key
 ho-uncertain
 join-launch-wrong-principal
+roster-commitments
 seat-cli-interrupt-control
 seat-cli-probe-unknown
 seat-cli-server-error
@@ -642,3 +654,11 @@ cl-launch-new
 cl-launch-resume
 cl-launch-unsafe
 join-late-unscoped-same-hash
+# seat-lifecycle-defects (D95-D103)
+cl-launch-workspace-source
+gov-stale-work-defer
+gov-timer-only-republish
+msg-program-notice-project-stale
+msg-program-stale-recipient
+st-migrate-format-4-acknowledgements
+st-migrate-format-4-corrupt-acknowledgement

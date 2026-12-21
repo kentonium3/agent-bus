@@ -14,6 +14,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 func installRehearsalBinaries(t *testing.T) (format2, format3, moduleRoot string) {
@@ -92,7 +93,7 @@ func (r *installRehearsal) wrappedRelease(t *testing.T) rehearsalRelease {
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("could not build the wrapper release (%T)", err)
 	}
-	release := r.release(t, "0.5.0", 3, binary)
+	release := r.release(t, "0.5.0", storage.CurrentFormat, binary)
 	if err := os.WriteFile(filepath.Join(release.dir, "real-bin"), []byte(r.head), 0600); err != nil {
 		t.Fatal("could not configure the wrapper release")
 	}
@@ -217,9 +218,9 @@ func (j installJournal) requireSteps(t *testing.T, names ...string) {
 func (j installJournal) requireMigration(t *testing.T) {
 	t.Helper()
 	m := j.Migration
-	if m == nil || m.Evidence != "chain" || m.PreStamp.Format != 2 || m.TargetFormat != 3 ||
+	if m == nil || m.Evidence != "chain" || m.PreStamp.Format != 2 || m.TargetFormat != storage.CurrentFormat ||
 		m.GenerationAfter <= m.IntentGeneration || !digestPattern.MatchString(m.SnapshotSHA256) {
-		t.Fatal("expected journal evidence of a committed format-2 to format-3 migration")
+		t.Fatal("expected journal evidence of a committed format-2 to current-format migration")
 	}
 }
 

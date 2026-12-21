@@ -31,7 +31,7 @@ func (s *Service) workOps() []op.Op {
 	return []op.Op{
 		{Name: "work.assign", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "assign", OK: 201, Shape: assignShape, Handle: s.assign},
 		{Name: "work.begin", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: activityPolicy, Grant: "work", OK: 200, Shape: beginShape, Handle: s.begin, Replay: s.replayBegin},
-		{Name: "work.defer", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: activityPolicy, Grant: "work", OK: 200, Shape: deferShape, Handle: s.deferWork, Replay: s.replayDefer},
+		{Name: "work.defer", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: activityPolicy, Grant: "work", OK: 200, Shape: deferShape, Handle: s.deferWork},
 		{Name: "work.finish", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: activityPolicy, Grant: "work", OK: 201, Shape: finishShape, Handle: s.finish},
 		{Name: "work.cancel", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "assign", OK: 200, Shape: cancelShape, Handle: s.cancel},
 		{Name: "work.read", Method: "GET", Bearers: op.Session, Owner: "messaging", Policy: readPolicy, OK: 200, Shape: workReadShape, Handle: s.readWork},
@@ -65,9 +65,6 @@ func (s *Service) assign(c *op.Call) (contract.Result, error) {
 	}
 	if !currentLead {
 		return contract.Result{}, leadRequired
-	}
-	if err := s.requireStanding(c); err != nil {
-		return contract.Result{}, err
 	}
 	if request.Assignee == caller.ID {
 		return contract.Result{}, contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": "/assignee", "reason": "self_address"})
@@ -107,6 +104,9 @@ func (s *Service) assign(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	if err := s.addNotBegun(c.Tx, ref.ID, deadline); err != nil {
+		return contract.Result{}, err
+	}
+	if err := s.workStep(c, message.ID); err != nil {
 		return contract.Result{}, err
 	}
 	d, err := s.obligationDelivery(c.Tx, o)
@@ -150,9 +150,6 @@ func (s *Service) begin(c *op.Call) (contract.Result, error) {
 	if err := json.Unmarshal(c.Body, &request); err != nil {
 		return contract.Result{}, err
 	}
-	if err := s.requireStanding(c); err != nil {
-		return contract.Result{}, err
-	}
 	d, err := s.recipientDelivery(c, request.Delivery)
 	if err != nil {
 		return contract.Result{}, err
@@ -193,6 +190,9 @@ func (s *Service) begin(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, err
 		}
 		if err := s.deleteNotBegun(c.Tx, d.ID); err != nil {
+			return contract.Result{}, err
+		}
+		if err := s.workStep(c, d.Message.ID); err != nil {
 			return contract.Result{}, err
 		}
 	}
@@ -238,6 +238,19 @@ func (s *Service) replayBegin(c *op.Call, saved contract.Result) (contract.Resul
 	receipt["current"] = data{"consumption": d.Consumption, "claim_epoch": d.ClaimEpoch, "holder": holder}
 	saved.Data = receipt
 	return saved, nil
+}
+
+// workStep counts a work step on request as progress for every commitment
+// tracking its work_ref (F-07). Replays never reach it.
+func (s *Service) workStep(c *op.Call, request string) error {
+	if s.deps.Commitments == nil {
+		return nil
+	}
+	m, found, err := s.loadMessageByID(c.Tx, request)
+	if err != nil || !found || m.WorkRef == nil {
+		return err
+	}
+	return s.deps.Commitments.WorkProgress(c.Tx, m.Conversation, *m.WorkRef, c.Now)
 }
 
 func heldBy(d deliveryRecord, id string) bool { return d.Claim != nil && d.Claim.Holder == id }
@@ -291,9 +304,6 @@ func (s *Service) finish(c *op.Call) (contract.Result, error) {
 	if err := json.Unmarshal(c.Body, &request); err != nil {
 		return contract.Result{}, err
 	}
-	if err := s.requireStanding(c); err != nil {
-		return contract.Result{}, err
-	}
 	id := c.Principal.SessionID
 	o, found, err := s.loadObligation(c.Tx, request.Request, id)
 	if err != nil {
@@ -344,6 +354,9 @@ func (s *Service) finish(c *op.Call) (contract.Result, error) {
 		d.Evidence = append(d.Evidence, request.Evidence)
 	}
 	if err := s.closeWork(c.Tx, &o, &d); err != nil {
+		return contract.Result{}, err
+	}
+	if err := s.workStep(c, o.Request); err != nil {
 		return contract.Result{}, err
 	}
 	presence, err := s.presenceAfterRelease(c, id)

@@ -26,7 +26,7 @@ var (
 	)
 	retryShape = RecordShape(nil,
 		contract.RequiredMember("operation", textShape), contract.RequiredMember("intent_sha256", contract.PatternedString(`^[0-9a-f]{64}$`)),
-		contract.RequiredMember("owner", enum("identity", "governance", "membership", "messaging", "status")),
+		contract.RequiredMember("owner", enum("identity", "governance", "membership", "messaging", "status", "manager")),
 		contract.RequiredMember("state", enum("committed", "in_progress")), contract.RequiredMember("committed_at", timestamp),
 		contract.RequiredMember("replays", &contract.Shape{Kind: contract.Integer, HasMin: true}),
 		contract.RequiredMember("result", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
@@ -49,7 +49,7 @@ func formatMetaShape(format int) *contract.Shape {
 	if format != 1 {
 		fields = append(fields, contract.Member{Name: "last_restore_generation", Shape: positive})
 	}
-	if format == 3 || format == 0 && CurrentFormat >= 3 {
+	if format >= 3 || format == 0 && CurrentFormat >= 3 {
 		fields = append(fields, contract.RequiredMember("identity_epoch", &contract.Shape{
 			Kind: contract.Integer, HasMin: true, Min: 1, HasMax: true, Max: MaxIdentityEpoch,
 		}))

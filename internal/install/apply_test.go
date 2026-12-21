@@ -48,18 +48,41 @@ func useApplyCheckpoint(t *testing.T, checkpoint func(string) error) {
 	t.Cleanup(func() { applyCheckpoint = prior })
 }
 
-func applyFixtureChild(ctx context.Context, _ string, args ...string) ([]byte, error) {
+// applyFixtureChild simulates the release binary at executable. Like a real
+// binary, it supports only the store format its release manifest declares.
+func applyFixtureChild(ctx context.Context, executable string, args ...string) ([]byte, error) {
 	switch args[0] {
 	case "--help":
 		return nil, nil
 	case "controller":
-		switch args[2] {
-		case "--journal":
+		if args[2] == "--journal" {
 			return []byte(`{"code":"ok"}`), nil
-		case "--plan":
-			return []byte(`{"code":"unchanged","data":{"from_version":3,"to_version":3}}`), nil
-		case "--root":
-			_, err := migrate.MigrateContext(ctx, args[3], 3, filepath.Join(args[3], "snapshots"))
+		}
+		raw, err := os.ReadFile(filepath.Join(filepath.Dir(executable), releaseManifestName))
+		if err != nil {
+			return nil, err
+		}
+		manifest, err := decodeReleaseManifest(raw)
+		if err != nil {
+			return nil, err
+		}
+		root := args[3] // controller migrate --root <root> or --plan --root <root>
+		if args[2] == "--plan" {
+			root = args[4]
+		}
+		format, err := migrate.ReadFormat(root)
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case format > manifest.StoreFormat:
+			return []byte(`{"code":"migration_required"}`), errors.New("store format is newer than the release")
+		case args[2] == "--plan" && format == manifest.StoreFormat:
+			return fmt.Appendf(nil, `{"code":"unchanged","data":{"from_version":%[1]d,"to_version":%[1]d}}`, format), nil
+		case args[2] == "--plan":
+			return fmt.Appendf(nil, `{"code":"ok","data":{"from_version":%d,"to_version":%d}}`, format, manifest.StoreFormat), nil
+		case args[2] == "--root":
+			_, err = migrate.MigrateContext(ctx, root, manifest.StoreFormat, filepath.Join(root, "snapshots"))
 			return nil, err
 		}
 	}
@@ -173,6 +196,16 @@ func TestApplyInterruptedChild(t *testing.T) {
 	}
 	args := os.Args[i+1:]
 	useApplyChild(t, applyFixtureChild)
+	if len(args) > 6 {
+		// A mispackaged release migrates only to format 3, below its declared format.
+		useApplyChild(t, func(ctx context.Context, executable string, child ...string) ([]byte, error) {
+			if len(child) > 3 && child[2] == "--root" {
+				_, err := migrate.MigrateContext(ctx, child[3], 3, filepath.Join(child[3], "snapshots"))
+				return nil, err
+			}
+			return applyFixtureChild(ctx, executable, child...)
+		})
+	}
 	useApplyCheckpoint(t, func(point string) error {
 		if point == args[5] {
 			os.Exit(42)

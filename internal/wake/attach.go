@@ -88,7 +88,11 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	peer := mcpPeer{out: make(chan outputLine), ready: make(chan struct{}),
 		tools: &channelTools{client: client, conversation: conversation}}
 	var workers sync.WaitGroup
-	workers.Go(func() { peer.write(ctx, stdout, exit) })
+	writerDone := make(chan struct{})
+	go func() {
+		defer close(writerDone)
+		peer.write(ctx, stdout, exit)
+	}()
 	readerDone := make(chan struct{})
 	go func() {
 		defer close(readerDone)
@@ -105,8 +109,8 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		case <-peer.ready:
 			if code := s.run(ctx); code != "" {
 				exitOnce.Do(func() {
+					reportTerminal(ctx, peer, &log, code, second)
 					cancel()
-					log.write(string(code))
 					result <- 2
 				})
 			}
@@ -126,6 +130,13 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		}
 	}
 	workers.Wait()
+	// A writer blocked in a stdout write the provider never reads cannot be
+	// interrupted; after a short grace attach exits anyway, so the
+	// conversation lock (D92) is released (WP08 review r1).
+	select {
+	case <-writerDone:
+	case <-time.After(second):
+	}
 	return code
 }
 
@@ -147,6 +158,23 @@ func attachArgs(args []string) (conversation, launch, nonce string, valid bool) 
 		nonce = args[4]
 	}
 	return args[2], "", nonce, true
+}
+
+// terminalNoticeSeconds bounds the final notification write, so a provider
+// that stopped reading stdout cannot hold attach open.
+const terminalNoticeSeconds = 10
+
+// reportTerminal sends the D100 terminal report: one final channel
+// notification with the catalogue code, message and next step, then the same
+// text on stderr. The supervisor runs only after the MCP handshake, so the
+// channel is ready here. A failed notification leaves the stderr line.
+func reportTerminal(ctx context.Context, peer mcpPeer, log *diagnostic, code contract.Code, second time.Duration) {
+	message, next := contract.Message(code), contract.NextStepText(code)
+	text := string(code) + ": " + message + " Next: " + next
+	ctx, cancel := context.WithTimeout(ctx, terminalNoticeSeconds*second)
+	defer cancel()
+	peer.notify(ctx, "agent-bus: "+text, map[string]string{"code": string(code), "message": message, "next_step": next})
+	log.write(text)
 }
 
 type diagnostic struct {
