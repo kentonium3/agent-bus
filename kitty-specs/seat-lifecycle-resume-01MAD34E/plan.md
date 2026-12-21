@@ -61,7 +61,7 @@ Confirmed by the lead on 2026-12-21 (m-t5tucw3mouglnis36siwiwz7hm), with AD-2 co
 | P11 Least privilege | A resume requires the session's own bearer and conversation, and rechecks base revocation and the identity epoch, with rejection vectors at the widened join. A deliberate removal, including one after a rule retirement or any pre-upgrade retirement, can't be undone by the agent |
 | P15, 9.15 | One explicit 4→5 migration. The pre-upgrade format-4 snapshot reopens with a format-4 reader with outstanding work intact. No shim |
 | P16 Deletion | No transitional code. The `retirement` field replaces inference from `last_change` |
-| Review rule | Codex implements; Fable 5.2 (or Opus 5.5) reviews each WP. The post-plan and post-merge reviews are Codex at xhigh effort. No model reviews its own work |
+| Review rule | Codex implements; Fable 5.2 (or Opus 5.5) reviews each WP. The post-plan reviews were Codex at xhigh effort; the post-merge whole-diff review is by a model that wrote none of the code (Codex implements every WP), with the resume admission rule first (analyze F8, corrected 2026-12-21). No model reviews its own work |
 | Lean rule | Rare cases are notes with one-line handling: handover expiry during away, retirement shorter than the hold, receipts lost to retention |
 | Directive 6 | See below |
 
