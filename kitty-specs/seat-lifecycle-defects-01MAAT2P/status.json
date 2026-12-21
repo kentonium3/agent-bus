@@ -259,7 +259,8 @@
       "last_transition_at": "2026-12-21T06:49:55.067446+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Attach terminal report, warnings, reminders; b647aabe"
+        "Attach terminal report, warnings, reminders; b647aabe",
+        "Round 2: stalled-transport bounds (b5ebd0d5); handshake bound filed as agent-bus#241"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
