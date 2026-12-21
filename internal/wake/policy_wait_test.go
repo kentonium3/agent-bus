@@ -74,7 +74,7 @@ func TestAttachPolicyWait(t *testing.T) {
 						f.reply(w, req, contract.CodeUnauthenticated, nil)
 						return
 					}
-					f.reply(w, req, contract.CodeOK, object{"session": rotated})
+					f.reply(w, req, contract.CodeOK, object{"session": rotated, "expiry": policyFixture(f.heartbeat, f.observation)})
 					select {
 					case liveRefresh <- struct{}{}:
 					default:

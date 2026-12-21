@@ -187,7 +187,7 @@ func TestWriteEnvelopeRejectsForbiddenMembers(t *testing.T) {
 	for _, member := range []string{`"unexpected":true`, `"replayed":false`} {
 		t.Run(member, func(t *testing.T) {
 			f := wpFake(t, func(*http.Request) (int, []byte) {
-				raw := wpOK("session.refresh", map[string]any{"session": wpSessionView(wpSession, "idle")})
+				raw := wpOK("session.refresh", map[string]any{"session": wpSessionView(wpSession, "idle"), "expiry": wpExpiry})
 				return 200, append(bytes.TrimSpace(raw)[:len(bytes.TrimSpace(raw))-1], []byte(","+member+"}")...)
 			})
 			reply, err := NewClient(f.local, nil).Call(t.Context(), Request{Operation: "session.refresh", Conversation: wpConversation, Body: json.RawMessage(`{"schema_version":1}`)})
@@ -233,7 +233,7 @@ func TestReplayUnchangedSettles(t *testing.T) {
 			return 0, nil
 		}
 		return 200, contract.Envelope("session.refresh", contract.Result{Code: contract.CodeUnchanged, Replayed: true,
-			Data: map[string]any{"session": wpSessionView(wpSession, "idle")}})
+			Data: map[string]any{"session": wpSessionView(wpSession, "idle"), "expiry": wpExpiry}})
 	})
 	c := NewClient(f.local, nil)
 	if reply, err := c.Call(t.Context(), Request{Operation: "session.refresh", Conversation: wpConversation, Body: json.RawMessage(`{"schema_version":1}`)}); err != nil || reply.Code != contract.CodeOutcomeUnknown {

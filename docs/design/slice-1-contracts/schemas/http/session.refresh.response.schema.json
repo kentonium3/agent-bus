@@ -54,7 +54,8 @@
               }
             },
             "required": [
-              "session"
+              "session",
+              "expiry"
             ],
             "additionalProperties": false
           }

@@ -292,7 +292,21 @@ func (s *Service) refresh(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	c.Renewed = &view
-	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"session": view}}, nil
+	expiry, err := s.currentExpiry(c.Tx, view.Project)
+	if err != nil || expiry == nil {
+		return contract.Result{Code: contract.CodeOK, Data: map[string]any{"session": view}}, err
+	}
+	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"session": view, "expiry": expiry}}, nil
+}
+
+// currentExpiry reads the project's current published expiry: the operational
+// timer path, which needs no acknowledgement (D102).
+func (s *Service) currentExpiry(tx *storage.Tx, project string) (*core.Expiry, error) {
+	policy, ok, err := s.deps.Policies.Current(tx, project)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return &policy.Expiry, nil
 }
 
 func (s *Service) leave(c *op.Call) (contract.Result, error) {
@@ -337,5 +351,15 @@ func (s *Service) status(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"sessions": items}, Scope: &contract.Scope{Project: project}}, nil
+	data := map[string]any{"sessions": items}
+	if c.Principal.Kind == op.Session {
+		stale, err := s.StaleAcknowledgements(c.Tx, c.Principal.SessionID)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		if len(stale) > 0 {
+			data["stale_acknowledgements"] = stale
+		}
+	}
+	return contract.Result{Code: contract.CodeOK, Data: data, Scope: &contract.Scope{Project: project}}, nil
 }

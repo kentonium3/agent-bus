@@ -258,7 +258,9 @@ func assertPinnedChoiceRefusal(t *testing.T, refusal *contract.Refusal, want cor
 }
 
 func TestPinnedReadKeepsContinuityBoundaries(t *testing.T) {
-	for _, name := range []string{"base on continuity intent", "gone session on fresh intent"} {
+	// A stale continuity rejoin resumes (D96), so it no longer creates the
+	// continuity intent the former "base on continuity intent" case read.
+	for _, name := range []string{"gone session on fresh intent"} {
 		t.Run(name, func(t *testing.T) {
 			s, store, base := joinStore(t)
 			initial, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
