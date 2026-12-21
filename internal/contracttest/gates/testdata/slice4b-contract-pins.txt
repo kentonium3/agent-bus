@@ -48,7 +48,7 @@ ca3f56874b322e88212f33f12ce0754c1fc4ef4d5775293ca17931d207a9d226  docs/design/sl
 c57b0e8c2017192793748e43514c3dcd6d1fb9ac646f6a03a4f0c11b18729d37  docs/design/slice-4-contracts/schemas/local/t3-pairing.schema.json
 be2ba88670f0bf26ffb216aa13425ae0b79456a88fa34370e12e89c7deac03fc  docs/design/slice-4-contracts/schemas/parked-4c-envelope.schema.json
 cedb6955ec4604e206e518e1accce6797c84472c2f05233be67a98c9e6dc1680  docs/design/slice-4-contracts/schemas/vector.schema.json
-3cbb8f40355dc098d2a597545bfe7851cdc2fdb77993b7f49785b336e87e709f  docs/design/slice-4-contracts/surfaces.md
+3b71b88c0a08f382b138df0c15e6875cadd08d3f0557a7012324840e9e904b3f  docs/design/slice-4-contracts/surfaces.md
 169345c2937e4f95cc698796b69707696b22dfd7694c373d9b06c541192940e4  docs/design/slice-4-contracts/vectors/cli-start.json
 8a7765243b0e258aff5bccbd3e8195ab9b34d7b4f84e7b6b78fdd1eb6727ff31  docs/design/slice-4-contracts/vectors/cli-start.json#start-attempt
 cb5ed189fc69e84a37660041d4a35eefa9ec684ec491b7980deb6abca4c81268  docs/design/slice-4-contracts/vectors/cli-start.json#start-attempt-competing

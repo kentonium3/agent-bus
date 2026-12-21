@@ -127,14 +127,18 @@ func (w *stallingStdout) Write(p []byte) (int, error) {
 	return 0, io.ErrClosedPipe
 }
 
-// Risk guarded (WP08 review r1): with a stalled stdout the final notification
-// times out, but a writer still blocked in Encode must not keep attach (and its
-// conversation lock, D92) alive: attach writes the refusal to stderr and exits 2.
+// Risk guarded (WP08 review r1, post-merge review F2): with a stalled stdout
+// the confirmation prompt and the final notification time out, but neither
+// they nor a writer still blocked in Encode may keep attach (and its
+// conversation lock, D92) alive. The first refresh succeeds, so live is
+// writing the prompt when a later refresh is refused: attach writes the
+// refusal to stderr and exits 2.
 func TestAttachTerminalReportStalledStdout(t *testing.T) {
 	f := startBus(t, true)
 	f.policy(2, 4)
+	var refreshes atomic.Int32
 	f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
-		if req.Operation == "session.refresh" {
+		if req.Operation == "session.refresh" && refreshes.Add(1) > 1 {
 			f.reply(w, req, contract.CodeNotMember, nil)
 			return
 		}

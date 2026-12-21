@@ -160,7 +160,9 @@ Continuity acknowledgement stays CLI-only in 4a. A fresh continuity
 rejoin with only a stale acknowledgement resumes on a verified `joined`
 result without waiting (slice 1 D96). When a saved `awaiting_acknowledgement`
 receipt is replayed, attach shows the updated policy once, with the exact
-CLI command and no nonce, and after acknowledgement it resumes on a verified
-join of the original session. Neither path requests fresh channel
-confirmation; confirmation follows only the process-start rule (slice 1
-D101). The existing join and acknowledge result shapes remain frozen.
+CLI command and no nonce, then exits 2 with `acknowledgement_required`;
+after acknowledgement, restarting attach completes the rejoin of the
+original session. Neither path requests fresh channel confirmation;
+confirmation follows only the process-start rule (slice 1 D101). Apart from
+the `expiry` object an ok join carries (slice 1 D102), the existing join and
+acknowledge result shapes remain frozen.
