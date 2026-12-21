@@ -64,6 +64,9 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "--fake-terminal" {
 		return terminal(args[1:], os.Environ(), stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "--fake-consent" {
+		return consent(args[1:], stdin, stdout)
+	}
 	program, err := filepath.Abs(os.Args[0])
 	if err != nil {
 		fmt.Fprintln(stderr, "cannot resolve provider program")
