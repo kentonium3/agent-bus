@@ -313,6 +313,7 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - the journal consent field, in `internal/launcher/backend.go` and `internal/cli/seat_attempt.go`;
   - the `entry-consent` selection in ci.yml's `native-tmux-slice4` job.
   WP08 adds one test that fails if Consent is never called after terminal dispatch.
+- Pin files (lead ruling, 2026-12-21, m-a68bseva68de8azagsf2r6x8re): a package may update only the rows of a test that pins code it owns, matching its own change. The first case is `internal/cli/commands_test.go` TestCommandTable rows for the options a package registers (WP04: seat.configure, seat.start, session.stop). The orchestrator grants further cases of this exact shape and records each here. The reviewer checks that no other rows changed. Anything that edits another package's behaviour goes to the lead.
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
