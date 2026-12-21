@@ -210,7 +210,7 @@ T042 Publish seat-scoped alerts through the existing manager owner (WP09)
 T043 Render seat phases and session state in the status page (WP09)
 T044 Ratchet non-seat alerts and consolidate reboot controls (WP09)
 
-**Owns**: `internal/manager/alerts.go`, `internal/manager/alerts_test.go`, `internal/manager/seat_unready*.go`, `internal/manager/api.go`, `internal/status/page.go`, `internal/status/page_test.go`, `internal/status/controller.go`, `internal/status/types.go`, `internal/status/api.go`, `internal/membership/seat_alert*.go`, `internal/api/seat_alert_wiring.go`.
+**Owns**: `internal/manager/alerts.go`, `internal/manager/alerts_test.go`, `internal/manager/seat_unready*.go`, `internal/manager/api.go`, `internal/status/page.go`, `internal/status/page_test.go`, `internal/status/controller.go`, `internal/status/types.go`, `internal/status/api.go`, `internal/membership/seat_alert*.go`, `internal/api/seat_alert_wiring.go`, `internal/messaging/messages.go` (lead ruling, 2026-12-21, m-ofjw5pibuvhmsakrjfvuc6brgv).
 **Dependencies**: WP05. **R-17 allocation**: 170 non-test Go lines; +20% allowance 204. **Risks**: Treating ordinary away as exhausted absence recreates the closed-lid false alert. Alert deduplication must include cause as well as launch; preserve delivery/commitment/project branches.
 **Directive 6**: Raise one seat_unready per (seat, launch, cause) only for a missed launch deadline or exhausted B absence; project status from the owner API.
 
@@ -294,6 +294,20 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
 - WP01 freezes everything except the shapes from #256 and #257. WP10 adds those to the contract files and to D110. That is WP10's one permitted edit outside its own files.
 - WP04 implements the fresh start past the 7-day window. WP08 and WP11 use it.
 - Codex gpt-6.2-astra implements and Claude Fable 5.2 reviews (research.md R-19).
+
+**Amendments, 2026-12-21** (lead ruling, m-ofjw5pibuvhmsakrjfvuc6brgv):
+
+- WP01 may update the two hard-coded counts in `internal/schemacheck/check_test.go`, which no package owns.
+- WP01 may raise the exact contract budget and the wake cap in `internal/buildgate/gates_test.go` by exactly the measured delta. WP12 still owns that file and reconciles every cap at the end.
+- `internal/messaging/messages.go` joins WP09's files, for the stored alert decoder.
+- Contracted vectors that wait on later work are held back with `ci: false` and the note "Expected red until WPnn.", naming the package that turns them on.
+
+**Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
+
+- Packages not yet claimed are built by Claude Fable 5.2, with Opus 5.5 as fallback, and reviewed by Codex gpt-6.2-astra at high effort.
+- WP01, built by Codex, is reviewed by Fable 5.2.
+- Plan reviews and the post-merge whole-diff review of Claude-built work run on Codex at xhigh, or max where the plan is security-relevant.
+- If Codex hits its limit, the review falls back to the Claude model that didn't build the package, and the review record says so.
 
 **MVP**: contracts → B's predecessor migration → repos/seat approval → seat add plus unified start. No interim restart identity path. Autostart, alerts and questions use the same records and deterministic decisions.
 

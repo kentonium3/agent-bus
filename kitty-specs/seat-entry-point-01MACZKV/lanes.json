@@ -215,6 +215,7 @@
         "internal/manager/api.go",
         "internal/manager/seat_unready*.go",
         "internal/membership/seat_alert*.go",
+        "internal/messaging/messages.go",
         "internal/status/api.go",
         "internal/status/controller.go",
         "internal/status/page.go",
@@ -354,7 +355,7 @@
       "parallel_group": 6
     }
   ],
-  "computed_at": "2026-12-21T20:44:49.119309+00:00",
+  "computed_at": "2026-12-21T21:52:34.878664+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "218db5506eb0c79b94e8ec4179a0628713f6fe15"
