@@ -144,7 +144,8 @@
       "last_transition_at": "2026-12-21T03:32:00.226758+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Admitted recipient vs participant (AD-5); b595ef84"
+        "Admitted recipient vs participant (AD-5); b595ef84",
+        "Round 2: reply target before stale refusal; coverage rows (f025cc3e)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
