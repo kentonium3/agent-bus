@@ -4,7 +4,7 @@ Each surface below gets its schema, catalogue entry, vectors and freeze row befo
 
 This version was revised on 2026-12-21 after post-plan review round 1, note 16 (research.md R-16).
 
-**Freeze rows.** Numbering follows main at implementation time. #243 merged as D104 on 2026-12-21 (lead, m-h86fayxgvp1w0d1iqewp6jd0zw), so the next free row is D105; missions A and B take rows before this one. The rows are listed here as C-1 to C-15.
+**Freeze row.** The lead allocated **D110** to mission C (m-weobkpq0tay6nipltudgz3r4uq). The C-n sections below are parts of that one row, not separate rows. When merging main, append D110 at the end of the freeze table even if a higher number is already there, and never renumber (m-u1mkefw36gbj31hntjam38i5dl). Ask the lead for another number if one row turns out to be too little. The rows are listed here as C-1 to C-15.
 
 **Every row also updates:**
 - catalogue delegation, the embedded and golden schemas, the frozen vector ids and fields;
@@ -34,7 +34,7 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
   - `conversation_ref` may be set before binding.
 - `docs/design/slice-1-contracts/schemas/common.schema.json`:
   - the `backend` enum (`:135`) adds `attended`;
-  - `seat_view` and `reservation_view` (`:1186` onward) gain `phase`, `session_state` and the new fields, with their nullability.
+  - `seat_view` and `reservation_view` (`reservation_view` at `:1198`, `seat_view` at `:1249`) gain `phase`, `session_state` and the new fields, with their nullability.
 - Store format 6 step vectors:
   - migrate 5 to 6;
   - strict reopen;
@@ -57,6 +57,7 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
 - `start --new` uses a never-joined `conversation_ref`.
 - `start --new` for an approval role succeeds when the seat carries `role_approval`. Governance `IssueSeatGrant` writes an ordinary grant with `basis`; the grant store schema gains `basis`.
 - `start --seat S` with no mode decides it (new, resume, `already_running`, refusal). `--new` on a joined conversation refuses `state_conflict`. A configured or reserved conversation can't be recorded on a second seat (`state_conflict`).
+- Attended `start --json` refuses `usage_invalid` before reservation; with no interactive terminal it refuses `unsupported`, reason `terminal_required`. Both happen before any reservation.
 - Attended adoption of a live session refuses `session_live` (new catalogue code; next step: close the provider and rerun once the session is away).
 - Vectors:
   - an attended start with the fake provider reaches `ready` with no workspace or approval boundary;
@@ -98,7 +99,7 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
 
 ## C-6 Operator-profile rendering
 
-- The rule: given a seat's `operator_profile` and the target shell (POSIX or PowerShell), the rendered prefix is exact.
+- The rule: given a seat's `operator_profile` and the target shell (POSIX or PowerShell), the rendered prefix is exact. Questions carry `runs_on`, `shell` and the prefixed command; remote lists add the local form.
 - A golden vector set.
 - Freeze row.
 
@@ -149,7 +150,7 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
 
 ## C-13 `seat_unready` alert
 
-- `docs/design/slice-1-contracts/schemas/events/alert.schema.json`: a seat-scoped form `{rule, seat, launch_id, cause, since}` with no delivery id. The alert store shape and the alert catalogue are updated to match.
+- `docs/design/slice-1-contracts/schemas/events/alert.schema.json`: a seat branch `{rule, seat, launch_id, cause, since}` added to main's conditional contract, alongside the delivery, commitment and project branches. The alert store shape and the alert catalogue are updated to match.
 - Vectors:
   - a late launch alerts once (`join_deadline`);
   - a session leaving mission B's away hold alerts once (`absence_exhausted`);
@@ -172,7 +173,9 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
   - a linger check on Linux;
   - Windows `unsupported`;
   - `run` follows the AD-6 condition table, with one case per row, including quick reboot with a current lease, a missing journal and a launcher crash;
-  - `run` waits for a late endpoint.
+  - `run` waits for a late endpoint;
+  - a held seat in `starting` is left alone;
+  - after a reboot, a never-joined launch restarts new and a joined one resumes (reread after the stop).
 - Native survival checks on Linux and macOS: a dispatched seat keeps running after the runner exits, after the unit is stopped and after `autostart disable`; a rerun leaves live seats alone.
 - Freeze row.
 
@@ -185,6 +188,8 @@ This version was revised on 2026-12-21 after post-plan review round 1, note 16 (
   - a stale screen in scrollback, not the visible pane, means no keys sent.
 
 ## C-17 Channel boundary (FR-014; #255 finding 11)
+
+- The predicate: the provider recorded on the join (`codex` polls by hand, `claude_code` uses the channel). Readiness never decides it.
 
 - The `enroll advance` and attach responses gain a boundary for seats that poll by hand, and `awaiting_prompt` with a null command. The `<from the prompt>` placeholder command is removed.
 - Vectors: a Codex seat after joining; a Claude seat before its first prompt.

@@ -10,7 +10,7 @@ These existing fields are kept: `id`, `project`, `role`, `machine`, `backend`, `
 |---|---|---|---|
 | `backend` | `"terminal"` \| `"hosted"` \| `"attended"` | widened | `attended` runs the provider in the invoking terminal through `agent-bus start --seat S` (plan AD-2). `terminal` stays the detached tmux backend, Linux and macOS only. |
 | `autostart` | bool | yes | Read by `autostart run` on the seat's machine. Allowed only with `backend: terminal`. The migration sets false. |
-| `role_approval` | `{by: "operator", at}` \| null | yes | Written only by an operator `seat.configure` for a role that requires approval. A launch-bound join for this seat's reserved conversation gets an ordinary `p-…` grant issued by governance (`IssueSeatGrant`, plan AD-3). Past-window resumes are excluded. Cleared when the seat's project or role changes. The migration sets null. |
+| `role_approval` | `{by: <operator credential id>, at}` \| null | yes | Written only by an operator `seat.configure` for a role that requires approval. A launch-bound join for this seat's reserved conversation gets an ordinary `p-…` grant issued by governance (`IssueSeatGrant`, plan AD-3). Past-window resumes are excluded. Cleared when the seat's project or role changes. The migration sets null. |
 | `operator_profile` | `{config_home, state_home}` \| null | yes | Non-secret paths of the client profile that held the operator credential when `seat add` ran. Used only to render operator commands for this seat. Null means the default profile. The migration sets null. |
 | `conversation_ref` | string \| null | widened | It may be set by `seat.configure` before any binding: by `seat add`, by adoption, or by `seat restart` after a removal. `start --new` uses it when it has never joined. Binding never overwrites it with a different value. |
 
@@ -27,7 +27,7 @@ These existing fields are kept: `id`, `project`, `role`, `machine`, `backend`, `
 | uncertain | uncertain |
 | retired | retired |
 
-**Transitions**: unchanged. The attended backend goes through the same reservation (`vacant` → `starting`), readiness (`starting` → `ready`), deadline (`starting` → `uncertain`) and evidence (`uncertain` → `vacant` on process absent plus dispatch ended) transitions as the terminal backend. Its process evidence comes from the `agent-bus start` process that runs the provider in the foreground: alive while the provider runs, absent when it exits.
+**Transitions**: unchanged. The attended backend goes through the same reservation (`vacant` → `starting`), readiness (`starting` → `ready`), deadline (`starting` → `uncertain`) and evidence transitions as the terminal backend. Process evidence identifies the **provider** by process id, start time and boot id from the journal, so it outlives the launcher. A known exit, seen by the launcher, takes the pinned explicit-stop path; otherwise the next probe reports it.
 
 **Changed guards**:
 - `seat.start` new mode: the existing refusal for roles that require approval (`internal/membership/seat_start.go:91`) is lifted when the seat carries `role_approval`. The new conversation is `conversation_ref` when that has never joined.
@@ -36,7 +36,7 @@ These existing fields are kept: `id`, `project`, `role`, `machine`, `backend`, `
 
 ## Join intent (owner: membership; existing)
 
-Unchanged shape. A launch-bound intent for a seat with `role_approval` stores the `p-…` reference of the grant governance issues for it. The grant record (owner: governance) gains `basis: {seat, launch_id, approved_by: "operator", approved_at}`. The checks at join, poll and acknowledgement are unchanged.
+Unchanged shape. A launch-bound intent for a seat with `role_approval` stores the `p-…` reference of the grant governance issues for it. The grant record (owner: governance) gains top-level `approved_by` = the seat's `role_approval.by`, and `basis: {seat, launch_id, approved_at}`. The checks at join, poll and acknowledgement are unchanged.
 
 ## Seat question (derived; owner: membership; never stored)
 
@@ -46,7 +46,7 @@ Unchanged shape. A launch-bound intent for a seat with `role_approval` stores th
 | `seat` | string | |
 | `kind` | `approval` \| `workspace` \| `late_launch` \| `session_lost` | Derived from the source record. One kind per condition. |
 | `prompt` | string | Catalogue text for the kind, with the seat and project filled in |
-| `choices` | `[{number, label, command, approver, navigation}]` | `approver` is `operator` or `seat`. `command` is exact, rendered with the seat's `operator_profile` for operator choices, and pinned with `--launch L --epoch E` when it mutates a seat. `navigation: true` marks a choice that only opens a terminal (attach) and answers nothing. `number` is presentation only. |
+| `choices` | `[{number, label, command, runs_on, shell, approver, navigation}]` (formatted by #256's menu formatter) | `approver` is `operator` or `seat`. `command` is exact, rendered with the seat's `operator_profile` for operator choices, and pinned with `--launch L --epoch E` when it mutates a seat. `navigation: true` marks a choice that only opens a terminal (attach) and answers nothing. `number` is presentation only. |
 | `since` | timestamp | When the source record entered its condition |
 
 Sources:
@@ -76,9 +76,9 @@ The list is optional and sorted by `repo`. It enters the project approval digest
 |---|---|---|
 | Provisioning checkpoint | `<client state>/seats/<seat>/provision.json`, with an exclusive `provision.lock` | `{bus_origin, seat, project, role, machine, backend, repo or workspace, conversation, operator_profile, retry_keys[2], step}`. Written after every input is resolved and before any effect. An identical re-run resumes; `--discard` removes it while the seat was never launched. Also the local source of the operator profile for `credential_missing`. |
 | Staging marker | `<seats root>/<project>/.<seat>.staging/.agent-bus-staging`; the clone goes into the empty child `repo/` | `{"seat": "<id>", "bus": "<origin>"}` |
-| Workspace marker | `<workspace>/.agent-bus-seat`, written after the clone is verified and moved; excluded from Git through `.git/info/exclude` | `{"seat": "<id>", "bus": "<origin>"}` |
+| Workspace marker | `<workspace>/.agent-bus-seat`, written into the verified staging child before the atomic rename; excluded from Git through `.git/info/exclude` | `{"seat": "<id>", "bus": "<origin>"}` |
 
-Launch material is unchanged in place: the proof and the private MCP config under the profile's config directory, the dispatch journal under state. For the attended backend, the journal also records `pid`, `process_start` and `boot_id` after spawn. On Windows, files use the owner-only primitives.
+Launch material is unchanged in place: the proof and the private MCP config under the profile's config directory, the dispatch journal under state. Journals of both backends record `boot_id`. The attended journal also records the provider's `pid` and `process_start` after spawn. On Windows, files use the owner-only primitives.
 
 ## Service unit (owner: service)
 

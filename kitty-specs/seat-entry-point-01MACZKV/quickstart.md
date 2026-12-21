@@ -28,13 +28,15 @@ How to check the mission end to end. "Automated" rows each need an owning test o
 | 20 | (After mission B) `seat restart` within the window keeps the same session id. Past it, an `approval` question appears, and its operator command completes the resume. A removed session gets a new conversation on the same seat. | FR-008, SC-004 |
 | 22 | `start --seat S` with no mode: a never-joined seat starts new, an away session resumes, a live process gives `already_running`. A duplicate conversation and `--new` on a joined conversation are refused. | FR-001, FR-013 |
 | 23 | Channel boundary: a Codex seat gets the polls-by-hand boundary; a Claude seat before its first prompt gets `awaiting_prompt` with no command. | FR-014 |
+| 24 | Attended `start --json` and attended start with no terminal are both refused before any reservation. A provider that outlives a killed launcher is still probed alive. | FR-002 |
+| 25 | Provisioning interrupted just before and just after the rename resumes from the checkpoint with no `workspace_exists`. | FR-001 |
 | 21 | Size: buildgate within the plan's per-component estimate plus 20% (research.md R-15, revised) | NFR-003 |
 
 ## Manual (lead, before the PR leaves draft)
 
 | # | Check | Requirement |
 |---|---|---|
-| M1 | On a Linux machine with lingering on: `seat add` for one autostart worker and one requested-only seat, then `autostart enable`, then reboot. The autostart seat reaches enrolled with no operator action. 0 alerts name the requested seat. `seat list` from another machine shows both. The tmux seat survives the runner's exit. | NFR-002, SC-003, SC-006 |
+| M1 | On a Linux machine with lingering on: `seat add` for one autostart worker and one requested-only seat, then `autostart enable`, then reboot. The autostart seat reaches enrolled with no operator action, and 0 alerts name the requested seat. `seat list` from another machine shows both. The tmux seat survives the runner's exit, `systemctl --user stop` of the unit, `autostart disable`, and a rerun that leaves it alone. | NFR-002, SC-003, SC-006 |
 | M2 | On Windows: `seat add` gives an attended seat and one launch line. Running it in PowerShell reaches enrolled with nothing pasted and no approval stop. Closing the provider returns the seat to requested. | FR-002, FR-003, SC-002 |
-| M4 | On macOS: `autostart enable`, then log out and back in. The autostart seat comes up and survives the runner's exit, `autostart disable` and a rerun. | FR-006 |
+| M4 | On macOS: `autostart enable`, then log out and back in. The autostart seat comes up and survives the runner's exit, `launchctl bootout` of the agent, `autostart disable`, and a rerun that leaves it alone. | FR-006 |
 | M3 | The consent screen text and keys pinned in AD-7 match the installed Claude Code version. If not, FR-007 is recorded as deferred. | FR-007 |

@@ -217,7 +217,7 @@ Round-1 NFR-003 ceiling: 2,436 non-test lines (superseded).
 | Skill and help text | install | 30 | 100 |
 | **Total** | | **2,680** | **6,490** |
 
-NFR-003 ceiling: 3,216 non-test lines (estimate plus 20%).
+NFR-003 ceiling: 3,216 non-test lines (estimate plus 20%). **Superseded by the re-estimate in R-17: about 3,460 non-test lines, ceiling about 4,150.**
 
 Deletable outside the repository once the estate cuts over:
 - the Python autostart script (about 1,340 lines, per #225 and #237; not in this repository, so the count is taken from the issue);
@@ -297,3 +297,27 @@ This was the second and final planned round. The fixes below are **not yet re-re
 | Wake | 80 | 90 |
 
 Revised total about **3,460 non-test lines** (2,680 + 780) **and 8,200 test lines**, against a NFR-003 ceiling of about 4,150. spec.md NFR-003 allows a justified overrun instead of dropping required behaviour.
+
+## R-18 Post-plan review round 3 (2026-12-21): dispositions
+
+**Reviewer.** Codex `gpt-6.1-sol` at xhigh effort, read-only. Round 3 was ruled by the lead (m-2kmng21i8tyx2piimou66u3u1m) and narrowed to the round-2 fixes, on the base with main 218db550 merged. **Verdict: REJECT**, with 3 blockers and 5 notes.
+
+**Ratings of the round-2 items:**
+- resolved: B1, B4, B6, B8, N3, N4, N5;
+- partly: B2, B3, B5, B7, N1, N2.
+
+The fixes below were folded in without a round 4. They are narrow and each names its check (quickstart rows 24–25 and the vectors added to C-3, C-6, C-14 and C-17).
+
+| # | Finding | Disposition |
+|---|---|---|
+| B1 | Reconciliation resumes a never-joined conversation | Fixed: after the pinned stop, reread and apply the table again. Hold precedence is `hold` true in any state (AD-6). |
+| B2 | Approval commands still need profile inference | Fixed: commands are rendered on the server with the seat's profile, and the question contract carries `runs_on`, `shell` and the prefixed command. Remote lists add the local form. `credential_missing` discovers the profile through the seat session, not the checkpoint (AD-9). |
+| B3 | Inherited stdout conflicts with `--json` | Fixed: attended `--json` is refused with `usage_invalid`; no terminal gives `unsupported`, reason `terminal_required`. Both come before any reservation (AD-2). |
+| N1 | Survival matrix incomplete | M1 and M4 now cover exit, unit stop, disable and rerun. |
+| N4 | Grant `approved_by` undefined | Fixed: it is the operator credential id that wrote `role_approval`, in the existing shape (AD-3). |
+| N5 | Process identity contract inconsistent | Fixed: the provider's identity outlives the launcher; boot id is in every journal; Windows probe and stop are defined. Unknown attended evidence leads to the backend-specific inspection: the terminal on that machine, or `session stop` with pins (AD-2, AD-9). |
+| N6 | Staging publication gap | Fixed: marker before the atomic rename; checkpoint recovery revalidates before fresh-path checks (AD-4). |
+| N7 | Absence ladder versus away; alert contract | Fixed: three subjects distinguished; the seat branch is added to main's conditional alert contract; no commitment clock in C (AD-8). |
+| N8 | Stale citations; channel predicate | Fixed: citations updated; Summary matches AD-4; the predicate is the provider recorded on the join (AD-13). |
+
+**Freeze row.** The lead allocated D110 to mission C. It's one row, appended at the end of the table.

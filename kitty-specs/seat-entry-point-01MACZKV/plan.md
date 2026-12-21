@@ -14,14 +14,14 @@ The revision after round 1 makes the flow simpler and stronger (research.md R-16
 So every seat joins with a launch proof, and no proof-free binding exists. The existing readiness, deadline and process-evidence rules cover both backends.
 
 1. **`seat add`.** One operator command, run on the seat's machine:
-   - checkpoints its inputs locally;
-   - clones the workspace from the project's repo list;
-   - records the seat with its conversation, backend, autostart mark and the operator's role approval;
+   - resolves its inputs, then checkpoints them locally;
+   - records the requested seat (conversation, backend, autostart mark, role approval) with no workspace;
+   - clones the workspace from the project's repo list, then approves the workspace on the seat;
    - prints one launch line, `agent-bus start --seat S`, rendered for that machine's operator profile (AD-4).
-2. **Approval up front.** The operator's `seat add` is both the workspace approval and, for roles that need it, the role approval for that seat's conversation (AD-3).
+2. **Approval up front.** For roles that need it, the operator's `seat add` is the role approval for that seat's conversations, issued per join as an ordinary governance grant. The workspace approval follows a verified clone (AD-3, AD-4).
 3. **Phases.** requested, launched and enrolled are names for vacant, starting and ready (AD-1).
 4. **A server alert, `seat_unready`.** It fires for a launch that never enrolled, and for an enrolled seat whose session has gone beyond mission B's away hold (AD-8).
-5. **Autostart.** A one-shot unit reconciles and starts the machine's autostart seats from seat state and local process evidence, on Linux and macOS (AD-6). The launcher confirms the dev-channels consent screen (AD-7).
+5. **Autostart.** A one-shot unit reconciles and starts the machine's autostart seats from seat state and local process evidence, on Linux and macOS (AD-6). The launcher confirms the dev-channels consent screen for detached seats (AD-7).
 6. **Questions.** Pending questions are derived from records membership already owns. Each choice is an exact, launch-pinned command, rendered with the operator's profile. Questions reach the seat's session before and after enrolment (AD-9).
 7. **Restart.** `start --resume` is widened onto mission B's resume entry point (AD-10).
 8. **Repos and workspace.** Repo pointers live in project policy and are served at attach (AD-11). `launch print` refuses `workspace_mismatch` (AD-12).
@@ -73,7 +73,12 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
     3. On successful spawn, write the journal entry `completed` with the provider's process id, its start time and the boot id. This is durable evidence that can be probed and stopped without the launcher.
     4. Wait for the provider. On a known exit, report `process: absent` with dispatch `completed` and `stop: true`, pinned to the launch id and epoch. This is the existing explicit-stop path (`internal/membership/seat_evidence.go:86`), so the seat returns to requested at once, even with a current lease.
     5. If the launcher itself is killed, the provider keeps running. The journal still identifies it, and the next `start`, `seat list` or `autostart run` probes it.
-  - **Evidence rules.** Process evidence comes from the journal's process id plus start time plus boot id, so a reused process id or a different boot reads as `absent`. A failed probe reads as `unknown`. Unknown evidence never releases a launch; it raises a seat question with the exact inspection command.
+  - **Output and terminal** (round 3, B3). The provider owns the inherited stdout, so attended `start` refuses before any reservation in two cases:
+    - **`--json`:** refused with `usage_invalid`, as a JSON refusal whose next step is the exact plain command;
+    - **no interactive terminal on stdin and stdout:** refused with `unsupported` (reason `terminal_required`), naming the same command to run in a terminal.
+
+    The plain output is the reservation line and the consent reminder before hand-over, and one result line after the provider exits.
+  - **Evidence rules.** Process evidence identifies the **provider**, not the launcher, by the journal's process id plus start time plus boot id. Terminal journals gain the boot id too. On Windows the probe is `OpenProcess` plus `GetProcessTimes` creation time, the boot id is boot time derived from `GetTickCount64` (through `syscall`, standard library only), and stop is `TerminateProcess` on that verified process. Together they make the identity exact, so a reused process id or a different boot reads as `absent`. A failed probe reads as `unknown`. Unknown evidence never releases a launch; it raises a seat question with the exact inspection command.
   - **Windows.** Launcher trust checks use the existing owner-only primitives (`internal/platform/owner_windows.go:67`, `atomic_windows.go:16`) instead of the Unix owner check (`internal/launcher/owner_other.go:7`). Provider lookup and environment building get Windows forms (`child.go:141`, `backend.go:184`).
   - **Where the files live.** Launch material stays where it is today: the proof and MCP config under the profile's config directory (`internal/cli/launch_child.go:85`, `internal/cli/join.go:82`), the journal under state.
   - **Choosing the backend.** `seat add` chooses `terminal` when the machine supports tmux dispatch, otherwise `attended`. `--attended` forces attended.
@@ -81,10 +86,10 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
   - Source: FR-001, FR-002; lead decision Q1; review round 1, blocker 3; round 2, blockers 2 and 3.
 - **AD-3 Approval recorded at `seat add`, issued as a real grant (round 1 blocker 1; round 2 B1). Planner's call.**
   - **Workspace approval.** The operator's `seat add` is the workspace approval. A launch-bound join never reaches the workspace boundary.
-  - **Role approval: recording it.** For a role whose policy requires approval, the operator's `seat.configure` records `role_approval: {by: "operator", at}` on the seat. `start --new` stops refusing such roles when the seat carries it (`internal/membership/seat_start.go:91`).
+  - **Role approval: recording it.** For a role whose policy requires approval, the operator's `seat.configure` records `role_approval: {by: <operator credential id>, at}` on the seat. `start --new` stops refusing such roles when the seat carries it (`internal/membership/seat_start.go:91`).
   - **Role approval: issuing the grant.**
     1. The approval reference keeps its existing shape (`p-…`, `internal/membership/shapes.go:88`), so the grant checks at join, poll and acknowledgement work unchanged (`intents.go:207`, `core/types.go:41`, `acknowledge.go:213`).
-    2. When a launch-bound join is admitted for a seat with `role_approval`, membership calls a new governance operation, `IssueSeatGrant`. Governance writes an approved, intent-bound grant record for that project and role, with `basis: {seat, launch_id, approved_by: "operator", approved_at}`. Governance remains the one writer of grants.
+    2. When a launch-bound join is admitted for a seat with `role_approval`, membership calls a new governance operation, `IssueSeatGrant`. Governance writes an approved, intent-bound grant record for that project and role. Its top-level `approved_by` is the operator credential id that wrote the seat's `role_approval` (the existing shape, `internal/governance/shapes.go:155`), and `basis: {seat, launch_id, approved_at}`. Governance remains the one writer of grants.
     3. Before issuing, governance checks the current seat, its project and role, the reservation's launch id and conversation, and the seat's `role_approval`.
     4. The join stores the returned `p-…` reference, and acknowledgement consumes the grant as it consumes any other.
   - **Limits.**
@@ -109,7 +114,7 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
      - A different recipe for the same seat refuses `state_conflict`, naming the checkpoint and the exact command to discard it (`seat add --seat S --discard`). The discard is allowed only while the seat is requested and was never launched.
   3. **Requested seat first** (round 2, B6; spec.md:153). The command runs `seat.configure` (retry key 1) with the project, role, machine, backend, conversation, autostart and role approval, and **no workspace**. The seat is now requested, with nothing approved for a workspace.
   4. **Clone** (round 2, B5).
-     - It creates an owned staging parent, `<seats root>/<project>/.<S>.staging/`, holding a marker file. It clones into an empty child directory, `repo/`, verifies the clone (`git rev-parse HEAD`, the remote URL), moves it to `<seats root>/<project>/<S>` and writes `.agent-bus-seat` there.
+     - It creates an owned staging parent, `<seats root>/<project>/.<S>.staging/`, holding a marker file. It clones into an empty child directory, `repo/`, verifies the clone (`git rev-parse HEAD`, the remote URL), writes `.agent-bus-seat` into the verified child, then atomically renames it to `<seats root>/<project>/<S>` (round 3, note 6). Under the provisioning lock, a run with a checkpoint revalidates from the checkpoint, accepting a final directory that carries this seat's marker. Path validation for a new directory applies only to a run without a checkpoint.
      - An incomplete owned staging directory is deleted and re-cloned. Git can't resume a clone.
      - A failed clone leaves the seat requested with no workspace, and reports the next step.
   5. **Approve the workspace.** It runs `seat.configure` (retry key 2) with the workspace. Filling an absent workspace is already allowed (`internal/membership/seats.go:160-165`).
@@ -142,11 +147,11 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
 
     | Seat condition | Action |
     |---|---|
-    | Held (`paused`) | leave |
+    | Held (`hold` true, in any state; `pauseSeat` can leave a held seat `starting` or `uncertain`) | leave |
     | `vacant`, conversation never joined | start new |
     | `vacant`, its session away, gone or rule-retired | resume |
     | `starting`, `ready` or `uncertain`, process alive | leave |
-    | `starting`, `ready` or `uncertain`; journal dispatch `completed` with an earlier boot id, or the same boot id and the process absent | report `absent` plus `completed` with `stop: true`, pinned to the launch and epoch (the explicit-stop path, so a current lease doesn't block it), then resume |
+    | `starting`, `ready` or `uncertain`; journal dispatch `completed` with an earlier boot id, or the same boot id and the process absent | report `absent` plus `completed` with `stop: true`, pinned to the launch and epoch (the explicit-stop path, so a current lease doesn't block it); then reread the seat and apply this table again, so a never-joined conversation starts new and an eligible session resumes (round 3, B1) |
     | Process evidence `unknown`, or dispatch `outstanding` or `unknown` (missing or corrupt journal, launcher crash) | leave; the seat's `late_launch` or `session_lost` question names the exact inspection command |
     | Session retired by removal or revocation | leave; the `session_lost` question asks the operator (AD-10) |
 
@@ -167,7 +172,8 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
     - **A launch that never enrolled.** `starting` → `uncertain` on its join deadline.
     - **An enrolled seat whose absence is exhausted.** The seat is bound and not held, and its session leaves mission B's `away` hold for `gone` or rule retirement. A normal lapse (`away`) and a closed lid don't alert.
   - **Never alerts.** A requested seat has no launch, so it can't fire.
-  - **Routing.** Alerts go to the project lead like existing alerts. The alert schema gains a seat-scoped form, because alerts require delivery ids today (`docs/design/slice-1-contracts/schemas/events/alert.schema.json:17`).
+  - **Routing.** Alerts go to the project lead like existing alerts. Main's alert contract (`docs/design/slice-1-contracts/schemas/events/alert.schema.json`) is already conditional, with delivery, commitment and project scopes (delivery is conditional at `:70`). This mission adds a seat branch and keeps the others.
+  - **Three subjects, not duplicates** (round 3, note 7). Session absence is mission B's `away` (`internal/membership/expiry.go:69` still ends a lease as `gone`). Commitment pause is #243's absence ladder (`internal/manager/lifecycle.go:196`, `ladder.go:56`). Seat readiness is this mission. C adds no commitment clock, and alerts about different subjects may both fire.
   - **Autostart.** The autostart component holds no health logic.
   - **Spec wording.** FR-005's coverage is kept in full. FR-006 is amended to put the health check on the server (lead ruling 2026-12-21, m-2kmng21i8tyx2piimou66u3u1m; spec.md amendments).
   - **Before mission B.** A lapse goes straight to `gone`, so the second trigger would fire on a closed lid. This work package therefore lands after B (it depends on the format step anyway).
@@ -175,18 +181,19 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
   - **What `seat questions` derives** (operator; a session may read its own seat), from records membership owns:
     - **`approval` and `workspace`.** A join intent for the seat's conversation in `awaiting_approval` or `choosing_workspace`. This includes mission B's past-window resume approval.
     - **`late_launch`.** A seat `uncertain` after a missed join deadline. The prompt states the observed cause from the journal and probe: consent confirmed, consent not seen, process absent, or cause unknown. It never guesses that a consent screen exists (round 2, Directive 6 note). Choices:
-      - inspect: the exact `seat attach` command on its machine (navigation, not an answer);
+      - inspect (navigation, not an answer), by backend (round 3, note 5): for `terminal`, the exact `seat attach` command on its machine; for `attended`, "look at the terminal running `agent-bus start --seat S` on <machine>", plus the pinned `session stop` if that terminal is gone;
       - restart;
       - stop.
     - **`session_lost`.** A seat `uncertain` whose session is away, gone or retired, or a seat whose session was removed. Choices: restart (resume, or a fresh conversation after removal); or stop.
   - **Pinned commands.** Every mutating choice carries the expected launch id and hold epoch (`--launch L --epoch E`). The target operation refuses `state_conflict` when the current launch or epoch differs, so an old "stop" can't affect a newer launch. `session stop`, `start --resume` and `seat restart` gain these optional pins. An idempotent approval may still answer `unchanged`, as `project configure` does today (`internal/governance/project.go:76`).
   - **Rendering for the operator** (Directive 6; #225 step 8). Every operator choice and every printed operator command is rendered with the profile that holds the operator credential on that machine:
     - the seat's `operator_profile`, recorded by `seat add`, gives the exact prefix: `XDG_CONFIG_HOME=… XDG_STATE_HOME=…` on POSIX, `$env:XDG_CONFIG_HOME='…'; $env:XDG_STATE_HOME='…';` in PowerShell, or nothing for the default profile;
-    - `credential_missing` on an operator operation gains the exact next step, naming the profile it looked in. For a seat on this machine, the client reads the seat's operator profile from the local provisioning checkpoint, which needs no authentication. It never fetches the protected seat record without a credential (round 2 note, `internal/membership/seats.go:210-231`).
+    - **Rendered on the server** (round 3, B2). The seat's own session can read its seat, so its wake notifications carry the operator command fully prefixed with the seat's `operator_profile` in the seat machine's shell form. Nothing is bare. The question contract carries `runs_on` (machine), `shell` and `profile_prefix` for each command.
+    - `credential_missing` on an operator operation gains the exact next step, naming the profile it looked in. Inside a seat's launch profile, the client reads its own seat's `operator_profile` with the seat session credential (no operator credential needed), then names the prefixed command. Elsewhere it names the searched profile only. The provisioning checkpoint is not used for discovery.
 
     **Execution context** (round 2 note). Every command a question or list row carries is labelled with where it runs:
     - **on the seat's machine:** start, attach, restart and stop with local evidence. These are rendered in that machine's shell form (POSIX for Linux and macOS, PowerShell for Windows) with the recorded profile.
-    - **from any operator machine:** `project configure --approve-intent`, `seat list` and `seat questions`. These are rendered as the bare command, plus the line "using your operator profile".
+    - **from any operator machine:** `seat list` and `seat questions`. These render each operator choice in two forms: the seat-machine form, as above, and the local form, prefixed with the profile the local client just authenticated with. Neither is bare.
 
     No one reconstructs environment variables.
   - **Formatting and envelope (lead direction, 2026-12-21, m-5a5jup3wnrmsphmqvnc57cee7x).**
@@ -221,9 +228,14 @@ The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 
   - `start --seat` always uses the seat's workspace, so it needs no check.
   - Source: FR-011; #238.
 - **AD-13 Channel boundary, skill and docs (lead direction, 2026-12-21, m-5a5jup3wnrmsphmqvnc57cee7x; Directive 6 review #255, finding 11).**
-  - **Channel boundary.** `enroll advance` and attach (`internal/cli/enroll.go:317-326`, `internal/wake/attach.go:57-63`) stop returning a command containing `<from the prompt>`. Instead:
+  - **Channel boundary.** `enroll advance` and attach (the placeholder at `internal/cli/enroll.go:324`; the real prompt at `internal/wake/confirm.go:111`) stop returning a command containing `<from the prompt>`. Instead:
     - **Seats that poll by hand** (Codex, no wake channel) get a separate terminal boundary that says enrolment is complete and no channel is expected.
     - **Seats with a wake channel** that haven't been prompted yet get `awaiting_prompt`, with no command.
+  - **The predicate** (round 3, note 8). The input is the provider recorded on the join:
+    - for a launch-bound join, the seat's `provider`;
+    - otherwise, the `provider` in the wake configuration passed at enrolment.
+
+    `codex` means "polls by hand", and `claude_code` means "channel". Missing or stale readiness never turns a channel provider into a hand-polling one. Mission A's one-prompt rule (`internal/wake/confirm.go:39`) and its stale-acknowledgement resume (`internal/membership/join.go:552`) are kept.
   - **Not in this mission.**
     - The result of an attach answer is #234's.
     - #197 is recorded as superseded by D102 (one prompt per attach process). Closing it is the lead's call.
