@@ -93,7 +93,11 @@
         "conversation_held",
         "workspace_unknown",
         "workspace_missing",
-        "internal_error"
+        "internal_error",
+        "workspace_mismatch",
+        "workspace_exists",
+        "repo_unknown",
+        "session_live"
       ]
     },
     "message": {
@@ -734,16 +738,30 @@
     },
     {
       "if": {
-        "properties": {"code": {"const": "re_pair_required"}},
-        "required": ["code"]
+        "properties": {
+          "code": {
+            "const": "re_pair_required"
+          }
+        },
+        "required": [
+          "code"
+        ]
       },
       "then": {
         "properties": {
-          "status": {"const": "refused"},
-          "message": {"const": "The T3 pairing is missing or no longer valid."},
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The T3 pairing is missing or no longer valid."
+          },
           "next_step": {
             "type": "object",
-            "properties": {"text": {"const": "Re-pair with T3."}}
+            "properties": {
+              "text": {
+                "const": "Re-pair with T3."
+              }
+            }
           }
         }
       }
@@ -1193,9 +1211,19 @@
             "properties": {
               "next_step": {
                 "type": "object",
-                "properties": {"text": {"const": "Install data.program at version data.minimum or later."}}
+                "properties": {
+                  "text": {
+                    "const": "Install data.program at version data.minimum or later."
+                  }
+                }
               },
-              "data": {"type": "object", "required": ["program", "minimum"]}
+              "data": {
+                "type": "object",
+                "required": [
+                  "program",
+                  "minimum"
+                ]
+              }
             }
           },
           {
@@ -1203,11 +1231,18 @@
               "next_step": {
                 "type": "object",
                 "properties": {
-                  "text": {"const": "Set the hosted model for the seat provider."},
-                  "command": {"pattern": "^agent-bus hosted pair --model (claude_code|codex)=<model>$", "type": "string"}
+                  "text": {
+                    "const": "Set the hosted model for the seat provider."
+                  },
+                  "command": {
+                    "pattern": "^agent-bus hosted pair --model (claude_code|codex)=<model>$",
+                    "type": "string"
+                  }
                 }
               },
-              "data": {"type": "null"}
+              "data": {
+                "type": "null"
+              }
             }
           }
         ]
@@ -1365,7 +1400,11 @@
             "properties": {
               "next_step": {
                 "type": "object",
-                "properties": {"text": {"const": "Re-run with one of the commands in data.choices."}}
+                "properties": {
+                  "text": {
+                    "const": "Re-run with one of the commands in data.choices."
+                  }
+                }
               }
             }
           },
@@ -1374,11 +1413,17 @@
               "next_step": {
                 "type": "object",
                 "properties": {
-                  "text": {"pattern": "^Create or select a T3 project for /.*[.]$"},
-                  "command": {"type": "null"}
+                  "text": {
+                    "pattern": "^Create or select a T3 project for /.*[.]$"
+                  },
+                  "command": {
+                    "type": "null"
+                  }
                 }
               },
-              "data": {"type": "null"}
+              "data": {
+                "type": "null"
+              }
             }
           }
         ]
@@ -1622,8 +1667,13 @@
             "properties": {
               "next_step": {
                 "properties": {
-                  "text": { "const": "Run the restart command in next_step.command." },
-                  "command": { "type": "string", "minLength": 1 }
+                  "text": {
+                    "const": "Run the restart command in next_step.command."
+                  },
+                  "command": {
+                    "type": "string",
+                    "minLength": 1
+                  }
                 }
               }
             }
@@ -1632,19 +1682,30 @@
             "properties": {
               "next_step": {
                 "properties": {
-                  "text": { "const": "Run the restart command in data.restart.command." },
-                  "command": { "type": "null" }
+                  "text": {
+                    "const": "Run the restart command in data.restart.command."
+                  },
+                  "command": {
+                    "type": "null"
+                  }
                 }
               },
               "data": {
                 "type": "object",
-                "required": ["restart"],
+                "required": [
+                  "restart"
+                ],
                 "properties": {
                   "restart": {
                     "type": "object",
-                    "required": ["command"],
+                    "required": [
+                      "command"
+                    ],
                     "properties": {
-                      "command": { "type": "string", "minLength": 301 }
+                      "command": {
+                        "type": "string",
+                        "minLength": 301
+                      }
                     }
                   }
                 }
@@ -1653,29 +1714,44 @@
           },
           {
             "properties": {
-              "operation": { "const": "install.apply" },
+              "operation": {
+                "const": "install.apply"
+              },
               "next_step": {
                 "properties": {
-                  "text": { "const": "Run the restart commands in data.restart.units." },
-                  "command": { "type": "null" }
+                  "text": {
+                    "const": "Run the restart commands in data.restart.units."
+                  },
+                  "command": {
+                    "type": "null"
+                  }
                 }
               },
               "data": {
                 "type": "object",
-                "required": ["restart"],
+                "required": [
+                  "restart"
+                ],
                 "properties": {
                   "restart": {
                     "type": "object",
-                    "required": ["units"],
+                    "required": [
+                      "units"
+                    ],
                     "properties": {
                       "units": {
                         "type": "array",
                         "minItems": 2,
                         "items": {
                           "type": "object",
-                          "required": ["command"],
+                          "required": [
+                            "command"
+                          ],
                           "properties": {
-                            "command": { "type": "string", "minLength": 1 }
+                            "command": {
+                              "type": "string",
+                              "minLength": 1
+                            }
                           }
                         }
                       }
@@ -2113,19 +2189,33 @@
           },
           {
             "properties": {
-              "operation": { "enum": ["install.apply", "install.rollback"] },
+              "operation": {
+                "enum": [
+                  "install.apply",
+                  "install.rollback"
+                ]
+              },
               "next_step": {
                 "type": "object",
                 "properties": {
-                  "text": { "const": "Read data.observed and the log in data.log, then run the recovery command in data.command." },
-                  "command": { "type": "null" }
+                  "text": {
+                    "const": "Read data.observed and the log in data.log, then run the recovery command in data.command."
+                  },
+                  "command": {
+                    "type": "null"
+                  }
                 }
               },
               "data": {
                 "type": "object",
-                "required": ["command"],
+                "required": [
+                  "command"
+                ],
                 "properties": {
-                  "command": { "type": "string", "minLength": 301 }
+                  "command": {
+                    "type": "string",
+                    "minLength": 301
+                  }
                 }
               }
             }
@@ -2283,6 +2373,126 @@
         "properties": {
           "code": {
             "const": "busy"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "workspace_mismatch"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The given workspace differs from the recorded seat workspace."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Run from the seat workspace, or drop --workspace."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "workspace_exists"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The target directory already exists."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Pass --workspace to use that directory, or remove it and rerun."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "repo_unknown"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The project lists no repos and no --workspace was given, or --repo names an unlisted repo."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Publish the repo, select a listed repo with --repo, or use --workspace instead."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "session_live"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "This conversation still has a live provider."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Close the provider and rerun the start command once the session is away."
+              }
+            }
           }
         }
       }

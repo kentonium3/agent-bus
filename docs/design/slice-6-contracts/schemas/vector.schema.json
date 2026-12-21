@@ -457,6 +457,7 @@
       }
     },
     "harness_step": {
+      "allOf": [{"if": {"properties": {"harness": {"properties": {"action": {"const": "seat_entry_check"}}}}}, "then": {"properties": {"harness": {"if": {"properties": {"action": {"const": "seat_entry_check"}}, "required": ["action"]}, "then": {"properties": {"args": {"type": "object", "properties": {"cases": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": "^[a-z][a-z0-9-]*$"}, "additionalProperties": {"type": "object", "properties": {"given": {"type": "string", "minLength": 1}, "when": {"type": "string", "minLength": 1}, "expect": {"type": "string", "minLength": 1}}, "required": ["given", "when", "expect"], "additionalProperties": false}}}, "required": ["cases"], "additionalProperties": false}}}}, "subst": false}}}],
       "type": "object",
       "required": [
         "harness"
@@ -474,6 +475,7 @@
           "properties": {
             "action": {
               "enum": [
+                "seat_entry_check",
                 "server_start",
                 "server_stop",
                 "configure_historical_store",

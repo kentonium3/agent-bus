@@ -68,6 +68,9 @@
                 "items": {
                   "$ref": "urn:agent-bus:contract:common:1#/$defs/grant"
                 }
+              },
+              "repos": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/repos"
               }
             },
             "required": [
