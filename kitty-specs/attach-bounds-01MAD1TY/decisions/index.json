@@ -23,6 +23,30 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T19:46:47.396795Z",
+      "decision_id": "01MAD28TF4TY0J2W4HGQBNYFXH",
+      "final_answer": "Confirmed (lead, 2026-12-21, m-n9sxjqvtrfoj7yarzpdakivxsd): reuse channel_not_ready; add channel_answer_stale and handshake_timeout; fingerprinted result line; 60 s from attach start after the lock with a dated spec addition; initialize_only fake-provider mode and a real 60 s vector, run in the vector gate (not internal/api), checking the vector job's time budget and telling the lead before push if it is close; Directive 6 split as written.",
+      "input_key": "engineering_alignment",
+      "mission_id": "01MAD1TYFBJ3156J4M4K62VEA5",
+      "mission_slug": "attach-bounds-01MAD1TY",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed",
+        "Confirmed with changes",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Confirm the attach-bounds engineering alignment: codes (two new, one reused), the answer-result file, the bound measured from attach start, and the handshake_timeout vector via a new fake-provider mode",
+      "rationale": null,
+      "resolved_at": "2026-12-21T19:48:32.164061Z",
+      "resolved_by": null,
+      "slot_key": "plan.design.engineering-alignment",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAD1TYFBJ3156J4M4K62VEA5",

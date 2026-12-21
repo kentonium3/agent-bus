@@ -141,3 +141,11 @@ A contract reader, or a second implementation, finds the handshake bound's value
 - A provider that never sends `initialize`.
 - Any change to `governance acknowledge --channel-nonce`.
 - Lid-close tolerance beyond these two fixes (#233), and rejoin after a pause (#231).
+
+## Addition (2026-12-21, plan alignment)
+
+Lead ruling in the plan alignment (decision DM-01MAD28TF4TY0J2W4HGQBNYFXH, message m-n9sxjqvtrfoj7yarzpdakivxsd): the 60 s handshake bound is timed **from when attach holds the conversation lock**, not from its `initialize` answer. This changes two things above:
+- NFR-001's start point. The exit window becomes 60–62 s from when attach holds the lock.
+- The edge case "Provider never sends `initialize` at all", which the bound now covers.
+
+Such a provider also gets `handshake_timeout` and exit 2. Nothing else in the spec changes.
