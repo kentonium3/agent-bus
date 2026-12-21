@@ -87,9 +87,10 @@
         "legacy-cleanup"
       ],
       "depends_on_lanes": [
-        "lane-a"
+        "lane-a",
+        "lane-b"
       ],
-      "parallel_group": 1
+      "parallel_group": 2
     },
     {
       "lane_id": "lane-d",
@@ -124,7 +125,7 @@
       "depends_on_lanes": [
         "lane-c"
       ],
-      "parallel_group": 2
+      "parallel_group": 3
     },
     {
       "lane_id": "lane-e",
@@ -156,7 +157,7 @@
       "depends_on_lanes": [
         "lane-d"
       ],
-      "parallel_group": 3
+      "parallel_group": 4
     },
     {
       "lane_id": "lane-f",
@@ -177,7 +178,7 @@
       "depends_on_lanes": [
         "lane-d"
       ],
-      "parallel_group": 3
+      "parallel_group": 4
     },
     {
       "lane_id": "lane-g",
@@ -200,7 +201,7 @@
       "depends_on_lanes": [
         "lane-d"
       ],
-      "parallel_group": 3
+      "parallel_group": 4
     },
     {
       "lane_id": "lane-h",
@@ -226,7 +227,7 @@
       "depends_on_lanes": [
         "lane-d"
       ],
-      "parallel_group": 3
+      "parallel_group": 4
     },
     {
       "lane_id": "lane-i",
@@ -252,7 +253,7 @@
       "depends_on_lanes": [
         "lane-h"
       ],
-      "parallel_group": 4
+      "parallel_group": 5
     },
     {
       "lane_id": "lane-j",
@@ -277,10 +278,10 @@
         "lane-g",
         "lane-i"
       ],
-      "parallel_group": 5
+      "parallel_group": 6
     }
   ],
-  "computed_at": "2026-12-21T21:06:52.519147+00:00",
+  "computed_at": "2026-12-21T21:15:03.642317+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "218db5506eb0c79b94e8ec4179a0628713f6fe15"

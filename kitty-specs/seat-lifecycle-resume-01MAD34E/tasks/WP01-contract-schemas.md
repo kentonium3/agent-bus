@@ -110,9 +110,8 @@ Done when:
 - **Mission C** (`seat-entry-point-01MACZKV`) consumes the documented resume seam ("resume within the window through `agent-bus session join --conversation <C>`; past it, enrol fresh"). Document it; do not edit `internal/membership/seat_join.go` or `internal/membership/seat_start.go`, which are mission C's.
 - **Other owners:** WP02 owns every vector and the runner; WP03 owns runtime stored shapes and the migration; WP04..WP09 own behaviour. Do not edit their files to make a future behaviour vector pass.
 - **Out-of-map rule:** stay inside `owned_files`. If an existing test or integration point owned elsewhere must change, make the smallest edit and record a one-line rationale in the commit message and via `spec-kitty agent tasks add-history WP01 --note "<path and reason>"`. Do not silently expand ownership or dependencies.
-- **Expected out-of-map edits:** tasks.md lists none for WP01. Found at prompt generation (record each one if you make it):
+- **Expected out-of-map edits** (tasks.md WP01; record each one you make):
   - the `not_member` catalogue text is asserted verbatim by existing vectors in slices 1, 4, 4a and 5 (`git grep -c "Ask the project lead to add this session" -- docs/design` lists 12 vector files) and by `docs/design/contract-standard.md`. `contract-test validate` matches expected envelopes against the catalogue, so a rewording breaks validation unless those vector texts change in the same commit.
-  - If the lead keeps the format pin in this WP (T001 decision box), every vector and test that pins format 4 is affected; see T001.
 - gofmt before every push: `gofmt -l .` must print nothing.
 - This WP adds freeze row D109. Run `go test ./internal/contracttest/gates/ -run TestFreezeRows -update-freeze-rows` and commit the regenerated pin in `internal/contracttest/gates/testdata/freeze-rows.txt`.
 - No bare issue references: write `agent-bus#231`, never `#231`, in prose, commits and freeze rows.
@@ -131,20 +130,21 @@ spec-kitty agent action implement WP01 --agent codex --mission seat-lifecycle-re
 
 ## Subtasks & Detailed Guidance
 
-### Subtask T001 – Session state, record and view schemas; store schemas; storage-meta format pin 5 (K-1, K-2)
+### Subtask T001 – Session state, record and view schemas; store schemas (K-1, K-2; the format pin moves in WP03, D-1)
 
 **Purpose**
 
-Publish the `away` state, the three new session record members and the away view detail, so WP03 can mirror them exactly (FR-009, NFR-004; K-1, K-2; data-model.md "Session record").
+Publish the `away` state, the four new session record members and the away view detail, so WP03 can mirror them exactly (FR-009, NFR-004; K-1, K-2; data-model.md "Session record").
 
 **Steps**
 
 1. `docs/design/slice-1-contracts/schemas/store/membership-sessions.schema.json`: add `away` to the `state` enum (`:69-76`), between `working` and `gone` (data-model.md order).
-2. In the same schema add three members (names fixed by data-model.md):
+2. In the same schema add four members (names fixed by data-model.md):
    - `away_since`: `null` or `common#/$defs/time`. Set at the lapse to the lease deadline that lapsed; cleared on any exit from away.
    - `away_episode`: integer, `minimum: 0`, never null. Incremented at each lapse; it is the `session_away` alert episode.
    - `retirement`: `null` or a closed object `{cause: enum ["rule", "deliberate"], at: time}`, both required.
-   The artifacts leave required-ness open. Recommended: list all three in `required` (`:142-160`), because the migration backfills every row (WP03) and the record stays closed (`:162`); this matches how `retire_deadline` and `seat` are required-nullable today. Record the choice in the hand-in so WP03 mirrors it.
+   - `returned_at`: `null` or `common#/$defs/time`. Set on every in-place return; the leased-claim inactivity baseline (tasks.md D-2).
+   The artifacts leave required-ness open. Recommended: list all four in `required` (`:142-160`), because the migration backfills every row (WP03) and the record stays closed (`:162`); this matches how `retire_deadline` and `seat` are required-nullable today. Record the choice in the hand-in so WP03 mirrors it.
 3. Update the `retire_deadline` description (if any) and the Session prose to say: when a lapse ends in `gone` at the hold's end, `retire_deadline = held_until + retirement_seconds`; `held_until` is derived (`away_since + AwayHold`), never stored.
 4. `common.schema.json` `session_view` (`:510`) and `session_status_item` (`:1758`): add `away` to each `state` enum and an optional closed `away` object `{since: time, held_until: time}` (both required inside it). Data-model.md "Views and readers".
 5. **Format pin, decision required before you commit.** tasks.md T001 says "storage-meta format pin 5" (`schemas/store/storage-meta.schema.json:57-59`, `format_version.const`). That const is the contract anchor: `internal/contracttest/load/anchor.go:14-28` reads it and `internal/contracttest/run/run.go:170-181` refuses to run any managed vector when the candidate binary's format differs. Until WP03 sets `storage.CurrentFormat = 5`, every vectorgate run (including WP02's independent test) would fail at setup. Mission A raised the anchor in its migration WP, together with the code and every format pin (commit 90bd31d7). **Decided by the orchestrator (tasks.md "Decisions at tasks time", D-1):** leave the const at 4 here. WP03 raises it together with `CurrentFormat`, as mission A's 90bd31d7 did. Only the session record and view schemas change in this WP.
@@ -195,7 +195,7 @@ Make every enum and projection that must carry `away`, `away_hold` or `session_a
 
 **Edge cases / notes**
 
-- `internal/api/observe.go:53-54` holds the runtime log rule allowlist (K-12). No WP owns it in tasks.md; name it in the hand-in so the WP that first logs `away_hold` (WP04) makes the out-of-map edit.
+- `internal/api/observe.go:53-54` holds the runtime log rule allowlist (K-12). WP04 owns it and adds `away_hold`; this WP doesn't edit it.
 - Lead absence opens once at the lapse (IC-03); no schema change is needed for that.
 
 ### Subtask T003 – Refusal data `session_retired` and `fresh_conversation`; CLI join admits `not_member`; catalogue wording; alert-rule table (K-7, K-10)

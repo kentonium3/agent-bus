@@ -33,7 +33,8 @@ These were made by the orchestrator when the WP prompts were written, from missi
 - **D-2, the return-time baseline.** The session record gains a nullable `returned_at`, set on every in-place return. `applyInactive` uses `max(LastActivityAt, holder.returned_at)`. Deliveries stay unchanged, as data-model.md says. WP01 adds the schema, WP03 the field, WP04 the write and WP05 the read.
 - **D-3, the lifecycle diagram.** WP10 owns `docs/diagrams/e-a-sessions-life.svg` and redraws it with `away`.
 - **D-4, the pending marker.** As in mission A, the marker is the sentence "Expected red until WPnn." in the vector's `contract-tests.md` cell. "Passes with pending markers" means zero harness gaps, with every product failure being a marked vector. The owning WP removes the marker.
-- **D-5, hooks.** WP04 declares the membership→manager seams (`SessionAway`, `SessionBack`, and the away-note lapse call) and calls them through the already wired hooks. WP06 and WP07 implement them, and WP07 adds a compile-time assertion in `wire.go`.
+- **D-5, hooks.** WP04 declares the membership→manager seams (`SessionAway`, `SessionBack`) and calls them through the already wired hooks. WP06 implements the away note and adds its own lapse call site in `expiry.go` (out-of-map). WP07 implements the commitment hooks and adds a compile-time assertion in `wire.go`.
+- **D-6, analyze remediation (2026-12-21, lead m-uu656s921ouznn5o1yuj3u1hje).** WP03 depends on WP02 (F1). The NFR-001 constants check (F4) is one small Go test in WP04. WP09 adds a wake return test (F5). WP10's skill assertion is required (F6). WP08 adds an acknowledgement-continuity negative test (F7).
 
 **Mission C** (`seat-entry-point-01MACZKV`, lab-worker-c) builds store format 6 on WP03, and calls WP04's `advance` and WP08's resume decision. It doesn't reimplement them.
 
@@ -180,7 +181,7 @@ T015 Migration Go tests: migrate, strict reopen, rollback rehearsal with the for
 
 The away view's `held_until` needs `AwayHold`, so WP03 adds the types and WP04 fills them in.
 
-**Dependencies**: WP01.
+**Dependencies**: WP01, WP02 (analyze F1: its Definition of Done needs WP02's vectors and format-4 flag).
 
 **Review brief**:
 - every format-4 `retired` row becomes `deliberate` (A-5);
@@ -327,22 +328,22 @@ T044 Full suite on three platforms, every vectorgate, the quickstart checklist, 
 
 **Owns**: `internal/install/skills/agent-bus/**`, `docs/concepts.md`, `README.md`, `docs/diagrams/e-a-sessions-life.svg`.
 
-The skill check is `TestAgentInstructionCommandsParse` (`internal/cli/agent_instructions_test.go:13`); there is no separate skill golden test. Editing it is out-of-map (WP08 owns `internal/cli`), and happens only if an assertion is added.
+The skill check is `TestAgentInstructionCommandsParse` (`internal/cli/agent_instructions_test.go:13`); there is no separate skill golden test. No WP owns that test file; WP10 adds the required no-rule assertion there (D-6) and records it as an out-of-map edit.
 
 **Dependencies**: WP02, WP05, WP06, WP07, WP09.
 
 ## Dependency graph
 
 ```
-WP01 ─┬─ WP02 ─────────────────────────────────────┐
-      └─ WP03 ── WP04 ─┬─ WP05 ────────────────────┤
-                       ├─ WP06 ────────────────────┤
-                       ├─ WP07 ────────────────────┼── WP10
-                       └─ WP08 ── WP09 ────────────┘
+WP01 ── WP02 ─┬───────────────────────────────────┐
+              └─ WP03 ── WP04 ─┬─ WP05 ──────────┤
+                               ├─ WP06 ──────────┤
+                               ├─ WP07 ──────────┼── WP10
+                               └─ WP08 ── WP09 ──┘
 ```
 
 **Parallel**:
-- WP02 runs alongside WP03 and WP04.
+- WP03 waits for WP02 (analyze F1); WP01, WP02, WP03 and WP04 run in sequence.
 - WP05, WP06, WP07 and WP08 run in parallel after WP04.
 
-**MVP**: WP01, WP03 and WP04 make a lapse become `away` and return in place.
+**MVP**: WP01 to WP04 make a lapse become `away` and return in place.

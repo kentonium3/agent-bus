@@ -101,9 +101,9 @@ Done when:
 - **Directive 6:** vectors assert the exact command the bus returns and run it as given; no vector reconstructs a command.
 - **Mission C** (`seat-entry-point-01MACZKV`) relies on the resume seam these vectors pin. Do not add vectors for `internal/membership/seat_join.go` or `seat_start.go`, which are mission C's.
 - **Out-of-map rule:** stay inside `owned_files`. If an existing test or integration point owned elsewhere must change, make the smallest edit and record a one-line rationale in the commit message and via `spec-kitty agent tasks add-history WP02 --note "<path and reason>"`. Do not silently expand ownership or dependencies.
-- **Expected out-of-map edits:** tasks.md lists none. Found at prompt generation; each is required by an existing gate:
+- **Expected out-of-map edits** (tasks.md WP02), plus files this WP now owns; each is required by an existing gate:
   - `docs/design/slice-1-contracts/contract-tests.md` (WP01): `contract-test validate` fails a vector with no index row and a row naming an unknown vector (`internal/contracttest/validate/index.go:43-72`). Add one row per new vector, with its pending marker.
-  - `docs/design/slice-4-contracts/contract-tests.md`, `slice-4a-contracts/contract-tests.md`, `slice-5-contracts/contract-tests.md` (no owner): the same rule per package.
+  - `docs/design/slice-4-contracts/contract-tests.md`, `slice-4a-contracts/contract-tests.md`, `slice-5-contracts/contract-tests.md` (owned by this WP): the same rule per package.
   - `internal/contracttest/gates/testdata/frozen-vector-ids.txt` (WP01): `TestFrozenVectorIDs` fails on a slice-1 id missing from the list (`internal/contracttest/gates/frozen_ids_test.go:85`).
   - `internal/contracttest/gates/testdata/freeze-rows.txt` (WP01): edited vector files named by freeze rows move the pins.
   - `docs/design/slice-1-contracts/schemas/vector.schema.json` (WP01) and `slice-5-contracts/schemas/vector.schema.json` (WP01): the `format_4` selector and snapshot source format 4 (T006).
@@ -263,7 +263,7 @@ Pin the widened continuity join and every refusal on the way back, including the
 **Steps**
 
 1. `join.json` new vectors (names fixed by K-7):
-   - `join-resume-away`: rotates and bumps (A-4); the away holder keeps its conversation (R-17 #3);
+   - `join-resume-away`: rotates and bumps (A-4); the away holder keeps its conversation (R-17 #3); a later call with the bearer from before the rotation is refused (analyze F15);
    - `join-resume-gone-cli`: the exact printed command, run from an ordinary saved profile **in a different directory**;
    - `join-resume-retired-window`: the stalled claim and pending assignment survive retirement and resume; the claim continues through `work begin` with evidence;
    - `join-resume-retired-past-window`: `not_member`, `data.reason = "session_retired"`, `--project` in the command, the binding cleared, the printed command enrols fresh. Exercise **both a direct join and a heartbeat-first start**, and show only the matching binding is cleared: a newer binding survives a delayed reply (`internal/cli/bearers.go:166`; round-3 fix 5);

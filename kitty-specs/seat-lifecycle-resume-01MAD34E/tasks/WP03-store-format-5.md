@@ -1,7 +1,7 @@
 ---
 work_package_id: WP03
 title: Store format 5, the `away` state and its consumers (IC-01)
-dependencies: [WP01]
+dependencies: [WP01, WP02]
 requirement_refs:
 - FR-001
 - FR-009
@@ -110,6 +110,7 @@ away_since     time | null      new; the lapsed lease deadline; cleared on any e
 away_episode   integer >= 0     new; never null; incremented at each lapse; 0 after migration
 retirement     null | {cause: "rule" | "deliberate", at: time}
                                 new; set when retiring (rule: at = retire_deadline); cleared by a resume
+returned_at    time | null      new; set on every in-place return (D-2); the inactivity baseline; null after migration
 ```
 
 `held_until` is derived (`away_since + AwayHold`) and never stored. The other format-5 changes are shape-only: `manager/alerts` admits rule `session_away` with its session subject; `manager/commitments` `pause.source` admits `away`; the alert event embedded in `messaging/messages` admits `session_away`. The membership deadline index gains keys `[unix_ms, "away_hold", sessionID]`; its key layout (`internal/storage/keylayout/keylayout.go:58`, `{PartUint64, PartString, PartString}`) already admits them. Member names and required-ness follow WP01's published schemas exactly; read WP01's hand-in.
@@ -162,7 +163,8 @@ Declare format 5 and the record, runtime and view shapes that every later WP wri
 2. `internal/membership/api.go:178-192` `sessionRecord`: add, matching WP01's store schema:
    - `AwaySince *string json:"away_since"`;
    - `AwayEpisode uint64 json:"away_episode"`;
-   - `Retirement *sessionRetirement json:"retirement"`, with `sessionRetirement{Cause string json:"cause"; At string json:"at"}`.
+   - `Retirement *sessionRetirement json:"retirement"`, with `sessionRetirement{Cause string json:"cause"; At string json:"at"}`;
+   - `ReturnedAt *string json:"returned_at"` (tasks.md D-2; WP04 writes it, WP05 reads it).
    Use no `omitempty` if WP01 made the members required-nullable (recommended there); otherwise follow WP01.
 3. `internal/membership/shapes.go:127-131` live `membership/sessions` shape: add `away` to the state enum (`strEnum("idle", "working", "away", "gone", "left", "retired")`) and the three members with the same required-ness. `retirement` is a closed object with `cause` in `{"rule", "deliberate"}` and `at` a timestamp.
 4. `internal/core/types.go:5-18` `SessionView`: add `Away *AwayView json:"away,omitempty"` with `AwayView{Since string json:"since"; HeldUntil string json:"held_until"}` (data-model.md "Views and readers"). Recommended type name `AwayView`. WP04 populates it in `sessionView` (`internal/membership/sessions.go:155-170`), because `held_until` needs `AwayHold` from `adminsettings.go`, which WP04 creates. Do not create `adminsettings.go` here.
@@ -196,13 +198,13 @@ Implement the offline, idempotent 4 → 5 transform and freeze every changed sha
    - `func init()` registers `Step{From: 4, To: 5, Name: "format-5", Apply: applyFormat5}`.
    - `applyFormat5` opens `tx.MigrationBucket("membership")`, scans the `sessions` family keys first (as `step4.go:30-36`), then decodes each row with the frozen format-4 sessions shape.
 2. Mapping per data-model.md "Migration 4 → 5":
-   - every row: add `away_since: null`, `away_episode: 0`;
+   - every row: add `away_since: null`, `away_episode: 0`, `returned_at: null`;
    - `idle`, `working`, `gone`, `left`: `retirement: null`; a `gone` row keeps its `retire_deadline`, stalls and alerts unchanged;
    - `retired`: `retirement: {cause: "deliberate", at: <retire_deadline if non-null and parseable, else updated_at>}`.
    The record's last change time is `RecordMeta.UpdatedAt` (`internal/storage/api.go:34-42`); `last_change` itself carries no timestamp. This reading is an inference: name it in the hand-in.
 3. Canonicalise (`contract.Canonical`), decode against the frozen format-5 sessions shape before writing, and write the validated bytes directly with `bucket.Put` so revision, generation, timestamps and `last_change` are preserved (`step4.go:56-70`). Undecodable input refuses `record_corrupt` with `{"bucket": "membership", "family": "sessions"}` and leaves the store unchanged.
 4. `internal/storage/migrate/frozen.go`: define `format5 = widen(format4, format5Changes)` and append it to `frozenFamilies` (`:29`). `format5Changes` holds:
-   - `membership/sessions`: `change(<format-4 sessions shape>, req("state", enum(... "away" ...)), <away_since>, <away_episode>, <retirement>)`;
+   - `membership/sessions`: `change(<format-4 sessions shape>, req("state", enum(... "away" ...)), <away_since>, <away_episode>, <retirement>, <returned_at>)`;
    - `manager/alerts`: rule enum plus `session_away` and WP01's session-subject members (today `:176` and the lifecycle widening at `:360`);
    - `manager/commitments`: `pause.source` `enum("operator", "away")` (`:394`);
    - `messaging/messages`: the embedded alert rule enum plus `session_away` and its subject members (`:357-359`).

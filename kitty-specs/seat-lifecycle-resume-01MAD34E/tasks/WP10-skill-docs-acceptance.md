@@ -164,11 +164,11 @@ Give the agent the minimum it needs to follow the bus through an absence. The sk
 - [ ] `go test -count=1 -run 'TestAgentInstruction|TestSkill' ./internal/cli ./internal/install` passes.
 - [ ] Exactly one added line for away and one for resume. Neither names 72 hours, 7 days, or a condition the bus decides.
 - [ ] No line still says only the operator can pause a commitment while its owner is away.
-- [ ] Quickstart row 22: record that the owning check is `TestAgentInstructionCommandsParse`, because no golden test exists. Tell the lead about the naming difference.
+- [ ] Quickstart row 22: the owning check is `TestAgentInstructionCommandsParse` plus the no-rule assertion above.
 
 **Edge cases / notes**
 
-- Recommended, if cheap: one assertion in the existing test that the skill files name neither the hold nor the window value. This is an out-of-map edit; record it. Skip it if the lead prefers no new test (lean rule 2).
+- **Required (analyze F6, D-6):** one assertion in the existing test that the skill files name neither the hold nor the window value (no `72`-hour or `7`-day rule, no `AwayHold`/`ResumeWindow`). No WP owns `agent_instructions_test.go`; record the out-of-map edit. Write it red first.
 
 ### Subtask T043 – Concepts and README: away, resume, rollback note, the status-line consequence
 
@@ -185,7 +185,7 @@ The human-facing description matches the merged behaviour (IC-07; K-14 consumers
    - Server restart bullet (`:58`): stored away rows keep their hold; catch-up applies the hold's end and retirement before readiness; the restart floor still applies only to live rows;
    - force-cancel row (`:107`): also accepts an away assignee;
    - stall-alert rows (`:124-125`): `delivery_stalled` and `assignee_gone` fire at the hold's end, not at the lapse. Add the one informational `session_away` note to the lead per away episode, retained until a lead is live. It is not a stall alert;
-   - the image alt text (`:43`) and the footer (`:138`): update to this mission. Raise the diagram itself with the lead.
+   - the image alt text (`:43`) and the footer (`:138`): update to this mission. Redraw the diagram itself (D-3).
 2. `README.md`:
    - force cancel (`:54`): add the away assignee;
    - known limitations (`:76-93`): add the format-5 migration and rollback note. State that `controller migrate` moves the store to format 5, an older binary then refuses it with `migration_required`, and rollback restores the format-4 snapshot the migration takes (NFR-004). Keep or replace the format-4 bullet (`:89`) so the two don't contradict;
@@ -232,7 +232,7 @@ go run ./internal/buildgate/vectorgate --logical-time --bin "$TMP/agent-bus" --s
    - on a MacBook seat, against an isolated scratch bus with its own root, hat and port, never the live root;
    - the scratch controller and the observing lead run on another machine and stay awake throughout; only the MacBook seat sleeps;
    - steps: assign a work request and let the seat begin it (claim leased); close the lid for 8 to 72 hours; open it;
-   - expect: no prompt and no rejoin, `wake status` shows `fresh=true`, at most one confirm prompt (NFR-002); `work read` shows the claim still `leased` by the same session id; the lead's inbox has exactly one `session_away` note and no stall alarm;
+   - expect: no rejoin and `wake status` shows `fresh=true`; no prompt is expected, and the pass criterion is at most one confirm prompt (NFR-002); `work read` shows the claim still `leased` by the same session id; the lead's inbox has exactly one `session_away` note and no stall alarm;
    - record the client and server builds (line, SHA, how installed) and the timestamps in the PR body.
    You prepare it. You do not run it.
 6. **Rollout notes.** Draft them for the PR body:
@@ -262,7 +262,7 @@ go run ./internal/buildgate/vectorgate --logical-time --bin "$TMP/agent-bus" --s
 ## Test Strategy
 
 - Every test names the risk it guards; keep one owning test per behaviour at the lowest useful layer.
-- This WP adds no behaviour. Its owning test is the skill command-parse test (quickstart row 22). If an assertion is added (T042 note), write it red first against the current skill text.
+- This WP adds no behaviour. Its owning test is the skill command-parse test (quickstart row 22). Write the required no-rule assertion (T042) red first against a skill line that names the rule.
 - **Vectors:** this WP makes none pass itself. It verifies that every vector WP02 wrote passes with no pending marker left, across slices 1, 4, 4a and 5.
 - Vector gates: as in T044 step 2.
 - Targeted: `go test -count=1 ./internal/cli ./internal/install`. Then one untagged `go test ./...`, and CI on all three platforms, before calling the WP done.

@@ -131,7 +131,7 @@ Done when:
   - WP08 owns the continuity join, the resume decision and `join.go`.
 - **Out-of-map rule:** stay inside `owned_files`. If an existing test or integration point owned elsewhere must change, make the smallest edit and record a one-line rationale in the commit message and via `spec-kitty agent tasks add-history WP04 --note "<path and reason>"`. Do not silently expand ownership or dependencies.
   - Tests go in the existing `_test.go` siblings of owned files (`expiry_test.go`, `sessions_test.go`, `rules_test.go`, `floor_test.go`, `remove_test.go`, `reset_test.go`, `choices_test.go`, `internal/api/pipeline_test.go`, `longpoll_test.go`, `renew_test.go`, `internal/manager/catchup_test.go`).
-  - tasks.md lists no expected out-of-map edit for WP04. Two are likely: the `SessionGate` interface in `internal/api/api.go` (no owner) if `Authorize` gains a call kind, and `membership/api.go` (WP03) only if you choose a `Deps` field over the type-assertion seam in T016. Record either.
+  - This WP owns `internal/api/api.go` and `observe.go` (tasks.md). One out-of-map edit is possible: `membership/api.go` (WP03), only if you choose a `Deps` field over the type-assertion seam in T016. Record either.
 - **gofmt before every push** (`gofmt -l` must print nothing).
 - This WP touches no freeze row (WP01 owns D109). If any edit does touch one, run `go test ./internal/contracttest/gates/ -run TestFreezeRows -update-freeze-rows` and commit the pin.
 - No bare `#N` issue references anywhere: write `agent-bus#231`, never `#231`.
@@ -173,7 +173,7 @@ One deadline function for the request path and the sweeper (AD-3, AD-11), and th
    - **holdEnd(tx, r, at = held_until):** today's effects at `at`, under rule change `away_hold`:
      - set `state = gone`;
      - `retire_deadline = at + retirement_seconds` (`expiryFor`, `sessions.go:172-182`);
-     - delete `away_hold` and write `retirement`;
+     - delete `away_hold`. `retirement` stays null: a hold end makes the session gone, not retired. The rule sets `retirement {cause: rule, at: retire_deadline}` only when it later retires the gone session (data-model.md);
      - `seatSessionEnded`, `StallHeldBy(tx, id, at)`, `noteAssignee(tx, id, at, false)`;
      - clear `away_since`;
      - call `SessionBack` (the pause clears at hold end; data-model row `away → gone`);
@@ -222,11 +222,12 @@ Apply the admission rule to every session-authenticated call (AD-2, AD-11; R-14 
    - **first external admission:** any session-authenticated operation; an away caller with `now < held_until` returns in place;
    - **continuity join:** an away caller is eligible but is **not** returned here, because WP08's join returns it with rotation (A-4). Answer as the gone path does today, `session_expired`, so the join handler runs;
    - **internal recheck:** never returns a session.
-   Carry the kind either as a parameter to `Authorize` or as a sibling method. Either way the `SessionGate` interface in `internal/api/api.go:22-28` changes: an out-of-map edit, so record it.
+   Carry the kind either as a parameter to `Authorize` or as a sibling method. Either way the `SessionGate` interface in `internal/api/api.go:22-28` changes (owned by this WP).
 2. **The return** (sessions.go, in `Authorize`, after `advance`), in this order:
    - `state = idle`, `presence = idle`;
    - start a lease from `now` (`leaseWindow`/`writeLease`);
    - delete `away_hold` and clear `away_since`;
+   - set `returned_at = now` (tasks.md D-2; WP05's inactivity baseline);
    - call `HoldReturn` and `SessionBack`;
    - call `LeadHook.LeadArrived` when the session is its project's lead (data-model row `away → idle`; `acknowledge.go:251` shows the call).
    Same credential, same incarnation. The operation's own presence (for example `session.refresh` with `presence`) is applied afterwards by its handler through `Activity`, so a plain return reads presence `idle` and a supplied one reads `working` (R-17 note 1n).
@@ -249,7 +250,7 @@ Apply the admission rule to every session-authenticated call (AD-2, AD-11; R-14 
 
 **Files**
 
-- `internal/membership/sessions.go`, `internal/api/pipeline.go`, `internal/api/api.go` (out-of-map, interface only).
+- `internal/membership/sessions.go`, `internal/api/pipeline.go`, `internal/api/api.go` (interface only).
 
 **Validation**
 
@@ -389,6 +390,10 @@ An explicit cause replaces inference from `last_change` (R-2, P16), and a delibe
 ### Join gate pass-through (tasks.md, WP04)
 
 The widened join gate (`internal/api/pipeline.go:266-301`) must pass a `not_member` refusal that carries `data.reason = "session_retired"` through unchanged. Today the gate turns `not_member` into `forbidden` `base` (`:293-294`), which would hide the tag WP08 adds. Add a pipeline test that a tagged `not_member` from membership reaches the client intact. An untagged `not_member` keeps today's mapping.
+
+### NFR-001: the windows stay constants (analyze F4, D-6)
+
+Add one small Go test beside `adminsettings.go`: no CLI flag, MCP tool schema or policy type names `AwayHold` or `ResumeWindow`, or their values. A source scan over `internal/cli`, `internal/wake/testdata/tool-schema-bundles.json` and the policy types is enough; no framework (lead m-uu656s921ouznn5o1yuj3u1hje). Write it red first by temporarily naming one in a flag. Quickstart row 23.
 
 Also owned here: `internal/api/api.go` (`SessionGate`) and `internal/api/observe.go:53-54` (the log rule allowlist, which gains `away_hold`). D-2: an in-place return writes the session's `returned_at`.
 

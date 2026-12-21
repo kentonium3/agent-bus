@@ -199,13 +199,14 @@ When wake stops on a refusal, the channel and stderr show the exact command the 
 
 **Files**
 
-- `internal/wake/supervisor.go`, `internal/wake/attach.go`, `internal/wake/timers.go`, `internal/wake/poller.go`; out-of-map `internal/wake/notify.go`.
+- `internal/wake/supervisor.go`, `internal/wake/attach.go`, `internal/wake/timers.go`, `internal/wake/poller.go`, `internal/wake/notify.go`.
 
 **Validation**
 
 - [ ] Supervisor test: an attach-time terminal refusal whose reply carries a command shows that exact command in the channel notification meta and on stderr (quickstart row 19).
 - [ ] Supervisor test: a running heartbeat failure (`not_member` with `session_retired`) carries the enrol command (quickstart row 19).
 - [ ] A poll-worker failure carries the reply's command.
+- [ ] Supervisor test (analyze F5, FR-011): a heartbeat answered `session_expired` for a gone or resumable rule-retired session drives the existing continuity join and carries on with no prompt; an away seat's next heartbeat returns it in place with no join. Quickstart row 5.
 - [ ] A continuity acknowledgement wait prints the returned choice's command, byte for byte.
 - [ ] `go test ./internal/wake/...` passes on Linux, macOS and Windows.
 
@@ -279,7 +280,7 @@ One owning Go test that proves SC-004: every command this mission returns parses
 ## Test Strategy
 
 - Every test names the risk it guards; keep one owning test per behaviour at the lowest useful layer.
-- **Red first.** The grammar test, the two supervisor tests and the replay test each fail on the WP08 base before the fix. Record the observed failure in the commit message.
+- **Red first.** The grammar test, the three supervisor tests and the replay test each fail on the WP08 base before the fix. Record the observed failure in the commit message.
 - **Vectors made pass here** (remove each pending marker WP02 placed for WP09): `msg-expired` and the command text in `msg-held-read` (slice 1); `wake-status-expired` and `wake-self-expired` (slice 4a); `seat-status-session-expired` (slice 4); and every vector reclassified for the `session_expired` text (`lease-expiry.json`, `store.json`, `http-common.json`, `join.json`, `governance-republish.json`). Find them with `grep -rl 'agent-bus session join' docs/design/*/vectors`.
 - Quickstart rows owned here: 18 and 19.
 - Vector gates, as CI runs them:

@@ -174,7 +174,8 @@ Widen the existing continuity join into the resume entry point (AD-1, AD-9; data
 
 **Validation**
 
-- [ ] `join-resume-away`: rotates, bumps incarnation, keeps the session id, and the away holder keeps its conversation.
+- [ ] `join-resume-away`: rotates, bumps incarnation, keeps the session id, and the away holder keeps its conversation; the bearer from before the rotation is then refused (F15).
+- [ ] Membership Go test (analyze F7): acknowledgement continuity on a deliberately retired session, on a past-window rule-retired session, and on one whose slot is taken goes through the shared resume decision, returns the same refusal as the join (`session_retired`, or recovery), and rotates nothing. Quickstart row 11b.
 - [ ] `join-resume-gone-cli`: the exact printed command, from an ordinary saved profile in a different directory, resumes.
 - [ ] `join-resume-retired-window`: the stalled claim and pending assignment survive retirement and resume, and the claim continues through `work begin` with evidence.
 - [ ] `join-pinned-read-continuity` and `hc-bearer-kind-gone` still pass, as K-7 classifies them.
