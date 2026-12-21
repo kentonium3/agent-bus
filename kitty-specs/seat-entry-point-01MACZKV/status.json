@@ -1,7 +1,7 @@
 {
-  "event_count": 9,
-  "last_event_id": "01MAD4R64MYRQNFJACR36X77B2",
-  "materialized_at": "2026-12-21T20:30:08.020157+00:00",
+  "event_count": 10,
+  "last_event_id": "01MAD4RGH88VHWJK94YSW8Y20X",
+  "materialized_at": "2026-12-21T20:30:18.664375+00:00",
   "mission_number": "",
   "mission_slug": "seat-entry-point-01MACZKV",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 9
+    "planned": 10
   },
   "work_packages": {
     "WP01": {
@@ -80,6 +80,13 @@
       "lane": "planned",
       "last_event_id": "01MAD4R64MYRQNFJACR36X77B2",
       "last_transition_at": "2026-12-21T20:30:08.020157+00:00"
+    },
+    "WP10": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAD4RGH88VHWJK94YSW8Y20X",
+      "last_transition_at": "2026-12-21T20:30:18.664375+00:00"
     }
   }
 }
