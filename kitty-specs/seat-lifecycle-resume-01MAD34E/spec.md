@@ -39,7 +39,7 @@ stateDiagram-v2
     away --> gone : away hold ends (today's gone effects)
     gone --> idle : resume (same id)
     gone --> retired : gone longer than the retirement window (rule retirement)
-    retired --> idle : resume within the resume window, or after operator approval
+    retired --> idle : resume within the resume window
     idle --> retired : session remove or credential revocation (deliberate, not resumable)
 ```
 
@@ -77,7 +77,7 @@ A Windows worker is shut down for a hardware move and comes back after four days
 1. **Given** a session whose away hold ended, **When** the hold ends, **Then** the session is `gone`, with exactly today's effects at that moment: claims stalled, the stall alarms raised, the seat uncertain.
 2. **Given** a `gone` session, **When** it returns with its own conversation and credential, **Then** it resumes with the same session id. The claims it held are still held by it, and its open assignments remain its own.
 3. **Given** a session retired by the stale-session rule less than 7 days ago, **When** it returns, **Then** it resumes automatically with the same session id.
-4. **Given** a session retired by the stale-session rule more than 7 days ago, **When** it returns, **Then** the resume waits for operator approval through the existing join-approval decision. **When** the operator approves, **Then** it resumes with the same session id.
+4. **Given** a session retired by the stale-session rule more than 7 days ago, **When** it returns, **Then** the resume waits for operator approval through the existing join-approval decision. **When** the operator approves, **Then** it resumes with the same session id. *(amended 2026-12-21, A-1)*
 5. **Given** a session retired by `session remove` or credential revocation, **When** it tries to resume, **Then** it is refused with an exact next-step command to join fresh. No identity is reused.
 
 ---
@@ -115,7 +115,7 @@ A seat's attach or heartbeat hits a terminal refusal. The conversation shows the
 - **A return in the last second of the hold.** Whichever of the hold's end and the return commits first wins. The return never sees a half-applied gone transition.
 - **A bus restart while sessions are away.** The away hold and its end are recomputed from stored state. A restart neither shortens nor extends a hold, and sends no second away note.
 - **Activity rules during away.** No activity rule (for example `inactive` on a leased claim, or `not_begun` on an assignment) raises an alarm against an away session.
-- **Approval timing.** An approval-pending resume past the window that the operator never answers expires like any join intent. The session stays retired.
+- **Approval timing.** An approval-pending resume past the window that the operator never answers expires like any join intent. The session stays retired. *(amended 2026-12-21, A-1)*
 - **The retirement window is shorter than the hold** (an admin misconfiguration). The hold still runs to its end before the session goes `gone`, and the retirement window then counts from that point.
 - **An older binary.** After this version writes an away session, an older binary refuses the store, and rollback uses the migration snapshot.
 
@@ -127,10 +127,10 @@ A seat's attach or heartbeat hits a terminal refusal. The conversation shows the
 |----|-------|------------|----------|--------|----------|-----------------|
 | FR-001 | A lapse makes a session away | As a lead, I want a seat whose lease lapses to become `away` and not `gone`, so that a closed lid doesn't stall its work. While away, the session has no live authority, is not offered for new assignment, keeps its leased claims leased, and has no assignment flagged as its absence. | High | Open | [build] | no |
 | FR-002 | One away note to the lead | As a lead, I want exactly one informational note per away episode, naming the session and seat and giving "away since T" and "claims held until T+hold". It is no stall alarm and needs no action. It is retained for the next lead when none is live. | High | Open | [build] | no — paired with the gone-path alarm on the same fixture |
-| FR-003 | An away session returns by itself | As a seat, I want my next authenticated call within the hold to make me live again, with the same session id, claims still leased and assignments intact, so that I continue without a rejoin, acknowledgement wait or approval. | High | Open | [build] | no |
+| FR-003 | An away session returns by itself | As a seat, I want my next authenticated call within the hold to make me live again, with the same session id, claims still leased and assignments intact, so that I continue without a rejoin, acknowledgement wait or approval. | High | Open | [build] | no | *(amended 2026-12-21, A-4)*
 | FR-004 | The hold ends in today's gone | As a lead, I want a session still away when the hold ends to become `gone` with exactly today's lease-lapse effects at that moment, so that a long absence is still handled. | High | Open | [build] | no — a positive control on the same fixture shows the gone effects at the hold's end and not before |
 | FR-005 | A gone session resumes as itself | As a seat, I want to resume from `gone` with the same session id, keeping the claims I held (stalled claims stay held by me and continue under today's evidence rules) and my open assignments. | High | Open | [build] | no |
-| FR-006 | A rule-retired session resumes within the window | As a seat, I want to resume automatically within 7 days of my rule retirement, and after operator approval through the existing join-approval decision later than that, keeping my session id as in FR-005. | High | Open | [build] | no |
+| FR-006 | A rule-retired session resumes within the window | As a seat, I want to resume automatically within 7 days of my rule retirement, and after operator approval through the existing join-approval decision later than that, keeping my session id as in FR-005. | High | Open | [build] | no | *(amended 2026-12-21, A-1)*
 | FR-007 | A deliberately retired session doesn't resume | As an operator, I want a session retired by `session remove` or credential revocation to be refused on resume, with an exact command to join fresh, so that a deliberate removal sticks. | High | Open | [build] | no — paired with FR-006's automatic resume on the same fixture |
 | FR-008 | Away is a known absence for commitments | As a lead, I want each active commitment owned by an away session's role or seat, with no other live holder, paused as a known absence while the session is away, and cleared on its return or when it becomes `gone`. | High | Open | [build] | no |
 | FR-009 | Away is visible | As a lead or operator, I want session status, the roster and the session view to show `away`, with since and held-until times. | Medium | Open | [build] | no |
@@ -155,7 +155,7 @@ A seat's attach or heartbeat hits a terminal refusal. The conversation shows the
 | ID | Title | Constraint | Category | Priority | Status |
 |----|-------|------------|----------|----------|--------|
 | C-001 | Wording | "Admin" for the two windows and "operator" for approval decisions, per agent-bus#252's interim rule. No separate admin credential. | Governance | High | Open |
-| C-002 | Seam with mission C | Mission C (`seat-entry-point-01MACZKV`) reuses this mission's resume entry point and past-window approval. Mission B owns the session side; mission C owns seat-side restart. The plan names the entry point, and the name is agreed with mission C's worker. | Technical | High | Open |
+| C-002 | Seam with mission C | Mission C (`seat-entry-point-01MACZKV`) reuses this mission's resume entry point and past-window approval. Mission B owns the session side; mission C owns seat-side restart. The plan names the entry point, and the name is agreed with mission C's worker. | Technical | High | Open | *(amended 2026-12-21, A-1)*
 | C-003 | Commitments seam | Built on agent-bus#243's away seam. The only change to it is accepting a second pause source for away. | Technical | High | Open |
 | C-004 | Directive 6 | The bus decides away, the hold's end, resumability and approval, and returns the exact next step. Agents only follow returned commands. No skill text carries a rule. | Governance | High | Open |
 | C-005 | Lean delivery | No client sleep detection, no new decision-record family, and no new refusal code where an existing one fits. | Technical | Medium | Open |
@@ -167,17 +167,17 @@ A seat's attach or heartbeat hits a terminal refusal. The conversation shows the
 - **Claim (delivery)**: stays leased while its holder is away. It stalls only when the holder becomes `gone`, as today.
 - **Away note**: an informational notice to the project's lead, one per away episode. It is retained when no lead is live.
 - **Commitment pause**: agent-bus#243's away seam, with a second source for away besides the operator.
-- **Join intent with approval**: the existing decision the operator answers. It is reused for a past-window resume.
+- **Join intent with approval**: the existing decision the operator answers. It is reused for a past-window resume. *(amended 2026-12-21, A-1: not used by this mission)*
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
 - **SC-001**: A seat whose host sleeps for 8 hours while holding work continues it with 0 manual steps and 0 stall alarms, and its lead receives exactly 1 away note — [build] · no-op passable: no
-- **SC-002**: A seat absent for longer than the hold, or retired by the stale-session rule within the resume window, returns under the same identity in 100% of cases. 0 new conversations, wake configurations or sessions are needed — [build] · no-op passable: no
-- **SC-003**: A seat retired by rule longer ago than the resume window returns only after 1 operator approval, and a deliberately removed seat never returns under its old identity — [build] · no-op passable: no
+- **SC-002**: A seat absent for longer than the hold, or retired by the stale-session rule within the resume window, returns under the same identity in 100% of cases. 0 new conversations, wake configurations or sessions are needed — [build] · no-op passable: no *(amended 2026-12-21, A-2)*
+- **SC-003**: A seat retired by rule longer ago than the resume window returns only after 1 operator approval, and a deliberately removed seat never returns under its old identity — [build] · no-op passable: no *(amended 2026-12-21, A-1)*
 - **SC-004**: Every next-step command this mission returns runs as given, with 0 missing required options — [build] · no-op passable: no
-- **SC-005**: The lead can end any hold at once; the time from the lead's decision to the work being released is a single command — [ratchet] · no-op passable: no
+- **SC-005**: The lead can end any hold at once; the time from the lead's decision to the work being released is a single command — [ratchet] · no-op passable: no *(amended 2026-12-21, A-3)*
 
 ## Assumptions
 
@@ -190,3 +190,13 @@ A seat's attach or heartbeat hits a terminal refusal. The conversation shows the
 - `main` at 218db550: mission A (agent-bus#251) and commitments (agent-bus#243).
 - agent-bus#257, the warning command field, lands later and is merged in.
 - Mission C plans on this mission's resume entry point.
+
+
+## Amendments
+
+Rulings made after the post-plan review, round 1 (research.md R-14). Each one is dated and cited. The text above keeps its original wording, with a marker where an amendment applies.
+
+- **A-1 (2026-12-21, Kent, relayed by the lead in m-2gk2tvhs4937wdkq3b97idp7x0; first ruled by the lead in m-a5hc9pdgtxko9vjgbhtmk7oko6): no past-window resume.** This applies to FR-006, scenario 4, SC-003, C-002, the "Approval timing" edge case and the "Join intent with approval" entity. A rule-retired session resumes automatically within the 7-day window. Past the window it isn't resumed: it is refused `not_member` with the exact command to enrol fresh. There is no operator approval for a past-window resume, and none is planned. This replaces Kent's earlier ruling 1 ("confirmation after 7 days"). Mission C's seam is "resume within the window; past it, enrol fresh".
+- **A-2 (2026-12-21, review finding 6): resume needs a free place.** A resume from rule retirement also needs the role's capacity and the conversation to be free, because retirement released both. If a fresh session has taken either, the resume is refused with an exact next step. SC-002 counts only resumes whose place is still free.
+- **A-3 (2026-12-21, review finding 15): SC-005 is per command.** "Released" means each command's actual effect. A forced cancel withdraws the named delivery. `session remove` ends the session, and its claims stall as they do today.
+- **A-4 (2026-12-21, the lead, m-a5hc9pdgtxko9vjgbhtmk7oko6): an away join rotates.** An explicit `session join` on an away session rotates the credential and bumps incarnation, as a gone rejoin does. Only the ordinary-call return (FR-003) keeps the credential in place.

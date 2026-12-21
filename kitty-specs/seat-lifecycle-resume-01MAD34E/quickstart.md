@@ -1,27 +1,35 @@
 # Quickstart: verifying seat resume and the away state
 
+Revised 2026-12-21 after the post-plan review, round 1. Each risk has **one** owning check (R-14 finding 23). Vectors are named in contracts/contract-deltas.md.
+
 ## Automated
 
-Run each on the candidate built with `-tags contractclock`, with `vectorgate --logical-time` for vectors and `go test ./...` for Go.
+Run each on the candidate built with `-tags contractclock`, with `vectorgate --logical-time` for vectors and `go test ./...` for Go. Vectors cross 72 h and 7 days with inline logical schedules (research.md R-10).
 
-| # | Check | Owning vector or test | Requirement |
-|---|---|---|---|
-| 1 | A lapse makes the session `away`. Its claim stays leased. There is no `delivery_stalled` or `assignee_gone` alarm, and exactly one `session_away` note goes to the lead | `lx-away`, `work-away-no-alarm` | FR-001, FR-002 |
-| 2 | The same fixture past the hold shows `gone` with both alarms (positive control) | `lx-away-hold-end`, `work-away-no-alarm` second half | FR-004 |
-| 3 | A read by the away session's own bearer resumes it: same id, claim leased, no second note | `lx-away-return-read` | FR-003 |
-| 4 | A write (the heartbeat) resumes it the same way | `lx-away-return-write` | FR-003, FR-011 |
-| 5 | A restart while away keeps the hold's end and sends no second note | `lx-away-restart` | NFR-005 |
-| 6 | Away pauses the owner's commitment with source `away`. Return clears it. An operator pause is untouched | `commitment-away` | FR-008 |
-| 7 | A gone session resumes through `session join`, with the same id. Stalled claims stay held and continue through `work begin` with evidence | `join-resume-away`, the existing `work-stalled-resume` | FR-005 |
-| 8 | A rule-retired session resumes within 7 days with the same id | `join-resume-retired-window` | FR-006 |
-| 9 | Past 7 days: `choice_required`, then operator approval, then resumed with the same id | `join-resume-retired-approval` | FR-006 |
-| 10 | A deliberately removed session is refused `not_member`, with a fresh-join command | `join-resume-deliberate-refused`; same fixture as 8 for the positive control | FR-007 |
-| 11 | Forced cancel and `session remove` work on an away session at once | `work-force-cancel-away`, `ses-remove` (away variant) | FR-010 |
-| 12 | `session status`, the roster and the session view show `away` with since and held-until | `lx-away` steps | FR-009 |
-| 13 | The `session_expired` next step is the full join command. Every command the mission returns parses against the CLI grammar | `msg-expired`; a Go grammar test over the catalogue and the returned commands | FR-013 |
-| 14 | A terminal attach report carries the reply's exact command on the channel and on stderr | a wake supervisor test, the fake-server variant of `TestAttachTerminalReport` | FR-012 |
-| 15 | Migration 4→5: backfill, strict reopen, snapshot restore. An older binary refuses with `migration_required` | `st-migrate-format-5`, `st-migrate-format-5-older-binary` | NFR-004 |
-| 16 | Skill text has one line each for away and resume, and no rule | the skill golden test | FR-014 |
+| # | Risk | Owning check | Layer | Requirement |
+|---|---|---|---|---|
+| 1 | A lapse stalls work or raises a work alarm | `work-away-no-alarm` (leased plus pending; alarms only after `held_until`) | vector | FR-001, FR-004 |
+| 2 | The lapse isn't away, or isn't visible | `lx-away` | vector | FR-001, FR-009 |
+| 3 | A read doesn't resume | `lx-away-return-read` | vector | FR-003 |
+| 4 | A pure read (`wake.self`) can't resume | `lx-away-return-pure-read` | vector | FR-003 |
+| 5 | A write doesn't resume | `lx-away-return-write` | vector | FR-003, FR-011 |
+| 6 | A poll rescan or rollback re-auth resumes | `lx-away-poll-rescan`; a pipeline Go test for rollback re-auth | vector, Go | FR-003 |
+| 7 | A call at the hold's end is judged inconsistently | `lx-away-hold-boundary` | vector | FR-004, NFR-005 |
+| 8 | A restart shortens or extends the hold, or sends a second note | `lx-away-restart` (downtime crossing the hold and retirement) | vector | NFR-005 |
+| 9 | The away note is lost or duplicated | the K-5 vectors | vector | FR-002 |
+| 10 | Commitments: wrong pause, an operator pause lost, a tie at 72 h | `commitment-away` | vector | FR-008 |
+| 11 | An away join breaks settlement | `join-resume-away`, `join-resume-lost-reply` | CLI vector | FR-005 |
+| 12 | The printed join command fails from an ordinary profile | `join-resume-gone-cli` | CLI vector | FR-013 |
+| 13 | A rule-retired session doesn't resume within the window | `join-resume-retired-window` | vector | FR-006 |
+| 14 | Past the window: a wrong refusal, or a command that doesn't start fresh | `join-resume-retired-past-window` | CLI vector | FR-006 (A-1) |
+| 15 | A resume takes a filled slot or a taken conversation | `join-resume-slot-taken`, `join-resume-conversation-taken` | vector | A-2 |
+| 16 | A removed session resumes | `join-resume-after-removal` | vector | FR-007 |
+| 17 | The lead can't act on an away session at once | `work-force-cancel-away`, `ses-remove` (away variant) | vector | FR-010 |
+| 18 | A returned command doesn't parse | a Go grammar test over every command this mission returns | Go | FR-013 |
+| 19 | Wake drops the bus's command | wake supervisor tests: an attach refusal, plus a running heartbeat failure | Go | FR-012 |
+| 20 | The migration loses data or can't roll back | the K-2 vectors, including the format-4 reopen of the pre-upgrade snapshot | migration vector | NFR-004 |
+| 21 | Roster or assignment fails on an away candidate | a roster vector with one seated away candidate | vector | FR-009 |
+| 22 | The skill text carries a rule | the skill golden test | Go | FR-014 |
 
 ## Manual
 
@@ -30,7 +38,7 @@ Run each on the candidate built with `-tags contractclock`, with `vectorgate --l
 2. Close the lid for at least 8 hours.
 3. Open it.
 4. Expect:
-   - at most one confirm prompt, and `wake status` `fresh=true` after answering it;
+   - the seat resumes with no prompt and no rejoin, and `wake status` shows `fresh=true`;
    - `work read` shows the claim still `leased` by the same session id;
    - the lead's inbox has exactly one `session_away` note and no stall alarm.
 5. Record the client and server builds and the timestamps.

@@ -43,7 +43,7 @@ In one transaction it:
 - **away:** accepted, resumes in place;
 - **gone:** as today;
 - **rule-retired within the window:** accepted, resumes;
-- **rule-retired past the window:** an intent in `awaiting_approval`, which the operator answers with `project configure --approve-intent`;
+- **rule-retired past the window:** refused `not_member`, with the exact enrol command (spec A-1, Kent; R-15);
 - **deliberately retired:** refused `not_member`, with an exact next step to join fresh.
 
 **Alternative.** A new `session.resume` operation. Rejected: it would duplicate join's continuity, approval and credential logic (charter P8, C-005), and mission C would then need two entry points.
@@ -64,7 +64,7 @@ In one transaction it:
 - It doesn't swap the credential or bump incarnation, so nothing about the identity changed.
 - It re-arms the deadlines deleted at the lapse and clears the commitment pause.
 
-A read-only call that doesn't renew can't commit a state change. For such a call, the bus returns `session_expired` with the full `agent-bus session join --conversation <C>` next step, and that join resumes the session the same way. The implementer lists any such operation. None is expected on the agent's normal path, since the wake heartbeat, `message read`, `work read` and `session status` all renew.
+*Superseded by R-14 finding 9: the pipeline reruns authorization writable for an away caller, so no call returns `session_expired` within the hold. The rest of this paragraph is history.* A read-only call that doesn't renew can't commit a state change. For such a call, the bus returns `session_expired` with the full `agent-bus session join --conversation <C>` next step, and that join resumes the session the same way. The implementer lists any such operation. None is expected on the agent's normal path, since the wake heartbeat, `message read`, `work read` and `session status` all renew.
 
 **Wake client.** After sleep its first call is the heartbeat, so the normal path needs no client change. FR-011 covers the join path the supervisor already takes on `session_expired`.
 
@@ -147,7 +147,7 @@ FR-010 is proved by a vector: force-cancel a leased claim whose holder is away.
 
 **Finding.** CI builds the candidate with `-tags contractclock` and runs every vectorgate with `--logical-time` (`.github/workflows/ci.yml:126`, `:144`, `:299`, `:308`). Vector `wait` steps advance logical time.
 
-**Decision.** Vectors cross the 72 h hold and the 7-day window with `wait` steps. No test-only override of the constants, so NFR-001 holds.
+**Decision** (revised, R-14 finding 18). A plain `wait` pauses on the wall clock and replays fixture heartbeats, so a multi-day wait would hit the 6-minute vector timeout. Vectors cross the 72 h hold and the 7-day window with inline logical `schedule` steps (`internal/contracttest/run/harness.go:59-69`) and bounded fixture heartbeats. No test-only override of the constants, so NFR-001 holds.
 
 ## R-11 Contract impact
 
@@ -169,3 +169,37 @@ New warnings use agent-bus#257's command field after it merges (C-006). This mis
 |---|---|---|
 | 01MAD357KCXE7EEZP1QCD8N3YA | What starts the hold | (a) every lapse makes the session away. Kent's decision, relayed by the lead, 2026-12-21 (m-1bazyotqrn5d0kuitb8zg7mtlq) |
 | 01MAD358TZW3VVT1YGBDTEHWZN | Can a deliberate retirement resume | No; only rule retirement resumes. Decided by the lead (m-pcbkc4rpy7pgwptfolmr92mf4g) |
+
+## R-14 Post-plan review round 1: dispositions
+
+Codex gpt-6.2-astra at xhigh effort, read-only, 2026-12-21, against 7e9c4f5b. Verdict REJECT, 23 findings. The full text is kept with the orchestrator's notes. Each finding is decided below, and the artifacts above are revised to match. The lead ruled on findings 2 and 4 the same day (m-a5hc9pdgtxko9vjgbhtmk7oko6).
+
+| # | Finding (short) | Disposition |
+|---|---|---|
+| 1 | `session join --conversation <C>` lacks project, role and workspace for a plain CLI caller; the pipeline gate runs before lazy expiry | Continuity resolves an omitted scope from the authenticated session id and validates any scope supplied. The pipeline gate applies due transitions first (finding 9). A vector runs the exact printed command from an ordinary saved CLI profile |
+| 2 | An away join that keeps the bearer breaks CLI settlement and lost-reply replay | Decided by the lead (m-a5hc9pdgtxko9vjgbhtmk7oko6; spec A-4): an away join rotates and bumps exactly like a gone rejoin. Only the ordinary-call return stays in place. Lost-reply replay is unchanged |
+| 3 | Removing an already rule-retired session is `unchanged`, so it could later resume | `session remove` and base revocation on a rule-retired session set `retirement.cause = deliberate` (an effect, not `unchanged`). Resume rechecks base revocation and epoch at redemption. CLI remove reconciliation checks the cause |
+| 4 | Past-window approval can't run on the existing path | Out of scope: Kent chose (b) (spec A-1; R-15) |
+| 5 | Wake can't route a retired heartbeat; the CLI can erase its binding on `not_member` and hide a deliberate refusal | A retired heartbeat within the window returns `session_expired` (resumable), so wake takes its existing continuity path. Past the window, or after deliberate retirement, the bus returns `not_member` with `next_step.command` = the exact fresh-enrol command, `agent-bus enroll advance --conversation <C> --role <R>`. The CLI drops its saved binding on that refusal, so the printed command starts fresh. An ordinary-profile vector proves it |
+| 6 | A rule-retired session released its slot and conversation; an away session must keep its slot | Away keeps role occupancy and the conversation index for the whole hold (counted like gone today). A resume from rule retirement re-checks capacity and the conversation index. If either is taken, it's refused `not_member` with the exact enrol command. Enrolment then offers the free roles through the existing menu (`membership/choices.go:26-49`). No new code (C-005). Spec A-2 |
+| 7 | Serialisation does not decide lateness; retirement is dated from the old lease | One deadline: in-place return needs `now < held_until`. At or after it, the hold-end effects apply first, in the same transaction, before the call is judged. Retirement deadline = `held_until + retirement_seconds`. The window counts from the recorded `retirement.at`, inclusive |
+| 8 | Restart: catch-up skips `session_lease`, then `RestartFloor` extends live rows (`manager/catchup.go:11-25`, `membership/floor.go:11-32`) | Stored away rows keep their `held_until`. Catch-up applies `away_hold` and `retirement` due during downtime, in order, before readiness. Stored live rows keep today's restart grace (the floor); no change to that contract. A lapse after the floor follows the new path. Owning vector: `lx-away-restart`, crossing both deadlines |
+| 9 | Pure reads (`wake.self`, `seat.status`) run read-only; poll rescans and rollback re-auth must not resume | The pipeline detects an away caller during authorization and reruns authorization in a writable transaction that applies the return. This covers every session-authenticated operation, so no read returns `session_expired` while within the hold. Poll rescans and the write-rollback re-auth go through a check-only path that never resumes. Documented: a status-line request wakes the session |
+| 10 | The roster's second `!= gone` guard calls `SeatHold` on an away session; excluded rows lack detail | Exclude away before any live-only seat check. Excluded rows gain optional `away {since, held_until}`. Direct assignment to an away session refuses as an excluded candidate does today |
+| 11 | Unpublished `inactive` alerts stay open while leased; return re-arms only pending | At the lapse, close the session's open absence-derived alarm episodes (`inactive`, `not_begun`). On return, re-arm both the leased `inactive` clock and the pending `not_begun` clock from the return time, without writing work activity. The positive control uses one leased and one pending item |
+| 12 | Confirmed stop and deliberate departure have no away exit | `endLease(stopped)`, `session remove`, revocation and restore accept away: they remove `away_hold`, clear the pause and close the note episode in the same transaction. Launch, epoch and evidence checks are unchanged |
+| 13 | The note needs a delivery id; closed episodes are skipped; lead absence is replaced | The alert record stores session, project, seat, role, since and held_until under the episode key. Publication does not depend on the episode still being open: it is retained until its message is committed. Lead absence opens once at the lapse, and hold end does not reopen it |
+| 14 | Operator pause during an away pause; `SetAway(nil)` restarts the ladder; creation while away; tie at 72 h | The hook clears only a pause whose source is `away`. An operator pause set during an away pause replaces the source with `operator`. A commitment created for an away owner starts paused. Due ordering: `away_hold` sorts before `commitment_abandoned` at equal times |
+| 15 | Cancel, remove, handover and readiness answer different questions | Note. SC-005 is narrowed to each command's actual effect. Handover keeps its own expiry; `handover_uncertain` may fire while away. Readiness is unchanged |
+| 16 | The backfill timestamp is unspecified | `retirement.at` for an existing rule retirement = the stored `retire_deadline`. Where it is absent or unparsable, the cause is `deliberate` (no automatic resume). `away_episode = 0` (not nullable). A gone session at migration stays `gone` with its effects |
+| 17 | Format pin, future-format fixture, snapshot source formats, frozen nested event | All four in K-2. Rollback proof: the pre-upgrade snapshot reopens with a format-4 reader with outstanding work intact |
+| 18 | Multi-day `wait` steps run on the wall clock and send every fixture heartbeat | Use inline logical `schedule` steps (`contracttest/run/harness.go:59-69`) with bounded heartbeats, as R-10 now says |
+| 19 | D109 misses consumers | Added to contract-deltas.md K-14 |
+| 20 | Vectors marked unchanged assert gone after seconds | Reclassified in contract-deltas.md K-15 |
+| 21 | Commands still reconstructed | Approval choices use the existing formatter (with `--project`). The note's command includes `--session <S>`. Running wake workers carry the reply's command to the channel and stderr. Skill lines that describe the pause or enrolment branching point to the returned action |
+| 22 | Reader audit | Each reader's answer is recorded in IC-02. A held hosted seat blocks hosted disable while its session is away |
+| 23 | Contract-first order, review effort, overlapping owners, pointers | Contracts and black-box tests land before implementation in each WP. Pointers corrected. One owning check per risk in quickstart.md |
+
+## R-15 Past-window approval: out of scope
+
+Kent decided (b) on 2026-12-21 (m-2gk2tvhs4937wdkq3b97idp7x0): past the 7-day window a session enrols fresh, and no approval path is planned. Review findings 4 and 5 recorded why the existing approval path couldn't have carried it.
