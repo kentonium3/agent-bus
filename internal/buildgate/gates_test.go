@@ -30,7 +30,7 @@ const embeddedContracts, hostedTransport, hostedDouble, clock = "docs/design/sli
 var budgets = []budget{
 	{"contract", 1374, []string{"internal/contract", "internal/core", embeddedContracts}}, // WP02: measured +15 for inactivity policy default and rule constants; #226 WP01: +1 for CodeConversationHeld; seat-lifecycle WP01: +4 for two workspace codes and two warnings
 	{"platform", 2005, []string{"internal/platform"}},                                     // kentonium3/agent-bus#88a: measured +95 for Windows service log
-	{"storage", 3409, []string{"internal/storage"}},                                       // WP04: measured +23 for the inclusive history scan; slice 3 WP02: +34 format-3 shapes and capacity layout; merge with main: measured 3,409
+	{"storage", 3490, []string{"internal/storage"}},                                       // WP04: measured +23 for the inclusive history scan; slice 3 WP02: +34 format-3 shapes and capacity layout; merge with main: measured 3,409; seat-lifecycle WP03: measured +77 for the format-4 step and format-3 target validation, +4 for the frozen format-4 capacity family
 	{"identity", 979, []string{"internal/identity"}},
 	{"governance", 1396, []string{"internal/governance"}}, // program-messaging WP02: role filter and stale notice, +94 measured
 	{"membership", 5346, []string{"internal/membership"}}, // program-messaging WP02: role admission, replay and holder reads, +86 measured; slice 3 WP06: +28 departure and continuity hooks

@@ -88,7 +88,7 @@ func machineStatusFixture(t *testing.T, f *controllerFixture, credential string)
 				_, _ = w.Write(contract.Envelope("controller.status", contract.Result{
 					Code: contract.CodeOK, Scope: scope, Data: json.RawMessage(`{
 						"server":{"version":"1.0.0","started_at":"2026-01-01T00:00:00.000Z","ready":true},
-						"store":{"format":3,"binary_format":3,"generation":7,"file_bytes":1,"last_reopen_ms":0},
+						"store":{"format":4,"binary_format":4,"generation":7,"file_bytes":1,"last_reopen_ms":0},
 						"migrations":[],"sessions":{"idle":0,"working":0,"gone":0,"left":0,"retired":0},
 						"components":[],"counters":{},"families":[],"retention":[],"stalled_pending":[]
 					}`),

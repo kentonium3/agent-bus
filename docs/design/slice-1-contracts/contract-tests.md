@@ -608,7 +608,7 @@ File `vectors/store-reopen.json`, surface `store`, default setup `project`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `st-format-2-unknown-member` | Strict reopen refuses a current-format record with only an unknown member (historical ID) | `record_corrupt` | D3, R1-19 |
-| `st-newer-format-3` | Server start and controller migrate refuse a format-4 store (historical ID) | `migration_required` | D3, R1-19 |
+| `st-newer-format-3` | Server start and controller migrate refuse a format-5 store (historical ID) | `migration_required` | D3, R1-19 |
 | `st-format-2-binary-refuses-format-3` | The pinned format-2 binary refuses a valid format-3 store before changing its bytes. | `migration_required` | CR-S5-7 |
 
 ### Persisted-record vectors (server stopped before every store assertion)
@@ -627,7 +627,7 @@ File `vectors/store-migrate.json`, surface `store`, default setup `root`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `st-migrate-slice1` | Migrate the checksummed slice-1 store offline through formats 1, 2 and 3, with both journal rows referencing the format-1 snapshot. After strict reopen, the pending delivery and open obligation are unchanged at their original keys. | `ok` | FR-021, R1-3, N2-5 |
+| `st-migrate-slice1` | Migrate the checksummed slice-1 store offline through formats 1 to 4, with all three journal rows referencing the format-1 snapshot. After strict reopen, the pending delivery and open obligation are unchanged at their original keys. | `ok` | FR-021, R1-3, N2-5 |
 | `st-migrate-format-2` | Migrate a genuine format-2 store and verify epoch 1, the snapshot, journal and strict reopen. | `ok` | CR-S5-7 |
 | `st-migrate-format-3-unchanged` | A current store needs no migration and leaves bytes and snapshots unchanged. | `unchanged` | CR-S5-7 |
 | `st-migrate-corrupt-identity-rollback` | A corrupt credential rolls back an earlier valid rewrite and preserves the original store, generation, journal and snapshot. After repair the retry starts at format 2. | `record_corrupt`, `ok` | CR-S5-7 |

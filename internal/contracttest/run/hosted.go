@@ -127,7 +127,8 @@ func handleHostedReopen(ctx context.Context, x *executor, _ struct{}) error {
 		return err
 	}
 	base := &x.hostedState().base
-	if base.Load() != nil && x.clock.wire != "" {
+	seeded := base.Load() != nil
+	if seeded && x.clock.wire != "" {
 		// Begin logical time at the wall-time handoff and reschedule the
 		// base fixture's heartbeats on the candidate clock.
 		if err := x.resumeHostedClock(); err != nil {
@@ -135,6 +136,16 @@ func handleHostedReopen(ctx context.Context, x *executor, _ struct{}) error {
 		}
 	}
 	base.Store(nil)
+	if seeded {
+		// The format-3 base store needs the candidate's offline cutover first.
+		cmd, err := x.command(ctx, "operator", []string{"controller", "migrate", "--root", x.vars.storedString("root"), "--json"}, nil)
+		if err != nil {
+			return err
+		}
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("hosted reopen migration: %w", err)
+		}
+	}
 	x.closeHTTP()
 	return x.startServer(ctx)
 }
@@ -400,7 +411,7 @@ func handleHostedStatus(ctx context.Context, x *executor, args hostedStatusArgs)
 		if err := check(instance.schema, instance.body); err != nil {
 			return errors.New("hosted status violates its frozen response schema")
 		}
-		if err := checkHostedStatus(instance.body, args); err != nil {
+		if err := checkHostedStatus(instance.body, args, x.vars.currentFormat); err != nil {
 			return err
 		}
 	}
@@ -410,7 +421,7 @@ func handleHostedStatus(ctx context.Context, x *executor, args hostedStatusArgs)
 	return nil
 }
 
-func checkHostedStatus(body []byte, args hostedStatusArgs) error {
+func checkHostedStatus(body []byte, args hostedStatusArgs, current json.Number) error {
 	var doc struct {
 		Data struct {
 			Hosted   json.RawMessage `json:"hosted_backend"`
@@ -421,8 +432,9 @@ func checkHostedStatus(body []byte, args hostedStatusArgs) error {
 			}
 		}
 	}
-	if json.Unmarshal(body, &doc) != nil || doc.Data.Store.Version != 3 || doc.Data.Store.Binary != 3 {
-		return errors.New("hosted status did not report a format-3 suite")
+	if json.Unmarshal(body, &doc) != nil || json.Number(strconv.Itoa(doc.Data.Store.Version)) != current ||
+		doc.Data.Store.Binary != doc.Data.Store.Version {
+		return errors.New("hosted status did not report a current-format suite")
 	}
 	if args.Setting == "" {
 		if len(doc.Data.Hosted) != 0 {

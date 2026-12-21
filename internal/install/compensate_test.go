@@ -21,7 +21,7 @@ func TestCompensationResumesAfterProcessDeath(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, exe, "-test.run=^TestApplyInterruptedChild$", "--",
-				root, opts["source"], opts["sha256"], bus, opts["approve"], point)
+				root, opts["source"], opts["sha256"], bus, opts["approve"], point, "mispackaged")
 			out, err := cmd.CombinedOutput()
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 42 {
