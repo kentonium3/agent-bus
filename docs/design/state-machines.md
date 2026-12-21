@@ -135,7 +135,7 @@ conversation was shown and acknowledged, `none`, `current` or `stale`.
 *(Amended 2026-12-20, seat-lifecycle defects, agent-bus#225.)* Two predicates replace the single program gate (D97). An
 *admitted recipient* is live with a lease and in a project and role the program
 admits, whatever its project or program acknowledgement. A direct address
-resolves to that session, a qualified role to the role's admitted holders, and
+resolves to that session, a qualified role to the role's other admitted holders, and
 an omitted `to` to every other admitted session. A recipient lists, reads and
 acknowledges its program deliveries and is woken for them. A program-change
 notice goes to each admitted recipient holding an acknowledgement of another
