@@ -49,7 +49,7 @@
       "wp": null
     },
     "#233": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Item 2 (prompt loop on sleep): FR-008/FR-008a, AD-9, WP07 (contract D101 in WP01). Other #233 items are out of this mission's scope",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -57,7 +57,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "in-mission",
       "wp": null
     },
     "#235": {
