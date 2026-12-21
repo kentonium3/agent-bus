@@ -17,37 +17,92 @@
       "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
     },
     "target": {
-      "description": "Dispatch account and terminal endpoint. Process evidence requires a matching target.",
-      "type": "object",
-      "properties": {
-        "account": { "type": "string" },
-        "switch_program": { "type": "string" },
-        "endpoint": { "type": "string", "minLength": 1 }
-      },
-      "required": ["account", "switch_program", "endpoint"],
-      "additionalProperties": false
+      "oneOf": [
+        {
+          "description": "Dispatch account and terminal endpoint. Process evidence requires a matching target.",
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string"
+            },
+            "switch_program": {
+              "type": "string"
+            },
+            "endpoint": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "account",
+            "switch_program",
+            "endpoint"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "backend": {
+              "const": "attended"
+            }
+          },
+          "required": [
+            "backend"
+          ],
+          "additionalProperties": false
+        }
+      ]
     },
     "hosted_create": {
       "description": "D74 replay fence published durably before hosted create. The fingerprint covers the normalized approved launch account and UID. The request digest covers the exact launch payload bytes.",
       "type": "object",
       "properties": {
-        "command_id": { "type": "string", "minLength": 1 },
-        "thread_id": { "type": "string", "minLength": 1 },
-        "environment_id": { "type": "string", "minLength": 1 },
-        "target_fingerprint": { "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256" },
-        "request_sha256": { "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256" }
+        "command_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "thread_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "environment_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target_fingerprint": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+        },
+        "request_sha256": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+        }
       },
-      "required": ["command_id", "thread_id", "environment_id", "target_fingerprint", "request_sha256"],
+      "required": [
+        "command_id",
+        "thread_id",
+        "environment_id",
+        "target_fingerprint",
+        "request_sha256"
+      ],
       "additionalProperties": false
     },
     "hosted_turn": {
       "description": "D76 turn identity published before hosted dispatch for closeout.",
       "type": "object",
       "properties": {
-        "command_id": { "type": "string", "minLength": 1 },
-        "message_id": { "type": "string", "minLength": 1 }
+        "command_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message_id": {
+          "type": "string",
+          "minLength": 1
+        }
       },
-      "required": ["command_id", "message_id"],
+      "required": [
+        "command_id",
+        "message_id"
+      ],
       "additionalProperties": false
     },
     "dispatch_end": {
@@ -75,6 +130,24 @@
           "additionalProperties": false
         }
       ]
+    },
+    "pid": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "process_start": {
+      "type": "string",
+      "minLength": 1
+    },
+    "boot_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "consent": {
+      "enum": [
+        "confirmed",
+        "not_seen"
+      ]
     }
   },
   "required": [
@@ -85,11 +158,50 @@
     "dispatch_end"
   ],
   "additionalProperties": false,
-  "if": { "required": ["hosted_create"] },
+  "if": {
+    "required": [
+      "hosted_create"
+    ]
+  },
   "then": {
     "properties": {
       "target": false,
-      "dispatch_end": { "type": "null" }
+      "dispatch_end": {
+        "type": "null"
+      }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "target",
+          "dispatch_end"
+        ],
+        "properties": {
+          "target": {
+            "type": "object"
+          },
+          "dispatch_end": {
+            "type": "object",
+            "properties": {
+              "outcome": {
+                "const": "completed"
+              }
+            },
+            "required": [
+              "outcome"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "pid",
+          "process_start",
+          "boot_id"
+        ]
+      }
+    }
+  ]
 }

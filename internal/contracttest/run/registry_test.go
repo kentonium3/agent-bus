@@ -22,6 +22,7 @@ import (
 // Use only built-ins so the pre-extension baseline stays valid as parts register actions.
 func TestFrozenPendingSnapshot(t *testing.T) {
 	want := map[string]string{
+		"cl-launch-seat-workspace":           "harness:seated_workspace",
 		"cl-launch-new":                      "harness:fake_provider",
 		"cl-launch-resume":                   "harness:fake_provider",
 		"cl-launch-unsafe":                   "harness:fake_provider",
@@ -165,14 +166,15 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		}
 	}
 	wantHistogram := map[string]int{
-		"harness:relay": 23, "harness:relay_reset_count": 7, "harness:fake_provider": 17,
+		"harness:seated_workspace": 1,
+		"harness:relay":            23, "harness:relay_reset_count": 7, "harness:fake_provider": 17,
 		"store": 36, "harness:provider_handover": 2, "harness:proxy_start": 1,
 		"harness:rule_sweep_hold": 2, "harness:fault_injector": 1,
 		"harness:configure_historical_store": 4, "harness:file_inspect": 1,
 		"harness:migration_snapshot_inspect": 1, "harness:store_record_replace_member": 7,
 		"harness:store_record_members": 3,
 	}
-	if len(got) != 105 || !maps.Equal(histogram, wantHistogram) {
+	if len(got) != 106 || !maps.Equal(histogram, wantHistogram) {
 		t.Errorf("pending count %d, reason counts %v", len(got), histogram)
 	}
 }
