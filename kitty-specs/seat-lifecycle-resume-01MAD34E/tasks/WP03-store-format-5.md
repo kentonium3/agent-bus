@@ -166,7 +166,7 @@ Declare format 5 and the record, runtime and view shapes that every later WP wri
    - `Retirement *sessionRetirement json:"retirement"`, with `sessionRetirement{Cause string json:"cause"; At string json:"at"}`;
    - `ReturnedAt *string json:"returned_at"` (tasks.md D-2; WP04 writes it, WP05 reads it).
    Use no `omitempty` if WP01 made the members required-nullable (recommended there); otherwise follow WP01.
-3. `internal/membership/shapes.go:127-131` live `membership/sessions` shape: add `away` to the state enum (`strEnum("idle", "working", "away", "gone", "left", "retired")`) and the three members with the same required-ness. `retirement` is a closed object with `cause` in `{"rule", "deliberate"}` and `at` a timestamp.
+3. `internal/membership/shapes.go:127-131` live `membership/sessions` shape: add `away` to the state enum (`strEnum("idle", "working", "away", "gone", "left", "retired")`) and the four members with the same required-ness. `retirement` is a closed object with `cause` in `{"rule", "deliberate"}` and `at` a timestamp.
 4. `internal/core/types.go:5-18` `SessionView`: add `Away *AwayView json:"away,omitempty"` with `AwayView{Since string json:"since"; HeldUntil string json:"held_until"}` (data-model.md "Views and readers"). Recommended type name `AwayView`. WP04 populates it in `sessionView` (`internal/membership/sessions.go:155-170`), because `held_until` needs `AwayHold` from `adminsettings.go`, which WP04 creates. Do not create `adminsettings.go` here.
 5. `live()` and `departed()` (`internal/membership/sessions.go:17-18`, WP04's file) stay as they are: `away` is neither. Do not edit them.
 

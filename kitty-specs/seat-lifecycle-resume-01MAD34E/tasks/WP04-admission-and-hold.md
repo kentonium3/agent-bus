@@ -393,7 +393,7 @@ The widened join gate (`internal/api/pipeline.go:266-301`) must pass a `not_memb
 
 ### NFR-001: the windows stay constants (analyze F4, D-6)
 
-Add one small Go test beside `adminsettings.go`: no CLI flag, MCP tool schema or policy type names `AwayHold` or `ResumeWindow`, or their values. A source scan over `internal/cli`, `internal/wake/testdata/tool-schema-bundles.json` and the policy types is enough; no framework (lead m-uu656s921ouznn5o1yuj3u1hje). Write it red first by temporarily naming one in a flag. Quickstart row 23.
+Add one small Go test beside `adminsettings.go`: no CLI flag, MCP tool schema member or policy type member names or reads `AwayHold` or `ResumeWindow`. Match names and references, not values: the 72-hour commitment away limit (`internal/manager/ladder.go:23` `defaultAwayLimitSeconds`, `commitment_away_limit_seconds`) is a separate, configurable setting and must stay unchanged (NFR-001; analyze N1). A source scan over `internal/cli`, `internal/wake/testdata/tool-schema-bundles.json` and the policy types is enough; no framework (lead m-uu656s921ouznn5o1yuj3u1hje). Write it red first by temporarily naming one in a flag. Quickstart row 23.
 
 Also owned here: `internal/api/api.go` (`SessionGate`) and `internal/api/observe.go:53-54` (the log rule allowlist, which gains `away_hold`). D-2: an in-place return writes the session's `returned_at`.
 
@@ -402,6 +402,7 @@ Also owned here: `internal/api/api.go` (`SessionGate`) and `internal/api/observe
 - **Red first.** Write each Go test before its code and record the observed base failure in the commit message. Every test names the risk it guards, with one owning test per behaviour:
   - `advance` ordering and boundaries: membership;
   - the business-refusal survival and the rollback re-auth: pipeline;
+  - the windows stay constants (quickstart row 23, NFR-001): the small source-scan test beside `adminsettings.go`;
   - the timeout recheck: long poll;
   - restart: catch-up.
 - **Contract vectors this WP makes pass** (WP02 wrote them with pending markers; remove the marker for each one that passes here):

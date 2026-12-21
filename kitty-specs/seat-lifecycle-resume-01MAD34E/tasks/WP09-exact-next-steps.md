@@ -282,7 +282,7 @@ One owning Go test that proves SC-004: every command this mission returns parses
 - Every test names the risk it guards; keep one owning test per behaviour at the lowest useful layer.
 - **Red first.** The grammar test, the three supervisor tests and the replay test each fail on the WP08 base before the fix. Record the observed failure in the commit message.
 - **Vectors made pass here** (remove each pending marker WP02 placed for WP09): `msg-expired` and the command text in `msg-held-read` (slice 1); `wake-status-expired` and `wake-self-expired` (slice 4a); `seat-status-session-expired` (slice 4); and every vector reclassified for the `session_expired` text (`lease-expiry.json`, `store.json`, `http-common.json`, `join.json`, `governance-republish.json`). Find them with `grep -rl 'agent-bus session join' docs/design/*/vectors`.
-- Quickstart rows owned here: 18 and 19.
+- Quickstart rows owned here: 18 and 19, and the wake half of row 5.
 - Vector gates, as CI runs them:
 
 ```bash

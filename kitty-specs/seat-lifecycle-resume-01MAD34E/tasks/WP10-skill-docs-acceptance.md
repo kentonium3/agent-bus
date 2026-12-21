@@ -250,7 +250,7 @@ go run ./internal/buildgate/vectorgate --logical-time --bin "$TMP/agent-bus" --s
 **Validation**
 
 - [ ] CI green on three platforms; every gate passes with 0 harness gaps.
-- [ ] Quickstart rows 1–22 each have an owning check and a recorded result.
+- [ ] Quickstart rows 1–23 (with 6a, 11a and 11b) each have an owning check and a recorded result.
 - [ ] The M-1 handoff names an isolated scratch bus and never the live root.
 - [ ] agent-bus#257's state is recorded.
 

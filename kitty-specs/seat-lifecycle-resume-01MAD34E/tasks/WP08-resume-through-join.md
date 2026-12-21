@@ -321,7 +321,7 @@ Removing a rule-retired session is now an effect (rule → deliberate), so "the 
 - Every test names the risk it guards; keep one owning test per behaviour at the lowest useful layer.
 - **Red first.** Write each Go test and see it fail on the WP04 base before the fix: the CLI no-retransmission test, the exact-entry clearing test, and a membership test for the decision order (revoked base before cause, deliberate never resumes, window inclusive).
 - **Vectors made pass here** (WP02 wrote them with pending markers; remove each marker in this WP): `join-resume-away`, `join-resume-gone-cli`, `join-resume-retired-window`, `join-resume-retired-past-window`, `join-resume-slot-taken`, `join-resume-conversation-taken`, `join-resume-wrong-session`, `join-resume-revoked-base`, `join-resume-after-removal`, plus any reclassified K-7 and K-8 rows assigned to WP08 (`join.json`, `http-common.json`, `session.json`, `cli.json`, `cli-recovery.json`). Find them with `grep -rln 'join-resume-' docs/design/slice-1-contracts/vectors`.
-- Quickstart rows owned here: 11, 11a, 12, 13, 14, 15, 16.
+- Quickstart rows owned here: 11, 11a, 11b, 12, 13, 14, 15, 16.
 - Vector gate, as CI runs it:
 
 ```bash
