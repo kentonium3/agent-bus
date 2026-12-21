@@ -55,7 +55,7 @@
 | T038 | Wake notifications carry per-scope reminder lines | WP08 | |
 | T039 | Reproduce: `launch print` binds the current directory | WP09 | [P] |
 | T040 | Workspace source order (AD-8) and wake-config `workspace` | WP09 | |
-| T041 | Refusals `workspace_unknown`/`missing`/`mismatch`, warning `workspace_unverified` | WP09 | |
+| T041 | Refusals `workspace_unknown`/`missing`/`mismatch`, warning `workspace_unverified` | WP09 | *(Superseded 2026-12-20, lead ruling m-260g0loit6brcmb0iiaslj71ih: `workspace_mismatch` is dropped from this mission; agent-bus#238.)* |
 | T042 | Skill text: progress on assigned work uses `--relates-to` | WP09 | [P] |
 | T043 | Concepts and state-machine docs | WP10 | [P] |
 | T044 | Full suite on three platforms and the quickstart checklist | WP10 | |
@@ -185,7 +185,7 @@ T038 Wake notifications carry per-scope reminder lines (WP08)
 
 T039 Reproduce: `launch print` binds the current directory (WP09)
 T040 Workspace source order (AD-8) and wake-config `workspace` (WP09)
-T041 Refusals `workspace_unknown`/`missing`/`mismatch`, warning `workspace_unverified` (WP09)
+T041 Refusals `workspace_unknown`/`missing`/`mismatch`, warning `workspace_unverified` (WP09) *(Superseded 2026-12-20, lead ruling m-260g0loit6brcmb0iiaslj71ih: `workspace_mismatch` is dropped from this mission; agent-bus#238.)*
 T042 Skill text: progress on assigned work uses `--relates-to` (WP09)
 
 **Owns**: `internal/install/launchprint.go`, `internal/install/render.go`, `internal/install/wakeconfig.go`, `internal/install/launchprint_test.go`, `internal/install/skills/agent-bus/shared.md`, `internal/install/skills/agent-bus/claude.md`, `internal/install/skills/agent-bus/codex.md`.

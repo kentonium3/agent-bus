@@ -184,7 +184,7 @@ Choose and persist workspace using AD-8's authoritative order (FR-007; K-8).
 - Do not use an operator credential; reuse the existing conversation client/bearer API.
 - The earlier R-6 explicit-first proposal is superseded by plan.md AD-8 and the spec amendment.
 
-### Subtask T041 – Refusals `workspace_unknown`/`missing`/`mismatch`, warning `workspace_unverified`
+### Subtask T041 – Refusals `workspace_unknown`/`missing`/`mismatch`, warning `workspace_unverified` *(Superseded 2026-12-20, lead ruling m-260g0loit6brcmb0iiaslj71ih: `workspace_mismatch` is dropped from this mission; agent-bus#238.)*
 
 **Purpose**
 
@@ -193,6 +193,7 @@ Return honest workspace refusals and the unverified warning (FR-007, NFR-003; AD
 **Steps**
 
 1. Map explicit mismatch against a known bus seat to workspace_mismatch with WP01's catalogue next step and no launch command.
+   - **Amended 2026-12-20 (lead ruling m-260g0loit6brcmb0iiaslj71ih):** `workspace_mismatch` is dropped from this mission. Attended seats have `seat: null` until mission C creates seats, so the check could never fire, and mission C enforces it (agent-bus#238). An explicit `--workspace` is used as given. With the bus unreachable it carries no warning: `workspace_unverified` applies only to the fallback to the recorded workspace. Skip this step.
 2. Map absent allowed workspace sources to workspace_unknown, including unavailable lookup with no recorded fallback.
 3. Require the selected path to exist and be a directory; otherwise return workspace_missing without replacing it with cwd.
 4. Return workspace_unverified for recorded fallback after unavailable lookup; plain TextOutput writes it to stderr before command output.
@@ -251,7 +252,7 @@ Make reported assigned-work progress count under the existing inactivity rule (F
 - Every test names the risk it guards; keep one owning test per behaviour at the lowest useful layer.
 - Contracts and vectors define the surface first (P2). Do not duplicate shape checks in several packages.
 - Budget layers before coding: reproduce-first host launch-print fixture; source-selection/refusal table rows; existing rendering/secret-output ratchets; skill text assertion.
-- Quickstart rows proved here: launch print --resume from unrelated directory; mismatch/unknown/missing/unreachable cases; all three --relates-to skill variants.
+- Quickstart rows proved here: launch print --resume from unrelated directory; mismatch/unknown/missing/unreachable cases; all three --relates-to skill variants. *(Superseded 2026-12-20, lead ruling m-260g0loit6brcmb0iiaslj71ih: `workspace_mismatch` is dropped from this mission; agent-bus#238.)*
 - Use deterministic clocks and controlled fake responses for timers and interleavings. Do not add retries to hide failures.
 - Run `go test -count=1 ./internal/install` and K-8 launch vectors through `./internal/contracttest/run`.
 - Retain existing host-shell literal argv/failed-directory-change tests and secret-output checks; do not duplicate their coverage.
@@ -283,8 +284,8 @@ Counted reviewer: Codex `gpt-6.2-astra`, on the implementing host (research.md R
 - Check the requirement evidence and exact owned-file boundary against tasks.md.
 - Check base-failure evidence for every reproduce-first case; passing only after the fix is insufficient.
 - Check current-policy grants, admission and credential boundaries remain enforced where relevant.
-- Trace all AD-8 branches: authoritative bus workspace, explicit match/mismatch, confirmed no seat, unavailable lookup and recorded fallback.
-- Require unknown/missing/mismatch refusal code and next step, no printed launch line, and workspace_unverified before plain command output.
+- Trace all AD-8 branches: authoritative bus workspace, explicit match/mismatch, confirmed no seat, unavailable lookup and recorded fallback. *(Superseded 2026-12-20, lead ruling m-260g0loit6brcmb0iiaslj71ih: `workspace_mismatch` is dropped from this mission; agent-bus#238.)*
+- Require unknown/missing/mismatch refusal code and next step, no printed launch line, and workspace_unverified before plain command output. *(Superseded 2026-12-20, lead ruling m-260g0loit6brcmb0iiaslj71ih: `workspace_mismatch` is dropped from this mission; agent-bus#238.)*
 - Check no operator credential is assumed and no bearer is printed; missing/expired conversation session is unavailable.
 - Check every assigned-work progress instruction/example in shared/Claude/Codex text uses --relates-to and inactivity code remains unchanged.
 - Apply the two-round cap. If Codex is unavailable, park and tell the lead; do not substitute a cheaper-model approval.

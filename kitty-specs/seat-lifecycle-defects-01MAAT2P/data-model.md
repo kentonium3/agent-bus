@@ -33,7 +33,7 @@ Neither predicate needs project standing.
 
 ## Stale-standing reference
 
-- **In a refusal that still depends on standing** (participant gate only): the refusal message names the session, role and scope whose acknowledgement is stale, e.g. `Session s-… (worker) has not acknowledged the current directive for program:<P>.` The same values appear in `data.stale: [{session, role, scope}]`.
+- **In a refusal that still depends on standing** (participant gate only): the refusal message names the session, role and scope whose acknowledgement is stale, e.g. `Session s-… (worker) has not acknowledged the current directive for program:<P>.` The same values appear in `data.stale: [{session, role, scope}]`. *(Superseded 2026-12-20, FR-005 amendment in spec.md: the stale party goes only in `data.stale`; the catalogue message is fixed text.)*
 - **In the `acknowledgement_stale` warning**: `{code, message}` only, with the fixed catalogue text that points to `session status` (warnings carry only catalogue messages).
 - **In `session status`**: a new `stale_acknowledgements: [{scope, next_step}]` lists each of the caller's stale scopes with the exact inspect command. `attach` reads it to put the per-scope reminder into wake notifications.
 
@@ -53,6 +53,8 @@ Neither predicate needs project standing.
 2. No bus seat: an explicit `--workspace` is used and written to the wake config's new optional `workspace` field (an absolute path). Otherwise the recorded `workspace` is used. Otherwise the command refuses with `workspace_unknown`.
 3. The bus cannot be asked: the recorded wake-config workspace is used, with a `workspace_unverified` warning.
 4. The chosen path must exist and be a directory, or the command refuses with `workspace_missing`. The current directory is never a source.
+
+**Amended 2026-12-20 (lead ruling m-260g0loit6brcmb0iiaslj71ih):** `workspace_mismatch` is dropped from this mission. Attended seats have `seat: null` until mission C creates seats, so the check could never fire, and mission C enforces it (agent-bus#238). An explicit `--workspace` is used as given. With the bus unreachable it carries no warning: `workspace_unverified` applies only to the fallback to the recorded workspace.
 
 ## Channel confirmation (process-local) and server launch challenge
 

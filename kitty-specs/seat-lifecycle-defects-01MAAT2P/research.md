@@ -40,7 +40,7 @@
 
 **Inferred, for the 12-18 incident (#231 comment).** The seat was woken and could read project messages, but any reply was refused for its own stale acknowledgement by `requireStanding`. From the lead's side, "nothing comes back". The fix therefore needs the caller gate removed, not only the assignee gate.
 
-**Decision (AD-4, AD-5).** Remove project acknowledgement from every gate. For program scope, keep deliveries addressed to the seat visible and acknowledgeable, and keep the gate on program send, reply and history. Refusals that remain carry `stale: [{session, role, scope}]` in their data and name the party in the message.
+**Decision (AD-4, AD-5).** Remove project acknowledgement from every gate. For program scope, keep deliveries addressed to the seat visible and acknowledgeable, and keep the gate on program send, reply and history. Refusals that remain carry `stale: [{session, role, scope}]` in their data and name the party in the message. *(Superseded 2026-12-20, FR-005 amendment in spec.md: the stale party goes only in `data.stale`; the catalogue message is fixed text.)*
 - *Alternative*: keep the caller gate but wake the seat with an instruction. Rejected by the 12-18 ruling: the seat would still be paused until it acknowledged.
 - *Alternative*: ungate program send and history too. Not chosen because the ruling concerns processing the lead's instructions, not publishing into a program. It is a one-gate change if the lead wants it.
 

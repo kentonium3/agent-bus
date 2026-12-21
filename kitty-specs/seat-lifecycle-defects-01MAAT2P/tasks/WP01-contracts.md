@@ -227,7 +227,7 @@ Separate program recipient visibility from active participation (FR-003, FR-005;
 2. Specify admitted recipient as live lease plus admission, with no project or program acknowledgement condition.
 3. Specify participant as admitted recipient plus current program acknowledgement for the caller of send, reply and history.
 4. Add delivery/list/read/ack cases for messages sent after staleness via direct, qualified-role and broadcast addressing.
-5. Pin remaining `acknowledgement_required` data as `stale: [{session, role, scope}]` and require the same party in the message.
+5. Pin remaining `acknowledgement_required` data as `stale: [{session, role, scope}]` and require the same party in the message. *(Superseded 2026-12-20, FR-005 amendment in spec.md: the stale party goes only in `data.stale`; the catalogue message is fixed text.)*
 6. Pin reply target concealment, the caller's own refusal exception and program-change notices to stale-project recipients.
 
 **Files**
@@ -287,8 +287,8 @@ Pin terminal attach output, workspace choice and one-prompt confirmation (FR-006
 
 1. Extend attach surface prose and the existing channel payload definition with one final refusal containing code, message and next_step before exit 2.
 2. Pin stderr to `agent-bus: <code>: <message> Next: <next_step>` and a bounded handshake wait.
-3. Amend D83 and launch vectors: authoritative bus workspace, explicit mismatch refusal, local record only on the allowed branches, never current directory.
-4. Add optional wake-config workspace and catalogue workspace_unknown, workspace_missing, workspace_mismatch and workspace_unverified.
+3. Amend D83 and launch vectors: authoritative bus workspace, explicit mismatch refusal, local record only on the allowed branches, never current directory. *(Superseded 2026-12-20, lead ruling m-260g0loit6brcmb0iiaslj71ih: `workspace_mismatch` is dropped from this mission; agent-bus#238.)*
+4. Add optional wake-config workspace and catalogue workspace_unknown, workspace_missing, workspace_mismatch and workspace_unverified. *(Superseded 2026-12-20, lead ruling m-260g0loit6brcmb0iiaslj71ih: `workspace_mismatch` is dropped from this mission; agent-bus#238.)*
 5. Amend D93: first check prompts once; deadlines/rejoins do not prompt; matching answer confirms; wrong/late answers retain existing behaviour.
 6. Document server launch challenge refresh after every binding independently from local channel confirmation.
 
