@@ -20,7 +20,7 @@
   "work_packages": {
     "WP01": {
       "actor": "claude",
-      "agent": "claude:claude-fable-5-2:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -30,9 +30,11 @@
       "last_transition_at": "2026-12-21T22:49:02.912438+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Contracts C-1 to C-17 and D110 at ba16d1d9. Five vectors are active with 'Expected red until WPnn.' notes for the coverage gate; 26 are held back with ci: false. Two out-of-map edits approved by the lead."
+        "Contracts C-1 to C-17 and D110 at ba16d1d9. Five vectors are active with 'Expected red until WPnn.' notes for the coverage gate; 26 are held back with ci: false. Two out-of-map edits approved by the lead.",
+        "Changes requested, round 1 (Fable 5.2): R1-1 slice-5 enums, R1-2 literal; notes R1-3 to R1-10"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP01-contracts/review-cycle-1.md",
         "reference": "review-cycle://seat-entry-point-01MACZKV/WP01-contracts/review-cycle-1.md",
@@ -40,15 +42,15 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 2871280,
-      "shell_pid_created_at": "1797892636.21",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done",
-        "T006": "done"
+        "T001": "planned",
+        "T002": "planned",
+        "T003": "planned",
+        "T004": "planned",
+        "T005": "planned",
+        "T006": "planned"
       }
     },
     "WP02": {
