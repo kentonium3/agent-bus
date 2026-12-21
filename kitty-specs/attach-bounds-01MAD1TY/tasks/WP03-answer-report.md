@@ -203,6 +203,10 @@ The WP01 review approved the contract with notes. Fold these in here, first, bef
 3. **Vector `attach-answer-stale`.** Add a `wait` of 3 seconds between the stale answer and `server_stop`. Without it, a listener that wrongly starts readiness could pass, because its first report races the stop.
 4. Regenerate the freeze-row and slice-4b pins, run `contract-test validate`, and check that only those rows and hashes moved.
 
+## Addition (2026-12-21, orchestrator: more call sites)
+
+`runCandidate` is also called from `internal/wake/{attach,timers,supervisor,notify}_test.go`, which T012 missed. Out-of-map edits are allowed there, and in any other existing test, but only to state the expected outcome of an answer or to follow a changed local-state method. Give every call its real expected outcome, with no silent default, and keep all other assertions.
+
 ## Definition of Done
 
 - [ ] The four outcomes match the table exactly, within 3 seconds.
