@@ -54,14 +54,26 @@
                       ]
                     },
                     "reason": {
-                      "type": "string",
-                      "minLength": 1
+                      "enum": [
+                        "held",
+                        "never_joined",
+                        "session_resumable",
+                        "resume_window_expired",
+                        "process_alive",
+                        "completed_dispatch_absent",
+                        "evidence_unknown",
+                        "session_removed_or_revoked"
+                      ]
+                    },
+                    "identity_resumed": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "seat",
                     "action",
-                    "reason"
+                    "reason",
+                    "identity_resumed"
                   ],
                   "additionalProperties": false
                 }

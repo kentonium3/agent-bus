@@ -383,6 +383,11 @@
                   "when": "Render start",
                   "expect": "runs_on unix-node, shell posix, profile_prefix XDG_CONFIG_HOME=/profiles/team/config XDG_STATE_HOME=/profiles/team/state. Command equals that prefix, one space and agent-bus start --seat desk."
                 },
+                "posix-spaces": {
+                  "given": "desk on unix-node with config_home /profiles/Team Config and state_home /profiles/Team State",
+                  "when": "Render start",
+                  "expect": "runs_on unix-node, shell posix, profile_prefix XDG_CONFIG_HOME='/profiles/Team Config' XDG_STATE_HOME='/profiles/Team State'. Command equals that prefix, one space and agent-bus start --seat desk."
+                },
                 "powershell": {
                   "given": "desk on win-node with config_home C:\\Team Config and state_home C:\\Team State",
                   "when": "Render start",

@@ -2755,7 +2755,7 @@
         },
         "profile_prefix": {
           "type": "string",
-          "pattern": "^(?:$|XDG_CONFIG_HOME=.+ XDG_STATE_HOME=.+|\\$env:XDG_CONFIG_HOME='(?:[^']|'')+'; \\$env:XDG_STATE_HOME='(?:[^']|'')+';)$"
+          "pattern": "^(?:$|XDG_CONFIG_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') XDG_STATE_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+')|\\$env:XDG_CONFIG_HOME='(?:[^']|'')+'; \\$env:XDG_STATE_HOME='(?:[^']|'')+';)$"
         },
         "command": {
           "type": "string",
@@ -2789,7 +2789,7 @@
             "then": {
               "properties": {
                 "command": {
-                  "pattern": "^XDG_CONFIG_HOME=.+ XDG_STATE_HOME=.+ agent-bus "
+                  "pattern": "^XDG_CONFIG_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') XDG_STATE_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') agent-bus "
                 },
                 "profile_prefix": {
                   "pattern": "^XDG_CONFIG_HOME="
@@ -2848,7 +2848,7 @@
               },
               "profile_prefix": {
                 "type": "string",
-                "pattern": "^(?:$|XDG_CONFIG_HOME=.+ XDG_STATE_HOME=.+|\\$env:XDG_CONFIG_HOME='(?:[^']|'')+'; \\$env:XDG_STATE_HOME='(?:[^']|'')+';)$"
+                "pattern": "^(?:$|XDG_CONFIG_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') XDG_STATE_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+')|\\$env:XDG_CONFIG_HOME='(?:[^']|'')+'; \\$env:XDG_STATE_HOME='(?:[^']|'')+';)$"
               },
               "command": {
                 "type": "string",
@@ -2906,7 +2906,7 @@
                   "then": {
                     "properties": {
                       "command": {
-                        "pattern": "^XDG_CONFIG_HOME=.+ XDG_STATE_HOME=.+ agent-bus "
+                        "pattern": "^XDG_CONFIG_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') XDG_STATE_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') agent-bus "
                       },
                       "profile_prefix": {
                         "pattern": "^XDG_CONFIG_HOME="

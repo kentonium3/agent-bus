@@ -56,8 +56,13 @@ The live test requires a separate operator run.
 
 D110 freezes the entry contracts before the product work. The test indexes
 name the owning work package. Parked slice-4 cases carry `ci: false`. The
-delegated codes retain literal CI assertions. A product run before the owner
-lands can fail. A missing case never counts as a pass.
+delegated codes retain literal CI assertions. Five vectors stay active and are expected red until their owners land:
+
+- WP04 owns `entry-live-adoption`.
+- WP06 owns `cl-launch-seat-workspace`, `entry-repo-unknown`,
+  `entry-foreign-directory` and `entry-seated-mismatch`.
+
+The other 26 D110 vectors are held back. A missing case never counts as a pass.
 
 The native fixture action follows the fixed-test driver used for hosted
 create. It selects the owning test by vector id, passes the candidate path

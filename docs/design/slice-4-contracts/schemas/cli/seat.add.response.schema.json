@@ -63,7 +63,7 @@
               "launch_line": {
                 "type": "string",
                 "minLength": 1,
-                "pattern": "^(XDG_CONFIG_HOME=.+ XDG_STATE_HOME=.+ |\\$env:XDG_CONFIG_HOME='(?:[^']|'')+'; \\$env:XDG_STATE_HOME='(?:[^']|'')+'; )?agent-bus start --seat [a-z][a-z0-9-]{0,47}$"
+                "pattern": "^(XDG_CONFIG_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') XDG_STATE_HOME=(?:[A-Za-z0-9_./:@%+=,-]+|'(?:[^'\\r\\n]|'\\\\'')+') |\\$env:XDG_CONFIG_HOME='(?:[^']|'')+'; \\$env:XDG_STATE_HOME='(?:[^']|'')+'; )?agent-bus start --seat [a-z][a-z0-9-]{0,47}$"
               },
               "conversation": {
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"

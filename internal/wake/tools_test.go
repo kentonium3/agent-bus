@@ -208,7 +208,7 @@ func TestToolArguments(t *testing.T) {
 		{"message_send", `{"kind":"question","to":["role:lead"],"body":"hello"}`, true},
 		{"message_reply", `{"reply_to":"m-` + zeroID + `","body":"hello"}`, true},
 		{"message_delivery", `{"message":"m-` + zeroID + `"}`, true},
-		{"message_read", `{"limit":1.0,"wait_seconds":6e0,"after":9007199254790993}`, true},
+		{"message_read", `{"limit":1.0,"wait_seconds":6e0,"after":9007199254740993}`, true},
 		{"message_read", `{"limit":1.1}`, false},
 		{"message_read", `{"wait_seconds":61}`, false},
 		{"message_read", `{"limit":"2"}`, false},
@@ -767,10 +767,10 @@ func TestToolWireIdentityAndBoundReplay(t *testing.T) {
 	client := cli.NewClient(local, nil)
 	peer := bindToolPeer(t, client, conversation, sessionID)
 
-	assertToolResult(t, readToolCall(t, peer, "message_read", object{"kind": "question", "limit": 2, "after": json.Number("9007199254790993"), "wait_seconds": 1}), contract.CodeOK)
+	assertToolResult(t, readToolCall(t, peer, "message_read", object{"kind": "question", "limit": 2, "after": json.Number("9007199254740993"), "wait_seconds": 1}), contract.CodeOK)
 	get := take()
 	cliToolWire(t, "", contract.CodeOK, "message", "read", "--conversation", conversation, "--kind", "question",
-		"--limit", "2", "--after", "9007199254790993", "--wait", "1")
+		"--limit", "2", "--after", "9007199254740993", "--wait", "1")
 	equal("GET", take(), get)
 	if get.key != "" || get.body != "" || get.authorization == "" {
 		t.Fatal("GET used an unexpected body, key or authorization")

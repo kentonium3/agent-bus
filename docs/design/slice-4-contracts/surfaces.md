@@ -27,17 +27,29 @@ until reported). `readiness` in the seat view is the bound session's latest
 readiness observation, or null.
 
 **`seat.configure`** (operator). Checks: project and role exist in the
-published policy (`not_found`). The supported configuration pairs are
+published policy (`not_found`). The terminal and hosted configuration pairs are
 `(terminal, claude_code)`, `(hosted, claude_code)` and `(hosted, codex)`.
 Terminal/Codex returns `unsupported` with `data.supported` `["claude_code"]`
 (kentonium3/agent-bus#118). The existing seat view and menu show the saved
-pair. A new seat is created `vacant`; giving
-`workspace` approves it. The same configuration again is `unchanged`. **The
-first workspace:** on a `vacant` seat whose `workspace` is null, the same
-configuration plus `workspace` sets it (`ok`); this is how the operator answers
-the start's workspace choice. Any other difference is `state_conflict`,
-including a different workspace once one is approved. `remove: true` retires a `vacant` seat;
-any other state is `state_conflict`; an unknown seat is `not_found`.
+pair. A new seat starts `vacant`. Supplying `workspace` approves it.
+On creation, omitted `autostart` defaults to false and omitted `role_approval`,
+`operator_profile` and `conversation_ref` default to null.
+
+On an existing seat, `machine`, `backend` and `provider` are fixed. Only a
+`vacant` seat may change `project`, `role`, `autostart`, `role_approval`,
+`operator_profile` or an unbound `conversation_ref`, or fill a null
+`workspace`. An approved workspace is fixed. In `starting`, `ready`, `paused`,
+`uncertain` or `retired`, configuration changes return `state_conflict`.
+An identical configuration returns `unchanged` in any state.
+
+Omitting `workspace`, `autostart`, `role_approval`, `operator_profile` or
+`conversation_ref` keeps its stored value, except that changing project or role
+always clears the old approval. Approve the new scope in a subsequent configure.
+Explicit `role_approval: true` records approval for a role requiring it and
+`false` clears it. An explicit null clears the operator profile or unbound
+conversation. Replacing or clearing a bound conversation returns `state_conflict`.
+`remove: true` retires a vacant seat. Removal in any other state returns
+`state_conflict`, and removal of an unknown seat returns `not_found`.
 
 `seat.start` is a keyed operator write. An unknown or retired seat returns
 `not_found`. `mode: resume` reuses the saved conversation and requires its
@@ -415,6 +427,8 @@ Write the outstanding journal under the launch lock. Release the lock before
 spawning. A completed dispatch identifies the provider by pid, process start
 and boot id. The attended target has no tmux endpoint. A different start stamp
 or boot proves absence. A denied probe is unknown and cannot release the launch.
+Pre-upgrade journals lack `pid`, `process_start` and `boot_id`: until the seat
+restarts, treat their evidence as `unknown` and leave the reservation in place.
 A known foreground exit uses pinned explicit stop with completed dispatch and
 absent process, even while the lease is current. Terminating just the launcher
 leaves the provider observable.
@@ -462,6 +476,8 @@ The provisioning checkpoint is unnecessary for this read.
 
 `GET /v1/seat/questions?seat=S` and `seat questions --seat S` return
 `questions`. A session may read its own seat. An operator may read any seat.
+All four current question kinds (`approval`, `workspace`, `late_launch` and
+`session_lost`) require operator approval.
 A question has id, seat, kind, prompt, numbered choices and since. Intent
 questions use the intent id. A seat condition uses `<seat>:<launch_id>`.
 Repeated reads preserve id and since. Approval and workspace come from a

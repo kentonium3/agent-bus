@@ -606,18 +606,21 @@ Windows enable and disable return `unsupported` and name #254.
 
 Run waits for the endpoint at five-second intervals for up to five minutes.
 Only marked seats on this machine are considered. Each result identifies
-the seat, action and reason. Return after dispatch without waiting for readiness.
+the seat, final action, reason for the matching AD-6 row and `identity_resumed`
+(true only when this run resumes the existing identity). After a pinned stop,
+report `completed_dispatch_absent` and the action taken on reread.
+Return after dispatch without waiting for readiness.
 
-| First matching condition | Action |
-|---|---|
-| Held, including starting or uncertain | Leave. |
-| Vacant, never joined | Start new with the recorded conversation. |
-| Vacant, eligible away, gone or rule-retired session | Resume. |
-| Vacant, past the seven-day window | Record a fresh conversation, start new and report the lost identity. |
-| Starting, ready or uncertain with a live provider | Leave. |
-| Completed dispatch on an earlier boot, or completed and absent on this boot | Pin explicit stop to launch and epoch, reread and decide again. A current lease does not block this stop. |
-| Unknown probe or outstanding, missing or corrupt journal | Leave. The question names the exact inspection command. |
-| Deliberate removal or revocation | Leave. Present the session_lost question. |
+| First matching condition | Action | Reason |
+|---|---|---|
+| Held, including starting or uncertain | Leave. | `held` |
+| Vacant, never joined | Start new with the recorded conversation. | `never_joined` |
+| Vacant, eligible away, gone or rule-retired session | Resume. | `session_resumable` |
+| Vacant, past the seven-day window | Record a fresh conversation, start new and report the lost identity. | `resume_window_expired` |
+| Starting, ready or uncertain with a live provider | Leave. | `process_alive` |
+| Completed dispatch on an earlier boot, or completed and absent on this boot | Pin explicit stop to launch and epoch, reread and decide again. A current lease does not block this stop. | `completed_dispatch_absent` |
+| Unknown probe or outstanding, missing or corrupt journal | Leave. The question names the exact inspection command. | `evidence_unknown` |
+| Deliberate removal or revocation | Leave. Present the session_lost question. | `session_removed_or_revoked` |
 
 M1 on Linux and M4 on macOS check survival after runner exit, unit stop and
 disable. Rerun leaves live providers alone. The native checks also cover boot

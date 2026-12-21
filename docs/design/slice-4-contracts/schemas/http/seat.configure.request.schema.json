@@ -91,6 +91,25 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "autostart": {
+            "const": true
+          }
+        },
+        "required": [
+          "autostart"
+        ]
+      },
+      "then": {
+        "properties": {
+          "backend": {
+            "const": "terminal"
+          }
+        }
+      }
     }
   ]
 }
