@@ -32,7 +32,8 @@
       "notes": [
         "Contracts C-1 to C-17 and D110 at ba16d1d9. Five vectors are active with 'Expected red until WPnn.' notes for the coverage gate; 26 are held back with ci: false. Two out-of-map edits approved by the lead.",
         "Changes requested, round 1 (Fable 5.2): R1-1 slice-5 enums, R1-2 literal; notes R1-3 to R1-10",
-        "Round 2 at e6edd175: R1-1 to R1-10 folded, slice-5 enums per lead ruling"
+        "Round 2 at e6edd175: R1-1 to R1-10 folded, slice-5 enums per lead ruling",
+        "Approved with notes, round 2 (Claude Fable 5.2 reviewing Codex gpt-6.2-astra, 2026-12-21). Carried: WP05 defines 'bound' conversation_ref in one clause, and its clear-role test asserts that a role change with role_approval true still clears approval; WP08 adds one known-limitation line (a pinned-stop reread landing on past-window reports completed_dispatch_absent)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
