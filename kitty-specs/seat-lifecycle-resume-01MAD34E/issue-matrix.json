@@ -11,6 +11,18 @@
       "title": "Seat lifecycle: resume instead of rejoin (d1)",
       "verdict": "in-mission",
       "wp": "WP04"
+    },
+    "#243": {
+      "evidence_ref": "Context only: agent-bus PR 243 (commitments and the absence ladder) is already merged on this mission's base 218db550. The bare form appears only in WP07's no-bare-reference instruction.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
     }
   },
   "schema_version": 1
