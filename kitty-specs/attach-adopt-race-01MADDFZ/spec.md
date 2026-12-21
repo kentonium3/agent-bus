@@ -73,7 +73,7 @@ A conflict with no unfinished acknowledgement behind it is a genuine refusal. `a
 
 1. **Given** no unfinished acknowledgement for this conversation, **When** the bus reports a conflict, **Then** `attach` exits with the same code and terminal report as today, no later than today.
 2. **Given** an unfinished acknowledgement that belongs to another conversation or another join intent, **When** the bus reports a conflict, **Then** `attach` treats it as a real conflict.
-3. **Given** `attach` is waiting, **When** the record settles as refused and no session was saved, **Then** `attach` stops waiting and handles the conflict as today.
+3. **Given** `attach` is waiting, **When** the acknowledgement is refused for good and no session was saved, **Then** `attach` stops waiting and handles the conflict as today.
 
 ---
 
@@ -99,6 +99,7 @@ When the acknowledging process died before saving, nothing will finish the save 
 - The role choice moved to a newer join intent while a poll for the old one was in flight: `attach` follows the newer intent, and waits on its acknowledgement.
 - Another client profile on the same machine is waiting for the same conversation reference: its wait is not reported.
 - The acknowledging process finishes just as `attach` checks: a saved session always wins over the record.
+- One acknowledgement for the join was refused and another is still unfinished: `attach` waits on the unfinished one.
 - The replay is slow or fails with an unknown outcome: the state moves between "saving" and "needs action"; the notification is not repeated for the same record.
 - The acknowledgement was sent through `attach`'s own tool: the same rules apply.
 - The record or the wait file cannot be read, or is unsafe: existing local-state refusals apply; `attach` does not guess.
@@ -119,6 +120,8 @@ When the acknowledging process died before saving, nothing will finish the save 
 | FR-007 | Notify once with the replay command | As an agent, I want each `attach` process to send one channel notification per stuck record, containing the exact command that replays the acknowledgement, so that I can recover without help. | High | Open | [build] | no — no such notification exists today |
 | FR-008 | Local wake status shows the wait | As an agent or operator on the same machine and client profile, I want `agent-bus wake status --conversation C` to report the wait with a code, the conversation, the deadline and any needed command. | High | Open | [build] | no — today the command reports a missing credential |
 | FR-009 | No stale wait reported | As an agent, I want a wait that has ended, passed its deadline or lost its `attach` process never to be reported. | High | Open | [build] | no — paired with FR-008 on the same fixture, which must report the live wait |
+| FR-011 | Ignore a refused acknowledgement | As an agent, I want `attach` to tell an old refused acknowledgement from a live one by a refusal mark stored on its record, never by time, so that a real conflict is not hidden. | High | Open | [build] | no — records carry no such mark today |
+| FR-012 | The mark is never wrong about a live send | As an agent, I want the refusal mark cleared on disk before the first byte of any new send of that acknowledgement, and written before its refusal is returned, so that `attach` never gives up on a live acknowledgement. | High | Open | [build] | no — no such mark exists today |
 | FR-010 | Contract records the change | As a reader, I want the wake channel and wake status contract, the catalogue and the vectors to state the new behaviour, under freeze row D113. | Medium | Open | [build] | no — the contract validators fail until the row, schema and vectors agree |
 
 ### Non-Functional Requirements
