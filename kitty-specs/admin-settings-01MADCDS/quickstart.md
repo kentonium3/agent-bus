@@ -9,5 +9,5 @@ Use a scratch root and a candidate binary. Never run these against the live bus.
 5. **Migration:** migrate a copy of a format 6 store with two differing projects. Compare effective values and acknowledgement standing before and after.
 6. **Leftover file:** put a different `admin-settings.json` beside a format 6 store and migrate. Expect it renamed aside and both paths reported.
 7. **Restore:** interrupt a restore after the store is replaced, then start. Expect a refusal that names the restore command. Rerun the restore, then start.
-8. **Old export:** publish a version 2 export. Expect every obsolete member and a convert command. Run it and publish the result.
+8. **Old export:** publish a version 2 export. Expect every obsolete member and a convert command. Run it, plan the converted file, then publish it with the digest and revision that plan returned.
 9. **Surfaces:** `agent-bus --help` lists no admin command. `agent-bus --help admin` lists them all.

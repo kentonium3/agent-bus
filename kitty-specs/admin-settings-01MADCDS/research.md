@@ -90,3 +90,18 @@ Codex `gpt-6.2-astra`, xhigh, read-only, 2026-12-21, on `312ca7a9`. Author: Clau
 | N6 Correct plan and status commands | Folded into AD-11 |
 | N7 Scan every everyday command's options | Folded into AD-12 |
 | N8 Seed settings once per scratch root | Folded into AD-13 |
+
+## R-13 Post-plan review, round 2
+Codex `gpt-6.2-astra`, xhigh, read-only, 2026-12-21, on `0abf75bf`, fixes only. Verdict: REJECT, 2 blockers. Resolved: B5, B6, B7, N4, N5, N8. Partly: B1, B2, B3, B4, N1, N2, N3, N6, N7.
+
+| Finding | Disposition |
+|---|---|
+| **Blocker, B3:** a launch that never binds keeps its reservation, so counting it everywhere blocks the role for good | Fixed in AD-2: the claim expires at the launch deadline, and the evidence stays |
+| **Blocker, B4:** crash cases while writing or clearing the record, a damaged stage with no way out, and which refusal comes first | Fixed in AD-7 and AD-10 |
+| B1 and N2: the accepted gaps were understated | Text corrected in AD-4, AD-5 and spec A-3 |
+| B2: a saved result must still show current timers (D103) | Fixed in AD-4 |
+| N1: hosted attach drops the recovery data | Fixed in AD-9 |
+| N3, N6, N7 | Folded into AD-1, quickstart and surfaces, and AD-12 |
+| Compact and the shared encoder | Folded into AD-7 and AD-6 |
+
+These fixes have had no independent review. The lead decides how they close.

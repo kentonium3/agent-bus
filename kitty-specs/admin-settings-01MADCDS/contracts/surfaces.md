@@ -21,8 +21,8 @@ IC-01 turns these into schemas and vectors. Shapes not listed are unchanged.
 | `controller snapshot`, manifest | Gains `admin_settings {sha256, size}` |
 | `controller start`, when it would stop a running controller | May refuse `admin_settings_invalid` before stopping anything |
 | `install apply` | Carries the migration's own refusal and its `superseded[]` |
-| `controller restore` | Resumes a pending restore without a new confirmation; refuses another snapshot while one is pending |
-| Over-limit refusals | Gain `limit`, `occupancy`, `source: "admin_settings"` |
+| `controller restore` | Resumes a pending restore without a new confirmation; refuses another snapshot while one is pending; asks for a new confirmation if its stage is damaged |
+| Over-limit refusals | Gain `limit`, `occupancy`, `source: "admin_settings"`. Exception: a rule-retired resume keeps mission B's `not_member` / `session_retired` |
 | `program.status`, `program.configure` | Lose `floors` |
 | Session join view | Keeps the effective `limit` and `capacity` |
 | `governance.acknowledge`, `session.refresh`, `session.join` | No shape change |
@@ -33,9 +33,9 @@ IC-01 turns these into schemas and vectors. Shapes not listed are unchanged.
 |---|---|---|---|
 | `admin_settings_invalid` | start, restart, `settings check` | `failures[]` | `controller settings check --root <R>`; after editing the listed members; for `unsafe_mode`, the OS repair command |
 | `admin_settings_missing` | start | `path` | `controller settings init --root <R>` |
-| `admin_setting_in_export` | plan, publish, `program.configure` | `members[]`, `required_version` for exports | The CLI adds the convert command for exports |
+| `admin_setting_in_export` | plan, publish, `program.configure` | `members[]`, `required_version` for exports | The CLI adds the convert command for exports. An `--attempt` retry has no file name, so it gets the command without a path |
 | `role_owner_ambiguous` | `commitment.create` | `limit_not_one`, `occupancy_above_one` | `--owner-seat` form when the holder has a known seat |
-| `state_conflict` (existing) | start, `settings init`, migrate, while a restore is unfinished | `pending: "restore"` | The restore command |
+| `state_conflict` (existing) | start, `settings init`, migrate, compact, while a restore is unfinished | `pending: "restore"` | The restore command |
 
 - Start refusals exit 2.
 - The first two codes are local. Only the third and fourth join the CLI's accepted server codes.

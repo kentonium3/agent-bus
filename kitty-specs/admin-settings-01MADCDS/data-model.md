@@ -22,8 +22,8 @@ Shape, bounds and failure reasons follow the design's "The file" section. The sc
 
 | File | Written by | Meaning |
 |---|---|---|
-| `admin-settings.superseded-<sha12>.json`, with a suffix if taken | migrate | A different file found at the cutover. Never read, overwritten or deleted by the bus |
-| `restore.pending.json` | restore | Durable record of a confirmed restore (plan AD-7). Blocks start, `settings init` and migrate |
+| `admin-settings.superseded-<sha12>.json`, with a suffix if taken | migrate | A different file found at the cutover. Never used as active settings, overwritten or deleted by the bus |
+| `restore.pending.json` | restore | Durable record of a confirmed restore (plan AD-7). Blocks start, `settings init`, migrate and compact |
 
 ## Store format 7
 
@@ -58,7 +58,7 @@ Shape, bounds and failure reasons follow the design's "The file" section. The sc
 | rule-retired and resuming (mission B) | no, by mission B's contract | yes |
 | none (new join, offer, mint, new reservation) | no | yes |
 
-**Occupancy:** counted sessions plus outstanding reservations that would add a holder, excluding the caller's own.
+**Occupancy:** counted sessions plus reservations that would add a holder and whose launch deadline hasn't passed, excluding the caller's own.
 
 **Limit used:** the effective limit, or 1 while the role owns active commitments.
 

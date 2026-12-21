@@ -46,14 +46,17 @@ The design is the base. The decisions below complete or replace it where the cod
 - Governance serves timers, floors, limits and capacities from it, so the interfaces of membership, messaging, manager and roster don't change.
 - Values resolve at each lookup. A project created after start gets `defaults` without a restart.
 - Limit and capacity are applied **after** the acknowledgement digest is computed. An admin edit must not make an acknowledgement stale.
+- Governance `Role`, `Roles` and `ProjectRoles` read the policy independently, so each has its own test that it returns the configured values.
 - With no value (offline reset, unit tests), lookups give the built-in defaults. Only `Run` requires the file.
 - Presented timers keep today's shape. The eight required members are always present. An optional one appears only when the file sets it.
 
 ### AD-2 Admission: one occupancy calculation
 One membership function answers "does this admission add a holder, and is there room?". Every admission path uses it.
-- **Occupancy** is the sessions counted by `occupiedSlots`, plus each outstanding reservation that would add a holder, counted once. That includes a reservation to resume a rule-retired session. At redemption the caller's own reservation is excluded. Today only `seatSlot` counts reservations, so an ordinary join can take a reserved slot.
+- **Occupancy** is the sessions counted by `occupiedSlots`, plus each outstanding reservation that would add a holder, counted once. That includes a reservation to resume a rule-retired session. At redemption the caller's own reservation is excluded.
+- **A reservation's claim expires:** it counts only until the launch deadline. After that the seat keeps its reservation and launch evidence, as today, but no longer holds capacity. A late redemption that is still permitted is checked, in its own transaction, against current holders and unexpired claims. Without this, one launch that never binds would block the whole role.
+- **Today:** only `seatSlot` counts reservations, so an ordinary join can take a reserved slot.
 - **Skips the comparison:** an admission whose session is already counted (live, away or gone), once its binding is verified.
-- **Is compared:** new joins, offers, mints, new seat reservations, and mission B's resume of a rule-retired session, both when it is reserved and when it is redeemed. Mission B's `not_member` / `session_retired` refusal is kept for that resume.
+- **Is compared:** new joins, offers, mints, new seat reservations, and mission B's resume of a rule-retired session, both when it is reserved and when it is redeemed. Mission B's `not_member` / `session_retired` refusal, resume window and conversation guard are kept for that resume. A role that has left the policy counts as full.
 - Every other over-limit refusal carries `limit`, `occupancy` and `source`.
 - While a role owns active commitments, paused ones included, additions are held at 1. The function gets that fact through an injected lookup, as the lead hook does.
 - `commitment.create` for a role reads the unheld limit and the list of actual holders, not reservations. It refuses `role_owner_ambiguous`, which replaces `role_not_unique`.
@@ -68,16 +71,17 @@ Nothing reads the file before the cutover, so it has no authority there. Migrati
 
 ### AD-4 Leases: never shorten a stored deadline (lead decision 2)
 No session field is added. These paths keep the later of the stored and the new deadline: ordinary read, successful write, refresh, work operations, `wake.configure`, hosted renewal and the restart floor. The deliberate shortening at a confirmed seat stop stays, and so do departure and mission B's away rules.
-- **Replays:** a replayed `session.refresh` or continuity join renews only after the receipt's session is verified as the caller's current live binding at the same incarnation. It returns the actual deadline. Otherwise it returns the saved result and renews nothing. An exact `seat.renew` replay stays non-extending (D81).
+- **Replays:** a replayed `session.refresh` or continuity join renews only after the receipt's session is verified as the caller's current live binding at the same incarnation. It returns the actual deadline. Otherwise it renews nothing and keeps the saved session and deadline, with the current timers shown as today (D103). An exact `seat.renew` replay stays non-extending (D81).
 - **Restart floor:** the larger of the effective lease and 90 seconds.
-- **Accepted gap (lead, m-l4cjphuh55osc6obhmbqwpoema):** a client that only makes ordinary calls doesn't learn new timers. If the lease is lowered below its calling pace, it lapses, returns in place on its next call under mission B, and can repeat until it refreshes or rejoins. An attached listener isn't affected, because its heartbeat is a refresh. `settings check` and `controller status` warn `short_lease` for an effective lease below 90 seconds (reason `ordinary_clients`) or below 45 seconds (reason `hosted_tick`: the 30-second maintenance tick plus half).
+- **Accepted gap (lead, m-l4cjphuh55osc6obhmbqwpoema):** a client that only makes ordinary calls doesn't learn new timers. If the lease is lowered below its calling pace, it lapses and can repeat until it refreshes or rejoins. Under mission B it returns in place on its next call within the 72-hour hold. Each lapse can alert the lead and pause its commitments. An attached listener learns the new timers at its next successful refresh. The warnings show the risk; they can't tell which client will lapse. `settings check` and `controller status` warn `short_lease` for an effective lease below 90 seconds (reason `ordinary_clients`) or below 45 seconds (reason `hosted_tick`: the 30-second maintenance tick plus half).
 - **Test:** one test per path above, each failing without the guard, plus a replay from an old incarnation that renews nothing.
 
 ### AD-5 The acknowledgement response is unchanged (lead decision 3)
 A timer can change between a join and its acknowledgement only through a restart in between.
 - **Attended listeners**, terminal and attended seats included, refresh when they adopt the session and take the current timers from that reply.
 - **Hosted attach** uses the timers already present in the channel confirmation reply, which it ignores today, for its readiness report. This closes the wrong-readiness window without changing the acknowledgement.
-- **Accepted rare case:** a CLI-only session, or a hosted seat before its first 30-second maintenance tick, can lapse if the new lease is shorter than that. The hosted case exists today for any lease under 30 seconds.
+- **Accepted rare case, CLI-only:** the session can lapse if the new lease is shorter than the pace it cached at its join.
+- **Accepted rare case, hosted:** a new seat can lapse if its lease is shorter than the shared maintenance scan's current interval. That is 30 seconds at first, but an existing seat with a longer heartbeat can stretch it, so a 90-second lease can be affected with no warning. The seat recovers through its own next call or a rejoin, not through the scan. This exists today.
 
 ### AD-6 Who writes the file
 | Writer | When | Behaviour |
@@ -88,20 +92,22 @@ A timer can change between a join and its acknowledgement only through a restart
 | `controller migrate` | Store below format 7 | AD-3 |
 | `controller restore` | AD-7 | Replaces the file with the snapshot's |
 
-All five use one encoder, so equal values give equal bytes.
+All but restore use one encoder, so equal values give equal bytes. Restore writes the snapshot's verified bytes exactly.
 
 ### AD-7 Restore replaces two files behind a durable record
 One owner-only record, `restore.pending.json`, describes a restore from the moment it is confirmed. It holds the source snapshot's hash, the digests of the original live store and settings (or that one was absent), the backup paths, and the staged store, settings and bearer with their digests. The staged files live in an owner-only directory in the root.
 
 | Point | State | What a rerun does |
 |---|---|---|
-| Before the record is durable | The live files are untouched | Discards the stage and starts again |
+| Staging, or writing the record | The live files are untouched | Reads the record under the root lock first. If none was published, discards the stage and starts again |
 | Record durable, store not replaced | The live files are untouched | Resumes from the pinned stage |
 | Store replaced | New store, old settings or bearer | Finishes settings, then bearer, from the stage |
-| All replaced | A complete set | Verifies the published files against the record, then clears it |
+| All replaced, record present | A complete set | Verifies the three live files against the record, then clears it. Doesn't reset or rotate the bearer again |
+| Stage damaged | Any of the above after the record is durable | Refuses `confirmation_required`. With the confirmation, rebuilds a complete set from the verified snapshot and the original backups, keeping the original epoch and join intents, and replaces the record in one step |
 
 - **Resume, not restart:** a rerun continues the recorded restore and needs no new confirmation. Naming another snapshot is refused, and the pending restore stays intact.
-- While the record exists, start, `settings init` and `migrate` refuse `state_conflict` and name the restore command.
+- **Order:** backups, staged files and their directories are synced before the record is published. The record is removed and its directory synced before the stage is discarded.
+- While the record exists, start (including a direct `controller run`), `settings init`, `migrate` and `controller compact` refuse `state_conflict` with the exact restore command, snapshot name included. This check runs under the root lock, before any store format, missing store or settings check.
 - Cleanup reads the published state, since a rename can succeed before its directory sync reports an error.
 - **Confirmation** binds the source snapshot's hash, its settings digest if any, and the live store and settings, with absence stated explicitly.
 - **Pre-cutover snapshot:** its original bytes are verified by its own format, then a staged copy is migrated by the same steps as `controller migrate`. The journal rows name the source snapshot.
@@ -114,18 +120,18 @@ Migrate publishes the file once, from the format 6 view, under the root lock it 
 - **Preserved:** each record's revision, generation and timestamps. Bytes are written directly, as step 4 does. Restamping a policy's generation could re-enable grants that a restore disabled.
 - **Digest version:** stored version 3 maps explicitly to digest version 1 or 2, so live exceptions stay in the digest.
 - **Project acknowledgements:** old and new effective digests are computed per role and base at the cutover and at each exception's expiry, with the last-restore generation check. A stored digest equal to an old one becomes the matching new one.
-- **Program acknowledgements:** the new program digest input carries an explicit format tag. Without it, dropping floors could recreate the digest of an earlier floorless version, and a stale acknowledgement would become current. Only acknowledgements that were current are translated.
+- **Program acknowledgements:** the new program digest input carries an explicit format tag. Without it, dropping floors could recreate the digest of an earlier floorless version, and a stale acknowledgement would become current. Only acknowledgements that were current are translated. Later `program.configure` calls use the same tagged input.
 - **Frozen copies:** the migration package keeps the old shapes and the old digest computations.
 - **Repo list:** mission C's list is carried through, in the approval digest only.
 
 ### AD-9 Pending joins are untouched (lead decision 4)
 The next read presents the current digest and command.
 - **Accepted rare case:** an agent that runs the old command needs one extra read.
-- Every digest-mismatch refusal gives a usable next command: the join read for a pending join, the current acknowledgement command for a joined session, and an authenticated re-read for a redeemed hosted launch. Today some of these are a bare `state_conflict`. Saved receipts are not rewritten.
+- Every digest-mismatch refusal gives a usable next command: the join read for a pending join, the current acknowledgement command for a joined session, and an authenticated re-read for a redeemed hosted launch. Hosted attach uses its saved launch proof to read the same pending intent again, shows the replacement instructions, acknowledges them and finishes, instead of exiting. Today some of these are a bare `state_conflict`. Saved receipts are not rewritten.
 
 ### AD-10 Start, check and restart
 - Missing and invalid files refuse with exit 2, which stops `systemd` retries. The service log is opened before the store, so format and settings refusals both reach it. Windows captures no other output.
-- A store below format 7 refuses `migration_required` first, as today, and now carries the exact `controller migrate` command.
+- With no restore pending (AD-7), a store below format 7 refuses `migration_required` first, as today, and now carries the exact `controller migrate` command.
 - `controller start` validates the file before any path that stops a running controller. That covers `--restart` and a changed service definition. An invalid file leaves the controller running.
 - `unsafe_mode` gives the exact repair command for the OS, because some editors replace a file with a wider mode. Other failures are repaired by editing the listed members, then checking again.
 
@@ -139,7 +145,7 @@ The next read presents the current digest and command.
 ### AD-12 Surface classes
 - Every registry entry has a class: `everyday`, `operator` or `admin`. `controller.status` is `operator` and is also listed in the admin help.
 - `agent-bus --help` lists everyday and operator commands. `agent-bus --help admin` lists admin commands.
-- The test matches every admin command's full path and dotted operation, and every setting name as a whole token, against the skill text, the MCP tool list with its schemas, the default help, and the options and description of every everyday command. The names come from the registry and the settings package. There is no exemption list.
+- The test matches every admin command's full path and dotted operation, and every setting name as a whole token, against the skill text, the MCP tool list with its schemas, the default help, and the options and description of every everyday command. The names come from the registry and the settings package, and option names are normalized first, so `--heartbeat-seconds` matches `heartbeat_seconds`. There is no exemption list.
 - The capacity commands' help stops pointing at project policy.
 - Bare words such as "limit" and "capacity" aren't setting names, so `--limit` and "limit 1" pass.
 - MCP schemas embed the whole catalogue, so new catalogue text names no admin command or setting. Commands are supplied at runtime.
@@ -270,7 +276,8 @@ internal/contracttest/, internal/buildgate/, docs/design/   contracts, vectors, 
 
 ## Review plan
 
-- **Post-plan, round 1 (2026-12-21, at `312ca7a9`):** REJECT, 7 blockers and 8 notes. Dispositions are in research R-12. Round 2 checks only the fixes.
+- **Post-plan, round 1 (2026-12-21, at `312ca7a9`):** REJECT, 7 blockers and 8 notes. Dispositions are in research R-12.
+- **Post-plan, round 2 (2026-12-21, at `0abf75bf`, fixes only):** REJECT, 2 blockers. Dispositions are in research R-13. The two-round cap is reached, so the lead decides how they close.
 - **Post-plan scope:** Codex `gpt-6.2-astra` at xhigh, read-only. It starts with the four round-3 fixes: AD-9 replaces the first, AD-7 covers the second, AD-5 replaces the third and gets its own test, and AD-2 covers the fourth.
 - **Work packages:** Fable 5.2 implements, Opus 5.5 as fallback. Codex reviews at high.
 - **Post-merge:** Codex reviews the whole diff at xhigh.
