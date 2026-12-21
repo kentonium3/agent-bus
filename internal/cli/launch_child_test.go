@@ -36,6 +36,18 @@ func fixtureLaunchTools(t *testing.T) (terminal, provider string) {
 	return terminal, provider
 }
 
+// fixtureRefusingTools returns tools that record an invocation and fail at once.
+func fixtureRefusingTools(t *testing.T) (terminal, provider string) {
+	t.Helper()
+	terminal, provider = fixtureLaunchTools(t)
+	for _, name := range []string{terminal, provider} {
+		if err := os.WriteFile(name, []byte("#!/bin/sh\n: >\"$0.invoked\"\nexit 1\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return terminal, provider
+}
+
 func runLaunchChildFixture(t *testing.T, mode string, input launcher.ChildInput) launcher.ChildResult {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
@@ -61,9 +73,16 @@ func TestLaunchAccountPreflightFencesReservation(t *testing.T) {
 		{"different trust root", "new", contract.CodePrerequisiteMissing, 0},
 		{"resume without a seat session", "resume", contract.CodeStateConflict, 0},
 		{"resume with the seat session", "resume", contract.CodeStateConflict, 1},
+		{"operator only through the launch child", "new", contract.CodePrerequisiteMissing, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			terminal, provider := fixtureLaunchTools(t)
+			// One row keeps the production wiring; the others run no external tool.
+			realChild := tc.name == "operator only through the launch child"
+			tools := fixtureRefusingTools
+			if realChild {
+				tools = fixtureLaunchTools
+			}
+			terminal, provider := tools(t)
 			workspace := t.TempDir()
 			reservations := 0
 			fixture := wpFake(t, func(req *http.Request) (int, []byte) {
@@ -108,7 +127,7 @@ func TestLaunchAccountPreflightFencesReservation(t *testing.T) {
 			store := bearerStore{Origin: cfg.Origin, Hat: cfg.Hat, TrustRootSHA256: sha256Hex(trust),
 				Base: &baseEntry{wpBase, wpAgent, strings.Repeat("B", 43)}, Sessions: []sessionEntry{session}}
 			switch tc.name {
-			case "operator only":
+			case "operator only", "operator only through the launch child":
 				store.Base, store.Operator = nil, &operatorEntry{Bearer: strings.Repeat("O", 43)}
 			case "invalid base":
 				store.Base.Bearer = ""
@@ -123,18 +142,43 @@ func TestLaunchAccountPreflightFencesReservation(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			var child launcher.ChildResult
 			previousRead, previousInvoke := readDial, invokeSeatChild
 			readDial = writeDial
 			invokeSeatChild = func(_ launcher.Child, _ context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
 				t.Setenv("HOME", home)
 				t.Setenv("XDG_CONFIG_HOME", home)
 				t.Setenv("XDG_STATE_HOME", home)
-				return runLaunchChildFixture(t, mode, input)
+				if realChild {
+					child = runLaunchChildFixture(t, mode, input)
+					return child
+				}
+				var account launchAccount
+				term, err := launcher.TerminalForAccount(terminal)
+				if _, _, configErr := account.programs(); mode != "--check" || configErr != nil || err != nil {
+					t.Fatalf("launch child %s could not reach the account check", mode)
+				}
+				result := account.check(term, input)
+				if result.Failure == "" {
+					result.Endpoint = term.Socket
+				}
+				return result
 			}
 			t.Cleanup(func() { readDial, invokeSeatChild = previousRead, previousInvoke })
 			request := writeCommand{Request: Request{Operation: "seat.start", RetryKey: "launch-authority-test-key"},
 				Options: map[string]string{"seat": "seat", tc.mode: "true"}}
 			reply, err := NewClient(fixture.local, nil).seatWrite(t.Context(), request)
+			if realChild {
+				if child.Failure != "prerequisite" || child.Program != "launch_account" {
+					t.Fatalf("launch child reported failure %q for program %q, want prerequisite for launch_account", child.Failure, child.Program)
+				}
+			} else {
+				for _, tool := range []string{terminal, provider} {
+					if _, err := os.Stat(tool + ".invoked"); !errors.Is(err, os.ErrNotExist) {
+						t.Errorf("preflight ran the %s tool", filepath.Base(tool))
+					}
+				}
+			}
 			code := reply.Code
 			if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
 				code = refusal.Code
@@ -175,6 +219,9 @@ func TestLaunchDispatchRequiresExactResumeContinuity(t *testing.T) {
 		t.Fatal(err)
 	}
 	profile := launchProfile(term, store.tuple(), input.Title)
+	if result := runLaunchChildFixture(t, "--check", input); result.Failure != "continuity" {
+		t.Fatalf("check before the saved session reported failure %q for program %q, want continuity", result.Failure, result.Program)
+	}
 	saved := sessionEntry{wpConversation, wpSession, "project", "worker", strings.Repeat("S", 43), ""}
 	if err := profile.updateBearers(func(st *bearerStore) error {
 		st.Origin, st.Hat, st.TrustRootSHA256 = store.Origin, store.Hat, store.TrustRootSHA256
