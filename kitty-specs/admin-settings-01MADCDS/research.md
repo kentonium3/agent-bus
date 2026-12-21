@@ -1,0 +1,67 @@
+# Research: Admin settings file and admin role
+
+Date: 2026-12-21. Code read at `921e81dd`; design at `080b8822`. Four read-only research agents (Claude Opus 5.6) mapped timers, limits and digests, migration and restore, and commands and contract gates. Items marked **checked** were re-read in the code by the orchestrator. The rest are agent findings that the work packages must confirm. No tests were run.
+
+## R-01 One place supplies timers (agent finding)
+- **Finding:** governance `Current`, `Expiry` and `EffectivePolicy` all go through `currentPolicy` (`internal/governance/policies.go:25`). `api.wire` builds the one governance service behind every consumer (`internal/api/wire.go:41`).
+- **Decision:** inject one immutable settings value into governance there. `Run` requires the file; `Reset` and tests may pass none, which resolves to the built-ins. Values resolve per lookup, so a project created after start gets the defaults without a restart.
+- **Trap:** the effective digest hashes the role entry. Limit and capacity must be overlaid after hashing, or an admin edit would make acknowledgements stale.
+- **Import rule:** `internal/adminsettings` imports only `contract`, `core` and `platform`. Extraction lives in `internal/storage/migrate`, which already imports the owner packages.
+
+## R-02 Slots and lowered limits (checked)
+- **Finding:** `seatSlot` subtracts one holder and still requires `count < limit` (`internal/membership/seat_start.go:160-178`). Two holders under a limit of 1 are both refused.
+- **Decision:** skip the comparison only when the session currently occupies a slot. Every other admission adds occupancy, including mission B's resume of a rule-retired session, which has released its slot.
+- **Agent finding:** the adding paths are `joinRoleOpen`, the menu, `session.offer`, both mint branches and a new seat reservation. Several refuse with a bare `state_conflict`; FR-015 applies to each.
+
+## R-03 Leases (checked)
+- **Finding:** `renew` writes the new deadline with no guard (`internal/membership/renew.go`). Hosted renewal and the restart floor do guard (`hosted_renew.go`, `floor.go`).
+- **Finding:** `replayCurrentExpiry` returns current timers without renewing (`internal/membership/sessions.go`). With lengthened timers, a replay leaves a long heartbeat against a short deadline.
+- **Decision:** pending the lead's answer on `presented_lease_seconds` and the acknowledgement response.
+
+## R-04 Digests and acknowledgements (checked unless noted)
+- **Finding:** exceptions and programs enter a digest only when the version is exactly 2 (`internal/governance/digest.go`). A stored version 3 passed through would drop live exceptions.
+- **Decision:** map the digest's version explicitly to 1 or 2, as the design's semantic rule intends.
+- **Finding:** live exceptions depend on time (`internal/governance/exceptions.go`), so one session can have several valid digests over time.
+- **Decision:** the remap computes old and new digests at the cutover and at each exception's expiry, and maps `digest` and, where present, `notified_digest`.
+- **Finding:** base-scoped `allow` exceptions apply only when the policy's generation is above the last restore's. `step4.go` writes validated bytes directly to preserve it.
+- **Decision:** this step does the same for every converted record.
+- **Agent finding:** `governance/roles` also stores limit and capacity, and the design omits it. It is converted too.
+
+## R-05 Pending joins (checked)
+- **Finding:** a join read presents again when the stored digest differs from the current one (`internal/membership/join.go`). An acknowledgement carrying the stored digest is answered with the read command when the policy has changed (`acknowledge.go`).
+- **Decision:** pending the lead's answer. The proposal is to leave these records untouched.
+
+## R-06 Migration (checked)
+- **Finding:** a step's `Apply` gets only the transaction, and any refusal inside a step except `record_corrupt` becomes `state_conflict` (`internal/storage/migrate/migrate.go`).
+- **Decision:** add an optional publish hook that runs inside the step's transaction before any change, and let catalogued refusals through. The journal's `admin_settings_sha256` is optional, because all formats share its shape (agent finding).
+- **Agent finding:** `install apply` hides the child's output, so its report must carry the refusal.
+
+## R-07 Restore (checked)
+- **Finding:** restore replaces `store.db`, then the operator bearer (`internal/install/restore.go`). There is no protocol for a second file.
+- **Decision:** write `admin-settings.json.next` durably as a marker, replace the store, replace the settings, replace the bearer, then remove the marker. While it exists, start, `settings init` and `migrate` refuse and name the restore command.
+- **Agent finding:** the confirmation for a pre-cutover snapshot must bind the source snapshot's hash, because converted bytes differ on each run.
+
+## R-08 Start, configure and restart (checked unless noted)
+- **Finding:** `--restart` stops the unit before anything reads settings (`internal/install/controller_service.go`). **Decision:** validate first.
+- **Agent finding:** `configure` writes `endpoint.json` last as the completion marker. **Decision:** settings are written before it.
+- **Agent finding:** `systemd` stops retrying only on exit 2, and Windows captures no refusal text. **Decision:** the start refusals exit 2 and are also logged to the service log.
+
+## R-09 Commands and surfaces
+- **Checked:** the operation pattern allows no hyphen, so the converter is `governance.convert`. Only `agent-bus --help` exists, so admin help is `agent-bus --help admin`.
+- **Agent finding:** there are 74 registered commands. 20 are proposed as admin, 15 as operator and 39 as everyday.
+- **Agent finding:** every MCP output schema embeds the whole catalogue text, so new catalogue text must not name an admin command or setting. The command is supplied at runtime.
+- **Decision:** the surface test matches full admin command paths and exact setting names. Bare words such as "limit" aren't setting names, so `--limit` and "limit 1" pass with no exemption list.
+- **Checked:** `internal/api/longpoll.go` offers `agent-bus controller configure` as the next step of an operator's `seat.start`. It is operator-facing and stays.
+
+## R-10 Contracts and tests (agent findings)
+- 84 vectors or fixtures publish timers and role limits, and 111 expect timers in responses.
+- **Decision:** the runner writes the settings file in `startServerLocked`, from a value that defaults to the base timer set. That adds no steps, so pinned step counts hold. Old binaries get no file.
+- `role_entry` is shared by exports and session views, so it is split.
+- Pins, counts and size budgets are shared by most work packages. One package owns their regeneration.
+- The slice-1 vector gate takes about 30 minutes in CI. Locally it can run as parallel id lists, with one full run for the zero-gap check.
+
+## R-11 Sibling missions
+- **Mission B:** format 5. Away sessions count as holders. Its constants file becomes `membership/windows.go`.
+- **Mission C (checked):** format 6. It adds a repo list to export version 2 and to the approval digest, but to no acknowledgement digest. Version 3 and the converter must carry it.
+- **D6 foundations:** the join menu's limit logic moves into one function, with text that already calls the limit an admin setting.
+- **Checked:** D109 is the only row above D105 on a remote branch today. D112 stays as assigned.
