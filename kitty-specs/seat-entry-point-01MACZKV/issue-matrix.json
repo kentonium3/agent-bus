@@ -12,6 +12,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#197": {
+      "evidence_ref": "Superseded by D102 (plan.md, research.md); this mission owes no work; closing it is the lead's call",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "One prompt per attach process",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#222": {
       "evidence_ref": "Context only (spec.md, Dependencies: \"Context only\"); this mission owes it no work",
       "fr": null,
