@@ -1,7 +1,7 @@
 {
-  "event_count": 14,
-  "last_event_id": "01MAB21ZYTT6WSSKMFFXNC6H4Z",
-  "materialized_at": "2026-12-21T01:04:34.778412+00:00",
+  "event_count": 16,
+  "last_event_id": "01MAB28VKGZ90TSCTZXJAN0W2Z",
+  "materialized_at": "2026-12-21T01:08:19.575140+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-defects-01MAAT2P",
   "mission_type": "software-dev",
@@ -13,21 +13,21 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 10
+    "planned": 9
   },
   "work_packages": {
     "WP01": {
-      "actor": "user",
-      "agent": null,
+      "actor": "claude",
+      "agent": "claude:claude-opus-5-5:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
-      "lane": "planned",
-      "last_event_id": "01MAB21ZYTT6WSSKMFFXNC6H4Z",
-      "last_transition_at": "2026-12-21T01:04:34.778412+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAB28VKGZ90TSCTZXJAN0W2Z",
+      "last_transition_at": "2026-12-21T01:08:19.575140+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Contracts K-1..K-13; 42 expected product failures mapped to WP02/04/05/06"
@@ -41,8 +41,8 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "shell_pid": 3656129,
+      "shell_pid_created_at": "1797815296.44",
       "subtasks": {
         "T001": "planned",
         "T002": "planned",
