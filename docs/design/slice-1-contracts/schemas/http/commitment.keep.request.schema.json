@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.commitment.keep.request:1",
+  "title": "commitment.keep request body, version 1",
+  "description": "Keep a commitment of the caller's project: its owner (the caller holds the owner role, or sits in the owner seat) declares it kept with an opaque evidence reference.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "commitment": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
+    },
+    "evidence_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    }
+  },
+  "required": [
+    "schema_version",
+    "commitment",
+    "evidence_ref"
+  ],
+  "additionalProperties": false
+}

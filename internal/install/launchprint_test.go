@@ -560,8 +560,9 @@ func TestSkillProgressOnAssignedWorkRelatesToRequest(t *testing.T) {
 		}
 		for _, line := range strings.Split(doc, "\n") {
 			if strings.Contains(line, "--kind progress") && !strings.Contains(line, "--program") {
-				if !strings.Contains(line, "--relates-to <REQ>") || strings.Contains(line, "--to ") {
-					t.Errorf("%s: progress example without --relates-to <REQ> alone: %q", name, line)
+				// Commitment progress (agent-bus#114 part 1) relates to <CM> instead, also with no --to.
+				if !strings.Contains(line, "--relates-to <REQ>") && !strings.Contains(line, "--relates-to <CM>") || strings.Contains(line, "--to ") {
+					t.Errorf("%s: progress example without --relates-to <REQ> or <CM> alone: %q", name, line)
 				}
 				related++
 			}

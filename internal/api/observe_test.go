@@ -125,7 +125,18 @@ func TestSweepLogsRepeatedRuleAtEachCommit(t *testing.T) {
 	requireStageB(t, store.Close())
 	store = openRestoreStore(t, root)
 	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", serverLogger(&logs, clock), root, Config{})
-	count := func() int { return strings.Count(logs.String(), `"event":"rule_applied"`) }
+	// Each lease expiry of a lead also opens a lead absence, a second distinct
+	// rule in the same commit; rule_applied is once per distinct rule per
+	// transaction (slice-5 surfaces), so count the session_lease lines.
+	count := func() int {
+		n := 0
+		for _, line := range strings.Split(logs.String(), "\n") {
+			if strings.Contains(line, `"event":"rule_applied"`) && strings.Contains(line, `"rule":"session_lease"`) {
+				n++
+			}
+		}
+		return n
+	}
 	beforeWrite := app.Sweeper.BeforeWrite
 	writes := 0
 	app.Sweeper.BeforeWrite = func(tx *storage.Tx) error {

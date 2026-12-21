@@ -469,6 +469,7 @@ File `vectors/cli.json`, surface `cli`, default setup `team_cli`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `cli-acknowledgement-required` | A real CLI write with stale project acknowledgement succeeds with exit 0. | `ok` | D4, N2-2, D97 |
+| `commitment-cli` | A commitment command drops a repeated `--tracks`, an `--evidence-ref` or the operator's `--project`, or picks the wrong bearer: each of the six commands, in its session and operator forms, reaches its operation and returns its CLI result (commitments WP03) | `ok` | FR-002, FR-008, FR-009, FR-015, D104 |
 
 ### Policy republication and scoped standing
 
@@ -573,6 +574,7 @@ File `vectors/program.json`, surface `http`, default setup `team`.
 | `program-unknown` | Unknown program and unknown member project are refused | `not_found` | FR-011 |
 | `program-standing-gone` | A directive change makes a gone worker's program standing stale while its project standing stays current | `ok` | FR-003, J2-2 |
 | `program-standing-readd` | A removed and re-added project's sessions follow the program digest, including when the original digest returns | `ok` | FR-005, J-8 |
+| `program-floors` | Program floors are configured, read back by a member through `program.status`, and omitting them restores the floor-free digest | `ok`, `request_invalid` | D104 |
 
 ### Roster selection, offers and cancellation
 
@@ -691,6 +693,49 @@ File `vectors/capacity.json`, surface `http`, setup `team` (includes CLI transpo
 |---|---|---|---|
 | `capacity-proposal` | A proposal changes effective capacity or roster eligibility, accumulates instead of replacing, replays as a second record, names a role outside the policy, crosses projects, or is replayed or read with stale standing. | `ok`, `request_invalid`, `forbidden`, `acknowledgement_required`, `busy` | FR-002, FR-003, NFR-002, NFR-003, C-002, PP-2, PP-3 |
 | `capacity-proposal-cli` | The CLI drops or mistypes the integer limit, or the read loses the effective capacity. | `ok` | FR-002, FR-003 |
+
+### Commitments (commitments WP02)
+
+File `vectors/commitments.json`, surface `http`, setup `team`. Seat ownership needs the slice-4 seat operations, so its positive cases are in slice 4 (`commitment-create-seat`).
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `commitment-create` | A member creates a commitment owned by a seat or role not its own; a role held by several members owns one; an unknown owner, a session-named project, two owners or a missing operator project are accepted; a replay records a second commitment; a stale acknowledgement replays a create or reads; another project's commitment is visible; the operator's credential id reaches the record; a create or read view omits the stored revision, generation, created_at, updated_at or last_change. | `ok`, `request_invalid`, `forbidden`, `not_found`, `retry_key_reused`, `acknowledgement_required`, `busy` | FR-002, FR-012, NFR-001, NFR-003, NFR-004, D104 |
+
+### Ending, pausing and resuming commitments (commitments WP03)
+
+File `vectors/commitment-end.json`, surface `http`, setup `team`. The owner is the limit-1 reviewer role: the owner test for a seat is the same comparison, and seat operations have no Slice 1 schemas.
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `commitment-end` | Someone other than the owner keeps a commitment, or it is kept without evidence; a member that is not the lead withdraws; a session pauses or resumes; a second pause restarts the hold, or resume leaves the clock where the pause held it; an ended commitment is kept, withdrawn, paused or resumed; a replayed keep or withdraw is applied twice, or succeeds with stale standing; another project's session keeps or withdraws the commitment; an operator write records the credential id; each lifecycle route ignores the peer lockout. | `ok`, `unchanged`, `request_invalid`, `forbidden`, `not_found`, `state_conflict`, `acknowledgement_required`, `unauthenticated`, `busy` | FR-008, FR-009, FR-015, NFR-001, NFR-003, NFR-004, D104 |
+
+### Commitment progress (commitments WP04)
+
+File `vectors/commitment-progress.json`, surface `http`, setup `team`. One `cli` step owns the `--relates-to` prefix rule end to end.
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `commitment-progress` | A commitment-tagged message is refused, lost, delivered to the lead itself or not counted; a named recipient is dropped; a read, delivery or header projection rejects the commitment relation; an untagged message, a work_ref that only contains a tracked ref, or a repeated begin (`unchanged`) counts as progress; assign or begin on a tracked ref is not counted; the CLI misroutes a `cm-` id; another project's session tags the commitment; a kind other than question, progress or blocker is tagged; an ended commitment records progress. | `ok`, `unchanged`, `request_invalid`, `not_found`, `state_conflict` | FR-003, FR-004, SC-003, NFR-001, NFR-003, C-003, D104 |
+
+### The absence ladder (commitments WP05)
+
+File `vectors/commitment-ladder.json`, surface `http`, setup `team`. It runs on the contract clock (`--logical-time` with a `contractclock` candidate). Each vector republishes the policy with small commitment thresholds and the worker role at limit 1, so the worker can own a commitment. Stages are entered exactly at `due_at` on the contract clock (NFR-007: within one sweep interval and 1 s). `TestOperatorChannelStep` (`internal/manager/steps_test.go`) owns the operator seam and the program floor on N.
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `commitment-quiet` | Untagged activity prevents quiet; the owner is not prompted, or the lead is told twice; a lead-owned commitment alerts the lead twice; the stage is entered late or its alert ids are not recorded; tagged progress does not end the episode; a prompt is held for an owner with no live session, or the lead is not told the owner is unreachable. | `ok` | FR-004, FR-005, SC-001, SC-003, NFR-002, NFR-007, D104 |
+| `commitment-ladder` | A shortened window is not picked up, or erases the response window (unresponsive anchored to `due_at`); unresponsive is late or records no operator step; the lead is not told at unresponsive; abandoned is late, repeats, changes the commitment, or acts on open work; the proposal is missing; progress at abandoned does not start a new episode. | `ok` | FR-005, FR-006, FR-007, SC-002, C-002, NFR-002, NFR-007, D104 |
+| `commitment-pause` | A pause does not hold quiet or unresponsive; the away limit never fires; resume keeps the old clock. | `ok` | FR-007, FR-008, NFR-007, D104 |
+| `commitment-restart` | A restart re-enters a stage or repeats a prompt; an alert for an absent lead is lost, is not delivered to the next lead, or is delivered again at the next start; an unresponsive step's retained alert is lost or repeated; a delayed quiet entry prompts an owner, or tells a lead, whose lease expired after the deadline but before the entry. | `ok` | FR-005, FR-006, NFR-002, SC-004, D104 |
+
+### Lead absence (commitments WP06)
+
+File `vectors/lead-absent.json`, surface `http`, setup `team`. It runs on the contract clock (`--logical-time` with a `contractclock` candidate). The policy sets a 6 s lease and `lead_absent_seconds` 4; a program floor of 10 s makes T 10 s. The lead's lease expiry is the departure throughout. The vector ends with the server stopped, reading the stored absence record.
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `lead-absent` | A project that owes nothing is raised; a lead that returns before T is raised, or the floor is ignored; no alert reaches the next lead; a second create during a raised absence opens a second step and alert; a restart delivers the alert again; an open obligation alone does not raise; an operator create with no live lead opens an absence whose record loses the `lead_absent` rule attribution or carries an actor. | `ok` | FR-010, FR-011, NFR-002, C-002, D104 |
 
 ## Slice 3 advisory stall episodes
 

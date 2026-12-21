@@ -125,6 +125,9 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"st-migrate-format-3-unchanged":               "harness:file_inspect",
 		"st-migrate-legacy-approval":                  "harness:configure_historical_store",
 		"st-migrate-scoped-approval":                  "harness:configure_historical_store",
+		"commitment-create":                           "harness:store_record_members", // Commitments WP02: no bearer id in the operator's record.
+		"commitment-end":                              "harness:store_record_members", // Commitments WP03: no bearer id in the operator's withdraw.
+		"lead-absent":                                 "harness:store_record_members", // Commitments WP06: the absence record keeps its rule attribution.
 	}
 	dir := filepath.Join("..", "..", "..", "docs", "design", "slice-1-contracts")
 	pkg, findings := load.Load(dir)
@@ -167,8 +170,9 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"harness:rule_sweep_hold": 2, "harness:fault_injector": 1,
 		"harness:configure_historical_store": 4, "harness:file_inspect": 1,
 		"harness:migration_snapshot_inspect": 1, "harness:store_record_replace_member": 7,
+		"harness:store_record_members": 3,
 	}
-	if len(got) != 102 || !maps.Equal(histogram, wantHistogram) {
+	if len(got) != 105 || !maps.Equal(histogram, wantHistogram) {
 		t.Errorf("pending count %d, reason counts %v", len(got), histogram)
 	}
 }

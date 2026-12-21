@@ -57,8 +57,19 @@ func (s *Service) noteAssignee(tx *storage.Tx, id string, at time.Time, returned
 	return work.NoteAssigneeGone(tx, id, at)
 }
 
+// leadDeparted reports a departing live lead (research F-13); callers decide
+// before the departure, so a session already gone is not reported again. A
+// service built without the hook (unit tests) reports nothing.
+func (s *Service) leadDeparted(tx *storage.Tx, project string, lead bool, at time.Time) error {
+	if !lead || s.deps.LeadHook == nil {
+		return nil
+	}
+	return s.deps.LeadHook.LeadDeparted(tx, project, at)
+}
+
 type LeadHook interface {
 	LeadArrived(tx *storage.Tx, project, sessionID string, at time.Time) error
+	LeadDeparted(tx *storage.Tx, project string, at time.Time) error
 }
 
 type Notifications interface {

@@ -73,8 +73,14 @@ func TestCommandTable(t *testing.T) {
 		"work.finish conversation request outcome body-file evidence effect-key reference note-file",
 		"work.cancel conversation request force reason",
 		"work.read conversation view",
-		"capacity.request conversation role proposed-capacity reason", // Risk: the proposed limit must be an integer option.
-		"capacity.read conversation",                                  // Risk: the read is scoped to the caller's project; no project option.
+		"capacity.request conversation role proposed-capacity reason",                   // Risk: the proposed limit must be an integer option.
+		"capacity.read conversation",                                                    // Risk: the read is scoped to the caller's project; no project option.
+		"commitment.create conversation project owner-role owner-seat tracks statement", // Risk: tracks must repeat into an array; session or operator.
+		"commitment.read conversation project commitment",                               // Risk: the operator must reach the read with --project.
+		"commitment.keep conversation commitment evidence-ref",                          // Risk: keep without its required evidence reference.
+		"commitment.withdraw conversation commitment reason",                            // Risk: the operator withdraws by id alone, without --conversation.
+		"commitment.pause commitment reason",                                            // Risk: pause is operator only; no session or project option.
+		"commitment.resume commitment",                                                  // Risk: resume is operator only; no session or project option.
 		"project.roster conversation project role machine provider capability",
 		"wake.configure conversation conduct wake wake-group-progress",
 		"wake.status conversation project session include-departed",
@@ -117,8 +123,8 @@ func TestCommandTable(t *testing.T) {
 			t.Errorf("%s options = %v, want %v", c.operation, names, expect)
 		}
 	}
-	if len(resultShapes) != 53 {
-		t.Errorf("got %d result shape rows, want 53", len(resultShapes))
+	if len(resultShapes) != 59 {
+		t.Errorf("got %d result shape rows, want 59", len(resultShapes))
 	}
 }
 

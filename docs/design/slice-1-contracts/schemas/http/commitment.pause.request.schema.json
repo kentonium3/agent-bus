@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.commitment.pause.request:1",
+  "title": "commitment.pause request body, version 1",
+  "description": "The operator holds an active commitment's clock (the away seam, source operator). The commitment is named by its globally unique id; no project is taken.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "commitment": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    }
+  },
+  "required": [
+    "schema_version",
+    "commitment",
+    "reason"
+  ],
+  "additionalProperties": false
+}

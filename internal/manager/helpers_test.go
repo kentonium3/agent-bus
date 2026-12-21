@@ -92,3 +92,38 @@ func (f *fakeScheduler) Ticks(ctx context.Context) <-chan time.Time {
 	}
 	return f.Scheduler.Ticks(ctx)
 }
+
+type fakeMembers struct {
+	Members
+	OwnerSessionFunc func(tx *storage.Tx, project, role, seat string, at time.Time) (string, bool, bool, error)
+}
+
+var _ Members = (*fakeMembers)(nil)
+
+func (f *fakeMembers) OwnerSession(tx *storage.Tx, project, role, seat string, at time.Time) (string, bool, bool, error) {
+	if f.OwnerSessionFunc != nil {
+		return f.OwnerSessionFunc(tx, project, role, seat, at)
+	}
+	return f.Members.OwnerSession(tx, project, role, seat, at)
+}
+
+type fakePolicy struct {
+	Policy
+	ExpiryFunc        func(tx *storage.Tx, project string) (core.Expiry, bool, error)
+	ProgramFloorsFunc func(tx *storage.Tx, project string) (int, int, error)
+}
+
+var _ Policy = (*fakePolicy)(nil)
+
+func (f *fakePolicy) Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error) {
+	if f.ExpiryFunc != nil {
+		return f.ExpiryFunc(tx, project)
+	}
+	return f.Policy.Expiry(tx, project)
+}
+func (f *fakePolicy) ProgramFloors(tx *storage.Tx, project string) (int, int, error) {
+	if f.ProgramFloorsFunc != nil {
+		return f.ProgramFloorsFunc(tx, project)
+	}
+	return f.Policy.ProgramFloors(tx, project)
+}

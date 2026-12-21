@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.commitment.resume.request:1",
+  "title": "commitment.resume request body, version 1",
+  "description": "The operator ends an active commitment's hold: the clock restarts at the resume time and the ladder returns to none. The commitment is named by its globally unique id; no project is taken.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "commitment": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
+    }
+  },
+  "required": [
+    "schema_version",
+    "commitment"
+  ],
+  "additionalProperties": false
+}

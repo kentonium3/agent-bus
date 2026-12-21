@@ -18,6 +18,7 @@
             "recipient_unknown",
             "not_found",
             "role_vacant",
+            "state_conflict",
             "session_expired",
             "not_member",
             "forbidden",

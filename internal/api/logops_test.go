@@ -60,18 +60,22 @@ func TestRoutedOperationLogSchema(t *testing.T) {
 	}
 	check("http.unresolved", "/no-such-route", http.StatusNotFound)
 
-	t.Run("SeatJoinDeadlineRule", func(t *testing.T) {
-		logs.Reset()
-		logRules(logger, status.ComponentSweeper, []string{"join_deadline"})
-		var line struct{ Rule string }
-		if err := json.Unmarshal(logs.Bytes(), &line); err != nil {
-			t.Fatal(err)
-		}
-		if line.Rule != "join_deadline" {
-			t.Fatalf("logged rule = %q, want join_deadline", line.Rule)
-		}
-		checkControllerSchema(t, "local.log-line:1", logs.Bytes())
-	})
+	// Each sweeper rule must be registered, or its name logs as "unregistered".
+	for _, rule := range []string{"join_deadline", core.RuleInactive, core.RuleAssigneeGone, core.RuleLeadAbsent,
+		core.RuleCommitmentQuiet, core.RuleCommitmentUnresponsive, core.RuleCommitmentAbandoned} {
+		t.Run("Rule "+rule, func(t *testing.T) {
+			logs.Reset()
+			logRules(logger, status.ComponentSweeper, []string{rule})
+			var line struct{ Rule string }
+			if err := json.Unmarshal(logs.Bytes(), &line); err != nil {
+				t.Fatal(err)
+			}
+			if line.Rule != rule {
+				t.Fatalf("logged rule = %q, want %s", line.Rule, rule)
+			}
+			checkControllerSchema(t, "local.log-line:1", logs.Bytes())
+		})
+	}
 
 	t.Run("LastChange", func(t *testing.T) {
 		pkg, findings := load.Load("../../docs/design/slice-5-contracts")
@@ -197,6 +201,7 @@ func checkChangeProducers(t *testing.T, checkName func(name, source string)) {
 		{"manager/alerts.go", "putAlert"}:         {"change": 1},
 		{"manager/alerts.go", "stall"}:            {"change": 1},
 		{"manager/alerts.go", "Stalled"}:          {"rule": 1},
+		{"manager/ladder.go", "asRule"}:           {"rule": 1}, // commitments WP05: the ladder rules, in the log-line enum
 		{"manager/publish.go", "publish"}:         {"record.Rule": 2},
 		{"membership/expiry.go", "ruleChange"}:    {"rule": 1},
 		{"messaging/messages.go", "PublishAlert"}: {"event.Rule": 1},

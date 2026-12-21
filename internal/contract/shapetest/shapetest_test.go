@@ -29,7 +29,15 @@ func sendShape() *contract.Shape {
 		{Name: "body", Shape: boundedText(65536), Required: true},
 		{Name: "session", Shape: pattern(`^s-[0-9a-z]{26}$`), Required: true},
 		{Name: "project", Shape: pattern(`^[a-z][a-z0-9-]{0,47}$`), Required: true},
-		{Name: "relates_to", Shape: &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{contract.RequiredMember("request", pattern(`^m-[0-9a-z]{26}$`))}}},
+		// Commitments WP04: relates_to holds exactly one of request or commitment.
+		{Name: "relates_to", Shape: &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
+			{Name: "request", Shape: pattern(`^m-[0-9a-z]{26}$`)}, {Name: "commitment", Shape: pattern(`^cm-[0-9a-z]{26}$`)},
+		}, Check: func(obj *contract.Object) *contract.Refusal {
+			if obj.Has("request") == obj.Has("commitment") {
+				return contract.Refuse(contract.CodeRequestInvalid)
+			}
+			return nil
+		}}},
 	}, Check: func(obj *contract.Object) *contract.Refusal {
 		if !obj.Has("relates_to") && !obj.Has("to") {
 			return contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{"pointer": "/to", "reason": "missing"})

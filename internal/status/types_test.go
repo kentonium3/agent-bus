@@ -127,6 +127,7 @@ func statusContractFamilies() []StatusFamily {
 	const names = `
 governance/approvals governance/policies governance/policy_current governance/programs governance/projects governance/roles
 identity/credential_by_hash identity/credentials identity/lockouts identity/registration_keys manager/alerts
+manager/commitments manager/lead_absence manager/operator_steps
 membership/acknowledgements membership/agents membership/deadlines membership/join_intents
 membership/seats membership/session_by_conversation membership/sessions
 messaging/capacity messaging/cursors messaging/deadlines messaging/deliveries messaging/inbox messaging/message_ids
@@ -143,6 +144,8 @@ storage/meta storage/migrations storage/retry_keys`
 			family.Kind = "index"
 		case "membership/sessions":
 			family.Read = "session.status"
+		case "manager/commitments":
+			family.Read = "commitment.read"
 		case "messaging/capacity":
 			family.Read = "capacity.read"
 		case "messaging/deliveries":

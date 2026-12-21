@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.commitment.read.request:1",
+  "title": "commitment.read request query, version 1",
+  "description": "Read the caller's project's commitments, or the one named. project is required for the operator and refused for a session.",
+  "type": "object",
+  "properties": {
+    "commitment": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

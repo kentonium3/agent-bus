@@ -26,7 +26,7 @@ var (
 	)
 	retryShape = RecordShape(nil,
 		contract.RequiredMember("operation", textShape), contract.RequiredMember("intent_sha256", contract.PatternedString(`^[0-9a-f]{64}$`)),
-		contract.RequiredMember("owner", enum("identity", "governance", "membership", "messaging", "status")),
+		contract.RequiredMember("owner", enum("identity", "governance", "membership", "messaging", "status", "manager")),
 		contract.RequiredMember("state", enum("committed", "in_progress")), contract.RequiredMember("committed_at", timestamp),
 		contract.RequiredMember("replays", &contract.Shape{Kind: contract.Integer, HasMin: true}),
 		contract.RequiredMember("result", &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{

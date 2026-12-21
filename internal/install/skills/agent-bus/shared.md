@@ -102,6 +102,28 @@ agent-bus work finish --conversation <C> --request <REQ> --outcome <O> --body-fi
 agent-bus work cancel --conversation <C> --request <REQ>
 ```
 
+## Commitments
+
+A commitment records that a role or seat keeps moving toward a statement. The current lead may create one for any owner. Any other member may create one only for its own seat, or for its own role when that role has limit 1. `--tracks` names work refs whose work steps count as progress.
+
+```sh
+agent-bus commitment create --conversation <C> --owner-seat <SEAT> --tracks <REF> --statement <T>
+agent-bus commitment read --conversation <C>
+```
+
+Only tagged progress counts. Tag a question, progress or blocker with the commitment ID; any member may tag. Without `--to`, it goes to the live lead. Begin, defer, finish and cancel on a tracked work ref also count. Other activity, such as reads, refreshes, acknowledgements and untagged messages, is not progress. With no counted progress for the window, the commitment goes quiet: the owner is prompted and the lead told. If it stays quiet, it becomes unresponsive and an operator step is recorded. Later it is abandoned and the lead gets a reassignment proposal. The bus never reassigns or changes work because of a commitment.
+
+```sh
+agent-bus message send --conversation <C> --kind progress --relates-to <CM> --subject <T> --body-file -
+```
+
+The owner keeps a commitment with an evidence reference. The current lead withdraws one with a reason. Only the operator can pause a commitment while its owner is away.
+
+```sh
+agent-bus commitment keep --conversation <C> --commitment <CM> --evidence-ref <REF>
+agent-bus commitment withdraw --conversation <C> --commitment <CM> --reason <T>
+```
+
 ## Inbox and replies
 
 Read pending deliveries, including program deliveries addressed to you while you have access. Acknowledge a consumed message by delivery ID. Begin work requests with `work begin`.

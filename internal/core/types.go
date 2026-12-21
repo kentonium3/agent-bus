@@ -84,6 +84,18 @@ type Expiry struct {
 	JoinIntentSeconds          int `json:"join_intent_seconds"`
 	LaunchJoinSeconds          int `json:"launch_join_seconds"`
 	StallNotBegunSeconds       int `json:"stall_not_begun_seconds"`
+	// Commitment thresholds: zero means unset, and manager applies the default.
+	CommitmentWindowSeconds       int `json:"commitment_window_seconds,omitempty"`
+	CommitmentUnresponsiveWindows int `json:"commitment_unresponsive_windows,omitempty"`
+	CommitmentAbandonedSeconds    int `json:"commitment_abandoned_seconds,omitempty"`
+	CommitmentAwayLimitSeconds    int `json:"commitment_away_limit_seconds,omitempty"`
+	LeadAbsentSeconds             int `json:"lead_absent_seconds,omitempty"`
+}
+
+// ProgramFloors bounds the two operator-facing commitment thresholds from below.
+type ProgramFloors struct {
+	UnresponsiveWindows int `json:"commitment_unresponsive_windows,omitempty"`
+	LeadAbsentSeconds   int `json:"lead_absent_seconds,omitempty"`
 }
 
 // ExpirySeconds selects a policy override when the caller may use it.
@@ -112,10 +124,13 @@ type DeliveryState struct {
 	Project, Request string
 }
 type AlertEvent struct {
-	Rule     string  `json:"rule"`
-	Delivery string  `json:"delivery"`
-	Request  *string `json:"request"`
-	Episode  uint64  `json:"episode"`
+	Rule             string  `json:"rule"`
+	Delivery         string  `json:"delivery,omitempty"`
+	Request          *string `json:"request"`
+	Episode          uint64  `json:"episode"`
+	Commitment       string  `json:"commitment,omitempty"`
+	Project          string  `json:"project,omitempty"`
+	OwnerUnreachable bool    `json:"owner_unreachable,omitempty"`
 }
 type ReadinessView struct {
 	Value      *string `json:"value"`
