@@ -109,7 +109,8 @@
       "last_event_id": "01MADERSMCKGC70PGX55CH292E",
       "last_transition_at": "2026-12-21T23:25:13.740090+00:00",
       "notes": [
-        "- 2026-12-21T23:41:46Z – unknown – From the WP01 review: evaluate warnings for every known project, including projects with no entry in the settings file (FR-004)."
+        "- 2026-12-21T23:41:46Z – unknown – From the WP01 review: evaluate warnings for every known project, including projects with no entry in the settings file (FR-004).",
+        "- 2026-12-21T23:50:41Z – unknown – Lead decision m-3ki6gg2qtx24d8ep79672ld2lc: the unsafe_mode message also names the owner check, since the permission command alone can't repair a file owned by another account. The WP01 failure data holds only the path. Don't change internal/platform for it."
       ]
     },
     "WP09": {
