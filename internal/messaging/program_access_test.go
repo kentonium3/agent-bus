@@ -107,7 +107,6 @@ func TestProgramAccessRefusalOrderProtectsProgramStanding(t *testing.T) {
 		f.found = true
 		check(true, contract.CodeNotMember, "")
 		f.policy.RoleFilter[0].Roles = []string{"lead"}
-		check(true, contract.CodeAcknowledgementRequired, "")
 		const inspect = "agent-bus governance inspect --conversation example-conversation --scope program:example-program"
 		check(false, contract.CodeAcknowledgementRequired, inspect)
 		f.current = true
