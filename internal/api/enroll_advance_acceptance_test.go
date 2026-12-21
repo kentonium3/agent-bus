@@ -505,7 +505,7 @@ func startEnrollChannel(t *testing.T, f *attachAcceptance, conversation string) 
 func testEnrollWakeIsolation(t *testing.T, f *attachAcceptance, sessions map[string]string) {
 	t.Helper()
 	channels := map[string]*enrollChannel{}
-	// D102: every refresh carries the project's expiry and the client caches
+	// D103: every refresh carries the project's expiry and the client caches
 	// it, so each channel's distinct interval is served on its refresh.
 	intervals := map[string]int{}
 	for i, role := range []string{"lead", "worker"} {

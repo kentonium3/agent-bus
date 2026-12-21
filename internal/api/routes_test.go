@@ -12,8 +12,8 @@ func TestTransportTable(t *testing.T) {
 	store := storagetest.TempStore(t, Families(), nil)
 	app := wire(store, store.Owner("membership"), platform.SystemClock{}, testOrigin, "example", nil, t.TempDir(), Config{})
 	table := routes(append(healthOps(), app.Ops...))
-	if len(table) != 51 {
-		t.Errorf("registered %d routes, want 51", len(table))
+	if len(table) != 54 {
+		t.Errorf("registered %d routes, want 54", len(table))
 	}
 	for _, row := range []struct {
 		name, method, path string
@@ -46,6 +46,7 @@ func TestTransportTable(t *testing.T) {
 		{"wake.handover_claim", "POST", "/v1/wake/handover-claim", 200},
 		{"wake.handover_confirm", "POST", "/v1/wake/handover-confirm", 200},
 		{"wake.status", "GET", "/v1/wake/status", 200},
+		{"wake.self", "GET", "/v1/wake/self", 200},
 		{"observation.report", "POST", "/v1/observation/report", 200},
 		{"message.send", "POST", "/v1/message/send", 201},
 		{"message.reply", "POST", "/v1/message/reply", 201},
@@ -60,6 +61,8 @@ func TestTransportTable(t *testing.T) {
 		{"work.finish", "POST", "/v1/work/finish", 201},
 		{"work.cancel", "POST", "/v1/work/cancel", 200},
 		{"work.read", "GET", "/v1/work/read", 200},
+		{"capacity.request", "POST", "/v1/capacity/request", 200},
+		{"capacity.read", "GET", "/v1/capacity/read", 200},
 		{"project.roster", "GET", "/v1/project/roster", 200},
 		{"identity.renew", "POST", "/v1/identity/renew", 200},
 		{"identity.list", "GET", "/v1/identity/list", 200},

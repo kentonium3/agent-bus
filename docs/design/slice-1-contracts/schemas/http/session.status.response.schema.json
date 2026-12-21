@@ -71,7 +71,7 @@
                   ],
                   "additionalProperties": false
                 },
-                "description": "Present only for a session caller with at least one stale acknowledgement scope: each of the caller's own scopes whose standing is stale, ordered with project first, then programs by id. Omitted when every scope is current or never acknowledged, and for the operator (D98).",
+                "description": "Present only for a session caller with at least one stale acknowledgement scope: each of the caller's own scopes whose standing is stale, ordered with project first, then programs by id. Omitted when every scope is current or never acknowledged, and for the operator (D99).",
                 "minItems": 1
               }
             },

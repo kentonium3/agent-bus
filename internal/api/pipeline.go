@@ -137,7 +137,7 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 			}
 		}
 		if get && call.Principal.Kind == op.Session && h.app.Membership != nil {
-			// D98: a successful read by a stale session carries the fixed reminder.
+			// D99: a successful read by a stale session carries the fixed reminder.
 			stale, err := h.app.Membership.StaleAcknowledgements(call.Tx, call.Principal.SessionID)
 			if err != nil {
 				return err

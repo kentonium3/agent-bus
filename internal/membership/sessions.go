@@ -301,7 +301,7 @@ func (s *Service) refresh(c *op.Call) (contract.Result, error) {
 
 // replayCurrentExpiry swaps the project's current expiry into a replayed
 // result that carries a session, so a retry never restores old timers or a
-// receipt saved before expiry was served (D102). The saved session is kept.
+// receipt saved before expiry was served (D103). The saved session is kept.
 func (s *Service) replayCurrentExpiry(c *op.Call, saved contract.Result) (contract.Result, error) {
 	raw, ok := saved.Data.(json.RawMessage)
 	var data map[string]json.RawMessage
@@ -328,7 +328,7 @@ func (s *Service) replayCurrentExpiry(c *op.Call, saved contract.Result) (contra
 }
 
 // currentExpiry reads the project's current published expiry: the operational
-// timer path, which needs no acknowledgement (D102).
+// timer path, which needs no acknowledgement (D103).
 func (s *Service) currentExpiry(tx *storage.Tx, project string) (*core.Expiry, error) {
 	policy, ok, err := s.deps.Policies.Current(tx, project)
 	if err != nil || !ok {

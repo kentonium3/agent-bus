@@ -512,7 +512,7 @@ func TestSessionExitCodes(t *testing.T) {
 			p := f.startPeer(t, 40*time.Millisecond)
 			p.handshake()
 			if !strings.Contains(p.finish(2, f), terminalLine(tc.code)+"\n") {
-				t.Fatal("exit diagnostic did not carry the full refusal (D99)")
+				t.Fatal("exit diagnostic did not carry the full refusal (D100)")
 			}
 			if tc.seedSession {
 				st, err := f.local.ReadConversation(conversation)
@@ -557,7 +557,7 @@ func TestContinuity(t *testing.T) {
 			p := f.startPeer(t, second)
 			p.handshake()
 			// The process prompts once, at its first live check, whether that
-			// follows a startup rejoin or precedes a later one (D101).
+			// follows a startup rejoin or precedes a later one (D102).
 			initial, cancel := p.outputContext(2, 0)
 			defer cancel()
 			confirmation(t, p.nextEvent(initial, "the process's confirmation"))
@@ -900,8 +900,8 @@ func TestApprovalFinalPollStopsAtIntentDeadline(t *testing.T) {
 	}
 }
 
-// joinedWithExpiry is a D96 continuity rejoin result: the session resumes
-// whatever its acknowledgement standing, and carries the current expiry (D102).
+// joinedWithExpiry is a D97 continuity rejoin result: the session resumes
+// whatever its acknowledgement standing, and carries the current expiry (D103).
 func joinedWithExpiry(heartbeat, observation int) object {
 	data := joinFixture(scopedIntent, "joined", scopeFixture, []object{}, nil, sessionFixture())
 	data["expiry"] = policyFixture(heartbeat, observation)
@@ -912,7 +912,7 @@ func joinedWithExpiry(heartbeat, observation int) object {
 // (lid close, sleep) piles up confirmation prompts, one per rejoin, and the
 // operator's answer to the first one no longer confirms (FR-008, NFR-001,
 // SC-005, AD-9). A stale continuity rejoin must also resume without an
-// acknowledgement wait or an implicit acknowledgement (FR-002, AD-4, D96).
+// acknowledgement wait or an implicit acknowledgement (FR-002, AD-4, D97).
 func TestAttendedRejoinsKeepOnePrompt(t *testing.T) {
 	const cycles = 10
 	f := startBus(t, true)
@@ -1038,7 +1038,7 @@ func (h *launchHarness) bind(t *testing.T, rejoin bool) (stop func()) {
 // and continuity rejoins piles up prompts (one per deadline and per rejoin),
 // and the one outstanding answer must still restore readiness for the
 // current binding's server challenge, not an earlier one (FR-008, FR-008a,
-// AD-9, D101).
+// AD-9, D102).
 func TestLaunchDeadlinesAndRejoinsKeepOnePrompt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		challenges := []string{strings.Repeat("A", 43), strings.Repeat("B", 43), strings.Repeat("C", 43)}
@@ -1146,7 +1146,7 @@ func TestHeartbeatExpiryRestartsTimedWorkers(t *testing.T) {
 }
 
 // Risk guarded: a timer-only publish while the seat was gone reaches it only
-// through the continuity rejoin response (AD-10, D102). A rejoined seat that
+// through the continuity rejoin response (AD-10, D103). A rejoined seat that
 // kept its cached timers would heartbeat at the old cadence.
 func TestRejoinExpiryRestartsHeartbeat(t *testing.T) {
 	f := startBus(t, true)

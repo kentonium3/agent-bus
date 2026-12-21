@@ -346,7 +346,7 @@ func TestLaunchPrintNeverUsesCurrentDirectory(t *testing.T) {
 	requireMissing(t, fresh)
 }
 
-// Risk: the D100 source order is wrong for a resumed conversation (a bus seat
+// Risk: the D101 source order is wrong for a resumed conversation (a bus seat
 // workspace is ignored, a refused lookup reads as "no seat", the unverified
 // warning is lost or follows the pasteable line, a stale record is replaced),
 // or the lookup uses authority beyond the conversation's session bearer: after

@@ -181,6 +181,28 @@
         "by"
       ],
       "additionalProperties": false
+    },
+    "stall": {
+      "type": "object",
+      "description": "The work stall rule that applied to the current episode and the time its alert carries. Cleared at begin, defer, assignee-related progress, assignee return, restore from stalled and obligation close.",
+      "properties": {
+        "rule": {
+          "enum": [
+            "not_begun",
+            "inactive",
+            "delivery_stalled",
+            "assignee_gone"
+          ]
+        },
+        "since": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "rule",
+        "since"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [

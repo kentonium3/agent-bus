@@ -19,7 +19,7 @@ func TestCanonicalPolicyDigests(t *testing.T) {
 	const lead = `{"capacity":0,"grants":["send","respond","assign","roster","remove","reconcile","observe"],"instructions":"Example lead instructions.","limit":1,"needs_approval":true,"role":"lead"}`
 	const reviewer = `{"capacity":0,"grants":[],"instructions":"Example reviewer instructions.","limit":1,"needs_approval":false,"role":"reviewer"}`
 	const worker = `{"capacity":2,"grants":["send","respond","work","observe","wake","reconcile"],"instructions":"Example worker instructions.","limit":3,"needs_approval":false,"role":"worker"}`
-	// D94: a role digest excludes the expiry object; the project digest keeps it.
+	// D95: a role digest excludes the expiry object; the project digest keeps it.
 	const rolePolicy = `{"project":"example-project","role":` + lead + `,"schema_version":1}`
 	const projectPolicy = `{"expiry":` + expiry + `,"project":"example-project","roles":[` + lead + `,` + reviewer + `,` + worker + `],"schema_version":1}`
 
@@ -82,7 +82,7 @@ func TestCanonicalPolicyDigests(t *testing.T) {
 	}
 }
 
-// Risk: a timer setting invalidates instruction acknowledgement (FR-001, D94),
+// Risk: a timer setting invalidates instruction acknowledgement (FR-001, D95),
 // or dropping timers from acknowledgement also drops them from the approval binding.
 func TestTimerOnlyChangeKeepsAcknowledgementDigests(t *testing.T) {
 	var policy policyExport

@@ -2272,9 +2272,10 @@
                   "handover_lease": null,
                   "handover_epoch": 0,
                   "evidence": [],
-                  "external_effect": null
+                  "external_effect": null,
+                  "stall": {"rule": "delivery_stalled", "since": "2000-01-01T00:00:00.000Z"}
                 },
-                "ignore": ["/revision", "/generation", "/created_at", "/updated_at", "/message/sequence"],
+                "ignore": ["/revision", "/generation", "/created_at", "/updated_at", "/message/sequence", "/stall/since"],
                 "vars": {"/id": "work.delivery", "/message/id": "work.request", "/recipient": "worker.session", "/effect_key": "work.effect", "/claim/holder": "worker.session"}
               }
             ]

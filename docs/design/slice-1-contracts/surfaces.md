@@ -111,6 +111,8 @@ Every CLI result under `--json` and every HTTP response body uses
 | `work.finish` | `POST /v1/work/finish` | session (grant `work`) | yes | 201 |
 | `work.cancel` | `POST /v1/work/cancel` | session (grant `assign`; current requester or current lead) | yes | 200 |
 | `work.read` | `GET /v1/work/read` | session | | 200 |
+| `capacity.request` | `POST /v1/capacity/request` | session (grant `send`) | yes | 200 |
+| `capacity.read` | `GET /v1/capacity/read` | session | | 200 |
 | `project.roster` | `GET /v1/project/roster` | session (grant `roster`) or operator (requires `project`) | | 200 |
 | `identity.renew` | `POST /v1/identity/renew` | base or session (own credential) | yes | 200 |
 | `identity.list` | `GET /v1/identity/list` | operator |  | 200 |
@@ -304,7 +306,7 @@ intent and returns `retry_key_reused` (D90, agent-bus#176).
   the original status code, envelope and HTTP status are returned with
   `replayed: true`, plus the current-state members the operation names
   (`work.begin` `current`; `session.refresh`, and a `session.join` result
-  that carries a session, the project's current `expiry`, D102). A replay
+  that carries a session, the project's current `expiry`, D103). A replay
   writes only the reservation's replay count; it renews no lease.
 - Slice 1 has no in-progress reservations: a reservation is written only
   together with its committed result.
@@ -411,7 +413,9 @@ registration counter even if a fresh registration is refused.
   conversation that keeps re-issuing its long poll never lapses. A read that
   is refused renews nothing, and a read under the operator bearer or a base
   bearer renews no session. `observation.report` never renews: a status
-  report is evidence about a session, not the session acting.
+  report is evidence about a session, not the session acting. `wake.self` is a
+  pure read: it renews no session and changes no session or lease record
+  (D94).
 - **Freshness.** A wake readiness observation is fresh while the server time
   is before its `received_at` plus three times its `interval_seconds`. No
   fresh observation reads as stale or unknown, never as `not_ready`.
@@ -494,11 +498,11 @@ then id. The response omits secrets, hashes and registration keys.
 `{"schema_version": 1, "project": <id>, "role": <role entry>}`.
 Its **digest** is the lowercase hex SHA-256 of that object's RFC 8785 form.
 The `expiry` object is not part of a role digest or an effective
-acknowledgement digest (D94). A publication that changes only timers changes
+acknowledgement digest (D95). A publication that changes only timers changes
 the project digest, stales no acknowledgement and owes no notice. Live
 sessions receive timers on the operational path instead: every `ok`
 `session.refresh` and every continuity `session.join` carries the project's
-current `expiry` (D102). The role policy presented for acknowledgement still
+current `expiry` (D103). The role policy presented for acknowledgement still
 shows `expiry` beside the role entry.
 The **project digest** is the SHA-256
 of the RFC 8785 form of `{"schema_version": 1, "project": <id>, "roles":
@@ -650,7 +654,7 @@ acknowledgements.
 An accepted session acknowledgement returns the scope, current digest,
 `current` standing and acknowledgement time.
 
-**Writes and project standing (D96, 2026-12-20).** Project acknowledgement is
+**Writes and project standing (D97, 2026-12-20).** Project acknowledgement is
 advisory. `message.send`, `message.reply`, `work.assign`, `work.begin`,
 `work.finish` and `work.defer`, fresh or replayed, check the effective grant
 (`forbidden` with the grant named by `data.capability`) and never refuse on
@@ -670,7 +674,7 @@ The message is fixed catalogue text and holds for send, reply and history
 alike; the stale party is named only in `data.stale` (K-5 ruling,
 2026-12-20).
 
-**Reminder (D98).** Every successful session-authenticated read by a session
+**Reminder (D99).** Every successful session-authenticated read by a session
 with a stale project or program acknowledgement carries the warning
 `acknowledgement_stale` with its fixed catalogue text. Writes carry no such
 warning; the reminder arrives on the next read. `session.status` names each
@@ -757,14 +761,14 @@ left to the caller (WP17 D6-L-01).
      `state_conflict` before the digest comparison.
    - If the role still exists, the session rejoins immediately whether or
      not its acknowledged project digest matches the current effective
-     digest (D96, superseding the earlier acknowledgement wait). A stale
+     digest (D97, superseding the earlier acknowledgement wait). A stale
      acknowledgement stays stale and is reminded through
      `acknowledgement_stale`. The session returns to `idle` with `incarnation` + 1,
      `retire_deadline` null and the new bearer hash. The old bearer stops
      working. If the returning session is a [current lead](#transport),
      the same transaction publishes every undelivered open alert to it ([Stall alerts](#stall-alerts)). The result
      includes an intent in state `joined`, `choices` `[]`, `policy` null,
-     the `session` and the project's current `expiry` (D102). Approval,
+     the `session` and the project's current `expiry` (D103). Approval,
      workspace, role and credential checks still apply, and an initial
      enrolment still requires acknowledgement.
 5. The conversation has a non-terminal intent for the same scope. If the
@@ -1014,7 +1018,7 @@ different session and cannot act on the earlier session's claims or
 obligations.
 
 **`session.refresh`.** Renews the lease; `presence`, when given, sets it.
-The result carries the `session` and the project's current `expiry` (D102),
+The result carries the `session` and the project's current `expiry` (D103),
 so a timer-only publication reaches a live session within one heartbeat and
 needs no acknowledgement. The client updates its cached timers on any
 difference.
@@ -1036,7 +1040,7 @@ null and `fresh` is false. Peer and operator-view items omit the member.
 Peer readiness is available only through `project.roster` with the
 `roster` grant. For a session caller with stale acknowledgements, `data`
 also carries `stale_acknowledgements: [{scope, next_step}]` ordered project
-first, then programs by id (D98). It is omitted otherwise and for the
+first, then programs by id (D99). It is omitted otherwise and for the
 operator.
 
 **`session.remove`** (operator, or a session with grant `remove` in the same
@@ -1074,18 +1078,18 @@ original `unauthenticated` and keeps the stored entry. An explicit join
 can remove the stale entry and rejoin with the base bearer. Attach exits 2.
 
 A fresh continuity rejoin on expiry whose only difference is a stale
-acknowledgement returns `joined` with the session (D96); attach promotes the
+acknowledgement returns `joined` with the session (D97); attach promotes the
 pending bearer on that verified result and continues without exiting.
 Attach also accepts a verified saved `awaiting_acknowledgement` continuity
 reply with replacement policy and a null session on startup replay of a
-receipt written before D96. It presents the replacement role instructions
+receipt written before D97. It presents the replacement role instructions
 through its MCP channel, prints
 `agent-bus governance acknowledge --conversation C --intent J --digest D`
 with the receipt's values, and exits 2 with `acknowledgement_required`.
 Attach settles the join journal and keeps the stored session and pending
 bearer without promoting a session. After acknowledgement, restart attach to
 complete the rotation. Channel confirmation follows only the process-start
-rule (D101).
+rule (D102).
 
 ## Observations
 
@@ -1296,7 +1300,7 @@ or roles absent from the policy or excluded by the filter return
 `recipient_unknown`. A qualified role with no other eligible holder
 returns `role_vacant`.
 
-**Eligibility and snapshot (D97, 2026-12-20).** The program must exist. Two
+**Eligibility and snapshot (D98, 2026-12-20).** The program must exist. Two
 predicates apply. An **admitted recipient** is idle or working, with a lease
 deadline strictly after the current time, a project in the program and a role
 it admits. Project standing and program acknowledgement do not matter. A
@@ -1342,7 +1346,7 @@ program P. A matching request replays the original message and deliveries
 only after access is rechecked. Fresh and replayed writes check the effective
 grant first (`forbidden`), then program existence (`not_found`), project and
 role admission (`not_member`) and current program acknowledgement
-(`acknowledgement_required`). Project standing is not checked (D96). Fresh
+(`acknowledgement_required`). Project standing is not checked (D97). Fresh
 sends resolve recipients after those checks. Fresh and held reads check
 program existence, project and role admission and program acknowledgement
 in that order.
@@ -1505,20 +1509,26 @@ effect. Work can then be begun again.
 status, without reading manager alerts. Assignees and authorized leads,
 including successor leads, use the existing work-read then message-read flow.
 
-**Capacity proposals.** Capacity proposals are descoped from slice 3 to a follow-up (#182); not implemented. The keyed `POST /v1/capacity/request` (HTTP 200),
-`capacity.request`, takes `{schema_version, role,
-proposed_capacity, reason}` from a ready project member. The role must exist,
-`proposed_capacity` is an integer 0–64 and `reason` has 1–2000 characters;
-invalid input is `request_invalid`, and lack of membership or readiness is
-`forbidden`. The keyed write returns `ok` with `data.proposal` containing
-`id` (`cp-` plus 26 lowercase alphanumeric characters), `role`, `proposer`
-(session id), `proposed_capacity`, `reason` and server time `at`. One live
-proposal is kept per (project, role, proposer); a new proposal replaces it.
-`capacity.read` (`GET /v1/capacity/read`, HTTP 200) takes `{schema_version}` and returns `data {proposals,
-effective: [{role, capacity}]}` within the caller's project, readable by
-ready project members including the current lead; an outsider is refused.
-Proposals are advisory only: neither operation changes effective capacity, roster
-eligibility or assignments. Existing configuration authority applies changes.
+**Capacity proposals.** The keyed `POST /v1/capacity/request` (HTTP 200),
+`capacity.request`, takes `{schema_version, role, proposed_capacity, reason}`
+from a project member holding the `send` grant with current standing. The role
+must exist in the caller's project policy (otherwise `request_invalid` at
+`/role`), `proposed_capacity` is an integer 0–64 and `reason` has 1–2000
+characters. A missing grant is `forbidden`, a departed session `not_member` and
+stale standing `acknowledgement_required`, on replay too. The keyed write
+returns `ok` with `data.proposal` containing `id` (`cp-` plus 26 lowercase
+alphanumeric characters), `role`, `proposer` (session id), `proposed_capacity`,
+`reason` and server time `at`. One live proposal is kept per (project, role,
+proposer); a new proposal replaces it with a new ID. `capacity.read`
+(`GET /v1/capacity/read`, HTTP 200) takes no query parameters and returns
+`data {proposals, effective: [{role, capacity}]}` for the caller's project
+only, proposals ordered by role then `at` and `effective` in policy order. Any
+project member with current standing may read, including the current lead; a
+proposal for a role no longer in the policy still reads, without an
+`effective` entry. Neither operation takes a project: another project's
+proposals cannot be named. Proposals are advisory only: neither operation
+changes effective capacity, roster eligibility or assignments. Existing
+configuration authority applies changes.
 
 **Only `work finish` discharges**, apart from a cancel. A discussion reply,
 a read, an acknowledgement, an external-effect submission or a finish of
@@ -1548,7 +1558,7 @@ order:
 
 An eligible candidate may carry `notes`, informational codes that never
 exclude it. `acknowledgement_not_current` marks a candidate whose project
-acknowledgement is missing or stale for the effective policy (D96).
+acknowledgement is missing or stale for the effective policy (D97).
 
 **`project.roster`** (session with grant `roster` or operator). Both forms
 require `role` and return `not_found` when the project policy has no such role.
@@ -1685,10 +1695,11 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus work finish` | `work.finish` | `--conversation C --request M --outcome O --body-file F\|- [--evidence K [--effect-key E] [--reference R] [--note-file F]]` |
 | `agent-bus work cancel` | `work.cancel` | `--conversation C --request M [--force] [--reason T]` |
 | `agent-bus work defer` | `work.defer` | `--conversation C --delivery D --no-external-effect` |
-| `agent-bus capacity request` | `capacity.request` | `--conversation C --role R --proposed-capacity N --reason T`. This command is descoped from slice 3 to a follow-up (#182); not implemented. |
-| `agent-bus capacity read` | `capacity.read` | `--conversation C`. This command is descoped from slice 3 to a follow-up (#182); not implemented. |
+| `agent-bus capacity request` | `capacity.request` | `--conversation C --role R --proposed-capacity N --reason T` |
+| `agent-bus capacity read` | `capacity.read` | `--conversation C` |
 | `agent-bus work read` | `work.read` | `--conversation C --view requested\|assigned` |
 | `agent-bus project roster` | `project.roster` | `--role R [--machine M] [--provider P] [--capability C]` and one of `--conversation C`, `--project P` |
+| `agent-bus statusline` | `status.line` | No options. Reads the provider's status-line JSON on stdin and prints one line; see the [slice-4a wake self read](../slice-4a-contracts/surfaces.md#wake-self-read-and-the-status-line). |
 
 The `project roster` filters `--machine`, `--provider`, and `--capability` apply
 only to session candidates. With `--project`, the operator receives every waiting
@@ -1925,11 +1936,11 @@ belongs to, never which bus receives it.
 agent-bus launch print --wake-config F [--resume] [--workspace P] [--json]
 ```
 
-- Operation id `launch.print`. Local; no seat or reservation state change (FR-002, C-002). To ask the bus for the conversation's seat workspace it reads the owner-only bearer store and sends only the conversation's own session credential (D100); see Secrets below.
+- Operation id `launch.print`. Local; no seat or reservation state change (FR-002, C-002). To ask the bus for the conversation's seat workspace it reads the owner-only bearer store and sends only the conversation's own session credential (D101); see Secrets below.
 - `F`: absolute native path. If absent, `C` is minted and `F` is published owner-only through the shared wake publisher (first reference wins under concurrency). If present, `F` is read owner-only and must match `local.wake-config`.
 - `--resume`: render the resume line for `F`'s reference. It requires `F` to exist, else `state_conflict`.
-- `--workspace P`: the directory the line changes to. The current directory is never a source (D100). The workspace is chosen in this order:
-  1. The conversation has a bus seat with a workspace and no `--workspace` is given: that workspace is used. An explicit `--workspace` is used as given (D100).
+- `--workspace P`: the directory the line changes to. The current directory is never a source (D101). The workspace is chosen in this order:
+  1. The conversation has a bus seat with a workspace and no `--workspace` is given: that workspace is used. An explicit `--workspace` is used as given (D101).
   2. The bus reports no seat, or the wake file is published by this run: an explicit `--workspace` is used and recorded in the wake configuration's optional `workspace`. Otherwise the recorded `workspace` is used. Otherwise the command refuses with `workspace_unknown`.
   3. The bus cannot be asked (no session credential for the conversation, expired session, or bus unreachable) and no `--workspace` is given: the recorded wake-config `workspace` is used and the result carries the warning `workspace_unverified` (on stderr before the line in text mode); with nothing recorded the command refuses with `workspace_unknown`. An explicit `--workspace` is used and recorded as in step 2, without the warning.
   4. The chosen path must be an existing directory, else `workspace_missing` with `data.path`.
@@ -1976,7 +1987,7 @@ For `ok` and `unchanged`, `next_step` is null; the command is `data.command`. Wi
 
 ### Secrets (FR-005)
 
-The command reads no registration secret, launch proof or channel state. To ask the bus for the seat workspace (D100) it decodes the whole owner-only bearer store and selects only the conversation's session credential for the request; it never sends the base or operator bearer. It writes no secret to output. The wake file carries `command`, `args`, `env: {}` and, once recorded, the top-level `workspace` (step 2 above), and no secret.
+The command reads no registration secret, launch proof or channel state. To ask the bus for the seat workspace (D101) it decodes the whole owner-only bearer store and selects only the conversation's session credential for the request; it never sends the base or operator bearer. It writes no secret to output. The wake file carries `command`, `args`, `env: {}` and, once recorded, the top-level `workspace` (step 2 above), and no secret.
 
 
 ## The wake channel: agent-bus attach
@@ -2025,7 +2036,7 @@ machine and one client profile; it does not stop other CLI commands for `C`
      `not_member` or `unauthenticated` ends attach with exit 2 and a
      diagnostic on stderr. A fresh continuity rejoin after `session_expired`
      whose only difference is a policy change while the session was gone
-     resumes the session (D96). Attach promotes the pending replacement
+     resumes the session (D97). Attach promotes the pending replacement
      secret only on a verified `joined` result with the session, then
      continues without exiting. The acknowledgement stays stale, so the
      session's reads carry `acknowledgement_stale` and step 6 appends the
@@ -2033,14 +2044,14 @@ machine and one client profile; it does not stop other CLI commands for `C`
      replayed at startup (before the refresh) returns its saved result. A
      saved `joined` result is promoted the same way. A saved
      `awaiting_acknowledgement` result with a null session (a receipt written
-     before D96) is settled as before: attach sends the role's replacement
+     before D97) is settled as before: attach sends the role's replacement
      instructions in one channel notification using the quoted block in
      step 3 ([D68](freeze.md)) with `params.meta`
      `{"intent": <intent id>, "digest": <role digest>}`, prints the
      `governance acknowledge` command on stderr, keeps the stored session
      and pending bearer without promoting, and exits 2. After the agent
      acknowledges, a restarted attach completes the rotation. Confirmation
-     follows only the process-start rule in step 3 (D101). Initial enrolment
+     follows only the process-start rule in step 3 (D102). Initial enrolment
      (the two paths below) still awaits acknowledgement.
    - **Resume a join:** With a pending join and no session entry for `C`,
      attach uses the base bearer, the pending entry's prospective secret
@@ -2092,7 +2103,7 @@ machine and one client profile; it does not stop other CLI commands for `C`
    before the end marker. The command occupies the final line with no
    trailing newline.
 
-   Once per attach process, at its first check after start (D101, below),
+   Once per attach process, at its first check after start (D102, below),
    attach requests confirmation for the live session with a fresh nonce
    unless that check accepts the outstanding enrolment nonce. This startup
    request covers a startup reconnect and an acknowledgement made outside
@@ -2116,7 +2127,7 @@ machine and one client profile; it does not stop other CLI commands for `C`
    confirms the channel, and that confirmation exists only in this process.
    A mismatch is discarded. It never starts readiness, issues no new
    confirmation request, and does not withdraw a confirmation already made.
-   The process requests confirmation at most once per process (D101): on
+   The process requests confirmation at most once per process (D102): on
    the first check after start, unless that comparison accepts its own
    outstanding enrollment nonce. A continuity rejoin and the expiry of a
    launch-bound handle never request confirmation again. After each binding
@@ -2153,11 +2164,11 @@ machine and one client profile; it does not stop other CLI commands for `C`
    already hinted, the next read waits `heartbeat_seconds` first.
    When an inbox read carries `acknowledgement_stale`, attach reads
    `session status` and appends one reminder line per stale scope, naming
-   its `next_step`, to the wake notification it emits (D98). Each line
+   its `next_step`, to the wake notification it emits (D99). Each line
    follows a newline and reads exactly
    `agent-bus: instructions for <scope> changed; inspect them with <next_step>, then acknowledge.`
 6. **Exit.** Attach exits 0 when stdin closes and 2 after a refused join or
-   an ended session (D99). Before exit 2 it completes the MCP handshake if
+   an ended session (D100). Before exit 2 it completes the MCP handshake if
    it has not yet done so, waiting at most the provider handshake bound,
    then sends one final channel notification whose `params.meta` is
    `{"code": <catalogue code>, "message": <catalogue message>, "next_step":
@@ -2203,11 +2214,11 @@ A negative or non-integer `format_version` is corrupt metadata. Both
 `controller run` and `controller migrate` return `record_corrupt` with
 `data.bucket` `storage` and `data.family` `meta`. Formats 1 and 2 require an
 offline `controller migrate`. Format 4 and later are newer than this reader.
-**Format 4 (D95, specified; the anchor change lands with its
+**Format 4 (D96, specified; the anchor change lands with its
 implementation).** An offline, adjacent, idempotent 3 → 4 step rewrites
 each **project** acknowledgement only: it keeps the stored `digest`, sets
 `state` to `stale` and removes `notified_digest`, so the next republication
-notifies. An old-formula digest never equals a new-formula one (D94), so
+notifies. An old-formula digest never equals a new-formula one (D95), so
 standing reads stale through the ordinary comparison. Program
 acknowledgements, outstanding deliveries and every other family are
 unchanged. No digest is recomputed and no dual reader exists. Coverage:

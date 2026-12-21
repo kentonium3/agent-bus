@@ -48,7 +48,7 @@ func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, han
 		var reply Reply
 		if err == nil {
 			if text, ok := result.Data.(interface{ TextOutput() string }); ok && !inv.json {
-				// Plain output stays pasteable, so warnings go to stderr first (D100).
+				// Plain output stays pasteable, so warnings go to stderr first (D101).
 				for _, warning := range result.Warnings {
 					fmt.Fprintf(stderr, "agent-bus: %s: %s\n", warning, contract.Message(warning))
 				}
@@ -232,6 +232,7 @@ func LocalHandlers(configure func() Handler, run func(context.Context, string) e
 		"controller.compact": compact,
 		"install.configure":  install,
 		"enroll.advance":     enrollAdvance,
+		"status.line":        statusLine,
 	}
 	for _, group := range additional {
 		for operation, handler := range group {

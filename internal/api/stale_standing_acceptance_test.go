@@ -12,7 +12,7 @@ import (
 )
 
 // Risk guarded: a stale project acknowledgement cuts a seat off from its lead
-// (spec.md US2 scenarios 1 and 2; quickstart rows 8 and 10; D96, D98). On the
+// (spec.md US2 scenarios 1 and 2; quickstart rows 8 and 10; D97, D99). On the
 // real server, after the instructions of both roles change and nobody
 // re-acknowledges, the lead's ordinary message reaches the stale worker, whose
 // read carries the acknowledgement_stale reminder, and a stale lead assigns to

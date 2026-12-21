@@ -79,7 +79,7 @@ func (l *Local) writePolicy(conversation string, raw json.RawMessage) error {
 }
 
 // cachePolicy keeps the timer cache current from a presented policy, or from
-// the current expiry a refresh or continuity rejoin carries (D102).
+// the current expiry a refresh or continuity rejoin carries (D103).
 func (run *writeRun) cachePolicy(reply Reply) {
 	if run.attempt.Scope.Conversation == nil {
 		return

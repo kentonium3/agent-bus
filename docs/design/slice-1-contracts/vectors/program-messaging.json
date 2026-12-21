@@ -856,7 +856,7 @@
       "cites": [
         "FR-003",
         "D84",
-        "D97"
+        "D98"
       ],
       "ci": true,
       "steps": [
@@ -1472,7 +1472,7 @@
         "FR-002",
         "FR-004",
         "NFR-003",
-        "D97"
+        "D98"
       ],
       "ci": true,
       "steps": [
@@ -3815,7 +3815,7 @@
         "FR-006",
         "FR-013",
         "NFR-001",
-        "D98"
+        "D99"
       ],
       "ci": true,
       "steps": [
@@ -7746,8 +7746,8 @@
         "FR-013",
         "SC-003",
         "NFR-001",
-        "D97",
-        "D98"
+        "D98",
+        "D99"
       ],
       "ci": true,
       "steps": [
@@ -9221,7 +9221,7 @@
       "cites": [
         "FR-014",
         "D85",
-        "D98"
+        "D99"
       ],
       "ci": true,
       "steps": [
@@ -10557,7 +10557,7 @@
       "cites": [
         "FR-015",
         "NFR-001",
-        "D97"
+        "D98"
       ],
       "ci": true,
       "steps": [
@@ -11446,8 +11446,8 @@
       "cites": [
         "NFR-001",
         "D84",
-        "D97",
-        "D98"
+        "D98",
+        "D99"
       ],
       "ci": true,
       "steps": [
@@ -12976,8 +12976,8 @@
       "title": "likely: A stale program acknowledgement hides deliveries addressed to the seat or lets the stale seat write",
       "cites": [
         "FR-005",
-        "D97",
-        "D98"
+        "D98",
+        "D99"
       ],
       "steps": [
         {
@@ -14229,7 +14229,7 @@
       "title": "likely: A program change skips the notice for a holder whose project acknowledgement is stale",
       "cites": [
         "FR-005",
-        "D97"
+        "D98"
       ],
       "steps": [
         {

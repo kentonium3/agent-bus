@@ -7816,6 +7816,10 @@
                       "id": "d-example0000000000000000055",
                       "consumption": "stalled",
                       "handover": "not_handed"
+                    },
+                    "stall": {
+                      "rule": "delivery_stalled",
+                      "since": "2000-01-01T00:00:00.000Z"
                     }
                   }
                 ]
@@ -7835,7 +7839,10 @@
               "/data/obligations/0/requester": "lead.session",
               "/data/obligations/0/delivery/id": "d.r",
               "/scope/session": "lead2.session"
-            }
+            },
+            "ignore": [
+              "/data/obligations/0/stall/since"
+            ]
           },
           "note": "The current lead's requested view includes the project's obligations whose requester is no longer live; the original requester is preserved."
         },
@@ -9128,6 +9135,10 @@
                       "id": "d-example0000000000000000055",
                       "consumption": "leased",
                       "handover": "not_handed"
+                    },
+                    "cancellation": {
+                      "requested_by": "s-example0000000000000000020",
+                      "requested_at": "2000-01-01T00:00:00.000Z"
                     }
                   }
                 ]
@@ -9146,8 +9157,12 @@
               "/data/obligations/0/assignee": "worker.session",
               "/data/obligations/0/requester": "lead.session",
               "/data/obligations/0/delivery/id": "d.r",
-              "/scope/session": "worker.session"
-            }
+              "/scope/session": "worker.session",
+              "/data/obligations/0/cancellation/requested_by": "lead.session"
+            },
+            "ignore": [
+              "/data/obligations/0/cancellation/requested_at"
+            ]
           }
         }
       ]
@@ -10438,7 +10453,7 @@
         "#50",
         "FR-002",
         "FR-005",
-        "D98"
+        "D99"
       ],
       "steps": [
         {
@@ -11674,7 +11689,7 @@
         "#50",
         "FR-003",
         "FR-006",
-        "D98"
+        "D99"
       ],
       "steps": [
         {

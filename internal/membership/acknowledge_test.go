@@ -417,7 +417,7 @@ func changeJoinDigest(s *Service) {
 }
 
 func TestContinuityResolvesWorkspace(t *testing.T) {
-	// A stale rejoin resumes without an acknowledgement (D96), so the former
+	// A stale rejoin resumes without an acknowledgement (D97), so the former
 	// "acknowledge" case, a workspace recheck at acknowledgement, is gone.
 	for _, name := range []string{"current", "stale", "omitted"} {
 		t.Run(name, func(t *testing.T) {

@@ -13,7 +13,7 @@
         "FR-004",
         "PP-4",
         "PP-7",
-        "D96"
+        "D97"
       ],
       "steps": [
         {
@@ -784,6 +784,9 @@
                       "id": "d-example0000000000000000055",
                       "consumption": "pending",
                       "handover": "not_handed"
+                    },
+                    "last_defer": {
+                      "at": "2000-01-01T00:00:00.000Z"
                     }
                   }
                 ]
@@ -803,7 +806,10 @@
               "/data/obligations/0/requester": "lead.session",
               "/data/obligations/0/delivery/id": "d.r",
               "/scope/session": "lead.session"
-            }
+            },
+            "ignore": [
+              "/data/obligations/0/last_defer/at"
+            ]
           }
         },
         {
@@ -1270,6 +1276,9 @@
                       "id": "d-example0000000000000000055",
                       "consumption": "withdrawn",
                       "handover": "not_handed"
+                    },
+                    "last_defer": {
+                      "at": "2000-01-01T00:00:00.000Z"
                     }
                   }
                 ]
@@ -1289,7 +1298,10 @@
               "/data/obligations/0/requester": "lead.session",
               "/data/obligations/0/delivery/id": "d.r",
               "/scope/session": "lead.session"
-            }
+            },
+            "ignore": [
+              "/data/obligations/0/last_defer/at"
+            ]
           }
         },
         {
@@ -2384,6 +2396,9 @@
                       "id": "d-example0000000000000000096",
                       "consumption": "pending",
                       "handover": "not_handed"
+                    },
+                    "last_defer": {
+                      "at": "2000-01-01T00:00:00.000Z"
                     }
                   }
                 ]
@@ -2408,7 +2423,10 @@
               "/data/obligations/1/requester": "lead.session",
               "/data/obligations/1/delivery/id": "d.r2",
               "/scope/session": "lead.session"
-            }
+            },
+            "ignore": [
+              "/data/obligations/1/last_defer/at"
+            ]
           }
         }
       ]
@@ -2419,7 +2437,7 @@
       "cites": [
         "D5",
         "FR-004",
-        "D96"
+        "D97"
       ],
       "steps": [
         {

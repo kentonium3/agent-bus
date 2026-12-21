@@ -430,7 +430,7 @@ func TestPlanAndPublishRejectInvalidExceptionExpiry(t *testing.T) {
 }
 
 // Risk: timer settings incorrectly invalidate instruction acknowledgement
-// (FR-001, SC-001, D94). A timer-only publication must keep every seat current
+// (FR-001, SC-001, D95). A timer-only publication must keep every seat current
 // and send no notice, while an instruction change still notifies once.
 func TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne(t *testing.T) {
 	store := storagetest.TempStore(t, slices.Concat(Families(), membership.Families()), nil)

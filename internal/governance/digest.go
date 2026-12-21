@@ -28,7 +28,7 @@ func policyDigests(policy policyExport) (string, []RoleDigest, error) {
 }
 
 // acknowledgementFields is the shared input for role and effective
-// acknowledgement digests. It leaves out expiry (D94): timers reach sessions
+// acknowledgement digests. It leaves out expiry (D95): timers reach sessions
 // on the operational path, so a timer-only change stales no acknowledgement.
 func acknowledgementFields(policy policyExport) map[string]any {
 	fields := map[string]any{"schema_version": policy.Version, "project": policy.Project}

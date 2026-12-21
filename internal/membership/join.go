@@ -427,7 +427,7 @@ func joinResult(c *op.Call, r intentRecord, policy any, session *core.SessionVie
 
 // joinedResult answers a join that returns a live session. It carries the
 // project's current expiry, so a rejoined client refreshes its timers without
-// an acknowledgement (D102).
+// an acknowledgement (D103).
 func (s *Service) joinedResult(c *op.Call, r intentRecord, view core.SessionView) (contract.Result, error) {
 	expiry, err := s.currentExpiry(c.Tx, view.Project)
 	result := joinResult(c, r, nil, &view)
@@ -549,7 +549,7 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 			return contract.Result{}, err
 		}
 	}
-	// A rejoin resumes on a stale acknowledgement and keeps it stale (D96);
+	// A rejoin resumes on a stale acknowledgement and keeps it stale (D97);
 	// only an actual acknowledgement makes a changed digest current.
 	if acknowledged {
 		state := "stale"

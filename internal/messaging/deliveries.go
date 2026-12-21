@@ -24,6 +24,8 @@ var (
 		contract.RequiredMember("handover_epoch", epochShape), contract.RequiredMember("evidence", array(evidenceShape)), contract.RequiredMember("external_effect", nullable(enum("unknown"))),
 		optional("pending_since", timeShape), optional("last_activity_at", timeShape), optional("episode_seq", sequenceShape),
 		optional("last_defer", object(contract.RequiredMember("at", timeShape), contract.RequiredMember("by", sessionIDShape))),
+		optional("stall", object(contract.RequiredMember("rule", enum(core.RuleNotBegun, core.RuleInactive, core.RuleDeliveryStalled, core.RuleAssigneeGone)),
+			contract.RequiredMember("since", timeShape))),
 	)
 )
 
@@ -47,9 +49,10 @@ func (d deliveryRecord) pendingAge() string {
 	return d.UpdatedAt
 }
 
-// enterPending is used on creation and when consumption returns to pending.
+// enterPending is used on creation and when consumption returns to pending
+// (defer, reconcile from stalled); a new pending period carries no stall.
 func (d *deliveryRecord) enterPending(now time.Time) {
-	d.Consumption, d.Claim = "pending", nil
+	d.Consumption, d.Claim, d.Stall = "pending", nil, nil
 	d.PendingSince = contract.FormatTime(now)
 }
 

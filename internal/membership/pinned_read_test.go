@@ -278,7 +278,7 @@ func TestPinnedReadKeepsContinuityBoundaries(t *testing.T) {
 			caller := base
 			var pending joinData
 			if name == "base on continuity intent" {
-				// A stale rejoin resumes since D96, so seed the waiting continuity
+				// A stale rejoin resumes since D97, so seed the waiting continuity
 				// intent an upgraded store can still hold from before it.
 				pending = seedWaitingContinuity(t, s, store, gone, session.ID)
 				delete(body, "project")
@@ -310,7 +310,7 @@ func TestPinnedReadKeepsContinuityBoundaries(t *testing.T) {
 }
 
 // seedWaitingContinuity stores a continuity intent awaiting acknowledgement,
-// as a stale rejoin created it before D96.
+// as a stale rejoin created it before D97.
 func seedWaitingContinuity(t *testing.T, s *Service, store *storage.Store, gone op.Principal, sessionID string) joinData {
 	t.Helper()
 	var pending joinData

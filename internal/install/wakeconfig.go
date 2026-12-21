@@ -21,7 +21,7 @@ type wakeConfig struct {
 			Env     map[string]struct{} `json:"env"`
 		} `json:"agent-bus"`
 	} `json:"mcpServers"`
-	// Workspace is the directory launch print last used for this conversation (D100).
+	// Workspace is the directory launch print last used for this conversation (D101).
 	Workspace string `json:"workspace,omitempty"`
 }
 
@@ -94,7 +94,7 @@ func prepareWake(path string) (wakePublication, error) {
 	return publication, publication.encode()
 }
 
-// recordWorkspace stores an explicitly chosen workspace in the wake file (D100).
+// recordWorkspace stores an explicitly chosen workspace in the wake file (D101).
 // An empty workspace records nothing.
 func (p *wakePublication) recordWorkspace(workspace string) error {
 	if workspace == "" || p.cfg.Workspace == workspace {

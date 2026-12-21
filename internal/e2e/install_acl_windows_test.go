@@ -445,7 +445,7 @@ func auditWakeRefusals(t *testing.T, a *smokeAllocation, protected string) {
 					}
 				}
 				if command == "print" {
-					// launch print never uses the current directory; give it a recorded workspace (D100).
+					// launch print never uses the current directory; give it a recorded workspace (D101).
 					var cfg map[string]any
 					if json.Unmarshal(raw, &cfg) != nil {
 						t.Fatal("could not decode wake fixture")

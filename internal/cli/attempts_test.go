@@ -56,7 +56,7 @@ func wpFake(t *testing.T, response func(*http.Request) (int, []byte)) tlsFixture
 	return fixture
 }
 
-// wpExpiry is the expiry every ok session.refresh carries (D102).
+// wpExpiry is the expiry every ok session.refresh carries (D103).
 var wpExpiry = map[string]any{"session_lease_seconds": 90, "heartbeat_seconds": 2, "retirement_seconds": 300,
 	"observation_interval_seconds": 2, "handover_lease_seconds": 30, "join_intent_seconds": 90, "launch_join_seconds": 90, "stall_not_begun_seconds": 180}
 

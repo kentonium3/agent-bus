@@ -155,7 +155,7 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			useCurrentChallenge = true
 		}
 		// A refresh, a continuity rejoin and any other join that returns a
-		// session carry the project's current timers (AD-10, D102).
+		// session carry the project's current timers (AD-10, D103).
 		if current := replyExpiry(reply); current != nil {
 			policy = current
 		}
@@ -234,7 +234,7 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 		return reply, ""
 	}
 	if reply.Replayed && joined.Intent.State == "awaiting_acknowledgement" {
-		// A waiting receipt saved before D96: the replay settled it and kept
+		// A waiting receipt saved before D97: the replay settled it and kept
 		// the pending bearer. Present it once and exit 2 (acknowledge, then
 		// restart attach to complete the rotation). The notice is bounded like
 		// the terminal report; if it stalls, stderr still gets the command.
@@ -693,7 +693,7 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 		s.confirm.handle = nonce // the enrolment nonce is the outstanding handle
 	}
 	// The server launch challenge proves this binding; it is re-read after
-	// every binding and never prompts (AD-9, D101).
+	// every binding and never prompts (AD-9, D102).
 	var challenge string
 	if session.launch != "" {
 		var code contract.Code
@@ -720,7 +720,7 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 				})
 			}
 		} else if !s.confirm.checked {
-			// The process's one prompt (D101), unless this check accepted the
+			// The process's one prompt (D102), unless this check accepted the
 			// outstanding enrolment nonce. A binding that ends before the
 			// prompt is sent leaves it to the next binding's first check.
 			s.confirm.handle = s.prompt(ctx)

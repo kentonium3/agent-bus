@@ -36,7 +36,7 @@ func (s *supervisor) instructions(ctx context.Context, joined joinResult) string
 	return nonce
 }
 
-// channelConfirmation is the process-local channel confirmation (AD-9, D101). It
+// channelConfirmation is the process-local channel confirmation (AD-9, D102). It
 // lives as long as the supervisor process, across continuity rejoins:
 //
 //	none        + first check       -> one prompt, outstanding(handle)

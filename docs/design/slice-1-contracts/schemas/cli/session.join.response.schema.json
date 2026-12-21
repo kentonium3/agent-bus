@@ -98,7 +98,7 @@
                   },
                   "expiry": {
                     "$ref": "urn:agent-bus:contract:common:1#/$defs/expiry",
-                    "description": "Required on a result whose session is non-null (a continuity rejoin): the project's current published expiry, served without an acknowledgement (D102)."
+                    "description": "Required on a result whose session is non-null (a continuity rejoin): the project's current published expiry, served without an acknowledgement (D103)."
                   }
                 },
                 "required": [

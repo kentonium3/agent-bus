@@ -360,6 +360,7 @@ func (s *Service) presenceAfterRelease(c *op.Call, id string) (*string, error) {
 }
 
 func (s *Service) closeWork(tx *storage.Tx, o *obligationRecord, d *deliveryRecord) error {
+	d.Stall = nil
 	if err := s.deleteInactive(tx, d.ID); err != nil {
 		return err
 	}

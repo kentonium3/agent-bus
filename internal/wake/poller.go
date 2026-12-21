@@ -191,7 +191,7 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 }
 
 // staleReminders reads session status after an inbox read carried
-// acknowledgement_stale and returns one reminder line per stale scope (D98),
+// acknowledgement_stale and returns one reminder line per stale scope (D99),
 // or "" if status cannot be read; the wake still goes out.
 func (s *supervisor) staleReminders(ctx context.Context, session string) string {
 	state, err := s.local.ReadConversation(s.conversation)

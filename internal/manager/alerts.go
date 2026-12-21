@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -81,9 +82,17 @@ func (s *Service) stall(tx *storage.Tx, ref core.DeliveryRef, rule, change strin
 		ID:   fmt.Sprintf("%s/%s/%d", rule, ref.ID, episode),
 		Rule: rule, Subject: ref.ID, Episode: episode, RaisedAt: contract.FormatTime(at),
 	}
-	_, exists, err := s.owned.In(tx).Get(alertsFamily, record.key())
-	if err != nil || exists {
+	raw, exists, err := s.owned.In(tx).Get(alertsFamily, record.key())
+	if err != nil || exists && rule != core.RuleNotBegun {
 		return err
+	}
+	// An assignee return restarts not_begun without a new episode, so the
+	// restarted deadline refreshes a never-published alert; a published one dedupes.
+	var stored alertRecord
+	if exists {
+		if err := json.Unmarshal(raw, &stored); err != nil || stored.Message != nil {
+			return err
+		}
 	}
 	if err := s.putAlert(tx, record, change); err != nil {
 		return err

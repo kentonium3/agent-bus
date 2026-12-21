@@ -107,10 +107,11 @@ func (s *Service) publishRelated(c *op.Call, request string, sender core.Session
 	}, &requestRelation{Request: request})
 }
 
-// onActivity starts a new inactivity episode in the same transaction.
+// onActivity starts a new inactivity episode in the same transaction and
+// ends any recorded stall; begin (including from stalled) and progress use it.
 func (s *Service) onActivity(c *op.Call, d *deliveryRecord) error {
 	d.LastActivityAt = contract.FormatTime(c.Now)
-	d.EpisodeSeq = d.episode() + 1
+	d.EpisodeSeq, d.Stall = d.episode()+1, nil
 	if err := s.saveDeliveryAndStamp(c.Tx, d); err != nil {
 		return err
 	}

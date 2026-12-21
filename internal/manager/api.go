@@ -23,7 +23,9 @@ type Publisher interface {
 // WorkPublisher exposes activity episodes independently of claim epochs.
 type WorkPublisher interface {
 	Publisher
-	WorkStallState(tx *storage.Tx, deliveryID string) (episode uint64, current bool, err error)
+	// live is the assignee's membership; notBegun is true only while the
+	// delivery's not_begun stall is current (an assignee return clears it).
+	WorkStallState(tx *storage.Tx, deliveryID string) (episode uint64, live, notBegun bool, err error)
 }
 
 func (s *Service) workStallState(tx *storage.Tx, id string, state core.DeliveryState, rule string) (uint64, bool, error) {
@@ -32,9 +34,12 @@ func (s *Service) workStallState(tx *storage.Tx, id string, state core.DeliveryS
 		return episode, current, nil
 	}
 	if work, ok := s.deps.Publisher.(WorkPublisher); ok {
-		seq, live, err := work.WorkStallState(tx, id)
+		seq, live, notBegun, err := work.WorkStallState(tx, id)
 		if rule == core.RuleInactive || rule == core.RuleAssigneeGone {
 			episode = seq
+		}
+		if rule == core.RuleNotBegun {
+			return episode, notBegun, err
 		}
 		return episode, live, err
 	}

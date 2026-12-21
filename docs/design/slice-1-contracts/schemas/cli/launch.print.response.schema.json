@@ -233,7 +233,7 @@
                 "required": [
                   "path"
                 ],
-                "description": "The chosen workspace path that is not an existing directory (D100)."
+                "description": "The chosen workspace path that is not an existing directory (D101)."
               }
             ]
           }

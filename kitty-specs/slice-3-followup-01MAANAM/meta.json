@@ -1,0 +1,51 @@
+{
+  "accept_commit": "a35f7fce6c38ac24691256e041d04099f209ff9a",
+  "acceptance_history": [
+    {
+      "accept_commit": "a35f7fce6c38ac24691256e041d04099f209ff9a",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-21T00:52:00.732676+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "5bd39d9eb3197b97faa213879ec26024b417962c",
+      "path_conventions_waived": {
+        "reason": "Go repository layout (cmd/, internal/, colocated tests): software-dev src/ tests/ conventions do not apply; known registry row open-kitty/spec-kitty#2330"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-21T00:52:00.732676+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "5bd39d9eb3197b97faa213879ec26024b417962c",
+  "baseline_merge_commit": "2fa2914bc0df525097e3fffba202c0fb73cf975d",
+  "create_return_branch": "feat/slice-3-followup",
+  "created_at": "2026-12-20T21:22:06.862783+00:00",
+  "flattened": true,
+  "friendly_name": "Slice 3 follow-up: capacity proposals, work-read facts and MCP tool contracts",
+  "merged_at": "2026-12-21T00:52:37.246806+00:00",
+  "merged_commit": "1ab4adf8f133b3cbb668c3e0b21d2251725a3cc1",
+  "mid8": "01MAANAM",
+  "mission_base_sha": "2fa2914bc0df525097e3fffba202c0fb73cf975d",
+  "mission_branch": "kitty/mission-slice-3-followup-01MAANAM",
+  "mission_id": "01MAANAMT83NF5PTTBD3YG7FZX",
+  "mission_number": 25,
+  "mission_slug": "slice-3-followup-01MAANAM",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "Slice 3 shipped a smaller cut before the 2026-12-13 cutover. This mission adds the descoped parts from agent-bus#182: non-binding capacity proposals that a project member records and the lead reads, the new facts (cancellation requests, defers and active stalls) in the nonconsuming work reads, and MCP tool descriptors that tell agents which action reads, begins, discusses, defers or finishes work. Promises and waits are planned after it.",
+  "purpose_tldr": "Finish the work-lifecycle surfaces slice 3 descoped for cutover, the prerequisite for promises and waits.",
+  "slug": "slice-3-followup-01MAANAM",
+  "status_phase": "1",
+  "target_branch": "feat/slice-3-followup",
+  "topology_decision": {
+    "code_lane_count": 5,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 5
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-20T21:37:38.928062+00:00"
+}

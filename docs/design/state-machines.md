@@ -93,7 +93,7 @@ stateDiagram-v2
 | `idle` | Authenticated activity with presence `working` (`session refresh`, `work begin`) | `working` | Caller is the session | Lease renewed. |
 | `working` | `session refresh` with presence `idle`, or the last held work claim is finished or deferred | `idle` | Caller is the session | Lease renewed. |
 | `idle`, `working` | Rule: lease deadline passed without renewal | `gone` | None | Every work claim the session holds goes to `stalled` (delivery D6). Handover state is not touched. The roster excludes the session. A bound seat becomes `uncertain`, or `vacant` only if the backend confirms both that the process is absent and that the dispatch ended (seat machine). An operator hold on the seat is kept. |
-| `gone` | `session join` from the same agent and conversation, for the same project and role, with authenticated continuity | `idle` | Continuity as defined in the join flow (for a native session, authenticated by the gone session's own bearer; the base bearer alone is `state_conflict`). A stale acknowledgement does not hold the rejoin (D96) | A new session secret is registered. Stalled claims stay stalled until resumed or reconciled. The acknowledgement keeps its standing: a rejoin never marks a stale one current. The result carries the project's current `expiry` (D102). |
+| `gone` | `session join` from the same agent and conversation, for the same project and role, with authenticated continuity | `idle` | Continuity as defined in the join flow (for a native session, authenticated by the gone session's own bearer; the base bearer alone is `state_conflict`). A stale acknowledgement does not hold the rejoin (D97) | A new session secret is registered. Stalled claims stay stalled until resumed or reconciled. The acknowledgement keeps its standing: a rejoin never marks a stale one current. The result carries the project's current `expiry` (D103). |
 | `gone` | Rule: gone longer than the retirement window (stale-session expiry) | `retired` | None | Live authority ends. History, authorship, addressed mail and open obligations are kept for the lead's disposition. |
 | `idle`, `working`, `gone` | `session leave` | `left` | Caller is the session | Access is revoked. In the same transaction every work claim the session holds goes to `stalled` (delivery D6). `data.effects` lists open obligations as `kept`. |
 | any non-terminal | `session remove` by the lead or operator, or revocation of the base credential | `retired` | Caller holds the remove capability for the project | In the same transaction every work claim the session holds goes to `stalled` (delivery D6). `data.effects`: session record retired (kept, not deleted), access revoked, mail kept (contract standard, required vector 2). |
@@ -122,17 +122,17 @@ keeping its digest; program acknowledgements are unchanged.
 `message reply`, `work assign`, `work begin`, `work defer`, `work finish`)
 check the effective grant from the current policy, including before releasing
 a saved receipt; a missing grant is `forbidden`, but a stale acknowledgement
-is not a refusal (D96). A stale session stays an eligible assignee, marked
+is not a refusal (D97). A stale session stays an eligible assignee, marked
 `acknowledgement_not_current` in the roster. Instead of a gate, every
 successful session-authenticated read by a session with a stale project or
 program acknowledgement carries the warning `acknowledgement_stale`, and
-`session status` lists each stale scope with its inspect command (D98).
+`session status` lists each stale scope with its inspect command (D99).
 
 **Program acknowledgement.** Project membership and program directives are two
 gates. For each program its project takes part in, `membership` keeps one
 program acknowledgement per conversation: the program digest that this
 conversation was shown and acknowledged, `none`, `current` or `stale`.
-*(Amended 2026-12-20, seat-lifecycle defects, agent-bus#225.)* Two predicates replace the single program gate (D97). An
+*(Amended 2026-12-20, seat-lifecycle defects, agent-bus#225.)* Two predicates replace the single program gate (D98). An
 *admitted recipient* is live with a lease and in a project and role the program
 admits, whatever its project or program acknowledgement. A direct address
 resolves to that session, a qualified role to the role's other admitted holders, and
@@ -346,7 +346,7 @@ stateDiagram-v2
 |---|---|---|---|---|---|
 | D1 | none | Send commits (E3) | `pending` | One per resolved recipient session | |
 | D2 | `pending` | `message ack` naming the delivery id | `acknowledged` | Caller is the recipient session; the delivery is not a work request | `ok`. A work request is refused with `state_conflict`, next step `agent-bus work begin`. |
-| D3 | `pending` | `work begin` | `leased` | Caller is the addressed assignee session; **obligation `open`**. A stale acknowledgement does not refuse (D96). | `ok`. The claim lasts while the holder's session lease is live. Any handover state is irrelevant. |
+| D3 | `pending` | `work begin` | `leased` | Caller is the addressed assignee session; **obligation `open`**. A stale acknowledgement does not refuse (D97). | `ok`. The claim lasts while the holder's session lease is live. Any handover state is irrelevant. |
 | D4 | `leased` | `work finish` | `acknowledged` | See obligation O2 | Same transaction as the reply and the obligation's close. |
 | D5 | `leased` | `work defer` | `pending` | Holder states that no external effect started | `ok`. The disposition is recorded with the delivery. |
 | D6 | `leased` | The holder session went `gone` (rule), or left, was removed or had its base credential revoked (in that transaction) | `stalled` | None | Never requeued automatically. `manager` alerts the lead. A claim is never left `leased` by a holder without live authority, so a forced cancel (D10) always finds it. |
@@ -466,7 +466,7 @@ stateDiagram-v2
 | Id | From | Trigger | To | Guard |
 |---|---|---|---|---|
 | O1 | none | `work assign` commits (E3) | `open` | `roster` revalidates the assignee in the same transaction (target design, assignment rule), including wake readiness and an unpaused seat. |
-| O2 | `open` | `work finish` naming this request, outcome `completed` or `failed` | `completed` or `failed` | Caller is the assignee's current session, in the request's conversation, holding the work claim (D4) or, after a restart, the same conversation with continuity and the claim `stalled` (D8, which adds evidence). A stale acknowledgement does not refuse (D96). The reply, the obligation's close and the delivery's acknowledgement commit together. |
+| O2 | `open` | `work finish` naming this request, outcome `completed` or `failed` | `completed` or `failed` | Caller is the assignee's current session, in the request's conversation, holding the work claim (D4) or, after a restart, the same conversation with continuity and the claim `stalled` (D8, which adds evidence). A stale acknowledgement does not refuse (D97). The reply, the obligation's close and the delivery's acknowledgement commit together. |
 | O3 | `open` | `work finish` with outcome `cancelled` | `cancelled` | As O2, and a cancel was requested. |
 | O4 | `open` | `work cancel` by the lead while the delivery is `pending` | `cancelled` | Caller is the requesting lead. The delivery is `withdrawn` (D11). |
 | O5 | `open` | `work cancel` by the lead after `work begin` | `open` | Records a cancel request and delivers a system message to the assignee. Cooperative: the obligation may still end `completed` or `failed`, and status reports what happened, not what was asked. |
@@ -564,7 +564,7 @@ and together with the acknowledgement:
 Mint rechecks the effective digest. On a mismatch, the intent keeps its
 approvals and returns to `awaiting_acknowledgement` with the replacement policy.
 *(Amended 2026-12-20, seat-lifecycle defects, agent-bus#225.)* A continuity rejoin does not: it resumes on a stale
-acknowledgement and leaves it stale (D96).
+acknowledgement and leaves it stale (D97).
 
 These guards apply equally to interactive joins, parameterised joins and
 non-interactive starts; a seat reservation never stands in for an approval.
@@ -609,7 +609,7 @@ different owners (`membership` and `governance`).
 continuity.** A new conversation always reads and acknowledges for itself, even
 on a base that acknowledged before. A rejoin or a resume reuses the prior
 acknowledgement only when continuity is proven; if the digest changed, the
-acknowledgement is kept as stale and the session resumes (D96, amended
+acknowledgement is kept as stale and the session resumes (D97, amended
 2026-12-20).
 Continuity means all of: the same base principal (the same machine credential);
 the conversation reference the joining conversation presents equals the one
@@ -665,7 +665,7 @@ wake is never a refusal of a successful join; the session is simply not
 eligible for wake-dependent work until wake is ready.
 
 **Channel confirmation (one prompt per process).** *(Added 2026-12-20,
-seat-lifecycle defects, agent-bus#225, D101; amends D93's launch-bound
+seat-lifecycle defects, agent-bus#225, D102; amends D93's launch-bound
 re-prompt.)*
 The wake channel's confirmation is local to one `attach` process and is
 separate from the server's launch challenge. It is decided in one place, the
@@ -687,7 +687,7 @@ credentials and challenge, which the server checks. A challenge refresh never
 prompts. A prompt lost before the operator saw it is not sent again: the
 recovery is to restart the seat, and `wake status` shows readiness not fresh.
 On a terminal refusal, `attach` sends one final channel notification with the
-refusal's code, message and next step before it exits 2 (D99).
+refusal's code, message and next step before it exits 2 (D100).
 
 ## End-to-end delivery table
 
@@ -709,7 +709,7 @@ Each row names the single owner of every record it changes.
 | Row | Step | Owner of the change | Records after the step | Sender sees | Recipient sees | Operator sees |
 |---|---|---|---|---|---|---|
 | E1 | The sender's CLI records the attempt (key, fingerprint, full intent, attempt reference) | `cli` | Local attempt `recorded` | Nothing yet | Nothing | Nothing |
-| E2 | The server authenticates, authorizes from current grants, and resolves recipients and the kind. For a program send it also checks that the caller is a participant (current program acknowledgement, D97); a stale project acknowledgement is not checked (D96). A failed check writes nothing | `api`, `identity`, `membership`, `messaging` | Unchanged; attempt `settled` (refused) | `refused`, exit 2, with the code and next step | Nothing | Nothing |
+| E2 | The server authenticates, authorizes from current grants, and resolves recipients and the kind. For a program send it also checks that the caller is a participant (current program acknowledgement, D98); a stale project acknowledgement is not checked (D97). A failed check writes nothing | `api`, `identity`, `membership`, `messaging` | Unchanged; attempt `settled` (refused) | `refused`, exit 2, with the code and next step | Nothing | Nothing |
 | E3 | **Durable point.** The send transaction commits | `messaging` | Message `committed`; deliveries `pending` and `not_handed`, each with its stable effect key; obligation `open` for a work request, keyed by (request, assignee); retry-key reservation in `storage`'s registry | (reply in flight) | (pending, not yet notified) | The message in history and its deliveries |
 | E4 | The reply reaches the CLI | `cli` | Attempt `settled` | `ok`, exit 0, message id and sequence | | |
 | E5 | The recipient's wake channel, waiting on `message read --wait`, sees the pending delivery and passes the provider a wake hint | `wake` (no bus record); `status` records the notification observation | Delivery unchanged | | A wake hint; it may repeat | Last notification time |

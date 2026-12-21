@@ -31,7 +31,7 @@ func launchPrint(ctx context.Context, opts map[string]string, _ io.Reader) (cont
 		if explicit == "" {
 			return contract.Result{}, usage
 		}
-		// Only an explicit value is resolved; an omitted one never becomes the current directory (D100).
+		// Only an explicit value is resolved; an omitted one never becomes the current directory (D101).
 		var err error
 		if explicit, err = filepath.Abs(explicit); err != nil || launchLineBreak(explicit) {
 			return contract.Result{}, usage
@@ -122,7 +122,7 @@ func launchPrint(ctx context.Context, opts map[string]string, _ io.Reader) (cont
 	}}, nil
 }
 
-// chooseWorkspace applies the D100 source order. The current directory is never a source.
+// chooseWorkspace applies the D101 source order. The current directory is never a source.
 func chooseWorkspace(ctx context.Context, local *cli.Local, p wakePublication, explicit string) (string, []contract.Code, error) {
 	workspace, recorded := explicit, p.cfg.Workspace
 	var warnings []contract.Code

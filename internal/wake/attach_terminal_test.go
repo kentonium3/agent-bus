@@ -17,7 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-// terminalLine is the D99 report: the stderr line and the final channel
+// terminalLine is the D100 report: the stderr line and the final channel
 // notification's content.
 func terminalLine(code contract.Code) string {
 	return "agent-bus: " + string(code) + ": " + contract.Message(code) + " Next: " + contract.NextStepText(code)
@@ -32,7 +32,7 @@ func checkTerminalNotice(t *testing.T, msg peerMessage, code contract.Code) {
 	}
 }
 
-// Risk guarded (agent-bus#231 defect 4, FR-006, D99): a terminal attach
+// Risk guarded (agent-bus#231 defect 4, FR-006, D100): a terminal attach
 // refusal must reach the conversation as one final channel notification and
 // stderr must carry the message and next step, not just the bare code. A
 // refusal that attach recovers (session_expired) must not take this path.

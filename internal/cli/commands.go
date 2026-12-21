@@ -254,6 +254,8 @@ var commands = slices.Concat([]command{
 	define("work.finish", post, sessionBearer, 201, true, "conversation:C request:M outcome:completed|failed|cancelled body-file:F|-"+evidence, ""),
 	define("work.cancel", post, sessionBearer, 200, true, "conversation:C request:M [force] [reason:R]", ""),
 	define("work.read", get, sessionBearer, 200, false, "conversation:C view:requested|assigned", ""),
+	define("capacity.request", post, sessionBearer, 200, true, "conversation:C role:R proposed-capacity:N reason:T", ""),
+	define("capacity.read", get, sessionBearer, 200, false, "conversation:C", ""),
 	define(
 		"project.roster",
 		get,
@@ -265,6 +267,7 @@ var commands = slices.Concat([]command{
 	),
 	define("wake.configure", post, sessionBearer, 200, true, "conversation:C [conduct:CONDUCT] [wake:MODE] [wake-group-progress:BOOL]", ""),
 	define("wake.status", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P] [session:ID] [include-departed]", ""),
+	define("status.line", "", noBearer, 0, false, "", ""),
 }, append(slice2Commands, seatCommands...))
 
 var commandDescriptions = map[string]string{
@@ -278,6 +281,9 @@ var commandDescriptions = map[string]string{
 func (c command) path() string {
 	if c.operation == "seat.start" {
 		return "start"
+	}
+	if c.operation == "status.line" {
+		return "statusline"
 	}
 	return strings.ReplaceAll(c.operation, ".", " ")
 }
@@ -303,6 +309,8 @@ func commandFor(operation string) (command, bool) {
 		return define(operation, post, sessionBearer, 200, false, "", ""), true
 	case "wake.handover_claim", "wake.handover_confirm":
 		return define(operation, post, sessionBearer, 200, true, "", ""), true
+	case "wake.self": // The status line's private, non-renewing self read.
+		return define(operation, get, sessionBearer, 200, false, "", ""), true
 	default:
 		return command{}, false
 	}
@@ -334,4 +342,6 @@ func init() {
 		contract.RequiredMember("last_notified_at", nullable(str)))...)
 	resultShapes["wake.configure"] = []*contract.Shape{configure}
 	resultShapes["wake.status"] = []*contract.Shape{open(contract.RequiredMember("sessions", array(statusItem)))}
+	resultShapes["wake.self"] = []*contract.Shape{open(contract.RequiredMember("presence", str),
+		contract.RequiredMember("readiness", nullable(resultDefs.shape(resultDefs["readiness_view"]))))}
 }

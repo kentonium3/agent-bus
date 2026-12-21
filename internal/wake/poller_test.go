@@ -80,7 +80,7 @@ func TestHintOnce(t *testing.T) {
 	}
 }
 
-// Risk guarded (FR-004, D98): a session whose acknowledgement went stale is
+// Risk guarded (FR-004, D99): a session whose acknowledgement went stale is
 // never refused, so the wake notification is the only place the agent sees
 // that it must inspect and acknowledge. Each stale scope needs its exact
 // inspect command from session status; a current session gets no reminder,
@@ -89,7 +89,7 @@ func TestStaleWakeReminder(t *testing.T) {
 	inspect := "agent-bus governance inspect --conversation " + conversation
 	project := object{"scope": "project", "next_step": inspect}
 	program := object{"scope": "program:example-program", "next_step": inspect + " --scope program:example-program"}
-	// The reminder lines are the exact contract text (surfaces.md wake step 5, D98),
+	// The reminder lines are the exact contract text (surfaces.md wake step 5, D99),
 	// written out literally so a wording change fails here.
 	projectLine := "agent-bus: instructions for project changed; inspect them with " + inspect + ", then acknowledge."
 	programLine := "agent-bus: instructions for program:example-program changed; inspect them with " + inspect +

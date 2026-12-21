@@ -147,7 +147,7 @@ func TestAttachPolicyWait(t *testing.T) {
 			initialJoins := 1
 			var log string
 			if trigger == "startup_replay" {
-				// A receipt saved before D96 settles, keeps the session and
+				// A receipt saved before D97 settles, keeps the session and
 				// pending bearer, and exits 2 for acknowledge-and-restart.
 				initialJoins++
 				checkTerminalNotice(t, peer.next(), contract.CodeAcknowledgementRequired)

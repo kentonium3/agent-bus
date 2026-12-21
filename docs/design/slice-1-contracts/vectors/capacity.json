@@ -1,0 +1,1990 @@
+{
+  "schema_version": 1,
+  "suite": "capacity",
+  "title": "Advisory capacity proposals are scoped, replaceable and change no capacity",
+  "surface": "http",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "capacity-proposal",
+      "title": "A member records an advisory proposal that replaces its earlier one, scoped to its project, with standing checked on request, replay and read",
+      "cites": [
+        "FR-002",
+        "FR-003",
+        "NFR-002",
+        "NFR-003",
+        "C-002",
+        "PP-2",
+        "PP-3"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/capacity/read",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.read.request:1",
+          "note": "Baseline: no proposals; effective capacity comes from the current policy.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.capacity.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposals": [],
+                "effective": [
+                  {
+                    "role": "lead",
+                    "capacity": 0
+                  },
+                  {
+                    "role": "reviewer",
+                    "capacity": 0
+                  },
+                  {
+                    "role": "worker",
+                    "capacity": 2
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "ignore": [],
+            "vars": {
+              "/scope/session": "lead.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observed_at": "2000-01-01T00:00:00.000Z",
+                "revision": 1,
+                "role": "worker",
+                "eligible": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "agent": {
+                      "id": "a-example0000000000000000008",
+                      "machine": "example-machine-worker",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": null
+                  }
+                ],
+                "excluded": [],
+                "available": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/observed_at",
+              "/data/revision",
+              "/data/eligible/0/agent/registered_at",
+              "/data/eligible/0/lease_deadline",
+              "/data/eligible/0/idle_since",
+              "/data/eligible/0/readiness/observed_at",
+              "/data/eligible/0/readiness/received_at"
+            ],
+            "vars": {
+              "/data/eligible/0/session": "worker.session",
+              "/data/eligible/0/agent/id": "worker.agent"
+            }
+          },
+          "note": "Baseline roster eligibility for the worker role (capacity_available 2)."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/capacity/request",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-capacity-first",
+            "body": {
+              "schema_version": 1,
+              "role": "worker",
+              "proposed_capacity": 3,
+              "reason": "Example reason: the worker role is often saturated."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.request.request:1",
+          "note": "A ready member records an advisory proposal.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.capacity.request.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.request",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposal": {
+                  "id": "cp-example0000000000000000001",
+                  "role": "worker",
+                  "proposer": "s-example0000000000000000023",
+                  "proposed_capacity": 3,
+                  "reason": "Example reason: the worker role is often saturated.",
+                  "at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/proposal/at"
+            ],
+            "vars": {
+              "/data/proposal/proposer": "worker.session"
+            },
+            "bind": {
+              "/data/proposal/id": "cp.first"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/capacity/request",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-capacity-first",
+            "body": {
+              "schema_version": 1,
+              "role": "worker",
+              "proposed_capacity": 3,
+              "reason": "Example reason: the worker role is often saturated."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.request.request:1",
+          "note": "Risk: a replay records a second proposal. The same key returns the saved proposal.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.capacity.request.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.request",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposal": {
+                  "id": "cp-example0000000000000000001",
+                  "role": "worker",
+                  "proposer": "s-example0000000000000000023",
+                  "proposed_capacity": 3,
+                  "reason": "Example reason: the worker role is often saturated.",
+                  "at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/proposal/at"
+            ],
+            "vars": {
+              "/data/proposal/proposer": "worker.session",
+              "/data/proposal/id": "cp.first"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/capacity/request",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-capacity-second",
+            "body": {
+              "schema_version": 1,
+              "role": "worker",
+              "proposed_capacity": 1,
+              "reason": "Example reason: one fewer is enough."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.request.request:1",
+          "note": "Risk: proposals accumulate. A new proposal by the same proposer for the same role replaces the first with a new ID.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.capacity.request.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.request",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposal": {
+                  "id": "cp-example0000000000000000002",
+                  "role": "worker",
+                  "proposer": "s-example0000000000000000023",
+                  "proposed_capacity": 1,
+                  "reason": "Example reason: one fewer is enough.",
+                  "at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/proposal/at"
+            ],
+            "vars": {
+              "/data/proposal/proposer": "worker.session"
+            },
+            "bind": {
+              "/data/proposal/id": "cp.second"
+            },
+            "differs": {
+              "/data/proposal/id": "cp.first"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/capacity/request",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-capacity-unknown-role",
+            "body": {
+              "schema_version": 1,
+              "role": "no-such-role",
+              "proposed_capacity": 3,
+              "reason": "Example reason: the worker role is often saturated."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.request.request:1",
+          "note": "Risk: a proposal for a role outside the policy is recorded.",
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.capacity.request.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.request",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/role",
+                "reason": "format"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/capacity/request",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-capacity-too-large",
+            "body": {
+              "schema_version": 1,
+              "role": "worker",
+              "proposed_capacity": 65,
+              "reason": "Example reason: the worker role is often saturated."
+            }
+          },
+          "note": "Risk: an out-of-bounds proposal is recorded. The limit is 0 to 64.",
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.capacity.request.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.request",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/proposed_capacity",
+                "reason": "format"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/capacity/request",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-capacity-reviewer",
+            "body": {
+              "schema_version": 1,
+              "role": "reviewer",
+              "proposed_capacity": 1,
+              "reason": "Example reason: the worker role is often saturated."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.request.request:1",
+          "note": "Risk: a member without the send grant proposes.",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.capacity.request.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.request",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "send"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0125",
+            "body": {
+              "schema_version": 1,
+              "action": "create",
+              "project": "example-other"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": {
+                  "id": "example-other",
+                  "enabled": true
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-other",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-other",
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000050",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000051"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  }
+                ],
+                "expected_revision": 0
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/roles/1/digest",
+              "/data/roles/2/digest"
+            ],
+            "bind": {
+              "/data/project_digest": "other.digest",
+              "/data/roles/0/digest": "other.lead.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0126",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-other",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "0000000000000000000000000000000000000000000000000000000000000050",
+              "expected_revision": 0
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "other.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-other",
+                "revision": 1,
+                "project_digest": "0000000000000000000000000000000000000000000000000000000000000050",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000051"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000038"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/roles/1/digest",
+              "/data/roles/2/digest"
+            ],
+            "vars": {
+              "/data/project_digest": "other.digest",
+              "/data/roles/0/digest": "other.lead.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0127",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000052",
+              "machine": "example-machine-lead2",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead2.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000083",
+                  "machine": "example-machine-lead2",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000084",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "lead2.agent",
+              "/data/base/id": "lead2.base"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "lead2.base_bearer"
+            },
+            "idempotency_key": "example-key-auto-0128",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-lead2",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000055",
+              "project": "example-other",
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead2"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead2.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_approval",
+                  "scope": {
+                    "project": "example-other",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Operator approves this join",
+                    "command": "x",
+                    "approver": "operator"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait for approval",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "lead2.intent"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus project configure --project example-other --approve-intent {lead2.intent} --role lead"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-auto-0129",
+            "body": {
+              "schema_version": 1,
+              "action": "approve_intent",
+              "project": "example-other",
+              "role": "lead",
+              "intent": "j-example0000000000000000086"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "subst": {
+            "/http/body/intent": "lead2.intent"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "approval": {
+                  "id": "p-example0000000000000000087",
+                  "intent": "j-example0000000000000000086",
+                  "state": "approved"
+                },
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-other",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/approval/id": "lead2.approval"
+            },
+            "vars": {
+              "/data/approval/intent": "lead2.intent",
+              "/data/intent/id": "lead2.intent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "lead2.base_bearer"
+            },
+            "idempotency_key": "example-key-auto-0130",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000086",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000051"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "lead2.intent",
+            "/http/body/digest": "other.lead.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-other",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000088",
+                  "agent": "a-example0000000000000000083",
+                  "conversation_ref": "example-conv-lead2",
+                  "project": "example-other",
+                  "role": "lead",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000051",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "lead2.session"
+            },
+            "vars": {
+              "/data/intent/id": "lead2.intent",
+              "/data/session/agent": "lead2.agent",
+              "/data/acknowledgement/digest": "other.lead.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "POST",
+            "path": "/v1/capacity/request",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": "example-key-capacity-other",
+            "body": {
+              "schema_version": 1,
+              "role": "worker",
+              "proposed_capacity": 5,
+              "reason": "Example reason from another project."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.request.request:1",
+          "note": "A member of another project proposes for its own project only; there is no project parameter.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.capacity.request.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.request",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposal": {
+                  "id": "cp-example0000000000000000003",
+                  "role": "worker",
+                  "proposer": "s-example0000000000000000090",
+                  "proposed_capacity": 5,
+                  "reason": "Example reason from another project.",
+                  "at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/proposal/at"
+            ],
+            "vars": {
+              "/data/proposal/proposer": "lead2.session"
+            },
+            "bind": {
+              "/data/proposal/id": "cp.other"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead2",
+            "method": "GET",
+            "path": "/v1/capacity/read",
+            "auth": {
+              "bearer": "lead2.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.read.request:1",
+          "note": "Risk: cross-project read. The other project's member sees only its own project's proposal.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.capacity.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposals": [
+                  {
+                    "id": "cp-example0000000000000000003",
+                    "role": "worker",
+                    "proposer": "s-example0000000000000000090",
+                    "proposed_capacity": 5,
+                    "reason": "Example reason from another project.",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  }
+                ],
+                "effective": [
+                  {
+                    "role": "lead",
+                    "capacity": 0
+                  },
+                  {
+                    "role": "reviewer",
+                    "capacity": 0
+                  },
+                  {
+                    "role": "worker",
+                    "capacity": 2
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-other",
+                "session": "s-example0000000000000000090"
+              }
+            },
+            "ignore": [
+              "/data/proposals/0/at"
+            ],
+            "vars": {
+              "/scope/session": "lead2.session",
+              "/data/proposals/0/id": "cp.other",
+              "/data/proposals/0/proposer": "lead2.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/capacity/read",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.read.request:1",
+          "note": "Risks: a proposal changes effective capacity, a replay or replacement leaves two records, or another project's proposal leaks. The lead sees one proposal, the replacement, with effective capacity unchanged.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.capacity.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposals": [
+                  {
+                    "id": "cp-example0000000000000000002",
+                    "role": "worker",
+                    "proposer": "s-example0000000000000000023",
+                    "proposed_capacity": 1,
+                    "reason": "Example reason: one fewer is enough.",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  }
+                ],
+                "effective": [
+                  {
+                    "role": "lead",
+                    "capacity": 0
+                  },
+                  {
+                    "role": "reviewer",
+                    "capacity": 0
+                  },
+                  {
+                    "role": "worker",
+                    "capacity": 2
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "ignore": [
+              "/data/proposals/0/at"
+            ],
+            "vars": {
+              "/scope/session": "lead.session",
+              "/data/proposals/0/id": "cp.second",
+              "/data/proposals/0/proposer": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observed_at": "2000-01-01T00:00:00.000Z",
+                "revision": 1,
+                "role": "worker",
+                "eligible": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "agent": {
+                      "id": "a-example0000000000000000008",
+                      "machine": "example-machine-worker",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": null
+                  }
+                ],
+                "excluded": [],
+                "available": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/observed_at",
+              "/data/revision",
+              "/data/eligible/0/agent/registered_at",
+              "/data/eligible/0/lease_deadline",
+              "/data/eligible/0/idle_since",
+              "/data/eligible/0/readiness/observed_at",
+              "/data/eligible/0/readiness/received_at"
+            ],
+            "vars": {
+              "/data/eligible/0/session": "worker.session",
+              "/data/eligible/0/agent/id": "worker.agent"
+            }
+          },
+          "note": "Risk: a proposal changes roster eligibility. The worker's capacity_available is still 2."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-work-gate-publish",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-revision-a"
+                },
+                "project": "example-project",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": true,
+                    "instructions": "Example lead instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions. example-revision-a",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "publish.a"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "publish.a",
+              "/data/roles/0/digest": "publish.a.lead",
+              "/data/roles/1/digest": "publish.a.reviewer",
+              "/data/roles/2/digest": "publish.a.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/capacity/request",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-capacity-second",
+            "body": {
+              "schema_version": 1,
+              "role": "worker",
+              "proposed_capacity": 1,
+              "reason": "Example reason: one fewer is enough."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.request.request:1",
+          "note": "Risk (PP-2): a stale acknowledgement replays a saved proposal. Standing is checked on replay.",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.capacity.request.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.request",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this operation.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/capacity/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.read.request:1",
+          "note": "Risk (PP-3): a member with stale standing reads proposals.",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.capacity.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.read",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this operation.",
+              "data": null,
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer1"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer2"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer3"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer4"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/identity/renew",
+            "auth": {
+              "bearer": "unregistered.bearer5"
+            },
+            "idempotency_key": "example-lockout-renew",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.renew.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker4.base_bearer"
+          },
+          "expect": {
+            "status": 401,
+            "schema": "urn:agent-bus:contract:op.identity.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.renew",
+              "status": "refused",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
+              "data": null,
+              "next_step": {
+                "text": "Ask the operator for a current credential.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/capacity/request",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-capacity-busy",
+            "body": {
+              "schema_version": 1,
+              "role": "worker",
+              "proposed_capacity": 2,
+              "reason": "Example reason: the worker role is often saturated."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.request.request:1",
+          "note": "A locked-out peer is refused before authentication.",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.capacity.request.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.request",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/capacity/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.capacity.read.request:1",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.capacity.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.read",
+              "status": "refused",
+              "code": "busy",
+              "message": "Another operation holds this resource.",
+              "data": null,
+              "next_step": {
+                "text": "Retry after retry_after_seconds.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": [],
+              "retry_after_seconds": 900
+            },
+            "headers": {
+              "Retry-After": "=retry_after_seconds"
+            },
+            "ignore": [
+              "/retry_after_seconds"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "capacity-proposal-cli",
+      "title": "The CLI records and reads a capacity proposal",
+      "cites": [
+        "FR-002",
+        "FR-003"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker",
+              "conversation": "example-conv-worker",
+              "include": [
+                "base",
+                "session"
+              ]
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "lead",
+              "conversation": "example-conv-lead",
+              "include": [
+                "base",
+                "session"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "capacity",
+              "request",
+              "--conversation",
+              "example-conv-worker",
+              "--role",
+              "worker",
+              "--proposed-capacity",
+              "3",
+              "--reason",
+              "Example reason: the worker role is often saturated.",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.capacity.request.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.request",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposal": {
+                  "id": "cp-example0000000000000000001",
+                  "role": "worker",
+                  "proposer": "s-example0000000000000000023",
+                  "proposed_capacity": 3,
+                  "reason": "Example reason: the worker role is often saturated.",
+                  "at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/proposal/at"
+            ],
+            "bind": {
+              "/data/proposal/id": "cp.cli"
+            },
+            "vars": {
+              "/data/proposal/proposer": "worker.session"
+            },
+            "exit": 0
+          },
+          "note": "Risk: the CLI drops or mistypes the integer limit. The proposal reaches the server as a number."
+        },
+        {
+          "cli": {
+            "actor": "lead",
+            "argv": [
+              "agent-bus",
+              "capacity",
+              "read",
+              "--conversation",
+              "example-conv-lead",
+              "--json"
+            ]
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.capacity.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "capacity.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "proposals": [
+                  {
+                    "id": "cp-example0000000000000000001",
+                    "role": "worker",
+                    "proposer": "s-example0000000000000000023",
+                    "proposed_capacity": 3,
+                    "reason": "Example reason: the worker role is often saturated.",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  }
+                ],
+                "effective": [
+                  {
+                    "role": "lead",
+                    "capacity": 0
+                  },
+                  {
+                    "role": "reviewer",
+                    "capacity": 0
+                  },
+                  {
+                    "role": "worker",
+                    "capacity": 2
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "ignore": [
+              "/data/proposals/0/at"
+            ],
+            "vars": {
+              "/data/proposals/0/id": "cp.cli",
+              "/data/proposals/0/proposer": "worker.session",
+              "/scope/session": "lead.session"
+            },
+            "exit": 0
+          },
+          "note": "The lead reads the proposal with effective capacity through the CLI."
+        }
+      ]
+    }
+  ]
+}

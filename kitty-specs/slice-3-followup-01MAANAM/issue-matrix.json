@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#182": {
+      "evidence_ref": "WP01 476efda, WP02 123f021, WP03 88cc9df, WP04 c971122, WP05 fe34278",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "<fill at WP-implementation time>",
+      "verdict": "fixed",
+      "wp": "WP05"
+    }
+  },
+  "schema_version": 1
+}

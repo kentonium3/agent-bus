@@ -2318,6 +2318,10 @@
                       "id": "d-example0000000000000000055",
                       "consumption": "stalled",
                       "handover": "not_handed"
+                    },
+                    "stall": {
+                      "rule": "delivery_stalled",
+                      "since": "2000-01-01T00:00:00.000Z"
                     }
                   }
                 ]
@@ -2337,7 +2341,10 @@
               "/data/obligations/0/requester": "lead.session",
               "/data/obligations/0/delivery/id": "d.r",
               "/scope/session": "lead2.session"
-            }
+            },
+            "ignore": [
+              "/data/obligations/0/stall/since"
+            ]
           }
         },
         {
@@ -2387,7 +2394,11 @@
                   "handover_lease": null,
                   "handover_epoch": 0,
                   "evidence": [],
-                  "external_effect": null
+                  "external_effect": null,
+                  "stall": {
+                    "rule": "delivery_stalled",
+                    "since": "2000-01-01T00:00:00.000Z"
+                  }
                 },
                 "ignore": [
                   "/revision",
@@ -2395,7 +2406,8 @@
                   "/created_at",
                   "/updated_at",
                   "/message/sequence",
-                  "/effect_key"
+                  "/effect_key",
+                  "/stall/since"
                 ],
                 "vars": {
                   "/last_activity_at": "activity.successor",

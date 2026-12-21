@@ -116,7 +116,7 @@ func (s *supervisor) currentTimers(fallback intervals) intervals {
 }
 
 // replyExpiry returns the current timers an ok session.refresh or continuity
-// session.join carries (D102), or nil.
+// session.join carries (D103), or nil.
 func replyExpiry(reply cli.Reply) *expiry {
 	var data struct{ Expiry *expiry }
 	if reply.Code != contract.CodeOK || json.Unmarshal(reply.Data, &data) != nil || data.Expiry == nil ||

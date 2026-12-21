@@ -75,7 +75,7 @@
     },
     "workspace": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path",
-      "description": "The workspace launch print last used for this conversation when it has no bus seat (D100). Written only by launch print; never the current directory."
+      "description": "The workspace launch print last used for this conversation when it has no bus seat (D101). Written only by launch print; never the current directory."
     }
   },
   "required": [

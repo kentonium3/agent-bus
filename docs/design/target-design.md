@@ -989,7 +989,8 @@ The family-level mapping that the join refines:
 | Project discussion and work routes, including begin, finish and replies | `message send`, `message reply`, `message read`, `work assign`, `work begin`, `work finish`, `work read` |
 | Channel `send`, `poll`, `watch`, `claim`, `claims`, `release`, `init` and the cursor routes | Not rebuilt; see keep-pending items |
 | `seats` commands, seat report route | `seat configure`, `seat status`, `seat pause`, `seat report`, `agent-bus start` |
-| `restart`, `statusline`, the wake launch commands | `agent-bus start`, `session stop` |
+| `restart`, the wake launch commands | `agent-bus start`, `session stop` |
+| `statusline` | `agent-bus statusline`, reading the caller's own standing through the non-renewing `wake.self` (operator ruling 2026-12-18, agent-bus#223) |
 | `wake` commands, the wake event routes, the MCP channel and its tools | `agent-bus attach`, `wake configure`, `wake status` |
 | `update`, `release`, `setup`, the upgrade service, choice and probe binaries, the deploy installers, the release routes | `install` family, `controller configure`, `controller start`, `controller stop` |
 | The per-suite hosted-backend switch (`controller enable-t3`, `controller disable-t3`) and its feature record (re-baseline) | `controller configure` (a backend setting; it lands with hosted seats, after slice 1), `controller status` |

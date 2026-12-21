@@ -119,6 +119,7 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	memberService.SetLeadHook(managerService)
 	messageService.SetEligibility(rosterService)
 	messageService.SetStallHook(managerService)
+	messageService.SetCapacityStanding(memberService) // capacity only (#239 PP-2/PP-3; agent-bus#250)
 	sweeper := manager.NewSweeper(store, managerService, memberService, messageService, manager.Ticker{}, notifier)
 	sweeper.BeforeWrite = func(tx *storage.Tx) error {
 		tx.OnCommitted(func() { logRules(logger, status.ComponentSweeper, tx.Rules()) })

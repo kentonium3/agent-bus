@@ -178,7 +178,7 @@ func TestLaunchReadinessKeepsChallengePrivate(t *testing.T) {
 
 		// The outstanding handle confirms and authenticates the binding's
 		// challenge (launch deadlines are owned by
-		// TestLaunchDeadlinesAndRejoinsKeepOnePrompt, D101).
+		// TestLaunchDeadlinesAndRejoinsKeepOnePrompt, D102).
 		echo(argv)
 		req := awaitEvent(t, ctx, observations, "confirmed channel readiness report")
 		digest := sha256.Sum256([]byte(proof))

@@ -133,7 +133,7 @@ func TestContinuityResumesOnStaleAcknowledgement(t *testing.T) {
 	}
 }
 
-// Risk (B2, AD-10, D102): once timers leave the acknowledgement digest, a
+// Risk (B2, AD-10, D103): once timers leave the acknowledgement digest, a
 // timer-only publish never reaches a live seat (heartbeat) or a rejoined seat
 // (continuity), so both keep their old timers indefinitely.
 func TestTimerOnlyPublishReachesHeartbeatAndRejoin(t *testing.T) {
@@ -163,7 +163,7 @@ func TestTimerOnlyPublishReachesHeartbeatAndRejoin(t *testing.T) {
 	}
 }
 
-// Risk (K-6, D98): session status hides a stale scope, lists one the session
+// Risk (K-6, D99): session status hides a stale scope, lists one the session
 // never acknowledged or is no longer admitted to, or sends an empty list for a
 // current session (the schema requires at least one item).
 func TestSessionStatusListsStaleScopes(t *testing.T) {
@@ -234,7 +234,7 @@ func replayed(t *testing.T, s *Service, store *storage.Store, p op.Principal, na
 	return result.Data.(json.RawMessage)
 }
 
-// Risk (B2 on retry, D102): a heartbeat or continuity join whose reply was
+// Risk (B2 on retry, D103): a heartbeat or continuity join whose reply was
 // lost replays the receipt's old timers, or, for a receipt saved before
 // expiry existed, a body the upgraded CLI rejects as response_invalid.
 func TestReplayCarriesCurrentExpiry(t *testing.T) {

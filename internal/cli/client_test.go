@@ -332,7 +332,7 @@ func TestReplySettlement(t *testing.T) {
 	}
 }
 
-// Risk guarded (FR-004, D98, D100): the CLI rejects a reply whose warning is
+// Risk guarded (FR-004, D99, D101): the CLI rejects a reply whose warning is
 // not in its closed list, so a stale session's every read, and launch print's
 // workspace fallback, would fail as response_invalid. Accepted warnings must
 // render their fixed text in human output and leave --json one document.

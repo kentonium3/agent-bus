@@ -49,7 +49,7 @@ var familyReads = map[string]string{
 	"membership/seats":                   statusRead,
 	"membership/session_by_conversation": statusRead,
 	"membership/sessions":                "session.status",
-	"messaging/capacity":                 statusRead,
+	"messaging/capacity":                 "capacity.read",
 	"messaging/cursors":                  statusRead,
 	"messaging/deadlines":                statusRead,
 	"messaging/deliveries":               "message.delivery",

@@ -139,7 +139,7 @@ func TestJoinAndAcknowledgeCachePolicy(t *testing.T) {
 		t.Fatal("acknowledge policy did not refresh the cache")
 	}
 	// Risk guarded: a timer-only publish reaches a seat only through its
-	// continuity rejoin and heartbeat responses (AD-10, D102). The cache must
+	// continuity rejoin and heartbeat responses (AD-10, D103). The cache must
 	// follow both, or a restarted attach would read the old timers.
 	expiry.HeartbeatSeconds = 25
 	reply, err = c.Join(context.Background(), wpConversation, scope)

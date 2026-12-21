@@ -397,7 +397,7 @@ var scopeFixture = object{"project": "example", "role": "worker"}
 func joinFixture(id, state string, scope any, choices []object, policy, session any) object {
 	data := object{"intent": intentFixture(id, state, scope), "choices": choices, "policy": policy, "session": session}
 	if session != nil {
-		data["expiry"] = policyFixture(defaultSeconds, defaultSeconds) // D102: a joined session carries expiry.
+		data["expiry"] = policyFixture(defaultSeconds, defaultSeconds) // D103: a joined session carries expiry.
 	}
 	return data
 }

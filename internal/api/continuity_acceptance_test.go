@@ -21,7 +21,7 @@ import (
 
 const acknowledgePath = "/v1/governance/acknowledge"
 
-// Risk (agent-bus#231, D96, D102): after an instruction change, attach's
+// Risk (agent-bus#231, D97, D103): after an instruction change, attach's
 // automatic continuity rejoin parks the seat in acknowledgement wait, blesses
 // the stale acknowledgement as current, or keeps the seat on old timers.
 func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {

@@ -164,7 +164,7 @@ func attachArgs(args []string) (conversation, launch, nonce string, valid bool) 
 // that stopped reading stdout cannot hold attach open.
 const terminalNoticeSeconds = 10
 
-// reportTerminal sends the D99 terminal report: one final channel
+// reportTerminal sends the D100 terminal report: one final channel
 // notification with the catalogue code, message and next step, then the same
 // text on stderr. The supervisor runs only after the MCP handshake, so the
 // channel is ready here. A failed notification leaves the stderr line.

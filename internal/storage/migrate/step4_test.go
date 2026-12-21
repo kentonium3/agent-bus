@@ -13,7 +13,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
 )
 
-// Format-4 sequence (contract-tests.md D95). The st-migrate-format-4-* vectors
+// Format-4 sequence (contract-tests.md D96). The st-migrate-format-4-* vectors
 // own roster, status, inspect and re-acknowledgement through the product.
 var (
 	oldDigest      = strings.Repeat("1", 64)

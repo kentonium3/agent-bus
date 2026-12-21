@@ -70,7 +70,7 @@ func (s *Service) Standing(tx *storage.Tx, sessionID, scope string) (state, dige
 }
 
 // StaleAcknowledgement names one of a session's stale scopes and the inspect
-// command that shows its current instructions (D98).
+// command that shows its current instructions (D99).
 type StaleAcknowledgement struct {
 	Scope    string `json:"scope"`
 	NextStep string `json:"next_step"`

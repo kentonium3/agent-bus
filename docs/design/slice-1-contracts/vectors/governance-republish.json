@@ -12,8 +12,8 @@
         "D1",
         "FR-007",
         "R1-12",
-        "D96",
-        "D98"
+        "D97",
+        "D99"
       ],
       "steps": [
         {
@@ -1222,7 +1222,7 @@
       "cites": [
         "D2",
         "R1-17",
-        "D98"
+        "D99"
       ],
       "steps": [
         {
@@ -2344,7 +2344,7 @@
       "cites": [
         "D9",
         "R1-6",
-        "D94"
+        "D95"
       ],
       "steps": [
         {
@@ -2573,8 +2573,8 @@
       "cites": [
         "FR-001",
         "FR-008",
-        "D94",
-        "D102"
+        "D95",
+        "D103"
       ],
       "steps": [
         {
@@ -4350,8 +4350,8 @@
       "title": "A worker with stale project acknowledgement still begins an existing assigned request",
       "cites": [
         "FR-008",
-        "D96",
-        "D98"
+        "D97",
+        "D99"
       ],
       "steps": [
         {
@@ -4943,7 +4943,7 @@
       "title": "A worker with stale project acknowledgement still finishes its begun request",
       "cites": [
         "FR-008",
-        "D96"
+        "D97"
       ],
       "steps": [
         {
@@ -5471,7 +5471,7 @@
       "title": "A worker with stale project acknowledgement still defers its begun request",
       "cites": [
         "FR-008",
-        "D96"
+        "D97"
       ],
       "steps": [
         {
@@ -5944,7 +5944,7 @@
       "title": "A worker with stale project acknowledgement still replies to an existing question",
       "cites": [
         "FR-008",
-        "D96"
+        "D97"
       ],
       "steps": [
         {
@@ -6349,7 +6349,7 @@
       "title": "A lead with stale project acknowledgement still assigns work",
       "cites": [
         "FR-008",
-        "D96"
+        "D97"
       ],
       "steps": [
         {
@@ -6708,7 +6708,7 @@
       "cites": [
         "FR-008a",
         "R1-13",
-        "D96"
+        "D97"
       ],
       "steps": [
         {
@@ -7149,7 +7149,7 @@
       "cites": [
         "FR-013",
         "R1-14",
-        "D98"
+        "D99"
       ],
       "steps": [
         {
@@ -9323,7 +9323,7 @@
       "cites": [
         "FR-013",
         "R2-4",
-        "D98"
+        "D99"
       ],
       "steps": [
         {
@@ -10205,7 +10205,7 @@
       "cites": [
         "FR-013",
         "R2-4",
-        "D98"
+        "D99"
       ],
       "steps": [
         {
@@ -11087,7 +11087,7 @@
       "cites": [
         "D39",
         "R1-23",
-        "D98"
+        "D99"
       ],
       "steps": [
         {
@@ -12131,7 +12131,7 @@
         "D39",
         "R1-23",
         "R1-14",
-        "D98"
+        "D99"
       ],
       "steps": [
         {
@@ -13164,7 +13164,7 @@
       "cites": [
         "D39",
         "R1-23",
-        "D98"
+        "D99"
       ],
       "steps": [
         {
@@ -13633,7 +13633,7 @@
       "cites": [
         "D40",
         "FR-006",
-        "D98"
+        "D99"
       ],
       "steps": [
         {
