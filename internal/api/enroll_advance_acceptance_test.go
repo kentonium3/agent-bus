@@ -505,11 +505,40 @@ func startEnrollChannel(t *testing.T, f *attachAcceptance, conversation string) 
 func testEnrollWakeIsolation(t *testing.T, f *attachAcceptance, sessions map[string]string) {
 	t.Helper()
 	channels := map[string]*enrollChannel{}
+	// D102: every refresh carries the project's expiry and the client caches
+	// it, so each channel's distinct interval is served on its refresh.
+	intervals := map[string]int{}
+	for i, role := range []string{"lead", "worker"} {
+		intervals[enrollSessionHash(t, f, "enroll-"+role)] = attachExpiry.ObservationIntervalSeconds + i
+	}
+	f.intercept = func(w http.ResponseWriter, _ *http.Request, record attachRequest) bool {
+		interval, ok := intervals[record.bearerHash]
+		if record.path != "/v1/session/refresh" || record.code != contract.CodeOK || !ok {
+			return false
+		}
+		var envelope, data map[string]json.RawMessage
+		var expiry map[string]any
+		attachMust(t, json.Unmarshal(record.response, &envelope))
+		attachMust(t, json.Unmarshal(envelope["data"], &data))
+		attachMust(t, json.Unmarshal(data["expiry"], &expiry))
+		expiry["observation_interval_seconds"] = interval
+		var err error
+		data["expiry"], err = json.Marshal(expiry)
+		attachMust(t, err)
+		envelope["data"], err = json.Marshal(data)
+		attachMust(t, err)
+		body, err := json.Marshal(envelope)
+		attachMust(t, err)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(record.status)
+		_, _ = w.Write(body)
+		return true
+	}
 	for i, role := range []string{"lead", "worker"} {
 		conversation := "enroll-" + role
 		// Risk: the other live channel's periodic report can win the shared-log
-		// race. Distinct cached intervals identify the sender independently of
-		// its bearer, so a wrong-bearer first report still fails assertReady.
+		// race. Distinct intervals identify the sender independently of its
+		// bearer, so a wrong-bearer first report still fails assertReady.
 		policy := attachExpiry
 		policy.ObservationIntervalSeconds += i
 		attachMust(t, f.local.WritePolicy(conversation, policy))
