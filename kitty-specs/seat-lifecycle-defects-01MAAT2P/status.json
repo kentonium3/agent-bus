@@ -1,7 +1,7 @@
 {
-  "event_count": 93,
-  "last_event_id": "01MAC6F1T5RB1VBSS9CV1298YY",
-  "materialized_at": "2026-12-21T11:40:51.265233+00:00",
+  "event_count": 97,
+  "last_event_id": "01MACC9W3PV5N8QPHMKZ9GMRJ8",
+  "materialized_at": "2026-12-21T13:22:53.050262+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-defects-01MAAT2P",
   "mission_type": "software-dev",
@@ -316,16 +316,40 @@
       "agent": "claude:claude-opus-5-5:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
+      "force_count": 1,
       "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
       "lane": "in_progress",
-      "last_event_id": "01MAC6F1T5RB1VBSS9CV1298YY",
-      "last_transition_at": "2026-12-21T11:40:51.265233+00:00",
+      "last_event_id": "01MACC9W3PV5N8QPHMKZ9GMRJ8",
+      "last_transition_at": "2026-12-21T13:22:53.050262+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-21T12:41:44Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: docs/design/slice-1-contracts/contract-tests.md: :444/:494 wording (lead m-z183vrps5e40omsdh0gs2kkus1)",
+        "- 2026-12-21T12:41:46Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: docs/design/slice-1-contracts/freeze.md + gates/testdata/freeze-rows.txt: D102 stale expiry-optional wording; pin updated",
+        "- 2026-12-21T12:41:47Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: docs/design/slice-1-contracts/surfaces.md: usage_invalid workspace row, Secrets bearer read, replay expiry members, wake step 5 reminder text = poller.go:225 (lead m-enuoud5ncj8gkpkqkscvn8ca7j)",
+        "- 2026-12-21T12:41:49Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: docs/design/slice-1-contracts/vectors/store-migrate.json: st-migrate-format-3-unchanged title says format-4",
+        "- 2026-12-21T12:41:50Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: internal/wake/poller_test.go: reminder asserted as a literal string (lead m-enuoud5ncj8gkpkqkscvn8ca7j)",
+        "- 2026-12-21T12:41:51Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: internal/messaging/gate.go deleted and messages.go call sites: no-op requireStanding (lean cut, lead m-x60cff43zzoyb2d6or0zjnfxvy)",
+        "- 2026-12-21T12:43:16Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – T044: three-platform acceptance relies on the final feat/seat-lifecycle-defects -> main PR CI (lead ruling m-e6vm156r2vcef977y75bk1rxio item 2; marked done now per lead m-eanhwptg4povvl5nebi94m1uoe). Local evidence: validate 0 errors on slices 1/4/4a/5/6, vectorgate slice-1 357 and slice-4a 29, go test ./... 39 ok. CI run IDs are added to the hand-in and PR body when green; fix forward if red.",
+        "- 2026-12-21T13:18:13Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: the messaging.Standing dependency and 2 vacuous tests deleted (600b4f11), lead m-eanhwptg4povvl5nebi94m1uoe. Row 20 fell back to existing real-server coverage TestSeatLifecycleReopensAndFences (red when the challenge check is skipped) plus TestLaunchDeadlinesAndRejoinsKeepOnePrompt and attach-wrong-nonce; composed test is too large (seat reservation, launch proof, dispatch, separate clocks)",
+        "WP10 a2961c9e + 600b4f11"
+      ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-lifecycle-defects-01MAAT2P/tasks/WP10-docs-acceptance-rollout/review-cycle-1.md",
+        "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP10-docs-acceptance-rollout/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "changes_requested"
+      },
       "role": "implementer",
-      "shell_pid": 3228338,
-      "shell_pid_created_at": "1797853248.18"
+      "shell_pid": 3858880,
+      "shell_pid_created_at": "1797859363.8",
+      "subtasks": {
+        "T043": "planned",
+        "T044": "planned",
+        "T045": "planned",
+        "T046": "planned"
+      }
     }
   }
 }
