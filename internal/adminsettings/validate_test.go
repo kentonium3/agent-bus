@@ -78,8 +78,23 @@ var validationCases = append(boundCases(), []validationCase{
 	{name: "later version", input: `{"schema_version":2,"hat":"example"}`, want: []string{"/schema_version version_unsupported"}},
 	{name: "version as a string", input: `{"schema_version":"1","hat":"example"}`, want: []string{"/schema_version wrong_type"}},
 	{name: "hat not a string", input: `{"schema_version":1,"hat":7}`, want: []string{"/hat wrong_type"}},
-	{name: "hat not an ID", input: `{"schema_version":1,"hat":"Not A Hat"}`, want: []string{"/hat hat_mismatch"}},
+	{name: "hat not an ID", input: `{"schema_version":1,"hat":"Not A Hat"}`, want: []string{"/hat invalid_id"}},
 	{name: "another bus's hat", input: `{"schema_version":1,"hat":"other"}`, want: []string{"/hat hat_mismatch"}, goOnly: true},
+	// Review item 4: a misspelled member still has its value checked, at the pointer as written.
+	{name: "case-folded group with a bad value", input: body(`"Defaults":{"heartbeat_seconds":0}`), want: []string{"/Defaults case_folded_member", "/Defaults/heartbeat_seconds out_of_bounds"}},
+	{name: "case-folded timer with a bad value", input: body(`"projects":{"alpha":{"Heartbeat_Seconds":"x","ROLE_LIMITS":{"worker":0}}}`), want: []string{
+		"/projects/alpha/Heartbeat_Seconds case_folded_member", "/projects/alpha/Heartbeat_Seconds wrong_type",
+		"/projects/alpha/ROLE_LIMITS case_folded_member", "/projects/alpha/ROLE_LIMITS/worker out_of_bounds"}},
+	{name: "case-folded required members", input: `{"Schema_Version":2,"HAT":"other"}`, want: []string{
+		"/Schema_Version case_folded_member", "/Schema_Version version_unsupported", "/HAT case_folded_member", "/HAT hat_mismatch"}},
+	// Review item 5: duplicates are found in every object, once per name.
+	{name: "duplicate named three times", input: body(`"defaults":{"heartbeat_seconds":30,"heartbeat_seconds":40,"heartbeat_seconds":50}`), want: []string{"/defaults/heartbeat_seconds duplicate_member"}, goOnly: true},
+	{name: "duplicate inside an unknown member", input: body(`"extra":{"a":{"b":1,"b":2},"a":3}`), want: []string{"/extra unknown_member", "/extra/a/b duplicate_member", "/extra/a duplicate_member"}},
+	{name: "duplicate inside an array", input: body(`"projects":[1,{"a":1,"a":2}]`), want: []string{"/projects wrong_type", "/projects/1/a duplicate_member"}},
+	{name: "duplicate inside a wrongly typed timer", input: body(`"defaults":{"heartbeat_seconds":{"a":1,"a":2}}`), want: []string{"/defaults/heartbeat_seconds wrong_type", "/defaults/heartbeat_seconds/a duplicate_member"}},
+	{name: "duplicate inside a wrongly typed hat", input: `{"schema_version":1,"hat":[{"a":1,"a":2}]}`, want: []string{"/hat wrong_type", "/hat/0/a duplicate_member"}},
+	// Review item 6: bytes that are not UTF-8 are one syntax failure.
+	{name: "invalid UTF-8", input: body("\"extra\xff\":0,\"defaults\":{\"heartbeat_seconds\":0}"), want: []string{" syntax"}},
 	{name: "duplicate timer", input: body(`"defaults":{"heartbeat_seconds":30,"heartbeat_seconds":40}`), want: []string{"/defaults/heartbeat_seconds duplicate_member"}, goOnly: true},
 	{name: "duplicate project", input: body(`"projects":{"alpha":{},"alpha":{}}`), want: []string{"/projects/alpha duplicate_member"}, goOnly: true},
 	{name: "invalid project ID", input: body(`"projects":{"Alpha_1":{}}`), want: []string{"/projects/Alpha_1 invalid_id"}},
@@ -91,7 +106,7 @@ var validationCases = append(boundCases(), []validationCase{
 	{name: "trailing text", input: body("") + "x", want: []string{" syntax"}},
 	{name: "empty", input: ``, want: []string{" syntax"}},
 	// Review question 1: one mistake must not hide another, at any depth.
-	{name: "every failure in one pass", input: `{"schema_version":3,"hat":"other!","extra":1,
+	{name: "every failure in one pass", input: `{"schema_version":3,"hat":"other","extra":1,
 		"defaults":{"heartbeat_seconds":0,"Session_Lease_Seconds":90,"retirement_seconds":"x","nap":1},
 		"projects":{"Bad":{"heartbeat_seconds":3601},"alpha":{"role_limits":{"worker":0,"lead":65},"role_capacity":{"worker":-1},"join_intent_seconds":1.5}},
 		"program_floors":{"estate":{"lead_absent_seconds":0,"commitment_unresponsive_windows":101,"heartbeat_seconds":5}}}`,
@@ -178,6 +193,8 @@ func TestFailureData(t *testing.T) {
 		`{"schema_version":1,"hat":"other"}`:                          {"/hat", ReasonHatMismatch, map[string]any{"expected": testHat}},
 		`{"schema_version":2,"hat":"example"}`:                        {"/schema_version", ReasonVersionUnsupported, map[string]any{"supported": []int{1}}},
 		`{"schema_version":1,"hat":"example" "defaults":{}}`:          {"", ReasonSyntax, map[string]any{"offset": int64(37)}},
+		"{\"schema_version\":1,\"hat\":\"exa\xffmple\"}":              {"", ReasonSyntax, map[string]any{"offset": int64(30)}},
+		`{"schema_version":1,"hat":"Not A Hat"}`:                      {"/hat", ReasonInvalidID, map[string]any{"pattern": `^[a-z][a-z0-9-]{0,47}$`}},
 		body(`"program_floors":{"Estate":{}}`):                        {"/program_floors/Estate", ReasonInvalidID, map[string]any{"pattern": `^[a-z0-9][a-z0-9-]{0,63}$`}},
 		body(`"projects":{"alpha":{"role_limits":{"Lead":1}}}`):       {"/projects/alpha/role_limits/Lead", ReasonInvalidID, map[string]any{"pattern": `^[a-z][a-z0-9-]{0,47}$`}},
 		body(`"projects":{"alpha":{"heartbeat_seconds":3601}}`):       {"/projects/alpha/heartbeat_seconds", ReasonOutOfBounds, map[string]any{"bounds": map[string]int{"min": 1, "max": 3600}}},

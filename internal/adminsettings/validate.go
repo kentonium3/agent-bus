@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Failure reasons. Every one is reported under admin_settings_invalid.
@@ -42,10 +43,17 @@ var (
 )
 
 // Parse validates data as the settings file of the bus whose endpoint.json
-// names hat. Malformed JSON is one failure. Otherwise every independently
-// detectable failure is returned, in document order, with absent required
-// members last.
+// names hat. Malformed JSON, or bytes that are not UTF-8, is one failure.
+// Otherwise every independently detectable failure is returned, in document
+// order, with absent required members last.
 func Parse(data []byte, hat string) (*Settings, []Failure) {
+	for offset := 0; offset < len(data); {
+		r, size := utf8.DecodeRune(data[offset:])
+		if r == utf8.RuneError && size == 1 { // encoding/json would silently replace the byte.
+			return nil, []Failure{{Pointer: "", Reason: ReasonSyntax, Data: map[string]any{"offset": int64(offset)}}}
+		}
+		offset += size
+	}
 	var probe json.RawMessage
 	if err := json.Unmarshal(data, &probe); err != nil {
 		offset := int64(0)
@@ -69,6 +77,7 @@ func Parse(data []byte, hat string) (*Settings, []Failure) {
 }
 
 // node is a parsed JSON value that keeps duplicate members and their order.
+// An array's members are named by their index.
 type node struct {
 	kind    string // object, array, string, number, boolean or null
 	text    string // the string value or the number literal
@@ -92,7 +101,7 @@ func read(decoder *json.Decoder) (node, error) {
 			out.kind = "object"
 		}
 		for decoder.More() {
-			var name string
+			name := strconv.Itoa(len(out.members))
 			if out.kind == "object" {
 				key, err := decoder.Token()
 				if err != nil {
@@ -104,9 +113,7 @@ func read(decoder *json.Decoder) (node, error) {
 			if err != nil {
 				return node{}, err
 			}
-			if out.kind == "object" {
-				out.members = append(out.members, member{name, child})
-			}
+			out.members = append(out.members, member{name, child})
 		}
 		_, err := decoder.Token()
 		return out, err
@@ -129,42 +136,69 @@ func (w *walker) fail(pointer, reason string, data map[string]any) {
 	w.failures = append(w.failures, Failure{Pointer: pointer, Reason: reason, Data: data})
 }
 
-// object visits every member of an object, duplicates included, and returns
-// the names it saw.
-func (w *walker) object(n node, at string, visit func(name string, value node, at string)) []string {
+// scan reports the duplicate members of every object in a value the walker
+// does not read: an unknown member's value, or one of the wrong type.
+func (w *walker) scan(n node, at string) {
+	switch n.kind {
+	case "object":
+		w.object(n, at, nil, func(_ string, value node, here string) { w.scan(value, here) })
+	case "array":
+		for _, m := range n.members {
+			w.scan(m.value, at+pointer(m.name))
+		}
+	}
+}
+
+func (w *walker) wrongType(n node, at, expected string) {
+	w.fail(at, ReasonWrongType, map[string]any{"expected": expected})
+	w.scan(n, at)
+}
+
+// object walks an object in document order and returns the known names it
+// saw. A repeated name is reported once. With known set, visit gets only
+// those members: one that differs from a single known name only by case is
+// reported and then visited under that name, at its own pointer, and any
+// other is unknown. With known nil the names are IDs and all are visited.
+func (w *walker) object(n node, at string, known []string, visit func(name string, value node, at string)) []string {
 	if n.kind != "object" {
-		w.fail(at, ReasonWrongType, map[string]any{"expected": "object"})
+		w.wrongType(n, at, "object")
 		return nil
 	}
 	var seen []string
+	count := map[string]int{}
 	for _, m := range n.members {
-		here := at + pointer(m.name)
-		if slices.Contains(seen, m.name) {
+		name, here := m.name, at+pointer(m.name)
+		if count[name]++; count[name] == 2 {
 			w.fail(here, ReasonDuplicateMember, nil)
 		}
-		seen = append(seen, m.name)
-		visit(m.name, m.value, here)
+		if known != nil && !slices.Contains(known, name) {
+			var folded []string
+			for _, candidate := range known {
+				if strings.EqualFold(name, candidate) {
+					folded = append(folded, candidate)
+				}
+			}
+			if len(folded) != 1 {
+				w.fail(here, ReasonUnknownMember, nil)
+				w.scan(m.value, here)
+				continue
+			}
+			name = folded[0]
+			w.fail(here, ReasonCaseFoldedMember, map[string]any{"expected": name})
+		}
+		seen = append(seen, name)
+		visit(name, m.value, here)
 	}
 	return seen
 }
 
-// unknown reports a member that is not one of known.
-func (w *walker) unknown(name, at string, known []string) {
-	for _, candidate := range known {
-		if strings.EqualFold(name, candidate) {
-			w.fail(at, ReasonCaseFoldedMember, map[string]any{"expected": candidate})
-			return
-		}
-	}
-	w.fail(at, ReasonUnknownMember, nil)
-}
-
 // integral reads a JSON number with no fractional part, as the schema's
-// "integer" does.
+// "integer" does. Known limitation: the check is in float64, so a literal
+// within rounding of an integer, such as 1.0000000000000001 or 1e-400, passes.
 func (w *walker) integral(n node, at string) (float64, bool) {
 	value, err := strconv.ParseFloat(n.text, 64)
 	if n.kind != "number" || err == nil && value != math.Trunc(value) {
-		w.fail(at, ReasonWrongType, map[string]any{"expected": "integer"})
+		w.wrongType(n, at, "integer")
 		return 0, false
 	}
 	return value, true // An overflowing literal is ±Inf, which every bound refuses.
@@ -179,19 +213,15 @@ func (w *walker) integer(n node, at string, min, max int) (int, bool) {
 	return int(value), ok
 }
 
-// timers reads the timers named by names from a fixed-member object. Any
-// other member goes to other, or is unknown.
-func (w *walker) timers(n node, at string, names []string, other func(name string, value node, at string) bool) Values {
+// timers reads the timers among the known members of a fixed-member
+// object. Any other known member goes to other.
+func (w *walker) timers(n node, at string, known []string, other func(name string, value node, at string)) Values {
 	out := Values{}
-	w.object(n, at, func(name string, value node, here string) {
+	w.object(n, at, known, func(name string, value node, here string) {
 		t, ok := timerNamed(name)
-		if !ok || !slices.Contains(names, name) {
-			if other == nil || !other(name, value, here) {
-				w.unknown(name, here, names)
-			}
-			return
-		}
-		if v, ok := w.integer(value, here, t.min, t.max); ok {
+		if !ok {
+			other(name, value, here)
+		} else if v, ok := w.integer(value, here, t.min, t.max); ok {
 			out[name] = v
 		}
 	})
@@ -200,7 +230,7 @@ func (w *walker) timers(n node, at string, names []string, other func(name strin
 
 // keyed visits an object whose member names are IDs.
 func (w *walker) keyed(n node, at string, id *regexp.Regexp, visit func(name string, value node, at string)) {
-	w.object(n, at, func(name string, value node, here string) {
+	w.object(n, at, nil, func(name string, value node, here string) {
 		if !id.MatchString(name) {
 			w.fail(here, ReasonInvalidID, map[string]any{"pattern": id.String()})
 		}
@@ -221,16 +251,19 @@ func (w *walker) roles(n node, at string, min int) map[string]int {
 func (w *walker) root(n node) File {
 	file := File{Projects: map[string]Project{}, ProgramFloors: map[string]Values{}}
 	known := []string{"schema_version", "hat", SourceDefaults, SourceProjects, programFloors}
-	seen := w.object(n, "", func(name string, value node, at string) {
+	seen := w.object(n, "", known, func(name string, value node, at string) {
 		switch name {
 		case "schema_version":
 			if version, ok := w.integral(value, at); ok && version != SchemaVersion {
 				w.fail(at, ReasonVersionUnsupported, map[string]any{"supported": []int{SchemaVersion}})
 			}
 		case "hat":
-			if value.kind != "string" {
-				w.fail(at, ReasonWrongType, map[string]any{"expected": "string"})
-			} else if value.text != w.hat {
+			switch {
+			case value.kind != "string":
+				w.wrongType(value, at, "string")
+			case !slugID.MatchString(value.text):
+				w.fail(at, ReasonInvalidID, map[string]any{"pattern": slugID.String()})
+			case value.text != w.hat:
 				w.fail(at, ReasonHatMismatch, map[string]any{"expected": w.hat})
 			}
 			file.Hat = value.text
@@ -239,17 +272,12 @@ func (w *walker) root(n node) File {
 		case SourceProjects:
 			w.keyed(value, at, slugID, func(project string, entry node, at string) {
 				var p Project
-				groups := append(timerNames(), roleLimits, roleCapacity)
-				p.Timers = w.timers(entry, at, groups, func(name string, value node, at string) bool {
-					switch name {
-					case roleLimits:
+				p.Timers = w.timers(entry, at, append(timerNames(), roleLimits, roleCapacity), func(name string, value node, at string) {
+					if name == roleLimits {
 						p.RoleLimits = w.roles(value, at, 1)
-					case roleCapacity:
+					} else {
 						p.RoleCapacity = w.roles(value, at, 0)
-					default:
-						return false
 					}
-					return true
 				})
 				file.Projects[project] = p
 			})
@@ -257,8 +285,6 @@ func (w *walker) root(n node) File {
 			w.keyed(value, at, programID, func(program string, entry node, at string) {
 				file.ProgramFloors[program] = w.timers(entry, at, floorNames, nil)
 			})
-		default:
-			w.unknown(name, at, known)
 		}
 	})
 	for _, required := range known[:2] {

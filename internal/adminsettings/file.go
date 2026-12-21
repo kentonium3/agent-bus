@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -15,7 +16,9 @@ func Path(root string) string { return filepath.Join(root, FileName) }
 
 // Load reads and validates the settings file of root. The owner-only check
 // runs first, on the opened file. An absent file is the only error, and it
-// matches fs.ErrNotExist; every other problem is a failure.
+// matches fs.ErrNotExist; every other problem is a failure. unsafe_mode means
+// a regular file that fails the owner or mode check, which a mode repair of
+// that file can fix; anything else that cannot be read is unreadable.
 func Load(root, hat string) (*Settings, []Failure, error) {
 	path := Path(root)
 	data, err := platform.ReadOwnerFile(path)
@@ -27,7 +30,10 @@ func Load(root, hat string) (*Settings, []Failure, error) {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, nil, err
 	case errors.Is(err, fs.ErrPermission):
-		reason = ReasonUnsafeMode
+		// The refusal came from the opened handle; this only names its reason.
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+			reason = ReasonUnsafeMode
+		}
 	}
 	return nil, []Failure{{Pointer: "", Reason: reason, Data: map[string]any{"path": path}}}, nil
 }
@@ -81,7 +87,8 @@ func Create(root string, data []byte) error {
 	}, func() (string, error) { return FileName, nil })
 }
 
-// Replace durably replaces the settings file of root with data, owner-only.
+// Replace replaces the settings file of root with data, owner-only, and
+// reports success only when the replacement is durable.
 func Replace(root string, data []byte) error {
-	return platform.WriteAtomic(Path(root), data, 0600)
+	return platform.WriteAtomicStrict(Path(root), data, 0600)
 }

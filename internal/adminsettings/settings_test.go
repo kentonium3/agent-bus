@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func parse(t *testing.T, input string) *Settings {
@@ -72,7 +73,7 @@ func TestBuiltIns(t *testing.T) {
 	if got := none.RoleCapacity("alpha", "worker"); got != (Value{"role_capacity", 0, SourceBuiltIn, ""}) {
 		t.Errorf("capacity = %+v", got)
 	}
-	if none.Bytes() != nil || len(none.Warnings()) != 0 || !bytes.Equal(Encode(none.File()), Encode(File{})) {
+	if none.Bytes() != nil || len(none.Warnings(nil)) != 0 || !bytes.Equal(Encode(none.File()), Encode(File{})) {
 		t.Error("nil settings are not the empty file")
 	}
 	if got := parse(t, string(Encode(Default(testHat)))).Effective("alpha", nil).Expiry; got != want {
@@ -149,37 +150,44 @@ func TestEffectiveValuesAndSources(t *testing.T) {
 	}
 }
 
-// Risk: a risky timer set goes unreported, is reported for the wrong
+// Risk: a risky timer set goes unreported for a project it applies to
+// (FR-004: per project and for the defaults), is reported for the wrong
 // project, or refuses a file that runs today.
 func TestWarnings(t *testing.T) {
+	lease := func(project string, seconds int, reason, at string) Warning {
+		return Warning{Kind: KindShortLease, Project: project, Reason: reason, Seconds: seconds, Pointers: []string{at}}
+	}
 	for _, tc := range []struct {
 		name, members string
+		projects      []string
 		want          []Warning
 	}{
-		{"built-ins and their edges are quiet", `"defaults":{"session_lease_seconds":90,"heartbeat_seconds":89,"observation_interval_seconds":89}`, nil},
-		{"heartbeat equal to the lease", `"defaults":{"session_lease_seconds":120,"heartbeat_seconds":120}`, []Warning{
+		{"built-ins and their edges are quiet", `"defaults":{"session_lease_seconds":90,"heartbeat_seconds":89,"observation_interval_seconds":89},"projects":{"alpha":{}}`, []string{"named"}, nil},
+		{"heartbeat equal to the lease", `"defaults":{"session_lease_seconds":120,"heartbeat_seconds":120}`, nil, []Warning{
 			{Kind: KindCombination, Reason: ReasonHeartbeatNotBelowLease, Pointers: []string{"/defaults/heartbeat_seconds", "/defaults/session_lease_seconds"}}}},
-		{"observation above the built-in heartbeat", `"defaults":{"observation_interval_seconds":31}`, []Warning{
+		{"observation above the built-in heartbeat", `"defaults":{"observation_interval_seconds":31}`, nil, []Warning{
 			{Kind: KindCombination, Reason: ReasonObservationAboveHeartbeat, Pointers: []string{"/defaults/observation_interval_seconds"}}}},
-		{"lease just below 90", `"defaults":{"session_lease_seconds":89}`, []Warning{
-			{Kind: KindShortLease, Reason: ReasonOrdinaryClients, Seconds: 89, Pointers: []string{"/defaults/session_lease_seconds"}}}},
-		{"lease of 45 is one warning", `"defaults":{"session_lease_seconds":45}`, []Warning{
-			{Kind: KindShortLease, Reason: ReasonOrdinaryClients, Seconds: 45, Pointers: []string{"/defaults/session_lease_seconds"}}}},
-		{"lease below 45 reports both", `"defaults":{"session_lease_seconds":44,"heartbeat_seconds":10,"observation_interval_seconds":10}`, []Warning{
-			{Kind: KindShortLease, Reason: ReasonOrdinaryClients, Seconds: 44, Pointers: []string{"/defaults/session_lease_seconds"}},
-			{Kind: KindShortLease, Reason: ReasonHostedTick, Seconds: 44, Pointers: []string{"/defaults/session_lease_seconds"}}}},
-		// zulu inherits the defaults' problem and is covered by that warning;
-		// alpha and mid add their own, in name order after the defaults.
+		{"lease just below 90", `"defaults":{"session_lease_seconds":89}`, nil, []Warning{lease("", 89, ReasonOrdinaryClients, "/defaults/session_lease_seconds")}},
+		{"lease of 45 is one warning", `"defaults":{"session_lease_seconds":45}`, nil, []Warning{lease("", 45, ReasonOrdinaryClients, "/defaults/session_lease_seconds")}},
+		{"lease below 45 reports both", `"defaults":{"session_lease_seconds":44,"heartbeat_seconds":10,"observation_interval_seconds":10}`, nil, []Warning{
+			lease("", 44, ReasonOrdinaryClients, "/defaults/session_lease_seconds"), lease("", 44, ReasonHostedTick, "/defaults/session_lease_seconds")}},
+		// Review item 1: zulu, and the caller's project with no entry, only
+		// inherit the risky default and are still warned. A project named
+		// twice, or named and listed, is reported once. Name order after the defaults.
 		{"per project", `"defaults":{"session_lease_seconds":60},
-			"projects":{"zulu":{"retirement_seconds":5},"mid":{"heartbeat_seconds":60},"alpha":{"session_lease_seconds":30,"observation_interval_seconds":40}}`, []Warning{
-			{Kind: KindShortLease, Reason: ReasonOrdinaryClients, Seconds: 60, Pointers: []string{"/defaults/session_lease_seconds"}},
-			{Kind: KindCombination, Project: "alpha", Reason: ReasonHeartbeatNotBelowLease, Pointers: []string{"/projects/alpha/session_lease_seconds"}},
-			{Kind: KindCombination, Project: "alpha", Reason: ReasonObservationAboveHeartbeat, Pointers: []string{"/projects/alpha/observation_interval_seconds"}},
-			{Kind: KindShortLease, Project: "alpha", Reason: ReasonOrdinaryClients, Seconds: 30, Pointers: []string{"/projects/alpha/session_lease_seconds"}},
-			{Kind: KindShortLease, Project: "alpha", Reason: ReasonHostedTick, Seconds: 30, Pointers: []string{"/projects/alpha/session_lease_seconds"}},
-			{Kind: KindCombination, Project: "mid", Reason: ReasonHeartbeatNotBelowLease, Pointers: []string{"/projects/mid/heartbeat_seconds", "/defaults/session_lease_seconds"}}}},
+			"projects":{"zulu":{"retirement_seconds":5},"mid":{"heartbeat_seconds":60},"alpha":{"session_lease_seconds":30,"observation_interval_seconds":40},"safe":{"session_lease_seconds":90}}`,
+			[]string{"named", "mid", "named"}, []Warning{
+				lease("", 60, ReasonOrdinaryClients, "/defaults/session_lease_seconds"),
+				{Kind: KindCombination, Project: "alpha", Reason: ReasonHeartbeatNotBelowLease, Pointers: []string{"/projects/alpha/session_lease_seconds"}},
+				{Kind: KindCombination, Project: "alpha", Reason: ReasonObservationAboveHeartbeat, Pointers: []string{"/projects/alpha/observation_interval_seconds"}},
+				lease("alpha", 30, ReasonOrdinaryClients, "/projects/alpha/session_lease_seconds"),
+				lease("alpha", 30, ReasonHostedTick, "/projects/alpha/session_lease_seconds"),
+				{Kind: KindCombination, Project: "mid", Reason: ReasonHeartbeatNotBelowLease, Pointers: []string{"/projects/mid/heartbeat_seconds", "/defaults/session_lease_seconds"}},
+				lease("mid", 60, ReasonOrdinaryClients, "/defaults/session_lease_seconds"),
+				lease("named", 60, ReasonOrdinaryClients, "/defaults/session_lease_seconds"),
+				lease("zulu", 60, ReasonOrdinaryClients, "/defaults/session_lease_seconds")}},
 	} {
-		if got := parse(t, body(tc.members)).Warnings(); !reflect.DeepEqual(got, tc.want) {
+		if got := parse(t, body(tc.members)).Warnings(tc.projects); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s:\n got %+v\nwant %+v", tc.name, got, tc.want)
 		}
 	}
@@ -255,8 +263,12 @@ func mode(t *testing.T, path string) fs.FileMode {
 
 func scratchRoot(t *testing.T) string {
 	t.Helper()
-	root := filepath.Join(t.TempDir(), "root")
-	if err := os.Mkdir(root, 0700); err != nil {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(parent, "root")
+	if err := platform.CreateOwnerOnlyDir(root); err != nil {
 		t.Fatal(err)
 	}
 	return root
@@ -335,7 +347,34 @@ func TestLoadChecksOwnerOnlyFirst(t *testing.T) {
 	if err := os.Symlink(filepath.Join(root, "elsewhere"), path); err != nil {
 		t.Fatal(err)
 	}
-	if _, failures, err := Load(root, testHat); err != nil || len(failures) != 1 || failures[0].Reason != ReasonUnreadable {
-		t.Errorf("symlink: failures %+v, err %v", failures, err)
+	unreadable := func(name string) {
+		t.Helper()
+		want := []Failure{{"", ReasonUnreadable, map[string]any{"path": path}}}
+		if settings, failures, err := Load(root, testHat); err != nil || settings != nil || !reflect.DeepEqual(failures, want) {
+			t.Errorf("%s: failures %+v, err %v, want unreadable", name, failures, err)
+		}
+	}
+	unreadable("symlink")
+	// Review item 2: unsafe_mode's repair is a chmod of the file, which
+	// cannot fix a directory or a parent that denies the open.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	unreadable("directory at the path")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body("")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getuid() != 0 {
+		if err := os.Chmod(root, 0); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(root, 0700)
+		unreadable("parent denies the open")
 	}
 }

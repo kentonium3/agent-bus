@@ -239,26 +239,23 @@ type Warning struct {
 	Pointers []string `json:"pointers,omitempty"`
 }
 
-// Warnings checks the defaults, then each project of the file in name order.
-// A project is reported only when a value it sets itself is involved;
-// otherwise the warning for the defaults already covers it.
-func (s *Settings) Warnings() []Warning {
+// Warnings checks the defaults, then every project of the file and every
+// project in named, which may have no entry in the file, once each in name
+// order. A project that only inherits a risky default is reported too.
+func (s *Settings) Warnings(named []string) []Warning {
 	var out []Warning
-	projects := slices.Sorted(maps.Keys(s.data().Projects))
+	projects := slices.Collect(maps.Keys(s.data().Projects))
+	projects = slices.Compact(slices.Sorted(slices.Values(append(projects, named...))))
 	for _, project := range append([]string{""}, projects...) {
 		lease, heartbeat, observation := s.base(project, timers[0]), s.base(project, timers[1]), s.base(project, timers[2])
 		add := func(kind, reason string, seconds int, involved ...Value) {
 			warning := Warning{Kind: kind, Project: project, Reason: reason, Seconds: seconds}
-			own := project == ""
 			for _, v := range involved {
-				own = own || v.Source == SourceProjects
 				if v.Pointer != "" {
 					warning.Pointers = append(warning.Pointers, v.Pointer)
 				}
 			}
-			if own {
-				out = append(out, warning)
-			}
+			out = append(out, warning)
 		}
 		if heartbeat.Value >= lease.Value {
 			add(KindCombination, ReasonHeartbeatNotBelowLease, 0, heartbeat, lease)
