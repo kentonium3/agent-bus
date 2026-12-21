@@ -47,12 +47,12 @@
     {
       "criterion_id": "FR-005",
       "description": "Verify FR-005 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "proof_type": "contract_vector",
+      "evidence": "vector program-messaging.json msg-program-stale-recipient (data.stale on refused send, reply and history)",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-21T14:10:42.514604+00:00",
+      "notes": "Independent Codex acceptance verifier, 2026-12-21"
     },
     {
       "criterion_id": "FR-006",
