@@ -44,7 +44,7 @@ var budgets = []budget{
 	{"t3double", 583, []string{hostedDouble}},                // WP05: measured +4 for archived-thread projection fixtures
 	{"service", 2140, []string{"internal/service"}},          // lead ruling 2026-12-02: 6c measured + ~3% (2,069)
 	{"launcher", 800, []string{"internal/launcher"}},         // WP05: ProviderArgs extraction, measured +3
-	{"install", 8574, []string{"internal/install"}},          // seat-lifecycle WP09: measured +105 for the D100 launch print workspace source and wake-config workspace; 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
+	{"install", 8579, []string{"internal/install"}},          // seat-lifecycle WP09: measured +110 (incl. review r1 bound lookup) for the D100 launch print workspace source and wake-config workspace; 4d: min(main cap 8,240 + 4d 229, floor(8,258 x 1.03)); includes the 10-line tag-only restore hook
 	{"wake", 2404, []string{"internal/wake"}},                // program-messaging WP05: measured +124 for program wake events and output-armed replies (2370 after post-merge fixes); prior #143: min(2288, 2214 * 103 / 100)
 }
 

@@ -75,6 +75,9 @@ func launchPrint(ctx context.Context, opts map[string]string, _ io.Reader) (cont
 	if err != nil {
 		return contract.Result{}, err
 	}
+	// A new reference or a replaced command is "ok"; recording only a workspace in
+	// an existing file keeps "unchanged" (surfaces.md result table).
+	changed := publication.content != nil
 	if err := publication.recordWorkspace(explicit); err != nil {
 		return contract.Result{}, err
 	}
@@ -93,6 +96,7 @@ func launchPrint(ctx context.Context, opts map[string]string, _ io.Reader) (cont
 			if publication.fresh {
 				return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 			}
+			changed = publication.content != nil
 			if err := publication.recordWorkspace(explicit); err != nil {
 				return contract.Result{}, err
 			}
@@ -100,9 +104,9 @@ func launchPrint(ctx context.Context, opts map[string]string, _ io.Reader) (cont
 				if err := publication.publish(wake); err != nil {
 					return contract.Result{}, err
 				}
-				code = contract.CodeOK
 			}
-		} else {
+		}
+		if changed {
 			code = contract.CodeOK
 		}
 	}
@@ -123,7 +127,7 @@ func chooseWorkspace(ctx context.Context, local *cli.Local, p wakePublication, e
 	workspace, recorded := explicit, p.cfg.Workspace
 	var warnings []contract.Code
 	if workspace == "" && !p.fresh {
-		seat, known := lookupSeatWorkspace(ctx, local, p.ref)
+		seat, known := busSeatWorkspace(ctx, local, p.ref)
 		switch {
 		case seat != "":
 			workspace = seat
@@ -145,19 +149,20 @@ func chooseWorkspace(ctx context.Context, local *cli.Local, p wakePublication, e
 	return workspace, warnings, nil
 }
 
-// lookupSeatWorkspace is replaced in tests that need a bus answer.
-var lookupSeatWorkspace = busSeatWorkspace
-
 // busSeatWorkspace asks the bus for the conversation's seat workspace with the
 // conversation's own session bearer. known is false when the bus could not be
 // asked (no session, expired session, unreachable bus or any refusal); that is
-// never read as "no seat".
+// never read as "no seat". The bound context stops a refusal from replaying a
+// pending rotation, so printing never changes or widens credentials.
 func busSeatWorkspace(ctx context.Context, local *cli.Local, conversation string) (workspace string, known bool) {
 	conv, err := local.ReadConversation(conversation)
 	if err != nil || conv.Session == "" {
 		return "", false
 	}
 	client := cli.NewClient(local, nil)
+	if ctx, err = client.BindSession(ctx, conversation, conv.Session); err != nil {
+		return "", false
+	}
 	reply, err := client.Call(ctx, cli.Request{Operation: "session.status", Conversation: conversation,
 		Query: map[string]string{"project": conv.Project, "session": conv.Session}})
 	seat, known := sessionSeat(reply, err, conv.Session)
