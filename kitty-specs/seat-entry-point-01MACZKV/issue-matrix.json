@@ -84,6 +84,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#234": {
+      "evidence_ref": "Context only (plan.md): the attach-answer result belongs to that issue, not this mission",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Result of an attach answer",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#237": {
       "evidence_ref": "C-003; contracted in WP01 (C-11 to C-13), built in WP08",
       "fr": null,
