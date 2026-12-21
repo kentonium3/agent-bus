@@ -56,7 +56,7 @@
     },
     "WP02": {
       "actor": "user",
-      "agent": "claude:claude-opus-5-5:implementer-ivan",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -69,6 +69,7 @@
         "Timer-free acknowledgement digests (D94)"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-lifecycle-defects-01MAAT2P/tasks/WP02-ack-digest-without-timers/review-cycle-1.md",
         "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP02-ack-digest-without-timers/review-cycle-1.md",
@@ -76,13 +77,13 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 3869554,
-      "shell_pid_created_at": "1797819314.58",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T008": "done",
-        "T009": "done",
-        "T010": "done",
-        "T011": "done"
+        "T008": "planned",
+        "T009": "planned",
+        "T010": "planned",
+        "T011": "planned"
       }
     },
     "WP03": {
