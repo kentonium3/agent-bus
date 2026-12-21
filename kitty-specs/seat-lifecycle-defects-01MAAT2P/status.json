@@ -98,7 +98,8 @@
       "last_transition_at": "2026-12-21T04:56:36.087553+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Store format 4 (K-2/D95); 90bd31d7"
+        "Store format 4 (K-2/D95); 90bd31d7",
+        "Round 2: capacity validation, historical vector, install fake, e2e labels (3f110473)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
