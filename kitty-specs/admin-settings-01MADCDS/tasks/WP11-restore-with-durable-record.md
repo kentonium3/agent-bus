@@ -26,11 +26,13 @@ history:
 agent_profile: implementer-ivan
 authoritative_surface: internal/install/
 create_intent:
+- docs/design/slice-1-contracts/schemas/local/restore-pending.schema.json
 - internal/install/restore_record.go
 - internal/install/restore_record_test.go
 execution_mode: code_change
 model: claude-fable-5-2
 owned_files:
+- docs/design/slice-1-contracts/schemas/local/restore-pending.schema.json
 - internal/install/restore.go
 - internal/install/restore_test.go
 - internal/install/restore_record.go
@@ -86,6 +88,7 @@ Read first. Mission files are under `kitty-specs/admin-settings-01MADCDS/`; wher
 
 ### T054 - The record
 
+- First add its closed, versioned schema, `schemas/local/restore-pending.schema.json`, and validate the record against it on write and on read. A record that fails is refused, never guessed at.
 - `restore.pending.json`, owner-only: source snapshot hash and name, digests of the original store and settings or their absence, backup paths, and the staged store, settings and bearer with digests.
 - Sync backups, staged files and directories before publishing the record.
 

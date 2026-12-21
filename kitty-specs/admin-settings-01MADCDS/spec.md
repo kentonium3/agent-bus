@@ -159,7 +159,7 @@ An operator converts a charter export to the new version with a local command, r
 |----|-------|-------------|----------|----------|--------|
 | NFR-001 | No behaviour change at cutover | 100% of effective timers, floors, limits and capacities, and 100% of acknowledgement standings, are equal before and after migrating the test stores. | Reliability | High | Open |
 | NFR-002 | Repeatable extraction | Two extractions from the same source store give byte-identical files. | Reliability | High | Open |
-| NFR-003 | Crash safety | Interrupting the migration at each publish state in the design's Step 2 table loses 0 records, and a rerun reaches the documented outcome for that state. | Reliability | High | Open |
+| NFR-003 | Crash safety | Interrupting the migration at each publish state in the "Migration outcomes" table of `data-model.md` loses 0 records, and a rerun reaches the documented outcome for that state. | Reliability | High | Open |
 | NFR-004 | Whole-registry coverage | The surface check covers 100% of registered commands, all skill text and all MCP tools, with no exemption list for admin names. | Security | High | Open |
 | NFR-005 | Owner-only file | The file is readable and writable only by its owner on Linux, macOS and Windows; a wider mode refuses the start. | Security | High | Open |
 | NFR-006 | Three platforms | The full test and vector suites pass on Linux, macOS and Windows in CI. | Compatibility | High | Open |

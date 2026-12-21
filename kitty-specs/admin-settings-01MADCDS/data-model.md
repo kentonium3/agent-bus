@@ -23,7 +23,7 @@ Shape, bounds and failure reasons follow the design's "The file" section. The sc
 | File | Written by | Meaning |
 |---|---|---|
 | `admin-settings.superseded-<sha12>.json`, with a suffix if taken | migrate | A different file found at the cutover. Never used as active settings, overwritten or deleted by the bus |
-| `restore.pending.json` | restore | Durable record of a confirmed restore (plan AD-7). Blocks start, `settings init`, migrate and compact |
+| `restore.pending.json` | restore | Durable record of a confirmed restore (plan AD-7). Schema: `local/restore-pending.schema.json`. Blocks start, `settings init`, migrate and compact |
 
 ## Store format 7
 

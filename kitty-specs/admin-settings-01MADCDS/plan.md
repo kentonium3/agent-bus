@@ -96,7 +96,7 @@ A timer can change between a join and its acknowledgement only through a restart
 All but restore use one encoder, so equal values give equal bytes. Restore writes the snapshot's verified bytes exactly.
 
 ### AD-7 Restore replaces two files behind a durable record
-One owner-only record, `restore.pending.json`, describes a restore from the moment it is confirmed. It holds the source snapshot's hash, the digests of the original live store and settings (or that one was absent), the backup paths, and the staged store, settings and bearer with their digests. The staged files live in an owner-only directory in the root.
+One owner-only record with its own closed schema, `restore.pending.json`, describes a restore from the moment it is confirmed. It holds the source snapshot's hash, the digests of the original live store and settings (or that one was absent), the backup paths, and the staged store, settings and bearer with their digests. The staged files live in an owner-only directory in the root.
 
 | Point | State | What a rerun does |
 |---|---|---|
@@ -266,7 +266,7 @@ internal/contracttest/, internal/buildgate/, docs/design/   contracts, vectors, 
 - **Purpose**: enforce Kent's boundary across the whole registry.
 - **Relevant requirements**: FR-026, FR-027, NFR-004, C-001
 - **Affected surfaces**: `internal/cli` (commands, help, grammar), `internal/wake`
-- **Sequencing/depends-on**: IC-02 for setting names, IC-07 for the floors removed from `program.status`
+- **Sequencing/depends-on**: IC-02 for setting names. The MCP part of the test lands with IC-07, which removes the floors from `program.status`
 - **Risks**: missions B and C add commands, and each needs a class at rebase.
 
 ## Sequencing with sibling missions

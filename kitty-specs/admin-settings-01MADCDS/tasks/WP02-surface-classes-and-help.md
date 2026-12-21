@@ -68,7 +68,7 @@ Read first. Mission files are under `kitty-specs/admin-settings-01MADCDS/`; wher
 - AD-12 in `plan.md`
 - "Command registry" in `data-model.md`
 - `internal/cli/commands.go` and `help.go`
-- `internal/wake/instructions` (skill text) and `internal/wake/tools.go` (MCP tools)
+- `internal/install/skills/`: the skill text
 
 ## Branch Strategy
 
@@ -91,13 +91,13 @@ Read first. Mission files are under `kitty-specs/admin-settings-01MADCDS/`; wher
 ### T008 - Surface test
 
 - Build the forbidden names from the registry (full path and dotted operation of each admin command) and from the setting names exported by WP01.
-- Match whole tokens against the skill text, the MCP tools with their schemas, the default help, and the options and description of every everyday command. Normalize option names, so `--heartbeat-seconds` matches `heartbeat_seconds`.
+- Match whole tokens against the skill text, the default help, and the options and description of every everyday command. Normalize option names, so `--heartbeat-seconds` matches `heartbeat_seconds`.
+- WP05 adds the MCP tools and their schemas, because they carry the program floors until then. Leave a clear place for it.
 - No exemption list. Bare words such as "limit" are not setting names.
 
 ### T009 - Prove the test can fail
 
 - Add cases that plant an admin command, a setting name and a hyphenated option, and expect a failure for each.
-- Presented timer names in MCP schemas: if an existing schema carries one, stop and report it to the orchestrator. Do not add an exemption.
 
 ### T010 - Capacity help
 

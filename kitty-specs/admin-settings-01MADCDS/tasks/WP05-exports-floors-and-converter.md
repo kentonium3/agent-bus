@@ -103,6 +103,7 @@ Read first. Mission files are under `kitty-specs/admin-settings-01MADCDS/`; wher
 ### T023 - Programs without floors
 
 - Remove `floors` from the shape and the record. The digest input carries an explicit format tag, so a new digest can never equal one from before the cutover.
+- Then extend the surface test in `internal/wake/surface_test.go` (owned by WP02; record the edit) to the MCP tools and their schemas. Until now they carried the floors. Prove that a planted setting name fails it.
 
 ### T024 - Refuse obsolete members
 
@@ -111,7 +112,7 @@ Read first. Mission files are under `kitty-specs/admin-settings-01MADCDS/`; wher
 
 ### T025 - Converter
 
-- `agent-bus governance convert --export-file <F> --out <G> [--root <R>]`, operator class, local only. It lists dropped pointers. With `--root` it compares them with the admin file.
+- `agent-bus governance convert --export-file <F> --out <G> [--root <R>]`, operator class, local only. It accepts versions 1, 2 and 3 and lists dropped pointers. With `--root` it compares them with the admin file.
 - `cli` can't import `governance`, so inject the converter from `cmd/agent-bus`. Create the output file only if it doesn't exist.
 
 ### T026 - Commands in refusals

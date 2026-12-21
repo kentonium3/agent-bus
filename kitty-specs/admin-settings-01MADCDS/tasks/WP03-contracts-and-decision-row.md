@@ -105,6 +105,7 @@ Read first. Mission files are under `kitty-specs/admin-settings-01MADCDS/`; wher
 
 - Apply every row of `contracts/surfaces.md`: export version 3, programs without `floors`, over-limit data, `role_full`, controller status, migrate, snapshot and restore.
 - Presented timers keep today's shape.
+- In `surfaces.md`, describe the three surface classes and the two help lists that WP02 built.
 
 ### T013 - Fixture runner
 
