@@ -143,6 +143,8 @@ storage/meta storage/migrations storage/retry_keys`
 			family.Kind = "index"
 		case "membership/sessions":
 			family.Read = "session.status"
+		case "messaging/capacity":
+			family.Read = "capacity.read"
 		case "messaging/deliveries":
 			family.Read = "message.delivery"
 		case "messaging/messages":

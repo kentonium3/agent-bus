@@ -75,6 +75,16 @@ func (s *Service) Role(tx *storage.Tx, project, role string) (core.RoleEntry, bo
 	return core.RoleEntry{}, false, nil
 }
 
+// ProjectRoles returns the current policy's role entries for one project, in
+// policy order. A project with no policy has no roles.
+func (s *Service) ProjectRoles(tx *storage.Tx, project string) ([]core.RoleEntry, error) {
+	_, policy, exists, err := s.currentPolicy(tx, project)
+	if err != nil || !exists {
+		return []core.RoleEntry{}, err
+	}
+	return policy.Roles, nil
+}
+
 func (s *Service) Roles(tx *storage.Tx) ([]core.ProjectRole, error) {
 	roles := []core.ProjectRole{}
 	err := s.owned.In(tx).Scan("policy_current", nil, func(key []any, _ []byte) error {

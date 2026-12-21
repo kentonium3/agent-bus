@@ -111,6 +111,8 @@ Every CLI result under `--json` and every HTTP response body uses
 | `work.finish` | `POST /v1/work/finish` | session (grant `work`) | yes | 201 |
 | `work.cancel` | `POST /v1/work/cancel` | session (grant `assign`; current requester or current lead) | yes | 200 |
 | `work.read` | `GET /v1/work/read` | session | | 200 |
+| `capacity.request` | `POST /v1/capacity/request` | session (grant `send`) | yes | 200 |
+| `capacity.read` | `GET /v1/capacity/read` | session | | 200 |
 | `project.roster` | `GET /v1/project/roster` | session (grant `roster`) or operator (requires `project`) | | 200 |
 | `identity.renew` | `POST /v1/identity/renew` | base or session (own credential) | yes | 200 |
 | `identity.list` | `GET /v1/identity/list` | operator |  | 200 |
@@ -1458,20 +1460,26 @@ effect. Work can then be begun again.
 status, without reading manager alerts. Assignees and authorized leads,
 including successor leads, use the existing work-read then message-read flow.
 
-**Capacity proposals.** Capacity proposals are descoped from slice 3 to a follow-up (#182); not implemented. The keyed `POST /v1/capacity/request` (HTTP 200),
-`capacity.request`, takes `{schema_version, role,
-proposed_capacity, reason}` from a ready project member. The role must exist,
-`proposed_capacity` is an integer 0–64 and `reason` has 1–2000 characters;
-invalid input is `request_invalid`, and lack of membership or readiness is
-`forbidden`. The keyed write returns `ok` with `data.proposal` containing
-`id` (`cp-` plus 26 lowercase alphanumeric characters), `role`, `proposer`
-(session id), `proposed_capacity`, `reason` and server time `at`. One live
-proposal is kept per (project, role, proposer); a new proposal replaces it.
-`capacity.read` (`GET /v1/capacity/read`, HTTP 200) takes `{schema_version}` and returns `data {proposals,
-effective: [{role, capacity}]}` within the caller's project, readable by
-ready project members including the current lead; an outsider is refused.
-Proposals are advisory only: neither operation changes effective capacity, roster
-eligibility or assignments. Existing configuration authority applies changes.
+**Capacity proposals.** The keyed `POST /v1/capacity/request` (HTTP 200),
+`capacity.request`, takes `{schema_version, role, proposed_capacity, reason}`
+from a project member holding the `send` grant with current standing. The role
+must exist in the caller's project policy (otherwise `request_invalid` at
+`/role`), `proposed_capacity` is an integer 0–64 and `reason` has 1–2000
+characters. A missing grant is `forbidden`, a departed session `not_member` and
+stale standing `acknowledgement_required`, on replay too. The keyed write
+returns `ok` with `data.proposal` containing `id` (`cp-` plus 26 lowercase
+alphanumeric characters), `role`, `proposer` (session id), `proposed_capacity`,
+`reason` and server time `at`. One live proposal is kept per (project, role,
+proposer); a new proposal replaces it with a new ID. `capacity.read`
+(`GET /v1/capacity/read`, HTTP 200) takes no query parameters and returns
+`data {proposals, effective: [{role, capacity}]}` for the caller's project
+only, proposals ordered by role then `at` and `effective` in policy order. Any
+project member with current standing may read, including the current lead; a
+proposal for a role no longer in the policy still reads, without an
+`effective` entry. Neither operation takes a project: another project's
+proposals cannot be named. Proposals are advisory only: neither operation
+changes effective capacity, roster eligibility or assignments. Existing
+configuration authority applies changes.
 
 **Only `work finish` discharges**, apart from a cancel. A discussion reply,
 a read, an acknowledgement, an external-effect submission or a finish of
@@ -1635,8 +1643,8 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus work finish` | `work.finish` | `--conversation C --request M --outcome O --body-file F\|- [--evidence K [--effect-key E] [--reference R] [--note-file F]]` |
 | `agent-bus work cancel` | `work.cancel` | `--conversation C --request M [--force] [--reason T]` |
 | `agent-bus work defer` | `work.defer` | `--conversation C --delivery D --no-external-effect` |
-| `agent-bus capacity request` | `capacity.request` | `--conversation C --role R --proposed-capacity N --reason T`. This command is descoped from slice 3 to a follow-up (#182); not implemented. |
-| `agent-bus capacity read` | `capacity.read` | `--conversation C`. This command is descoped from slice 3 to a follow-up (#182); not implemented. |
+| `agent-bus capacity request` | `capacity.request` | `--conversation C --role R --proposed-capacity N --reason T` |
+| `agent-bus capacity read` | `capacity.read` | `--conversation C` |
 | `agent-bus work read` | `work.read` | `--conversation C --view requested\|assigned` |
 | `agent-bus project roster` | `project.roster` | `--role R [--machine M] [--provider P] [--capability C]` and one of `--conversation C`, `--project P` |
 

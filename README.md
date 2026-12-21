@@ -57,19 +57,24 @@ Only a guarded finish or an authorized cancellation closes an obligation.
 Reads, transport acknowledgements, discussion replies, progress, questions,
 blockers and wake notifications never close one. Open work never expires.
 
+A project member with the `send` grant can propose a role's capacity with `capacity request --role R
+--proposed-capacity N --reason T` and read proposals with each role's effective
+capacity with `capacity read`. A proposal is advisory: it replaces your earlier
+proposal for that role and changes no capacity or roster eligibility until the
+project policy is changed.
+
 ### Known limitations
 
 These are maintainer notes on the current release, in the project's own shorthand.
 
 - PP-1: work leased before upgrading has no inactive deadline until its next begin or related progress.
-- After an assignee returns, a `not_begun` alert already fired in that pending period dedupes the re-armed one; if that alert was retained for want of a lead, it can publish when a lead arrives before the restarted deadline ([#182](../../issues/182)).
+- If a `not_begun` alert was already delivered in a pending period, an assignee's return restarts the clock but the re-armed alert for that period is deduplicated ([#182](../../issues/182)).
 - The cancellation notice body says "The requester asks you to stop" even when a lead cancels.
 - `--force` is stricter than cooperative cancel for deferred pending work.
 - A same-project caller of `work cancel` can tell that a request ID exists (`forbidden` versus `not_found`); the contract requires this.
 - Lead fallback for related discussion lists candidates by the request's stored role.
 - The `blocked` synonym is refused with `--relates-to`.
-- The MCP `message_send` tool does not yet accept `relates_to` ([#182](../../issues/182)), so use the CLI's `--relates-to` for related discussion. Its encoding bug ([#217](../../issues/217)) is fixed on `main` by [#219](../../issues/219).
-- Capacity proposals and work-read facts are not in this release ([#182](../../issues/182)).
+- A delivery already stalled when this version is installed shows no `stall` in `work read` until its next begin, progress or return. Likewise, a never-published `not_begun` alert retained before upgrading has no stall stamp, so it stays suppressed until the next episode reset (the assignee begins, defers, leaves and returns, or the work closes).
 - `snapshotMetadata` (`internal/storage/migration.go`) no longer refuses a store missing `messaging/messages` before snapshotting; the final strict check still refuses.
 - `inactive` picks up a policy threshold change when it fires; `not_begun` keeps the deadline captured at assign.
 

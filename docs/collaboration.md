@@ -95,7 +95,7 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 - **No other path closes work.** Acknowledging a request with `message ack` is refused with a next step of `agent-bus work begin`. Reads, progress, questions, blockers, alerts and wake notices never close an obligation.
 - **Related discussion.** The server accepts a `question`, `progress` or `blocker` with `relates_to` set to a request in the same project, and routes it to the other party of that request (see [Addressing](#addressing)). The discussion never closes the obligation (`internal/messaging`).
 
-**Fixed after the pinned commit.** At 267fc8d9 the CLI's `message send --relates-to` was refused: the CLI sent a flat `relates_to.request` member, the server expects a nested `relates_to` object, and the strict decoder refused the request as `request_invalid` (`unknown_member`) ([issue 217](../../../issues/217)). This was fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9: the CLI now nests the member (`internal/cli/grammar.go`, request builder). The MCP `message_send` tool still has no `relates_to` option, so related discussion goes through the CLI or the server's HTTPS API.
+**Fixed after the pinned commit.** At 267fc8d9 the CLI's `message send --relates-to` was refused: the CLI sent a flat `relates_to.request` member, the server expects a nested `relates_to` object, and the strict decoder refused the request as `request_invalid` (`unknown_member`) ([issue 217](../../../issues/217)). This was fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9: the CLI now nests the member (`internal/cli/grammar.go`, request builder). The MCP `message_send` tool takes `relates_to` as a request's message ID too.
 
 ## Addressing
 
@@ -148,14 +148,16 @@ With wake off, no delivery wakes the session.
 
 ## MCP tools and the CLI
 
-The wake channel exposes 21 MCP tools (`internal/wake`). Most mirror a CLI command: `message_send`, `message_reply`, `message_read`, `message_ack`, `message_delivery`, `message_plan`, `message_reconcile`, `work_assign`, `work_begin`, `work_finish`, `work_cancel`, `work_read`, `governance_acknowledge`, `governance_inspect`, `governance_status`, `session_status`, `project_roster`, `program_status`, `wake_configure` and `wake_status`. The twenty-first, `reply_to_bus`, answers a program delivery by its `decision_id`.
+The wake channel exposes 22 MCP tools (`internal/wake`). Most mirror a CLI command: `message_send`, `message_reply`, `message_read`, `message_ack`, `message_delivery`, `message_plan`, `message_reconcile`, `work_assign`, `work_begin`, `work_defer`, `work_finish`, `work_cancel`, `work_read`, `governance_acknowledge`, `governance_inspect`, `governance_status`, `session_status`, `project_roster`, `program_status`, `wake_configure` and `wake_status`. The twenty-second, `reply_to_bus`, answers a program delivery by its `decision_id`.
+
+Each work and message tool's description names its action: `work_read` reads, `work_begin` begins, `message_send` and `message_reply` discuss, `work_defer` defers, `work_finish` finishes and `work_cancel` cancels. Only `work_finish`, and a `work_cancel` that closes pending or forced work, close an obligation. `message_send` takes `relates_to` (a request's message ID) and may then omit `to`. `work_cancel` is cooperative unless `force` is true, and takes an optional `reason`; `work_finish` accepts the outcome `cancelled`.
 
 The tools do not cover everything the CLI does:
-- `message_send` has no `relates_to` option and no program option.
+- `message_send` has no program option.
 - There is no MCP tool for `program read`.
-- There is no MCP tool for `work defer`.
+- There are no MCP tools for capacity proposals.
 
-Use the CLI for program reads and sends and for `work defer`. Use the CLI for related discussion too: the MCP tool has no `relates_to` option, and the CLI's encoding bug ([issue 217](../../../issues/217)) was fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9.
+Use the CLI for program reads and sends and for `capacity request` and `capacity read`.
 
 ## Program messaging
 

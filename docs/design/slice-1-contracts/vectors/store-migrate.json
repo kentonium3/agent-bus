@@ -237,25 +237,33 @@
                   "effect_key": "84326c258b42731e6628b150256bb32052f3a321a86a7d00054a7d20e6d7f163",
                   "evidence": [],
                   "external_effect": null,
-                  "generation": 13,
+                  "generation": 18,
                   "handover": "not_handed",
                   "handover_epoch": 0,
                   "handover_lease": null,
                   "id": "d-4ujum3g4hw6ytkl9evsy1tz177",
                   "last_change": {
-                    "actor": "s-ccqx1wmtzexlp5vjkexvpbfpdw",
-                    "by": "command",
-                    "name": "work.assign"
+                    "actor": null,
+                    "by": "rule",
+                    "name": "not_begun"
                   },
                   "message": {
                     "id": "m-otmpcffgpqzkeutc92mktxf684",
                     "sequence": 1
                   },
+                  "pending_since": "2026-11-29T23:46:21.718Z",
                   "recipient": "s-so2wy260jt4pbcu5e44dsrgnsi",
-                  "revision": 1,
+                  "revision": 2,
                   "schema_version": 1,
+                  "stall": {
+                    "rule": "not_begun",
+                    "since": "2026-11-29T23:56:21.718Z"
+                  },
                   "updated_at": "2026-11-29T23:46:21.718Z"
-                }
+                },
+                "ignore": [
+                  "/updated_at"
+                ]
               }
             ]
           }

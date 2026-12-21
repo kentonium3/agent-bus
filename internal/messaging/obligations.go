@@ -8,6 +8,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -35,6 +36,44 @@ func (s *Service) scanObligations(tx *storage.Tx, prefix []any, visit func(oblig
 func obligationView(o obligationRecord, d deliveryRecord) data {
 	return data{"request": o.Request, "assignee": o.Assignee, "requester": o.Requester,
 		"state": o.State, "reply": o.Reply, "delivery": deliveryView(d)}
+}
+
+// readView adds the work.read facts (research F-04, F-05). Reads never write.
+func (s *Service) readView(tx *storage.Tx, o obligationRecord, d deliveryRecord) (data, error) {
+	view := obligationView(o, d)
+	if o.CancelRequestedBy != "" {
+		cancellation := data{"requested_by": o.CancelRequestedBy, "requested_at": o.CancelRequestedAt}
+		if o.CancelReason != "" {
+			cancellation["reason"] = o.CancelReason
+		}
+		view["cancellation"] = cancellation
+	}
+	if d.LastDefer != nil {
+		view["last_defer"] = data{"at": d.LastDefer.At}
+	}
+	if d.Stall == nil || o.State != "open" {
+		return view, nil
+	}
+	// The recorded stall shows only while its rule's live condition holds.
+	show := false
+	switch d.Stall.Rule {
+	case core.RuleInactive:
+		show = d.Consumption == "leased"
+	case core.RuleDeliveryStalled:
+		show = d.Consumption == "stalled"
+	case core.RuleNotBegun, core.RuleAssigneeGone:
+		if d.Consumption == "pending" {
+			assignee, found, err := s.deps.Members.Session(tx, o.Assignee)
+			if err != nil {
+				return nil, err
+			}
+			show = (found && liveSession(assignee)) == (d.Stall.Rule == core.RuleNotBegun)
+		}
+	}
+	if show {
+		view["stall"] = data{"rule": d.Stall.Rule, "since": d.Stall.Since}
+	}
+	return view, nil
 }
 
 func (s *Service) OpenObligations(tx *storage.Tx, sessionID string) (int, error) {
@@ -94,8 +133,11 @@ func (s *Service) readWork(c *op.Call) (contract.Result, error) {
 		if err != nil {
 			return err
 		}
-		entries = append(entries, entry{d.Message.Sequence, obligationView(o, d)})
-		return nil
+		view, err := s.readView(c.Tx, o, d)
+		if err == nil {
+			entries = append(entries, entry{d.Message.Sequence, view})
+		}
+		return err
 	})
 	if err != nil {
 		return contract.Result{}, err

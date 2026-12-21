@@ -469,7 +469,7 @@
                   },
                   {
                     "name": "messaging/capacity", "owner": "messaging", "kind": "record", "records": 0,
-                    "read": "controller.status"
+                    "read": "capacity.read"
                   },
                   {
                     "name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0,
@@ -1022,7 +1022,7 @@
                   },
                   {
                     "name": "messaging/capacity", "owner": "messaging", "kind": "record", "records": 0,
-                    "read": "controller.status"
+                    "read": "capacity.read"
                   },
                   {
                     "name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0,
@@ -1453,7 +1453,7 @@
                   },
                   {
                     "name": "messaging/capacity", "owner": "messaging", "kind": "record", "records": 0,
-                    "read": "controller.status"
+                    "read": "capacity.read"
                   },
                   {
                     "name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0,
@@ -2468,7 +2468,7 @@
                   },
                   {
                     "name": "messaging/capacity", "owner": "messaging", "kind": "record", "records": 0,
-                    "read": "controller.status"
+                    "read": "capacity.read"
                   },
                   {
                     "name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0,

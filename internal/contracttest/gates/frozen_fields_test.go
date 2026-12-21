@@ -755,6 +755,7 @@ func applyFrozenFamilyChanges(id string, vector map[string]any) {
 // D89 (2026-12-12) inserts only messaging/capacity in the D29 status
 // surfaces. Apply the exact row and count-pointer shifts to the baseline;
 // the full comparison still rejects changes to this row or any sibling.
+// D89 (2026-12-20, slice 3 follow-up WP02): the inserted row reads through capacity.read.
 func applyFrozenCapacityChange(id string, vector map[string]any) {
 	insert := func(index int, path string) {
 		fields, key := frozenStepField(vector, index, path)
@@ -762,7 +763,7 @@ func applyFrozenCapacityChange(id string, vector map[string]any) {
 		if len(families) == 30 {
 			fields[key] = slices.Insert(families, 18, any(map[string]any{
 				"name": "messaging/capacity", "owner": "messaging", "kind": "record",
-				"records": json.Number("0"), "read": "controller.status",
+				"records": json.Number("0"), "read": "capacity.read",
 			}))
 		}
 	}
@@ -1140,6 +1141,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		applyFrozenFormatThree(id, old)
 		applyFrozenWorkActivity(id, old)
 		applyFrozenBegunCancellation(id, old, current)
+		applyFrozenReadFacts(id, old)
 		applyFrozenLeaseExpiryChanges(id, old)
 		applyFrozenLaunchProofChanges(id, old)
 	}
@@ -1580,6 +1582,28 @@ func applyFrozenWorkActivity(id string, vector map[string]any) {
 	replaceFrozenField(vector, site[1], "/store/records/0/body/last_activity_at", nil, "2000-01-01T00:00:00.000Z")
 	replaceFrozenField(vector, site[1], "/store/records/0/body/episode_seq", nil, json.Number("2"))
 	replaceFrozenField(vector, site[1], "/store/records/0/vars/~1last_activity_at", nil, "activity."+id)
+}
+
+// D89 (2026-12-20, slice 3 follow-up WP03) adds the FR-005 work.read members
+// to these exact frozen reads, and the WP05 completion adds the delivery stall
+// stamp to one restore record; every other field stays compared.
+func applyFrozenReadFacts(id string, vector map[string]any) {
+	const at = "2000-01-01T00:00:00.000Z"
+	switch id {
+	case "work-cancel-begun":
+		addFrozenField(vector, 4, "/expect/body/data/obligations/0/cancellation",
+			map[string]any{"requested_by": "s-example0000000000000000020", "requested_at": at})
+		addFrozenField(vector, 4, "/expect/vars/~1data~1obligations~10~1cancellation~1requested_by", "lead.session")
+		addFrozenField(vector, 4, "/expect/ignore", []any{"/data/obligations/0/cancellation/requested_at"})
+	case "work-successor-lead":
+		addFrozenField(vector, 11, "/expect/body/data/obligations/0/stall", map[string]any{"rule": "delivery_stalled", "since": at})
+		addFrozenField(vector, 11, "/expect/ignore", []any{"/data/obligations/0/stall/since"})
+	case "rs-open-work-stalled":
+		// The slice-5 restore stamps the stalled delivery record (PP-6), since ignored.
+		addFrozenField(vector, 14, "/store/records/0/body/stall", map[string]any{"rule": "delivery_stalled", "since": at})
+		ignore := []any{"/revision", "/generation", "/created_at", "/updated_at", "/message/sequence"}
+		replaceFrozenField(vector, 14, "/store/records/0/ignore", ignore, append(slices.Clone(ignore), "/stall/since"))
+	}
 }
 
 // Slice 3 freeze row D89 replaces only the begun-cancel expectation and inserts

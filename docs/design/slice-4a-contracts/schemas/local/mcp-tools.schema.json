@@ -9,7 +9,7 @@
         {
           "operation": "message.send",
           "name": "message_send",
-          "description": "Send a message.",
+          "description": "Send a message. This discusses and never closes work. With relates_to set to a work request's message ID, the kind must be question, progress or blocker and the message goes to the request's other party; to may then be omitted, or must name exactly that party.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -37,6 +37,9 @@
                 "minItems": 1,
                 "maxItems": 32,
                 "uniqueItems": true
+              },
+              "relates_to": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
               },
               "subject": {
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/subject_text"
@@ -79,6 +82,9 @@
                     "maxItems": 32,
                     "uniqueItems": true
                   },
+                  "relates_to": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+                  },
                   "subject": {
                     "$ref": "urn:agent-bus:contract:common:1#/$defs/subject_text"
                   },
@@ -88,10 +94,21 @@
                 },
                 "required": [
                   "kind",
-                  "to",
                   "body"
                 ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "to"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "relates_to"
+                    ]
+                  }
+                ]
               },
               {
                 "type": "object",
@@ -119,7 +136,7 @@
         {
           "operation": "message.reply",
           "name": "message_reply",
-          "description": "Reply to a message.",
+          "description": "Reply to a message that is not a work request. This discusses and never closes work; use work_finish to answer a work request.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -209,7 +226,7 @@
         {
           "operation": "message.read",
           "name": "message_read",
-          "description": "Read the session inbox.",
+          "description": "Read the session inbox. Reading never begins or closes work.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -257,7 +274,7 @@
         {
           "operation": "message.ack",
           "name": "message_ack",
-          "description": "Acknowledge deliveries or advance the read cursor.",
+          "description": "Acknowledge deliveries or advance the read cursor. This never closes work: acknowledging a work request is refused, so use work_begin and work_finish.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -519,7 +536,7 @@
         {
           "operation": "work.assign",
           "name": "work_assign",
-          "description": "Assign work.",
+          "description": "Assign work to a session. This opens an obligation that stays open until work_finish, or a work_cancel that closes it.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -603,7 +620,7 @@
         {
           "operation": "work.begin",
           "name": "work_begin",
-          "description": "Begin assigned work.",
+          "description": "Begin assigned work: take the execution claim on its delivery. The obligation stays open until work_finish or a cancellation closes it.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -701,9 +718,70 @@
           }
         },
         {
+          "operation": "work.defer",
+          "name": "work_defer",
+          "description": "Defer begun work you hold: declare that no external effect started, and the work returns to waiting for a later begin. The obligation stays open.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "delivery": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+              },
+              "no_external_effect": {
+                "const": true,
+                "description": "Declares that no external effect of the work started."
+              },
+              "attempt": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "delivery": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+                  },
+                  "no_external_effect": {
+                    "const": true,
+                    "description": "Declares that no external effect of the work started."
+                  }
+                },
+                "required": [
+                  "delivery",
+                  "no_external_effect"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "attempt": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
+                  }
+                },
+                "required": [
+                  "attempt"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.work.defer.response:1"
+              }
+            ]
+          }
+        },
+        {
           "operation": "work.finish",
           "name": "work_finish",
-          "description": "Finish assigned work.",
+          "description": "Finish work you hold. This closes the obligation and replies to the requester with the outcome; use outcome cancelled only after a cancellation was requested.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -713,7 +791,8 @@
               "outcome": {
                 "enum": [
                   "completed",
-                  "failed"
+                  "failed",
+                  "cancelled"
                 ]
               },
               "body": {
@@ -755,7 +834,8 @@
                   "outcome": {
                     "enum": [
                       "completed",
-                      "failed"
+                      "failed",
+                      "cancelled"
                     ]
                   },
                   "body": {
@@ -823,7 +903,7 @@
         {
           "operation": "work.cancel",
           "name": "work_cancel",
-          "description": "Cancel a work request.",
+          "description": "Cancel a work request as its requester or lead. Without force, pending work closes and begun work gets a cooperative cancellation request and stays open until the assignee finishes it; use force only when the assignee is gone or the delivery is stalled.",
           "inputSchema": {
             "type": "object",
             "properties": {
@@ -831,8 +911,13 @@
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
               },
               "force": {
-                "const": true,
-                "description": "Required unless the delivery is pending and was never begun (claim_epoch 0)."
+                "type": "boolean",
+                "description": "Absent or false asks cooperatively. True closes never-begun pending work at once; after a begin it requires the assignee to be gone, left or retired, or the delivery to be stalled, and records the external effect as unknown."
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
               },
               "attempt": {
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref"
@@ -848,8 +933,13 @@
                     "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
                   },
                   "force": {
-                    "const": true,
-                    "description": "Required unless the delivery is pending and was never begun (claim_epoch 0)."
+                    "type": "boolean",
+                    "description": "Absent or false asks cooperatively. True closes never-begun pending work at once; after a begin it requires the assignee to be gone, left or retired, or the delivery to be stalled, and records the external effect as unknown."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
                   }
                 },
                 "required": [
@@ -883,7 +973,7 @@
         {
           "operation": "work.read",
           "name": "work_read",
-          "description": "Read requested or assigned work.",
+          "description": "Read requested or assigned work, with any cancellation request, last defer and stall. Reading never begins or closes work.",
           "inputSchema": {
             "type": "object",
             "properties": {

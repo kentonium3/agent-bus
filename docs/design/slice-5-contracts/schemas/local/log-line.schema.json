@@ -78,6 +78,8 @@
         "work.cancel",
         "work.finish",
         "work.read",
+        "capacity.request",
+        "capacity.read",
         "seat.configure",
         "seat.pause",
         "seat.report",
