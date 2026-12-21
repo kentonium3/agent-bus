@@ -32,6 +32,7 @@
   "purpose_context": "Mission A of the seat-lifecycle plan (agent-bus#225). A control-suite timer change forces every seat to re-acknowledge and a stale acknowledgement blocks assignment; an attach that fails shows the operator nothing; launch print can bind the wrong workspace; and a laptop sleep can pile up confirm prompts. This mission fixes those defects without new design, and tells seats to tag progress on assigned work so it is not mistaken for inactivity.",
   "purpose_tldr": "Stop instruction changes, failed attaches, wrong workspaces and laptop sleep from silently cutting a seat off from its lead.",
   "slug": "seat-lifecycle-defects-01MAAT2P",
+  "status_phase": "1",
   "target_branch": "feat/seat-lifecycle-defects",
   "topology": "lanes_with_coord",
   "topology_decision": {
