@@ -1664,6 +1664,413 @@
         }
       ],
       "ci": true
+    },
+    {
+      "id": "program-floors",
+      "title": "Program floors are configured, visible to members through program.status, and omitting them restores the floor-free digest",
+      "cites": [
+        "D95"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-floors-1",
+            "body": {
+              "schema_version": 1,
+              "program": "example-floors",
+              "projects": [
+                "example-project"
+              ],
+              "directives": [
+                "Example program instruction."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "example-floors",
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 1
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/program/digest": "plain.v1"
+            }
+          },
+          "note": "Baseline: the digest of the program configured without floors."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-floors-2",
+            "body": {
+              "schema_version": 1,
+              "program": "example-floors",
+              "projects": [
+                "example-project"
+              ],
+              "directives": [
+                "Example program instruction."
+              ],
+              "floors": {
+                "commitment_unresponsive_windows": 4,
+                "lead_absent_seconds": 900
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "example-floors",
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 2,
+                  "floors": {
+                    "commitment_unresponsive_windows": 4,
+                    "lead_absent_seconds": 900
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/program/digest": "floors.v1"
+            }
+          },
+          "note": "Risk: floors are dropped or left out of the digest (an unchanged result would keep the old program)."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/program/status",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "program": "example-floors"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "example-floors",
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 2,
+                  "floors": {
+                    "commitment_unresponsive_windows": 4,
+                    "lead_absent_seconds": 900
+                  }
+                },
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/program/digest": "floors.v1"
+            }
+          },
+          "note": "Risk: floors are invisible to members because program.status uses its own projection (post-plan fold 4)."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/program/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "program": "example-floors"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.status.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "example-floors",
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 2,
+                  "floors": {
+                    "commitment_unresponsive_windows": 4,
+                    "lead_absent_seconds": 900
+                  }
+                },
+                "sessions": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  },
+                  {
+                    "session": "s-example0000000000000000023",
+                    "standing": "none"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443"
+              }
+            },
+            "vars": {
+              "/data/sessions/0/session": "lead.session",
+              "/data/sessions/1/session": "reviewer.session",
+              "/data/sessions/2/session": "worker.session",
+              "/data/program/digest": "floors.v1"
+            }
+          },
+          "note": "Risk: the operator view of program.status omits floors or reports a different digest than members see."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-floors-3",
+            "body": {
+              "schema_version": 1,
+              "program": "example-floors",
+              "projects": [
+                "example-project"
+              ],
+              "directives": [
+                "Example program instruction."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "example-floors",
+                  "projects": [
+                    "example-project"
+                  ],
+                  "directives": [
+                    "Example program instruction."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 3
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/program/digest": "plain.v1"
+            }
+          },
+          "note": "Risk: digest drift; removing floors must restore the floor-free digest so no holder is notified spuriously."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-floors-empty",
+            "body": {
+              "schema_version": 1,
+              "program": "example-floors",
+              "projects": [
+                "example-project"
+              ],
+              "directives": [
+                "Example program instruction."
+              ],
+              "floors": {}
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/floors",
+                "reason": "format"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Risk: an empty floors object is stored (minProperties 1)."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-floors-zero",
+            "body": {
+              "schema_version": 1,
+              "program": "example-floors",
+              "projects": [
+                "example-project"
+              ],
+              "directives": [
+                "Example program instruction."
+              ],
+              "floors": {
+                "commitment_unresponsive_windows": 0
+              }
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/floors/commitment_unresponsive_windows",
+                "reason": "format"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Risk: an out-of-range floor is stored."
+        }
+      ],
+      "ci": true
     }
   ]
 }

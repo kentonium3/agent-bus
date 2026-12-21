@@ -750,6 +750,65 @@ func applyFrozenFamilyChanges(id string, vector map[string]any) {
 		moveFrozenFamilyCount(vector, 1, "/expect/differs", 27, 29)
 	}
 	applyFrozenCapacityChange(id, vector)
+	applyFrozenCommitmentFamilies(id, vector)
+}
+
+// D95 (2026-12-21, commitments WP02) inserts manager/commitments,
+// manager/lead_absence and manager/operator_steps after manager/alerts in the
+// slice-5 status surfaces and shifts every later family count pointer by three;
+// the full comparison still rejects any other change to these vectors.
+func applyFrozenCommitmentFamilies(id string, vector map[string]any) {
+	insert := func(index int, path string) {
+		fields, key := frozenStepField(vector, index, path)
+		families := frozenArray(fields[key])
+		if len(families) != 31 {
+			return
+		}
+		var rows []any
+		for _, row := range [][2]string{{"manager/commitments", "commitment.read"},
+			{"manager/lead_absence", "controller.status"}, {"manager/operator_steps", "controller.status"}} {
+			rows = append(rows, map[string]any{"name": row[0], "owner": "manager", "kind": "record",
+				"records": json.Number("0"), "read": row[1]})
+		}
+		fields[key] = slices.Insert(families, 11, rows...)
+	}
+	for _, site := range sliceFiveFamilySteps {
+		if site.id == id {
+			insert(site.index, "/expect/body/data/families")
+		}
+	}
+	if id == "stat-cli-invalid-response" {
+		insert(0, "/harness/args/response/body/data/families")
+	}
+	shift := func(pointer string) string {
+		number, family := strings.CutPrefix(pointer, frozenFamilyCountPrefix)
+		number, count := strings.CutSuffix(number, "/records")
+		if i, err := strconv.Atoi(number); family && count && err == nil && i >= 11 {
+			return frozenFamilyCountPath(i + 3)
+		}
+		return pointer
+	}
+	var walk func(any) any
+	walk = func(value any) any {
+		switch v := value.(type) {
+		case string:
+			return shift(v)
+		case []any:
+			for i := range v {
+				v[i] = walk(v[i])
+			}
+		case map[string]any:
+			out := make(map[string]any, len(v))
+			for key, item := range v {
+				out[shift(key)] = walk(item)
+			}
+			return out
+		}
+		return value
+	}
+	for key, item := range vector {
+		vector[key] = walk(item)
+	}
 }
 
 // D89 (2026-12-12) inserts only messaging/capacity in the D29 status
@@ -872,9 +931,10 @@ func moveFrozenFamilyCount(vector map[string]any, index int, path string, from, 
 	}
 }
 
+// The compared count moved from family 22 to 25 with the three D95 manager rows (commitments WP02).
 func TestFrozenSliceFiveFamilyChangesRejectOtherChanges(t *testing.T) {
 	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-ok", 0}, "/expect/body/data/families/3/read", "controller.status", "work.read")
-	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/22/records", json.Number("1"), json.Number("0"))
+	checkFrozenSliceFiveSibling(t, frozenVectorStep{"stat-index-refused", 1}, "/expect/body/data/families/25/records", json.Number("1"), json.Number("0"))
 }
 
 // D30 adds one workspace reference field at each of these restore join steps.

@@ -64,6 +64,34 @@ func TestCanonicalPolicyDigests(t *testing.T) {
 			}
 		})
 	}
+	// Commitment thresholds (commitments WP01) are optional expiry members.
+	for _, tc := range []struct {
+		name  string
+		set   func(*core.Expiry)
+		valid bool
+	}{
+		// Risk: a missing omitempty changes every digest and notifies every holder.
+		{"omitted commitment members keep the digest", func(*core.Expiry) {}, true},
+		// Risk: the shape rejects a member the contract publishes.
+		{"all commitment members accepted", func(e *core.Expiry) {
+			e.CommitmentWindowSeconds, e.CommitmentUnresponsiveWindows, e.CommitmentAbandonedSeconds = 3600, 100, 86400
+			e.CommitmentAwayLimitSeconds, e.LeadAbsentSeconds = 259200, 600
+		}, true},
+		// Risk: an out-of-range threshold is stored.
+		{"unresponsive windows above 100 refused", func(e *core.Expiry) { e.CommitmentUnresponsiveWindows = 101 }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			candidate := policy
+			tc.set(&candidate.Expiry)
+			got, err := (SpecKittyExport{}).Compile(marshal(t, candidate))
+			if (err == nil) != tc.valid {
+				t.Fatalf("compile error = %v, want valid %v", err, tc.valid)
+			}
+			if tc.valid && (got.ProjectDigest == compiled.ProjectDigest) != (candidate.Expiry == policy.Expiry) {
+				t.Fatal("commitment members changed digest incorrectly")
+			}
+		})
+	}
 	changedRole := policy.Roles[0].Role
 	policy.Roles[0].Instructions += " Example change."
 	changed := compile(t, marshal(t, policy))

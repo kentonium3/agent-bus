@@ -127,6 +127,9 @@ func (f *fakeLeadHook) LeadArrived(tx *storage.Tx, project, sessionID string, at
 	return f.LeadHook.LeadArrived(tx, project, sessionID, at)
 }
 
+// LeadDeparted is a no-op: the lead-absent vector owns departure reporting.
+func (f *fakeLeadHook) LeadDeparted(*storage.Tx, string, time.Time) error { return nil }
+
 type fakeNotifications struct {
 	Notifications
 	LastNotifiedFunc func(tx *storage.Tx, sessionID string) (*time.Time, error)

@@ -21,8 +21,9 @@ var sliceFourVectors = map[string]string{
 		start-happy start-launch-boundary start-launch-account-required start-overlap start-attempt start-attempt-paused start-paused
 		start-no-multiplexer start-provider-logged-out start-workspace-unusable start-probe-denied start-workspace-unset start-unknown-seat
 		start-consent-pending start-hint-held start-attempt-competing`,
-	"handover.json": "ho-case-f ho-guards ho-uncertain ho-retry-same-key ho-reconcile-scope ho-program-excluded",
-	"join.json":     "join-launch-wrong-principal",
+	"commitments-seat.json": "commitment-create-seat roster-commitments", // Commitments WP02, WP07 (D95): seat-owned commitments need seat operations.
+	"handover.json":         "ho-case-f ho-guards ho-uncertain ho-retry-same-key ho-reconcile-scope ho-program-excluded",
+	"join.json":             "join-launch-wrong-principal",
 	"seat-acceptance.json": `
 		accept-occupied-process-exited accept-occupied-probe-stale accept-occupied-probe-future accept-stop-scope
 		accept-stop-not-found accept-stop-stale-launch accept-menu-order accept-menu-fallback accept-stop-lost-reply-replacement

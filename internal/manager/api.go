@@ -64,9 +64,35 @@ type Scheduler interface {
 	Ticks(ctx context.Context) <-chan time.Time
 }
 
+// Members is membership's narrow read surface for commitment authority and owners.
+type Members interface {
+	Session(tx *storage.Tx, id string) (core.SessionView, bool, error)
+	EffectiveStanding(tx *storage.Tx, sessionID string) (current bool, grants []string, err error)
+	CurrentLead(tx *storage.Tx, sessionID, project string, at time.Time) (bool, error)
+	OwnerSession(tx *storage.Tx, project, role, seat string, at time.Time) (session string, live, known bool, err error)
+}
+
+// Policy reads published roles (the limit-1 owner check), project existence,
+// and the ladder thresholds with their program floors.
+type Policy interface {
+	Role(tx *storage.Tx, project, role string) (core.RoleEntry, bool, error)
+	Project(tx *storage.Tx, project string) (bool, error)
+	Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error)
+	ProgramFloors(tx *storage.Tx, project string) (unresponsiveWindows, leadAbsentSeconds int, err error)
+}
+
+// Work is messaging's narrow read for lead absence: an open obligation in the project.
+type Work interface {
+	OpenWork(tx *storage.Tx, project string) (bool, error)
+}
+
 type Deps struct {
 	Publisher Publisher
 	Leads     Leads
+	Members   Members
+	Policy    Policy
+	Work      Work
+	Operator  OperatorChannel // Optional; nil is the default no-op.
 }
 
 type Service struct {
@@ -78,7 +104,7 @@ type Service struct {
 func New(owned *storage.Owned, clock platform.Clock, deps Deps) *Service {
 	return &Service{owned: owned, clock: clock, deps: deps}
 }
-func (s *Service) Ops() []op.Op               { return nil }
+func (s *Service) Ops() []op.Op               { return append(s.commitmentOps(), s.lifecycleOps()...) }
 func Families() []storage.Family              { return managerFamilies() }
 func (s *Service) Families() []storage.Family { return Families() }
 

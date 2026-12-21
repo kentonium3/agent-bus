@@ -106,7 +106,8 @@ var (
 		"identity/credentials":       change(credential2, epoch),
 		"identity/registration_keys": change(key2, epoch),
 		"governance/programs": change(program2, opt("role_filter", array(object(req("project", slug),
-			req("roles", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}))))),
+			req("roles", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true})))),
+			opt("floors", object(opt("commitment_unresponsive_windows", number(1, 100)), opt("lead_absent_seconds", longTimer)))),
 		"membership/acknowledgements": change(ack2, opt("notified_digest", hash)),
 		"membership/seats": change(format1Seat, req("reservation", nullable(change(reservation,
 			opt("readiness_challenge", pattern(`^[A-Za-z0-9_-]{43}$`)),
@@ -334,13 +335,24 @@ func lifecycleChanges(source []storage.Family) map[string]*contract.Shape {
 	}
 	rules := enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone")
 	msg := shapes["messaging/messages"]
+	relation := object(opt("request", message), opt("commitment", id("cm")))
+	relation.Check = func(o *contract.Object) *contract.Refusal {
+		if o.Has("request") == o.Has("commitment") {
+			return invalid
+		}
+		return nil
+	}
 	policy := shapes["governance/policies"]
 	export := member(policy, "policy")
 	return map[string]*contract.Shape{
 		"messaging/obligations": change(shapes["messaging/obligations"], opt("cancel_requested_by", session), opt("cancel_requested_at", timestamp), opt("cancel_reason", boundedText(1, 2000))),
 		"messaging/deliveries":  change(shapes["messaging/deliveries"], opt("last_activity_at", timestamp), opt("episode_seq", positive), opt("last_defer", object(req("at", timestamp), req("by", session))), opt("stall", object(req("rule", enum("not_begun", "inactive", "delivery_stalled", "assignee_gone")), req("since", timestamp)))),
-		"messaging/messages":    change(msg, opt("relates_to", object(req("request", message))), req("alert", nullable(change(member(msg, "alert"), req("rule", rules))))),
-		"manager/alerts":        change(shapes["manager/alerts"], req("rule", rules)),
-		"governance/policies":   change(policy, req("policy", change(export, req("expiry", change(member(export, "expiry"), opt("stall_inactive_seconds", longTimer)))))),
+		"messaging/messages": change(msg, opt("relates_to", relation), req("alert", nullable(change(member(msg, "alert"),
+			req("rule", enum(append(slices.Clone(rules.Enum), "commitment_quiet", "commitment_unresponsive", "commitment_abandoned", "lead_absent")...)),
+			opt("delivery", delivery), opt("commitment", id("cm")), opt("project", slug), opt("owner_unreachable", boolean))))),
+		"manager/alerts": change(shapes["manager/alerts"], req("rule", rules)),
+		"governance/policies": change(policy, req("policy", change(export, req("expiry", change(member(export, "expiry"), opt("stall_inactive_seconds", longTimer),
+			opt("commitment_window_seconds", longTimer), opt("commitment_unresponsive_windows", number(1, 100)), opt("commitment_abandoned_seconds", longTimer),
+			opt("commitment_away_limit_seconds", longTimer), opt("lead_absent_seconds", longTimer)))))),
 	}
 }

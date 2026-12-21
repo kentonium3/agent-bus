@@ -147,16 +147,7 @@
       ]
     },
     "relates_to": {
-      "type": "object",
-      "properties": {
-        "request": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
-        }
-      },
-      "required": [
-        "request"
-      ],
-      "additionalProperties": false
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/relates_to"
     }
   },
   "required": [

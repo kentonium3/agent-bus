@@ -135,8 +135,8 @@ func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 
 	common := sources[strings.TrimSuffix(commonToolRef, "#/$defs/")]
 	frozenDefs, _ := common.doc["$defs"].(map[string]any)
-	if len(frozenDefs) != 69 || len(commonToolDefinitions) != len(frozenDefs) {
-		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 69 each",
+	if len(frozenDefs) != 74 || len(commonToolDefinitions) != len(frozenDefs) {
+		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 74 each",
 			len(commonToolDefinitions), len(frozenDefs))
 	}
 	keys := make([]string, 0, len(frozenDefs)+len(toolSchemaDefinitions))
@@ -220,6 +220,8 @@ func TestToolArguments(t *testing.T) {
 		{"message_send", `{"attempt":"example"}`, true},
 		// Related discussion over MCP: relates_to stands in for to, and one of them is required.
 		{"message_send", `{"kind":"progress","relates_to":"m-` + zeroID + `","body":"hello"}`, true},
+		// Risk: MCP drops or misroutes a commitment tag. A cm- id validates and maps to --relates-to.
+		{"message_send", `{"kind":"progress","relates_to":"cm-` + zeroID + `","body":"hello"}`, true},
 		{"message_send", `{"kind":"progress","body":"hello"}`, false},
 		{"message_reconcile", `{"delivery":"` + deliveryID + `","facet":"consumption","outcome":"done","evidence":"provider_received"}`, true},
 		{"message_ack", `{}`, false},

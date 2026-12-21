@@ -48,6 +48,7 @@ type candidate struct {
 	IdleSince         *string             `json:"idle_since"`
 	Readiness         *core.ReadinessView `json:"readiness"`
 	Seat              *candidateSeat      `json:"seat"`
+	Commitments       []string            `json:"commitments,omitempty"`
 }
 
 type candidateSeat struct {
@@ -120,6 +121,11 @@ func (s *Service) roster(c *op.Call) (contract.Result, error) {
 			if idle != nil {
 				formatted := contract.FormatTime(*idle)
 				view.IdleSince = &formatted
+			}
+		}
+		if s.deps.Commitments != nil {
+			if view.Commitments, err = s.deps.Commitments.Owned(c.Tx, project, session); err != nil {
+				return contract.Result{}, err
 			}
 		}
 		eligible = append(eligible, view)

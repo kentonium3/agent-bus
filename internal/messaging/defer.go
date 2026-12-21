@@ -68,6 +68,9 @@ func (s *Service) deferWork(c *op.Call) (contract.Result, error) {
 	if err := s.addNotBegun(c.Tx, d.ID, deadline); err != nil {
 		return contract.Result{}, err
 	}
+	if err := s.workStep(c, o.Request); err != nil {
+		return contract.Result{}, err
+	}
 	presence, err := s.presenceAfterRelease(c, id)
 	if err != nil {
 		return contract.Result{}, err

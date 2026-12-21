@@ -36,7 +36,10 @@ var (
 	expiryShape  = object(false, contract.RequiredMember("session_lease_seconds", longTimer), contract.RequiredMember("heartbeat_seconds", shortTimer),
 		contract.RequiredMember("retirement_seconds", longTimer), contract.RequiredMember("observation_interval_seconds", shortTimer),
 		contract.RequiredMember("handover_lease_seconds", longTimer), contract.RequiredMember("join_intent_seconds", longTimer),
-		contract.RequiredMember("launch_join_seconds", longTimer), contract.RequiredMember("stall_not_begun_seconds", longTimer), contract.Member{Name: "stall_inactive_seconds", Shape: longTimer})
+		contract.RequiredMember("launch_join_seconds", longTimer), contract.RequiredMember("stall_not_begun_seconds", longTimer), contract.Member{Name: "stall_inactive_seconds", Shape: longTimer},
+		contract.Member{Name: "commitment_window_seconds", Shape: longTimer}, contract.Member{Name: "commitment_unresponsive_windows", Shape: integer(1, 100)},
+		contract.Member{Name: "commitment_abandoned_seconds", Shape: longTimer}, contract.Member{Name: "commitment_away_limit_seconds", Shape: longTimer},
+		contract.Member{Name: "lead_absent_seconds", Shape: longTimer})
 	grant     = enumeration("send", "respond", "assign", "roster", "remove", "work", "observe", "wake", "reconcile")
 	roleShape = object(false, contract.RequiredMember("role", slug), contract.RequiredMember("limit", integer(1, 64)), contract.RequiredMember("capacity", integer(0, 64)),
 		contract.RequiredMember("needs_approval", boolean), contract.RequiredMember("instructions", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32768}),
@@ -90,12 +93,17 @@ var roleFilterShape = &contract.Shape{Kind: contract.Array, Items: object(false,
 	contract.RequiredMember("project", slug),
 	contract.RequiredMember("roles", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}))}
 
+var floorsShape = object(false, contract.Member{Name: "commitment_unresponsive_windows", Shape: integer(1, 100)}, contract.Member{Name: "lead_absent_seconds", Shape: longTimer})
+
 var programConfigureShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
 	contract.RequiredMember("program", programID),
 	contract.RequiredMember("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
 	contract.RequiredMember("directives", directivesShape),
-	{Name: "role_filter", Shape: roleFilterShape},
+	{Name: "role_filter", Shape: roleFilterShape}, {Name: "floors", Shape: floorsShape},
 }, Check: func(obj *contract.Object) *contract.Refusal {
+	if floors, ok := obj.Get("floors"); ok && len(floors.(*contract.Object).Fields) == 0 {
+		return invalid(obj.Pointer("floors"), "format")
+	}
 	filter, _ := obj.Get("role_filter")
 	entries, _ := filter.([]any)
 	projects, _ := obj.Get("projects")
@@ -189,6 +197,7 @@ func governanceFamilies() []storage.Family {
 		{Name: "governance/approvals", Kind: storage.Record, Shape: approvalShape()},
 		{Name: "governance/programs", Kind: storage.Record, Shape: storage.RecordShape(programID,
 			contract.RequiredMember("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
-			contract.RequiredMember("directives", directivesShape), contract.RequiredMember("digest", hash), contract.Member{Name: "role_filter", Shape: roleFilterShape})},
+			contract.RequiredMember("directives", directivesShape), contract.RequiredMember("digest", hash), contract.Member{Name: "role_filter", Shape: roleFilterShape},
+			contract.Member{Name: "floors", Shape: floorsShape})},
 	}
 }

@@ -63,6 +63,16 @@ capacity with `capacity read`. A proposal is advisory: it replaces your earlier
 proposal for that role and changes no capacity or roster eligibility until the
 project policy is changed.
 
+A *commitment* records that a role or seat keeps moving toward a statement:
+`commitment create --owner-role R|--owner-seat S [--tracks REF]... --statement T`,
+`commitment read [--commitment ID]`, `commitment keep --commitment ID --evidence-ref REF`
+(the owner) and `commitment withdraw --commitment ID --reason T` (the current lead
+or the operator); the operator also has `commitment pause` and `commitment resume`.
+Progress counts only when a message is tagged with `--relates-to <cm- id>` or a
+work step touches a tracked ref. Without it the commitment goes quiet, then
+unresponsive, then abandoned; the bus alerts and never reassigns
+([collaboration](docs/collaboration.md#commitments-and-the-absence-ladder)).
+
 ### Known limitations
 
 These are maintainer notes on the current release, in the project's own shorthand.
@@ -76,8 +86,11 @@ These are maintainer notes on the current release, in the project's own shorthan
 - The `blocked` synonym is refused with `--relates-to`.
 - A delivery already stalled when this version is installed shows no `stall` in `work read` until its next begin, progress or return. Likewise, a never-published `not_begun` alert retained before upgrading has no stall stamp, so it stays suppressed until the next episode reset (the assignee begins, defers, leaves and returns, or the work closes).
 - `snapshotMetadata` (`internal/storage/migration.go`) no longer refuses a store missing `messaging/messages` before snapshotting; the final strict check still refuses.
-- After this version writes a `stall` stamp or a capacity proposal, an older binary refuses the store (`record_corrupt`). Take a `controller snapshot` before upgrading if you may roll back; a requested rollback does not yet check the older binary against the store first ([#82](../../issues/82)).
+- After this version writes a `stall` stamp, a capacity proposal, a commitment or a commitment-tagged message, an older binary may refuse the store (`record_corrupt`) or silently ignore those records. Take a `controller snapshot` before upgrading and restore it to roll back; a requested rollback does not yet check the older binary against the store first ([#82](../../issues/82)).
 - `inactive` picks up a policy threshold change when it fires; `not_begun` keeps the deadline captured at assign.
+- Controller downtime counts as commitment silence: a commitment stage that fell due while the controller was stopped is entered at the next start, and the next stage counts from then.
+- A commitment lead alert raised while no lead is live waits for the next lead to join or acknowledge, or for the next start; a lead that returns late gets only the current stage's alert, never a superseded one.
+- A lead already gone before this version starts has no lead-absence record, so its project is raised only after the next lead departure, or the next commitment create while no lead is live.
 
 ## Windows attended participation
 

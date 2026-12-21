@@ -197,6 +197,7 @@ func checkChangeProducers(t *testing.T, checkName func(name, source string)) {
 		{"manager/alerts.go", "putAlert"}:         {"change": 1},
 		{"manager/alerts.go", "stall"}:            {"change": 1},
 		{"manager/alerts.go", "Stalled"}:          {"rule": 1},
+		{"manager/ladder.go", "asRule"}:           {"rule": 1}, // commitments WP05: the ladder rules, in the log-line enum
 		{"manager/publish.go", "publish"}:         {"record.Rule": 2},
 		{"membership/expiry.go", "ruleChange"}:    {"rule": 1},
 		{"messaging/messages.go", "PublishAlert"}: {"event.Rule": 1},

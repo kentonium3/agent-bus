@@ -77,6 +77,9 @@ addition to the families supplied by `migrate.Families()`.
 | `identity/credentials` | `controller.status` | Metadata |
 | `identity/registration_keys` | `controller.status` | Metadata |
 | `manager/alerts` | `controller.status` | Metadata |
+| `manager/commitments` | `commitment.read` | Commitments with each owner's live session |
+| `manager/lead_absence` | `controller.status` | Metadata |
+| `manager/operator_steps` | `controller.status` | Metadata |
 | `membership/acknowledgements` | `controller.status` | Metadata |
 | `membership/agents` | `controller.status` | Metadata |
 | `membership/deadlines` | `controller.status` | Count only |
