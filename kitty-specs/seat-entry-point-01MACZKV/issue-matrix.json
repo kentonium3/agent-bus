@@ -120,6 +120,18 @@
       "verdict": "in-mission",
       "wp": "WP06"
     },
+    "#243": {
+      "evidence_ref": "Context only (plan.md \"three subjects, not duplicates\"): a different subject from seat_unready",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Commitment absence ladder",
+      "verdict": "not-applicable",
+      "wp": null
+    },
     "#251": {
       "evidence_ref": "PR reference: mission A baseline, merged before implementation",
       "fr": null,
