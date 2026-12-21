@@ -1,0 +1,87 @@
+package adminsettings
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"path/filepath"
+
+	"github.com/kentonium3/agent-bus/internal/platform"
+)
+
+// Path returns the settings file of a bus root.
+func Path(root string) string { return filepath.Join(root, FileName) }
+
+// Load reads and validates the settings file of root. The owner-only check
+// runs first, on the opened file. An absent file is the only error, and it
+// matches fs.ErrNotExist; every other problem is a failure.
+func Load(root, hat string) (*Settings, []Failure, error) {
+	path := Path(root)
+	data, err := platform.ReadOwnerFile(path)
+	reason := ReasonUnreadable
+	switch {
+	case err == nil:
+		settings, failures := Parse(data, hat)
+		return settings, failures, nil
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, nil, err
+	case errors.Is(err, fs.ErrPermission):
+		reason = ReasonUnsafeMode
+	}
+	return nil, []Failure{{Pointer: "", Reason: reason, Data: map[string]any{"path": path}}}, nil
+}
+
+// Encode is the one encoder of the file: sorted members, two-space indent
+// and a final newline, so equal values give equal bytes. All three groups are
+// always written. It does not validate; Parse does.
+func Encode(file File) []byte {
+	ints := func(set map[string]int) map[string]any {
+		out := map[string]any{}
+		for name, value := range set {
+			out[name] = value
+		}
+		return out
+	}
+	projects, floors := map[string]any{}, map[string]any{}
+	for id, project := range file.Projects {
+		entry := ints(project.Timers)
+		if len(project.RoleLimits) != 0 {
+			entry[roleLimits] = ints(project.RoleLimits)
+		}
+		if len(project.RoleCapacity) != 0 {
+			entry[roleCapacity] = ints(project.RoleCapacity)
+		}
+		projects[id] = entry
+	}
+	for id, entry := range file.ProgramFloors {
+		floors[id] = ints(entry)
+	}
+	out, err := json.MarshalIndent(map[string]any{
+		"schema_version": SchemaVersion, "hat": file.Hat,
+		SourceDefaults: ints(file.Defaults), SourceProjects: projects, programFloors: floors,
+	}, "", "  ")
+	if err != nil {
+		panic(err) // Strings and integers always encode.
+	}
+	return append(out, '\n')
+}
+
+// Create durably publishes data as the settings file of root, owner-only. It
+// never replaces: when a file is already there the error matches fs.ErrExist.
+func Create(root string, data []byte) error {
+	dir, err := platform.OpenPublicationDir(root)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Publish(func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	}, func() (string, error) { return FileName, nil })
+}
+
+// Replace durably replaces the settings file of root with data, owner-only.
+func Replace(root string, data []byte) error {
+	return platform.WriteAtomic(Path(root), data, 0600)
+}
