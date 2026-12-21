@@ -66,7 +66,8 @@
       "last_transition_at": "2026-12-21T02:56:15.686029+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Timer-free acknowledgement digests (D94)"
+        "Timer-free acknowledgement digests (D94)",
+        "Round 2: program-digest ratchet test fixed (0b7d592e)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
