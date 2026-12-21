@@ -65,3 +65,10 @@ Same reviewer and settings, on the revision at `7c36a1c7`. Four of the six block
 | A reply that names a different, already joined intent still ended `attach` after 1 second | Wait on that intent when this machine holds its pending join and its unfinished acknowledgement |
 | Deleting the wait file at expiry or exit let a restart begin a new 1800-second wait | Keep the file until the record is finished; a `waiting` field shows whether a wait is active |
 | Notes: a replaced `attach` can show an old wait for milliseconds; `record_corrupt` missing from the response schema | The first is a known limit; the second is added |
+
+## R9. Refusal mark (2026-12-21)
+
+- **Decision**: Store the refusal on the record and let `attach` ignore marked records.
+- **Rationale**: The lead asked for a stored fact instead of time. The design review of agent-bus#270 found that clearing the mark after the send leaves a window in which `attach` could give up on a live acknowledgement; this became FR-012. The finding was not reproduced.
+- **Alternatives considered**: Treating every unfinished record as live hides a real conflict until the deadline.
+- **Review**: no reviewer has checked this addition yet.
