@@ -120,7 +120,7 @@
     },
     "WP05": {
       "actor": "user",
-      "agent": "claude:claude-opus-5-5:implementer-ivan",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -133,6 +133,7 @@
         "Admitted recipient vs participant (AD-5); b595ef84"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-lifecycle-defects-01MAAT2P/tasks/WP05-program-eligibility-split/review-cycle-1.md",
         "reference": "review-cycle://seat-lifecycle-defects-01MAAT2P/WP05-program-eligibility-split/review-cycle-1.md",
@@ -140,14 +141,14 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 3876269,
-      "shell_pid_created_at": "1797819343.95",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T020": "done",
-        "T021": "done",
-        "T022": "done",
-        "T023": "done",
-        "T024": "done"
+        "T020": "planned",
+        "T021": "planned",
+        "T022": "planned",
+        "T023": "planned",
+        "T024": "planned"
       }
     },
     "WP06": {
