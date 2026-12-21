@@ -428,3 +428,120 @@ func TestPlanAndPublishRejectInvalidExceptionExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Risk: timer settings incorrectly invalidate instruction acknowledgement
+// (FR-001, SC-001, D94). A timer-only publication must keep every seat current
+// and send no notice, while an instruction change still notifies once.
+func TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne(t *testing.T) {
+	store := storagetest.TempStore(t, slices.Concat(Families(), membership.Families()), nil)
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
+	owner := store.Owner("membership")
+	members := membership.New(owner, nil, membership.Deps{Effective: service, Programs: membershipPrograms{service}})
+	service.SetSessions(membershipSessions{members})
+	service.SetAcknowledgements(members)
+	var notices []string
+	service.SetNotifier(fakeNotifier(func(_ *storage.Tx, _, session, scope, _ string) (string, error) {
+		notices = append(notices, session+" "+scope)
+		return "example-notification", nil
+	}))
+	var policy policyExport
+	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
+		t.Fatal(err)
+	}
+	var revision uint64
+	var previous string
+	publish := func() {
+		t.Helper()
+		raw := marshal(t, policy)
+		compiled := compile(t, raw)
+		if compiled.ProjectDigest == previous {
+			t.Fatal("the change did not alter the project (approval) digest")
+		}
+		if revision > 0 {
+			invoke(t, store, "governance.publish", service.publish, publicationRequest{
+				Export: raw, ApprovedDigest: previous, ExpectedRevision: revision,
+			}, contract.CodeApprovalStale, false)
+		}
+		invoke(t, store, "governance.publish", service.publish, publicationRequest{
+			Export: raw, ApprovedDigest: compiled.ProjectDigest, ExpectedRevision: revision,
+		}, contract.CodeOK, true)
+		previous = compiled.ProjectDigest
+		revision++
+	}
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": policy.Project}, contract.CodeOK, true)
+	publish()
+	program := map[string]any{"program": "example-program", "projects": []string{policy.Project}, "directives": []string{"Example directive."}}
+	configured := invoke(t, store, "program.configure", service.configureProgram, program, contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView)
+
+	sessions := map[string]string{"lead": "s-00000000000000000000000001", "worker": "s-00000000000000000000000002"}
+	var agent string
+	if err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(sampleTime)
+		tx.Change(storage.Change{By: "command", Name: "test.seed"})
+		var err error
+		agent, err = members.CreateAgent(tx, core.AgentSpec{BaseID: "c-00000000000000000000000001", Machine: "example", Provider: "codex", Model: "example"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for role, session := range sessions {
+		seedLiveMember(t, store, owner, policy.Project, role, session, agent)
+		var digest string
+		if err := store.View(func(tx *storage.Tx) error {
+			view, _, err := service.EffectivePolicy(tx, policy.Project, role, "c-00000000000000000000000001", sampleTime)
+			digest = view.Digest
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		acknowledgeMember(t, store, members, session, "project", digest)
+	}
+	assertCurrent := func(want map[string]bool) {
+		t.Helper()
+		if err := store.View(func(tx *storage.Tx) error {
+			for role, session := range sessions {
+				current, err := members.Current(tx, session)
+				if err != nil {
+					return err
+				}
+				if current != want[role] {
+					t.Errorf("%s current = %v, want %v", role, current, want[role])
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	policy.Expiry.HeartbeatSeconds++
+	policy.Expiry.SessionLeaseSeconds++
+	publish()
+	if len(notices) != 0 {
+		t.Fatalf("timer-only publication notified %v", notices)
+	}
+	assertCurrent(map[string]bool{"lead": true, "worker": true})
+	if err := store.View(func(tx *storage.Tx) error {
+		after, _, err := service.Program(tx, configured.ID)
+		if err == nil && after.Digest != configured.Digest {
+			t.Error("a timer-only publication changed the program digest")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Control: a mixed timer and instruction change notifies the changed role once.
+	policy.Expiry.HeartbeatSeconds++
+	i := slices.IndexFunc(policy.Roles, func(role core.RoleEntry) bool { return role.Role == "worker" })
+	policy.Roles[i].Instructions += " Example change."
+	publish()
+	if want := []string{sessions["worker"] + " project"}; !slices.Equal(notices, want) {
+		t.Fatalf("instruction change notices = %v, want %v", notices, want)
+	}
+	assertCurrent(map[string]bool{"lead": true, "worker": false})
+	program["directives"] = []string{"Changed directive."}
+	if changed := invoke(t, store, "program.configure", service.configureProgram, program, contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView); changed.Digest == configured.Digest {
+		t.Fatal("a directive change left the program digest unchanged")
+	}
+}

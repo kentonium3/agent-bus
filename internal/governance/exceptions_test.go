@@ -36,7 +36,7 @@ func TestEffectiveExceptionsConflictFree(t *testing.T) {
 	if want := []string{"work", "observe", "send"}; !slices.Equal(view.Role.Grants, want) {
 		t.Errorf("grants = %v, want %v", view.Role.Grants, want)
 	}
-	const wantDigest = "bf0c5e799b8166403284f33ebdb746d62a947a8b26d65451cb3ad4e9b6656662"
+	const wantDigest = "10478bff70501d3c9bf84b2ae81e48c8041d6f05bf77422e099d9d883a912fce"
 	if view.Digest != wantDigest {
 		t.Errorf("digest = %q, want %q", view.Digest, wantDigest)
 	}

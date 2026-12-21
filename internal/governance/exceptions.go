@@ -66,7 +66,7 @@ func effective(policy policyExport, role core.RoleEntry, base string, now time.T
 	if len(live) == 0 {
 		policy.Version = 1
 	}
-	fields := digestFields(policy)
+	fields := acknowledgementFields(policy)
 	fields["role"] = role
 	digest, err := digestOf(fields)
 	return core.PolicyView{Digest: digest, Role: role, Expiry: policy.Expiry}, err
