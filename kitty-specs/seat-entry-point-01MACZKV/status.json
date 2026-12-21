@@ -101,7 +101,7 @@
     },
     "WP07": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -113,7 +113,8 @@
       "notes": [
         "Built by Fable 5.2; consent helper and fake screen; entry-consent parked until WP08 per lead ruling",
         "Changes requested, round 1 (Codex gpt-6.2-astra): R1-1 pane id, R1-2 two predicates, R1-3 whole-operation deadline",
-        "Round 2: R1-1 to R1-5 folded"
+        "Round 2: R1-1 to R1-5 folded",
+        "Changes requested, round 2 (Codex): R2-1 stalled capture returns not_seen; lead ruled a narrow fix (m-wj1z78lfxgs3qryi2juiq58o70)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -124,13 +125,13 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 3817321,
-      "shell_pid_created_at": "1797895816.33",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T032": "done",
-        "T033": "done",
-        "T034": "done",
-        "T035": "done"
+        "T032": "planned",
+        "T033": "planned",
+        "T034": "planned",
+        "T035": "planned"
       }
     },
     "WP08": {
