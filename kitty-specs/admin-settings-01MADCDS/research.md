@@ -34,12 +34,12 @@ Date: 2026-12-21. Code read at `921e81dd`; design at `080b8822`. Four read-only 
 
 ## R-06 Migration (checked)
 - **Finding:** a step's `Apply` gets only the transaction, and any refusal inside a step except `record_corrupt` becomes `state_conflict` (`internal/storage/migrate/migrate.go`).
-- **Decision:** add an optional publish hook that runs inside the step's transaction before any change, and let catalogued refusals through. The journal's `admin_settings_sha256` is optional, because all formats share its shape (agent finding).
+- **Decision (revised after review N4):** publish once from the format 6 view, under the root lock, immediately before the transform, and let catalogued refusals through. The journal's `admin_settings_sha256` is optional, because all formats share its shape (agent finding).
 - **Agent finding:** `install apply` hides the child's output, so its report must carry the refusal.
 
 ## R-07 Restore (checked)
 - **Finding:** restore replaces `store.db`, then the operator bearer (`internal/install/restore.go`). There is no protocol for a second file.
-- **Decision:** write `admin-settings.json.next` durably as a marker, replace the store, replace the settings, replace the bearer, then remove the marker. While it exists, start, `settings init` and `migrate` refuse and name the restore command.
+- **Decision (revised after review B4):** a durable `restore.pending.json` record binds the source, originals, backups and staged files, and a rerun resumes it. While it exists, start, `settings init` and `migrate` refuse and name the restore command.
 - **Agent finding:** the confirmation for a pre-cutover snapshot must bind the source snapshot's hash, because converted bytes differ on each run.
 
 ## R-08 Start, configure and restart (checked unless noted)
@@ -67,3 +67,26 @@ Date: 2026-12-21. Code read at `921e81dd`; design at `080b8822`. Four read-only 
 - **D6 foundations:** the join menu's limit logic moves into one function, with text that already calls the limit an admin setting.
 - **Slot of a rule-retired session:** mission B's spec A-2 and data model say it is released. The lead recalled "retirement releases nothing" and was sent both citations. The plan follows mission B's occupancy count either way.
 - **Checked:** D109 is the only row above D105 on a remote branch today. D112 stays as assigned.
+
+## R-12 Post-plan review, round 1
+Codex `gpt-6.2-astra`, xhigh, read-only, 2026-12-21, on `312ca7a9`. Author: Claude Opus 5.6. Verdict: REJECT.
+
+**The four round-3 fixes:** 1 sound, with N1. 2 correct for the source snapshot. 3 holds for attended listeners; the stated gap was incomplete. 4 correct, but occupancy was incomplete (B3).
+
+| Finding | Disposition |
+|---|---|
+| B1 A slow ordinary client lapses repeatedly after a lowered lease | With the lead (decision `lease_gap`). Recommended: accept and warn below 90 seconds |
+| B2 A replay could renew a later incarnation | Accepted. AD-4 verifies binding and incarnation; D81 kept |
+| B3 An ordinary join can take a reserved slot | Accepted. AD-2 uses one occupancy calculation. The hole exists today |
+| B4 The marker can't identify its restore | Accepted. AD-7 uses a durable record and resumes |
+| B5 A pre-cutover or absent live store loses epoch or join intents | Accepted in AD-7 |
+| B6 A stale program acknowledgement could become current | Accepted. AD-8 tags the digest input. Checked in `governance/programs.go` |
+| B7 The renamed file could be overwritten | Accepted. AD-3 is create-only |
+| N1 Usable commands on digest mismatch | Folded into AD-9 |
+| N2 Hosted attach ignores the timers it is given | Folded into AD-5. The CLI-only and first-tick cases stay accepted |
+| N3 Extract before floors; keep the unscoped default | Folded into AD-3 |
+| N4 No general publish hook | Folded into AD-8 |
+| N5 Preflight every stop path; log before refusing | Folded into AD-10 |
+| N6 Correct plan and status commands | Folded into AD-11 |
+| N7 Scan every everyday command's options | Folded into AD-12 |
+| N8 Seed settings once per scratch root | Folded into AD-13 |

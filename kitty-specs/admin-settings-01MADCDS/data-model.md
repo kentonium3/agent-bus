@@ -22,8 +22,8 @@ Shape, bounds and failure reasons follow the design's "The file" section. The sc
 
 | File | Written by | Meaning |
 |---|---|---|
-| `admin-settings.superseded-<sha12>.json` | migrate | A different file found at the cutover. Never read, never deleted by the bus |
-| `admin-settings.json.next` | restore | Restore marker. Blocks start, `settings init` and migrate |
+| `admin-settings.superseded-<sha12>.json`, with a suffix if taken | migrate | A different file found at the cutover. Never read, overwritten or deleted by the bus |
+| `restore.pending.json` | restore | Durable record of a confirmed restore (plan AD-7). Blocks start, `settings init` and migrate |
 
 ## Store format 7
 
@@ -31,14 +31,14 @@ Shape, bounds and failure reasons follow the design's "The file" section. The sc
 |---|---|
 | `governance/policies` | Export version 3: no `expiry`, `roles[].limit` or `roles[].capacity`. Digests recomputed. The repo list is kept |
 | `governance/roles` | Role entry without `limit` and `capacity` |
-| `governance/programs` | No `floors`. Digest recomputed |
+| `governance/programs` | No `floors`. Digest recomputed with an explicit format tag |
 | `membership/acknowledgements` | `digest` and `notified_digest` remapped |
 | migration journal | Optional `admin_settings_sha256` |
 | `membership/sessions`, `membership/join_intents` | Unchanged |
 
 **Invariants**
 - Revision, generation and timestamps of every converted record are preserved.
-- An acknowledgement is current after the step exactly when it was current before it, at the cutover and after each exception expires.
+- An acknowledgement is current after the step exactly when it was current before it, at the cutover and after each exception expires. This holds for projects and programs.
 
 ## Migration outcomes at the publish step
 
@@ -46,7 +46,7 @@ Shape, bounds and failure reasons follow the design's "The file" section. The sc
 |---|---|
 | No file | Publish the derived file |
 | Identical file | Adopt it |
-| Different file | Rename it aside, publish the derived file, report both paths |
+| Different file | Move it aside create-only, publish the derived file, report both paths |
 | Crash after the rename aside, before publishing | The rerun finds no file and publishes |
 | Crash after publishing, before the commit | The rerun adopts the file and converts |
 
@@ -58,11 +58,13 @@ Shape, bounds and failure reasons follow the design's "The file" section. The sc
 | rule-retired and resuming (mission B) | no, by mission B's contract | yes |
 | none (new join, offer, mint, new reservation) | no | yes |
 
+**Occupancy:** counted sessions plus outstanding reservations that would add a holder, excluding the caller's own.
+
 **Limit used:** the effective limit, or 1 while the role owns active commitments.
 
 ## Lease renewal
 
-`deadline = max(stored, now + effective lease)` on every renewal path. Restart floor: `max(stored, now + max(effective lease, 90 s))`. A confirmed seat stop is not a renewal and may shorten.
+`deadline = max(stored, now + effective lease)` on every renewal path. Restart floor: `max(stored, now + max(effective lease, 90 s))`. A confirmed seat stop is not a renewal and may shorten. A replay renews only for the caller's current live binding and incarnation.
 
 ## Snapshot manifest
 

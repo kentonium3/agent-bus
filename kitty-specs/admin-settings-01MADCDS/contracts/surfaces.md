@@ -17,10 +17,11 @@ IC-01 turns these into schemas and vectors. Shapes not listed are unchanged.
 | Surface | Change |
 |---|---|
 | `controller.status` | Gains `admin_settings {path, sha256, schema_version}`, `admin_settings_unmatched[]`, `admin_settings_constrained[]`, `combination_warnings[]`, `default_limit_roles[]` |
-| `controller migrate` | Gains `admin_settings {path, sha256, superseded_path}` |
+| `controller migrate` | Gains `admin_settings {path, sha256, superseded[]}` |
 | `controller snapshot`, manifest | Gains `admin_settings {sha256, size}` |
-| `controller start --restart` | May refuse `admin_settings_invalid` before stopping anything |
-| `install apply` | Carries the migration's own refusal |
+| `controller start`, when it would stop a running controller | May refuse `admin_settings_invalid` before stopping anything |
+| `install apply` | Carries the migration's own refusal and its `superseded[]` |
+| `controller restore` | Resumes a pending restore without a new confirmation; refuses another snapshot while one is pending |
 | Over-limit refusals | Gain `limit`, `occupancy`, `source: "admin_settings"` |
 | `program.status`, `program.configure` | Lose `floors` |
 | Session join view | Keeps the effective `limit` and `capacity` |
@@ -30,7 +31,7 @@ IC-01 turns these into schemas and vectors. Shapes not listed are unchanged.
 
 | Code | Sent by | Data | Command |
 |---|---|---|---|
-| `admin_settings_invalid` | start, restart, `settings check` | `failures[]` | `controller settings check --root <R>`; for `unsafe_mode`, the OS repair command |
+| `admin_settings_invalid` | start, restart, `settings check` | `failures[]` | `controller settings check --root <R>`; after editing the listed members; for `unsafe_mode`, the OS repair command |
 | `admin_settings_missing` | start | `path` | `controller settings init --root <R>` |
 | `admin_setting_in_export` | plan, publish, `program.configure` | `members[]`, `required_version` for exports | The CLI adds the convert command for exports |
 | `role_owner_ambiguous` | `commitment.create` | `limit_not_one`, `occupancy_above_one` | `--owner-seat` form when the holder has a known seat |

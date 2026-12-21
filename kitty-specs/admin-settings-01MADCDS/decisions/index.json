@@ -48,6 +48,30 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T23:11:11.852720Z",
+      "decision_id": "01MADDZ3FCJPYWT2PFV7NGVPDB",
+      "final_answer": null,
+      "input_key": "lease_gap",
+      "mission_id": "01MADCDSJ659S1RY0ZVXPFYM3A",
+      "mission_slug": "admin-settings-01MADCDS",
+      "opened_by": "cli",
+      "options": [
+        "accept the wider gap",
+        "restore presented_lease_seconds",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "The post-plan review found a wider lease gap than the one accepted with decision 2. Accept it with a weaker FR-012, or restore the per-session lease length?",
+      "rationale": null,
+      "resolved_at": null,
+      "resolved_by": null,
+      "slot_key": "plan.leases.wider-gap",
+      "status": "open",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MADCDSJ659S1RY0ZVXPFYM3A",

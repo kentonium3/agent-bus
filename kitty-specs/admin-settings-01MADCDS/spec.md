@@ -196,7 +196,7 @@ An operator converts a charter export to the new version with a local command, r
 - **SC-002**: Migrating a store with several differing projects changes 0 effective values and makes 0 current acknowledgements stale. — [build] · no-op passable: no
 - **SC-003**: 0 admin commands or setting names appear on an everyday surface, and adding one makes a check fail. — [build] · no-op passable: no
 - **SC-004**: After a role's limit is lowered below its number of holders, 100% of holders can continue and 0 new sessions are admitted above the limit. — [build] · no-op passable: no
-- **SC-005**: Every refusal added by this mission names an exact repair; following it once clears the refusal in every tested case. — [build] · no-op passable: no
+- **SC-005**: Every refusal added by this mission names an exact repair, which is a command or the members to edit; following it once clears the refusal in every tested case. — [build] · no-op passable: no
 - **SC-006**: A pre-cutover snapshot and a cut-over snapshot each restore to a bus that starts with 0 manual edits. — [build] · no-op passable: no
 
 ## Assumptions
