@@ -187,6 +187,19 @@ GOOS=windows go vet ./internal/wake/ ./internal/cli/
 
   Then run the slice-1 vector gate as `quickstart.md` shows. All three new vectors and `attach-wrong-nonce` must pass. If your sandbox can't run it, say so; the orchestrator will.
 
+## Addition (2026-12-21, from the WP01 review)
+
+The WP01 review approved the contract with notes. Fold these in here, first, before the code. Out-of-map edits allowed for this: `docs/design/slice-1-contracts/{surfaces.md,freeze.md,vectors/cli-attach.json}` and the pins under `internal/contracttest/gates/testdata/`.
+
+1. **`surfaces.md` step 3.** Add, briefly:
+   - The channel lock is `<C>.nonce.lock`. The submission and receipt files are in the same directory as `<C>.nonce` and are owner-only.
+   - Which listener state gives which receipt: equality with the outstanding nonce gives `accepted`; an already confirmed process gives `already_confirmed` for any answer; anything else, including no outstanding nonce, gives `stale`.
+   - Only `<C>.nonce` holds a nonce, and the submission id is not derived from it.
+   - The subject of "waits up to 2 seconds" is `attach --channel-nonce`, and the 2 seconds run from command entry.
+2. **`freeze.md` D106.** Start the row with "2026-12-21, attach-bounds:", as D100 to D103 do.
+3. **Vector `attach-answer-stale`.** Add a `wait` of 3 seconds between the stale answer and `server_stop`. Without it, a listener that wrongly starts readiness could pass, because its first report races the stop.
+4. Regenerate the freeze-row and slice-4b pins, run `contract-test validate`, and check that only those rows and hashes moved.
+
 ## Definition of Done
 
 - [ ] The four outcomes match the table exactly, within 3 seconds.
