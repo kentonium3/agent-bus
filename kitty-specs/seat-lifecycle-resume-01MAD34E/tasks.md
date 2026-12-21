@@ -59,7 +59,7 @@ These were made by the orchestrator when the WP prompts were written, from missi
 | T013 | The 4 → 5 migration step with the A-5 mapping; frozen shapes; format-4 snapshot | WP03 | |
 | T014 | State consumers accept `away`: summary, status, CLI client counters | WP03 | [P] |
 | T015 | Migration Go tests: migrate, strict reopen, rollback rehearsal with the format-4 reader | WP03 | |
-| T016 | `adminsettings.go`; `advance(session, now)`; split `endLease`; rule `away_hold`; due ordering | WP04 | |
+| T016 | `windows.go`; `advance(session, now)`; split `endLease`; rule `away_hold`; due ordering | WP04 | |
 | T017 | Pipeline admission: writable rerun on due transitions; call kinds; return survives a business refusal; presence on return; join gate widened | WP04 | |
 | T018 | Held polls and rollback re-auth are internal rechecks (round-3 fix 1) | WP04 | |
 | T019 | Away exits: confirmed stop dated from evidence; remove, revoke, restore; occupancy while away | WP04 | |
@@ -194,7 +194,7 @@ The away view's `held_until` needs `AwayHold`, so WP03 adds the types and WP04 f
 **Goal**: one `advance(session, now)` for the request path and the sweeper; the split `endLease`; the writable rerun; internal rechecks that never return; away exits; restart; retirement cause. **Priority**: P1. **Effort**: xhigh. **Independent test**: the K-3 vectors and the removal and restart vectors.
 **Prompt**: `tasks/WP04-admission-and-hold.md`
 
-T016 `adminsettings.go`; `advance(session, now)`; split `endLease`; rule `away_hold`; due ordering (WP04)
+T016 `windows.go`; `advance(session, now)`; split `endLease`; rule `away_hold`; due ordering (WP04)
 T017 Pipeline admission: writable rerun on due transitions; call kinds; return survives a business refusal; presence on return; join gate widened (WP04)
 T018 Held polls and rollback re-auth are internal rechecks (round-3 fix 1) (WP04)
 T019 Away exits: confirmed stop dated from evidence; remove, revoke, restore; occupancy while away (WP04)
@@ -202,7 +202,7 @@ T020 Restart: catch-up applies `away_hold` and `retirement` before readiness; th
 T021 Retirement cause at every retire site; deliberate supersedes rule; removal readback shows the cause (WP04)
 
 **Owns**:
-- `internal/membership/`: `expiry.go`, `rules.go`, `sessions.go`, `floor.go`, `choices.go`, `remove.go`, `presence.go`, `reset.go`, `seat_evidence.go`, `adminsettings.go` (new)
+- `internal/membership/`: `expiry.go`, `rules.go`, `sessions.go`, `floor.go`, `choices.go`, `remove.go`, `presence.go`, `reset.go`, `seat_evidence.go`, `windows.go` (new)
 - `internal/api/`: `pipeline.go`, `renew.go`, `longpoll.go`, `api.go` (`SessionGate`), `observe.go` (the log rule allowlist)
 - `internal/core/due.go`, `internal/manager/catchup.go`
 

@@ -127,7 +127,7 @@ returned_at    time | null      new; set on every in-place return (D-2); the ina
   - A-6: `retirement.cause` is what makes a refusal `session_retired`; WP08 reads it.
 - **Mission C** (`seat-entry-point-01MACZKV`) builds format 6 on this step: its step registers `From: 5` and widens your frozen format-5 family set. Keep `format5` a named package-level value in `internal/storage/migrate/frozen.go` beside `format4`, and do not fold format-5 changes into earlier formats. Do not edit `internal/membership/seat_join.go` or `seat_start.go`, which are mission C's.
 - **Directive 6:** the bus decides; this WP only stores the state the bus decides with. No consumer infers anything from `away`.
-- **Other owners:** WP04 writes `away` and the new fields (`expiry.go`, `sessions.go`, `adminsettings.go`); WP05 the roster; WP06 the alert; WP07 the commitment pause. This WP declares shapes and types and makes readers tolerate the new values.
+- **Other owners:** WP04 writes `away` and the new fields (`expiry.go`, `sessions.go`, `windows.go`); WP05 the roster; WP06 the alert; WP07 the commitment pause. This WP declares shapes and types and makes readers tolerate the new values.
 - **Out-of-map rule:** stay inside `owned_files`. If an existing test or integration point owned elsewhere must change, make the smallest edit and record a one-line rationale in the commit message and via `spec-kitty agent tasks add-history WP03 --note "<path and reason>"`. Do not silently expand ownership or dependencies.
 - **Expected out-of-map edit (tasks.md):** the counter projection in `internal/api/wire.go:47-49` (WP07). Note: it is a struct conversion, `status.SessionCounts(summary)`, which compiles unchanged if `membership.Summary` and `status.SessionCounts` gain `Away` at the same position. Make the edit only if needed.
 - **Further out-of-map edits found at prompt generation** (record each one you make):
@@ -167,7 +167,7 @@ Declare format 5 and the record, runtime and view shapes that every later WP wri
    - `ReturnedAt *string json:"returned_at"` (tasks.md D-2; WP04 writes it, WP05 reads it).
    Use no `omitempty` if WP01 made the members required-nullable (recommended there); otherwise follow WP01.
 3. `internal/membership/shapes.go:127-131` live `membership/sessions` shape: add `away` to the state enum (`strEnum("idle", "working", "away", "gone", "left", "retired")`) and the four members with the same required-ness. `retirement` is a closed object with `cause` in `{"rule", "deliberate"}` and `at` a timestamp.
-4. `internal/core/types.go:5-18` `SessionView`: add `Away *AwayView json:"away,omitempty"` with `AwayView{Since string json:"since"; HeldUntil string json:"held_until"}` (data-model.md "Views and readers"). Recommended type name `AwayView`. WP04 populates it in `sessionView` (`internal/membership/sessions.go:155-170`), because `held_until` needs `AwayHold` from `adminsettings.go`, which WP04 creates. Do not create `adminsettings.go` here.
+4. `internal/core/types.go:5-18` `SessionView`: add `Away *AwayView json:"away,omitempty"` with `AwayView{Since string json:"since"; HeldUntil string json:"held_until"}` (data-model.md "Views and readers"). Recommended type name `AwayView`. WP04 populates it in `sessionView` (`internal/membership/sessions.go:155-170`), because `held_until` needs `AwayHold` from `windows.go`, which WP04 creates. Do not create `windows.go` here.
 5. `live()` and `departed()` (`internal/membership/sessions.go:17-18`, WP04's file) stay as they are: `away` is neither. Do not edit them.
 
 **Files**

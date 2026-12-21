@@ -98,7 +98,7 @@ Done when:
 - Precedence when two artifacts differ: spec amendments A-n, then research.md R-17, then R-16, then R-14, then the rest.
 - Go 1.27.4, existing modules only. No new dependency, no compatibility reader.
 - Use temporary fixtures and generic references. Never print credentials or bearers in diagnostic evidence.
-- **Rulings that touch this WP.** None of A-1..A-6 changes the commitment rule. NFR-001 does: `AwayHold` (72 h, `membership/adminsettings.go`) and `commitment_away_limit_seconds` (default 259200, `ladder.go:22`) are separate settings with the same value. Never derive one from the other.
+- **Rulings that touch this WP.** None of A-1..A-6 changes the commitment rule. NFR-001 does: `AwayHold` (72 h, `membership/windows.go`) and `commitment_away_limit_seconds` (default 259200, `ladder.go:22`) are separate settings with the same value. Never derive one from the other.
 - **C-003 as read here.** "The only change to agent-bus#243's away seam is accepting a second pause source." `SetAway` (`lifecycle.go:196-215`) stays the one writer and only gains the source. The operator-precedence rule in `awayOp` is required by data-model.md "Commitment" (R-14 finding 14) and is superseded-guarantee text in D109 (`freeze.md:351`, K-14), so it's in scope. Name it in the hand-in so the reviewer can check it against C-003.
 - **Directive 6.** The bus pauses and clears; no client or skill text decides it.
 - **What WP04 gives you.** Read WP04's merged code first; these are its recommended names.

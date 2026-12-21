@@ -89,7 +89,7 @@ Done when:
 - [ ] The skill text describes away and resume in one line each, carries no rule the bus decides or returns, and its pause and enrolment lines point to the returned action (FR-014, C-004, NFR-001).
 - [ ] `docs/concepts.md` and `README.md` describe away, resume, the format-5 rollback and the status-line consequence, matching the merged behaviour (FR-014, NFR-004).
 - [ ] Linux, macOS and Windows CI pass with 0 product failures, and each slice gate passes with 0 harness gaps in the CI that enables it (NFR-003).
-- [ ] Every quickstart automated row (1–22) is checked against its owning test, and the result is recorded.
+- [ ] Every quickstart automated row (1–23, with 6a, 11a and 11b) is checked against its owning test, and the result is recorded.
 - [ ] The M-1 lid-close handoff (NFR-002, SC-001) and the rollout notes, including the seam with mission C (C-002), are ready for the lead.
 - [ ] agent-bus#257's state is recorded. It is merged in if it has landed, and the WP does not wait for it (C-006).
 
@@ -227,7 +227,7 @@ go run ./internal/buildgate/vectorgate --logical-time --bin "$TMP/agent-bus" --s
 
    Run slice 4 as its CI job does (Linux and macOS, `--require-zero-exclusions`, exact pass counts). Run `go run ./cmd/contract-test validate` on slices 1, 4, 4a, 5 and 6. Run slice-5 vectors where CI enables them.
 3. **No pending marker left.** Every marker WP02 placed must have been removed by its owning WP. List any that remain, with the owning WP, and tell the lead. Do not remove another WP's marker yourself.
-4. **Quickstart checklist.** For each automated row 1–22, record the owning check, where it ran, and its result. Use a table in the hand-in that the lead can paste into the PR body.
+4. **Quickstart checklist.** For each automated row (1–23, with 6a, 11a and 11b), record the owning check, where it ran, and its result. Use a table in the hand-in that the lead can paste into the PR body.
 5. **M-1 handoff (NFR-002, SC-001).** Write the handoff for the lead or the operator, from quickstart.md "Manual". It runs after the final PR's CI is green:
    - on a MacBook seat, against an isolated scratch bus with its own root, hat and port, never the live root;
    - the scratch controller and the observing lead run on another machine and stay awake throughout; only the MacBook seat sleeps;

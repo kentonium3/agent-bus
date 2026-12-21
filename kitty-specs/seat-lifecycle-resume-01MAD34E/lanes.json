@@ -105,7 +105,6 @@
         "internal/api/renew.go",
         "internal/core/due.go",
         "internal/manager/catchup.go",
-        "internal/membership/adminsettings.go",
         "internal/membership/choices.go",
         "internal/membership/expiry.go",
         "internal/membership/floor.go",
@@ -114,7 +113,8 @@
         "internal/membership/reset.go",
         "internal/membership/rules.go",
         "internal/membership/seat_evidence.go",
-        "internal/membership/sessions.go"
+        "internal/membership/sessions.go",
+        "internal/membership/windows.go"
       ],
       "predicted_surfaces": [
         "api",
@@ -281,7 +281,7 @@
       "parallel_group": 6
     }
   ],
-  "computed_at": "2026-12-21T21:17:03.805770+00:00",
+  "computed_at": "2026-12-21T22:55:27.536232+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "218db5506eb0c79b94e8ec4179a0628713f6fe15"

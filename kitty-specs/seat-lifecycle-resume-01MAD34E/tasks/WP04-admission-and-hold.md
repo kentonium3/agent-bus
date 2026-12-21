@@ -21,10 +21,10 @@ history:
   action: Prompt generated via /spec-kitty.tasks
 agent_profile: implementer-ivan
 authoritative_surface: internal/membership/
-create_intent: [internal/membership/adminsettings.go]
+create_intent: [internal/membership/windows.go]
 execution_mode: code_change
 model: ''
-owned_files: [internal/membership/expiry.go, internal/membership/rules.go, internal/membership/sessions.go, internal/membership/floor.go, internal/membership/choices.go, internal/membership/remove.go, internal/membership/presence.go, internal/membership/reset.go, internal/membership/seat_evidence.go, internal/membership/adminsettings.go, internal/api/pipeline.go, internal/api/renew.go, internal/api/longpoll.go, internal/core/due.go, internal/manager/catchup.go, internal/api/api.go, internal/api/observe.go]
+owned_files: [internal/membership/expiry.go, internal/membership/rules.go, internal/membership/sessions.go, internal/membership/floor.go, internal/membership/choices.go, internal/membership/remove.go, internal/membership/presence.go, internal/membership/reset.go, internal/membership/seat_evidence.go, internal/membership/windows.go, internal/api/pipeline.go, internal/api/renew.go, internal/api/longpoll.go, internal/core/due.go, internal/manager/catchup.go, internal/api/api.go, internal/api/observe.go]
 role: implementer
 tags: []
 task_type: implement
@@ -94,7 +94,7 @@ Done when:
 - [ ] A business refusal of the returning call commits the return and does not commit the refused work.
 - [ ] Held-poll rescans, every post-wait snapshot (including a quiet timeout) and the write-rollback re-auth are internal rechecks that never return a session (round-3 fix 1).
 - [ ] `session remove`, base revocation, restore and a confirmed stop all act on an away session at once (FR-010); a restart neither shortens nor extends a hold and replays no transition twice (NFR-005).
-- [ ] `AwayHold` (72 h) and `ResumeWindow` (7 days) are code constants in `adminsettings.go` with no flag, policy member, skill text or MCP tool (NFR-001).
+- [ ] `AwayHold` (72 h) and `ResumeWindow` (7 days) are code constants in `windows.go` with no flag, policy member, skill text or MCP tool (NFR-001).
 - [ ] Every retire site records `retirement {cause, at}`; removing or revoking a rule-retired session sets `deliberate` as an effect, and the removal readback shows the cause.
 
 ## Context & Constraints
@@ -150,7 +150,7 @@ spec-kitty agent action implement WP04 --agent codex --mission seat-lifecycle-re
 
 ## Subtasks & Detailed Guidance
 
-### Subtask T016 – `adminsettings.go`; `advance(session, now)`; split `endLease`; rule `away_hold`; due ordering
+### Subtask T016 – `windows.go`; `advance(session, now)`; split `endLease`; rule `away_hold`; due ordering
 
 **Purpose**
 
@@ -158,7 +158,7 @@ One deadline function for the request path and the sweeper (AD-3, AD-11), and th
 
 **Steps**
 
-1. Create `internal/membership/adminsettings.go` with `AwayHold = 72 * time.Hour` and `ResumeWindow = 7 * 24 * time.Hour`. Add a comment naming agent-bus#252 as their future single admin home, and noting that `AwayHold` equals the commitment away limit's default but is a separate setting (NFR-001). Nothing else reads them from configuration.
+1. Create `internal/membership/windows.go` with `AwayHold = 72 * time.Hour` and `ResumeWindow = 7 * 24 * time.Hour`. Add a comment saying they are deliberately code constants that the agent-bus#252 admin settings file (package `internal/adminsettings`) does not hold, and noting that `AwayHold` equals the commitment away limit's default but is a separate setting (NFR-001). Nothing else reads them from configuration.
 2. Add a rule name `away_hold` (data-model.md "Session record": deadline index entry `[unix_ms, "away_hold", sessionID]`). Use the constant WP01 put in `internal/contract` if it exists; otherwise add `RuleAwayHold = "away_hold"` beside `RuleSessionLease` in `internal/core/due.go:3-19`.
 3. In `ruleOrder` (`due.go:37-58`), give `away_hold` an order below the default `8` that `commitment_abandoned` takes, so it sorts first at equal times (R-14 finding 14). Recommended: just after `RuleRetirement`, shifting no existing relative order.
 4. Split `endLease` (`expiry.go:49-96`) into two steps. The names are yours; recommended `lapse` and `holdEnd`.
@@ -196,7 +196,7 @@ One deadline function for the request path and the sweeper (AD-3, AD-11), and th
 
 **Files**
 
-- `internal/membership/adminsettings.go` (new), `expiry.go`, `rules.go`, `sessions.go`, `internal/core/due.go`.
+- `internal/membership/windows.go` (new), `expiry.go`, `rules.go`, `sessions.go`, `internal/core/due.go`.
 
 **Validation**
 
@@ -393,7 +393,7 @@ The widened join gate (`internal/api/pipeline.go:266-301`) must pass a `not_memb
 
 ### NFR-001: the windows stay constants (analyze F4, D-6)
 
-Add one small Go test beside `adminsettings.go`: no CLI flag, MCP tool schema member or policy type member names or reads `AwayHold` or `ResumeWindow`. Match names and references, not values: the 72-hour commitment away limit (`internal/manager/ladder.go:23` `defaultAwayLimitSeconds`, `commitment_away_limit_seconds`) is a separate, configurable setting and must stay unchanged (NFR-001; analyze N1). A source scan over `internal/cli`, `internal/wake/testdata/tool-schema-bundles.json` and the policy types is enough; no framework (lead m-uu656s921ouznn5o1yuj3u1hje). Write it red first by temporarily naming one in a flag. Quickstart row 23.
+Add one small Go test beside `windows.go`: no CLI flag, MCP tool schema member or policy type member names or reads `AwayHold` or `ResumeWindow`. Match names and references, not values: the 72-hour commitment away limit (`internal/manager/ladder.go:23` `defaultAwayLimitSeconds`, `commitment_away_limit_seconds`) is a separate, configurable setting and must stay unchanged (NFR-001; analyze N1). A source scan over `internal/cli`, `internal/wake/testdata/tool-schema-bundles.json` and the policy types is enough; no framework (lead m-uu656s921ouznn5o1yuj3u1hje). Write it red first by temporarily naming one in a flag. Quickstart row 23.
 
 Also owned here: `internal/api/api.go` (`SessionGate`) and `internal/api/observe.go:53-54` (the log rule allowlist, which gains `away_hold`). D-2: an in-place return writes the session's `returned_at`.
 
@@ -402,7 +402,7 @@ Also owned here: `internal/api/api.go` (`SessionGate`) and `internal/api/observe
 - **Red first.** Write each Go test before its code and record the observed base failure in the commit message. Every test names the risk it guards, with one owning test per behaviour:
   - `advance` ordering and boundaries: membership;
   - the business-refusal survival and the rollback re-auth: pipeline;
-  - the windows stay constants (quickstart row 23, NFR-001): the small source-scan test beside `adminsettings.go`;
+  - the windows stay constants (quickstart row 23, NFR-001): the small source-scan test beside `windows.go`;
   - the timeout recheck: long poll;
   - restart: catch-up.
 - **Contract vectors this WP makes pass** (WP02 wrote them with pending markers; remove the marker for each one that passes here):
