@@ -211,6 +211,7 @@
         "WP09"
       ],
       "write_scope": [
+        "internal/api/observe.go",
         "internal/api/seat_alert_wiring.go",
         "internal/manager/alerts.go",
         "internal/manager/alerts_test.go",
@@ -357,7 +358,7 @@
       "parallel_group": 6
     }
   ],
-  "computed_at": "2026-12-21T22:50:06.763646+00:00",
+  "computed_at": "2026-12-21T22:58:00.807893+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "218db5506eb0c79b94e8ec4179a0628713f6fe15"
