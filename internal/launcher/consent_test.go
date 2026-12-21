@@ -63,6 +63,7 @@ func TestConsentVisiblePaneOnly(t *testing.T) {
 		{"never clears", "%7", consentSelected, consentSelected, 1, 300 * time.Millisecond, fast, long, "", errConsentUnconfirmed, 1, -1},
 		{"selection changed after Enter", "%7", consentSelected, unselected, 1, 300 * time.Millisecond, fast, long, "", errConsentUnconfirmed, 1, -1},
 		{"deadline without a screen", "%7", "", "", 1, 300 * time.Millisecond, long, long, ConsentNotSeen, nil, 0, 1},
+		{"capture stalls", "%7", "", "", 1, 300 * time.Millisecond, long, long, "", context.DeadlineExceeded, 0, 1},
 		{"caller cancels", "%7", "", "", 1, long, long, 300 * time.Millisecond, "", context.DeadlineExceeded, 0, 1},
 		{"pane gone", "", consentSelected, "", 1, long, fast, long, "", errConsentPane, 0, 0},
 		{"second pane", "%7\n%8", consentSelected, "", 1, long, fast, long, "", errConsentPane, 0, 0},
@@ -70,12 +71,17 @@ func TestConsentVisiblePaneOnly(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testPrivateDir(t)
 			log, sent := ShellCommand(filepath.Join(dir, "argv")), ShellCommand(filepath.Join(dir, "sent"))
+			stall := ":"
+			if tc.name == "capture stalls" {
+				stall = "exec sleep 5"
+			}
 			show := func(screen string) string { return "printf '%s\\n' " + ShellCommand(screen) }
 			program := testScript(t, filepath.Join(dir, "tmux"), "printf '%s\\n' \"$*\" >>"+log+`
 case "$3" in
 list-panes) `+show(tc.pane)+` ;;
 send-keys) : >`+sent+` ;;
 capture-pane)
+	`+stall+`
 	if [ -e `+sent+` ]; then `+show(tc.after)+`
 	elif [ "$(grep -c capture-pane `+log+`)" -ge `+strconv.Itoa(tc.from)+` ]; then `+show(tc.before)+`; fi ;;
 esac`)

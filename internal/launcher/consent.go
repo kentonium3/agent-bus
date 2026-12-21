@@ -63,9 +63,10 @@ func (t Terminal) consent(parent context.Context, process Process, bound, interv
 	if pane = strings.TrimSpace(pane); err != nil || !consentPane.MatchString(pane) {
 		return "", errors.Join(errConsentPane, parent.Err(), err)
 	}
-	sent := false
+	sent, observed := false, false
 	for polls := 1; ; polls++ {
 		screen, err := tmux("capture-pane", "-p", "-t", pane)
+		observed = observed || err == nil
 		if err == nil && sent && !strings.Contains(screen, consentPrompt) {
 			return ConsentConfirmed, nil
 		}
@@ -91,6 +92,9 @@ func (t Terminal) consent(parent context.Context, process Process, bound, interv
 			return "", err
 		case sent:
 			return "", errConsentUnconfirmed
+		case !observed:
+			// No capture ever succeeded, so there is nothing to report.
+			return "", errors.Join(ctx.Err(), err)
 		}
 		return ConsentNotSeen, nil
 	}
