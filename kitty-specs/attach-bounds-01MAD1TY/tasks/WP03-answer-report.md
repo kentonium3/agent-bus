@@ -23,6 +23,9 @@ requirement_refs:
 planning_base_branch: feat/attach-bounds
 merge_target_branch: feat/attach-bounds
 branch_strategy: Planning artifacts for this mission were generated on feat/attach-bounds. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/attach-bounds unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-attach-bounds-01MAD1TY
+base_commit: 5dacecbd4175d27cc091d01ce1d4cde0b257fe35
+created_at: '2026-12-21T20:52:35.395361+00:00'
 subtasks:
 - T009
 - T010
