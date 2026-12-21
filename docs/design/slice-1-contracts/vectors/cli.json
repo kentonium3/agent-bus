@@ -1268,11 +1268,12 @@
               "code": "not_member",
               "message": "The session is not a member of this conversation.",
               "data": {
-                "reason": "membership_changed"
+                "reason": "membership_changed",
+                "actor": "operator"
               },
               "next_step": {
                 "text": "Ask the project lead to add this session, then send again.",
-                "command": "agent-bus message send --attempt exampleatt --discard"
+                "command": null
               },
               "warnings": [],
               "exclusions": [],
@@ -1280,9 +1281,6 @@
             },
             "vars": {
               "/attempt": "att"
-            },
-            "templates": {
-              "/next_step/command": "agent-bus message send --attempt {att} --discard"
             }
           },
           "note": "The attempt was made by the retired session; the conversation's current session is a new membership. The CLI sends nothing (XV-01, ARCH-02): a new membership, in this project or another, never re-executes or releases the saved receipt. Continuity rejoin of the same session is the positive control (lx-cli-rejoin)."

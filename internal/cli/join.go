@@ -414,7 +414,8 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 	err := run.client.local.mutateBearers(func(st *bearerStore) (bool, error) {
 		p := st.pending(run.attempt.Ref)
 		if p != nil && st.Base != nil && st.tuple() == run.store.tuple() && st.removeSessionIf(run.session) {
-			cleared, p.ReplacesSession, run.bearer, run.store.Base = true, nil, st.Base.Bearer, st.Base
+			// The inherited intent belonged to the cleared session; the base join supplies a new one.
+			cleared, p.Intent, p.ReplacesSession, run.bearer, run.store.Base = true, nil, nil, st.Base.Bearer, st.Base
 		}
 		return cleared, nil
 	})

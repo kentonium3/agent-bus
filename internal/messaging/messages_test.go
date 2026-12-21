@@ -28,6 +28,8 @@ var (
 	workerID    = exampleID('s', 2)
 	otherID     = exampleID('s', 3)
 	foreignID   = exampleID('s', 4)
+	departedID  = exampleID('s', 5)
+	brokenID    = exampleID('s', 10) // its session record cannot be read
 	exampleTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 )
 
@@ -47,16 +49,20 @@ func newMessagingTest(t *testing.T) *messagingTest {
 	f := &messagingTest{
 		t: t, store: storagetest.TempStore(t, Families(), nil),
 		sessions: map[string]core.SessionView{
-			leadID:    {ID: leadID, Agent: exampleID('a', 1), Project: exampleProject, Role: "lead", State: "idle"},
-			workerID:  {ID: workerID, Agent: exampleID('a', 2), Project: exampleProject, Role: "worker", State: "idle"},
-			otherID:   {ID: otherID, Agent: exampleID('a', 3), Project: exampleProject, Role: "worker", State: "idle"},
-			foreignID: {ID: foreignID, Agent: exampleID('a', 4), Project: "example-other", Role: "lead", State: "idle"},
+			leadID:     {ID: leadID, Agent: exampleID('a', 1), Project: exampleProject, Role: "lead", State: "idle", ConversationRef: "example-conv-lead"},
+			workerID:   {ID: workerID, Agent: exampleID('a', 2), Project: exampleProject, Role: "worker", State: "idle", ConversationRef: "example-conv-worker"},
+			otherID:    {ID: otherID, Agent: exampleID('a', 3), Project: exampleProject, Role: "worker", State: "idle", ConversationRef: "example-conv-other"},
+			foreignID:  {ID: foreignID, Agent: exampleID('a', 4), Project: "example-other", Role: "lead", State: "idle"},
+			departedID: {ID: departedID, Agent: exampleID('a', 5), Project: exampleProject, Role: "worker", State: "left"},
 		},
 		roles: map[string][]string{"worker": {otherID, workerID}, "vacant": {leadID}},
 	}
 	f.service = New(f.store.Owner("messaging"), nil, Deps{
 		Members: &fakeMembers{
 			SessionFunc: func(_ *storage.Tx, id string) (core.SessionView, bool, error) {
+				if id == brokenID {
+					return core.SessionView{}, false, errors.New("example unreadable session")
+				}
 				session, ok := f.sessions[id]
 				return session, ok, nil
 			},
@@ -318,6 +324,12 @@ func TestPublishAlert(t *testing.T) {
 	}
 }
 
+const replyCommand = "agent-bus message reply --conversation example-conv-lead --reply-to '<message>' --body-file -"
+
+func assignCommand(assignee string) string {
+	return "agent-bus work assign --conversation example-conv-lead --assignee " + assignee + " --subject '<subject>' --body-file -"
+}
+
 func sendBody(kind string, to ...string) data {
 	return data{"session": leadID, "project": exampleProject, "kind": kind, "to": to, "body": "Example question."}
 }
@@ -334,9 +346,18 @@ func TestSendRefusals(t *testing.T) {
 	}{
 		{"msg-forbidden", sendBody("request", "role:operator"), nil, contract.CodeForbidden, data{"capability": "send"}, ""},
 		{"msg-send-membership-switch", data{"session": workerID, "project": "example-other", "kind": "request", "to": []string{"role:operator"}, "body": "Example."}, []string{"send"}, contract.CodeNotMember, data{"reason": "membership_changed"}, ""},
-		{"msg-kind-request", sendBody("request", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), "agent-bus work assign"},
-		{"msg-kind-reply", sendBody("reply", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), "agent-bus message reply"},
-		{"msg-kind-response", sendBody("response", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), "agent-bus message reply"},
+		{"msg-kind-request", sendBody("request", workerID), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand(workerID)},
+		// Every other address gets the placeholder, so an unknown session looks the same as a hidden one.
+		{"msg-kind-request-role", sendBody("request", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
+		{"msg-kind-request-two", sendBody("request", workerID, otherID), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
+		{"msg-kind-request-unknown", sendBody("request", exampleID('s', 99)), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
+		{"msg-kind-request-foreign", sendBody("request", foreignID), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
+		{"msg-kind-request-self", sendBody("request", leadID), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
+		{"msg-kind-request-departed", sendBody("request", departedID), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
+		// A failed lookup must not turn the refusal into an error, which would tell a hidden session from an unknown one.
+		{"msg-kind-request-unreadable", sendBody("request", brokenID), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
+		{"msg-kind-reply", sendBody("reply", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), replyCommand},
+		{"msg-kind-response", sendBody("response", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), replyCommand},
 		{"msg-kind-program", sendBody("instruction_changed", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), ""},
 		{"msg-recipient-unknown", sendBody("question", workerID, exampleID('s', 99)), []string{"send"}, contract.CodeRecipientUnknown, data{"pointer": "/to/1"}, ""},
 		{"msg-unknown-role", sendBody("question", "role:unknown"), []string{"send"}, contract.CodeRecipientUnknown, data{"pointer": "/to/0"}, ""},
@@ -417,8 +438,10 @@ func TestReplyTargets(t *testing.T) {
 	body := func(id string) data { return data{"reply_to": id, "body": "Example reply."} }
 	worker := principal(workerID, "respond")
 	f.refused("message.reply", principal(workerID), body(discussion.ID), nil, contract.CodeForbidden, data{"capability": "respond"}, "")
-	f.refused("message.reply", principal(otherID, "respond"), body(discussion.ID), nil, contract.CodeReplyTargetInvalid, nil, "")
-	f.refused("message.reply", worker, body(request.ID), nil, contract.CodeReplyTargetInvalid, nil, "agent-bus work finish")
+	// A request the caller doesn't hold gets no finish command.
+	f.refused("message.reply", principal(otherID, "respond"), body(request.ID), nil, contract.CodeReplyTargetInvalid, nil, "")
+	f.refused("message.reply", worker, body(request.ID), nil, contract.CodeReplyTargetInvalid, nil,
+		"agent-bus work finish --conversation example-conv-worker --request "+request.ID+" --outcome '<outcome>' --body-file -")
 	f.refused("message.reply", worker, body(alert.ID), nil, contract.CodeReplyTargetInvalid, nil, "")
 	f.refused("message.reply", worker, body(exampleID('m', 99)), nil, contract.CodeReplyTargetInvalid, nil, "")
 

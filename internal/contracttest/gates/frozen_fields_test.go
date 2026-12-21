@@ -1206,6 +1206,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		applyFrozenLeaseExpiryChanges(id, old)
 		applyFrozenLaunchProofChanges(id, old)
 		applyFrozenSeatLifecycle(id, old)
+		applyFrozenNextStepCommands(id, old)
 	}
 	applyFrozenApprovalChanges(label, old)
 	oldSteps := frozenArray(old["steps"])
@@ -1754,5 +1755,83 @@ func applyFrozenSeatLifecycle(id string, vector map[string]any) {
 	}
 	if cites := frozenArray(vector["cites"]); !slices.Contains(cites, any("D99")) {
 		vector["cites"] = append(cites, "D99")
+	}
+}
+
+// D111 (next-step-commands, 2026-12-21): returned commands carry every
+// required option, the project notice names the full inspect command, and the
+// membership_changed replay names the operator in place of a discard command.
+// Exactly these fields change; every other field stays frozen.
+func applyFrozenNextStepCommands(id string, vector map[string]any) {
+	const command, template = "/expect/body/next_step/command", "/expect/templates/~1next_step~1command"
+	const worker, request, delivery = "s-example0000000000000000023", "m-example0000000000000000054", "d-example0000000000000000055"
+	const assign = "agent-bus work assign --conversation example-conv-lead --assignee %s --subject '<subject>' --body-file -"
+	const begin = "agent-bus work begin --conversation example-conv-worker --delivery %s"
+	const finish = "agent-bus work finish --conversation example-conv-worker --request %s --outcome '<outcome>' --body-file -"
+	const remove = "agent-bus session remove%s --session %s --dry-run"
+	const conversation = " --conversation example-conv-lead"
+	filled := func(index int, old, form, example, variable string) {
+		replaceFrozenField(vector, index, command, old, fmt.Sprintf(form, example))
+		addFrozenField(vector, index, "/expect/templates", map[string]any{"/next_step/command": fmt.Sprintf(form, variable)})
+	}
+	switch id {
+	case "msg-kind-request":
+		filled(0, "agent-bus work assign", assign, worker, "{worker.session}")
+	case "msg-kind-reply":
+		replaceFrozenField(vector, 0, command, "agent-bus message reply",
+			"agent-bus message reply --conversation example-conv-lead --reply-to '<message>' --body-file -")
+	case "msg-ack-work":
+		filled(1, "agent-bus work begin", begin, delivery, "{d.r}")
+	case "msg-reply-work":
+		filled(1, "agent-bus work finish", finish, request, "{m.r}")
+	case "ses-remove-preview-bound":
+		replaceFrozenField(vector, 3, command, fmt.Sprintf(remove, "", worker), fmt.Sprintf(remove, conversation, worker))
+		replaceFrozenField(vector, 3, template, fmt.Sprintf(remove, "", "{worker.session}"), fmt.Sprintf(remove, conversation, "{worker.session}"))
+	case "cli-replay-not-ok":
+		replaceFrozenField(vector, 17, command, "agent-bus message send --attempt exampleatt --discard", nil)
+		addFrozenField(vector, 17, "/expect/body/data/actor", "operator")
+		expect, key := frozenStepField(vector, 17, "/expect/templates")
+		if reflect.DeepEqual(expect[key], map[string]any{"/next_step/command": "agent-bus message send --attempt {att} --discard"}) {
+			delete(expect, key)
+		}
+	case republishKeyReuseID:
+		const notice = "The instructions for project changed (digest {publish.%s.worker}). Run \"agent-bus governance inspect%s"
+		const oldEnd = "\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+		const newEnd = " --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
+		for _, site := range []struct {
+			index        int
+			item, digest string
+		}{{4, "0", "a"}, {8, "0", "a"}, {11, "0", "a"}, {11, "1", "b"}} {
+			replaceFrozenField(vector, site.index, "/expect/templates/~1data~1items~1"+site.item+"~1message~1body",
+				fmt.Sprintf(notice, site.digest, oldEnd), fmt.Sprintf(notice, site.digest, newEnd))
+		}
+	}
+}
+
+// The D111 exception rewrites only the old command: any other value at the
+// same field, and any sibling field, is still reported.
+func TestFrozenNextStepCommandsRejectOtherChanges(t *testing.T) {
+	root, err := load.FindModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mutation := range []struct{ path, want string }{
+		{"/expect/body/next_step/command", "value changed"},
+		{"/expect/body/next_step/text", "value changed"},
+	} {
+		var failures []string
+		old, _ := frozenDocuments(filepath.Join(root, "internal", "contracttest", "gates", "testdata", "pre-slice-2"), true, &failures)
+		current, _ := frozenDocuments(filepath.Join(root, sliceOne), false, &failures)
+		if len(failures) != 0 {
+			t.Fatal(failures)
+		}
+		const id = "msg-ack-work"
+		fields, key := frozenStepField(current[id], 1, mutation.path)
+		fields[key] = "agent-bus work begin"
+		compareFrozenDocument("frozen vector "+id, old[id], current[id], false, false, false, &failures)
+		want := []string{"frozen vector " + id + " step 1 " + mutation.path + ": " + mutation.want}
+		if !slices.Equal(failures, want) {
+			t.Fatalf("failures = %q, want %q", failures, want)
+		}
 	}
 }

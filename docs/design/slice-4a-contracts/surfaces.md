@@ -165,6 +165,11 @@ Mark only the delivery ids actually hinted. When all candidates are
 suppressed, wait a heartbeat before checking again, so pending deliveries
 can be hinted after a preference update.
 
+The project hint is `agent-bus: new deliveries are pending; run agent-bus
+message read --conversation <C>`, with the bound conversation reference. It
+ends with the command and has no closing full stop, because a conversation
+reference may itself end in one (slice 1 D111).
+
 A program delivery wakes the bound session whenever `wake=on`, regardless
 of kind or group preferences. The poller skips handover for program
 candidates. It sends one event per delivery with this first content line:
@@ -220,7 +225,9 @@ notification was written successfully, and a rebind clears the registration.
 The tool derives a deterministic retry key from the session and decision id
 and keeps it out of output. The same body replays the reply and a changed
 body yields `retry_key_reused`. A non-program id returns a local
-`reply_target_invalid` with `agent-bus message reply` in the next step.
+`reply_target_invalid` with `agent-bus message reply --conversation <C>
+--reply-to '<message>' --body-file -` in the next step. `<C>` is the bound
+conversation, and the id that was passed in is never repeated (slice 1 D111).
 An unregistered id or failed output returns `reply_target_invalid` locally
 with no command. Server refusals pass through with `isError: true`.
 

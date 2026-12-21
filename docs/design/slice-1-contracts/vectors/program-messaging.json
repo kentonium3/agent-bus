@@ -2519,7 +2519,7 @@
               },
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
-                "command": "agent-bus work assign"
+                "command": "agent-bus work assign --conversation example-conv-lead --assignee '<assignee>' --subject '<subject>' --body-file -"
               },
               "warnings": [],
               "exclusions": []
@@ -11341,7 +11341,7 @@
               },
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
-                "command": "agent-bus message send --program example-program"
+                "command": "agent-bus message send --conversation example-conv-lead --program example-program --kind question --body-file -"
               },
               "warnings": [],
               "exclusions": []
@@ -14682,7 +14682,7 @@
               "/scope/session": "other_lead.session"
             },
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {other.v2.lead.digest}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
+              "/data/items/0/message/body": "The instructions for project changed (digest {other.v2.lead.digest}). Run \"agent-bus governance inspect --conversation example-conv-other-lead\" to read them, then acknowledge the digest that inspect shows.",
               "/data/items/1/message/body": "The instructions for program:example-program changed (digest {p.v2}). Run \"agent-bus governance inspect --conversation example-conv-other-lead --scope program:example-program\" to read them, then acknowledge with \"agent-bus governance acknowledge --conversation example-conv-other-lead --scope program:example-program --digest {p.v2}\"."
             },
             "ignore": [

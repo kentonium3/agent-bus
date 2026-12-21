@@ -286,7 +286,7 @@ func testPolicyWaitOnStartupReplay(t *testing.T) {
 	defer cancel()
 	awaitEvent(t, ctx, liveRefresh, "refresh of original session with the promoted bearer")
 	hint := peer.next()
-	want := "agent-bus: new deliveries are pending; run agent-bus message read.\n" +
+	want := "agent-bus: new deliveries are pending; run agent-bus message read --conversation " + conversation + "\n" +
 		"agent-bus: instructions for project changed; inspect them with " + inspect + ", then acknowledge."
 	if hint.Method != launcher.ClaudeChannelMethod || hint.Params.Content != want || !reflect.DeepEqual(hint.Params.Meta, object{"deliveries": deliveryID}) {
 		t.Fatalf("unexpected stale delivery reminder: %q %v", hint.Params.Content, hint.Params.Meta)

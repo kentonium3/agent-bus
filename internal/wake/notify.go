@@ -60,7 +60,8 @@ func (s *supervisor) notifyPending(ctx context.Context, session string, programs
 	if len(ids) == 0 {
 		return notified, contract.CodeOK, true
 	}
-	hint := "agent-bus: new deliveries are pending; run agent-bus message read."
+	// The hint ends with the command: a conversation reference may itself end in a full stop (D111).
+	hint := "agent-bus: new deliveries are pending; run " + contract.ReadMessagesCommand(s.conversation)
 	if reminder != "" {
 		hint += "\n" + reminder
 	}
