@@ -37,7 +37,7 @@
       "wp": null
     },
     "#231": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Defects 3, 4 and 5 plus the 2026-12-18 ruling: FR-001..FR-007 across WP01-WP10 (contracts D94-D102 in WP01). Other #231 items are out of this mission's scope",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -45,7 +45,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "verdict": "in-mission",
       "wp": null
     },
     "#233": {
