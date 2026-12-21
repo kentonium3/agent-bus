@@ -303,6 +303,7 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
 - WP01 owns `docs/design/slice-5-contracts/schemas/local/log-line.schema.json` and `docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json`, and adds `seat_unready` and `seat.questions` to their closed lists (lead ruling, 2026-12-21, m-lmwp3vsdpyg5ef7e6nqqz5jyrp). Missions B and #252 add to the same lists.
 - `internal/api/observe.go` joins WP09's files: its runtime log allowlist of alert rules gains `seat_unready` (lead ruling, 2026-12-21, m-xz37xmm823puwqtjhtxzrvjzau). Mission B's WP04 also edits this file.
 - Contracted vectors that wait on later work are held back with `ci: false` and the note "Expected red until WPnn.", naming the package that turns them on.
+- Standing allowance (lead ruling, 2026-12-21, m-hbdrs5w97mhx4gx9we8sa5kv5r): a package from WP02 to WP12 may set `"ci": true` on only the vectors marked "Expected red until <that WP>." and drop the note, remove those IDs from `parkedSliceFourVectors` (`internal/contracttest/gates/move_test.go`), and regenerate the slice-4b pins and freeze rows. Nothing else in those WP01 files. Each reviewer checks that the diff touches nothing else there.
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
