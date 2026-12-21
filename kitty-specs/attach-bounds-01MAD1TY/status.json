@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-21T20:32:38.408939+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Implemented by Codex gpt-6.2-astra (high). Orchestrator reran contract, schemacheck, buildgate, contracttest, wake, cli, validate and vet outside the sandbox: all pass. The three new vectors run in WP03."
+        "Implemented by Codex gpt-6.2-astra (high). Orchestrator reran contract, schemacheck, buildgate, contracttest, wake, cli, validate and vet outside the sandbox: all pass. The three new vectors run in WP03.",
+        "Review passed: APPROVE by Fable 5.2 (claude-fable-5-2), 2026-12-21; implementer Codex gpt-6.2-astra. No blockers, 5 notes. Notes 1, 2, 3 and 5 (contract wording, readiness wait in the stale vector, D106 date) go to WP03 as a dated addition; note 4 goes in the WP02 brief."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
