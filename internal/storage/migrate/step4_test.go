@@ -186,3 +186,26 @@ func TestFormat4CorruptAcknowledgementLeavesFormat3Store(t *testing.T) {
 	assertFormat(t, root, 3)
 	journal(t, root, 0)
 }
+
+// Risk: a format-3 store holding a malformed additive capacity row migrates
+// "successfully", then the live open refuses it as corrupt.
+func TestFormat4ValidatesCapacityWhenPresent(t *testing.T) {
+	root := format3AcknowledgementFixture(t, nil)
+	db, err := stoppedstore.Open(root, stoppedstore.ReadWrite)
+	must(t, err)
+	must(t, db.Put("messaging", "capacity", []any{"example", "lead", "cp-00000000000000000000000001"}, []byte(`{"schema_version":1}`)))
+	must(t, db.Close())
+	storePath := filepath.Join(root, "store.db")
+	source := read(t, storePath)
+
+	result, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	got := refusal(t, err, contract.CodeRecordCorrupt)
+	if want := map[string]any{"bucket": "messaging", "family": "capacity"}; !reflect.DeepEqual(got.Data, want) {
+		t.Fatalf("refusal data = %v, want %v", got.Data, want)
+	}
+	if result.ToVersion != 3 || len(result.Steps) != 0 || !bytes.Equal(read(t, storePath), source) {
+		t.Fatalf("malformed capacity changed the store: %+v", result)
+	}
+	assertFormat(t, root, 3)
+	journal(t, root, 0)
+}

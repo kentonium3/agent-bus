@@ -33,17 +33,14 @@ func TestFrozenCurrentFormatMatchesLiveFamilies(t *testing.T) {
 		byName[family.Name] = family
 	}
 	for _, want := range live {
-		// Capacity is additive on first write, not produced by the 2→3 migration.
-		if want.Additive {
-			if _, exists := byName[want.Name]; exists {
-				t.Errorf("additive family %s appears in the frozen current format", want.Name)
-			}
-			continue
-		}
 		got, ok := byName[want.Name]
 		if !ok {
 			t.Errorf("missing frozen family %s", want.Name)
 			continue
+		}
+		// Capacity is additive on first write, so its absence stays valid.
+		if got.Additive != want.Additive {
+			t.Errorf("%s additive = %v, want %v", want.Name, got.Additive, want.Additive)
 		}
 		delete(byName, want.Name)
 		if got.Kind != want.Kind {
@@ -165,7 +162,8 @@ func TestFrozenFamilyNamesKindsAndKeyLayouts(t *testing.T) {
 		{"status/counters", "s", record},
 	}
 	v2 := slices.Concat(v1, []definition{{"identity/lockouts", "s", index}, {"governance/programs", "s", record}})
-	for format, want := range map[int][]definition{1: v1, 2: v2, 3: v2, 4: v2} {
+	v4 := slices.Concat(v2, []definition{{"messaging/capacity", "sss", record}})
+	for format, want := range map[int][]definition{1: v1, 2: v2, 3: v2, 4: v4} {
 		got := frozenFamilies[format]
 		if len(got) != len(want) {
 			t.Fatalf("format %d has %d families, want %d", format, len(got), len(want))

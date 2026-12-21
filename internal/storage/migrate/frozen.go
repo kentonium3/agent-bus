@@ -19,8 +19,12 @@ var (
 	// Format 3 was widened in place with the optional lifecycle members.
 	format3 = widen(format3Base, lifecycleChanges(format3Base))
 	// Format 4 changes the meaning of project acknowledgements (step4.go), not
-	// any stored shape. Strict migration reopen must match the live reader.
-	format4        = widen(format3, nil)
+	// any stored shape. Strict migration reopen must match the live reader, so
+	// it also checks the additive capacity family that a format-3 store may hold.
+	format4 = widen(format3, nil, storage.Family{Name: "messaging/capacity", Additive: true, Kind: storage.Record,
+		Shape: storage.RecordShape(pattern(`^cp-[0-9a-z]{26}$`), req("project", slug), req("role", slug), req("proposer", session),
+			req("proposed_capacity", &contract.Shape{Kind: contract.Integer, HasMin: true, HasMax: true, Max: 64}),
+			req("reason", boundedText(1, 2000)), req("at", timestamp))})
 	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4}
 )
 

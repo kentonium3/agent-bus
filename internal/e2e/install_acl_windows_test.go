@@ -15,6 +15,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
+	"github.com/kentonium3/agent-bus/internal/storage"
 	"golang.org/x/sys/windows"
 )
 
@@ -139,7 +140,7 @@ func auditWindowsApply(t *testing.T, a *smokeAllocation) {
 	}
 	root := filepath.Join(physicalTempDir(t), "install")
 	r := installRehearsal{rootDir: root}
-	release := r.release(t, "0.4.0", 3, a.head)
+	release := r.release(t, "0.4.0", storage.CurrentFormat, a.head)
 	args := approvedACLApply(t, a, root, release)
 	interrupt := func(point string) {
 		t.Helper()
@@ -353,7 +354,7 @@ func approvedACLApply(t *testing.T, a *smokeAllocation, root string, release reh
 
 func auditFailedRelease(t *testing.T, a *smokeAllocation) {
 	t.Helper()
-	release := a.release(t, "0.5.0", 3, a.head)
+	release := a.release(t, "0.5.0", storage.CurrentFormat, a.head)
 	args := approvedACLApply(t, a, a.rootDir, release)
 	artifact := filepath.Join(release.dir, installBinaryName())
 	raw := readRehearsalFile(t, artifact)
