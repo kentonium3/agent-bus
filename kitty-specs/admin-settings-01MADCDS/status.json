@@ -1,7 +1,7 @@
 {
-  "event_count": 8,
-  "last_event_id": "01MADERSMCKGC70PGX55CH292E",
-  "materialized_at": "2026-12-21T23:25:13.740090+00:00",
+  "event_count": 9,
+  "last_event_id": "01MADERSXVTQTZQFA87854AB5T",
+  "materialized_at": "2026-12-21T23:25:14.043552+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 8
+    "planned": 9
   },
   "work_packages": {
     "WP01": {
@@ -73,6 +73,13 @@
       "lane": "planned",
       "last_event_id": "01MADERSMCKGC70PGX55CH292E",
       "last_transition_at": "2026-12-21T23:25:13.740090+00:00"
+    },
+    "WP09": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MADERSXVTQTZQFA87854AB5T",
+      "last_transition_at": "2026-12-21T23:25:14.043552+00:00"
     }
   }
 }
