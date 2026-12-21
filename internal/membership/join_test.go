@@ -133,7 +133,7 @@ func TestJoinOps(t *testing.T) {
 		bearers op.BearerKind
 		shape   *contract.Shape
 		replay  bool
-	}{{"session.join", op.Base | op.Session, joinShape, false}, {"governance.acknowledge", op.Base | op.Session, acknowledgeShape, true}} {
+	}{{"session.join", op.Base | op.Session, joinShape, true}, {"governance.acknowledge", op.Base | op.Session, acknowledgeShape, true}} {
 		d := s.Ops()[i]
 		shapeMatches := d.Shape == want.shape
 		if i == 0 && configureHostedAttach != nil {

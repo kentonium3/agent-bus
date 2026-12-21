@@ -25,6 +25,7 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"cl-launch-new":                      "harness:fake_provider",
 		"cl-launch-resume":                   "harness:fake_provider",
 		"cl-launch-unsafe":                   "harness:fake_provider",
+		"cl-launch-workspace-source":         "harness:fake_provider",
 		"cl-enroll-wait-range":               "harness:relay_reset_count",
 		"cl-enroll-boundary":                 "harness:relay",
 		"attach-ack-out-of-band":             "harness:fake_provider",
@@ -111,20 +112,22 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"work-read-facts":                    "store", // Follow-up WP03 compares stall.since with the inactive alert record.
 		"work-reconcile-destination":         "harness:provider_handover",
 
-		"id-epoch-stale-bearer":                "harness:store_record_replace_member",
-		"id-epoch-stale-key-replay":            "harness:store_record_replace_member",
-		"id-epoch-stale-locked":                "harness:store_record_replace_member",
-		"id-epoch-stale-renew":                 "harness:store_record_replace_member",
-		"id-epoch-stale-wrong-kind":            "harness:store_record_replace_member",
-		"st-format-2-binary-refuses-format-3":  "store",
-		"st-migrate-corrupt-identity-rollback": "harness:configure_historical_store",
-		"st-migrate-format-2":                  "harness:configure_historical_store",
-		"st-migrate-format-3-unchanged":        "harness:file_inspect",
-		"st-migrate-legacy-approval":           "harness:configure_historical_store",
-		"st-migrate-scoped-approval":           "harness:configure_historical_store",
-		"commitment-create":                    "harness:store_record_members", // Commitments WP02: no bearer id in the operator's record.
-		"commitment-end":                       "harness:store_record_members", // Commitments WP03: no bearer id in the operator's withdraw.
-		"lead-absent":                          "harness:store_record_members", // Commitments WP06: the absence record keeps its rule attribution.
+		"id-epoch-stale-bearer":                       "harness:store_record_replace_member",
+		"id-epoch-stale-key-replay":                   "harness:store_record_replace_member",
+		"id-epoch-stale-locked":                       "harness:store_record_replace_member",
+		"id-epoch-stale-renew":                        "harness:store_record_replace_member",
+		"id-epoch-stale-wrong-kind":                   "harness:store_record_replace_member",
+		"st-migrate-format-4-acknowledgements":        "harness:store_record_replace_member",
+		"st-migrate-format-4-corrupt-acknowledgement": "harness:store_record_replace_member",
+		"st-format-2-binary-refuses-format-3":         "store",
+		"st-migrate-corrupt-identity-rollback":        "harness:configure_historical_store",
+		"st-migrate-format-2":                         "harness:configure_historical_store",
+		"st-migrate-format-3-unchanged":               "harness:file_inspect",
+		"st-migrate-legacy-approval":                  "harness:configure_historical_store",
+		"st-migrate-scoped-approval":                  "harness:configure_historical_store",
+		"commitment-create":                           "harness:store_record_members", // Commitments WP02: no bearer id in the operator's record.
+		"commitment-end":                              "harness:store_record_members", // Commitments WP03: no bearer id in the operator's withdraw.
+		"lead-absent":                                 "harness:store_record_members", // Commitments WP06: the absence record keeps its rule attribution.
 	}
 	dir := filepath.Join("..", "..", "..", "docs", "design", "slice-1-contracts")
 	pkg, findings := load.Load(dir)
@@ -162,14 +165,14 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		}
 	}
 	wantHistogram := map[string]int{
-		"harness:relay": 23, "harness:relay_reset_count": 7, "harness:fake_provider": 16,
+		"harness:relay": 23, "harness:relay_reset_count": 7, "harness:fake_provider": 17,
 		"store": 36, "harness:provider_handover": 2, "harness:proxy_start": 1,
 		"harness:rule_sweep_hold": 2, "harness:fault_injector": 1,
 		"harness:configure_historical_store": 4, "harness:file_inspect": 1,
-		"harness:migration_snapshot_inspect": 1, "harness:store_record_replace_member": 5,
+		"harness:migration_snapshot_inspect": 1, "harness:store_record_replace_member": 7,
 		"harness:store_record_members": 3,
 	}
-	if len(got) != 102 || !maps.Equal(histogram, wantHistogram) {
+	if len(got) != 105 || !maps.Equal(histogram, wantHistogram) {
 		t.Errorf("pending count %d, reason counts %v", len(got), histogram)
 	}
 }

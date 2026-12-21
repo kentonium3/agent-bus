@@ -2222,6 +2222,10 @@
                   {
                     "id": "d-example0000000000000000001",
                     "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
                   }
                 ]
               },
@@ -2232,14 +2236,104 @@
             "bind": {
               "/data/message/id": "m.role",
               "/data/message/sequence": "seq.role",
-              "/data/message/created_at": "t.role",
-              "/data/deliveries/0/id": "d.role.worker3"
+              "/data/message/created_at": "t.role"
             },
             "vars": {
               "/data/message/sender/agent": "other_lead.agent",
-              "/data/message/sender/session": "other_lead.session",
-              "/data/deliveries/0/recipient": "worker3.session"
-            }
+              "/data/message/sender/session": "other_lead.session"
+            },
+            "ignore": [
+              "/data/deliveries/0/id",
+              "/data/deliveries/0/recipient",
+              "/data/deliveries/1/id",
+              "/data/deliveries/1/recipient"
+            ]
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker3",
+              "--kind",
+              "question",
+              "--after",
+              "1",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv",
+            "/cli/argv/8": "template:{seq.direct}"
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [
+                        "example-project:worker"
+                      ],
+                      "subject": null,
+                      "body": "P: A qualified role wakes.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000001"
+              }
+            },
+            "bind": {
+              "/data/items/0/delivery/id": "d.role.worker3"
+            },
+            "vars": {
+              "/data/items/0/message/id": "m.role",
+              "/data/items/0/message/sequence": "seq.role",
+              "/data/items/0/message/created_at": "t.role",
+              "/data/items/0/message/sender/agent": "other_lead.agent",
+              "/data/items/0/message/sender/session": "other_lead.session",
+              "/scope/session": "worker3.session"
+            },
+            "exit": 0
           }
         },
         {
@@ -2345,6 +2439,18 @@
                   {
                     "id": "d-example0000000000000000001",
                     "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
                   }
                 ]
               },
@@ -2355,14 +2461,106 @@
             "bind": {
               "/data/message/id": "m.wide",
               "/data/message/sequence": "seq.wide",
-              "/data/message/created_at": "t.wide",
-              "/data/deliveries/0/id": "d.wide.worker3"
+              "/data/message/created_at": "t.wide"
             },
             "vars": {
               "/data/message/sender/agent": "other_lead.agent",
-              "/data/message/sender/session": "other_lead.session",
-              "/data/deliveries/0/recipient": "worker3.session"
-            }
+              "/data/message/sender/session": "other_lead.session"
+            },
+            "ignore": [
+              "/data/deliveries/0/id",
+              "/data/deliveries/0/recipient",
+              "/data/deliveries/1/id",
+              "/data/deliveries/1/recipient",
+              "/data/deliveries/2/id",
+              "/data/deliveries/2/recipient",
+              "/data/deliveries/3/id",
+              "/data/deliveries/3/recipient"
+            ]
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker3",
+              "--kind",
+              "question",
+              "--after",
+              "1",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv",
+            "/cli/argv/8": "template:{seq.role}"
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [],
+                      "subject": null,
+                      "body": "P: A program-wide send wakes.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000001"
+              }
+            },
+            "bind": {
+              "/data/items/0/delivery/id": "d.wide.worker3"
+            },
+            "vars": {
+              "/data/items/0/message/id": "m.wide",
+              "/data/items/0/message/sequence": "seq.wide",
+              "/data/items/0/message/created_at": "t.wide",
+              "/data/items/0/message/sender/agent": "other_lead.agent",
+              "/data/items/0/message/sender/session": "other_lead.session",
+              "/scope/session": "worker3.session"
+            },
+            "exit": 0
           }
         },
         {
@@ -2471,6 +2669,10 @@
                   {
                     "id": "d-example0000000000000000001",
                     "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
                   }
                 ]
               },
@@ -2481,14 +2683,104 @@
             "bind": {
               "/data/message/id": "m.note",
               "/data/message/sequence": "seq.note",
-              "/data/message/created_at": "t.note",
-              "/data/deliveries/0/id": "d.note.worker3"
+              "/data/message/created_at": "t.note"
             },
             "vars": {
               "/data/message/sender/agent": "other_lead.agent",
-              "/data/message/sender/session": "other_lead.session",
-              "/data/deliveries/0/recipient": "worker3.session"
-            }
+              "/data/message/sender/session": "other_lead.session"
+            },
+            "ignore": [
+              "/data/deliveries/0/id",
+              "/data/deliveries/0/recipient",
+              "/data/deliveries/1/id",
+              "/data/deliveries/1/recipient"
+            ]
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "message",
+              "read",
+              "--conversation",
+              "example-conv-worker3",
+              "--kind",
+              "note",
+              "--after",
+              "1",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "w3.conv",
+            "/cli/argv/8": "template:{seq.wide}"
+          },
+          "expect": {
+            "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "note",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [
+                        "example-project:worker"
+                      ],
+                      "subject": null,
+                      "body": "P: Notes wake regardless of group kind preferences.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000001"
+              }
+            },
+            "bind": {
+              "/data/items/0/delivery/id": "d.note.worker3"
+            },
+            "vars": {
+              "/data/items/0/message/id": "m.note",
+              "/data/items/0/message/sequence": "seq.note",
+              "/data/items/0/message/created_at": "t.note",
+              "/data/items/0/message/sender/agent": "other_lead.agent",
+              "/data/items/0/message/sender/session": "other_lead.session",
+              "/scope/session": "worker3.session"
+            },
+            "exit": 0
           }
         },
         {
@@ -3261,7 +3553,12 @@
                 "more": false
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -3287,21 +3584,22 @@
         },
         {
           "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 4
+            }
+          }
+        },
+        {
+          "harness": {
             "action": "fake_provider_assert",
             "args": {
-              "notifications_exact": [
-                {
-                  "line": "agent-bus: new deliveries are pending; run agent-bus message read.",
-                  "message": null,
-                  "meta": {
-                    "deliveries": "d-example0000000000000000001"
-                  }
-                }
-              ]
+              "notification_deliveries_include": "d-example0000000000000000001",
+              "notifications_mark": true
             }
           },
           "subst": {
-            "/harness/args/notifications_exact/0/meta/deliveries": "d.wake-stale.worker3"
+            "/harness/args/notification_deliveries_include": "d.wake-stale.worker3"
           }
         },
         {

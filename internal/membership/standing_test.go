@@ -300,62 +300,6 @@ func TestMintRechecksPresentedDigest(t *testing.T) {
 	}
 }
 
-func TestContinuityRechecksPresentedDigest(t *testing.T) {
-	s, store, base := joinStore(t)
-	intent, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
-	enableMint(s)
-	session := mustAcknowledge(t, s, store, base, intent.Intent.ID).Data.(map[string]any)["session"].(core.SessionView)
-	lease, err := contract.ParseTime(session.LeaseDeadline)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustUpdate(t, store, lease, func(tx *storage.Tx) error {
-		return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: session.ID})
-	})
-	policies := s.deps.Policies.(*fakePolicies)
-	original := policies.CurrentFunc
-	policies.CurrentFunc = func(tx *storage.Tx, project string) (core.PolicyView, bool, error) {
-		policy, ok, err := original(tx, project)
-		policy.RoleDigests["worker"] = exampleOtherHash
-		return policy, ok, err
-	}
-	continuity := op.Principal{Kind: op.Session, AgentID: base.AgentID, SessionID: session.ID, CredentialID: exampleID('c', 10)}
-	join := joinRequest("worker")
-	join["bearer_sha256"] = exampleOtherHash
-	pending, _ := mustJoin(t, s, store, continuity, 70, join)
-	if pending.Session != nil || pending.Intent.State != intentAck || *pending.Policy.(map[string]any)["digest"].(*string) != exampleOtherHash {
-		t.Fatalf("rejoin recheck = %#v", pending)
-	}
-	rep, _ := mustJoin(t, s, store, continuity, 71, join)
-	if rep.Intent.ID != pending.Intent.ID || rep.Session != nil {
-		t.Fatalf("retry changed pending rejoin: %#v", rep)
-	}
-	ack := ackRequest(pending.Intent.ID)
-	ack["digest"] = exampleOtherHash
-	if _, err := callMembership(t, store, base, exampleTime.Add(72*time.Second), s.acknowledge, ack); err != nil {
-		t.Fatal(err)
-	}
-	mustView(t, store, func(tx *storage.Tx) error {
-		r := readSession(t, s, tx, session.ID)
-		if r.State != "gone" {
-			t.Fatalf("base ack resumed session: %#v", r)
-		}
-		return nil
-	})
-	swaps := 0
-	s.deps.Credentials.(*fakeCredentials).ReplaceSessionFunc = func(_ *storage.Tx, old, hash string) (string, error) {
-		swaps++
-		if old != continuity.CredentialID || hash != exampleOtherHash {
-			t.Fatal("incorrect credential swap")
-		}
-		return exampleID('c', 11), nil
-	}
-	resumed, _ := mustJoin(t, s, store, continuity, 73, join)
-	if resumed.Session == nil || resumed.Session.ID != session.ID || resumed.Session.Incarnation != 2 || resumed.Intent.ID != pending.Intent.ID || swaps != 1 {
-		t.Fatalf("resumed session = %#v, swaps = %d", resumed, swaps)
-	}
-}
-
 func TestProgramStatusStanding(t *testing.T) {
 	s, store, _ := joinStore(t)
 	lease := exampleTime.Add(time.Minute)

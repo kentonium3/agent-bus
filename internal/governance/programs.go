@@ -102,17 +102,12 @@ func (s *Service) notifyProgramChange(c *op.Call, program ProgramView) error {
 		if err != nil {
 			return err
 		}
+		// Admitted recipients get the notice whatever their standing (AD-4, AD-5).
 		if !deadline.After(c.Now) {
 			continue
 		}
-		current, err := s.deps.ProgramStanding.Current(c.Tx, holder.Session)
-		if err != nil {
+		if _, err := s.deps.Notifier.PublishInstructionChanged(c.Tx, holder.Project, holder.Session, "program:"+program.ID, program.Digest); err != nil {
 			return err
-		}
-		if current {
-			if _, err := s.deps.Notifier.PublishInstructionChanged(c.Tx, holder.Project, holder.Session, "program:"+program.ID, program.Digest); err != nil {
-				return err
-			}
 		}
 	}
 	return nil

@@ -1669,7 +1669,7 @@
       "id": "program-floors",
       "title": "Program floors are configured, visible to members through program.status, and omitting them restores the floor-free digest",
       "cites": [
-        "D95"
+        "D104"
       ],
       "steps": [
         {

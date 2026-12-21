@@ -32,8 +32,8 @@ Joining is a *join intent*: a separate record that walks a conversation through 
 1. **Project or role.** The agent picks a project and role from the offered choices.
 2. **Workspace.** The operator maps the conversation's workspace to the project, unless a mapping already exists.
 3. **Approval.** The operator approves the join, only if the role needs approval.
-4. **Acknowledgement.** The agent reads the role's instructions and acknowledges their exact digest. This creates the session, in state idle, mints its session credential and closes the intent as joined.
-5. **Channel.** The agent confirms its wake channel by running `agent-bus attach` with the nonce from the channel's prompt (see [collaboration](collaboration.md)).
+4. **Acknowledgement.** The agent reads the role's instructions and acknowledges their exact digest. This creates the session, in state idle, mints its session credential and closes the intent as joined. This first acknowledgement is required; later ones are advisory (see [standing](#where-definitions-live)).
+5. **Channel.** The agent confirms its wake channel by running `agent-bus attach` with the nonce from the channel's prompt. Each wake-channel process sends at most one such prompt (see [collaboration](collaboration.md#wake)).
 6. **Ready.** The wake channel reports the session ready. Nothing more to do.
 
 If an intent is cancelled, expires or is superseded, `enroll advance` offers `restart` to begin a new one.
@@ -52,26 +52,33 @@ If an intent is cancelled, expires or is superseded, `enroll advance` offers `re
 | `retired` | The retire deadline passed, or the session was removed. |
 
 - **Lease.** A live session holds a lease. `agent-bus session refresh` and successful reads renew it (`internal/membership`).
+- **Timers.** The project's expiry settings (lease, heartbeat, observation interval, retirement and stall windows) are operational data, not instructions. Every refresh response and every continuity rejoin carries the project's current `expiry`, and the wake channel's supervisor picks up any change within one heartbeat, without an acknowledgement.
 - **Expiry.** When the lease expires, the manager's sweeper runs the membership rule: the session becomes gone, every claim it holds on leased work becomes stalled, and its pending work is flagged `assignee_gone`. At the retire deadline it becomes retired (`internal/membership`, `internal/manager`). Leaving (`session leave`) or being removed has the same effect on the session's claims and pending work.
-- **Rejoin.** Only a gone session, before its retire deadline, can rejoin. It keeps its identity: the state returns to idle, the incarnation goes up by one, the session credential is rotated, and the instructions are shown again if the digest changed since the last acknowledgement.
+- **Rejoin.** Only a gone session, before its retire deadline, can rejoin. It keeps its identity: the state returns to idle, the incarnation goes up by one and the session credential is rotated. A stale acknowledgement does not hold up the rejoin: the session resumes, the rejoin itself never marks the acknowledgement current, and the session is reminded to re-acknowledge. Approval, workspace, role and credential checks still apply.
 - **Server restart.** The store is durable, so a restart loses nothing. At startup the server catches up overdue deadlines, raises every live lease to at least now plus one lease period, and republishes open alerts (`internal/api`, `internal/membership`). A session does not go gone just because the server was down.
 
 ## Where definitions live
 
 ![Definitions flow from the charter export and program directives, through governance plan and publish, to sessions that acknowledge the exact digest; a new digest marks older acknowledgements stale.](diagrams/d-where-definitions-live.svg)
 
-*A session acts only under the digest it has acknowledged.*
+*A session acknowledges the exact digest; in a project a stale acknowledgement only triggers reminders, while program send, reply and history need a current program acknowledgement.*
 
 **One compiled source.** A project's definition comes from one source, the Spec Kitty charter export: the project, its roles with their instructions and grants, and exceptions. Export versions 1 and 2 are accepted; version 2 adds exceptions and programs. A *role pack* is not a separate source: its content travels inside the export's role instructions. Program directives are a second input, set with `agent-bus program configure` (operator) and read through `agent-bus governance inspect` with a program scope (`internal/governance`).
 
 **Compile, then publish.**
 - `agent-bus governance plan` compiles the source and reports a digest.
 - `agent-bus governance publish` publishes it, but only with the approved digest and the expected revision, so a stale plan cannot overwrite a newer one.
-- Digests are SHA-256 over canonical JSON. The *effective digest* is per role and folds in the exceptions that are still in force.
+- Digests are SHA-256 over canonical JSON. There are two kinds:
+  - The *project digest* covers the whole published policy, timers included. It is what the operator approves and `publish` checks, so the approval still binds the timers.
+  - The *acknowledgement digest* is per role and leaves out `expiry`. The *effective digest* is the acknowledgement digest with the exceptions that are still in force folded in. A publish that changes only timers changes no acknowledgement digest, so nobody is told their instructions changed.
 
-**Acknowledge the exact digest.** A session reads its instructions with `agent-bus governance inspect` and acknowledges the exact current digest. When a new digest is published, older acknowledgements become stale and each live session gets one `instruction_changed` message per new digest (`internal/governance`, `internal/membership`, `internal/messaging`).
+**Acknowledge the exact digest.** A session reads its instructions with `agent-bus governance inspect` and acknowledges the exact current effective digest. When a new effective digest is published, older acknowledgements become stale and each live session gets one `instruction_changed` message per new digest (`internal/governance`, `internal/membership`, `internal/messaging`). Program directives have their own digest, which holds no timers.
 
-**Standing.** A session with a current acknowledgement has *standing*. Without it, sends, replies, `work assign`, `work begin`, `work defer`, `work finish` and program access are refused with `acknowledgement_required`. The session re-reads and re-acknowledges to recover.
+**Standing is advisory in a project.** A session whose acknowledgement matches the current effective digest has *current* standing; otherwise it is *stale*. A stale project acknowledgement blocks no messaging or work: the session can still send, reply, assign, begin, defer and finish work, it stays eligible for assignment (the roster marks it with the note `acknowledgement_not_current`), and every message addressed to it reaches its inbox. Instead, each successful authenticated read by a stale session carries the warning `acknowledgement_stale`, `agent-bus session status` lists each stale scope with its exact inspect command under `stale_acknowledgements`, and the wake channel adds one reminder line per stale scope to its notification. The seat inspects and re-acknowledges on its own, while it keeps working. Grants are still checked from the current policy, so a stale session gains no authority. One exception remains: capacity proposals (`capacity request` and `capacity read`) still refuse a stale session with `acknowledgement_required` until it re-acknowledges ([#250](../../issues/250)).
+
+**Program participation is separate.** A program acknowledgement gates only the caller of program send, reply and history: a session whose program acknowledgement is stale is refused with `acknowledgement_required`, and `data.stale` names the session, role and scope. Receiving is not gated by acknowledgement: a direct send reaches the addressed session, a qualified role (`<project>:<role>`) reaches that role's other admitted holders, and a send without `to` reaches every other admitted session, whatever its program or project standing (see [collaboration](collaboration.md#program-messaging)).
+
+**The format 4 upgrade.** Leaving timers out changed how the acknowledgement digest is computed, so the store migration from format 3 to format 4 marks every project acknowledgement stale once and keeps its old digest; program acknowledgements are unchanged. After the upgrade, expect one "instructions changed" wave: nothing blocks, and each seat re-acknowledges on its own.
 
 **Grants.** A role's grants are drawn from: `send`, `respond`, `assign`, `roster`, `remove`, `work`, `observe`, `wake` and `reconcile`.
 
@@ -88,7 +95,7 @@ A work request has two separate states. Keep them apart:
 | **Obligation** | `open`, `completed`, `failed`, `cancelled` | Whether the requested work is still owed, and its outcome. |
 | **Delivery consumption** | `pending`, `leased`, `stalled`, `acknowledged`, `withdrawn` | Where the request's delivery to the assignee stands. The diagram shows pending, leased and stalled; a closed obligation's delivery is acknowledged (finish) or withdrawn (cancel). |
 
-**Assigning.** Only `agent-bus work assign` creates an obligation. Only the project's current lead, holding the `assign` grant, may assign. A lead cannot assign to itself, and the assignee must be eligible (the same view `agent-bus project roster` shows) (`internal/messaging`, `internal/governance`, `internal/roster`).
+**Assigning.** Only `agent-bus work assign` creates an obligation. Only the project's current lead, holding the `assign` grant, may assign. A lead cannot assign to itself, and the assignee must be eligible (the same view `agent-bus project roster` shows; a stale acknowledgement on either side does not prevent it) (`internal/messaging`, `internal/governance`, `internal/roster`).
 
 **The commands** (`internal/messaging`):
 
@@ -128,4 +135,4 @@ Read next: [collaboration](collaboration.md), how sessions talk and hand off wor
 
 ---
 
-Describes main at 267fc8d9.
+Describes main at 267fc8d9, with acknowledgement standing, timers, rejoin and channel confirmation updated for the seat-lifecycle defects mission ([issue 225](../../../issues/225)).

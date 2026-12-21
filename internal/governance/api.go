@@ -59,7 +59,6 @@ type ProgramHolder struct {
 
 type ProgramStanding interface {
 	ProgramHolders(tx *storage.Tx, programID string) ([]ProgramHolder, error)
-	Current(tx *storage.Tx, sessionID string) (bool, error)
 }
 
 // Notifier commits the message in the same transaction as the policy and standing.

@@ -95,6 +95,10 @@
                         "$ref": "urn:agent-bus:contract:common:1#/$defs/session_view"
                       }
                     ]
+                  },
+                  "expiry": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/expiry",
+                    "description": "Required on a result whose session is non-null (a continuity rejoin): the project's current published expiry, served without an acknowledgement (D103)."
                   }
                 },
                 "required": [
@@ -103,7 +107,22 @@
                   "policy",
                   "session"
                 ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "if": {
+                  "properties": {
+                    "session": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "session"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "expiry"
+                  ]
+                }
               },
               {
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/discard_result"

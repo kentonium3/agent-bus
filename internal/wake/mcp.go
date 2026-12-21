@@ -50,19 +50,26 @@ func (p mcpPeer) send(ctx context.Context, line outputLine) bool {
 
 // notify requires identifier meta keys (letters, digits and underscore).
 func (p mcpPeer) notify(ctx context.Context, content string, meta map[string]string) bool {
+	_, written := p.post(ctx, content, meta)
+	return written
+}
+
+// post reports whether the writer accepted the line and whether it was
+// written before ctx ended; an accepted line may still be written later.
+func (p mcpPeer) post(ctx context.Context, content string, meta map[string]string) (accepted, written bool) {
 	line := outputLine{
 		message: rpcMessage{Version: "2.0", Method: launcher.ClaudeCode{}.ChannelMethod(),
 			Params: map[string]any{"content": content, "meta": meta}},
 		written: make(chan struct{}),
 	}
 	if !p.send(ctx, line) {
-		return false
+		return false, false
 	}
 	select {
 	case <-line.written:
-		return true
+		return true, true
 	case <-ctx.Done():
-		return false
+		return true, false
 	}
 }
 

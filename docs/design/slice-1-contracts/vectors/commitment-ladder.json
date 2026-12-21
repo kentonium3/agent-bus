@@ -5837,6 +5837,18 @@
                   "incarnation": 2,
                   "seat": null,
                   "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 600,
+                  "commitment_window_seconds": 8,
+                  "commitment_unresponsive_windows": 1
                 }
               },
               "next_step": null,
@@ -6326,6 +6338,18 @@
                   "incarnation": 3,
                   "seat": null,
                   "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 600,
+                  "commitment_window_seconds": 8,
+                  "commitment_unresponsive_windows": 1
                 }
               },
               "next_step": null,
@@ -6731,6 +6755,18 @@
                   "incarnation": 3,
                   "seat": null,
                   "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 600,
+                  "commitment_window_seconds": 8,
+                  "commitment_unresponsive_windows": 1
                 }
               },
               "next_step": null,

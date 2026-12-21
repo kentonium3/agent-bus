@@ -89,8 +89,9 @@ func (s *Service) evaluate(tx *storage.Tx, now time.Time, role core.RoleEntry, o
 		opts.Capability != "" && !slices.Contains(agent.CapabilitiesDeclared, opts.Capability) {
 		reasons = append(reasons, "requirement_unmet")
 	}
+	// Project acknowledgement never excludes (AD-4); the lead sees it as a note.
 	if !current {
-		reasons = append(reasons, "acknowledgement_not_current")
+		view.Notes = []string{"acknowledgement_not_current"}
 	}
 	return view, reasons, nil
 }

@@ -225,7 +225,7 @@ func (a *smokeAllocation) lock(t *testing.T) func() {
 func (a *smokeAllocation) apply(t *testing.T, version string, scoped bool, code contract.Code) (envelope, string) {
 	t.Helper()
 	a.requireAllocation(t)
-	release := a.release(t, version, 3, a.head)
+	release := a.release(t, version, storage.CurrentFormat, a.head)
 	flags := []string{"--install-root", a.rootDir, "--source", release.dir, "--sha256", release.pin}
 	if scoped {
 		flags = append(flags, "--root", a.root)

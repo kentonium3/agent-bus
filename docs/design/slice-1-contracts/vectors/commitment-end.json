@@ -2361,7 +2361,7 @@
               "operation": "commitment.withdraw",
               "status": "refused",
               "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this write.",
+              "message": "The current instructions must be acknowledged before this operation.",
               "data": null,
               "next_step": {
                 "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
@@ -2400,7 +2400,7 @@
               "operation": "commitment.keep",
               "status": "refused",
               "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this write.",
+              "message": "The current instructions must be acknowledged before this operation.",
               "data": null,
               "next_step": {
                 "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",

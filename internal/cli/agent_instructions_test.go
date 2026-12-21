@@ -94,7 +94,7 @@ func checkInstructionCommands(t testing.TB, name string, doc []byte) (count int)
 		"<SEQ>", "1",
 		"<N>", "10",
 		"<S>", "30",
-		"<WAKE>", "wake.json",
+		"<WAKE>", "wake.json", "<DIR>", "/work",
 		"<CM>", "cm-"+strings.Repeat("a", 26),
 		"<SEAT>", "example-seat",
 		"<REF>", "example-ref",

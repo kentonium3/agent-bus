@@ -12,6 +12,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
@@ -106,7 +107,7 @@ func TestInstallRollbackRehearsal(t *testing.T) {
 		work := r.seedWork(t)
 		r.installPrevious(t)
 
-		update := r.release(t, "0.5.0", 3, format3)
+		update := r.release(t, "0.5.0", storage.CurrentFormat, format3)
 		args, digest := r.applyArgs(t, update)
 		r.installer.run(t, "apply format-3 release", 0, contract.CodeRestartRequired, args...)
 		journal := r.journal(t, digest, "install.apply", contract.CodeRestartRequired)
@@ -117,7 +118,7 @@ func TestInstallRollbackRehearsal(t *testing.T) {
 		sendInstallRehearsalMessage(t, r.lead, newKey, work.body, false)
 		stopRehearsal(t, r.server)
 		stamp, err := migrate.ReadStamp(r.root)
-		if err != nil || stamp.Format != 3 || stamp.Generation <= journal.Migration.GenerationAfter {
+		if err != nil || stamp.Format != storage.CurrentFormat || stamp.Generation <= journal.Migration.GenerationAfter {
 			t.Fatal("expected a committed write after the migration")
 		}
 

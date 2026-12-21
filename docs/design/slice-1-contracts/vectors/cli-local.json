@@ -1326,7 +1326,8 @@
       "cites": [
         "NFR-001",
         "NFR-002",
-        "FR-002"
+        "FR-002",
+        "D101"
       ],
       "steps": [
         {
@@ -1555,7 +1556,8 @@
       "title": "Resume preserves the wake file conversation and switches only the selector",
       "cites": [
         "NFR-001",
-        "FR-003"
+        "FR-003",
+        "D101"
       ],
       "steps": [
         {
@@ -1795,7 +1797,8 @@
       "title": "A group-readable wake configuration is refused without printing a launch line",
       "cites": [
         "FR-006",
-        "NFR-002"
+        "NFR-002",
+        "D101"
       ],
       "steps": [
         {
@@ -1927,6 +1930,294 @@
             "templates": {
               "/data/path": "{root}.launch/wake.json"
             }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cl-launch-workspace-source",
+      "title": "Launch print never uses the current directory: unknown and missing workspaces refuse without a launch line, and a recorded workspace is reused unverified when the bus cannot be asked",
+      "cites": [
+        "FR-007",
+        "D83",
+        "D101"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "make_dir",
+            "args": {
+              "path": "/example/path",
+              "mode": "0700"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}.launch"
+          }
+        },
+        {
+          "harness": {
+            "action": "fake_provider",
+            "args": {
+              "version": "1.0.0"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "configure",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--hat",
+              "example-hat",
+              "--machine",
+              "example-machine-operator",
+              "--trust-root-file",
+              "/example/path",
+              "--operator-bearer-file",
+              "/example/path",
+              "--connect",
+              "localhost:1",
+              "--provider-program",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/10": "trust_root_file",
+            "/cli/argv/12": "operator_bearer_file",
+            "/cli/argv/14": "relay.connect",
+            "/cli/argv/16": "provider.program"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "config_file": "/example/path",
+                "origin": "https://bus.example.test:8443",
+                "hat": "example-hat",
+                "machine": "example-machine-operator"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/config_file"
+            ]
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "launch.wakefile"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "refused",
+              "code": "workspace_unknown",
+              "message": "No workspace is recorded for this seat, and the current directory is never used.",
+              "data": null,
+              "next_step": {
+                "text": "Re-run with --workspace naming the seat's workspace directory.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/path",
+              "--workspace",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "launch.wakefile",
+            "/cli/argv/6": "missing.root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "refused",
+              "code": "workspace_missing",
+              "message": "The seat's workspace is not an existing directory.",
+              "data": {
+                "path": "/example/path"
+              },
+              "next_step": {
+                "text": "Restore the directory at data.path, or re-run with --workspace naming the seat's workspace.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/path": "missing.root"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/path",
+              "--workspace",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "launch.wakefile",
+            "/cli/argv/6": "workspace.dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "conversation_ref": "00000000-0000-4000-8000-000000000012",
+                "mode": "new",
+                "wake_config_file": "/example/path",
+                "workspace": "/example/path",
+                "executable": "/example/path",
+                "argv": [
+                  "--session-id",
+                  "00000000-0000-4000-8000-000000000012",
+                  "--strict-mcp-config",
+                  "--mcp-config",
+                  "/example/path",
+                  "--dangerously-load-development-channels",
+                  "server:agent-bus"
+                ],
+                "command": "example command"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/workspace": "workspace.dir",
+              "/data/executable": "provider.program",
+              "/data/argv/1": "launch.conv",
+              "/data/argv/4": "launch.wakefile"
+            },
+            "ignore": [
+              "/data/command"
+            ],
+            "bind": {
+              "/data/conversation_ref": "launch.conv",
+              "/data/wake_config_file": "launch.wake"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/path",
+              "--resume",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "launch.wakefile"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "conversation_ref": "00000000-0000-4000-8000-000000000012",
+                "mode": "resume",
+                "wake_config_file": "/example/path",
+                "workspace": "/example/path",
+                "executable": "/example/path",
+                "argv": [
+                  "--resume",
+                  "00000000-0000-4000-8000-000000000012",
+                  "--strict-mcp-config",
+                  "--mcp-config",
+                  "/example/path",
+                  "--dangerously-load-development-channels",
+                  "server:agent-bus"
+                ],
+                "command": "example command"
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "workspace_unverified",
+                  "message": "The bus could not be asked for this seat's workspace; the workspace recorded in the wake configuration was used unverified."
+                }
+              ],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/workspace": "workspace.dir",
+              "/data/executable": "provider.program",
+              "/data/conversation_ref": "launch.conv",
+              "/data/argv/1": "launch.conv",
+              "/data/argv/4": "launch.wakefile",
+              "/data/wake_config_file": "launch.wake"
+            },
+            "ignore": [
+              "/data/command"
+            ]
           }
         }
       ]

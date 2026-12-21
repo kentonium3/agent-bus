@@ -40,7 +40,7 @@ func TestFreshStoreHasEpochBeforeFirstCallback(t *testing.T) {
 		return nil
 	})
 	meta := migrationMeta(t, root)
-	if meta.IdentityEpoch != 1 || meta.FormatVersion != 3 || meta.Generation != 1 {
+	if meta.IdentityEpoch != 1 || meta.FormatVersion != storage.CurrentFormat || meta.Generation != 1 {
 		t.Fatalf("fresh metadata = %+v", meta)
 	}
 }
@@ -90,7 +90,7 @@ func TestFormat3RetrySnapshotsCommittedFormat2(t *testing.T) {
 	dest := filepath.Join(root, "snapshots")
 	fault := errors.New("injected second-step failure")
 	commits := 0
-	first, err := migrate(t.Context(), root, 3, dest, 3, registered(), checkpoints{beforeCommit: func() error {
+	first, err := migrate(t.Context(), root, 3, dest, storage.CurrentFormat, registered(), checkpoints{beforeCommit: func() error {
 		commits++
 		if commits == 2 {
 			return fault
@@ -209,9 +209,9 @@ func TestFormat3RewritesEveryIdentityRowAndPreservesIndexes(t *testing.T) {
 		!reflect.DeepEqual(after["credential_by_hash"], before["credential_by_hash"]) {
 		t.Fatal("credential hash index changed, including the retired reservation")
 	}
-	store, err := storage.Open(root, Families(), storage.Options{ReadOnly: true})
-	must(t, err)
-	must(t, store.Close())
+	must(t, offline(root, false, func(store *storage.MigrationStore, format int) error {
+		return store.StrictReopen(format, nil)
+	}))
 }
 
 func identityRows(t *testing.T, root string) map[string][]stoppedstore.Record {
@@ -264,7 +264,7 @@ func TestFormat3CorruptionRollsBackRewrittenRowAndRendersCLIRefusal(t *testing.T
 	exit := cli.MainWithHandlers([]string{"controller", "migrate", "--root", root, "--json"}, nil, &out, io.Discard, cli.Handlers{
 		"controller.migrate": func(ctx context.Context, opts map[string]string, _ io.Reader) (contract.Result, error) {
 			var err error
-			result, err = migrate(ctx, opts["root"], 3, dest, 3, syntheticSteps(t, steps...), checkpoints{})
+			result, err = migrate(ctx, opts["root"], 3, dest, 3, syntheticSteps(t, steps[:2]...), checkpoints{})
 			return contract.Result{}, err
 		},
 	})
@@ -324,10 +324,10 @@ func TestFormat3OI56MigrationAndStrictReopen(t *testing.T) {
 	root := format2Fixture(t, seedOI56)
 	dest := filepath.Join(root, "snapshots")
 	start := time.Now()
-	result, err := Migrate(root, 3, dest)
+	result, err := Migrate(root, storage.CurrentFormat, dest)
 	elapsed := time.Since(start)
 	must(t, err)
-	if result.FromVersion != 2 || result.ToVersion != 3 || assertMigrationSnapshot(t, result, 2).LastSequence != 5000 {
+	if result.FromVersion != 2 || result.ToVersion != storage.CurrentFormat || assertMigrationSnapshot(t, result, 2).LastSequence != 5000 {
 		t.Fatalf("migration = %+v", result)
 	}
 

@@ -31,7 +31,7 @@ func (s *Service) workOps() []op.Op {
 	return []op.Op{
 		{Name: "work.assign", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "assign", OK: 201, Shape: assignShape, Handle: s.assign},
 		{Name: "work.begin", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: activityPolicy, Grant: "work", OK: 200, Shape: beginShape, Handle: s.begin, Replay: s.replayBegin},
-		{Name: "work.defer", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: activityPolicy, Grant: "work", OK: 200, Shape: deferShape, Handle: s.deferWork, Replay: s.replayDefer},
+		{Name: "work.defer", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: activityPolicy, Grant: "work", OK: 200, Shape: deferShape, Handle: s.deferWork},
 		{Name: "work.finish", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: activityPolicy, Grant: "work", OK: 201, Shape: finishShape, Handle: s.finish},
 		{Name: "work.cancel", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "assign", OK: 200, Shape: cancelShape, Handle: s.cancel},
 		{Name: "work.read", Method: "GET", Bearers: op.Session, Owner: "messaging", Policy: readPolicy, OK: 200, Shape: workReadShape, Handle: s.readWork},
@@ -65,9 +65,6 @@ func (s *Service) assign(c *op.Call) (contract.Result, error) {
 	}
 	if !currentLead {
 		return contract.Result{}, leadRequired
-	}
-	if err := s.requireStanding(c); err != nil {
-		return contract.Result{}, err
 	}
 	if request.Assignee == caller.ID {
 		return contract.Result{}, contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": "/assignee", "reason": "self_address"})
@@ -151,9 +148,6 @@ type beginRequest struct {
 func (s *Service) begin(c *op.Call) (contract.Result, error) {
 	var request beginRequest
 	if err := json.Unmarshal(c.Body, &request); err != nil {
-		return contract.Result{}, err
-	}
-	if err := s.requireStanding(c); err != nil {
 		return contract.Result{}, err
 	}
 	d, err := s.recipientDelivery(c, request.Delivery)
@@ -308,9 +302,6 @@ func (s *Service) finish(c *op.Call) (contract.Result, error) {
 		Evidence               json.RawMessage
 	}
 	if err := json.Unmarshal(c.Body, &request); err != nil {
-		return contract.Result{}, err
-	}
-	if err := s.requireStanding(c); err != nil {
 		return contract.Result{}, err
 	}
 	id := c.Principal.SessionID

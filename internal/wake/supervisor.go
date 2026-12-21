@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -31,7 +31,8 @@ type supervisor struct {
 	client         attachClient
 	conversation   string
 	launch         string
-	nonceDeadline  time.Time
+	confirm        channelConfirmation       // process-local; survives rejoins (AD-9)
+	timers         atomic.Pointer[intervals] // the live binding's current timers (AD-10)
 	second         time.Duration
 	now            func() time.Time
 	peer           mcpPeer
@@ -153,6 +154,11 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			session, policy, nonce, needsBind = sessionView{}, nil, "", true
 			useCurrentChallenge = true
 		}
+		// A refresh, a continuity rejoin and any other join that returns a
+		// session carry the project's current timers (AD-10, D103).
+		if current := replyExpiry(reply); current != nil {
+			policy = current
+		}
 		if session.ID == "" {
 			if reply.Code != contract.CodeOK {
 				return reply.Code
@@ -182,6 +188,9 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 					return contract.CodeResponseInvalid
 				}
 				session = joined.Session
+				if current := replyExpiry(refresh); current != nil {
+					policy = current
+				}
 			}
 		}
 		if session.Seat != nil {
@@ -223,6 +232,21 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 	if reply.Code != contract.CodeOK || reply.Status != "ok" || reply.Operation != "session.join" ||
 		json.Unmarshal(reply.Data, &joined) != nil || joined.Intent.State != "awaiting_acknowledgement" && !s.approvalPending(joined) {
 		return reply, ""
+	}
+	if reply.Replayed && joined.Intent.State == "awaiting_acknowledgement" {
+		// A waiting receipt saved before D97: the replay settled it and kept
+		// the pending bearer. Present it once and exit 2 (acknowledge, then
+		// restart attach to complete the rotation). The notice is bounded like
+		// the terminal report; if it stalls, stderr still gets the command.
+		ctx, cancel := context.WithTimeout(parent, terminalNoticeSeconds*s.second)
+		defer cancel()
+		code := s.continuityWait(ctx, reply)
+		if code == "" && parent.Err() == nil {
+			s.log.write("the project policy changed. Acknowledge it, then restart attach.\n" +
+				s.continuityCommand(joined.Intent.ID, joined.Policy.Digest))
+			code = contract.CodeAcknowledgementRequired
+		}
+		return cli.Reply{}, code
 	}
 	deadline, err := contract.ParseTime(joined.Intent.Deadline)
 	if err != nil || !s.continuityPending(joined) || joined.Intent.Scope == nil {
@@ -647,59 +671,70 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 	ctx, cancel := context.WithCancel(ctx)
 	s.peer.tools.bind(ctx)
 	defer s.peer.tools.bind(nil)
-	var workers sync.WaitGroup
+	failures := make(chan contract.Code)
+	changes := make(chan expiry)
+	var heartbeat, poll, readiness *worker
 	defer func() {
 		cancel()
-		workers.Wait()
+		for _, w := range []*worker{heartbeat, poll, readiness} {
+			if w != nil {
+				w.stop()
+			}
+		}
 	}()
-	failures := make(chan contract.Code)
-	workers.Go(func() { s.heartbeat(ctx, timing, failures) })
+	startHeartbeat := func(timing intervals) {
+		heartbeat = startWorker(ctx, func(ctx context.Context) { s.heartbeat(ctx, timing, failures, changes) })
+	}
+	startHeartbeat(timing)
+	current := timing // a copy: timing changes below
+	s.timers.Store(&current)
+	defer s.timers.Store(nil)
+	if !s.confirm.checked && nonce != "" && session.launch == "" {
+		s.confirm.handle = nonce // the enrolment nonce is the outstanding handle
+	}
+	// The server launch challenge proves this binding; it is re-read after
+	// every binding and never prompts (AD-9, D102).
+	var challenge string
+	if session.launch != "" {
+		var code contract.Code
+		if challenge, code = s.launchChallenge(ctx, session, timing.heartbeat); code != "" {
+			return code
+		}
+	}
 
 	var preferences preferenceCache
-	var readiness *worker
-	confirmation := channelConfirmation{handle: nonce}
-	check := func(initial bool) contract.Code {
+	check := func(timing intervals) {
 		candidate, found, err := s.local.TakeNonce(s.conversation)
 		if err != nil {
 			s.log.write("could not read the channel confirmation candidate.")
 		}
-		expired := session.launch != "" && confirmation.handle != "" && !time.Now().Before(s.nonceDeadline)
-		if found && err == nil && !expired && matchesNonce(confirmation.handle, candidate) &&
-			(session.launch == "" || confirmation.challenge != "") {
-			challenge := confirmation.challenge
-			confirmation = channelConfirmation{}
-			if readiness == nil {
+		if found && err == nil {
+			s.confirm.answer(candidate)
+		}
+		if s.confirm.confirmed {
+			s.confirm.checked = true
+			if readiness == nil && (session.launch == "" || challenge != "") {
 				readiness = startWorker(ctx, func(ctx context.Context) {
 					s.printWakesFor(ctx, session.ID, &preferences)
 					s.readiness(ctx, session, timing, challenge)
 				})
 			}
-		} else if initial || expired {
-			// A non-matching answer was already removed by TakeNonce and is
-			// discarded. Prompts go out only on the first check of each live
-			// attachment and on launch-bound expiry (agent-bus#192, D93). Neither
-			// can follow a confirmation, which clears the handle, so no reporter
-			// is running here.
-			var code contract.Code
-			confirmation, code = s.challenge(ctx, session, initial && session.currentChallenge, timing.heartbeat)
-			return code
+		} else if !s.confirm.checked {
+			// The process's one prompt (D102), unless this check accepted the
+			// outstanding enrolment nonce. A binding that ends before the
+			// prompt is sent leaves it to the next binding's first check.
+			s.confirm.handle = s.prompt(ctx)
+			s.confirm.checked = s.confirm.handle != "" || ctx.Err() == nil
 		}
-		return ""
 	}
-	defer func() {
-		if readiness != nil {
-			readiness.stop()
-		}
-	}()
-	if code := check(true); code != "" {
-		return code
-	}
+	check(timing)
 	if err := s.client.RecoverHandoverConfirms(ctx); err != nil {
 		s.log.write("could not recover handover confirmations.")
 	}
-	pollCtx, stopPoll := context.WithCancel(ctx)
-	defer stopPoll()
-	workers.Go(func() { s.poll(pollCtx, session, timing, failures, &preferences) })
+	// The poller lives for the whole binding: it keeps the presented and
+	// hinted deliveries, and reads changed timers through s.timers.
+	initial := timing
+	poll = startWorker(ctx, func(ctx context.Context) { s.poll(ctx, session, initial, failures, &preferences) })
 	// Confirmation is a local file handoff and is independent of refresh.
 	ticker := time.NewTicker(s.second / 4)
 	defer ticker.Stop()
@@ -709,10 +744,24 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 			return ""
 		case code := <-failures:
 			return code
-		case <-ticker.C:
-			if code := check(false); code != "" {
-				return code
+		case next := <-changes:
+			// Changed timers (AD-10): stop heartbeat and readiness before their
+			// replacements start, so no heartbeat doubles; a restarted readiness
+			// reporter reports at once, so no report is dropped. The poller
+			// keeps running and picks the new timers up from s.timers.
+			for _, w := range []*worker{heartbeat, readiness} {
+				if w != nil {
+					w.stop()
+				}
 			}
+			heartbeat, readiness = nil, nil
+			timing = s.makeIntervals(next)
+			current := timing
+			s.timers.Store(&current)
+			startHeartbeat(timing)
+			check(timing)
+		case <-ticker.C:
+			check(timing)
 		}
 	}
 }

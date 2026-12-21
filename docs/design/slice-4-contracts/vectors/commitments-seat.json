@@ -735,7 +735,7 @@
       "title": "The roster shows each eligible candidate's active owned commitments as a fact, and only those",
       "cites": [
         "FR-013",
-        "D95"
+        "D104"
       ],
       "ci": true,
       "steps": [

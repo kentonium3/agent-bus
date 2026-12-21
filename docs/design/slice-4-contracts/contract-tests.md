@@ -33,8 +33,8 @@ the one with a roster-eligible owner (commitments WP07).
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `commitment-create-seat` | The lead and the seated member itself create commitments owned by a configured seat, and the owner's live session is the seat's bound session in create and read, with the stored record metadata; a seat configured for another project, named by the lead or by the operator, is the same `/owner_seat` `unknown` refusal as an absent seat | `ok`, `request_invalid` | FR-002, FR-012, D95 |
-| `roster-commitments` | The lead's roster shows the seated worker2 with `commitments` holding the active commitment its seat owns, the unseated worker with no `commitments` member, and no member on any candidate after the owner keeps it | `ok` | FR-013, D95 |
+| `commitment-create-seat` | The lead and the seated member itself create commitments owned by a configured seat, and the owner's live session is the seat's bound session in create and read, with the stored record metadata; a seat configured for another project, named by the lead or by the operator, is the same `/owner_seat` `unknown` refusal as an absent seat | `ok`, `request_invalid` | FR-002, FR-012, D104 |
+| `roster-commitments` | The lead's roster shows the seated worker2 with `commitments` holding the active commitment its seat owns, the unseated worker with no `commitments` member, and no member on any candidate after the owner keeps it | `ok` | FR-013, D104 |
 
 ## A seat-launched worker: readiness, hold epochs and case G
 
