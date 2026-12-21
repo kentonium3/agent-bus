@@ -332,7 +332,8 @@
         "- 2026-12-21T12:43:16Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – T044: three-platform acceptance relies on the final feat/seat-lifecycle-defects -> main PR CI (lead ruling m-e6vm156r2vcef977y75bk1rxio item 2; marked done now per lead m-eanhwptg4povvl5nebi94m1uoe). Local evidence: validate 0 errors on slices 1/4/4a/5/6, vectorgate slice-1 357 and slice-4a 29, go test ./... 39 ok. CI run IDs are added to the hand-in and PR body when green; fix forward if red.",
         "- 2026-12-21T13:18:13Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3228338 – out-of-map: the messaging.Standing dependency and 2 vacuous tests deleted (600b4f11), lead m-eanhwptg4povvl5nebi94m1uoe. Row 20 fell back to existing real-server coverage TestSeatLifecycleReopensAndFences (red when the challenge check is skipped) plus TestLaunchDeadlinesAndRejoinsKeepOnePrompt and attach-wrong-nonce; composed test is too large (seat reservation, launch proof, dispatch, separate clocks)",
         "WP10 a2961c9e + 600b4f11",
-        "- 2026-12-21T13:56:31Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3858880 – out-of-map: docs/diagrams/d-where-definitions-live.svg footer no longer claims stale project standing blocks writes (D96), review r1 (e2c61cec)"
+        "- 2026-12-21T13:56:31Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=3858880 – out-of-map: docs/diagrams/d-where-definitions-live.svg footer no longer claims stale project standing blocks writes (D96), review r1 (e2c61cec)",
+        "Round 2: e2c61cec"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
