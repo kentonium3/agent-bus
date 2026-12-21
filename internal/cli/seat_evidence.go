@@ -33,14 +33,27 @@ func (c *Client) lockLaunchWithin(id string, wait time.Duration) (string, func()
 	return path, func() { _ = release() }, nil
 }
 
+// A terminal target names the dispatch account and tmux endpoint. The
+// attended target is the invoking terminal and has neither.
 type launchTarget struct {
 	Account       string `json:"account"`
 	SwitchProgram string `json:"switch_program"`
 	Endpoint      string `json:"endpoint"`
+	Backend       string `json:"backend,omitempty"`
 }
 
+func (p launchTarget) MarshalJSON() ([]byte, error) {
+	if p.Backend == "attended" {
+		return json.Marshal(map[string]string{"backend": p.Backend})
+	}
+	type terminal launchTarget
+	return json.Marshal(terminal(p))
+}
+
+func (p *launchTarget) attended() bool { return p != nil && p.Backend == "attended" }
+
 func (p *launchTarget) matches(child launcher.Child) bool {
-	return p != nil && p.Endpoint != "" && p.Account == child.Account && p.SwitchProgram == child.SwitchProgram
+	return p.attended() || p != nil && p.Endpoint != "" && p.Account == child.Account && p.SwitchProgram == child.SwitchProgram
 }
 
 type dispatchEnd struct {
@@ -62,10 +75,11 @@ type hostedTurn struct {
 }
 
 var hostedID = &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1}
+var launchTargetShape = object(optional("account", str), optional("switch_program", str), optional("endpoint", hostedID), optional("backend", str))
 var launchJournalShape = versioned(object(
 	contract.RequiredMember("launch_id", str), contract.RequiredMember("attempt", attemptRef), contract.RequiredMember("hold_epoch", integer),
 	contract.RequiredMember("dispatch_end", nullable(object(contract.RequiredMember("outcome", str), contract.RequiredMember("observed_at", str)))),
-	optional("target", object(contract.RequiredMember("account", str), contract.RequiredMember("switch_program", str), contract.RequiredMember("endpoint", hostedID))),
+	optional("target", launchTargetShape), optional("pid", integer), optional("process_start", hostedID), optional("boot_id", hostedID),
 	optional("hosted_create", object(contract.RequiredMember("command_id", hostedID), contract.RequiredMember("thread_id", hostedID),
 		contract.RequiredMember("environment_id", hostedID), contract.RequiredMember("target_fingerprint", hexDigest), contract.RequiredMember("request_sha256", hexDigest))),
 	optional("hosted_turn", object(contract.RequiredMember("command_id", hostedID), contract.RequiredMember("message_id", hostedID))),
@@ -80,6 +94,10 @@ type launchJournal struct {
 	Target     *launchTarget `json:"target,omitempty"`
 	Hosted     *hostedCreate `json:"hosted_create,omitempty"`
 	HostedTurn *hostedTurn   `json:"hosted_turn,omitempty"`
+	// The provider's identity after a completed dispatch; terminal journals record the boot only.
+	PID          int    `json:"pid,omitempty"`
+	ProcessStart string `json:"process_start,omitempty"`
+	BootID       string `json:"boot_id,omitempty"`
 }
 
 func readDispatchJournal(path, id string) (launchJournal, error) {
@@ -89,7 +107,8 @@ func readDispatchJournal(path, id string) (launchJournal, error) {
 		return journal, err
 	}
 	if bad := contract.Refuse(contract.CodeRecordCorrupt); decodeMachine(raw, launchJournalShape, &journal, bad) != nil || journal.ID != id || journal.Epoch < 0 ||
-		journal.Hosted != nil && (journal.Target != nil || journal.End != nil) {
+		journal.Hosted != nil && (journal.Target != nil || journal.End != nil) ||
+		journal.Target != nil && !journal.Target.attended() && (journal.Target.Backend != "" || journal.Target.Endpoint == "") {
 		return launchJournal{}, bad
 	}
 	if journal.End != nil {
@@ -111,6 +130,9 @@ func (j launchJournal) dispatchEvidence(launch seatLaunch) string {
 	return "unknown"
 }
 
+// Tests substitute a denied probe, which no unprivileged fixture can produce.
+var probeProvider = launcher.ProcessIdentity.Probe
+
 var hostedEvidenceHook func(context.Context, string, ProvisioningTuple, launchJournal, bool, bool) (string, launcher.Observation)
 
 func observeLaunch(ctx context.Context, child launcher.Child, mode string, view seatView, journal launchJournal, root string, bus ProvisioningTuple) (string, launcher.Observation) {
@@ -119,6 +141,19 @@ func observeLaunch(ctx context.Context, child launcher.Child, mode string, view 
 		return hostedEvidenceHook(ctx, root, bus, journal, mode == "--stop", redeemed)
 	}
 	dispatch, pin := journal.dispatchEvidence(*view.Launch), journal.Target
+	if pin.attended() {
+		// The journal identifies the provider itself, so this needs no launcher.
+		// A journal without an identity (outstanding, or written before the
+		// upgrade) probes as unknown and never releases the launch.
+		identity := launcher.ProcessIdentity{PID: journal.PID, Start: journal.ProcessStart, Boot: journal.BootID}
+		if mode == "--stop" {
+			return dispatch, identity.Stop()
+		}
+		return dispatch, probeProvider(identity)
+	}
+	if boot := launcher.BootID(); journal.BootID != "" && boot != "" && !launcher.SameBoot(journal.BootID, boot) {
+		return dispatch, launcher.Absent // A detached provider cannot outlive its boot.
+	}
 	if view.Backend != "hosted" && pin.matches(child) {
 		result := invokeSeatChild(child, ctx, mode, launcher.ChildInput{
 			ID: view.Launch.ID, Seat: view.ID, Machine: view.Machine, Endpoint: pin.Endpoint,
@@ -165,7 +200,7 @@ func (run *writeRun) consentCommand(ctx context.Context, root string, child laun
 		return ""
 	}
 	journal, _ := readDispatchJournal(path, id)
-	if _, process := observeLaunch(ctx, child, "--probe", view, journal, root, run.store.tuple()); process != launcher.Alive {
+	if _, process := observeLaunch(ctx, child, "--probe", view, journal, root, run.store.tuple()); process != launcher.Alive || journal.Target.attended() {
 		return ""
 	}
 	return child.AttachCommand(seat, id, journal.Target.Endpoint)

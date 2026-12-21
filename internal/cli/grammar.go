@@ -110,7 +110,11 @@ func parseArgs(args []string) (invocation, *contract.Refusal) {
 			choices++
 		}
 	}
-	if len(inv.oneOf) > 0 && choices != 1 {
+	// A start with no mode decides it; both pins come together or not at all.
+	if (inv.values["launch"] == nil) != (inv.values["epoch"] == nil) {
+		return inv, usage(inv.command)
+	}
+	if len(inv.oneOf) > 0 && choices != 1 && !(inv.operation == "seat.start" && choices == 0) {
 		if inv.operation == "session.remove" && choices == 0 {
 			return inv, contract.Refuse(contract.CodeConfirmationRequired)
 		}
@@ -194,7 +198,9 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		value := values[0]
 		switch o.name {
 		case "conversation":
-			req.Conversation = value
+			if inv.operation != "seat.configure" { // There it is the seat's recorded conversation, not a credential scope.
+				req.Conversation = value
+			}
 		case "root":
 			req.Root = value
 		}

@@ -99,22 +99,8 @@ func (a *launchAccount) startProvider(ctx context.Context, terminal launcher.Ter
 	if err := a.initializeProfile(local, store, input); err != nil {
 		return err
 	}
-	dir := launchMaterial(local, input.ID)
-	if err := ensureDirectory(dir, "config"); err != nil {
-		return err
-	}
-	if err := platform.WriteAtomic(filepath.Join(dir, "proof"), []byte(input.Proof), 0600); err != nil {
-		return err
-	}
-	binary, err := os.Executable()
+	config, err := writeLaunchMaterial(local, input)
 	if err != nil {
-		return err
-	}
-	config := filepath.Join(dir, "mcp.json")
-	raw := jsonValue(map[string]any{"mcpServers": map[string]any{"agent-bus": map[string]any{
-		"command": binary, "args": []string{"attach", "--launch-id", input.ID, "--conversation", input.Conversation}, "env": map[string]string{},
-	}}})
-	if err := platform.WriteAtomic(config, raw, 0600); err != nil {
 		return err
 	}
 	spec, err := launcher.ProviderLaunch(input, provider, config)
@@ -125,6 +111,27 @@ func (a *launchAccount) startProvider(ctx context.Context, terminal launcher.Ter
 	spec.Environment = []string{"HOME=" + os.Getenv("HOME"), "XDG_CONFIG_HOME=" + home, "XDG_STATE_HOME=" + home}
 	_, err = terminal.Start(ctx, spec)
 	return err
+}
+
+// writeLaunchMaterial stores the launch proof and the private MCP config
+// under the profile's config directory. Both backends use it.
+func writeLaunchMaterial(local *Local, input launcher.ChildInput) (string, error) {
+	dir := launchMaterial(local, input.ID)
+	if err := ensureDirectory(dir, "config"); err != nil {
+		return "", err
+	}
+	if err := platform.WriteAtomic(filepath.Join(dir, "proof"), []byte(input.Proof), 0600); err != nil {
+		return "", err
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	config := filepath.Join(dir, "mcp.json")
+	raw := jsonValue(map[string]any{"mcpServers": map[string]any{"agent-bus": map[string]any{
+		"command": binary, "args": []string{"attach", "--launch-id", input.ID, "--conversation", input.Conversation}, "env": map[string]string{},
+	}}})
+	return config, platform.WriteAtomic(config, raw, 0600)
 }
 
 func launchProfile(terminal launcher.Terminal, bus ProvisioningTuple, title string) *Local {

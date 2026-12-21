@@ -186,7 +186,7 @@
         "D110",
         "C-3"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -214,7 +214,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check."
     },
     {
       "id": "entry-mode",
@@ -1835,7 +1835,7 @@
         "D110",
         "C-3"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -1853,7 +1853,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check."
     }
   ]
 }

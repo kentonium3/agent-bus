@@ -17,12 +17,12 @@ import (
 var invokeSeatChild = launcher.Child.Invoke
 
 var seatCommands = []command{
-	define("seat.configure", post, operatorBearer, 200, true, "seat:SEAT project:P role:R machine:M backend:B provider:V [workspace:P] [remove]", ""),
+	define("seat.configure", post, operatorBearer, 200, true, "seat:SEAT project:P role:R machine:M backend:B provider:V [workspace:P] [autostart] [role-approval] [conversation:C] [remove]", ""),
 	define("seat.pause", post, operatorBearer, 200, true, "seat:SEAT [release]", ""),
 	define("seat.report", post, operatorBearer, 200, true, "seat:SEAT launch-id:L hold-epoch:N [dispatch:D] [process:P]", ""),
 	define("seat.status", get, sessionOrOperatorBearer, 200, false, "seat:SEAT [conversation:C]", ""),
-	define("seat.start", post, operatorBearer, 200, true, "[seat:SEAT] [project:P] [role:R] [new] [resume]", "new resume"),
-	define("session.stop", post, operatorBearer, 200, true, "seat:SEAT", ""),
+	define("seat.start", post, operatorBearer, 200, true, "[seat:SEAT] [project:P] [role:R] [new] [resume] [launch:L] [epoch:N]", "new resume"),
+	define("session.stop", post, operatorBearer, 200, true, "seat:SEAT [launch:L] [epoch:N]", ""),
 }
 
 func init() {
@@ -55,6 +55,10 @@ type seatView struct {
 	Hold                                         bool
 	Launch                                       *seatLaunch `json:"reservation"`
 	Bound                                        string      `json:"bound_session"`
+	// The start decision reads these. A server before format 6 sends none of them.
+	Session      string          `json:"session_state"`
+	Conversation string          `json:"conversation_ref"`
+	Reach        json.RawMessage `json:"reach"`
 }
 
 type seatData struct {
@@ -136,7 +140,7 @@ func (c *Client) chooseSeat(ctx context.Context, w writeCommand, mode string) (s
 	for _, item := range menu.Choices {
 		s := item.Seat
 		label := fmt.Sprintf("%s / %s / %s (%s)", s.Project, s.Role, s.ID, s.Machine)
-		command := "agent-bus start --seat " + s.ID + " --" + mode
+		command := "agent-bus start --seat " + s.ID + mode
 		choices = append(choices, seatChoice{item.Number, label, &command, "operator"})
 		if w.Stderr != nil {
 			fmt.Fprintf(w.Stderr, "%d. %s\n", item.Number, label)

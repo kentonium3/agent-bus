@@ -94,12 +94,12 @@ func TestCommandTable(t *testing.T) {
 		"program.status conversation program",
 		"identity.renew conversation",
 		"identity.list",
-		"seat.configure seat project role machine backend provider workspace remove",
+		"seat.configure seat project role machine backend provider workspace autostart role-approval conversation remove",
 		"seat.pause seat release",
 		"seat.report seat launch-id hold-epoch dispatch process",
 		"seat.status seat conversation",
-		"seat.start seat project role new resume",
-		"session.stop seat",
+		"seat.start seat project role new resume launch epoch",
+		"session.stop seat launch epoch",
 	}
 	if len(rows) != len(commands) {
 		t.Fatalf("got %d commands, want %d", len(commands), len(rows))

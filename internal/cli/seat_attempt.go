@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -41,23 +44,47 @@ func (run *writeRun) startChildInput(view seatView, mode string) launcher.ChildI
 		Title: launcher.SeatTitle(view.Project, view.Role, view.Machine, view.ID)}
 }
 
+// seatWrite runs a start or stop. When the bus refuses a resume that the
+// decision chose, its reason decides between a fresh start and leaving the seat.
 func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
+	reply, err := c.seatAttempt(ctx, w)
+	if err == nil && w.Options[decidedOption] != "" && w.Options["resume"] != "" && reply.Code == contract.CodeNotMember {
+		return c.refusedResume(ctx, w, reply)
+	}
+	return reply, err
+}
+
+func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error) {
 	cmd, _ := commandFor(w.Request.Operation)
 	run, cfg, err := c.writeTarget(ctx, cmd, optionalString(w.Request.Root), "", w.Stderr)
 	if err != nil {
 		return Reply{}, err
 	}
 	ref, key := w.Options["attempt"], ""
+	child := seatChild(cfg)
+	var planned *seatView // The seat as the start decision read it.
+	if ref == "" && w.Request.Operation == "seat.start" {
+		if w.Options["seat"] == "" {
+			flag := "" // A plain start decides its own mode.
+			for _, mode := range []string{"new", "resume"} {
+				if w.Options[mode] != "" {
+					flag = " --" + mode
+				}
+			}
+			seat, reply, err := c.chooseSeat(ctx, w, flag)
+			if err != nil || seat == "" {
+				return reply, err
+			}
+			w.Options["seat"] = seat
+		}
+		var reply Reply
+		if planned, reply, err = c.planStart(ctx, w, child, run.store.tuple()); err != nil || reply.Code != "" {
+			return reply, err
+		}
+	}
 	mode := "new"
 	if w.Options["resume"] != "" {
 		mode = "resume"
-	}
-	if ref == "" && w.Request.Operation == "seat.start" && w.Options["seat"] == "" {
-		seat, reply, err := c.chooseSeat(ctx, w, mode)
-		if err != nil || seat == "" {
-			return reply, err
-		}
-		w.Options["seat"] = seat
 	}
 	if ref == "" {
 		key, err = w.key(cmd)
@@ -82,10 +109,9 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 	defer unlock()
 	a, err := c.local.readAttempt(ref)
 	initial := errors.Is(err, os.ErrNotExist) && key != ""
-	child := seatChild(cfg)
 	if initial {
 		run.attempt = attemptRecord{Version: 1, Ref: ref, Operation: w.Request.Operation, Key: key, Created: contract.FormatTime(c.clock.Now()), Scope: attemptScope{Origin: cfg.Origin}}
-		if reply, err := run.prepareSeatWrite(ctx, w, child, mode); err != nil || reply.Code != "" {
+		if reply, err := run.prepareSeatWrite(ctx, w, child, mode, planned); err != nil || reply.Code != "" {
 			return reply, err
 		}
 	} else if err != nil {
@@ -180,6 +206,9 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 	if proofErr != nil && run.attempt.Dispatch == nil {
 		return Reply{}, proofErr
 	}
+	if proof.Target.attended() && run.attempt.Dispatch == nil {
+		return run.attendSeat(ctx, w, reserved, reply.Data, proof, unlock)
+	}
 	result, err := run.dispatchSeat(ctx, w.Request.Root, child, reserved, intent.Seat, proof)
 	// Stop and status use the launch lock. Neither needs the attempt lock.
 	unlock()
@@ -189,17 +218,27 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 	return run.waitSeat(ctx, w.Request.Root, child, reserved, intent.Seat, initial)
 }
 
-func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child launcher.Child, mode string) (Reply, error) {
+func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child launcher.Child, mode string, planned *seatView) (Reply, error) {
 	c := run.client
 	seat := w.Options["seat"]
-	status, view, err := seatStatus(ctx, c, w.Request.Root, seat)
-	if err != nil || status.Code != contract.CodeOK {
-		return seatReplyFor(status, w.Request.Operation), err
+	var view seatView
+	if planned != nil {
+		view = *planned
+	} else {
+		status, read, err := seatStatus(ctx, c, w.Request.Root, seat)
+		if err != nil || status.Code != contract.CodeOK {
+			return seatReplyFor(status, w.Request.Operation), err
+		}
+		view = read
 	}
+	var err error
 	body := map[string]json.RawMessage{"schema_version": jsonValue(1), "seat": jsonValue(seat)}
 	if w.Request.Operation == "session.stop" {
 		if view.Launch == nil {
 			return Reply{}, contract.Refuse(contract.CodeNotFound)
+		}
+		if err := pinMismatch(w, view); err != nil {
+			return Reply{}, err
 		}
 		// Pin the launch before a local side effect, even if the command is retried.
 		addSeatEvidence(body, view, "unknown", launcher.Unknown)
@@ -216,7 +255,20 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 		return Reply{}, nil
 	}
 	target := launchTarget{Account: child.Account, SwitchProgram: child.SwitchProgram}
-	if view.State == "vacant" && !view.Hold && view.Workspace != "" {
+	if view.Backend == "attended" {
+		// The provider runs as the invoking user, so the checks run here too.
+		target = launchTarget{Backend: "attended"}
+		cfg, err := c.local.ReadConfig()
+		if err != nil {
+			return Reply{}, err
+		}
+		if _, err := exec.LookPath(cfg.ProviderProgram); err != nil {
+			return Reply{}, launcher.MissingProgram("provider", "")
+		}
+		if view.Workspace != "" && !launcher.CheckWorkspace(view.Workspace) {
+			return Reply{}, contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": "workspace", "path": view.Workspace})
+		}
+	} else if view.State == "vacant" && !view.Hold && view.Workspace != "" {
 		target.Endpoint, err = checkStart(ctx, child, run.startChildInput(view, mode))
 		if err != nil {
 			return Reply{}, err
@@ -237,9 +289,13 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 		return Reply{}, unsafeLocation("attempts")
 	}
 	body["mode"], body["launch_proof_sha256"] = jsonValue(mode), jsonValue(sha256Hex([]byte(proof)))
+	if pin := w.Options["launch"]; pin != "" { // The server refuses a start whose pins have moved (C-4).
+		epoch, _ := strconv.Atoi(w.Options["epoch"])
+		body["launch_id"], body["hold_epoch"] = jsonValue(pin), jsonValue(epoch)
+	}
 	// A starting launch reports busy without a probe. Waiting on its local
 	// dispatch lock would serialize a competitor behind that dispatch.
-	if view.State == "ready" && view.Launch != nil && !view.Hold {
+	if view.State == "ready" && view.Launch != nil && !view.Hold && view.Backend != "attended" {
 		path, unlock, err := c.lockLaunch(view.Launch.ID)
 		if err != nil {
 			return Reply{}, err
@@ -337,6 +393,9 @@ func (run *writeRun) dispatchSeat(ctx context.Context, root string, child launch
 		return Reply{}, nil
 	}
 	journal.End = &dispatchEnd{dispatch, contract.FormatTime(c.clock.Now())}
+	if dispatch == "completed" {
+		journal.BootID = launcher.BootID()
+	}
 	if err := platform.WriteAtomic(path, jsonValue(journal), 0600); err != nil {
 		return Reply{}, err
 	}
@@ -351,6 +410,85 @@ func (run *writeRun) dispatchSeat(ctx context.Context, root string, child launch
 	// even when this report fails. The waiter resolves that receipt.
 	_, _ = c.sendSeatReport(ctx, root, view, dispatch, probe)
 	return Reply{}, nil
+}
+
+// attendSeat runs the provider in the invoking terminal (AD-2). The launch
+// lock covers the fence, the launch material and the outstanding journal. It
+// is released before the provider starts, so probes and stops never wait on
+// a running provider.
+func (run *writeRun) attendSeat(ctx context.Context, w writeCommand, launch seatLaunch, reserved json.RawMessage, proof startProof, unlockAttempt func()) (Reply, error) {
+	c, a, root := run.client, &run.attempt, w.Request.Root
+	path, unlock, err := c.lockLaunch(launch.ID)
+	if err != nil {
+		return Reply{}, err
+	}
+	unlock = sync.OnceFunc(unlock)
+	defer unlock()
+	status, view, err := seatStatus(ctx, c, root, w.Options["seat"])
+	if err != nil || status.Code != contract.CodeOK {
+		return seatReplyFor(status, a.Operation), err
+	}
+	_, journalErr := platform.ReadOwnerFile(path)
+	if dispatchFence(view, launch.ID, proof.Epoch) != contract.CodeOK || !errors.Is(journalErr, os.ErrNotExist) {
+		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus seat status --seat " + view.ID)
+	}
+	journal := launchJournal{Version: 1, ID: launch.ID, Attempt: a.Ref, Epoch: proof.Epoch, Target: &proof.Target}
+	if err := platform.WriteAtomic(path, jsonValue(journal), 0600); err != nil {
+		return Reply{}, err
+	}
+	a.Dispatch = &dispatchJournal{launch.ID, "dispatching"}
+	if err := c.record(a, a.State); err != nil {
+		return Reply{}, err
+	}
+	input := run.startChildInput(view, launch.Mode)
+	input.ID, input.Conversation, input.Proof = launch.ID, launch.Conversation, proof.Proof
+	var spec launcher.Launch
+	cfg, err := c.local.ReadConfig()
+	if err == nil {
+		var config string
+		if config, err = writeLaunchMaterial(c.local, input); err == nil {
+			spec, err = launcher.ProviderLaunch(input, cfg.ProviderProgram, config)
+		}
+	}
+	unlock()
+	var provider *launcher.Foreground
+	if err == nil {
+		fmt.Fprintf(w.Stderr, "agent-bus: seat %s is reserved as launch %s. Confirm the dev-channels prompt if the provider shows it.\n", view.ID, launch.ID)
+		stdin, stdout, stderr := attendedHandles()
+		provider, err = launcher.StartForeground(spec, stdin, stdout, stderr)
+	}
+	// The completed journal names the provider, not this launcher, so the
+	// evidence survives if the launcher is killed while the provider runs.
+	journal.End = &dispatchEnd{"abandoned", contract.FormatTime(c.clock.Now())}
+	process := launcher.Absent
+	if err == nil {
+		journal.End.Outcome, process = "completed", launcher.Alive
+		journal.PID, journal.ProcessStart, journal.BootID = provider.Identity.PID, provider.Identity.Start, provider.Identity.Boot
+		a.Dispatch.State = "dispatched"
+	}
+	if _, unlock, lockErr := c.lockLaunch(launch.ID); lockErr == nil {
+		_ = platform.WriteAtomic(path, jsonValue(journal), 0600)
+		unlock()
+	}
+	_ = c.record(a, a.State)
+	unlockAttempt()
+	_, _ = c.sendSeatReport(ctx, root, view, journal.End.Outcome, process)
+	if err != nil {
+		return Reply{}, launcher.MissingProgram("provider", "")
+	}
+	provider.Wait()
+	// A known exit takes the pinned explicit stop, even under a current lease.
+	// An interrupt reached the provider too; it must not cancel the stop.
+	stop := writeCommand{Request: Request{Operation: "session.stop", Root: root}, Stderr: w.Stderr,
+		Options: map[string]string{"seat": view.ID, "launch": launch.ID, "epoch": strconv.Itoa(view.Epoch)}}
+	stopped, err := c.seatWrite(context.WithoutCancel(ctx), stop)
+	if err != nil || stopped.Code != contract.CodeOK {
+		return seatReplyFor(stopped, a.Operation), err
+	}
+	var start, end struct{ Seat, Launch json.RawMessage }
+	_, _ = json.Unmarshal(reserved, &start), json.Unmarshal(stopped.Data, &end)
+	return Reply{Operation: a.Operation, Code: contract.CodeOK,
+		Data: jsonValue(map[string]any{"outcome": "attended", "seat": end.Seat, "launch": start.Launch})}, run.recordSeatSettlement()
 }
 
 func (run *writeRun) waitSeat(ctx context.Context, root string, child launcher.Child, launch seatLaunch, seat string, initial bool) (Reply, error) {
