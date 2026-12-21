@@ -31,7 +31,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Contracts C-1 to C-17 and D110 at ba16d1d9. Five vectors are active with 'Expected red until WPnn.' notes for the coverage gate; 26 are held back with ci: false. Two out-of-map edits approved by the lead.",
-        "Changes requested, round 1 (Fable 5.2): R1-1 slice-5 enums, R1-2 literal; notes R1-3 to R1-10"
+        "Changes requested, round 1 (Fable 5.2): R1-1 slice-5 enums, R1-2 literal; notes R1-3 to R1-10",
+        "Round 2 at e6edd175: R1-1 to R1-10 folded, slice-5 enums per lead ruling"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
