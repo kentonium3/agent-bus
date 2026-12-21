@@ -37,16 +37,16 @@
       "wp": null
     },
     "#234": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Contract in WP01 (d204015d); behaviour in WP03.",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
-      "wp": null
+      "title": "attach --channel-nonce cannot report a stale or unconsumed answer",
+      "verdict": "in-mission",
+      "wp": "WP03"
     },
     "#241": {
       "evidence_ref": "<link or commit>",
