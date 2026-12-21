@@ -16,7 +16,7 @@ Code read on `main` at `080b8822`, 2026-12-21.
 
 ## R3. How long to wait
 
-- **Decision**: Until the join intent expires (lead ruling, 2026-12-21). If the expiry is unknown, until 1800 seconds after the record was created.
+- **Decision**: Until the join intent expires (lead ruling, 2026-12-21). If no source knows the expiry, until 1800 seconds after the record was created (accepted by the lead, 2026-12-21).
 - **Rationale**: The expiry is 1800 seconds in the code default and in the live project policy. `join` tracks it from earlier replies. A restarted `attach` gets only a plain conflict, without the intent.
 - **Alternatives considered**: Storing the expiry with the pending credential needs a change to that file's format for a rare case.
 
@@ -34,10 +34,24 @@ Code read on `main` at `080b8822`, 2026-12-21.
 
 ## R6. Relation to D106 (attach-bounds)
 
-- **Finding**: From the attach-bounds branch at `c5b7c12a`: its 60-second limit covers only the provider handshake, counted from taking the conversation lock. The join loop starts after the handshake. The two limits never run together.
-- **Status**: awaiting confirmation from the attach-bounds owner, together with the file name `attach/<C>.wait`. Known names there: `<C>.nonce`, `<C>.submission`, `<C>.<id>.receipt`.
+- **Finding**: Its 60-second limit covers only the provider handshake, counted from taking the conversation lock. The join loop starts after the handshake. The two limits never run together.
+- **Status**: confirmed by the attach-bounds owner on 2026-12-21, against the branch at `c5b7c12a` (bus message `m-wdi1qwjjm6n8xlys7ylu62s8uk`). `attach/<C>.wait` does not clash with its files, which are in the `channel` directory.
 
 ## R7. Evidence for the defect
 
 - With the acknowledgement's reply delayed by 2.5 seconds, three scenarios fail with exit 2 `state_conflict`: `requirement_drop`, `approval_after_demotion` and `role_selection_hands_off_pin`. A 2.5-second local write stall fails the same three and `slot_loss_and_same_scope_offer`.
 - Unmodified code passed 158 of 158 local runs. No real stall was measured at the moment of a failure.
+
+## R8. Post-plan review
+
+Codex gpt-6.2-astra, high effort, read-only, 2026-12-21, on the plan at `9d1f9b01`. The plan was written by Claude Opus 5.6. Verdict: changes requested.
+
+| Finding | Disposition |
+|---|---|
+| `enroll advance` can delete the recovery record | Confirmed with a throwaway test: lost reply, then a busy or interrupted replay, leaves no session and no record; the control case recovers. Filed: https://github.com/kentonium3/agent-bus/issues/270 |
+| The conflict can be about a newer intent than the pin, and a long wait can hide a newer intent | Accepted. The effective intent is found first |
+| A restart can ignore a deadline that is known | Accepted. Four sources in order. Saving the deadline when the intent is first received was not adopted, because the lead accepted the fallback |
+| Wake status can show another profile's wait, or one that just ended | Accepted. Profile checks added; all conditions repeated after the second probe |
+| The slice 4a schema governs the `wake status` response | Accepted |
+| The regression tests could pass on unfixed code | Accepted. Tests are ordered by events and assert survival past the old grace period |
+| Notes on the final read, filtering, probes, notification delivery, expiry text, missing assertions and the D113 check | Accepted |

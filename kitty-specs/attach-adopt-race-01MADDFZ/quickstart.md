@@ -3,7 +3,7 @@
 Run from the repository root.
 
 1. Focused tests:
-   `go test ./internal/platform ./internal/cli ./internal/wake`
+   `go test ./internal/platform ./internal/cli ./internal/wake`, then the new tests in them with `-count=20`
 2. Acceptance tests with forced delays:
    `go test ./internal/api -run 'Attach' -count=20`
 3. Contract and size gates:

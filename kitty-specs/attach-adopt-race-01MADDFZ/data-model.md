@@ -9,8 +9,7 @@
 | `operation` | must be `governance.acknowledge` |
 | `state` | not `settled` and not `discarded` |
 | `scope.origin`, `scope.conversation_ref` | must match this `attach` |
-| `scope.session` | must be empty (a first join) |
-| `intent.body.intent` | must be the pinned join intent |
+| `intent.body.intent` | must be the effective pinned intent |
 | `created_at` | picks the newest; base of the fallback deadline |
 
 ## Wait file (new)
@@ -30,11 +29,11 @@ It holds no state field, because a stored state could be out of date.
 
 | State | Condition |
 |---|---|
-| none | no wait file, or `attach` lock free, or deadline passed, or record finished |
+| none | no wait file, `attach` lock free, deadline passed, record finished, session saved, or the join belongs to another profile |
 | `saving` | record unfinished, attempt lock held |
 | `needs_action` | record unfinished, attempt lock free |
 
-`attach` requires two free checks at least 1 second apart before it notifies. `wake status` probes the same way before it answers `needs_action`.
+`attach` requires two free checks at least 1 second apart before it notifies. `wake status` does the same, then repeats every condition before it answers `needs_action`.
 
 ```mermaid
 stateDiagram-v2
@@ -48,5 +47,6 @@ stateDiagram-v2
 ## Invariants
 
 - A saved session always wins over the record.
+- A wait file on disk belongs to the process that holds the conversation lock: `attach` removes any older one right after taking the lock.
 - `attach` never writes to the journal and never sends an acknowledgement.
 - At most one notification per record in one `attach` process.

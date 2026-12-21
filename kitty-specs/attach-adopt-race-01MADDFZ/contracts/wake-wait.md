@@ -1,10 +1,10 @@
 # Contract: showing the wait
 
-Recorded under freeze row D113. The normative text goes into `docs/design/slice-1-contracts/`.
+Recorded under freeze row D113. The normative text goes into `docs/design/slice-4a-contracts/` (the `wake status` response) and `docs/design/slice-1-contracts/` (the code, `attach` and the wait file).
 
 ## `agent-bus wake status --conversation C`
 
-New local answer, given only where the command would otherwise refuse with `credential_missing`. Nothing is sent to the bus.
+New local answer, given only where the command would otherwise refuse with `credential_missing` because the conversation has no saved session. Nothing is sent to the bus.
 
 Code `acknowledgement_unsettled`: refused, exit 2, retry true, no HTTP mapping.
 
@@ -14,14 +14,14 @@ Code `acknowledgement_unsettled`: refused, exit 2, retry true, no HTTP mapping.
   "operation": "wake.status",
   "status": "refused",
   "code": "acknowledgement_unsettled",
-  "message": "The acknowledgement for this conversation is not saved on this machine yet.",
+  "message": "The acknowledgement for this conversation is not finished on this machine.",
   "data": {
     "conversation_ref": "C",
     "state": "needs_action",
     "deadline": "2026-12-21T23:30:00.000Z"
   },
   "next_step": {
-    "text": "Run the command to finish saving the acknowledgement. attach continues by itself.",
+    "text": "Run the command if one is given. Otherwise wait. attach continues by itself.",
     "command": "agent-bus governance acknowledge --attempt REF"
   },
   "warnings": [],
@@ -29,17 +29,17 @@ Code `acknowledgement_unsettled`: refused, exit 2, retry true, no HTTP mapping.
 }
 ```
 
-With `"state": "saving"`, `next_step.command` is null and the text says to wait and check again.
+With `"state": "saving"`, `next_step.command` is null. The text is the same, because the catalogue has one text per code.
 
 ## Channel notification
 
 Sent once per unfinished acknowledgement, only in the "needs action" state.
 
-- Content: `agent-bus: the acknowledgement was sent, but its session is not saved on this machine. Run: agent-bus governance acknowledge --attempt REF`
+- Content: `agent-bus: the acknowledgement for this conversation is not finished on this machine. Run: agent-bus governance acknowledge --attempt REF`
 - `meta`: `code` (`acknowledgement_unsettled`), `conversation`, `deadline`, `command`. All are strings.
 
 The same text goes to stderr.
 
 ## Exit at the deadline
 
-Code `state_conflict`, exit 2, as today. The diagnostic names the replay command.
+Code `state_conflict`, exit 2, as today. The terminal channel report and the diagnostic name the replay command.
