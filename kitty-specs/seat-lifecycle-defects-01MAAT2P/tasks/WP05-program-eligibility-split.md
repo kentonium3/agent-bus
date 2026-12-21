@@ -8,6 +8,9 @@ requirement_refs:
 planning_base_branch: feat/seat-lifecycle-defects
 merge_target_branch: feat/seat-lifecycle-defects
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-lifecycle-defects. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-lifecycle-defects unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-seat-lifecycle-defects-01MAAT2P
+base_commit: 52c9e26cf3bb54969cfc0e3417c211bc6c5b3678
+created_at: '2026-12-21T02:15:47.250259+00:00'
 subtasks: [T020, T021, T022, T023, T024]
 phase: Phase 2 — Server behaviour (parallel after WP01)
 agent: claude
