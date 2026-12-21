@@ -111,6 +111,10 @@ func bearerJoin(_ *stubServer) http.HandlerFunc {
 				"lease_deadline": deadline, "retire_deadline": nil, "incarnation": session.incarnation,
 				"seat": nil, "last_notified_at": nil,
 			},
+			// D103: a joined session carries the project's expiry.
+			"expiry": map[string]int{"session_lease_seconds": 90, "heartbeat_seconds": 2, "retirement_seconds": 300,
+				"observation_interval_seconds": 2, "handover_lease_seconds": 30, "join_intent_seconds": 90,
+				"launch_join_seconds": 90, "stall_not_begun_seconds": 180},
 		}
 		// The stub conveys the minted value over its TLS connection only.
 		w.Header().Set(bearerReplacement, session.bearer)

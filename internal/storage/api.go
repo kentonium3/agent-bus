@@ -21,7 +21,7 @@ type Family struct {
 	Name     string // qualified by owner, as owner/family
 	Kind     FamilyKind
 	Shape    *contract.Shape
-	Additive bool // May be absent in older stores; never set for a frozen format-3 family.
+	Additive bool // May be absent in older stores; never set for a frozen format-3 or earlier family.
 }
 type Meta struct {
 	RecordMeta

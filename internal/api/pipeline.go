@@ -136,6 +136,16 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 				return err
 			}
 		}
+		if get && call.Principal.Kind == op.Session && h.app.Membership != nil {
+			// D99: a successful read by a stale session carries the fixed reminder.
+			stale, err := h.app.Membership.StaleAcknowledgements(call.Tx, call.Principal.SessionID)
+			if err != nil {
+				return err
+			}
+			if len(stale) > 0 {
+				result.Warnings = append(result.Warnings, contract.WarnAcknowledgementStale)
+			}
+		}
 		if wait > 0 {
 			empty, err := emptyPoll(result.Data)
 			if err != nil {

@@ -195,9 +195,9 @@ For steps 20–33, use <root>/rollback/controller and <root>/rollback/work, the 
 23 format 2: plan and publish governance with assign, work and reconcile grants
 24 format 2: join, approve and acknowledge the lead and join and acknowledge the worker
 25 format 2: assign work and check the open obligation, pending delivery and effect key; stop
-26 format 3: controller migrate; verify one 2-to-3 step and its format-2 snapshot
-27 format 3: controller run (stop after step 28)
-28 format 3: worker begins the same delivery; verify it is leased with the same effect key; stop
+26 current format: controller migrate; verify the adjacent 2-to-3 and 3-to-4 steps and the format-2 snapshot
+27 current format: controller run (stop after step 28)
+28 current format: worker begins the same delivery; verify it is leased with the same effect key; stop
 29 format 2: controller restore using the migration snapshot; preview and confirm
 30 format 2: controller run (stop after step 33)
 31 format 2: install the new operator bearer, register a fresh lead and join, approve and acknowledge it
@@ -626,7 +626,7 @@ if [ -n "$format2_bin" ]; then
 
     bin=$format3_bin
     step 26 migrate operator controller migrate --root "$controller"
-    field 's/^.*"from_version":2,"to_version":3,"steps":\[\({[^}]*"from":2,"to":3,[^}]*}\)\].*/\1/p' > /dev/null || exit 1
+    field 's/^.*"from_version":2,"to_version":4,"steps":\[\({[^}]*"from":2,"to":3,[^}]*},{[^}]*"from":3,"to":4,[^}]*}\)\].*/\1/p' > /dev/null || exit 1
     snapshot=$(field 's/^.*"snapshot":".*\/\(store-f2-g[0-9][0-9]*-[0-9a-f]\{12\}\.db\)".*/\1/p') || exit 1
     [ -f "$controller/snapshots/$snapshot" ] && [ -f "$controller/snapshots/$snapshot.manifest.json" ] ||
         refuse 'migration did not publish the format-2 snapshot and manifest'

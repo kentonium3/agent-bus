@@ -207,19 +207,21 @@ func TestExclusiveThroughSnapshotAndReopen(t *testing.T) {
 		}
 		return nil
 	}
-	result, err := migrate(t.Context(), root, 3, filepath.Join(root, "snapshots"), 3, registered(),
+	current := storage.CurrentFormat
+	result, err := migrate(t.Context(), root, current, filepath.Join(root, "snapshots"), current, registered(),
 		checkpoints{afterDatabase: busy, beforeCommit: busy, afterCommit: busy, beforeReopen: busy})
 	must(t, err)
-	if checks != 6 || len(result.Steps) != 2 {
+	if steps := current - 1; checks != 2+2*steps || len(result.Steps) != steps {
 		t.Fatalf("got %d boundary checks and %d steps", checks, len(result.Steps))
 	}
-	journal(t, root, 2)
+	journal(t, root, current-1)
 }
 
 func TestRegistryValidation(t *testing.T) {
 	must(t, Validate())
-	if steps := Steps(); len(steps) != 2 || steps[0].From != 1 || steps[0].To != 2 || steps[0].Name != "format-2" ||
-		steps[1].From != 2 || steps[1].To != 3 || steps[1].Name != "format-3" {
+	if steps := Steps(); len(steps) != 3 || steps[0].From != 1 || steps[0].To != 2 || steps[0].Name != "format-2" ||
+		steps[1].From != 2 || steps[1].To != 3 || steps[1].Name != "format-3" ||
+		steps[2].From != 3 || steps[2].To != 4 || steps[2].Name != "format-4" {
 		t.Fatalf("unexpected production registry: %+v", steps)
 	}
 	requireRegistry := func(err error) {
@@ -438,7 +440,7 @@ func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	must(t, err)
 	snapshotName, _ := SnapshotFiles(manifest)
 	snapshotPath := filepath.Join(root, "elsewhere", snapshotName)
-	rewriteFormat(t, root, 4)
+	rewriteFormat(t, root, storage.CurrentFormat+1)
 	// Restore the equivalent of a compact format-newer database, so a writable
 	// probe could change the file size even without running a step on Windows.
 	compact := filepath.Join(root, "compact.db")
@@ -454,7 +456,7 @@ func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	_, err = Migrate(root, storage.CurrentFormat, dest)
 	var typed *storage.FormatError
 	if r := refusal(t, err, contract.CodeMigrationRequired); !errors.As(err, &typed) ||
-		!reflect.DeepEqual(r.Data, map[string]any{"from_version": 4}) {
+		!reflect.DeepEqual(r.Data, map[string]any{"from_version": storage.CurrentFormat + 1}) {
 		t.Fatalf("newer format = %v", err)
 	}
 	assertAbsent(t, dest)

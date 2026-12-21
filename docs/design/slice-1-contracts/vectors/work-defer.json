@@ -12,7 +12,8 @@
         "D5",
         "FR-004",
         "PP-4",
-        "PP-7"
+        "PP-7",
+        "D97"
       ],
       "steps": [
         {
@@ -1554,24 +1555,28 @@
             "/http/body/delivery": "d.r"
           },
           "expect": {
-            "status": 409,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.work.defer.response:1",
             "body": {
               "schema_version": 1,
               "operation": "work.defer",
-              "status": "refused",
-              "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this write.",
-              "data": null,
-              "next_step": {
-                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": "d-example0000000000000000055",
+                "state": "pending"
               },
+              "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "replayed": true
+            },
+            "vars": {
+              "/data/delivery": "d.r"
             }
           },
-          "note": "Current standing is checked even when replaying the saved successful defer after governance changes."
+          "note": "An identical repeat of the first defer replays its saved pending result, even after the request was cancelled and while the acknowledgement is stale."
         },
         {
           "http": {
@@ -2431,7 +2436,8 @@
       "title": "CLI defer encodes the no-effect flag and preserves server success and refusal shapes",
       "cites": [
         "D5",
-        "FR-004"
+        "FR-004",
+        "D97"
       ],
       "steps": [
         {
@@ -3115,11 +3121,11 @@
               "schema_version": 1,
               "operation": "work.defer",
               "status": "refused",
-              "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this write.",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
               "data": null,
               "next_step": {
-                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "text": "Read the current state, decide, and send a new request.",
                 "command": null
               },
               "warnings": [],

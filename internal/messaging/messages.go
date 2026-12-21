@@ -319,9 +319,6 @@ func (s *Service) send(c *op.Call) (contract.Result, error) {
 	if !ok || request.Session != c.Principal.SessionID || request.Project != caller.Project {
 		return contract.Result{}, contract.Refuse(contract.CodeNotMember).WithData(data{"reason": "membership_changed"})
 	}
-	if err := s.requireStanding(c); err != nil {
-		return contract.Result{}, err
-	}
 	if request.RelatesTo != nil {
 		return s.sendRelated(c, caller, request)
 	}
@@ -329,7 +326,7 @@ func (s *Service) send(c *op.Call) (contract.Result, error) {
 	conversation, validKinds, kind := caller.Project, sendKinds, request.Kind
 	var program ProgramPolicy
 	if request.Program != "" {
-		program, err = s.access(c, request.Program, false)
+		program, err = s.access(c, request.Program)
 		if err != nil {
 			return contract.Result{}, err
 		}
@@ -395,7 +392,7 @@ func (s *Service) resolveProgramRecipients(c *op.Call, p ProgramPolicy, address,
 		if address == c.Principal.SessionID {
 			return nil, contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": pointer, "reason": "self_address"})
 		}
-		ok, err := s.eligible(c.Tx, address, p, c.Now)
+		ok, err := s.admitted(c.Tx, address, p, c.Now)
 		if err != nil {
 			return nil, err
 		}
@@ -418,7 +415,7 @@ func (s *Service) resolveProgramRecipients(c *op.Call, p ProgramPolicy, address,
 	if err != nil {
 		return nil, err
 	}
-	resolved, err := s.eligibleProgramRecipients(c, p, live)
+	resolved, err := s.admittedProgramRecipients(c, p, live)
 	if err == nil && len(resolved) == 0 {
 		err = contract.Refuse(contract.CodeRoleVacant).WithData(data{"pointer": pointer})
 	}
@@ -434,16 +431,16 @@ func (s *Service) programSnapshot(c *op.Call, p ProgramPolicy) ([]string, error)
 		}
 		candidates = append(candidates, live...)
 	}
-	return s.eligibleProgramRecipients(c, p, candidates)
+	return s.admittedProgramRecipients(c, p, candidates)
 }
 
-func (s *Service) eligibleProgramRecipients(c *op.Call, p ProgramPolicy, candidates []string) ([]string, error) {
+func (s *Service) admittedProgramRecipients(c *op.Call, p ProgramPolicy, candidates []string) ([]string, error) {
 	var recipients []string
 	for _, id := range candidates {
 		if id == c.Principal.SessionID {
 			continue
 		}
-		ok, err := s.eligible(c.Tx, id, p, c.Now)
+		ok, err := s.admitted(c.Tx, id, p, c.Now)
 		if err != nil {
 			return nil, err
 		}
@@ -505,9 +502,6 @@ func (s *Service) reply(c *op.Call) (contract.Result, error) {
 	if err := json.Unmarshal(c.Body, &request); err != nil {
 		return contract.Result{}, err
 	}
-	if err := s.requireStanding(c); err != nil {
-		return contract.Result{}, err
-	}
 	target, ok, err := s.loadMessageByID(c.Tx, request.ReplyTo)
 	if err != nil {
 		return contract.Result{}, err
@@ -544,7 +538,7 @@ func (s *Service) reply(c *op.Call) (contract.Result, error) {
 
 func (s *Service) checkProgramReplyTarget(c *op.Call, program string, target messageRecord) error {
 	invalid := contract.Refuse(contract.CodeReplyTargetInvalid)
-	p, err := s.access(c, program, false)
+	p, caller, err := s.admittedCaller(c, program)
 	if err != nil {
 		var refusal *contract.Refusal
 		if errors.As(err, &refusal) {
@@ -556,11 +550,15 @@ func (s *Service) checkProgramReplyTarget(c *op.Call, program string, target mes
 	if target.Kind == "alert" || target.Kind == "instruction_changed" || author == "" || author == c.Principal.SessionID {
 		return invalid
 	}
-	ok, err := s.eligible(c.Tx, author, p, c.Now)
-	if err == nil && !ok {
+	ok, err := s.admitted(c.Tx, author, p, c.Now)
+	if err != nil {
+		return err
+	}
+	if !ok {
 		return invalid
 	}
-	return err
+	// Only a valid target exposes the caller's own stale acknowledgement (AD-5).
+	return s.requireProgramAcknowledgement(c, p, caller)
 }
 
 func (s *Service) sendRetryScope(c *op.Call) ([]any, error) {
@@ -604,7 +602,7 @@ func (s *Service) replayDiscussion(c *op.Call, saved contract.Result) (contract.
 		return contract.Result{}, err
 	}
 	if program, isProgram := programOf(receipt.Message.Conversation); isProgram {
-		if _, err := s.access(c, program, false); err != nil {
+		if _, err := s.access(c, program); err != nil {
 			return contract.Result{}, err
 		}
 	}

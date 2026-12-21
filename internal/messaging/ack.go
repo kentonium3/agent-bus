@@ -36,7 +36,7 @@ func (s *Service) ackDeliveries(c *op.Call, ids []string) ([]deliveryRecord, err
 			return nil, err
 		}
 		if program, isProgram := programOf(m.Conversation); isProgram {
-			eligible, err := s.eligibleInProgram(c, program)
+			eligible, err := s.admittedInProgram(c, program)
 			if err != nil {
 				return nil, err
 			}

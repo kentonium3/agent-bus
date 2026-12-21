@@ -78,21 +78,31 @@ func (l *Local) writePolicy(conversation string, raw json.RawMessage) error {
 	return platform.WriteAtomic(path, data, 0600)
 }
 
+// cachePolicy keeps the timer cache current from a presented policy, or from
+// the current expiry a refresh or continuity rejoin carries (D103).
 func (run *writeRun) cachePolicy(reply Reply) {
-	if run.attempt.Scope.Conversation == nil ||
-		run.cmd.bearer != joinBearer && !(run.cmd.bearer == acknowledgeBearer && run.attempt.Scope.Session == nil) {
+	if run.attempt.Scope.Conversation == nil {
 		return
 	}
 	var data struct {
 		Policy *struct {
 			Policy struct{ Expiry json.RawMessage }
 		}
+		Expiry json.RawMessage
 	}
 	_ = json.Unmarshal(reply.Data, &data)
-	if data.Policy != nil {
-		err := run.client.local.writePolicy(*run.attempt.Scope.Conversation, data.Policy.Policy.Expiry)
-		if err != nil && run.stderr != nil {
-			fmt.Fprintln(run.stderr, "agent-bus: could not update the policy cache.")
+	expiry, conversation := data.Expiry, *run.attempt.Scope.Conversation
+	if data.Policy != nil && (run.cmd.bearer == joinBearer || run.cmd.bearer == acknowledgeBearer && run.attempt.Scope.Session == nil) {
+		expiry = data.Policy.Policy.Expiry
+	} else if expiry == nil || reply.Operation != "session.refresh" && reply.Operation != "session.join" {
+		return
+	} else if cached, err := run.client.local.ReadPolicy(conversation); err == nil {
+		var next core.Expiry
+		if json.Unmarshal(expiry, &next) == nil && next == cached {
+			return // unchanged: no rewrite
 		}
+	}
+	if err := run.client.local.writePolicy(conversation, expiry); err != nil && run.stderr != nil {
+		fmt.Fprintln(run.stderr, "agent-bus: could not update the policy cache.")
 	}
 }

@@ -11,15 +11,21 @@ import (
 
 // Format 1 is pinned to the store-slice1.db producer, commit 860db905.
 // Formats 2 and 3 replace only the definitions they change.
-// All three use the shared storage/keylayout codecs for the family names here.
+// All use the shared storage/keylayout codecs for the family names here.
 var (
 	format1     = format1Families()
 	format2     = widen(format1, format2Changes, format2Additions...)
 	format3Base = widen(format2, format3Changes)
-	// Format 3 is widened in place; strict migration reopen must use the same
-	// current shapes as the live reader, including optional lifecycle members.
-	format3        = widen(format3Base, lifecycleChanges(format3Base))
-	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3}
+	// Format 3 was widened in place with the optional lifecycle members.
+	format3 = widen(format3Base, lifecycleChanges(format3Base))
+	// Format 4 changes the meaning of project acknowledgements (step4.go), not
+	// any stored shape. Strict migration reopen must match the live reader, so
+	// it also checks the additive capacity family that a format-3 store may hold.
+	format4 = widen(format3, nil, storage.Family{Name: "messaging/capacity", Additive: true, Kind: storage.Record,
+		Shape: storage.RecordShape(pattern(`^cp-[0-9a-z]{26}$`), req("project", slug), req("role", slug), req("proposer", session),
+			req("proposed_capacity", &contract.Shape{Kind: contract.Integer, HasMin: true, HasMax: true, Max: 64}),
+			req("reason", boundedText(1, 2000)), req("at", timestamp))})
+	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4}
 )
 
 func widen(source []storage.Family, changes map[string]*contract.Shape, additions ...storage.Family) []storage.Family {

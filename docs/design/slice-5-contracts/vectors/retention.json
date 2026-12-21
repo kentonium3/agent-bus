@@ -1123,7 +1123,7 @@
             "ignore": [
               "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
               "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
-              "/data/session/last_notified_at"
+              "/data/session/last_notified_at", "/data/expiry"
             ],
             "vars": {"/data/session/id": "worker.session"},
             "bind": {"/data/session/lease_deadline": "settled.old_deadline"}
@@ -1152,7 +1152,7 @@
             "ignore": [
               "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
               "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
-              "/data/session/last_notified_at"
+              "/data/session/last_notified_at", "/data/expiry"
             ],
             "vars": {"/data/session/id": "worker.session"},
             "bind": {"/data/session/lease_deadline": "settled.young_deadline"}
@@ -1211,7 +1211,7 @@
                   },
                   "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
                 },
-                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session", "/result/data/expiry"],
                 "vars": {"/last_change/actor": "worker.session"},
                 "bind": {"": "settled.old.receipt", "/id": "settled.old.receipt_id", "/intent_sha256": "settled.old.digest"}
               }
@@ -1247,7 +1247,7 @@
                   },
                   "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
                 },
-                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session", "/result/data/expiry"],
                 "vars": {"/last_change/actor": "worker.session"},
                 "bind": {"": "settled.young.receipt", "/id": "settled.young.receipt_id", "/intent_sha256": "settled.young.digest"}
               }
@@ -1341,7 +1341,7 @@
                   },
                   "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
                 },
-                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session", "/result/data/expiry"],
                 "vars": {
                   "/last_change/actor": "worker.session", "/id": "settled.young.receipt_id",
                   "/intent_sha256": "settled.young.digest"
@@ -1609,7 +1609,7 @@
             "ignore": [
               "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
               "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
-              "/data/session/last_notified_at"
+              "/data/session/last_notified_at", "/data/expiry"
             ],
             "vars": {"/data/session/id": "lead.session"},
             "bind": {"/data/session/lease_deadline": "live.deadline"}
@@ -1637,7 +1637,7 @@
             "ignore": [
               "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
               "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
-              "/data/session/last_notified_at"
+              "/data/session/last_notified_at", "/data/expiry"
             ],
             "vars": {"/data/session/id": "reviewer.session"},
             "bind": {"/data/session/lease_deadline": "gone.deadline"}
@@ -1811,7 +1811,7 @@
                   },
                   "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
                 },
-                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session", "/result/data/expiry"],
                 "vars": {"/last_change/actor": "lead.session"},
                 "bind": {
                   "": "protected.live.receipt", "/id": "protected.live.receipt_id",
@@ -1850,7 +1850,7 @@
                   },
                   "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
                 },
-                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session", "/result/data/expiry"],
                 "vars": {"/last_change/actor": "reviewer.session"},
                 "bind": {
                   "": "protected.gone.receipt", "/id": "protected.gone.receipt_id",
@@ -2182,7 +2182,7 @@
                   },
                   "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
                 },
-                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session", "/result/data/expiry"],
                 "vars": {
                   "/last_change/actor": "lead.session", "/id": "protected.live.receipt_id",
                   "/intent_sha256": "protected.live.digest"
@@ -2220,7 +2220,7 @@
                   },
                   "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0
                 },
-                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session"],
+                "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session", "/result/data/expiry"],
                 "vars": {
                   "/last_change/actor": "reviewer.session", "/id": "protected.gone.receipt_id",
                   "/intent_sha256": "protected.gone.digest"
@@ -2624,7 +2624,7 @@
             "ignore": [
               "/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role",
               "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat",
-              "/data/session/last_notified_at", "/data/session/lease_deadline"
+              "/data/session/last_notified_at", "/data/session/lease_deadline", "/data/expiry"
             ],
             "vars": {"/data/session/id": "worker.session"}
           }

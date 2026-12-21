@@ -56,6 +56,10 @@ func wpFake(t *testing.T, response func(*http.Request) (int, []byte)) tlsFixture
 	return fixture
 }
 
+// wpExpiry is the expiry every ok session.refresh carries (D103).
+var wpExpiry = map[string]any{"session_lease_seconds": 90, "heartbeat_seconds": 2, "retirement_seconds": 300,
+	"observation_interval_seconds": 2, "handover_lease_seconds": 30, "join_intent_seconds": 90, "launch_join_seconds": 90, "stall_not_begun_seconds": 180}
+
 func wpOK(op string, data any) []byte {
 	return contract.Envelope(op, contract.Result{Code: contract.CodeOK, Data: data})
 }
@@ -215,7 +219,7 @@ func TestPartialWriteRetainsAttempt(t *testing.T) {
 	fixture := wpFake(t, func(r *http.Request) (int, []byte) {
 		committed++
 		key = r.Header.Get("Idempotency-Key")
-		return 200, wpOK("session.refresh", map[string]any{"session": wpSessionView(wpSession, "idle")})
+		return 200, wpOK("session.refresh", map[string]any{"session": wpSessionView(wpSession, "idle"), "expiry": wpExpiry})
 	})
 	replayDial := writeDial
 	conn := &memoryConn{write: func([]byte) (int, error) { return 1, io.ErrUnexpectedEOF }}
@@ -335,7 +339,7 @@ func TestUnusableSuccessReplaysAndSettles(t *testing.T) {
 				if key != req.Header.Get("Idempotency-Key") {
 					t.Error("successful replay used another key")
 				}
-				return 200, wpOK("session.refresh", map[string]any{"session": view, "addition": "example"})
+				return 200, wpOK("session.refresh", map[string]any{"session": view, "expiry": wpExpiry, "addition": "example"})
 			})
 			exit, raw, stderr := wpMain(t, "", "session", "refresh", "--conversation", wpConversation)
 			a := wpAttempt(t, f.local, raw)

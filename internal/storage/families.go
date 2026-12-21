@@ -49,7 +49,7 @@ func formatMetaShape(format int) *contract.Shape {
 	if format != 1 {
 		fields = append(fields, contract.Member{Name: "last_restore_generation", Shape: positive})
 	}
-	if format == 3 || format == 0 && CurrentFormat >= 3 {
+	if format >= 3 || format == 0 && CurrentFormat >= 3 {
 		fields = append(fields, contract.RequiredMember("identity_epoch", &contract.Shape{
 			Kind: contract.Integer, HasMin: true, Min: 1, HasMax: true, Max: MaxIdentityEpoch,
 		}))

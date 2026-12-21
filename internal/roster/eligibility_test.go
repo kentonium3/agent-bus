@@ -26,9 +26,10 @@ func TestEligibilityReasonOrder(t *testing.T) {
 		opts               core.EligibilityOptions
 		want               []string
 	}{
-		{name: "stale standing despite ready override", value: &ready, fresh: true, grant: true, stale: true, opts: core.EligibilityOptions{AllowNotWakeReady: true}, want: []string{"acknowledgement_not_current"}},
-		{name: "stale standing despite unready override", value: &notReady, fresh: true, grant: true, stale: true, opts: core.EligibilityOptions{AllowNotWakeReady: true}, want: []string{"acknowledgement_not_current"}},
-		{name: "expired and stale", state: "gone", stale: true, open: 2, want: []string{"lease_expired", "wake_unknown", "no_capacity", "requirement_unmet", "acknowledgement_not_current"}},
+		// Risk: a stale project acknowledgement blocks assignment (AD-4); it never excludes.
+		{name: "stale standing ready", value: &ready, fresh: true, grant: true, stale: true},
+		{name: "stale standing with unready override", value: &notReady, fresh: true, grant: true, stale: true, opts: core.EligibilityOptions{AllowNotWakeReady: true}},
+		{name: "expired and stale", state: "gone", stale: true, open: 2, want: []string{"lease_expired", "wake_unknown", "no_capacity", "requirement_unmet"}},
 		{name: "nil standing", unwired: true},
 		{name: "base allow grants work", value: &ready, fresh: true, grant: true, flipPublishedGrant: true},
 		{name: "base deny removes work", value: &ready, fresh: true, flipPublishedGrant: true, want: []string{"requirement_unmet"}},

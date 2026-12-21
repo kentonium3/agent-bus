@@ -83,6 +83,7 @@ type attachRequest struct {
 	code        contract.Code
 	data        attachResult
 	raw         json.RawMessage
+	response    []byte // the full response body, for interceptors
 	replay      bool
 	completedAt time.Time
 }
@@ -253,6 +254,7 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 		f.t.Error("could not decode attach HTTP response")
 	}
 	request.code, request.raw, request.replay = envelope.Code, envelope.Data, envelope.Replayed
+	request.response = result.Body.Bytes()
 	complete := func() {
 		f.mu.Lock()
 		request.completedAt = time.Now()

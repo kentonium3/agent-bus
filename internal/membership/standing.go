@@ -2,6 +2,7 @@ package membership
 
 import (
 	"cmp"
+	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
@@ -66,6 +67,63 @@ func (s *Service) Standing(tx *storage.Tx, sessionID, scope string) (state, dige
 		return "none", "", false, nil
 	}
 	return ack.State, ack.Digest, ok, err
+}
+
+// StaleAcknowledgement names one of a session's stale scopes and the inspect
+// command that shows its current instructions (D99).
+type StaleAcknowledgement struct {
+	Scope    string `json:"scope"`
+	NextStep string `json:"next_step"`
+}
+
+// StaleAcknowledgements lists the session's acknowledged scopes whose digest
+// differs from the one now served: project first, then programs by id. A scope
+// never acknowledged has standing none and is not listed; a program that no
+// longer admits the session is not its scope.
+func (s *Service) StaleAcknowledgements(tx *storage.Tx, sessionID string) ([]StaleAcknowledgement, error) {
+	r, ok, err := s.loadSession(tx, sessionID)
+	if err != nil || !ok {
+		return nil, err
+	}
+	var acks []acknowledgementRecord
+	if err := s.owned.In(tx).Scan("acknowledgements", []any{sessionID}, func(_ []any, raw []byte) error {
+		var ack acknowledgementRecord
+		err := json.Unmarshal(raw, &ack)
+		acks = append(acks, ack)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	command := "agent-bus governance inspect --conversation " + r.ConversationRef
+	var project, programs []StaleAcknowledgement
+	for _, ack := range acks {
+		if ack.Scope == projectScope {
+			policy, found, err := s.sessionPolicy(tx, sessionID)
+			if err != nil {
+				return nil, err
+			}
+			if !found || ack.Digest != policy.Digest {
+				project = append(project, StaleAcknowledgement{Scope: projectScope, NextStep: command})
+			}
+			continue
+		}
+		id, isProgram := strings.CutPrefix(ack.Scope, "program:")
+		if !isProgram || s.deps.Programs == nil {
+			continue
+		}
+		program, found, err := s.deps.Programs.Program(tx, id)
+		if err != nil {
+			return nil, err
+		}
+		if !found || !admission.Admits(program.Projects, program.RoleFilter, r.Project, r.Role) {
+			continue
+		}
+		if ack.Digest != program.Digest {
+			programs = append(programs, StaleAcknowledgement{Scope: ack.Scope, NextStep: command + " --scope " + ack.Scope})
+		}
+	}
+	slices.SortFunc(programs, func(a, b StaleAcknowledgement) int { return cmp.Compare(a.Scope, b.Scope) })
+	return append(project, programs...), nil
 }
 
 type ProgramHolder struct {

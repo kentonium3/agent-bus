@@ -96,7 +96,7 @@ func TestHostedStatusAbsenceAndProjection(t *testing.T) {
 		{`,"hosted_backend":{"setting":"off","source":"feature_record","health":"ok"}`, hostedStatusArgs{Setting: "off", Source: "feature_record", Health: "ok"}, true},
 		{`,"hosted_backend":{"setting":"on","source":"feature_record","health":"ok","program":"redacted"}`, hostedStatusArgs{Setting: "on", Source: "feature_record", Health: "ok"}, false},
 	} {
-		if err := checkHostedStatus([]byte(strings.Replace(shape, "%s", tc.field, 1)), tc.args); (err == nil) != tc.ok {
+		if err := checkHostedStatus([]byte(strings.Replace(shape, "%s", tc.field, 1)), tc.args, "3"); (err == nil) != tc.ok {
 			t.Errorf("unexpected status verdict for args %+v: %v", tc.args, err)
 		}
 	}

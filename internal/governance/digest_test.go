@@ -4,9 +4,13 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 )
 
@@ -15,7 +19,8 @@ func TestCanonicalPolicyDigests(t *testing.T) {
 	const lead = `{"capacity":0,"grants":["send","respond","assign","roster","remove","reconcile","observe"],"instructions":"Example lead instructions.","limit":1,"needs_approval":true,"role":"lead"}`
 	const reviewer = `{"capacity":0,"grants":[],"instructions":"Example reviewer instructions.","limit":1,"needs_approval":false,"role":"reviewer"}`
 	const worker = `{"capacity":2,"grants":["send","respond","work","observe","wake","reconcile"],"instructions":"Example worker instructions.","limit":3,"needs_approval":false,"role":"worker"}`
-	const rolePolicy = `{"expiry":` + expiry + `,"project":"example-project","role":` + lead + `,"schema_version":1}`
+	// D95: a role digest excludes the expiry object; the project digest keeps it.
+	const rolePolicy = `{"project":"example-project","role":` + lead + `,"schema_version":1}`
 	const projectPolicy = `{"expiry":` + expiry + `,"project":"example-project","roles":[` + lead + `,` + reviewer + `,` + worker + `],"schema_version":1}`
 
 	raw := fixtureExport(t)
@@ -25,7 +30,7 @@ func TestCanonicalPolicyDigests(t *testing.T) {
 	if compiled.ProjectDigest != pinned {
 		t.Fatalf("slice-1 digest = %s, want %s", compiled.ProjectDigest, pinned)
 	}
-	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(rolePolicy))); compiled.RoleDigests[0] != (RoleDigest{Role: "lead", Digest: want}) {
+	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(rolePolicy))); compiled.RoleDigests[0] != (RoleDigest{Role: "lead", Digest: want}) || !strings.HasPrefix(want, "5fada2aa") {
 		t.Fatalf("lead digest = %+v, want %s", compiled.RoleDigests[0], want)
 	}
 	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(projectPolicy))); compiled.ProjectDigest != want {
@@ -74,5 +79,49 @@ func TestCanonicalPolicyDigests(t *testing.T) {
 		if (role != compiled.RoleDigests[i]) != (role.Role == changedRole) {
 			t.Errorf("unexpected digest change for %s", role.Role)
 		}
+	}
+}
+
+// Risk: a timer setting invalidates instruction acknowledgement (FR-001, D95),
+// or dropping timers from acknowledgement also drops them from the approval binding.
+func TestTimerOnlyChangeKeepsAcknowledgementDigests(t *testing.T) {
+	var policy policyExport
+	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
+		t.Fatal(err)
+	}
+	policy.Version = 2
+	policy.Exceptions = []policyException{{
+		Name: "example-exception", Scope: "role:worker", Rule: exceptionRuleData{Grant: "assign", Effect: "allow"},
+		ValidUntil: contract.FormatTime(sampleTime.Add(time.Hour)),
+	}}
+	digests := func(policy policyExport) (Compiled, string) {
+		t.Helper()
+		compiled := compile(t, marshal(t, policy))
+		i := slices.IndexFunc(policy.Roles, func(role core.RoleEntry) bool { return role.Role == "worker" })
+		view, err := effective(policy, policy.Roles[i], "c-"+strings.Repeat("1", 26), sampleTime, 1, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return compiled, view.Digest
+	}
+	before, beforeEffective := digests(policy)
+	fields := reflect.TypeFor[core.Expiry]()
+	for i := range fields.NumField() {
+		t.Run(fields.Field(i).Name, func(t *testing.T) {
+			changed := policy
+			reflect.ValueOf(&changed.Expiry).Elem().Field(i).SetInt(int64(reflect.ValueOf(policy.Expiry).Field(i).Int() + 7))
+			got, gotEffective := digests(changed)
+			if !slices.Equal(got.RoleDigests, before.RoleDigests) || gotEffective != beforeEffective {
+				t.Fatal("a timer-only change altered an acknowledgement digest")
+			}
+			if got.ProjectDigest == before.ProjectDigest {
+				t.Fatal("the project (approval) digest no longer covers the timer")
+			}
+		})
+	}
+	// Control: a live exception change still changes the effective digest.
+	policy.Exceptions[0].Rule.Grant = "remove"
+	if _, got := digests(policy); got == beforeEffective {
+		t.Fatal("an exception change left the effective digest unchanged")
 	}
 }

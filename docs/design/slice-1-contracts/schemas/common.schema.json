@@ -1403,6 +1403,17 @@
               "additionalProperties": false
             }
           ]
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "acknowledgement_not_current"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Informational. A note never excludes the candidate. acknowledgement_not_current: the candidate's project acknowledgement is missing or stale for its effective policy."
         }
       },
       "required": [
@@ -1434,8 +1445,7 @@
               "wake_unknown",
               "seat_paused",
               "no_capacity",
-              "requirement_unmet",
-              "acknowledgement_not_current"
+              "requirement_unmet"
             ]
           },
           "minItems": 1
@@ -1578,8 +1588,7 @@
                   "wake_unknown",
                   "seat_paused",
                   "no_capacity",
-                  "requirement_unmet",
-                  "acknowledgement_not_current"
+                  "requirement_unmet"
                 ]
               }
             },
@@ -1669,6 +1678,31 @@
             },
             "own_reservation": {
               "type": "boolean"
+            },
+            "stale": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "session": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                  },
+                  "role": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                  },
+                  "scope": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/acknowledgement_scope"
+                  }
+                },
+                "required": [
+                  "session",
+                  "role",
+                  "scope"
+                ],
+                "additionalProperties": false
+              },
+              "description": "With acknowledgement_required: whose acknowledgement is stale, by session, role and scope."
             }
           },
           "required": [],

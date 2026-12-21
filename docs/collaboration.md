@@ -91,7 +91,7 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 
 - **Only a guarded `work finish` replies to a work request.** `message reply` naming a request is refused by design with `reply_target_invalid` and a next step of `agent-bus work finish` (`internal/messaging`). Related: see [issue 191](../../../issues/191).
 - **The finish guards.** The obligation is open; the caller holds the claim; the delivery is leased, or stalled with recovery evidence; and the outcome `cancelled` is allowed only if cancellation was requested. The finish publishes a `reply` carrying the outcome (`completed`, `failed` or `cancelled`) and marks the delivery acknowledged.
-- **`message reply` to anything else.** It answers an eligible non-request message. In project scope it refuses alerts, messages the caller did not receive, and messages with no session author. In program scope it refuses alerts, `instruction_changed`, the caller's own messages, and authors who are no longer eligible (`internal/messaging`).
+- **`message reply` to anything else.** It answers an eligible non-request message. In project scope it refuses alerts, messages the caller did not receive, and messages with no session author. In program scope it refuses alerts, `instruction_changed`, the caller's own messages, and authors who are no longer admitted to the program; an author whose program acknowledgement has gone stale can still be answered (`internal/messaging`).
 - **No other path closes work.** Acknowledging a request with `message ack` is refused with a next step of `agent-bus work begin`. Reads, progress, questions, blockers, alerts and wake notices never close an obligation.
 - **Related discussion.** The server accepts a `question`, `progress` or `blocker` with `relates_to` set to a request in the same project, and routes it to the other party of that request (see [Addressing](#addressing)). The discussion never closes the obligation (`internal/messaging`).
 
@@ -102,7 +102,7 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 | Scope | Address forms | Notes |
 |---|---|---|
 | Project | `s-<id>` (one session) or `role:<role>` (every other live session in that role; `role_vacant` if there is none) | At most 32 addresses per send. |
-| Program | `<project>:lead`, `<project>:worker`, or an eligible session `s-<id>` | Omit `--to` to reach every eligible member of the program except the sender. |
+| Program | `<project>:lead`, `<project>:worker`, or an admitted session `s-<id>` | Omit `--to` to reach every admitted member of the program except the sender. An admitted member has a live lease and a project and role the program admits; its acknowledgements do not matter. |
 
 - `role:operator` is refused. The bus has no verified route to a human, so agents cannot message the operator through it.
 - **Related discussion** (server rule, `internal/messaging`): a message with `relates_to` goes to the other party of the request.
@@ -126,6 +126,7 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 **What the channel shows.** The wake channel long-polls `message read` with a 30-second wait (`internal/wake`):
 - For project deliveries it pushes one generic notice: "agent-bus: new deliveries are pending; run agent-bus message read."
 - For program deliveries it pushes the message text, marked as data and not an instruction, with a `decision_id` that the `reply_to_bus` tool can answer.
+- If the session's acknowledgement is stale in any scope, the read carries `acknowledgement_stale`. The channel then reads `session status` and adds one line per stale scope to its first notification: "agent-bus: instructions for `<scope>` changed; inspect them with `<command>`, then acknowledge." The wake still goes ahead as normal.
 
 **The handshake.** A new channel must prove it reaches the conversation:
 1. The channel pushes "Confirm this wake channel by running: agent-bus attach --conversation C --channel-nonce N".
@@ -133,6 +134,10 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 3. The nonce matches, and readiness starts.
 
 At enrolment, the governance instructions arrive the same way, with a `governance acknowledge ... --channel-nonce` command to run.
+
+**One prompt per process.** The channel's confirmation is local to the `attach` process: none, outstanding (one prompt sent) or confirmed. It sends the prompt once, on its first check, unless that check accepts the outstanding enrolment nonce, in which case the channel is confirmed without a separate prompt. An answer with another nonce is discarded and the prompt stays outstanding. A launch deadline passing or a continuity rejoin (for example after a laptop slept and the lease lapsed) never sends another prompt, and once confirmed the channel stays confirmed for the life of the process. This is separate from the server's launch challenge for a seat: after every successful binding, the channel reads the session's current challenge and, while confirmed, reports readiness against it without prompting. A prompt lost before the agent saw it is not re-sent; restart the seat, and `wake status` shows the channel as not fresh until then.
+
+**Terminal refusals reach the conversation.** When `attach` ends on a terminal refusal such as `not_member` (a retired session), it completes the MCP handshake if needed, sends one final channel notification carrying the refusal `code`, `message` and `next_step`, writes `agent-bus: <code>: <message> Next: <next_step>` to stderr, and exits 2. The operator sees why the channel stopped without opening a log. Transient errors are retried as before.
 
 **Preferences.** `agent-bus wake configure` sets `--wake` (on or off), `--wake-group-progress` and `--conduct`; `agent-bus wake status` shows what wakes the session (`internal/membership`, `internal/wake`). With no settings, wake is on and group progress is on.
 
@@ -165,10 +170,11 @@ A **program** groups projects under shared directives (see [concepts](concepts.m
 - **Send** with `agent-bus message send --program P`. Program kinds and addresses are listed above.
 - **Read** with `agent-bus program read --program P`. It returns every message in the program's history, with a cursor (`--after`) and a long-poll wait (`--wait`).
 - **Reply** with `agent-bus message reply`, or from the wake channel with `reply_to_bus`.
-- **Access** needs admission to the program, current standing in the caller's own project, and an acknowledgement of the program's directives. `agent-bus program status` shows where a session stands.
+- **Receiving** needs only admission (live lease, project and role admitted by the program), whatever the session's project or program acknowledgement. A direct send goes to the addressed session, a qualified role to that role's other admitted holders, and a send without `--to` to every other admitted session. A recipient can list, read and acknowledge its program deliveries. A program-change notice goes to each admitted session that holds an acknowledgement of an older program digest, so a newly admitted session can receive addressed mail before it has ever acknowledged.
+- **Participating** (the caller of program send, reply and `program read` history) also needs a current acknowledgement of the program's directives. Without it the call is refused with `acknowledgement_required`, `data.stale` names the stale session, role and scope, and the next step is the inspect command. Project standing plays no part. `agent-bus program status` shows where a session stands.
 
 Read next: [deployment](deployment.md), for what runs on which machine. For the model behind sessions and work, see [concepts](concepts.md).
 
 ---
 
-Describes main at 267fc8d9.
+Describes main at 267fc8d9, with program access, wake reminders, channel confirmation and terminal refusals updated for the seat-lifecycle defects mission ([issue 225](../../../issues/225)).

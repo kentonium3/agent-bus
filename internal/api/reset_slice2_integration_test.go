@@ -597,7 +597,10 @@ func TestRestoreSlice2DenyBeatsProjectAllow(t *testing.T) {
 			assertRefusal(t, send("example-deny-live"), "message.send", forbidden("send"))
 
 			restored.clock.at = denyUntil
-			assertRefusal(t, send("example-deny-expired"), "message.send", contract.Refuse(contract.CodeAcknowledgementRequired))
+			// The expired deny restores the grant; stale standing does not refuse (AD-4).
+			if sent := send("example-deny-expired"); sent.Code != http.StatusCreated {
+				t.Fatalf("send after deny expiry returned HTTP %d", sent.Code)
+			}
 			var inspected struct{ Digest string }
 			restored.send("GET", "/v1/governance/inspect", bearer, "", nil, contract.CodeOK, &inspected)
 			if inspected.Digest == "" || inspected.Digest == deniedDigest {

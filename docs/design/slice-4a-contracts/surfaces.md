@@ -224,9 +224,13 @@ body yields `retry_key_reused`. A non-program id returns a local
 An unregistered id or failed output returns `reply_target_invalid` locally
 with no command. Server refusals pass through with `isError: true`.
 
-Continuity acknowledgement stays CLI-only in 4a. Attach shows the
-updated policy once, with the exact CLI command and no nonce. After
-acknowledgement it resumes automatically on a verified join of the
-original session and requires fresh channel confirmation before
-reporting readiness. The existing join and acknowledge result shapes
-remain frozen.
+Continuity acknowledgement stays CLI-only in 4a. A fresh continuity
+rejoin with only a stale acknowledgement resumes on a verified `joined`
+result without waiting (slice 1 D97). When a saved `awaiting_acknowledgement`
+receipt is replayed, attach shows the updated policy once, with the exact
+CLI command and no nonce, then exits 2 with `acknowledgement_required`;
+after acknowledgement, restarting attach completes the rejoin of the
+original session. Neither path requests fresh channel confirmation;
+confirmation follows only the process-start rule (slice 1 D102). Apart from
+the `expiry` object a continuity join with a non-null session carries
+(slice 1 D103), the existing join and acknowledge result shapes remain frozen.

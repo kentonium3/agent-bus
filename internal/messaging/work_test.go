@@ -547,9 +547,11 @@ func TestWorkRequestShapes(t *testing.T) {
 	}
 }
 
-func TestAssignRefusesStaleAssigneeWithWakeOverride(t *testing.T) {
+// Risk: the wake-readiness override waives a genuine exclusion. A stale
+// acknowledgement is no longer a reason (AD-4); seat_paused still is.
+func TestAssignRefusesIneligibleAssigneeWithWakeOverride(t *testing.T) {
 	f := newWorkTest(t)
-	reasons := []string{"acknowledgement_not_current"}
+	reasons := []string{"seat_paused"}
 	f.service.SetEligibility(&fakeEligibility{CheckFunc: func(_ *storage.Tx, project, session string, opts core.EligibilityOptions) ([]string, error) {
 		if project != exampleProject || session != workerID || opts.Session.ID != workerID || !opts.AllowNotWakeReady {
 			t.Fatalf("eligibility recheck for %q, %q with %+v", project, session, opts)

@@ -102,7 +102,11 @@ func TestJoinAndAcknowledgeCachePolicy(t *testing.T) {
 			result["policy"] = policy()
 			return 200, wpOK("governance.acknowledge", result)
 		case 4:
-			return 200, wpOK("session.join", wpJoinResult("joined", scope, &view, nil))
+			result := wpJoinResult("joined", scope, &view, nil)
+			result["expiry"] = expiry
+			return 200, wpOK("session.join", result)
+		case 5:
+			return 200, wpOK("session.refresh", map[string]any{"session": view, "expiry": expiry})
 		default:
 			t.Error("unexpected write")
 			return 500, nil
@@ -134,10 +138,18 @@ func TestJoinAndAcknowledgeCachePolicy(t *testing.T) {
 	if err != nil || json.Unmarshal(before, &cached) != nil || cached != expiry {
 		t.Fatal("acknowledge policy did not refresh the cache")
 	}
+	// Risk guarded: a timer-only publish reaches a seat only through its
+	// continuity rejoin and heartbeat responses (AD-10, D103). The cache must
+	// follow both, or a restarted attach would read the old timers.
+	expiry.HeartbeatSeconds = 25
 	reply, err = c.Join(context.Background(), wpConversation, scope)
-	after, readErr := platform.ReadOwnerFile(path)
-	if err != nil || reply.Code != contract.CodeOK || readErr != nil || !bytes.Equal(before, after) {
-		t.Fatal("continuity rejoin changed the cached policy")
+	if got, readErr := f.local.ReadPolicy(wpConversation); err != nil || reply.Code != contract.CodeOK || readErr != nil || got != expiry {
+		t.Fatal("continuity rejoin expiry did not refresh the cache")
+	}
+	expiry.ObservationIntervalSeconds = 15
+	reply, err = c.Call(context.Background(), Request{Operation: "session.refresh", Conversation: wpConversation, Body: json.RawMessage(`{"schema_version":1}`)})
+	if got, readErr := f.local.ReadPolicy(wpConversation); err != nil || reply.Code != contract.CodeOK || readErr != nil || got != expiry {
+		t.Fatal("heartbeat expiry did not refresh the cache")
 	}
 }
 

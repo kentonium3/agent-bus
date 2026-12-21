@@ -929,6 +929,7 @@ func compareFrozenSliceFiveVector(id string, old, current map[string]any, failur
 		}
 	}
 	applyFrozenFamilyChanges(id, old)
+	applyFrozenSliceFiveExpiry(id, old)
 	for site, reference := range sliceFiveRestoreWorkspaceRefs {
 		if site.id == id {
 			replaceFrozenField(old, site.index, sliceFiveRestoreWorkspacePath, nil, reference)
@@ -1144,6 +1145,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		applyFrozenReadFacts(id, old)
 		applyFrozenLeaseExpiryChanges(id, old)
 		applyFrozenLaunchProofChanges(id, old)
+		applyFrozenSeatLifecycle(id, old)
 	}
 	applyFrozenApprovalChanges(label, old)
 	oldSteps := frozenArray(old["steps"])
@@ -1567,6 +1569,23 @@ func TestFrozenFieldsRejectsSliceFiveChange(t *testing.T) {
 	}
 }
 
+// D103 adds the current expiry to every ok refresh. Slice 5 masks it on these
+// refresh expectations and their stored receipts.
+func applyFrozenSliceFiveExpiry(id string, vector map[string]any) {
+	responses := map[string][]int{"ret-settled-reservation": {1, 3}, "ret-protected": {7, 8}, "ret-live-replay": {6}}
+	receipts := map[string][]int{"ret-settled-reservation": {6, 7, 14}, "ret-protected": {16, 17, 32, 33}}
+	steps := frozenArray(vector["steps"])
+	for _, index := range responses[id] {
+		expect := frozenObject(frozenObject(steps[index])["expect"])
+		expect["ignore"] = append(frozenArray(expect["ignore"]), "/data/expiry")
+	}
+	for _, index := range receipts[id] {
+		store := frozenObject(frozenObject(steps[index])["store"])
+		record := frozenObject(frozenArray(store["records"])[0])
+		record["ignore"] = append(frozenArray(record["ignore"]), "/result/data/expiry")
+	}
+}
+
 // D89 adds begin activity facts to these exact frozen delivery records.
 func applyFrozenWorkActivity(id string, vector map[string]any) {
 	sites := map[string][2]int{"st-c1": {1, 11}, "st-g": {4, 10}, "st-request-expiry": {2, 10}}
@@ -1634,4 +1653,46 @@ func applyFrozenBegunCancellation(id string, old, current map[string]any) {
 	}
 	frozenObject(oldSteps[2])["expect"] = frozenObject(steps[2])["expect"]
 	old["steps"] = slices.Insert(oldSteps, 3, steps[3])
+}
+
+// D99 and D103 (seat-lifecycle-defects, 2026-12-20): ok session.refresh and
+// continuity session.join results carry the project's current expiry, and a
+// stale session's reads carry the acknowledgement_stale warning. Exactly these
+// steps change; every other field stays frozen.
+func applyFrozenSeatLifecycle(id string, vector map[string]any) {
+	expiry := func(lease, retirement, notBegun int64) map[string]any {
+		n := func(v int64) json.Number { return json.Number(strconv.FormatInt(v, 10)) }
+		return map[string]any{
+			"session_lease_seconds": n(lease), "heartbeat_seconds": n(2), "retirement_seconds": n(retirement),
+			"observation_interval_seconds": n(2), "handover_lease_seconds": n(4), "join_intent_seconds": n(120),
+			"launch_join_seconds": n(4), "stall_not_begun_seconds": n(notBegun),
+		}
+	}
+	team, leaseExpiry := expiry(6, 12, 8), expiry(84, 45, 84)
+	steps := map[string][]int{
+		"cli-lost-begin": {6}, "rec-rejoin-rotation-lost": {5}, "ses-refresh": {0, 1, 2}, "st-a2": {8, 9},
+		"msg-delivery-nonparty-evidence": {4}, "work-stalled-resume": {6}, "work-stalled-finish": {4},
+		"work-force-cancel": {8}, "work-reconcile-destination": {6}, "work-reconcile": {6},
+		"work-lead-rejoin-alert": {6}, "work-destination-no-dedup": {6},
+	}
+	leaseSteps := map[string][]int{"lx-rejoin": {3, 5}, "lx-restart-floor": {9, 13, 19}, "lx-restart-floor-live": {3, 10}}
+	for _, index := range steps[id] {
+		addFrozenField(vector, index, "/expect/body/data/expiry", team)
+	}
+	for _, index := range leaseSteps[id] {
+		addFrozenField(vector, index, "/expect/body/data/expiry", leaseExpiry)
+	}
+	if id != republishKeyReuseID {
+		return
+	}
+	for _, index := range []int{4, 8, 11} {
+		warnings, key := frozenStepField(vector, index, "/expect/body/warnings")
+		if warnings != nil && reflect.DeepEqual(warnings[key], []any{}) {
+			warnings[key] = []any{map[string]any{"code": "acknowledgement_stale",
+				"message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."}}
+		}
+	}
+	if cites := frozenArray(vector["cites"]); !slices.Contains(cites, any("D99")) {
+		vector["cites"] = append(cites, "D99")
+	}
 }

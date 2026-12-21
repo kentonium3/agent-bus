@@ -8,6 +8,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance/admission"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -38,8 +39,11 @@ func (s *Service) programAcknowledged(tx *storage.Tx, sessionID string, p Progra
 	return ok && digest == p.Digest, err
 }
 
-// eligible checks a recipient against the program policy loaded in the same transaction.
-func (s *Service) eligible(tx *storage.Tx, sessionID string, p ProgramPolicy, now time.Time) (bool, error) {
+// admitted reports whether a session may receive program content: a live
+// lease and program admission for its project and role. No acknowledgement
+// standing is needed, so a message addressed to the seat is never hidden
+// (AD-5); project standing gates nothing (AD-4).
+func (s *Service) admitted(tx *storage.Tx, sessionID string, p ProgramPolicy, now time.Time) (bool, error) {
 	if p.ID == "" {
 		return false, nil
 	}
@@ -48,49 +52,51 @@ func (s *Service) eligible(tx *storage.Tx, sessionID string, p ProgramPolicy, no
 		return false, err
 	}
 	deadline, err := contract.ParseTime(session.LeaseDeadline)
-	if err != nil || !deadline.After(now) {
-		return false, err
-	}
-	standing, err := s.deps.Standing.Standing(tx, sessionID)
-	if err != nil || !standing.Current {
-		return false, err
-	}
-	return s.programAcknowledged(tx, sessionID, p)
+	return err == nil && deadline.After(now), err
 }
 
-// access checks an authorized session. Writes enter after the grant and
-// project standing checks, while reads check project standing here.
-func (s *Service) access(c *op.Call, programID string, read bool) (ProgramPolicy, error) {
+// access is the participant gate for the caller of program send, reply and
+// history: admitted to the program, with a current program acknowledgement.
+func (s *Service) access(c *op.Call, programID string) (ProgramPolicy, error) {
+	p, caller, err := s.admittedCaller(c, programID)
+	if err != nil {
+		return ProgramPolicy{}, err
+	}
+	return p, s.requireProgramAcknowledgement(c, p, caller)
+}
+
+// admittedCaller loads the program and checks that it admits the caller.
+func (s *Service) admittedCaller(c *op.Call, programID string) (ProgramPolicy, core.SessionView, error) {
 	if s.deps.Programs == nil {
-		return ProgramPolicy{}, errors.New("programs not wired")
+		return ProgramPolicy{}, core.SessionView{}, errors.New("programs not wired")
 	}
 	p, ok, err := s.deps.Programs.Program(c.Tx, programID)
 	if err != nil {
-		return ProgramPolicy{}, err
+		return ProgramPolicy{}, core.SessionView{}, err
 	}
 	if !ok {
-		return ProgramPolicy{}, contract.Refuse(contract.CodeNotFound)
+		return ProgramPolicy{}, core.SessionView{}, contract.Refuse(contract.CodeNotFound)
 	}
-	sessionID := c.Principal.SessionID
-	caller, ok, err := s.deps.Members.Session(c.Tx, sessionID)
+	caller, ok, err := s.deps.Members.Session(c.Tx, c.Principal.SessionID)
 	if err != nil {
-		return ProgramPolicy{}, err
+		return ProgramPolicy{}, core.SessionView{}, err
 	}
 	if !ok || !admission.Admits(p.Projects, p.RoleFilter, caller.Project, caller.Role) {
-		return ProgramPolicy{}, contract.Refuse(contract.CodeNotMember)
+		return ProgramPolicy{}, core.SessionView{}, contract.Refuse(contract.CodeNotMember)
 	}
-	if read {
-		if err := s.requireStanding(c); err != nil {
-			return ProgramPolicy{}, err
-		}
+	return p, caller, nil
+}
+
+// requireProgramAcknowledgement refuses an admitted caller whose program
+// acknowledgement is not current. The refusal names the stale party only in
+// data.stale (FR-005).
+func (s *Service) requireProgramAcknowledgement(c *op.Call, p ProgramPolicy, caller core.SessionView) error {
+	acknowledged, err := s.programAcknowledged(c.Tx, caller.ID, p)
+	if err != nil || acknowledged {
+		return err
 	}
-	acknowledged, err := s.programAcknowledged(c.Tx, sessionID, p)
-	if err != nil {
-		return ProgramPolicy{}, err
-	}
-	if !acknowledged {
-		command := programInspectCommand(caller.ConversationRef, "program:"+programID)
-		return ProgramPolicy{}, contract.Refuse(contract.CodeAcknowledgementRequired).WithCommand(command)
-	}
-	return p, nil
+	scope := "program:" + p.ID
+	command := programInspectCommand(caller.ConversationRef, scope)
+	stale := []data{{"session": caller.ID, "role": caller.Role, "scope": scope}}
+	return contract.Refuse(contract.CodeAcknowledgementRequired).WithData(data{"stale": stale}).WithCommand(command)
 }
