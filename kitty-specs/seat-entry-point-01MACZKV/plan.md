@@ -45,13 +45,13 @@ So every seat joins with a launch proof, and no proof-free binding exists. The e
 
 ## Engineering Alignment (decisions)
 
-The lead asked that calls be made here where the record settles them (assignment m-nszg37cmxon7ah3ly5us34azyf). Each decision cites its source. Several are planner's calls that the lead confirms or amends at the plan-review report:
+The lead asked that calls be made here where the record settles them (assignment m-nszg37cmxon7ah3ly5us34azyf). Each decision cites its source. Several were planner's calls. **The lead confirmed AD-2, AD-3, AD-6, AD-7 and AD-8 on 2026-12-21 (m-2kmng21i8tyx2piimou66u3u1m)**:
 - **AD-2**, the unified start with an `attended` backend;
 - **AD-3**, approval recorded at `seat add`;
 - **AD-6**, the one-shot reconciling autostart;
 - **AD-8**, the health check on the server.
 
-Two items need a spec amendment, which the lead confirms: AD-8 changes one phrase of FR-006, and AD-7 proposes excluding attended seats from FR-007.
+The spec carries dated amendments for both changes: FR-006 for AD-8, and FR-007 for AD-7, which excludes attended seats.
 
 - **AD-1 Phases are names (R-3).**
   - `seat.status`, the menu read and the status page add a derived `phase`: requested = `vacant`, launched = `starting`, enrolled = `ready`; `paused`, `uncertain` and `retired` keep their names.
@@ -158,7 +158,7 @@ Two items need a spec amendment, which the lead confirms: AD-8 changes one phras
   - After `Terminal.Start`, the tmux backend polls `capture-pane` on the exact target for a bounded time. It looks for the consent screen in the **current visible pane**, not in scrollback. It sends the confirming keys once with `send-keys`, records `consent: confirmed` in the dispatch journal, and checks that the screen has gone.
   - The screen text and keys are pinned from the real exchange: the first task reads the Office4 host helper and checks it against the supported Claude Code version (manual check M3).
   - The fake provider gains a mode that prints the screen and waits for the keys. Tests cover a stale-screen negative and a no-screen negative.
-  - **Attended backend: needs a lead decision** (round 2, B8). The provider owns the operator's terminal handles (AD-2), so the launcher can't read the screen or type into it, and putting a pseudo-terminal between the two would be a terminal emulator per OS. The operator is at that terminal, and the start command prints one line before it hands over: "confirm the dev-channels prompt if the provider shows it". Until the lead confirms, FR-007 stays as written and this is recorded as a gap. The proposed amendment: FR-007 applies to seats the launcher starts detached, and attended seats are excluded.
+  - **Attended backend: excluded from FR-007** (round 2, B8; lead ruling 2026-12-21, m-2kmng21i8tyx2piimou66u3u1m; spec amendment). The provider owns the operator's terminal handles (AD-2), so the launcher can't read or type into the screen. The operator is at that terminal, and before handing over, the start command prints one line: "confirm the dev-channels prompt if the provider shows it".
   - If the exchange cannot be verified, FR-007 is reported as deferred, not done.
   - The journal's `consent` value (`confirmed` | `not_seen`) feeds the `late_launch` question (AD-9).
   - Source: FR-007.
@@ -169,7 +169,7 @@ Two items need a spec amendment, which the lead confirms: AD-8 changes one phras
   - **Never alerts.** A requested seat has no launch, so it can't fire.
   - **Routing.** Alerts go to the project lead like existing alerts. The alert schema gains a seat-scoped form, because alerts require delivery ids today (`docs/design/slice-1-contracts/schemas/events/alert.schema.json:17`).
   - **Autostart.** The autostart component holds no health logic.
-  - **Spec wording.** FR-005's coverage is kept in full. FR-006's phrase "and to own the seat health check" becomes "with the seat health check on the server", after the lead confirms.
+  - **Spec wording.** FR-005's coverage is kept in full. FR-006 is amended to put the health check on the server (lead ruling 2026-12-21, m-2kmng21i8tyx2piimou66u3u1m; spec.md amendments).
   - **Before mission B.** A lapse goes straight to `gone`, so the second trigger would fire on a closed lid. This work package therefore lands after B (it depends on the format step anyway).
 - **AD-9 Questions, rendering and the seat list (R-11; round 1 blockers 9–10, notes 15 and 20).**
   - **What `seat questions` derives** (operator; a session may read its own seat), from records membership owns:

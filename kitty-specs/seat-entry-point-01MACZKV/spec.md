@@ -179,6 +179,12 @@ Every decision the flow needs from the operator is a numbered question served by
 | FR-013 | Adopt an existing conversation | As the operator, I want `seat add --conversation <existing>` to make an existing unseated conversation a seat without a new identity, so that today's seats can restart through the same flow. | Medium | Open | [build] | no — the check compares the session identity before and after adoption |
 | FR-014 | Skill and docs follow the flow | As the operator, I want the `/agent-bus` skill to present seat questions and drop the hand steps, and the deployment docs to replace RESUME files, launch sheets and hand-kept wake configs with the flow, so that nobody needs the lead's private notes to start an agent. | Medium | Open | [build] | no — a skill-text test asserts the question instructions and the absence of the removed hand steps |
 
+**Amendments, 2026-12-21** (lead rulings on the plan-review report, m-2kmng21i8tyx2piimou66u3u1m; the rows above are kept as first registered):
+
+- **FR-006.** The seat health check lives on the server, not in the autostart component: manager rule `seat_unready` (plan AD-8). FR-006 now reads "… to start every autostart seat on its Linux or macOS machine at boot or login through the same start path, with the seat health check on the server, so that …". FR-005's coverage is unchanged.
+- **FR-007.** Applies to seats the launcher starts detached (the `terminal` backend). Attended seats are excluded: the operator is at that terminal and sees the prompt, and the start command prints a reminder line (plan AD-7). The lead records this decision on the decisions page.
+- **FR-014.** Also covers the channel boundary: seats that poll by hand get their own boundary, and `awaiting_prompt` replaces the placeholder command (lead direction m-5a5jup3wnrmsphmqvnc57cee7x; Directive 6 review #255, finding 11; plan AD-13).
+
 ### Non-Functional Requirements
 
 | ID | Title | Requirement | Category | Priority | Status |
