@@ -1095,14 +1095,11 @@ A fresh continuity rejoin on expiry whose only difference is a stale
 acknowledgement returns `joined` with the session (D97); attach promotes the
 pending bearer on that verified result and continues without exiting.
 Attach also accepts a verified saved `awaiting_acknowledgement` continuity
-reply with replacement policy and a null session on startup replay of a
-receipt written before D97. It presents the replacement role instructions
-through its MCP channel, prints
-`agent-bus governance acknowledge --conversation C --intent J --digest D`
-with the receipt's values, and exits 2 with `acknowledgement_required`.
-Attach settles the join journal and keeps the stored session and pending
-bearer without promoting a session. After acknowledgement, restart attach to
-complete the rotation. Channel confirmation follows only the process-start
+reply with replacement policy and a null session from before D97. Attach
+settles the saved receipt, keeps the stored session and pending bearer, and
+continues with ordinary refresh and rejoin. It shows and sends nothing from
+the receipt. A stale acknowledgement stays stale and the session gets the
+ordinary reminder. Channel confirmation follows only the process-start
 rule (D102).
 
 ## Observations
@@ -2205,13 +2202,10 @@ machine and one client profile; it does not stop other CLI commands for `C`
      replayed at startup (before the refresh) returns its saved result. A
      saved `joined` result is promoted the same way. A saved
      `awaiting_acknowledgement` result with a null session (a receipt written
-     before D97) is settled as before: attach sends the role's replacement
-     instructions in one channel notification using the quoted block in
-     step 3 ([D68](freeze.md)) with `params.meta`
-     `{"intent": <intent id>, "digest": <role digest>}`, prints the
-     `governance acknowledge` command on stderr, keeps the stored session
-     and pending bearer without promoting, and exits 2. After the agent
-     acknowledges, a restarted attach completes the rotation. Confirmation
+     before D97) is settled on replay. Attach keeps the stored session and
+     pending bearer, shows and sends nothing from the receipt, and continues
+     with ordinary refresh and rejoin. A stale acknowledgement stays stale
+     and the wake notification carries the ordinary reminder. Confirmation
      follows only the process-start rule in step 3 (D102). Initial enrolment
      (the two paths below) still awaits acknowledgement.
    - **Resume a join:** With a pending join and no session entry for `C`,

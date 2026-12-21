@@ -1,0 +1,86 @@
+{
+  "event_count": 14,
+  "last_event_id": "01MAD46QQ1JQX4KBZW44JTXCH4",
+  "materialized_at": "2026-12-21T20:20:36.193149+00:00",
+  "mission_number": "27",
+  "mission_slug": "mission-a-followups-01MAD107",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 2,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude:claude-fable-5-2:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01MAD46QKSPF79HS33B652R6E8",
+      "last_transition_at": "2026-12-21T20:20:36.089679+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex gpt-6.2-astra, high effort. Red and green evidence recorded; full go test ./... passes outside the sandbox.",
+        "Review passed (Claude Fable 5.2, 2026-12-21; implementer Codex gpt-6.2-astra). 8-item checklist: 7 pass, 1 n/a, 0 fail. No charter conflict. S1 and S2 hold. Four mutations all caught by tests. Full go test ./... exit 0, run by orchestrator and reviewer. The pre-review regression gate inspected nothing (open-kitty/spec-kitty 6851) and is not counted as evidence."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/mission-a-followups-01MAD107/tasks/WP01-saved-wait-resumes/review-cycle-1.md",
+        "reference": "review-cycle://mission-a-followups-01MAD107/WP01-saved-wait-resumes/review-cycle-1.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 801489,
+      "shell_pid_created_at": "1797882961.67",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude:claude-fable-5-2:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex:gpt-6.2-astra:implementer-ivan",
+      "lane": "done",
+      "last_event_id": "01MAD46QQ1JQX4KBZW44JTXCH4",
+      "last_transition_at": "2026-12-21T20:20:36.193149+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Codex gpt-6.2-astra, high effort. One out-of-map edit: supervisor.go comment names D105. Full go test ./... passes outside the sandbox.",
+        "Review passed (Claude Fable 5.2, 2026-12-21; implementer Codex gpt-6.2-astra). 8-item checklist: 5 pass, 3 n/a, 0 fail. Two mutations caught. Margin 8 s, or 6 s with one extra read. Note to fix after consolidation: D105 credits saved-receipt wording to D100. The pre-review regression gate inspected nothing (open-kitty/spec-kitty 6851) and is not counted as evidence."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/mission-a-followups-01MAD107/tasks/WP02-warning-text-vector-freeze-row/review-cycle-1.md",
+        "reference": "review-cycle://mission-a-followups-01MAD107/WP02-warning-text-vector-freeze-row/review-cycle-1.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1010143,
+      "shell_pid_created_at": "1797883910.95",
+      "subtasks": {
+        "T008": "done",
+        "T009": "done",
+        "T010": "done"
+      }
+    }
+  }
+}

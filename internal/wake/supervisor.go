@@ -137,20 +137,23 @@ func (s *supervisor) run(ctx context.Context) contract.Code {
 			rejoin := func(ctx context.Context) (cli.Reply, error) {
 				return s.client.AttachRejoin(ctx, s.conversation)
 			}
-			reply = s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
-			if s.reconnectHint(reply) {
+			next := s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
+			if s.reconnectHint(next) {
 				joinCtx = cli.WithSeatedReconnect(liveCtx)
-				reply = s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
+				next = s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
 			}
 			original := session.ID
 			if original == "" {
 				original = state.Session
 			}
-			var code contract.Code
-			reply, code = s.resumeContinuity(ctx, joinCtx, original, reply)
+			next, code := s.resumeContinuity(ctx, joinCtx, original, next)
 			if code != "" || ctx.Err() != nil {
 				return code
 			}
+			if next.Code == "" {
+				continue // The saved wait is settled. Rejoin the expired session.
+			}
+			reply = next
 			session, policy, nonce, needsBind = sessionView{}, nil, "", true
 			useCurrentChallenge = true
 		}
@@ -234,19 +237,12 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 		return reply, ""
 	}
 	if reply.Replayed && joined.Intent.State == "awaiting_acknowledgement" {
-		// A waiting receipt saved before D97: the replay settled it and kept
-		// the pending bearer. Present it once and exit 2 (acknowledge, then
-		// restart attach to complete the rotation). The notice is bounded like
-		// the terminal report; if it stalls, stderr still gets the command.
-		ctx, cancel := context.WithTimeout(parent, terminalNoticeSeconds*s.second)
-		defer cancel()
-		code := s.continuityWait(ctx, reply)
-		if code == "" && parent.Err() == nil {
-			s.log.write("the project policy changed. Acknowledge it, then restart attach.\n" +
-				s.continuityCommand(joined.Intent.ID, joined.Policy.Digest))
-			code = contract.CodeAcknowledgementRequired
+		if !validContinuityWait(joined) {
+			return cli.Reply{}, contract.CodeResponseInvalid
 		}
-		return cli.Reply{}, code
+		// Replay kept the pending bearer. Resume under D97 without presenting
+		// the saved digest (D105).
+		return cli.Reply{}, ""
 	}
 	deadline, err := contract.ParseTime(joined.Intent.Deadline)
 	if err != nil || !s.continuityPending(joined) || joined.Intent.Scope == nil {

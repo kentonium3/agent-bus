@@ -1341,7 +1341,7 @@
                 "method": "GET",
                 "path": "/v1/wake/status"
               },
-              "times": 4,
+              "times": 7,
               "response": {
                 "status": 500,
                 "body": {
@@ -1595,7 +1595,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 8
+              "seconds": 14
             }
           }
         },
