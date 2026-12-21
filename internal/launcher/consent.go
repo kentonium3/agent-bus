@@ -3,6 +3,7 @@ package launcher
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strings"
 	"time"
 
@@ -21,61 +22,87 @@ const (
 	consentPrompt   = "I am using this for local development"
 	consentSelected = "❯ 1. " + consentPrompt
 	consentKey      = "Enter"
+	// One detection poll a second, thirty at most, and one deadline for the
+	// whole exchange, tmux commands included.
 	consentPolls    = 30
 	consentInterval = time.Second
+	consentBound    = consentPolls * consentInterval
 )
 
-var errConsentUnconfirmed = errors.New("consent screen did not clear after confirmation")
+var (
+	errConsentUnconfirmed = errors.New("consent screen did not clear after confirmation")
+	errConsentPane        = errors.New("cannot identify the provider pane")
+	consentPane           = regexp.MustCompile(`^%[0-9]+$`)
+)
 
 // Consent confirms the provider's dev-channels prompt for a detached seat. It
-// reads only the visible pane of the launch's own session, sends the key at
-// most once, and reports confirmed only after the prompt has gone. An error
-// means there is no outcome to journal.
+// reads only the visible screen of the pane the launch started, sends the key
+// at most once, and reports confirmed only after the prompt has gone. An
+// error means there is no outcome to journal.
 func (t Terminal) Consent(ctx context.Context, process Process) (Consent, error) {
-	return t.consent(ctx, process, func(ctx context.Context) error {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(consentInterval):
-			return nil
-		}
-	})
+	return t.consent(ctx, process, consentBound, consentInterval)
 }
 
-func (t Terminal) consent(ctx context.Context, process Process, wait func(context.Context) error) (Consent, error) {
+func (t Terminal) consent(parent context.Context, process Process, bound, interval time.Duration) (Consent, error) {
 	if err := t.checkEndpoint(); err != nil {
 		return "", err
 	}
 	if !contract.ValidLaunchID(process.ID) {
 		return "", errors.New("invalid terminal target")
 	}
-	// The trailing colon makes tmux read the name as an exact session, not a
-	// pane pattern. Without -S or -E, capture-pane omits the scrollback.
-	pane := func(command ...string) []string {
-		return append(append([]string{"-S", t.Socket}, command...), "-t", "=ab-"+process.ID+":")
+	ctx, cancel := context.WithTimeout(parent, bound)
+	defer cancel()
+	tmux := func(args ...string) (string, error) {
+		out, err := t.command(ctx, append([]string{"-S", t.Socket}, args...)...).Output()
+		return string(out), err
+	}
+	// The session must hold exactly the one pane the launch created. Its ID is
+	// stable, so a later split or window switch cannot redirect the key.
+	// Without -S or -E, capture-pane omits the scrollback.
+	pane, err := tmux("list-panes", "-s", "-t", "=ab-"+process.ID, "-F", "#{pane_id}")
+	if pane = strings.TrimSpace(pane); err != nil || !consentPane.MatchString(pane) {
+		return "", errors.Join(errConsentPane, parent.Err(), err)
 	}
 	sent := false
-	for range consentPolls {
-		screen, err := t.command(ctx, pane("capture-pane", "-p")...).Output()
-		if err != nil {
-			return "", err
-		}
-		seen := strings.Contains(string(screen), consentSelected)
-		if sent && !seen {
+	for polls := 1; ; polls++ {
+		screen, err := tmux("capture-pane", "-p", "-t", pane)
+		if err == nil && sent && !strings.Contains(screen, consentPrompt) {
 			return ConsentConfirmed, nil
 		}
-		if seen && !sent {
-			sent = true
-			if err := t.command(ctx, append(pane("send-keys"), consentKey)...).Run(); err != nil {
-				return "", err
+		if err == nil && !sent && consentSelectedRow(screen) {
+			// Verify sooner than detect, so a late match still gets checked.
+			sent, interval = true, interval/10
+			_, err = tmux("send-keys", "-t", pane, consentKey)
+		}
+		if err == nil && !sent && polls == consentPolls {
+			return ConsentNotSeen, nil
+		}
+		if err == nil {
+			select {
+			case <-ctx.Done():
+			case <-time.After(interval):
+				continue
 			}
 		}
-		if err := wait(ctx); err != nil {
+		switch {
+		case parent.Err() != nil:
+			return "", parent.Err()
+		case ctx.Err() == nil:
 			return "", err
+		case sent:
+			return "", errConsentUnconfirmed
+		}
+		return ConsentNotSeen, nil
+	}
+}
+
+// The whole row must be the selected first choice: the text quoted inside
+// another line, or with another choice selected, is not the prompt.
+func consentSelectedRow(screen string) bool {
+	for line := range strings.SplitSeq(screen, "\n") {
+		if strings.TrimSpace(line) == consentSelected {
+			return true
 		}
 	}
-	if sent {
-		return "", errConsentUnconfirmed
-	}
-	return ConsentNotSeen, nil
+	return false
 }

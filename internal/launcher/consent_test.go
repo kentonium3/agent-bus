@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -37,39 +38,62 @@ func consentSends(t *testing.T, log string) (commands []string, sends int) {
 	return commands, sends
 }
 
-// Risk: keys reach another session or the scrollback is read (wrong target or
-// flags); an unselected or stuck prompt gets a second key or a false
-// "confirmed"; the wait is unbounded.
+// Risk: keys reach another pane or the scrollback is read (wrong target or
+// flags); quoted prompt text or an unselected choice gets a key; a stuck or
+// changed prompt gets a second key or a false "confirmed"; a late match is
+// never verified; the wait outlives its deadline or the caller's context.
 func TestConsentVisiblePaneOnly(t *testing.T) {
 	needNativeShell(t)
-	const unselected = "  1. " + consentPrompt + "\n❯ 2. Exit"
+	const (
+		unselected = "  1. " + consentPrompt + "\n❯ 2. Exit"
+		quoted     = "> " + consentSelected + "\nsaid \"" + consentSelected + "\""
+		fast, long = time.Millisecond, time.Hour
+	)
 	for _, tc := range []struct {
-		name, screen string
-		want         Consent
-		err          error
-		sends        int
+		name, pane, before, after string
+		from                      int // the capture that first shows "before"
+		bound, interval, caller   time.Duration
+		want                      Consent
+		err                       error
+		sends, captures           int // captures < 0: timing decides
 	}{
-		{"no screen", unselected, ConsentNotSeen, nil, 0},
-		{"screen never clears", consentSelected, "", errConsentUnconfirmed, 1},
+		{"unselected choice", "%7", unselected, "", 1, long, fast, long, ConsentNotSeen, nil, 0, 30},
+		{"quoted row", "%7", quoted, "", 1, long, fast, long, ConsentNotSeen, nil, 0, 30},
+		{"match on the last poll", "%7", consentSelected, "", 30, long, fast, long, ConsentConfirmed, nil, 1, 31},
+		{"never clears", "%7", consentSelected, consentSelected, 1, 300 * time.Millisecond, fast, long, "", errConsentUnconfirmed, 1, -1},
+		{"selection changed after Enter", "%7", consentSelected, unselected, 1, 300 * time.Millisecond, fast, long, "", errConsentUnconfirmed, 1, -1},
+		{"deadline without a screen", "%7", "", "", 1, 300 * time.Millisecond, long, long, ConsentNotSeen, nil, 0, 1},
+		{"caller cancels", "%7", "", "", 1, long, long, 300 * time.Millisecond, "", context.DeadlineExceeded, 0, 1},
+		{"pane gone", "", consentSelected, "", 1, long, fast, long, "", errConsentPane, 0, 0},
+		{"second pane", "%7\n%8", consentSelected, "", 1, long, fast, long, "", errConsentPane, 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testPrivateDir(t)
-			log := filepath.Join(dir, "argv")
-			program := testScript(t, filepath.Join(dir, "tmux"), "printf '%s\\n' \"$*\" >>"+ShellCommand(log)+
-				"\n[ \"$3\" != capture-pane ] || printf '%s\\n' "+ShellCommand(tc.screen))
+			log, sent := ShellCommand(filepath.Join(dir, "argv")), ShellCommand(filepath.Join(dir, "sent"))
+			show := func(screen string) string { return "printf '%s\\n' " + ShellCommand(screen) }
+			program := testScript(t, filepath.Join(dir, "tmux"), "printf '%s\\n' \"$*\" >>"+log+`
+case "$3" in
+list-panes) `+show(tc.pane)+` ;;
+send-keys) : >`+sent+` ;;
+capture-pane)
+	if [ -e `+sent+` ]; then `+show(tc.after)+`
+	elif [ "$(grep -c capture-pane `+log+`)" -ge `+strconv.Itoa(tc.from)+` ]; then `+show(tc.before)+`; fi ;;
+esac`)
 			terminal := Terminal{Program: program, Socket: filepath.Join(dir, "s")}
-			got, err := terminal.consent(t.Context(), Process{ID: consentTestID}, func(context.Context) error { return nil })
+			ctx, cancel := context.WithTimeout(t.Context(), tc.caller)
+			defer cancel()
+			got, err := terminal.consent(ctx, Process{ID: consentTestID}, tc.bound, tc.interval)
 			if got != tc.want || !errors.Is(err, tc.err) {
 				t.Fatalf("consent = %q, %v; want %q, %v", got, err, tc.want, tc.err)
 			}
 			prefix := "-S " + terminal.Socket + " "
-			commands, sends := consentSends(t, log)
-			if sends != tc.sends || len(commands) != consentPolls+tc.sends {
-				t.Fatalf("%d sends in %d commands", sends, len(commands))
+			commands, sends := consentSends(t, filepath.Join(dir, "argv"))
+			if sends != tc.sends || tc.captures >= 0 && len(commands) != 1+tc.captures+tc.sends ||
+				commands[0] != prefix+"list-panes -s -t =ab-"+consentTestID+" -F #{pane_id}" {
+				t.Fatalf("%d sends in commands %q", sends, commands)
 			}
-			for _, command := range commands {
-				if command != prefix+"capture-pane -p -t =ab-"+consentTestID+":" &&
-					command != prefix+"send-keys -t =ab-"+consentTestID+": Enter" {
+			for _, command := range commands[1:] {
+				if command != prefix+"capture-pane -p -t %7" && command != prefix+"send-keys -t %7 Enter" {
 					t.Fatalf("unexpected terminal command %q", command)
 				}
 			}
@@ -95,19 +119,31 @@ func TestConsentScreenHandshake(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name  string
-		want  Consent
-		sends int
-	}{{"visible", ConsentConfirmed, 1}, {"none", ConsentNotSeen, 0}, {"scrollback", ConsentNotSeen, 0}} {
+		name, mode string
+		want       Consent
+		sends      int
+	}{
+		{"visible", "visible", ConsentConfirmed, 1}, {"none", "none", ConsentNotSeen, 0}, {"scrollback", "scrollback", ConsentNotSeen, 0},
+		// The operator splits the window once the pane is identified: the
+		// key must still reach the provider, not the newly active pane.
+		{"switched", "visible", ConsentConfirmed, 1},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := testPrivateDir(t)
 			log, ready := filepath.Join(dir, "argv"), filepath.Join(dir, "ready")
+			split := ""
+			if tc.name == "switched" {
+				flag := ShellCommand(filepath.Join(dir, "split"))
+				// Consent captures by pane ID; the fixture's own captures do not.
+				split = "\n[ \"$3\" != capture-pane ] || [ \"${6#%}\" = \"$6\" ] || [ -e " + flag + " ] || { : >" + flag + "; " + ShellCommand(tmux) +
+					" -S \"$2\" split-window -t =ab-" + consentTestID + ": cat; }"
+			}
 			program := testScript(t, filepath.Join(dir, "tmux"), "unset TMUX TMUX_PANE\nprintf '%s\\n' \"$*\" >>"+
-				ShellCommand(log)+"\nexec "+ShellCommand(tmux)+` "$@"`)
+				ShellCommand(log)+split+"\nexec "+ShellCommand(tmux)+` "$@"`)
 			terminal := Terminal{Program: program, Socket: filepath.Join(dir, "s"), Environment: TerminalEnvironment(dir, dir, dir)}
 			process, err := terminal.Start(t.Context(), Launch{ID: consentTestID, Program: self, Directory: dir, Title: "seat",
 				Args:        []string{"-test.run=^TestConsentFakeProvider$"},
-				Environment: []string{"AGENT_BUS_CONSENT_FAKE=" + tc.name, "AGENT_BUS_CONSENT_READY=" + ready}})
+				Environment: []string{"AGENT_BUS_CONSENT_FAKE=" + tc.mode, "AGENT_BUS_CONSENT_READY=" + ready}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -122,7 +158,7 @@ func TestConsentScreenHandshake(t *testing.T) {
 			}
 			isReady := func() bool { _, err := os.Stat(ready); return err == nil }
 			settled := func() bool {
-				switch visible := capture(); tc.name {
+				switch visible := capture(); tc.mode {
 				case "visible":
 					return strings.Contains(visible, consentSelected)
 				case "scrollback":
@@ -136,19 +172,23 @@ func TestConsentScreenHandshake(t *testing.T) {
 					t.Fatalf("fixture did not settle; pane:\n%s", capture())
 				}
 			}
-			if tc.name == "visible" && isReady() {
+			if tc.mode == "visible" && isReady() {
 				t.Fatal("provider ready before the confirmation")
 			}
-			got, err := terminal.consent(t.Context(), process, func(context.Context) error {
-				time.Sleep(100 * time.Millisecond)
-				return nil
-			})
+			got, err := terminal.consent(t.Context(), process, 20*time.Second, 50*time.Millisecond)
 			if _, sends := consentSends(t, log); got != tc.want || err != nil || sends != tc.sends {
 				t.Fatalf("consent = %q, %v with %d sends; want %q with %d", got, err, sends, tc.want, tc.sends)
 			}
 			for deadline := time.Now().Add(20 * time.Second); !isReady(); time.Sleep(20 * time.Millisecond) {
 				if time.Now().After(deadline) {
 					t.Fatal("provider did not consume the confirmation")
+				}
+			}
+			if tc.name == "switched" {
+				active, err := terminal.command(t.Context(), "-S", terminal.Socket, "display-message", "-p", "-t",
+					"=ab-"+consentTestID+":", "#{pane_index}").Output()
+				if err != nil || strings.TrimSpace(string(active)) != "1" {
+					t.Fatalf("the split pane was not active: %q, %v", active, err)
 				}
 			}
 		})

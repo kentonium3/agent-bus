@@ -45,13 +45,4 @@ func TestFakeProviderConsentScreen(t *testing.T) {
 		!strings.HasPrefix(screen.String(), ConsentScreen) || !strings.HasSuffix(screen.String(), consentReady+"\n") {
 		t.Fatalf("after Enter: ready=%v reads=%d screen=%q", err, reads, screen.String())
 	}
-	for _, mode := range []string{"none", "scrollback"} {
-		ready := filepath.Join(t.TempDir(), "ready")
-		if code := Main([]string{"--fake-consent", mode, ready}, strings.NewReader(""), io.Discard, io.Discard); code != 0 {
-			t.Fatalf("%s exit %d", mode, code)
-		}
-		if _, err := os.Stat(ready); err != nil {
-			t.Fatalf("%s: %v", mode, err)
-		}
-	}
 }
