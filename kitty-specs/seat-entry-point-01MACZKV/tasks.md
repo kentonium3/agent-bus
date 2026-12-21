@@ -314,6 +314,12 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - the `entry-consent` selection in ci.yml's `native-tmux-slice4` job.
   WP08 adds one test that fails if Consent is never called after terminal dispatch.
 - Pin files (lead ruling, 2026-12-21, m-a68bseva68de8azagsf2r6x8re): a package may update only the rows of a test that pins code it owns, matching its own change. The first case is `internal/cli/commands_test.go` TestCommandTable rows for the options a package registers (WP04: seat.configure, seat.start, session.stop). The orchestrator grants further cases of this exact shape and records each here. The reviewer checks that no other rows changed. Anything that edits another package's behaviour goes to the lead.
+- WP04 one-time edits (lead ruling, 2026-12-21, m-94rga4swe1t2pljjfk9168brb9):
+  - one narrow seam in `internal/cli/render.go`, routing only attended-preflight refusals to stderr, with a test that every other reply still goes to stdout;
+  - `launch-dispatch-journal.schema.json`: pid and process_start required only for attended targets, boot_id for both;
+  - slice-4 surfaces.md's pre-upgrade rule scoped to attended journals, with terminal journals keeping the tmux probe.
+  The plan's intent wins over the stricter contract text. D110 notes the correction and the pins are regenerated.
+- Grants under the pin-file allowance: WP04's three TestCommandTable rows; the cli and launcher caps (WP04, WP07); ci.yml passed (N) (WP04).
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
