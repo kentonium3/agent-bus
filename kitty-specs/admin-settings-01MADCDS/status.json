@@ -64,14 +64,20 @@
       "force_count": 0,
       "lane": "planned",
       "last_event_id": "01MADERR625CK0QG5BZNBX0MSD",
-      "last_transition_at": "2026-12-21T23:25:12.258254+00:00"
+      "last_transition_at": "2026-12-21T23:25:12.258254+00:00",
+      "notes": [
+        "- 2026-12-21T23:41:43Z – unknown – From the WP01 review: the contract for settings values has a fourth source, program_floors, and the failure reasons include invalid_id."
+      ]
     },
     "WP04": {
       "actor": "finalize-tasks",
       "force_count": 0,
       "lane": "planned",
       "last_event_id": "01MADERRFDJ28KDH3PY5FR914N",
-      "last_transition_at": "2026-12-21T23:25:12.557147+00:00"
+      "last_transition_at": "2026-12-21T23:25:12.557147+00:00",
+      "notes": [
+        "- 2026-12-21T23:41:45Z – unknown – From the WP01 review: Effective.Expiry fills all 14 timers. Derive the presented timers from the recorded sources, so that an optional member appears only when the file sets it (AD-1)."
+      ]
     },
     "WP05": {
       "actor": "finalize-tasks",
@@ -99,7 +105,10 @@
       "force_count": 0,
       "lane": "planned",
       "last_event_id": "01MADERSMCKGC70PGX55CH292E",
-      "last_transition_at": "2026-12-21T23:25:13.740090+00:00"
+      "last_transition_at": "2026-12-21T23:25:13.740090+00:00",
+      "notes": [
+        "- 2026-12-21T23:41:46Z – unknown – From the WP01 review: evaluate warnings for every known project, including projects with no entry in the settings file (FR-004)."
+      ]
     },
     "WP09": {
       "actor": "finalize-tasks",
