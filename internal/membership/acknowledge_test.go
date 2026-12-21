@@ -417,7 +417,9 @@ func changeJoinDigest(s *Service) {
 }
 
 func TestContinuityResolvesWorkspace(t *testing.T) {
-	for _, name := range []string{"current", "stale", "acknowledge", "omitted"} {
+	// A stale rejoin resumes without an acknowledgement (D96), so the former
+	// "acknowledge" case, a workspace recheck at acknowledgement, is gone.
+	for _, name := range []string{"current", "stale", "omitted"} {
 		t.Run(name, func(t *testing.T) {
 			s, store, base := joinStore(t)
 			enableMint(s)
@@ -458,26 +460,6 @@ func TestContinuityResolvesWorkspace(t *testing.T) {
 				delete(body, "workspace_ref")
 			}
 			rejoined, _ := mustJoin(t, s, store, sessionPrincipal, 66, body)
-			if name != "current" {
-				if rejoined.Intent.State != intentAck || rejoined.Policy == nil || rejoined.Session != nil {
-					t.Fatalf("stale rejoin = %#v", rejoined)
-				}
-				ack := ackRequest(rejoined.Intent.ID)
-				ack["digest"] = exampleOtherHash
-				if name == "acknowledge" || name == "omitted" {
-					original := s.deps.Workspaces
-					s.SetWorkspaces(fakeWorkspaces{{base.CredentialID, exampleProject, "different-mapped-clone"}: exampleID('p', 91)})
-					if name == "acknowledge" {
-						refuseMembership(t, store, base, s.acknowledge, ack, contract.CodeStateConflict, "", false)
-						checkGone()
-						s.SetWorkspaces(original)
-					}
-				}
-				if _, err := callMembership(t, store, base, exampleTime.Add(67*time.Second), s.acknowledge, ack); err != nil {
-					t.Fatal(err)
-				}
-				rejoined, _ = mustJoin(t, s, store, sessionPrincipal, 68, body)
-			}
 			if rejoined.Session == nil || rejoined.Session.ID != session.ID ||
 				rejoined.Session.State != "idle" || rejoined.Session.Incarnation != 2 {
 				t.Fatalf("rejoin = %#v", rejoined)

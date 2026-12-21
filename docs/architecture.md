@@ -17,7 +17,7 @@ The terms used throughout:
 A few more terms recur:
 - **Bearer**: a credential sent in the `Authorization` header.
 - **Bus root**: the directory a control suite lives in, holding its store, its endpoint settings and its certificates ([deployment](deployment.md#files-in-the-bus-root)).
-- **Digest**: a SHA-256 hash of a published set of instructions, which a session acknowledges ([concepts](concepts.md#where-definitions-live)).
+- **Digest**: a SHA-256 hash over published governance. The operator approves the project digest, which covers the whole policy including timers; a session acknowledges its role's digest, which leaves timers out. Acknowledgement in a project is advisory ([concepts](concepts.md#where-definitions-live)).
 - **Lease**: a session's time-limited hold on its membership, renewed by refreshes and reads ([concepts](concepts.md#a-sessions-life)).
 - **Obligation**: the open commitment a work request creates, closed only by a guarded finish or an authorized cancel ([concepts](concepts.md#work-obligations)).
 - **Seat**: an operator-defined slot that starts a session for a project and role on a given machine ([deployment](deployment.md#starting-sessions)).
@@ -33,7 +33,7 @@ A few more terms recur:
 | Role | How it starts | What it does |
 |---|---|---|
 | **CLI** | `agent-bus <group> <verb> ...` | Parses the command. Runs it locally if it has no HTTP route (for example `install configure`). Otherwise calls the server over HTTPS (`internal/cli`). |
-| **Wake channel** | `agent-bus attach`, started by the provider for one conversation | An MCP server on stdio (JSON-RPC 2.0). It long-polls the bus for that session and pushes a channel notification into the conversation when deliveries are pending. It also exposes the bus operations as MCP tools (`internal/wake`). |
+| **Wake channel** | `agent-bus attach`, started by the provider for one conversation | An MCP server on stdio (JSON-RPC 2.0). It long-polls the bus for that session and pushes a channel notification into the conversation when deliveries are pending, with a reminder when an acknowledgement is stale. It keeps the session's lease and timers fresh, prompts at most once per process to confirm the channel, and on a terminal refusal sends the code and next step as a final notification before it exits. It also exposes the bus operations as MCP tools (`internal/wake`). |
 | **Bus server** | `agent-bus controller run --root <bus root>`, normally run by the OS service manager from `<install root>/current/agent-bus` | Serves the HTTPS API, owns the store, and runs the manager (`internal/api`, `internal/service`). |
 
 The **manager** has no command of its own. It is a sweeper loop inside `controller run`, ticking every 250 ms, that raises stall alerts and drives deadlines (`internal/manager`).
@@ -148,4 +148,4 @@ Read next: [concepts](concepts.md), the model of projects, sessions, governance 
 
 ---
 
-Describes main at 267fc8d9.
+Describes main at 267fc8d9, with the digest and wake channel entries updated for the seat-lifecycle defects mission ([issue 225](../../../issues/225)).

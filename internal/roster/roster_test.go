@@ -73,7 +73,7 @@ func TestRosterSnapshot(t *testing.T) {
 				switch id {
 				case oldIdle.ID, loaded.ID:
 					idle = idle.Add(-time.Minute)
-				case newIdle.ID:
+				case newIdle.ID, stale.ID:
 				default:
 					t.Fatal("idle lookup for non-eligible or working session")
 				}
@@ -122,17 +122,22 @@ func TestRosterSnapshot(t *testing.T) {
 				for _, entry := range eligible {
 					ids = append(ids, entry.Session)
 				}
-				if want := []string{oldIdle.ID, newIdle.ID, working.ID, loaded.ID}; !slices.Equal(ids, want) {
+				if want := []string{oldIdle.ID, newIdle.ID, stale.ID, working.ID, loaded.ID}; !slices.Equal(ids, want) {
 					t.Fatalf("eligible order = %v, want %v", ids, want)
 				}
-				if eligible[2].IdleSince != nil || eligible[3].CapacityAvailable != 1 || eligible[0].Readiness == nil {
+				if eligible[3].IdleSince != nil || eligible[4].CapacityAvailable != 1 || eligible[0].Readiness == nil {
 					t.Fatalf("wrong candidate facts: %+v", eligible)
 				}
+				// Risk: a stale project acknowledgement hides an assignable worker from the lead (AD-4, K-4).
+				for _, entry := range eligible {
+					if want := entry.Session == stale.ID; want != slices.Equal(entry.Notes, []string{"acknowledgement_not_current"}) || !want && entry.Notes != nil {
+						t.Fatalf("wrong notes on %s: %v", entry.Session, entry.Notes)
+					}
+				}
 				excluded := payload["excluded"].([]exclusion)
-				if len(excluded) != 3 || excluded[0].Session != unknown.ID || excluded[1].Session != gone.ID ||
+				if len(excluded) != 2 || excluded[0].Session != unknown.ID || excluded[1].Session != gone.ID ||
 					!slices.Equal(excluded[0].Reasons, []string{"wake_unknown"}) ||
-					!slices.Equal(excluded[1].Reasons, []string{"lease_expired"}) ||
-					excluded[2].Session != stale.ID || !slices.Equal(excluded[2].Reasons, []string{"acknowledgement_not_current"}) {
+					!slices.Equal(excluded[1].Reasons, []string{"lease_expired"}) {
 					t.Fatalf("wrong exclusions: %+v", excluded)
 				}
 				available := payload["available"].([]waitingEntry)

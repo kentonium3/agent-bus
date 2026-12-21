@@ -70,7 +70,7 @@ func (s *Service) read(c *op.Call) (contract.Result, error) {
 		if program, isProgram := programOf(m.Conversation); isProgram {
 			eligible, checked := programAccess[program]
 			if !checked {
-				eligible, err = s.eligibleInProgram(c, program)
+				eligible, err = s.admittedInProgram(c, program)
 				if err != nil {
 					return err
 				}

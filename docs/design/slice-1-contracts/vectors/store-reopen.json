@@ -265,7 +265,7 @@
     },
     {
       "id": "st-newer-format-3",
-      "title": "Server start and controller migrate refuse a format-4 store",
+      "title": "Server start and controller migrate refuse a format-5 store",
       "cites": [
         "D3",
         "R1-19"
@@ -284,7 +284,7 @@
             "key": [
               "meta"
             ],
-            "raw_text": "{\"bus_origin\":\"https://bus.example.test:8443\",\"created_at\":\"2000-01-01T00:00:00Z\",\"format_version\":4,\"generation\":1,\"hat\":\"example-hat\",\"id\":\"meta\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"controller.configure\"},\"revision\":1,\"schema_version\":1,\"updated_at\":\"2000-01-01T00:00:00Z\"}"
+            "raw_text": "{\"bus_origin\":\"https://bus.example.test:8443\",\"created_at\":\"2000-01-01T00:00:00Z\",\"format_version\":5,\"generation\":1,\"hat\":\"example-hat\",\"id\":\"meta\",\"last_change\":{\"actor\":null,\"by\":\"command\",\"name\":\"controller.configure\"},\"revision\":1,\"schema_version\":1,\"updated_at\":\"2000-01-01T00:00:00Z\"}"
           }
         },
         {
@@ -347,7 +347,7 @@
               "code": "migration_required",
               "message": "Stored records are at another version.",
               "data": {
-                "from_version": 4
+                "from_version": 5
               },
               "next_step": {
                 "text": "Run the migration for data.from_version.",
@@ -383,7 +383,7 @@
               "code": "migration_required",
               "message": "Stored records are at another version.",
               "data": {
-                "from_version": 4
+                "from_version": 5
               },
               "next_step": {
                 "text": "Run the migration for data.from_version.",
@@ -416,7 +416,7 @@
         }
       ],
       "ci": true,
-      "note": "Historical ID retained. Format 4 is the future format for the format-3 binary."
+      "note": "Historical ID retained. Format 5 is the future format for the format-4 binary."
     },
     {
       "id": "st-format-2-binary-refuses-format-3",
@@ -424,7 +424,7 @@
       "cites": [
         "CR-S5-7"
       ],
-      "note": "Run the refusal using the independently probed secondary binary pinned at ae3866ecdebcf26fc7d7a916b2cb4c81c591e7a6. The normal binary supplies the store and the final strict reopen.",
+      "note": "Run the refusal using the independently probed secondary binary pinned at ae3866ecdebcf26fc7d7a916b2cb4c81c591e7a6. The normal binary supplies the current-format store and the final strict reopen. The store is restamped to the historical format 3 for the refusal and back to the current format before the reopen; formats 3 and 4 share every stored shape.",
       "steps": [
         {
           "harness": {
@@ -456,7 +456,7 @@
                     "name": "controller.configure",
                     "actor": null
                   },
-                  "format_version": 3,
+                  "format_version": 4,
                   "identity_epoch": 1,
                   "hat": "example-hat",
                   "bus_origin": "https://bus.example.test:8443"
@@ -475,6 +475,21 @@
                 ]
               }
             ]
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_replace_member",
+            "args": {
+              "bucket": "storage",
+              "family": "meta",
+              "key": [
+                "meta"
+              ],
+              "member": "format_version",
+              "expect": 4,
+              "value": 3
+            }
           }
         },
         {
@@ -546,9 +561,6 @@
               },
               "warnings": [],
               "exclusions": []
-            },
-            "vars": {
-              "/data/from_version": "current_format"
             }
           }
         },
@@ -560,6 +572,21 @@
               "expect": {
                 "sha256_var": "live.sha256"
               }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_replace_member",
+            "args": {
+              "bucket": "storage",
+              "family": "meta",
+              "key": [
+                "meta"
+              ],
+              "member": "format_version",
+              "expect": 3,
+              "value": 4
             }
           }
         },

@@ -332,6 +332,50 @@ func TestReplySettlement(t *testing.T) {
 	}
 }
 
+// Risk guarded (FR-004, D98, D100): the CLI rejects a reply whose warning is
+// not in its closed list, so a stale session's every read, and launch print's
+// workspace fallback, would fail as response_invalid. Accepted warnings must
+// render their fixed text in human output and leave --json one document.
+func TestReplyWarnings(t *testing.T) {
+	cmd, _ := commandFor("work.read")
+	withWarning := func(code contract.Code) []byte {
+		return contract.Envelope(cmd.operation, contract.Result{Code: contract.CodeOK,
+			Data: json.RawMessage(`{"obligations":[]}`), Warnings: []contract.Code{code}})
+	}
+	stale := withWarning(contract.WarnAcknowledgementStale)
+	for _, tc := range []struct {
+		name  string
+		body  []byte
+		valid bool
+	}{
+		{"acknowledgement_stale", stale, true},
+		{"workspace_unverified", withWarning(contract.WarnWorkspaceUnverified), true},
+		{"uncatalogued code", bytes.Replace(stale, []byte(`"acknowledgement_stale"`), []byte(`"future_warning"`), 1), false},
+		{"changed message", bytes.Replace(stale, []byte("Some of your"), []byte("All of your"), 1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reply, err := acceptReply(cmd, transportReply{outcome: completeReply, status: 200, body: tc.body})
+			if !tc.valid {
+				wantRefusal(t, err, contract.CodeResponseInvalid, "")
+				return
+			}
+			if err != nil {
+				t.Fatalf("reply with a catalogued warning rejected: %v", err)
+			}
+			var out bytes.Buffer
+			if render(&out, cmd.operation, reply, nil, true) != 0 || !bytes.Equal(out.Bytes(), append(bytes.Clone(tc.body), '\n')) {
+				t.Fatal("--json did not write the envelope as one document")
+			}
+			out.Reset()
+			warning := contract.Code(tc.name)
+			if render(&out, cmd.operation, reply, nil, false) != 0 ||
+				!strings.Contains(out.String(), "agent-bus: "+tc.name+": "+contract.Message(warning)+"\n") {
+				t.Fatalf("human output did not render the warning text: %q", out.String())
+			}
+		})
+	}
+}
+
 func TestAcknowledgementRequired(t *testing.T) {
 	cmd, _ := commandFor("message.send")
 	code := contract.CodeAcknowledgementRequired

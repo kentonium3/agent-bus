@@ -524,7 +524,8 @@ func TestPipelineAuthorizesEffectiveBaseGrants(t *testing.T) {
 				assertRefusal(t, send(bearer, session, peer, "expired"), "message.send", forbidden("send"))
 				assertRefusal(t, send(bearer, session, peer, "active"), "message.send", forbidden("send"))
 			} else {
-				assertRefusal(t, send(bearer, session, peer, "expired"), "message.send", contract.Refuse(contract.CodeAcknowledgementRequired))
+				// The expired deny restores the grant; stale standing does not refuse (AD-4).
+				f.ok(send(bearer, session, peer, "expired"), 201, nil)
 			}
 			var inspected struct{ Digest string }
 			f.ok(respond(f.h, request("GET", "/v1/governance/inspect", "", bearer)), 200, &inspected)

@@ -3,6 +3,7 @@ package wake
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -62,7 +63,7 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 	presented := make(map[string]bool)
 	var episode bool
 	for ctx.Err() == nil {
-		candidates, nonempty, code := s.readInbox(ctx, presented)
+		candidates, nonempty, stale, code := s.readInbox(ctx, presented)
 		var notified bool
 		if code == contract.CodeOK {
 			var ids []string
@@ -89,9 +90,13 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 			}
 			if len(ids)+len(programs) > 0 && !s.held(ctx, session) {
 				var complete bool
-				notified, code, complete = s.notifyPending(ctx, session.ID, programs, ids, presented)
+				var reminder string
+				if stale {
+					reminder = s.staleReminders(ctx, session.ID)
+				}
+				notified, code, complete = s.notifyPending(ctx, session.ID, programs, ids, presented, reminder)
 				if notified {
-					s.observe(ctx, timing, "wake_notification", "notified", session, "")
+					s.observe(ctx, s.currentTimers(timing), "wake_notification", "notified", session, "")
 				}
 				if !complete {
 					return
@@ -110,13 +115,13 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 				continue
 			}
 		}
-		if !wait(ctx, timing.heartbeat) {
+		if !wait(ctx, s.currentTimers(timing).heartbeat) {
 			return
 		}
 	}
 }
 
-func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) ([]deliveryCandidate, bool, contract.Code) {
+func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) ([]deliveryCandidate, bool, bool, contract.Code) {
 	limit := s.pageLimit
 	if limit == 0 {
 		limit = 50
@@ -124,7 +129,7 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 	query := map[string]string{"wait_seconds": "30", "limit": strconv.Itoa(limit)}
 	seen := make(map[string]bool)
 	var candidates []deliveryCandidate
-	var nonempty bool
+	var nonempty, stale bool
 	var after int64
 	for {
 		reply, err := s.client.Call(ctx, cli.Request{Operation: "message.read", Conversation: s.conversation, Query: query})
@@ -136,12 +141,13 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 				continue
 			}
 			// At limit 1 an oversized delivery logs response_too_large and blocks wakes until read or acknowledged (lead ruling Q2, 2026-12-12).
-			return nil, false, code
+			return nil, false, false, code
 		}
 		var page readPage
 		if json.Unmarshal(reply.Data, &page) != nil {
-			return nil, false, contract.CodeResponseInvalid
+			return nil, false, false, contract.CodeResponseInvalid
 		}
+		stale = stale || slices.Contains(reply.Warnings, contract.WarnAcknowledgementStale)
 		nonempty = nonempty || len(page.Items) > 0
 		var last int64
 		for _, item := range page.Items {
@@ -152,7 +158,7 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 				Sender                 struct{ Session, Role string }
 			}
 			if json.Unmarshal(item.Message, &message) != nil {
-				return nil, false, contract.CodeResponseInvalid
+				return nil, false, false, contract.CodeResponseInvalid
 			}
 			last = message.Sequence
 			program, isProgram := strings.CutPrefix(message.Conversation, "program:")
@@ -174,12 +180,47 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 			}
 		}
 		if !page.More {
-			return candidates, nonempty, contract.CodeOK
+			return candidates, nonempty, stale, contract.CodeOK
 		}
 		if last <= after {
-			return nil, false, contract.CodeResponseInvalid
+			return nil, false, false, contract.CodeResponseInvalid
 		}
 		after = last
 		query["after"] = strconv.FormatInt(after, 10)
 	}
+}
+
+// staleReminders reads session status after an inbox read carried
+// acknowledgement_stale and returns one reminder line per stale scope (D98),
+// or "" if status cannot be read; the wake still goes out.
+func (s *supervisor) staleReminders(ctx context.Context, session string) string {
+	state, err := s.local.ReadConversation(s.conversation)
+	var reply cli.Reply
+	if err == nil {
+		reply, err = s.client.Call(ctx, cli.Request{Operation: "session.status", Conversation: s.conversation,
+			Query: map[string]string{"project": state.Project, "session": session}})
+	}
+	var data struct {
+		Stale []struct {
+			Scope    string
+			NextStep string `json:"next_step"`
+		} `json:"stale_acknowledgements"`
+	}
+	if codeOf(reply, err) != contract.CodeOK || json.Unmarshal(reply.Data, &data) != nil {
+		if ctx.Err() == nil {
+			s.log.write("could not read session status for the acknowledgement reminder.")
+		}
+		return ""
+	}
+	lines := make([]string, 0, len(data.Stale))
+	for _, stale := range data.Stale {
+		lines = append(lines, staleReminder(stale.Scope, stale.NextStep))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// staleReminder is one wake reminder line, naming the exact inspect command
+// session status gave for the scope.
+func staleReminder(scope, next string) string {
+	return "agent-bus: instructions for " + scope + " changed; inspect them with " + next + ", then acknowledge."
 }

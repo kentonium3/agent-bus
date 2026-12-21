@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -21,6 +22,8 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const scopedJoinCommand = "agent-bus session join --conversation " + conversation + " --project example --role worker"
@@ -508,8 +511,8 @@ func TestSessionExitCodes(t *testing.T) {
 			})
 			p := f.startPeer(t, 40*time.Millisecond)
 			p.handshake()
-			if !strings.Contains(p.finish(2, f), "agent-bus: "+string(tc.code)+"\n") {
-				t.Fatal("exit diagnostic did not name the refusal code")
+			if !strings.Contains(p.finish(2, f), terminalLine(tc.code)+"\n") {
+				t.Fatal("exit diagnostic did not carry the full refusal (D99)")
 			}
 			if tc.seedSession {
 				st, err := f.local.ReadConversation(conversation)
@@ -553,19 +556,11 @@ func TestContinuity(t *testing.T) {
 			})
 			p := f.startPeer(t, second)
 			p.handshake()
-			var previous string
-			if duringLive {
-				initial, cancel := p.outputContext(1, 0)
-				defer cancel()
-				previous = confirmation(t, p.nextEvent(initial, "initial live confirmation"))
-			}
-			// Expiry is detected by a refresh, followed by a rejoin and rebind.
-			cadence := time.Duration(expireAt-1) * heartbeat * second
-			rebound, cancel := p.outputContext(2, cadence)
+			// The process prompts once, at its first live check, whether that
+			// follows a startup rejoin or precedes a later one (D101).
+			initial, cancel := p.outputContext(2, 0)
 			defer cancel()
-			if confirmation(t, p.nextEvent(rebound, "continuity confirmation after rejoin")) == previous {
-				t.Fatal("continuity did not request fresh confirmation")
-			}
+			confirmation(t, p.nextEvent(initial, "the process's confirmation"))
 			rejoin := f.await("session.join", "", 1)[0]
 			if rejoin.Bearer != sessionBearer || rejoin.Body["project"] != "example" || rejoin.Body["role"] != "worker" {
 				t.Fatal("continuity did not use the session bearer and its scope")
@@ -629,7 +624,7 @@ func TestRotationReplayOnRestart(t *testing.T) {
 				}
 				p.input.Close()
 				p.finish(0, f)
-			} else if got := p.finish(2, f); !strings.Contains(got, "unauthenticated\n") {
+			} else if got := p.finish(2, f); !strings.Contains(got, terminalLine(contract.CodeUnauthenticated)+"\n") {
 				t.Fatal("refused replay did not report its code")
 			}
 			got := f.snapshot()
@@ -899,6 +894,385 @@ func TestApprovalFinalPollStopsAtIntentDeadline(t *testing.T) {
 				if len(polls) != 2 || !polls[1].Equal(clock.start.Add(500*time.Millisecond)) ||
 					!clock.Now().Equal(deadline) || reply.Code != contract.CodeStateConflict {
 					t.Fatalf("poll times %v, ended at %v with %s, want one final poll and stop at %v", polls, clock.Now(), reply.Code, deadline)
+				}
+			})
+		})
+	}
+}
+
+// joinedWithExpiry is a D96 continuity rejoin result: the session resumes
+// whatever its acknowledgement standing, and carries the current expiry (D102).
+func joinedWithExpiry(heartbeat, observation int) object {
+	data := joinFixture(scopedIntent, "joined", scopeFixture, []object{}, nil, sessionFixture())
+	data["expiry"] = policyFixture(heartbeat, observation)
+	return data
+}
+
+// Risk guarded: an attended seat whose session lapses and rejoins repeatedly
+// (lid close, sleep) piles up confirmation prompts, one per rejoin, and the
+// operator's answer to the first one no longer confirms (FR-008, NFR-001,
+// SC-005, AD-9). A stale continuity rejoin must also resume without an
+// acknowledgement wait or an implicit acknowledgement (FR-002, AD-4, D96).
+func TestAttendedRejoinsKeepOnePrompt(t *testing.T) {
+	const cycles = 10
+	f := startBus(t, true)
+	f.policy(1, 1)
+	var refreshes, joins atomic.Int32
+	f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+		switch req.Operation {
+		case "session.refresh":
+			if refreshes.Add(1) > 1 && joins.Load() < cycles {
+				f.reply(w, req, contract.CodeSessionExpired, nil)
+				return
+			}
+			f.reply(w, req, contract.CodeOK, object{"session": sessionFixture(), "expiry": policyFixture(1, 1)})
+			return
+		case "session.join":
+			joins.Add(1)
+			f.reply(w, req, contract.CodeOK, joinedWithExpiry(1, 1))
+			return
+		}
+		f.normal(w, r, req)
+	})
+	p := f.startPeer(t, 50*time.Millisecond)
+	p.handshake()
+	first := confirmation(t, p.next())
+	f.await("session.join", "", cycles)
+	f.await("session.refresh", "", int(refreshes.Load())+1)
+	window := p.quietWindow()
+	time.Sleep(window)
+	prompts := 1
+	for drained := false; !drained; {
+		select {
+		case msg := <-p.messages:
+			if _, ok := msg.Params.Meta["channel_nonce"]; ok {
+				prompts++
+			}
+		default:
+			drained = true
+		}
+	}
+	if prompts != 1 {
+		t.Fatalf("%d rejoins emitted %d confirmation prompts, want 1", cycles, prompts)
+	}
+	runCandidate(t, first)
+	f.await("observation.report", "wake_readiness", 1)
+	p.quiet(window)
+	p.input.Close()
+	p.finish(0, f)
+	if len(f.requestsFor("governance.acknowledge", "")) != 0 {
+		t.Fatal("a stale continuity rejoin sent an acknowledgement")
+	}
+}
+
+// launchHarness drives live bindings of one launch-bound supervisor in a
+// synctest bubble: each call to bind is one binding (start, or a continuity
+// rejoin), and every server challenge read returns the next challenge.
+type launchHarness struct {
+	s            *supervisor
+	local        *cli.Local
+	proof        string
+	challenges   []string
+	reads        []bool // fresh flag of each challenge read
+	prompts      chan string
+	observations chan cli.Request
+}
+
+func newLaunchHarness(t *testing.T, challenges ...string) *launchHarness {
+	local, config, _ := startLocal(t)
+	proof, err := cli.GenerateSecret()
+	must(t, err)
+	root := filepath.Join(config, "launches", testLaunch)
+	must(t, os.MkdirAll(root, 0700))
+	must(t, platform.WriteAtomic(filepath.Join(root, "proof"), []byte(proof), 0600))
+	h := &launchHarness{local: local, proof: proof, challenges: challenges,
+		prompts: make(chan string, 16), observations: make(chan cli.Request, 64)}
+	client := wakeTestClient{confirm: func(_ string, fresh bool) (cli.Reply, error) {
+		challenge := strings.Repeat("Z", 43) // any read beyond one per binding
+		if len(h.reads) < len(h.challenges) {
+			challenge = h.challenges[len(h.reads)]
+		}
+		h.reads = append(h.reads, fresh)
+		return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"readiness_challenge":"` + challenge + `"}`)}, nil
+	}, call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
+		switch req.Operation {
+		case "message.read":
+			<-ctx.Done()
+		case "observation.report":
+			h.observations <- req
+		}
+		return cli.Reply{Code: contract.CodeOK}, nil
+	}}
+	h.s = &supervisor{local: local, client: client, conversation: conversation, second: time.Second,
+		peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard}}
+	go func() {
+		for {
+			select {
+			case line := <-h.s.peer.out:
+				meta, _ := line.message.Params.(map[string]any)["meta"].(map[string]string)
+				h.prompts <- meta["channel_nonce"]
+				close(line.written)
+			case <-t.Context().Done():
+				return
+			}
+		}
+	}()
+	return h
+}
+
+func (h *launchHarness) bind(t *testing.T, rejoin bool) (stop func()) {
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.s.live(ctx, sessionView{ID: sessionID, Seat: new(string), launch: testLaunch, currentChallenge: rejoin},
+			intervals{time.Second, 2 * time.Second, 2}, "")
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// Risk guarded: a launch-bound seat left unanswered across launch deadlines
+// and continuity rejoins piles up prompts (one per deadline and per rejoin),
+// and the one outstanding answer must still restore readiness for the
+// current binding's server challenge, not an earlier one (FR-008, FR-008a,
+// AD-9, D101).
+func TestLaunchDeadlinesAndRejoinsKeepOnePrompt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		challenges := []string{strings.Repeat("A", 43), strings.Repeat("B", 43), strings.Repeat("C", 43)}
+		h := newLaunchHarness(t, challenges...)
+		stop := h.bind(t, false)
+		time.Sleep(3*defaultSeconds*time.Second + time.Second) // three launch deadlines
+		synctest.Wait()
+		for range 2 {
+			stop()
+			stop = h.bind(t, true)
+			time.Sleep(defaultSeconds * time.Second)
+			synctest.Wait()
+		}
+		defer stop()
+		if got := len(h.prompts); got != 1 {
+			t.Fatalf("three deadlines and two rejoins emitted %d prompts, want 1", got)
+		}
+		if len(h.observations) != 0 {
+			t.Fatal("readiness was reported before confirmation")
+		}
+		if want := []bool{true, false, false}; !reflect.DeepEqual(h.reads, want) {
+			t.Fatalf("challenge reads (fresh) = %v, want one per binding %v", h.reads, want)
+		}
+		must(t, h.local.WriteNonce(conversation, <-h.prompts))
+		time.Sleep(time.Second)
+		synctest.Wait()
+		req := <-h.observations
+		digest := sha256.Sum256([]byte(h.proof))
+		expected, err := core.LaunchReadinessConfirmation(hex.EncodeToString(digest[:]), testLaunch, sessionID, challenges[2], req.Body)
+		must(t, err)
+		if req.Query["launch_nonce"] != challenges[2] || req.Query["launch_confirmation"] != expected {
+			t.Fatal("readiness did not authenticate the current binding's challenge")
+		}
+		if len(h.prompts) != 0 {
+			t.Fatal("answering the outstanding prompt produced another prompt")
+		}
+	})
+}
+
+// expiryClient answers refreshes from a script of expiries and records the
+// time of every refresh and readiness report.
+type expiryClient struct {
+	start     time.Time
+	expiries  []object // the expiry carried by each refresh; the last repeats
+	refreshes []time.Duration
+	readiness []time.Duration
+	intervals []int
+}
+
+func (c *expiryClient) call(ctx context.Context, req cli.Request) (cli.Reply, error) {
+	switch req.Operation {
+	case "message.read":
+		<-ctx.Done()
+	case "session.refresh":
+		expiry := c.expiries[min(len(c.refreshes), len(c.expiries)-1)]
+		c.refreshes = append(c.refreshes, time.Since(c.start))
+		raw, err := json.Marshal(object{"session": sessionFixture(), "expiry": expiry})
+		return cli.Reply{Code: contract.CodeOK, Data: raw}, err
+	case "observation.report":
+		var report observation
+		if json.Unmarshal(req.Body, &report) == nil && report.Subject == "wake_readiness" {
+			c.readiness = append(c.readiness, time.Since(c.start))
+			c.intervals = append(c.intervals, report.Interval)
+		}
+	}
+	return cli.Reply{Code: contract.CodeOK}, nil
+}
+
+// Risk guarded: a timer-only publish reaches a running seat only through the
+// heartbeat response (AD-10, B2 client half). If the supervisor kept its old
+// timers, heartbeat and readiness would run at the old cadence forever; if it
+// replaced workers carelessly, a heartbeat could double or a readiness report
+// could be dropped. An unchanged expiry must not churn the workers.
+func TestHeartbeatExpiryRestartsTimedWorkers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		local, _, _ := startLocal(t)
+		c := &expiryClient{start: time.Now(), expiries: []object{policyFixture(2, 3), policyFixture(5, 7)}}
+		s := supervisor{local: local, client: wakeTestClient{call: c.call}, conversation: conversation, second: time.Second,
+			peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard}}
+		nonce, err := cli.GenerateSecret()
+		must(t, err)
+		must(t, local.WriteNonce(conversation, nonce)) // the enrolment answer confirms at the first check
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			s.live(ctx, sessionView{ID: sessionID}, intervals{2 * time.Second, 3 * time.Second, 3}, nonce)
+		}()
+		time.Sleep(12*time.Second + time.Second/2)
+		synctest.Wait()
+		cancel()
+		<-done
+		// Refresh 1 (t=2) repeats the timers: no restart. Refresh 2 (t=4) changes
+		// them: heartbeat moves to 5 s and readiness reports at once, then every 7 s.
+		if want := []time.Duration{2 * time.Second, 4 * time.Second, 9 * time.Second}; !reflect.DeepEqual(c.refreshes, want) {
+			t.Fatalf("refreshes at %v, want %v", c.refreshes, want)
+		}
+		if want := []time.Duration{0, 3 * time.Second, 4 * time.Second, 11 * time.Second}; !reflect.DeepEqual(c.readiness, want) {
+			t.Fatalf("readiness at %v, want %v", c.readiness, want)
+		}
+		if want := []int{3, 3, 7, 7}; !reflect.DeepEqual(c.intervals, want) {
+			t.Fatalf("readiness interval_seconds %v, want %v", c.intervals, want)
+		}
+	})
+}
+
+// Risk guarded: a timer-only publish while the seat was gone reaches it only
+// through the continuity rejoin response (AD-10, D102). A rejoined seat that
+// kept its cached timers would heartbeat at the old cadence.
+func TestRejoinExpiryRestartsHeartbeat(t *testing.T) {
+	f := startBus(t, true)
+	f.policy(1, 1)
+	var refreshes atomic.Int32
+	var rejoined atomic.Bool
+	f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+		switch req.Operation {
+		case "session.refresh":
+			if refreshes.Add(1) == 2 {
+				f.reply(w, req, contract.CodeSessionExpired, nil)
+				return
+			}
+			expiry := policyFixture(1, 1)
+			if rejoined.Load() {
+				expiry = policyFixture(6, 6)
+			}
+			f.reply(w, req, contract.CodeOK, object{"session": sessionFixture(), "expiry": expiry})
+			return
+		case "session.join":
+			rejoined.Store(true)
+			f.reply(w, req, contract.CodeOK, joinedWithExpiry(6, 6))
+			return
+		}
+		f.normal(w, r, req)
+	})
+	p := f.startPeer(t, 50*time.Millisecond)
+	p.handshake()
+	confirmation(t, p.next())
+	joined := f.await("session.join", "", 1)[0]
+	f.heartbeat = 6
+	after := f.await("session.refresh", "", 3)[2]
+	if gap := after.At.Sub(joined.At); gap < 250*time.Millisecond {
+		t.Fatalf("first refresh after the rejoin came %v later, want the rejoin's 6-second heartbeat", gap)
+	}
+	p.input.Close()
+	p.finish(0, f)
+}
+
+// Risk guarded: a timer change (AD-10) must not disturb deliveries the binding
+// already handled. Replacing the poller would forget presented program
+// deliveries and repeat their event (slice-4a one event per delivery), or
+// cancel an emitted hint's wake_notification report so last_notified_at stays
+// stale. Each delivery here stays pending across the change.
+func TestExpiryChangeKeepsDeliveryState(t *testing.T) {
+	for _, program := range []bool{true, false} {
+		name := "project wake"
+		if program {
+			name = "program delivery"
+		}
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				local, _, _ := startLocal(t)
+				item := itemFixture(deliveryID, "pending", 1)
+				if program {
+					message := item["message"].(object)
+					message["conversation"] = "program:example-program"
+					message["to"] = []string{"example:worker"}
+				}
+				page, err := json.Marshal(object{"items": []object{item}})
+				must(t, err)
+				release := make(chan struct{})
+				var refreshes, reports int
+				client := wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
+					switch req.Operation {
+					case "session.refresh":
+						refreshes++
+						raw, err := json.Marshal(object{"session": sessionFixture(), "expiry": policyFixture(5, 7)})
+						return cli.Reply{Code: contract.CodeOK, Data: raw}, err
+					case "message.read":
+						return cli.Reply{Code: contract.CodeOK, Data: page}, nil
+					case "wake.status":
+						return cli.Reply{Code: contract.CodeOK, Data: fmt.Appendf(nil,
+							`{"sessions":[{"session":%q,"preferences":{"wake":"on"}}]}`, sessionID)}, nil
+					case "observation.report":
+						select { // the report is in flight when the timers change
+						case <-release:
+							reports++
+						case <-ctx.Done():
+							return cli.Reply{}, ctx.Err()
+						}
+					}
+					return cli.Reply{Code: contract.CodeOK}, nil
+				}}
+				s := supervisor{local: local, client: client, conversation: conversation, second: time.Second, hinted: make(map[string]bool),
+					peer: mcpPeer{out: make(chan outputLine), tools: &channelTools{}}, log: &diagnostic{out: io.Discard}}
+				events := map[string]int{}
+				ctx, cancel := context.WithCancel(t.Context())
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					s.live(ctx, sessionView{ID: sessionID}, intervals{2 * time.Second, 3 * time.Second, 3}, "")
+				}()
+				go func() {
+					for {
+						select {
+						case line := <-s.peer.out:
+							meta, _ := line.message.Params.(map[string]any)["meta"].(map[string]string)
+							switch {
+							case meta["delivery"] != "":
+								events["program "+meta["delivery"]]++
+							case meta["deliveries"] != "":
+								events["hint "+meta["deliveries"]]++
+							}
+							close(line.written)
+						case <-done:
+							return
+						}
+					}
+				}()
+				time.Sleep(3 * time.Second) // the refresh at 2 s changes the timers
+				synctest.Wait()
+				close(release)
+				time.Sleep(20 * time.Second)
+				synctest.Wait()
+				cancel()
+				<-done
+				want := map[string]int{"hint " + deliveryID: 1}
+				if program {
+					want = map[string]int{"program " + deliveryID: 1}
+				}
+				if refreshes == 0 || !reflect.DeepEqual(events, want) {
+					t.Fatalf("events %v after %d refreshes, want %v", events, refreshes, want)
+				}
+				if reports != 1 {
+					t.Fatalf("%d wake_notification reports completed, want 1", reports)
 				}
 			})
 		})

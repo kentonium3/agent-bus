@@ -35,7 +35,6 @@ func TestPublishInstructionChanged(t *testing.T) {
 	if len(rows["messages"]) != 3 || len(rows["deliveries"]) != 3 || len(rows["inbox"]) != 3 {
 		t.Fatal("three publishes must create three messages, deliveries and inbox entries")
 	}
-	setCurrent(f, false)
 	wantBody := `The instructions for project changed (digest ` + digest +
 		`). Run "agent-bus governance inspect" to read them, then acknowledge with "agent-bus governance acknowledge".`
 	for _, recipient := range recipients {

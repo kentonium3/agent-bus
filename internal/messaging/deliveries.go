@@ -101,7 +101,7 @@ func deliveryDetail(d deliveryRecord, party bool) data {
 	return detail
 }
 
-func (s *Service) eligibleInProgram(c *op.Call, program string) (bool, error) {
+func (s *Service) admittedInProgram(c *op.Call, program string) (bool, error) {
 	if s.deps.Programs == nil {
 		return false, errors.New("programs not wired")
 	}
@@ -109,7 +109,7 @@ func (s *Service) eligibleInProgram(c *op.Call, program string) (bool, error) {
 	if err != nil || !found {
 		return false, err
 	}
-	return s.eligible(c.Tx, c.Principal.SessionID, policy, c.Now)
+	return s.admitted(c.Tx, c.Principal.SessionID, policy, c.Now)
 }
 
 func (s *Service) delivery(c *op.Call) (contract.Result, error) {
@@ -132,7 +132,7 @@ func (s *Service) delivery(c *op.Call) (contract.Result, error) {
 			if !sender && !recipient {
 				return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 			}
-			eligible, err := s.eligibleInProgram(c, program)
+			eligible, err := s.admittedInProgram(c, program)
 			if err != nil {
 				return contract.Result{}, err
 			}

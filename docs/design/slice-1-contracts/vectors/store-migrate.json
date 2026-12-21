@@ -7,7 +7,7 @@
   "vectors": [
     {
       "id": "st-migrate-slice1",
-      "title": "A pending delivery and open obligation survive migration from format 1 to 3",
+      "title": "A pending delivery and open obligation survive migration from format 1 to 4",
       "cites": [
         "FR-021",
         "R1-3",
@@ -57,7 +57,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 1,
-                "to_version": 3,
+                "to_version": 4,
                 "steps": [
                   {
                     "from": 1,
@@ -72,6 +72,13 @@
                     "name": "format-3",
                     "generation_before": 16,
                     "generation_after": 17
+                  },
+                  {
+                    "from": 3,
+                    "to": 4,
+                    "name": "format-4",
+                    "generation_before": 17,
+                    "generation_after": 18
                   }
                 ],
                 "snapshot": "/example/path"
@@ -109,7 +116,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 2
+              "count": 3
             }
           }
         },
@@ -188,6 +195,52 @@
                   "snapshot": "/example/path",
                   "generation_before": 16,
                   "generation_after": 17,
+                  "started_at": "2000-01-01T00:00:00.000Z",
+                  "finished_at": "2000-01-01T00:00:00.000Z",
+                  "result": "applied"
+                },
+                "vars": {
+                  "/snapshot": "migration.snapshot"
+                },
+                "ignore": [
+                  "/created_at",
+                  "/updated_at",
+                  "/started_at",
+                  "/finished_at"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "store": {
+            "bucket": "storage",
+            "family": "migrations",
+            "where": {},
+            "key_parts": [
+              3
+            ],
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.storage.migrations:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "3",
+                  "revision": 1,
+                  "generation": 18,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "controller.migrate",
+                    "actor": null
+                  },
+                  "from_version": 3,
+                  "to_version": 4,
+                  "snapshot": "/example/path",
+                  "generation_before": 17,
+                  "generation_after": 18,
                   "started_at": "2000-01-01T00:00:00.000Z",
                   "finished_at": "2000-01-01T00:00:00.000Z",
                   "result": "applied"
@@ -351,7 +404,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 3,
+                "to_version": 4,
                 "steps": [
                   {
                     "from": 2,
@@ -359,6 +412,13 @@
                     "name": "format-3",
                     "generation_before": 1,
                     "generation_after": 2
+                  },
+                  {
+                    "from": 3,
+                    "to": 4,
+                    "name": "format-4",
+                    "generation_before": 2,
+                    "generation_after": 3
                   }
                 ],
                 "snapshot": "/example/path"
@@ -396,7 +456,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 1
+              "count": 2
             }
           }
         },
@@ -470,7 +530,7 @@
                     "name": "controller.configure",
                     "actor": null
                   },
-                  "format_version": 3,
+                  "format_version": 4,
                   "identity_epoch": 1,
                   "hat": "example-hat",
                   "bus_origin": "https://bus.example.test:8443"
@@ -521,7 +581,7 @@
     },
     {
       "id": "st-migrate-format-3-unchanged",
-      "title": "A current format-3 store is unchanged without a snapshot or journal entry",
+      "title": "A current format-4 store is unchanged without a snapshot or journal entry",
       "cites": [
         "CR-S5-7"
       ],
@@ -643,7 +703,7 @@
     },
     {
       "id": "st-migrate-legacy-approval",
-      "title": "A legacy intent approval survives 2 to 3 byte-for-byte",
+      "title": "A legacy intent approval survives 2 to 4 byte-for-byte",
       "cites": [
         "CR-S5-7"
       ],
@@ -734,7 +794,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 3,
+                "to_version": 4,
                 "steps": [
                   {
                     "from": 2,
@@ -742,6 +802,13 @@
                     "name": "format-3",
                     "generation_before": 1,
                     "generation_after": 2
+                  },
+                  {
+                    "from": 3,
+                    "to": 4,
+                    "name": "format-4",
+                    "generation_before": 2,
+                    "generation_after": 3
                   }
                 ],
                 "snapshot": "/example/path"
@@ -819,7 +886,7 @@
     },
     {
       "id": "st-migrate-scoped-approval",
-      "title": "Format-2 legacy and scoped intent approvals survive 2 to 3 byte-for-byte",
+      "title": "Format-2 legacy and scoped intent approvals survive 2 to 4 byte-for-byte",
       "cites": [
         "CR-S5-7"
       ],
@@ -1020,7 +1087,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 3,
+                "to_version": 4,
                 "steps": [
                   {
                     "from": 2,
@@ -1028,6 +1095,13 @@
                     "name": "format-3",
                     "generation_before": 1,
                     "generation_after": 2
+                  },
+                  {
+                    "from": 3,
+                    "to": 4,
+                    "name": "format-4",
+                    "generation_before": 2,
+                    "generation_after": 3
                   }
                 ],
                 "snapshot": "/example/path"
@@ -1453,7 +1527,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 3,
+                "to_version": 4,
                 "steps": [
                   {
                     "from": 2,
@@ -1461,6 +1535,13 @@
                     "name": "format-3",
                     "generation_before": 1,
                     "generation_after": 2
+                  },
+                  {
+                    "from": 3,
+                    "to": 4,
+                    "name": "format-4",
+                    "generation_before": 2,
+                    "generation_after": 3
                   }
                 ],
                 "snapshot": "/example/path"
@@ -1485,7 +1566,7 @@
               "bucket": "storage",
               "family": "migrations",
               "where": {},
-              "count": 1
+              "count": 2
             }
           }
         },
@@ -1559,7 +1640,7 @@
                     "name": "controller.configure",
                     "actor": null
                   },
-                  "format_version": 3,
+                  "format_version": 4,
                   "identity_epoch": 1,
                   "hat": "example-hat",
                   "bus_origin": "https://bus.example.test:8443"
@@ -1590,6 +1671,834 @@
           "harness": {
             "action": "server_stop",
             "args": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-migrate-format-4-acknowledgements",
+      "setup": "team",
+      "title": "Format 3 to 4 keeps each old project digest, marks it stale, keeps an outstanding delivery, reopens strictly, keeps the stale member eligible and is cleared by one acknowledgement",
+      "cites": [
+        "FR-001",
+        "NFR-002",
+        "D94",
+        "D95"
+      ],
+      "note": "The rewind steps stamp a format-4 store back to format 3 and give two project acknowledgements an old-formula digest; format 4 changes no stored shape, so the result is a genuine format-3 store. Expected red until WP03 raises the format to 4. Removal of notified_digest, program acknowledgement bytes, restore with the format-3 binary and idempotent rerun are executed by WP03 as listed in contract-tests.md.",
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-format-4-cutover",
+            "body": {
+              "schema_version": 1,
+              "kind": "question",
+              "to": [
+                "s-example0000000000000000020"
+              ],
+              "body": "Example question.",
+              "session": "s-example0000000000000000023",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+          "subst": {
+            "/http/body/to/0": "lead.session",
+            "/http/body/session": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000063",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000008",
+                    "session": "s-example0000000000000000023",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "s-example0000000000000000020"
+                  ],
+                  "subject": null,
+                  "body": "Example question.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000064",
+                    "recipient": "s-example0000000000000000020"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "cut.m",
+              "/data/deliveries/0/id": "cut.d"
+            },
+            "vars": {
+              "/data/message/sender/agent": "worker.agent",
+              "/data/message/sender/session": "worker.session",
+              "/data/message/to/0": "lead.session",
+              "/data/deliveries/0/recipient": "lead.session"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_replace_member",
+            "args": {
+              "bucket": "storage",
+              "family": "meta",
+              "key": [
+                "meta"
+              ],
+              "member": "format_version",
+              "expect": 4,
+              "value": 3
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_replace_member",
+            "args": {
+              "bucket": "membership",
+              "family": "acknowledgements",
+              "key": [
+                "s-example0000000000000000023",
+                "project"
+              ],
+              "member": "digest",
+              "expect": "0000000000000000000000000000000000000000000000000000000000000000",
+              "value": "1f0c6d1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6"
+            }
+          },
+          "subst": {
+            "/harness/args/key/0": "worker.session",
+            "/harness/args/expect": "worker.digest"
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_replace_member",
+            "args": {
+              "bucket": "membership",
+              "family": "acknowledgements",
+              "key": [
+                "s-example0000000000000000023",
+                "project"
+              ],
+              "member": "digest",
+              "expect": "0000000000000000000000000000000000000000000000000000000000000000",
+              "value": "2e1b7c0d3a4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b"
+            }
+          },
+          "subst": {
+            "/harness/args/key/0": "lead.session",
+            "/harness/args/expect": "lead.digest"
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "membership",
+              "family": "acknowledgements",
+              "key": [
+                "s-example0000000000000000023",
+                "project"
+              ],
+              "expect": {
+                "state": "current",
+                "digest": "1f0c6d1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/key/0": "worker.session"
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "messaging",
+              "family": "deliveries",
+              "key": [
+                "d-example0000000000000000001"
+              ],
+              "sha256_var": "cut.delivery.sha256"
+            }
+          },
+          "subst": {
+            "/harness/args/key/0": "cut.d"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "from_version": 3,
+                "to_version": 4,
+                "steps": [
+                  {
+                    "from": 3,
+                    "to": 4,
+                    "name": "format-4",
+                    "generation_before": 1,
+                    "generation_after": 2
+                  }
+                ],
+                "snapshot": "/example/path"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/root": "root"
+            },
+            "bind": {
+              "/data/snapshot": "migration.snapshot"
+            },
+            "ignore": [
+              "/data/steps/0/generation_before",
+              "/data/steps/0/generation_after"
+            ]
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "membership",
+              "family": "acknowledgements",
+              "key": [
+                "s-example0000000000000000023",
+                "project"
+              ],
+              "expect": {
+                "state": "stale",
+                "digest": "1f0c6d1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/key/0": "worker.session"
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "membership",
+              "family": "acknowledgements",
+              "key": [
+                "s-example0000000000000000023",
+                "project"
+              ],
+              "expect": {
+                "state": "stale",
+                "digest": "2e1b7c0d3a4f5e6d7c8b9a0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b"
+              }
+            }
+          },
+          "subst": {
+            "/harness/args/key/0": "lead.session"
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_digest",
+            "args": {
+              "bucket": "messaging",
+              "family": "deliveries",
+              "key": [
+                "d-example0000000000000000001"
+              ],
+              "sha256_var": "cut.delivery.sha256"
+            }
+          },
+          "subst": {
+            "/harness/args/key/0": "cut.d"
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "storage",
+              "family": "meta",
+              "key": [
+                "meta"
+              ],
+              "expect": {
+                "format_version": 4
+              }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observed_at": "2000-01-01T00:00:00.000Z",
+                "revision": 1,
+                "role": "worker",
+                "eligible": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "agent": {
+                      "id": "a-example0000000000000000008",
+                      "machine": "example-machine-worker",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": null,
+                    "notes": [
+                      "acknowledgement_not_current"
+                    ]
+                  }
+                ],
+                "excluded": [],
+                "available": []
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/observed_at",
+              "/data/revision",
+              "/data/eligible/0/agent/registered_at",
+              "/data/eligible/0/lease_deadline",
+              "/data/eligible/0/idle_since",
+              "/data/eligible/0/readiness/observed_at",
+              "/data/eligible/0/readiness/received_at"
+            ],
+            "vars": {
+              "/data/eligible/0/session": "worker.session",
+              "/data/eligible/0/agent/id": "worker.agent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null,
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    }
+                  }
+                ],
+                "stale_acknowledgements": [
+                  {
+                    "scope": "project",
+                    "next_step": "agent-bus governance inspect --conversation example-conv-worker"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/state",
+              "/data/sessions/0/presence",
+              "/data/sessions/0/lease_deadline",
+              "/data/sessions/0/incarnation",
+              "/data/sessions/0/seat",
+              "/data/sessions/0/last_notified_at",
+              "/data/sessions/0/readiness"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/governance/inspect",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.inspect.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.inspect.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.inspect",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-project",
+                "role": "worker",
+                "scope": "project",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "directives": [
+                  "Example worker instructions."
+                ],
+                "grants": [
+                  "send",
+                  "respond",
+                  "work",
+                  "observe",
+                  "wake",
+                  "reconcile"
+                ]
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/digest": "worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-format-4-ack",
+            "body": {
+              "schema_version": 1,
+              "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+              "scope": "project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/digest": "worker.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "scope": "project",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "state": "current",
+                "acknowledged_at": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/acknowledged_at"
+            ],
+            "vars": {
+              "/data/digest": "worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null,
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    }
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/state",
+              "/data/sessions/0/presence",
+              "/data/sessions/0/lease_deadline",
+              "/data/sessions/0/incarnation",
+              "/data/sessions/0/seat",
+              "/data/sessions/0/last_notified_at",
+              "/data/sessions/0/readiness"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "st-migrate-format-4-corrupt-acknowledgement",
+      "setup": "team",
+      "title": "A corrupt acknowledgement record stops the 3 to 4 step with record_corrupt and leaves the store bytes, format and journal unchanged",
+      "cites": [
+        "FR-001",
+        "D95"
+      ],
+      "note": "Expected red until WP03 raises the format to 4.",
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_replace_member",
+            "args": {
+              "bucket": "storage",
+              "family": "meta",
+              "key": [
+                "meta"
+              ],
+              "member": "format_version",
+              "expect": 4,
+              "value": 3
+            }
+          }
+        },
+        {
+          "store_write": {
+            "bucket": "membership",
+            "family": "acknowledgements",
+            "key": [
+              "s-example0000000000000000099",
+              "project"
+            ],
+            "raw_text": "{\"schema_version\":1,\"id\":\"s-example0000000000000000099\"}"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "content": "store.db"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "read_file",
+            "args": {
+              "path": "/example/root/store-path.fixture",
+              "into": "store.path"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/store-path.fixture"
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "migrate",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "refused",
+              "code": "record_corrupt",
+              "message": "A stored record failed validation at its own version.",
+              "data": {
+                "bucket": "membership",
+                "family": "acknowledgements"
+              },
+              "next_step": {
+                "text": "Stop writing; inspect, then restore the record from backup.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "file_inspect",
+            "args": {
+              "path_var": "store.path",
+              "expect": {
+                "sha256_var": "live.sha256"
+              }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "storage",
+              "family": "meta",
+              "key": [
+                "meta"
+              ],
+              "expect": {
+                "format_version": 3
+              }
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "store_record_members",
+            "args": {
+              "bucket": "storage",
+              "family": "migrations",
+              "where": {},
+              "count": 0
+            }
           }
         }
       ]

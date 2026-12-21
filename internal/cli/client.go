@@ -183,11 +183,13 @@ var envelopeShape = versioned(object(
 		contract.RequiredMember("code", &contract.Shape{
 			Kind: contract.String,
 			Enum: []string{
+				"acknowledgement_stale",
 				"kind_synonym",
 				"no_eligible_candidate",
 				"scope_not_found",
 				"seat_state_changed",
 				"wake_not_observed",
+				"workspace_unverified",
 			},
 		}),
 		contract.RequiredMember("message", envelopeText),

@@ -74,7 +74,7 @@ func TestAttachPolicyWait(t *testing.T) {
 						f.reply(w, req, contract.CodeUnauthenticated, nil)
 						return
 					}
-					f.reply(w, req, contract.CodeOK, object{"session": rotated})
+					f.reply(w, req, contract.CodeOK, object{"session": rotated, "expiry": policyFixture(f.heartbeat, f.observation)})
 					select {
 					case liveRefresh <- struct{}{}:
 					default:
@@ -145,17 +145,28 @@ func TestAttachPolicyWait(t *testing.T) {
 				t.Fatal("unexpected MCP instructions notification")
 			}
 			initialJoins := 1
+			var log string
 			if trigger == "startup_replay" {
+				// A receipt saved before D96 settles, keeps the session and
+				// pending bearer, and exits 2 for acknowledge-and-restart.
 				initialJoins++
-			}
-			// The third fresh request starts only after the first two polls finish.
-			waitJoins := f.await("session.join", "", initialJoins+3)
-			if trigger == "startup_replay" {
-				if waitJoins[0].Key != waitJoins[1].Key || len(f.requestsFor("session.refresh", "")) != 0 {
-					t.Fatal("startup did not replay the waiting receipt before refresh")
+				checkTerminalNotice(t, peer.next(), contract.CodeAcknowledgementRequired)
+				log = peer.finish(2, f)
+				joins := f.requestsFor("session.join", "")
+				if len(joins) != 2 || joins[0].Key != joins[1].Key || len(f.requestsFor("session.refresh", "")) != 0 {
+					t.Fatal("startup did not replay the waiting receipt once before refresh, then stop")
 				}
-			} else if len(f.requestsFor("session.refresh", "")) != 1 {
-				t.Fatal("expiry did not start continuity after the failed refresh")
+				state, err := f.local.ReadConversation(conversation)
+				must(t, err)
+				if state.Session != sessionID || !state.Pending || !strings.Contains(log, terminalLine(contract.CodeAcknowledgementRequired)) {
+					t.Fatalf("replayed wait did not keep the session and pending bearer, or exit with the report\n%s", log)
+				}
+			} else {
+				// The third fresh request starts only after the first two polls finish.
+				f.await("session.join", "", initialJoins+3)
+				if len(f.requestsFor("session.refresh", "")) != 1 {
+					t.Fatal("expiry did not start continuity after the failed refresh")
+				}
 			}
 
 			var stdout, stderr bytes.Buffer
@@ -171,13 +182,20 @@ func TestAttachPolicyWait(t *testing.T) {
 				t.Fatalf("displayed command did not return the standing receipt\nenvelope: %s\nstderr: %q", stdout.String(), stderr.String())
 			}
 
+			shown := peer
+			if trigger == "startup_replay" {
+				peer = f.startPeer(t, 40*time.Millisecond) // the restart completes the rotation
+				peer.handshake()
+			}
 			confirmation(t, peer.next())
 			ctx, cancel := peer.outputContext(1, 0)
 			defer cancel()
 			awaitEvent(t, ctx, liveRefresh, "refresh of original session with the candidate")
 			peer.input.Close()
-			log := peer.finish(0, f)
-			if strings.Count(log, want) != 1 || strings.Count(peer.stdout.String(), "your instructions as worker in example are quoted below") != 1 {
+			if restarted := peer.finish(0, f); trigger != "startup_replay" {
+				log = restarted
+			}
+			if strings.Count(log, want) != 1 || strings.Count(shown.stdout.String(), "your instructions as worker in example are quoted below") != 1 {
 				t.Fatal("attach did not show the policy and exact command once")
 			}
 			state, err := f.local.ReadConversation(conversation)

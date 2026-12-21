@@ -75,7 +75,7 @@ var configureHostedAttach func(*Service, *op.Op)
 func (s *Service) joinOps() []op.Op {
 	join := op.Op{Name: "session.join", Method: "POST", Bearers: op.Base | op.Session, Owner: "membership",
 		OK: 200, Shape: joinShape, Policy: joinPolicy, Scope: s.joinRetryScope, Handle: s.join, Warnings: joinWarnings,
-		Project: s.projectLaunchChallenge}
+		Project: s.projectLaunchChallenge, Replay: s.replayCurrentExpiry}
 	if configureHostedAttach != nil {
 		configureHostedAttach(s, &join)
 	}
@@ -417,11 +417,24 @@ type joinData struct {
 	Policy             any               `json:"policy"`
 	Session            *core.SessionView `json:"session"`
 	ReadinessChallenge string            `json:"readiness_challenge,omitempty"`
+	Expiry             *core.Expiry      `json:"expiry,omitempty"`
 }
 
 func joinResult(c *op.Call, r intentRecord, policy any, session *core.SessionView) contract.Result {
 	data := joinData{Intent: r.view(), Choices: r.Choices, Policy: policy, Session: session}
 	return contract.Result{Code: contract.CodeOK, Data: data, Warnings: joinWarnings(c.Body, data)}
+}
+
+// joinedResult answers a join that returns a live session. It carries the
+// project's current expiry, so a rejoined client refreshes its timers without
+// an acknowledgement (D102).
+func (s *Service) joinedResult(c *op.Call, r intentRecord, view core.SessionView) (contract.Result, error) {
+	expiry, err := s.currentExpiry(c.Tx, view.Project)
+	result := joinResult(c, r, nil, &view)
+	data := result.Data.(joinData)
+	data.Expiry = expiry
+	result.Data = data
+	return result, err
 }
 
 func joinWarnings(raw json.RawMessage, saved any) []contract.Code {
@@ -519,9 +532,8 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 			return contract.Result{}, err
 		}
 	}
-	if needsApproval || !acknowledged || ack.Digest != policy.Digest {
-		// Only a reference supplied during this rejoin is subject to a recheck at acknowledgement.
-		return s.presentContinuity(c, r, session.ID, workspaceChanged, needsApproval, policy, intents)
+	if needsApproval {
+		return s.presentContinuity(c, r, session.ID, workspaceChanged, policy, intents)
 	}
 	if seat.ID != "" {
 		if err := s.bindSeat(c, seat, session); err != nil {
@@ -537,8 +549,16 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 			return contract.Result{}, err
 		}
 	}
-	if err := s.setAcknowledgementState(c.Tx, &ack, "current"); err != nil {
-		return contract.Result{}, err
+	// A rejoin resumes on a stale acknowledgement and keeps it stale (D96);
+	// only an actual acknowledgement makes a changed digest current.
+	if acknowledged {
+		state := "stale"
+		if ack.Digest == policy.Digest {
+			state = "current"
+		}
+		if err := s.setAcknowledgementState(c.Tx, &ack, state); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	if r.Workspace == nil {
 		r.Workspace = previous.Workspace
@@ -583,7 +603,7 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	if err != nil {
 		return contract.Result{}, err
 	}
-	return joinResult(c, r, nil, &view), nil
+	return s.joinedResult(c, r, view)
 }
 
 func (s *Service) prepareScopedIntent(tx *storage.Tx, r *intentRecord, policy core.PolicyView, reference string) error {
@@ -652,16 +672,10 @@ func (s *Service) resolveContinuityWorkspace(tx *storage.Tx, r intentRecord, ref
 	return &intentWorkspaceRecord{Reference: reference, MappingID: &mapping}, nil
 }
 
-func (s *Service) presentContinuity(c *op.Call, r intentRecord, sessionID string, workspaceChanged, needsApproval bool, policy core.PolicyView, intents []intentRecord) (contract.Result, error) {
-	changed := r.PresentedDigest == nil || *r.PresentedDigest != policy.Digest
-	if needsApproval {
-		changed = r.State != intentApproval
-		r.waitForApproval()
-	} else if changed {
-		if err := r.present(policy); err != nil {
-			return contract.Result{}, err
-		}
-	}
+// presentContinuity holds a continuity rejoin whose seat needs approval.
+func (s *Service) presentContinuity(c *op.Call, r intentRecord, sessionID string, workspaceChanged bool, policy core.PolicyView, intents []intentRecord) (contract.Result, error) {
+	changed := r.State != intentApproval
+	r.waitForApproval()
 	if r.Session != nil {
 		if changed || workspaceChanged {
 			if err := s.saveIntent(c.Tx, &r); err != nil {

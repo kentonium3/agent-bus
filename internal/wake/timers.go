@@ -106,7 +106,30 @@ func (s *supervisor) refreshWrite() call {
 	})
 }
 
-func (s *supervisor) heartbeat(ctx context.Context, timing intervals, failures chan<- contract.Code) {
+// currentTimers returns the live binding's timers, which a timer change
+// updates without replacing the poller (AD-10), or fallback outside live.
+func (s *supervisor) currentTimers(fallback intervals) intervals {
+	if current := s.timers.Load(); current != nil {
+		return *current
+	}
+	return fallback
+}
+
+// replyExpiry returns the current timers an ok session.refresh or continuity
+// session.join carries (D102), or nil.
+func replyExpiry(reply cli.Reply) *expiry {
+	var data struct{ Expiry *expiry }
+	if reply.Code != contract.CodeOK || json.Unmarshal(reply.Data, &data) != nil || data.Expiry == nil ||
+		!validSeconds(data.Expiry.Heartbeat) || !validSeconds(data.Expiry.Observation) {
+		return nil
+	}
+	return data.Expiry
+}
+
+// heartbeat refreshes the session. When a refresh carries timers that differ
+// from the ones it runs on, it hands them to live and stops, so live can
+// replace every timed worker (AD-10).
+func (s *supervisor) heartbeat(ctx context.Context, timing intervals, failures chan<- contract.Code, changes chan<- expiry) {
 	refresh := s.refreshWrite()
 	var episode bool
 	for wait(ctx, timing.heartbeat) {
@@ -126,6 +149,13 @@ func (s *supervisor) heartbeat(ctx context.Context, timing intervals, failures c
 			episode = false
 			if code == contract.CodeOK && s.onRefresh != nil {
 				s.onRefresh(started)
+			}
+			if next := replyExpiry(reply); next != nil && s.makeIntervals(*next) != timing {
+				select {
+				case changes <- *next:
+				case <-ctx.Done():
+				}
+				return
 			}
 		}
 	}

@@ -852,10 +852,11 @@
     },
     {
       "id": "msg-program-room-wide",
-      "title": "likely: A program-wide snapshot can include a sender or an unacknowledged session",
+      "title": "likely: A program-wide snapshot can include the sender or omit an admitted session that has not acknowledged",
       "cites": [
         "FR-003",
-        "D84"
+        "D84",
+        "D97"
       ],
       "ci": true,
       "steps": [
@@ -930,6 +931,10 @@
                   {
                     "id": "d-example0000000000000000001",
                     "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
                   }
                 ]
               },
@@ -956,7 +961,9 @@
               "/data/deliveries/3/id",
               "/data/deliveries/3/recipient",
               "/data/deliveries/4/id",
-              "/data/deliveries/4/recipient"
+              "/data/deliveries/4/recipient",
+              "/data/deliveries/5/id",
+              "/data/deliveries/5/recipient"
             ]
           }
         },
@@ -1403,7 +1410,35 @@
               "message": "The operation completed.",
               "data": {
                 "cursor": 0,
-                "items": [],
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [],
+                      "subject": null,
+                      "body": "P: Announce to every eligible member.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
                 "more": false
               },
               "next_step": null,
@@ -1415,7 +1450,15 @@
                 "session": "s-example0000000000000000001"
               }
             },
+            "bind": {
+              "/data/items/0/delivery/id": "d.wide.reviewer"
+            },
             "vars": {
+              "/data/items/0/message/id": "m.wide",
+              "/data/items/0/message/sequence": "seq.wide",
+              "/data/items/0/message/sender/agent": "lead.agent",
+              "/data/items/0/message/sender/session": "lead.session",
+              "/data/items/0/message/created_at": "t.wide",
               "/scope/session": "reviewer.session"
             }
           }
@@ -1428,7 +1471,8 @@
       "cites": [
         "FR-002",
         "FR-004",
-        "NFR-003"
+        "NFR-003",
+        "D97"
       ],
       "ci": true,
       "steps": [
@@ -1641,52 +1685,6 @@
           },
           "subst": {
             "/http/body/session": "lead.session"
-          },
-          "expect": {
-            "status": 422,
-            "schema": "urn:agent-bus:contract:op.message.send.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "message.send",
-              "status": "refused",
-              "code": "recipient_unknown",
-              "message": "A recipient is not known in this conversation.",
-              "data": {
-                "pointer": "/to/0"
-              },
-              "next_step": {
-                "text": "List the conversation's members and correct the recipient.",
-                "command": null
-              },
-              "warnings": [],
-              "exclusions": []
-            }
-          }
-        },
-        {
-          "http": {
-            "actor": "lead",
-            "method": "POST",
-            "path": "/v1/message/send",
-            "auth": {
-              "bearer": "lead.session_bearer"
-            },
-            "idempotency_key": "example-pm-address-refused-07",
-            "body": {
-              "schema_version": 1,
-              "session": "s-example0000000000000000001",
-              "project": "example-project",
-              "kind": "question",
-              "body": "P: This list must publish nothing.",
-              "program": "example-program",
-              "to": [
-                "s-example0000000000000000001"
-              ]
-            }
-          },
-          "subst": {
-            "/http/body/session": "lead.session",
-            "/http/body/to/0": "reviewer.session"
           },
           "expect": {
             "status": 422,
@@ -3816,7 +3814,8 @@
       "cites": [
         "FR-006",
         "FR-013",
-        "NFR-001"
+        "NFR-001",
+        "D98"
       ],
       "ci": true,
       "steps": [
@@ -4079,7 +4078,12 @@
                         ]
                       },
                       "next_step": null,
-                      "warnings": [],
+                      "warnings": [
+                        {
+                          "code": "acknowledgement_stale",
+                          "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                        }
+                      ],
                       "exclusions": [],
                       "scope": {
                         "origin": "https://bus.example.test:8443",
@@ -5340,6 +5344,44 @@
           "http": {
             "actor": "other_lead",
             "method": "POST",
+            "path": "/v1/message/reply",
+            "auth": {
+              "bearer": "other_lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-reply-14",
+            "body": {
+              "schema_version": 1,
+              "reply_to": "m-example0000000000000000001",
+              "body": "P: A stale caller still cannot reach a filtered author."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.reply.request:1",
+          "subst": {
+            "/http/body/reply_to": "m.worker-parent"
+          },
+          "expect": {
+            "status": 422,
+            "schema": "urn:agent-bus:contract:op.message.reply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.reply",
+              "status": "refused",
+              "code": "reply_target_invalid",
+              "message": "The reply refers to a request that is unknown, closed or not addressed to the caller.",
+              "data": null,
+              "next_step": {
+                "text": "Read the conversation and reply to an open request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "other_lead",
+            "method": "POST",
             "path": "/v1/governance/acknowledge",
             "auth": {
               "bearer": "other_lead.session_bearer"
@@ -5729,6 +5771,64 @@
             },
             "bind": {
               "/data/program/digest": "p.v2"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-replay-send",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "P: Retain the original recipient snapshot.",
+              "program": "example-program",
+              "to": [
+                "example-other:lead",
+                "example-third:lead"
+              ]
+            }
+          },
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this operation.",
+              "data": {
+                "stale": [
+                  {
+                    "session": "s-example0000000000000000001",
+                    "role": "lead",
+                    "scope": "program:example-program"
+                  }
+                ]
+              },
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": "agent-bus governance inspect --conversation example-conv --scope program:example-program"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus governance inspect --conversation example-conv-lead --scope program:example-program"
+            },
+            "vars": {
+              "/data/stale/0/session": "lead.session"
             }
           }
         },
@@ -7641,11 +7741,13 @@
     },
     {
       "id": "msg-program-access",
-      "title": "likely: History can release content outside membership or with one acknowledgement stale",
+      "title": "likely: History can release content outside membership or while the program acknowledgement is stale",
       "cites": [
         "FR-013",
         "SC-003",
-        "NFR-001"
+        "NFR-001",
+        "D97",
+        "D98"
       ],
       "ci": true,
       "steps": [
@@ -8628,21 +8730,68 @@
           },
           "request_schema": "urn:agent-bus:contract:op.program.read.request:1",
           "expect": {
-            "status": 409,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.program.read.response:1",
             "body": {
               "schema_version": 1,
               "operation": "program.read",
-              "status": "refused",
-              "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this write.",
-              "data": null,
-              "next_step": {
-                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": "example-program",
+                "items": [
+                  {
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [
+                        "s-example0000000000000000001"
+                      ],
+                      "subject": null,
+                      "body": "P: The shared program uses two projects.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false,
+                "cursor": 1
               },
-              "warnings": [],
-              "exclusions": []
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-other",
+                "session": "s-example0000000000000000001"
+              }
+            },
+            "vars": {
+              "/data/items/0/message/id": "m.p-content",
+              "/data/items/0/message/sequence": "seq.p-content",
+              "/data/items/0/message/sender/agent": "lead.agent",
+              "/data/items/0/message/sender/session": "lead.session",
+              "/data/items/0/message/to/0": "other_lead.session",
+              "/data/items/0/message/created_at": "t.p-content",
+              "/data/cursor": "seq.p-content",
+              "/scope/session": "other_lead.session"
             }
           }
         },
@@ -8918,8 +9067,16 @@
               "operation": "program.read",
               "status": "refused",
               "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this write.",
-              "data": null,
+              "message": "The current instructions must be acknowledged before this operation.",
+              "data": {
+                "stale": [
+                  {
+                    "session": "s-example0000000000000000001",
+                    "role": "lead",
+                    "scope": "program:example-program"
+                  }
+                ]
+              },
               "next_step": {
                 "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
                 "command": "agent-bus governance inspect --conversation example-conv --scope program:example-program"
@@ -8929,6 +9086,9 @@
             },
             "templates": {
               "/next_step/command": "agent-bus governance inspect --conversation example-conv-lead --scope program:example-program"
+            },
+            "vars": {
+              "/data/stale/0/session": "lead.session"
             }
           }
         },
@@ -9060,7 +9220,8 @@
       "title": "likely: A filtered role can still read, acknowledge, replay or receive program content",
       "cites": [
         "FR-014",
-        "D85"
+        "D85",
+        "D98"
       ],
       "ci": true,
       "steps": [
@@ -9422,7 +9583,12 @@
                 "more": false
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -9781,7 +9947,12 @@
                 ]
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -10385,7 +10556,8 @@
       "title": "likely: Matching program and project ids can expose program content through project authority",
       "cites": [
         "FR-015",
-        "NFR-001"
+        "NFR-001",
+        "D97"
       ],
       "ci": true,
       "steps": [
@@ -11027,8 +11199,16 @@
               "operation": "program.read",
               "status": "refused",
               "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this write.",
-              "data": null,
+              "message": "The current instructions must be acknowledged before this operation.",
+              "data": {
+                "stale": [
+                  {
+                    "session": "s-example0000000000000000001",
+                    "role": "reviewer",
+                    "scope": "program:example-project"
+                  }
+                ]
+              },
               "next_step": {
                 "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
                 "command": "agent-bus governance inspect --conversation example-conv --scope program:example-project"
@@ -11038,6 +11218,9 @@
             },
             "templates": {
               "/next_step/command": "agent-bus governance inspect --conversation example-conv-reviewer --scope program:example-project"
+            },
+            "vars": {
+              "/data/stale/0/session": "reviewer.session"
             }
           }
         },
@@ -11259,10 +11442,12 @@
     },
     {
       "id": "msg-program-inbox",
-      "title": "likely: Inbox release, fresh ack or ack replay can bypass lost program access",
+      "title": "likely: Inbox release, fresh ack or ack replay can bypass lost program admission, or hide deliveries from a stale admitted recipient",
       "cites": [
         "NFR-001",
-        "D84"
+        "D84",
+        "D97",
+        "D98"
       ],
       "ci": true,
       "steps": [
@@ -11899,11 +12084,48 @@
               "message": "The operation completed.",
               "data": {
                 "cursor": 0,
-                "items": [],
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [
+                        "s-example0000000000000000001",
+                        "s-example0000000000000000001",
+                        "s-example0000000000000000001"
+                      ],
+                      "subject": null,
+                      "body": "P: Leave these three deliveries pending.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
                 "more": false
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -11912,6 +12134,15 @@
               }
             },
             "vars": {
+              "/data/items/0/delivery/id": "d.pending.third_lead",
+              "/data/items/0/message/id": "m.pending",
+              "/data/items/0/message/sequence": "seq.pending",
+              "/data/items/0/message/sender/agent": "lead.agent",
+              "/data/items/0/message/sender/session": "lead.session",
+              "/data/items/0/message/to/0": "worker.session",
+              "/data/items/0/message/to/1": "other_lead.session",
+              "/data/items/0/message/to/2": "third_lead.session",
+              "/data/items/0/message/created_at": "t.pending",
               "/scope/session": "third_lead.session"
             }
           }
@@ -11937,21 +12168,30 @@
             "/http/body/deliveries/0": "d.pending.third_lead"
           },
           "expect": {
-            "status": 404,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.message.ack.response:1",
             "body": {
               "schema_version": 1,
               "operation": "message.ack",
-              "status": "refused",
-              "code": "not_found",
-              "message": "The named object does not exist in the scope examined.",
-              "data": null,
-              "next_step": {
-                "text": "List the scope with the matching read command and check the id.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "effects": [
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000001",
+                    "result": "applied"
+                  }
+                ]
               },
+              "next_step": null,
               "warnings": [],
               "exclusions": []
+            },
+            "vars": {
+              "/data/effects/0/target": "d.pending.third_lead"
             }
           }
         },
@@ -12679,7 +12919,7 @@
                     "id": "d-example0000000000000000001",
                     "message": "m-example0000000000000000001",
                     "recipient": "s-example0000000000000000001",
-                    "consumption": "pending",
+                    "consumption": "acknowledged",
                     "handover": "not_handed",
                     "claim_epoch": 0,
                     "handover_epoch": 0,
@@ -12728,6 +12968,1733 @@
               "/data/deliveries/2/updated_at"
             ]
           }
+        }
+      ]
+    },
+    {
+      "id": "msg-program-stale-recipient",
+      "title": "likely: A stale program acknowledgement hides deliveries addressed to the seat or lets the stale seat write",
+      "cites": [
+        "FR-005",
+        "D97",
+        "D98"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-pm-stale-01",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "P: Written while current.",
+              "program": "example-program",
+              "to": [
+                "s-example0000000000000000001"
+              ]
+            }
+          },
+          "subst": {
+            "/http/body/session": "worker.session",
+            "/http/body/to/0": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000001",
+                  "sequence": 1,
+                  "conversation": "program:example-program",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000001",
+                    "session": "s-example0000000000000000001",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "s-example0000000000000000001"
+                  ],
+                  "subject": null,
+                  "body": "P: Written while current.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/message/id": "m.sr-author",
+              "/data/message/sequence": "seq.sr-author",
+              "/data/message/created_at": "t.sr-author",
+              "/data/deliveries/0/id": "d.sr-author.lead"
+            },
+            "vars": {
+              "/data/message/sender/agent": "worker.agent",
+              "/data/message/sender/session": "worker.session",
+              "/data/message/to/0": "lead.session",
+              "/data/deliveries/0/recipient": "lead.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-pm-stale-02",
+            "body": {
+              "schema_version": 1,
+              "program": "example-program",
+              "projects": [
+                "example-other",
+                "example-project",
+                "example-third"
+              ],
+              "directives": [
+                "Read the changed program instructions."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "example-program",
+                  "projects": [
+                    "example-other",
+                    "example-project",
+                    "example-third"
+                  ],
+                  "directives": [
+                    "Read the changed program instructions."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 2
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/program/digest": "p.v2"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-stale-03",
+            "body": {
+              "schema_version": 1,
+              "scope": "program:example-program",
+              "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/digest": "p.v2"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "scope": "program:example-program",
+                "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                "state": "current",
+                "acknowledged_at": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/digest": "p.v2"
+            },
+            "ignore": [
+              "/data/acknowledged_at"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-stale-04",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "P: Direct to a stale recipient.",
+              "program": "example-program",
+              "to": [
+                "s-example0000000000000000001"
+              ]
+            }
+          },
+          "subst": {
+            "/http/body/session": "lead.session",
+            "/http/body/to/0": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000001",
+                  "sequence": 1,
+                  "conversation": "program:example-program",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000001",
+                    "session": "s-example0000000000000000001",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000001"
+                  ],
+                  "subject": null,
+                  "body": "P: Direct to a stale recipient.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/message/id": "m.sr-direct",
+              "/data/message/sequence": "seq.sr-direct",
+              "/data/message/created_at": "t.sr-direct",
+              "/data/deliveries/0/id": "d.sr-direct.worker"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-stale-05",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "P: Qualified role with a stale holder.",
+              "program": "example-program",
+              "to": [
+                "example-other:lead"
+              ]
+            }
+          },
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000001",
+                  "sequence": 1,
+                  "conversation": "program:example-program",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000001",
+                    "session": "s-example0000000000000000001",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "example-other:lead"
+                  ],
+                  "subject": null,
+                  "body": "P: Qualified role with a stale holder.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/message/id": "m.sr-role",
+              "/data/message/sequence": "seq.sr-role",
+              "/data/message/created_at": "t.sr-role",
+              "/data/deliveries/0/id": "d.sr-role.other_lead"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/deliveries/0/recipient": "other_lead.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-stale-06",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "P: Broadcast to every admitted session.",
+              "program": "example-program"
+            }
+          },
+          "subst": {
+            "/http/body/session": "lead.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000001",
+                  "sequence": 1,
+                  "conversation": "program:example-program",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000001",
+                    "session": "s-example0000000000000000001",
+                    "role": "lead"
+                  },
+                  "to": [],
+                  "subject": null,
+                  "body": "P: Broadcast to every admitted session.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  },
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/message/id": "m.sr-wide",
+              "/data/message/sequence": "seq.sr-wide",
+              "/data/message/created_at": "t.sr-wide"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session"
+            },
+            "ignore": [
+              "/data/deliveries/0/id",
+              "/data/deliveries/0/recipient",
+              "/data/deliveries/1/id",
+              "/data/deliveries/1/recipient",
+              "/data/deliveries/2/id",
+              "/data/deliveries/2/recipient",
+              "/data/deliveries/3/id",
+              "/data/deliveries/3/recipient",
+              "/data/deliveries/4/id",
+              "/data/deliveries/4/recipient",
+              "/data/deliveries/5/id",
+              "/data/deliveries/5/recipient"
+            ]
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "question"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [
+                        "s-example0000000000000000001"
+                      ],
+                      "subject": null,
+                      "body": "P: Direct to a stale recipient.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  },
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [],
+                      "subject": null,
+                      "body": "P: Broadcast to every admitted session.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000001"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/items/0/message/id": "m.sr-direct",
+              "/data/items/0/message/sequence": "seq.sr-direct",
+              "/data/items/0/message/sender/agent": "lead.agent",
+              "/data/items/0/message/sender/session": "lead.session",
+              "/data/items/0/message/created_at": "t.sr-direct",
+              "/data/items/0/message/to/0": "worker.session",
+              "/data/items/1/message/id": "m.sr-wide",
+              "/data/items/1/message/sequence": "seq.sr-wide",
+              "/data/items/1/message/sender/agent": "lead.agent",
+              "/data/items/1/message/sender/session": "lead.session",
+              "/data/items/1/message/created_at": "t.sr-wide"
+            },
+            "bind": {
+              "/data/items/0/delivery/id": "d.sr-direct.worker",
+              "/data/items/1/delivery/id": "d.sr-wide.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/ack",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-pm-stale-07",
+            "body": {
+              "schema_version": 1,
+              "deliveries": [
+                "d-example0000000000000000001",
+                "d-example0000000000000000002"
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.ack.request:1",
+          "subst": {
+            "/http/body/deliveries/0": "d.sr-direct.worker",
+            "/http/body/deliveries/1": "d.sr-wide.worker"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.ack.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.ack",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "effects": [
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000001",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000002",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/effects/0/target": "d.sr-direct.worker",
+              "/data/effects/1/target": "d.sr-wide.worker"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "other_lead",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "other_lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "question"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [
+                        "example-other:lead"
+                      ],
+                      "subject": null,
+                      "body": "P: Qualified role with a stale holder.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  },
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [],
+                      "subject": null,
+                      "body": "P: Broadcast to every admitted session.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-other",
+                "session": "s-example0000000000000000001"
+              }
+            },
+            "vars": {
+              "/scope/session": "other_lead.session",
+              "/data/items/0/message/id": "m.sr-role",
+              "/data/items/0/message/sequence": "seq.sr-role",
+              "/data/items/0/message/sender/agent": "lead.agent",
+              "/data/items/0/message/sender/session": "lead.session",
+              "/data/items/0/message/created_at": "t.sr-role",
+              "/data/items/1/message/id": "m.sr-wide",
+              "/data/items/1/message/sequence": "seq.sr-wide",
+              "/data/items/1/message/sender/agent": "lead.agent",
+              "/data/items/1/message/sender/session": "lead.session",
+              "/data/items/1/message/created_at": "t.sr-wide"
+            },
+            "bind": {
+              "/data/items/0/delivery/id": "d.sr-role.other_lead",
+              "/data/items/1/delivery/id": "d.sr-wide.other_lead"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "other_lead",
+            "method": "GET",
+            "path": "/v1/message/delivery",
+            "auth": {
+              "bearer": "other_lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "message": "m-example0000000000000000001"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.delivery.request:1",
+          "subst": {
+            "/http/query/message": "m.sr-role"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.delivery.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.delivery",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000001",
+                  "sequence": 1,
+                  "conversation": "program:example-program",
+                  "kind": "question",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000001",
+                    "session": "s-example0000000000000000001",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "example-other:lead"
+                  ],
+                  "subject": null,
+                  "body": "P: Qualified role with a stale holder.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000001",
+                    "message": "m-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001",
+                    "consumption": "pending",
+                    "handover": "not_handed",
+                    "claim_epoch": 0,
+                    "handover_epoch": 0,
+                    "effect_key": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "evidence": [],
+                    "external_effect": null,
+                    "updated_at": "2000-01-01T00:00:00.000Z"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-other",
+                "session": "s-example0000000000000000001"
+              }
+            },
+            "vars": {
+              "/data/message/id": "m.sr-role",
+              "/data/message/sequence": "seq.sr-role",
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/created_at": "t.sr-role",
+              "/data/deliveries/0/id": "d.sr-role.other_lead",
+              "/data/deliveries/0/message": "m.sr-role",
+              "/data/deliveries/0/recipient": "other_lead.session",
+              "/scope/session": "other_lead.session"
+            },
+            "ignore": [
+              "/data/deliveries/0/effect_key",
+              "/data/deliveries/0/updated_at"
+            ]
+          },
+          "note": "A stale admitted recipient resolves its own delivery instead of not_found."
+        },
+        {
+          "http": {
+            "actor": "third_lead",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "third_lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "question"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [],
+                      "subject": null,
+                      "body": "P: Broadcast to every admitted session.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-third",
+                "session": "s-example0000000000000000001"
+              }
+            },
+            "vars": {
+              "/scope/session": "third_lead.session",
+              "/data/items/0/message/id": "m.sr-wide",
+              "/data/items/0/message/sequence": "seq.sr-wide",
+              "/data/items/0/message/sender/agent": "lead.agent",
+              "/data/items/0/message/sender/session": "lead.session",
+              "/data/items/0/message/created_at": "t.sr-wide"
+            },
+            "bind": {
+              "/data/items/0/delivery/id": "d.sr-wide.third_lead"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "question"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "program:example-program",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000001",
+                        "session": "s-example0000000000000000001",
+                        "role": "lead"
+                      },
+                      "to": [],
+                      "subject": null,
+                      "body": "P: Broadcast to every admitted session.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000001"
+              }
+            },
+            "vars": {
+              "/scope/session": "reviewer.session",
+              "/data/items/0/message/id": "m.sr-wide",
+              "/data/items/0/message/sequence": "seq.sr-wide",
+              "/data/items/0/message/sender/agent": "lead.agent",
+              "/data/items/0/message/sender/session": "lead.session",
+              "/data/items/0/message/created_at": "t.sr-wide"
+            },
+            "bind": {
+              "/data/items/0/delivery/id": "d.sr-wide.reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/message/reply",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-pm-stale-08",
+            "body": {
+              "schema_version": 1,
+              "reply_to": "m-example0000000000000000001",
+              "body": "P: A reply reaches a stale author."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.reply.request:1",
+          "subst": {
+            "/http/body/reply_to": "m.sr-author"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.message.reply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.reply",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000001",
+                  "sequence": 1,
+                  "conversation": "program:example-program",
+                  "kind": "reply",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000001",
+                    "session": "s-example0000000000000000001",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000001"
+                  ],
+                  "subject": null,
+                  "body": "P: A reply reaches a stale author.",
+                  "reply_to": "m-example0000000000000000001",
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000001",
+                    "recipient": "s-example0000000000000000001"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/message/id": "m.sr-reply",
+              "/data/message/sequence": "seq.sr-reply",
+              "/data/message/created_at": "t.sr-reply",
+              "/data/deliveries/0/id": "d.sr-reply.worker"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/message/reply_to": "m.sr-author",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/send",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-pm-stale-09",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000001",
+              "project": "example-project",
+              "kind": "question",
+              "body": "P: A stale participant cannot send.",
+              "program": "example-program"
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.send.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.send",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this operation.",
+              "data": {
+                "stale": [
+                  {
+                    "session": "s-example0000000000000000001",
+                    "role": "worker",
+                    "scope": "program:example-program"
+                  }
+                ]
+              },
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": "agent-bus governance inspect --conversation example-conv --scope program:example-program"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus governance inspect --conversation example-conv-worker --scope program:example-program"
+            },
+            "vars": {
+              "/data/stale/0/session": "worker.session"
+            }
+          },
+          "subst": {
+            "/http/body/session": "worker.session"
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/message/reply",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-pm-stale-10",
+            "body": {
+              "schema_version": 1,
+              "reply_to": "m-example0000000000000000001",
+              "body": "P: A stale participant cannot reply."
+            }
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.message.reply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.reply",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this operation.",
+              "data": {
+                "stale": [
+                  {
+                    "session": "s-example0000000000000000001",
+                    "role": "worker",
+                    "scope": "program:example-program"
+                  }
+                ]
+              },
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": "agent-bus governance inspect --conversation example-conv --scope program:example-program"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus governance inspect --conversation example-conv-worker --scope program:example-program"
+            },
+            "vars": {
+              "/data/stale/0/session": "worker.session"
+            }
+          },
+          "subst": {
+            "/http/body/reply_to": "m.sr-direct"
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker",
+              "conversation": "example-conv-worker"
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker",
+            "argv": [
+              "agent-bus",
+              "program",
+              "read",
+              "--conversation",
+              "example-conv-worker",
+              "--program",
+              "example-program",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.program.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.read",
+              "status": "refused",
+              "code": "acknowledgement_required",
+              "message": "The current instructions must be acknowledged before this operation.",
+              "data": {
+                "stale": [
+                  {
+                    "session": "s-example0000000000000000001",
+                    "role": "worker",
+                    "scope": "program:example-program"
+                  }
+                ]
+              },
+              "next_step": {
+                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
+                "command": "agent-bus governance inspect --conversation example-conv --scope program:example-program"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus governance inspect --conversation example-conv-worker --scope program:example-program"
+            },
+            "vars": {
+              "/data/stale/0/session": "worker.session"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "msg-program-notice-project-stale",
+      "title": "likely: A program change skips the notice for a holder whose project acknowledgement is stale",
+      "cites": [
+        "FR-005",
+        "D97"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/plan",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-other",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Read the changed project instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              }
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-other",
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000e"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000f"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000010"
+                  }
+                ],
+                "expected_revision": 1
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/project_digest": "other.v2.project_digest",
+              "/data/roles/0/digest": "other.v2.lead.digest",
+              "/data/roles/1/digest": "other.v2.reviewer.digest",
+              "/data/roles/2/digest": "other.v2.worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/governance/publish",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-pm-notice-02",
+            "body": {
+              "schema_version": 1,
+              "export": {
+                "schema_version": 1,
+                "source": {
+                  "name": "example-charter-export",
+                  "revision": "example-rev-1"
+                },
+                "project": "example-other",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Read the changed project instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "assign",
+                      "roster",
+                      "remove",
+                      "reconcile",
+                      "observe"
+                    ]
+                  },
+                  {
+                    "role": "reviewer",
+                    "limit": 1,
+                    "capacity": 0,
+                    "needs_approval": false,
+                    "instructions": "Example reviewer instructions.",
+                    "grants": []
+                  },
+                  {
+                    "role": "worker",
+                    "limit": 3,
+                    "capacity": 2,
+                    "needs_approval": false,
+                    "instructions": "Example worker instructions.",
+                    "grants": [
+                      "send",
+                      "respond",
+                      "work",
+                      "observe",
+                      "wake",
+                      "reconcile"
+                    ]
+                  }
+                ],
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
+                }
+              },
+              "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+              "expected_revision": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
+          "subst": {
+            "/http/body/approved_digest": "other.v2.project_digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.publish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.publish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "project": "example-other",
+                "revision": 2,
+                "project_digest": "000000000000000000000000000000000000000000000000000000000000000d",
+                "roles": [
+                  {
+                    "role": "lead",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000e"
+                  },
+                  {
+                    "role": "reviewer",
+                    "digest": "000000000000000000000000000000000000000000000000000000000000000f"
+                  },
+                  {
+                    "role": "worker",
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000010"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/project_digest": "other.v2.project_digest",
+              "/data/roles/0/digest": "other.v2.lead.digest",
+              "/data/roles/1/digest": "other.v2.reviewer.digest",
+              "/data/roles/2/digest": "other.v2.worker.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-pm-notice-03",
+            "body": {
+              "schema_version": 1,
+              "program": "example-program",
+              "projects": [
+                "example-other",
+                "example-project",
+                "example-third"
+              ],
+              "directives": [
+                "Read the changed program instructions."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "program": {
+                  "id": "example-program",
+                  "projects": [
+                    "example-other",
+                    "example-project",
+                    "example-third"
+                  ],
+                  "directives": [
+                    "Read the changed program instructions."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 2
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/program/digest": "p.v2"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-pm-notice-04",
+            "body": {
+              "schema_version": 1,
+              "program": "example-program",
+              "projects": [
+                "example-other",
+                "example-project",
+                "example-third"
+              ],
+              "directives": [
+                "Read the changed program instructions."
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "program": {
+                  "id": "example-program",
+                  "projects": [
+                    "example-other",
+                    "example-project",
+                    "example-third"
+                  ],
+                  "directives": [
+                    "Read the changed program instructions."
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "revision": 2
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/program/digest": "p.v2"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "other_lead",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "other_lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "instruction_changed"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "example-other",
+                      "kind": "instruction_changed",
+                      "sender": {
+                        "kind": "system",
+                        "component": "governance"
+                      },
+                      "to": [
+                        "s-example0000000000000000001"
+                      ],
+                      "subject": "Instructions changed",
+                      "body": "The instructions for program:example-program changed (digest 0000000000000000000000000000000000000000000000000000000000000000). Run \"agent-bus governance inspect --conversation example-conv --scope program:example-program\" to read them, then acknowledge with \"agent-bus governance acknowledge --conversation example-conv --scope program:example-program --digest 0000000000000000000000000000000000000000000000000000000000000000\".",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  },
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000001",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000001",
+                      "sequence": 1,
+                      "conversation": "example-other",
+                      "kind": "instruction_changed",
+                      "sender": {
+                        "kind": "system",
+                        "component": "governance"
+                      },
+                      "to": [
+                        "s-example0000000000000000001"
+                      ],
+                      "subject": "Instructions changed",
+                      "body": "The instructions for program:example-program changed (digest 0000000000000000000000000000000000000000000000000000000000000000). Run \"agent-bus governance inspect --conversation example-conv --scope program:example-program\" to read them, then acknowledge with \"agent-bus governance acknowledge --conversation example-conv --scope program:example-program --digest 0000000000000000000000000000000000000000000000000000000000000000\".",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-other",
+                "session": "s-example0000000000000000001"
+              }
+            },
+            "bind": {
+              "/data/items/0/delivery/id": "d.notice.project.other_lead",
+              "/data/items/1/delivery/id": "d.notice.other_lead"
+            },
+            "vars": {
+              "/data/items/0/message/to/0": "other_lead.session",
+              "/data/items/1/message/to/0": "other_lead.session",
+              "/scope/session": "other_lead.session"
+            },
+            "templates": {
+              "/data/items/0/message/body": "The instructions for project changed (digest {other.v2.lead.digest}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
+              "/data/items/1/message/body": "The instructions for program:example-program changed (digest {p.v2}). Run \"agent-bus governance inspect --conversation example-conv-other-lead --scope program:example-program\" to read them, then acknowledge with \"agent-bus governance acknowledge --conversation example-conv-other-lead --scope program:example-program --digest {p.v2}\"."
+            },
+            "ignore": [
+              "/data/items/0/message/id",
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at",
+              "/data/items/1/message/id",
+              "/data/items/1/message/sequence",
+              "/data/items/1/message/created_at"
+            ]
+          },
+          "note": "The project republication notifies first; the program change still notifies the same holder although its project acknowledgement is stale."
         }
       ]
     }

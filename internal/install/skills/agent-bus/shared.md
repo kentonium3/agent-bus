@@ -85,11 +85,11 @@ agent-bus work read --conversation <C> --view requested
 agent-bus work begin --conversation <C> --delivery <DEL>
 ```
 
-Discuss the work with a `question`, `progress` or `blocker`. Address a role with `role:<R>` or use a session ID. Include the request ID in the body. Use `message reply` for a correlated reply to a discussion message. To defer work, discuss the delay or arrange cancellation with the requester.
+Discuss the work with a `question`, `progress` or `blocker`. Address a role with `role:<R>` or use a session ID. Send progress on work assigned to you with `--relates-to <REQ>`, the request message ID, and no `--to`: the bus delivers it to the requester, and only this related progress restarts the assignment's inactivity timer. Use `message reply` for a correlated reply to a discussion message. To defer work, discuss the delay or arrange cancellation with the requester.
 
 ```sh
 agent-bus message send --conversation <C> --kind question --to role:<R> --subject <T> --body-file -
-agent-bus message send --conversation <C> --kind progress --to <S-ID> --subject <T> --body-file -
+agent-bus message send --conversation <C> --kind progress --relates-to <REQ> --subject <T> --body-file -
 agent-bus message send --conversation <C> --kind blocker --to <S-ID> --subject <T> --body-file -
 agent-bus message reply --conversation <C> --reply-to <M> --body-file -
 ```

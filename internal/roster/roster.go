@@ -48,6 +48,7 @@ type candidate struct {
 	IdleSince         *string             `json:"idle_since"`
 	Readiness         *core.ReadinessView `json:"readiness"`
 	Seat              *candidateSeat      `json:"seat"`
+	Notes             []string            `json:"notes,omitempty"`
 }
 
 type candidateSeat struct {
