@@ -53,7 +53,8 @@ The design is the base. The decisions below complete or replace it where the cod
 ### AD-2 Admission: one occupancy calculation
 One membership function answers "does this admission add a holder, and is there room?". Every admission path uses it.
 - **Occupancy** is the sessions counted by `occupiedSlots`, plus each outstanding reservation that would add a holder, counted once. That includes a reservation to resume a rule-retired session. At redemption the caller's own reservation is excluded.
-- **A reservation's claim expires:** it counts only until the launch deadline. After that the seat keeps its reservation and launch evidence, as today, but no longer holds capacity. A late redemption that is still permitted is checked, in its own transaction, against current holders and unexpired claims. Without this, one launch that never binds would block the whole role.
+- **A reservation's claim expires:** it counts only until the launch deadline. After that the seat keeps its reservation and launch evidence, as today, but no longer holds capacity. A late redemption that is still permitted is checked, in its own transaction, against current holders and unexpired claims. Without this, one launch that never binds would block the whole role. Only the slot hold lapses: the reservation still counts as outstanding for conversation uniqueness (mission C's `state_conflict` rule).
+- **Late redemption with no room:** refused `state_conflict` with `reason: "role_full"`, the seat, `limit`, `occupancy` and `source`, and the command `agent-bus seat status --seat <S>`. Today it is a bare `state_conflict`. The refusal changes nothing, so the same launch can be redeemed once a slot is free.
 - **Today:** only `seatSlot` counts reservations, so an ordinary join can take a reserved slot.
 - **Skips the comparison:** an admission whose session is already counted (live, away or gone), once its binding is verified.
 - **Is compared:** new joins, offers, mints, new seat reservations, and mission B's resume of a rule-retired session, both when it is reserved and when it is redeemed. Mission B's `not_member` / `session_retired` refusal, resume window and conversation guard are kept for that resume. A role that has left the policy counts as full.
@@ -81,7 +82,7 @@ A timer can change between a join and its acknowledgement only through a restart
 - **Attended listeners**, terminal and attended seats included, refresh when they adopt the session and take the current timers from that reply.
 - **Hosted attach** uses the timers already present in the channel confirmation reply, which it ignores today, for its readiness report. This closes the wrong-readiness window without changing the acknowledgement.
 - **Accepted rare case, CLI-only:** the session can lapse if the new lease is shorter than the pace it cached at its join.
-- **Accepted rare case, hosted:** a new seat can lapse if its lease is shorter than the shared maintenance scan's current interval. That is 30 seconds at first, but an existing seat with a longer heartbeat can stretch it, so a 90-second lease can be affected with no warning. The seat recovers through its own next call or a rejoin, not through the scan. This exists today.
+- **Accepted rare case, hosted:** a new seat can lapse if its lease is shorter than the shared maintenance scan's current interval. That is 30 seconds at first, but an existing seat with a longer heartbeat can stretch it, so a 90-second lease can be affected with no warning. The seat recovers through its own next call or a rejoin, not through the scan. This exists today and is tracked in agent-bus#271.
 
 ### AD-6 Who writes the file
 | Writer | When | Behaviour |
@@ -277,7 +278,8 @@ internal/contracttest/, internal/buildgate/, docs/design/   contracts, vectors, 
 ## Review plan
 
 - **Post-plan, round 1 (2026-12-21, at `312ca7a9`):** REJECT, 7 blockers and 8 notes. Dispositions are in research R-12.
-- **Post-plan, round 2 (2026-12-21, at `0abf75bf`, fixes only):** REJECT, 2 blockers. Dispositions are in research R-13. The two-round cap is reached, so the lead decides how they close.
+- **Post-plan, round 2 (2026-12-21, at `0abf75bf`, fixes only):** REJECT, 2 blockers. Dispositions are in research R-13. The lead accepted the fixes without a third round (m-6iuorenwnt906z77g0hdye0wee).
+- **Condition of that acceptance:** the Codex review briefs for the AD-2 and AD-7 work packages each name their round 2 blocker as the first check, and AD-7 has a crash rehearsal for every row of its recovery table.
 - **Post-plan scope:** Codex `gpt-6.2-astra` at xhigh, read-only. It starts with the four round-3 fixes: AD-9 replaces the first, AD-7 covers the second, AD-5 replaces the third and gets its own test, and AD-2 covers the fourth.
 - **Work packages:** Fable 5.2 implements, Opus 5.5 as fallback. Codex reviews at high.
 - **Post-merge:** Codex reviews the whole diff at xhigh.

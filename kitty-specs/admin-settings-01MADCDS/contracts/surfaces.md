@@ -23,6 +23,7 @@ IC-01 turns these into schemas and vectors. Shapes not listed are unchanged.
 | `install apply` | Carries the migration's own refusal and its `superseded[]` |
 | `controller restore` | Resumes a pending restore without a new confirmation; refuses another snapshot while one is pending; asks for a new confirmation if its stage is damaged |
 | Over-limit refusals | Gain `limit`, `occupancy`, `source: "admin_settings"`. Exception: a rule-retired resume keeps mission B's `not_member` / `session_retired` |
+| Redeeming a seat launch when the role is full | `state_conflict` gains `reason: "role_full"`, `seat`, and the command `agent-bus seat status --seat <S>` |
 | `program.status`, `program.configure` | Lose `floors` |
 | Session join view | Keeps the effective `limit` and `capacity` |
 | `governance.acknowledge`, `session.refresh`, `session.join` | No shape change |

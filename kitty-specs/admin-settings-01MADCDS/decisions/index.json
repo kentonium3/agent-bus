@@ -76,7 +76,7 @@
     {
       "created_at": "2026-12-21T23:19:25.652855Z",
       "decision_id": "01MADEE5PMCRFTRPX46G3BW7QD",
-      "final_answer": null,
+      "final_answer": "accept the drafted fixes; work-package reviews verify them (lead, m-6iuorenwnt906z77g0hdye0wee, 2026-12-21): the AD-2 and AD-7 Codex review briefs name their blocker first, and AD-7 gets a crash rehearsal for every recovery row",
       "input_key": "review_close",
       "mission_id": "01MADCDSJ659S1RY0ZVXPFYM3A",
       "mission_slug": "admin-settings-01MADCDS",
@@ -91,10 +91,10 @@
       "other_answer": false,
       "question": "Round 2 of the post-plan review left two blockers and the two-round cap is reached. How do they close?",
       "rationale": null,
-      "resolved_at": null,
+      "resolved_at": "2026-12-21T23:21:49.646901Z",
       "resolved_by": null,
       "slot_key": "plan.review.round-two-close",
-      "status": "open",
+      "status": "resolved",
       "step_id": null,
       "summary_json": null
     }

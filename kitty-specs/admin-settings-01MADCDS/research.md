@@ -104,4 +104,4 @@ Codex `gpt-6.2-astra`, xhigh, read-only, 2026-12-21, on `0abf75bf`, fixes only. 
 | N3, N6, N7 | Folded into AD-1, quickstart and surfaces, and AD-12 |
 | Compact and the shared encoder | Folded into AD-7 and AD-6 |
 
-These fixes have had no independent review. The lead decides how they close.
+The lead accepted these fixes on 2026-12-21 without a third round. They have had no independent review yet: the Codex reviews of the AD-2 and AD-7 work packages check them first.
