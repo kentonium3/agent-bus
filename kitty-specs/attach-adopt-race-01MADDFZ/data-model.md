@@ -1,6 +1,6 @@
 # Data Model: Attach survives a slow acknowledgement
 
-## Unfinished acknowledgement (exists, one new field)
+## Unfinished acknowledgement (exists, not changed)
 
 `attempts/<ref>.json`. Fields used:
 
@@ -10,7 +10,6 @@
 | `state` | not `settled` and not `discarded` |
 | `scope.origin`, `scope.conversation_ref` | must match this `attach` |
 | `intent.body.intent` | must be the effective pinned intent |
-| `last_refusal` (new, optional) | must be absent; set by a final refusal, cleared before any new send |
 | `created_at` | picks the newest; base of the fallback deadline |
 
 ## Wait file (new)
@@ -51,6 +50,5 @@ stateDiagram-v2
 - A saved session always wins over the record.
 - The deadline for a record never moves later once it is saved.
 - The wait file exists until its record is finished; `attach` sets `waiting` to false right after taking the conversation lock.
-- A record that is being sent, or whose latest send has no final reply, never carries `last_refusal`.
 - `attach` never writes to the journal and never sends an acknowledgement.
 - At most one notification per record in one `attach` process.

@@ -47,17 +47,7 @@ No violations. Rechecked after the design: unchanged.
 
 The scan inside `enrollRecover` (`internal/cli/enroll_recover.go`) becomes one shared function that takes a filter and returns the newest match. The filter runs inside the scan, so a newer record for another intent cannot hide the right one. `enrollRecover` keeps its behaviour.
 
-`attach` filters on conversation, bus origin and `body.intent`, skips records with a refusal mark (section 2a), and requires that no session is saved for the conversation. The wait, the check before the notification and `wake status` all use this one filter. (`scope.session` is empty on every acknowledgement of a join, so it cannot identify a first join.) The result holds the reference, the creation time, whether the lock is held, and the replay command, built as in `withAttempt`: `agent-bus governance acknowledge --attempt <ref>`.
-
-### 2a. Refusal mark (`internal/cli`)
-
-The attempt record gains an optional field, `last_refusal`: the code of the latest refusal that is final for that send. The shared writer (`transmit` and `finish` in `internal/cli/attempts.go`) is its only writer, always under the attempt lock.
-
-- **Cleared** on disk before the first byte of any send. The existing `sent` hook is too late, because it runs after the last byte. If the clear cannot be written, nothing is sent.
-- **Set** on disk before the refusal is returned to the caller. If it cannot be written, the error is returned and the record is kept without a mark, so `attach` keeps waiting rather than giving up.
-- **Not set** by `busy`, `interrupted` or any uncertain reply. The catalogue's `retry` value and status decide this; there is no separate list.
-
-A marked record can remain after an explicit `governance acknowledge --attempt` that was refused.
+`attach` filters on conversation, bus origin and `body.intent`, and requires that no session is saved for the conversation. (`scope.session` is empty on every acknowledgement of a join, so it cannot identify a first join.) The result holds the reference, the creation time, whether the lock is held, and the replay command, built as in `withAttempt`: `agent-bus governance acknowledge --attempt <ref>`.
 
 ### 3. The wait (`internal/wake/supervisor.go`)
 
@@ -110,13 +100,13 @@ The answer is the new refusal `acknowledgement_unsettled` (exit 2, retry true), 
 
 ### 5. Contract
 
-- Slice 1: freeze row D113; the `attach` section of `surfaces.md`; the code in the catalogue, the envelope schema and `internal/contract/codes.go`; a schema for the wait file; `last_refusal` in the attempt journal schema; `attach` file-role values for its read errors.
+- Slice 1: freeze row D113; the `attach` section of `surfaces.md`; the code in the catalogue, the envelope schema and `internal/contract/codes.go`; a schema for the wait file; `attach` file-role values for its read errors.
 - Slice 4a, which owns the `wake status` response: the code in the CLI response schema, `record_corrupt` for an unreadable local record, a branch for the new code's data, the surface text, and vectors for both states.
 - Pins: the schema copy in `internal/wake/tools.go` and its golden file, the catalogue count, and a test that D113 and the new vectors exist. Without that test the validators pass on today's package.
 
 ## Known limits
 
-- A request whose replay was refused can still commit late, because the server runs a request it had not read when the client left (https://github.com/kentonium3/agent-bus/issues/272). `attach` has then stopped with the conflict. Full recovery is planned in https://github.com/kentonium3/agent-bus/issues/273.
+- If a replay is refused, the record stays unfinished and the state stays "needs action" until the deadline. The agent sees the refusal and its next step from the replay itself. Running `enroll advance` for the conversation also replays the record: it saves the session, or deletes the record if the refusal is `choice_required` or `state_conflict` (after the fix for https://github.com/kentonium3/agent-bus/issues/270).
 - "Needs action" can appear briefly if a process stalls between writing the record and taking its lock for more than 1 second. Running the command then is safe: it waits for the lock and rereads the record.
 - Only the first join is covered. A reconnecting session already has a saved session.
 - When an `attach` replaces one that died while waiting, `wake status` can still show the old wait for the few milliseconds between taking the lock and resetting `waiting`. The record is unfinished in that case, so the advice is still right.
@@ -146,10 +136,7 @@ Step 3 is the assertion that fails today.
 | Reply names a different, unjoined intent while an old record exists: adopted as promptly as today | FR-003 | passes |
 | Each of the three `mintConflict` reply forms, with no record: same code, no later than the old grace period | FR-003, NFR-002 | passes; same fixture as row 1 |
 | Record for another conversation, another intent, or both an old and a new intent | FR-004 | passes; same fixture as row 1 |
-| Acknowledgement refused after the grace period, no session: the wait ends with the original reply, whether the record was deleted or marked | FR-003, FR-011 | fails |
-| One marked and one unmarked record for the same join: waits on the unmarked one | FR-011 | fails |
-| Process killed after the mark is cleared and before the first byte, and after the last byte before the reply: unmarked both times. Mark cannot be cleared: nothing sent. Mark cannot be set: error returned, record kept unmarked | FR-012 | new |
-| `busy`, `interrupted` and uncertain replies leave the record unmarked, through a first send, `--attempt` and `enroll advance` | FR-012 | new |
+| Record settles as refused after the grace period, no session | FR-003 | fails |
 | Deadline from each of the four sources; terminal report names the replay command | FR-005 | fails |
 | Lock held, free once, free twice; an uncertain replay returns to "needs action"; one notification per record; a provider that stops reading does not delay the pick-up | FR-006, FR-007 | fails |
 | Acknowledging process killed after commit; replay; same `attach` goes live | FR-006 to FR-008 | fails |
@@ -214,11 +201,11 @@ No charter violations.
 
 ### IC-02 — Finding an unfinished acknowledgement
 
-- **Purpose**: One function that finds the live record, says whether anyone is working on it, and ignores refused ones.
-- **Relevant requirements**: FR-004, FR-006, FR-011, FR-012
+- **Purpose**: One function that finds the record and says whether anyone is working on it.
+- **Relevant requirements**: FR-004, FR-006
 - **Affected surfaces**: `internal/platform/`, `internal/cli/enroll_recover.go`, `internal/cli/attempts.go`
 - **Sequencing/depends-on**: none
-- **Risks**: `enroll advance` recovery must not change. The shared writer serves every keyed command, so the mark must not change their results.
+- **Risks**: `enroll advance` recovery must not change.
 
 ### IC-03 — The wait in attach
 
