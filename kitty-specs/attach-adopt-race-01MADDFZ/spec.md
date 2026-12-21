@@ -95,7 +95,9 @@ When the acknowledging process died before saving, nothing will finish the save 
 ### Edge Cases
 
 - The intent expires during the wait: `attach` stops with today's code and names the replay command in its diagnostic.
-- `attach` restarted after the acknowledgement was sent, so it never learned the intent expiry (the bus's conflict reply does not carry it): the wait ends at most 1800 seconds after the acknowledgement was recorded.
+- `attach` restarted after the acknowledgement was sent, so it never learned the intent expiry (the bus's plain conflict reply does not carry it, and no earlier wait saved it): the wait ends at most 1800 seconds after the acknowledgement was recorded.
+- The role choice moved to a newer join intent while a poll for the old one was in flight: `attach` follows the newer intent, and waits on its acknowledgement.
+- Another client profile on the same machine is waiting for the same conversation reference: its wait is not reported.
 - The acknowledging process finishes just as `attach` checks: a saved session always wins over the record.
 - The replay is slow or fails with an unknown outcome: the state moves between "saving" and "needs action"; the notification is not repeated for the same record.
 - The acknowledgement was sent through `attach`'s own tool: the same rules apply.
@@ -114,7 +116,7 @@ When the acknowledging process died before saving, nothing will finish the save 
 | FR-004 | Match conversation and intent | As the bus operator, I want a record for another conversation or another intent to be ignored, so that `attach` never waits on or adopts someone else's session. | High | Open | [ratchet] | yes — paired with FR-001 on the same fixture, with only the record's owner changed |
 | FR-005 | Bounded by the intent expiry | As an agent, I want the wait to end when the join intent expires, with today's exit code, and the diagnostic to name the replay command, because the acknowledgement may already be committed. | High | Open | [build] | no — today's exit comes about 1 second after the conflict, not at the expiry |
 | FR-006 | Tell "saving" from "needs action" | As an agent, I want `attach` to report "needs action" only when the record is unfinished and no process is working on it. | High | Open | [build] | no — neither state exists today |
-| FR-007 | Notify once with the replay command | As an agent, I want one channel notification per stuck record, containing the exact command that replays the acknowledgement, so that I can recover without help. | High | Open | [build] | no — no such notification exists today |
+| FR-007 | Notify once with the replay command | As an agent, I want each `attach` process to send one channel notification per stuck record, containing the exact command that replays the acknowledgement, so that I can recover without help. | High | Open | [build] | no — no such notification exists today |
 | FR-008 | Local wake status shows the wait | As an agent or operator on the same machine and client profile, I want `agent-bus wake status --conversation C` to report the wait with a code, the conversation, the deadline and any needed command. | High | Open | [build] | no — today the command reports a missing credential |
 | FR-009 | No stale wait reported | As an agent, I want a wait that has ended, passed its deadline or lost its `attach` process never to be reported. | High | Open | [build] | no — paired with FR-008 on the same fixture, which must report the live wait |
 | FR-010 | Contract records the change | As a reader, I want the wake channel and wake status contract, the catalogue and the vectors to state the new behaviour, under freeze row D113. | Medium | Open | [build] | no — the contract validators fail until the row, schema and vectors agree |
@@ -158,7 +160,8 @@ When the acknowledging process died before saving, nothing will finish the save 
 
 - The intent expiry is 1800 seconds (30 minutes): the code default, and the value in the local-agent-bus policy on 2026-12-21. It runs from the intent's creation, so the wait is always shorter than that. Flagged to the lead, who accepted it with the "needs action" state.
 - When `attach` does not know the intent expiry, the fallback limit can end later than the real expiry by the age of the intent when the acknowledgement was recorded, or earlier if a policy sets more than 1800 seconds.
-- The reading of D106 in C-005 comes from the attach-bounds branch at `c5b7c12a`. The attach-bounds owner has been asked to confirm it.
+- The attach-bounds owner confirmed the reading of D106 in C-005 on 2026-12-21, against that branch at `c5b7c12a` (bus message `m-wdi1qwjjm6n8xlys7ylu62s8uk`): the timer ends when the handshake completes, and the join loop starts only after that.
+- A committed acknowledgement keeps its record until the session is saved. `enroll advance` breaks this today when a replay is busy or interrupted: https://github.com/kentonium3/agent-bus/issues/270. That fix must be in place before this mission is accepted.
 
 ## Limits
 
