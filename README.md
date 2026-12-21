@@ -76,6 +76,7 @@ These are maintainer notes on the current release, in the project's own shorthan
 - The `blocked` synonym is refused with `--relates-to`.
 - A delivery already stalled when this version is installed shows no `stall` in `work read` until its next begin, progress or return. Likewise, a never-published `not_begun` alert retained before upgrading has no stall stamp, so it stays suppressed until the next episode reset (the assignee begins, defers, leaves and returns, or the work closes).
 - `snapshotMetadata` (`internal/storage/migration.go`) no longer refuses a store missing `messaging/messages` before snapshotting; the final strict check still refuses.
+- After this version writes a `stall` stamp or a capacity proposal, an older binary refuses the store (`record_corrupt`). Take a `controller snapshot` before upgrading if you may roll back; a requested rollback does not yet check the older binary against the store first ([#82](../../issues/82)).
 - `inactive` picks up a policy threshold change when it fires; `not_begun` keeps the deadline captured at assign.
 
 ## Windows attended participation

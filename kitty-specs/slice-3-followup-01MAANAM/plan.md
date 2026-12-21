@@ -136,3 +136,5 @@ docs/collaboration.md, README.md
 ## Lanes guidance for tasks
 
 One lane, one chain: IC-01 → IC-02 → IC-03 → IC-04. The shared files are `gates_test.go`, `README.md`, `surfaces.md`, `freeze.md`, `freeze-rows.txt`, `frozen-vector-ids.txt` and `contract-tests.md`; parallel lanes would collide on consolidation, as in slice 3. IC-02 and IC-03 share `stall.go`/`inactive.go` and may be one WP.
+
+> **Correction (2026-12-21, post-merge Codex review):** the Storage line above is wrong that `install apply` snapshots first. A same-format update (3→3) takes no automatic snapshot; recovery to an older binary uses a `controller snapshot` taken before the first candidate write, as freeze row D85. A requested rollback does not yet probe the older binary first; tracked in kentonium3/agent-bus#82.

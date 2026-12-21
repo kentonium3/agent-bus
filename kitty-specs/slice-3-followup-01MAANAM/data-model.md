@@ -33,3 +33,5 @@ Key `(project, role, proposer)`; one live record per key. Never written to gover
 ## Manager alert records — unchanged shape
 
 `not_begun` currency is taken from the delivery's `stall` through `WorkStallState`; a never-published record is refreshed rather than deduped (research F-06).
+
+> **Correction (2026-12-21, post-merge Codex review):** `install apply` takes no snapshot for a same-format update; recovery to an older binary uses a `controller snapshot` taken before the first candidate write (freeze row D85). Requested rollback probing is tracked in kentonium3/agent-bus#82.
