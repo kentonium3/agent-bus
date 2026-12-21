@@ -1,11 +1,14 @@
 ---
 work_package_id: WP07
-title: "Visible-pane consent confirmation for detached seats"
+title: Visible-pane consent confirmation for detached seats
 dependencies: [WP01]
 requirement_refs: [FR-007, C-003, NFR-003]
 planning_base_branch: feat/seat-entry-point
 merge_target_branch: feat/seat-entry-point
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-entry-point. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-entry-point unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-seat-entry-point-01MACZKV
+base_commit: 2b6ada30720ae55762c9c9d6636afd7b8931563e
+created_at: '2026-12-21T23:01:52.963536+00:00'
 subtasks: [T032, T033, T034, T035]
 phase: Phase 2 — Store, launch and provisioning
 agent: claude
@@ -15,10 +18,10 @@ history:
   action: Prompt generated via /spec-kitty.tasks
 agent_profile: implementer-ivan
 authoritative_surface: internal/launcher/
-create_intent: ["internal/launcher/consent.go","internal/launcher/consent_test.go"]
+create_intent: [internal/launcher/consent.go, internal/launcher/consent_test.go]
 execution_mode: code_change
 model: ''
-owned_files: ["internal/launcher/consent*.go","internal/contracttest/fakeprovider/**"]
+owned_files: [internal/launcher/consent*.go, internal/contracttest/fakeprovider/**]
 role: implementer
 tags: []
 task_type: implement
@@ -94,6 +97,7 @@ Done when:
 - Use Go 1.27.4 and the standard library only. Reuse existing packages, owner APIs and harnesses. Git and tmux are external product tools where the plan requires them, not new Go dependencies.
 - R-16/R-17/R-18 dispositions and plan amendments supersede older research proposals: no launch_mode field, proof-free binding, seat:<id> grant or pre-clone-only final seat write. R-18 fixes were folded without another review round; their named regression checks are mandatory.
 - IC-07; AD-7; C-15; spec FR-007 amendment excludes attended seats. R-10's exact screen/keys remain an implementation fact to read from the existing Office4 confirm-dev-channels helper and verify against installed Claude Code. Do not invent this exchange. WP04 owns backend.go and journal representation; this WP implements the narrow consent method in consent.go, and WP04 calls it at Terminal.Start consolidation. External dependencies do not include mission B for detector work. Keep fakeprovider extensions here, not in WP01's runner tree.
+- **Amendment, 2026-12-21** (lead ruling, 2026-12-21, m-zazey8ilgr720tl5ycu23xpvtg; lead ruling, 2026-12-21, m-ceju4v447o9tbx5d0iawt9op8v). WP08, not WP04, wires the Consent call and the journal field, because WP04 and WP07 are parallel lanes. `entry-consent` stays parked until WP08. M3 is run by the lead at acceptance, so FR-007 is built and not yet live-verified.
 - **Directive 6:** Match only the exact live tmux pane's supported consent screen, send the pinned keys once, or send nothing.
 - **Ownership:** only the frontmatter `owned_files` entries may be changed. New files are declared in `create_intent`; no `kitty-specs/` path is owned. A cited context path outside ownership is read-only. Shared-file owners prepare concrete call-site seams; later WPs add implementation in their disjoint files. Do not make an out-of-map edit even if the earlier mission's model allowed it: ask the planner to reallocate first.
 - New helper/test names below are planned names, not claims they already exist. Existing paths were checked at authoring; `create_intent` identifies planned-new paths. Preserve existing behavioural tests unless this contract deliberately changes their outcome.
