@@ -345,10 +345,10 @@
       "shell_pid": 3858880,
       "shell_pid_created_at": "1797859363.8",
       "subtasks": {
-        "T043": "planned",
-        "T044": "planned",
-        "T045": "planned",
-        "T046": "planned"
+        "T043": "done",
+        "T044": "done",
+        "T045": "done",
+        "T046": "done"
       }
     }
   }
