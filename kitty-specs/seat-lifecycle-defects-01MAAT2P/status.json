@@ -226,7 +226,8 @@
       "last_transition_at": "2026-12-21T05:29:11.792139+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Wake supervisor (D101, D102 client half); 7faea44e"
+        "Wake supervisor (D101, D102 client half); 7faea44e",
+        "Round 2: poller keeps per-binding state (ca7f64ce)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
