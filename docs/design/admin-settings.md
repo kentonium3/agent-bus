@@ -333,7 +333,7 @@ Kent decided questions 1 to 12 of the first revision, and the lead decided 13 (K
 
 ## Review record
 
-Both rounds were run by Codex `gpt-6.1-sol` at xhigh effort, read-only, on 2026-12-21, cross-vendor from the author (Claude Opus 5.5). The lead then ordered a narrowed round 3 on the round-2 fixes. **The round-3 fixes are not re-reviewed.**
+Both rounds were run by Codex `gpt-6.1-sol` at xhigh effort, read-only, on 2026-12-21, cross-vendor from the author (Claude Opus 5.5). The lead then ordered a narrowed round 3 on the round-2 fixes. **The round-3 fixes are unreviewed.** By the lead's ruling (2026-12-21, m-720nzg8jwhv6zrxmafjxa0726c) there is no round 4: the admin-settings mission's post-plan Codex review owns them, and starts with them, reviewed against a real plan.
 
 | Round | Verdict | Main findings | Dispositions |
 |---|---|---|---|
