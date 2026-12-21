@@ -319,6 +319,11 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - `launch-dispatch-journal.schema.json`: pid and process_start required only for attended targets, boot_id for both;
   - slice-4 surfaces.md's pre-upgrade rule scoped to attended journals, with terminal journals keeping the tmux probe.
   The plan's intent wins over the stricter contract text. D110 notes the correction and the pins are regenerated.
+- Retirement cause (lead ruling, 2026-12-21, m-hwm3znt7ftwogezw8l6ibx7nni). Mission B's not_member / session_retired is the same for deliberate removal and past-window retirement, so start --seat decides from the session's recorded `retirement {cause, at}` (B's record), read through the seat view before any change:
+  - cause rule, past the window: fresh conversation;
+  - cause deliberate: leave the seat, with a question;
+  - cause rule, inside the window but refused: B's next step.
+  WP05 makes the one-time contract edit (`seat_view` gains `session_retirement`, with the mirrors and a D110 note), serves it, and switches WP04's single decision point in `internal/cli/start_decision.go` to it. That is WP05's one permitted edit to WP04's files. Until then, WP04 leaves the seat on session_retired (safe default).
 - Grants under the pin-file allowance: WP04's three TestCommandTable rows; the cli and launcher caps (WP04, WP07); ci.yml passed (N) (WP04).
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
