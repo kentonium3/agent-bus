@@ -29,6 +29,9 @@
       "last_event_id": "01MAB1QTRMEKT90W38RDHBE7ZX",
       "last_transition_at": "2026-12-21T00:59:01.780089+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Contracts K-1..K-13; 42 expected product failures mapped to WP02/04/05/06"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 3333480,
