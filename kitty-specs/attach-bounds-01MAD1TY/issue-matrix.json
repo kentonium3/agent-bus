@@ -1,15 +1,15 @@
 {
   "rows": {
     "#192": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Cited for context: the stale-answer rules this mission keeps unchanged.",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "title": "attach with a stale channel nonce exits 0 silently; readiness is not refreshed",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#231": {
