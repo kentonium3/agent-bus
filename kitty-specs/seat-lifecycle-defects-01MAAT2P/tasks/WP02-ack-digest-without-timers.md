@@ -98,7 +98,7 @@ Done when:
 - AD-1 and AD-2, IC-01, K-1 govern the implementation; AD-3/AD-10 are coordinated release obligations, not added WP dependencies.
 - `policyDigests` includes expiry today at `internal/governance/digest.go:10`; effective inputs flow through `internal/governance/source.go:23`, `internal/governance/exceptions.go:32`, `internal/membership/wiring.go:32`.
 - Approval comparison is at `internal/governance/publish.go:89`; republish/notice logic is at `internal/governance/publish.go:135` and `internal/membership/standing.go:96`.
-- Timer fields are the whole expiry object at `internal/core/types.go:69`. Program digest inputs are at `internal/governance/programs.go:24`.
+- Timer fields are the whole expiry object at `internal/core/types.go:69`. Program digest inputs are at `internal/governance/programs.go:24`. *(Citation correction 2026-12-20: the `Expiry` type is at `internal/core/types.go:77`.)*
 - **Other owners:** WP01 owns schemas/vectors/freeze and contract constants; WP03 owns format 4 and stored shapes; WP05 owns programs.go; WP06/WP07 own expiry delivery/application. Do not edit those files to implement this digest change.
 - **Out-of-map rule:** stay inside `owned_files`. If an existing test or integration point owned elsewhere must change, make the smallest edit and record a one-line rationale in the commit message and via `spec-kitty agent tasks add-history WP02 --note "<path and reason>"`. Do not silently expand ownership or dependencies.
 - Keep progress and completion evidence in the existing status event log; do not edit this prompt's history to track execution.

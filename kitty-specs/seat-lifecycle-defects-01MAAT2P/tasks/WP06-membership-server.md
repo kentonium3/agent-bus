@@ -87,7 +87,7 @@ Done when:
 
 - [ ] An existing stale-project session resumes through continuity without acknowledgement wait, and its acknowledgement remains stale (FR-002, FR-004).
 - [ ] Heartbeat and continuity responses carry current expiry after a timer-only publish with no acknowledgement (FR-001, NFR-001).
-- [ ] Session status lists exact stale scope/inspect-command pairs; current sessions have an empty list (FR-004).
+- [ ] Session status lists exact stale scope/inspect-command pairs; current sessions have an empty list (FR-004). *(Amended 2026-12-20, WP01 review round 1: for a current session `stale_acknowledgements` is OMITTED, not an empty list (schema `minItems: 1`, freeze D98).)*
 - [ ] Successful session-authenticated reads by stale sessions carry fixed acknowledgement_stale text; current-session reads do not (FR-004, NFR-003).
 
 ## Context & Constraints
@@ -236,7 +236,7 @@ Expose exact stale scope actions in session status (FR-004; AD-6, K-6).
 
 - [ ] Every stale scope appears once.
 - [ ] Each next_step is the exact scope inspect command.
-- [ ] Current session has an empty stale list.
+- [ ] Current session has an empty stale list. *(Amended 2026-12-20, WP01 review round 1: for a current session `stale_acknowledgements` is OMITTED, not an empty list (schema `minItems: 1`, freeze D98).)*
 - [ ] Status exposes no credential or challenge secret.
 
 **Edge cases / notes**
@@ -301,6 +301,8 @@ Warn on successful session-authenticated reads while preserving normal processin
 
 - The old continuity fast path can silently bless stale instructions if its current write survives.
 - Serving expiry only on rejoin leaves continuously live clients on old timers; both responses are required.
+
+- **Amended 2026-12-20 (WP01 review, orchestrator call reported to the lead):** WP01 left `expiry` OPTIONAL in the `session.refresh` and `session.join` response schemas (HTTP and CLI), because the Go client validates replies against them and today's server sends no `expiry`. The vectors pin it present. In T027, once the server sends it, make `expiry` required on refresh success (both schemas), and on a join returning a resumed session (`if: {session: object}` then `required: [expiry]`), in `docs/design/slice-1-contracts/schemas/{http,cli}/session.{refresh,join}.response.schema.json`. This is an out-of-map edit of WP01-owned files; record it. Slice-5 `retention.json` masks `/data/expiry` (presence required), so those vectors turn green with this change.
 - Warning decoration must not replace refusals, change successful data or loosen current-policy grants.
 - Triage findings as likely, plausible or rare under the posture. Rare internal faults get one limitation line, not speculative machinery.
 

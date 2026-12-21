@@ -7,7 +7,7 @@
 
 **Verified.**
 - `policyDigests` hashes canonical JSON of `schema_version`, `project`, the entire `expiry`, and one `role` (role digests) or all `roles` (project digest). Export v2 adds non-empty `exceptions` and `programs`. `internal/governance/digest.go:10-39`.
-- `expiry` holds `session_lease_seconds`, `heartbeat_seconds`, `retirement_seconds`, `observation_interval_seconds`, `handover_lease_seconds`, `join_intent_seconds`, `launch_join_seconds`, `stall_not_begun_seconds` and optional `stall_inactive_seconds`. `internal/core/types.go:69`.
+- `expiry` holds `session_lease_seconds`, `heartbeat_seconds`, `retirement_seconds`, `observation_interval_seconds`, `handover_lease_seconds`, `join_intent_seconds`, `launch_join_seconds`, `stall_not_begun_seconds` and optional `stall_inactive_seconds`. `internal/core/types.go:77`.
 - Sessions acknowledge the effective role digest: the shared fields plus the role after live exceptions modify its grants, with programs removed. `internal/governance/source.go:23`, `internal/governance/exceptions.go:32`, `internal/membership/wiring.go:32`.
 - Republication computes each session's effective digest, marks mismatches stale (`MarkStale`), then sends `instruction_changed`, deduplicated by `ack.Digest != digest && ack.NotifiedDigest != digest`. `internal/governance/publish.go:135-192`, `internal/membership/standing.go:96`.
 - The project digest is also the operator's approval digest: `if compiled.ProjectDigest != req.ApprovedDigest`. `internal/governance/publish.go:89`.
