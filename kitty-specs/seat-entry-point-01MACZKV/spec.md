@@ -28,7 +28,7 @@ Restarting after a pause has been as bad: it meant a new identity and hand-edite
 **Desired outcome**: one operator command adds a seat and prints one launch line, and the bus does the rest. The bus can see where each seat is (requested, launched, enrolled), so nobody is alerted about a seat that was never started. Restart and re-enrolment go through the same flow, and the control suite serves the operator's decisions as numbered questions. Starting seats at boot is a component of the Go suite, not a host script.
 
 **Governing rules**:
-- A restart never mints a new identity for an existing seat. Mission B's resume is the only resume path (C-002).
+- A restart never mints a new identity for a seat whose session can resume. Mission B's resume is the only resume path (C-002). A session retired by `session remove` or credential revocation cannot resume (lead decision on mission B, relayed in m-f19zd39ku1129o8ikic8tzzhpx); its seat starts a fresh session through the same flow.
 - No agent can submit an operator's answer. An operator-authority question is answered only by the operator running the exact operator command (lead decision Q2).
 - Admin settings never appear on an everyday surface (C-001, #252).
 
@@ -101,7 +101,7 @@ On a Linux or macOS machine, seats marked for autostart start after a reboot or 
 
 ### User Story 4 - Restart and re-enrol through the same flow (Priority: P2)
 
-A seat that stopped (machine off, conversation gone, or retired after a long absence) is restarted through the same flow. Its identity, claims and assignments carry over through mission B's resume. When B needs the operator's confirmation, the control suite asks it as a numbered question.
+A seat that stopped (machine off, conversation gone, or retired after a long absence) is restarted through the same flow. Its identity, claims and assignments carry over through mission B's resume. When B needs the operator's confirmation (past the resume window), B raises it as the existing join approval intent, and the control suite asks it as a numbered question. A seat whose session was removed or revoked starts a fresh session instead.
 
 **Why this priority**: #231 recorded a 1.5-hour shutdown that ended in a new identity and lost claims.
 
@@ -110,7 +110,8 @@ A seat that stopped (machine off, conversation gone, or retired after a long abs
 **Acceptance Scenarios**:
 
 1. **Given** an enrolled seat whose session went gone within the resume window, **When** the operator runs `seat restart`, **Then** the seat resumes with the same identity and is launched again.
-2. **Given** a seat past the resume window, **When** the operator runs `seat restart`, **Then** one numbered question is pending. Answering it with the operator command completes the resume, and no new identity is minted.
+2. **Given** a seat past the resume window, **When** the operator runs `seat restart`, **Then** one numbered question is pending: mission B's join approval intent. Answering it with the operator command (`project configure --approve-intent`) completes the resume, and no new identity is minted.
+4. **Given** a seat whose session was retired by `session remove`, **When** the operator runs `seat restart`, **Then** the seat starts a fresh session through the same start path, and the output says the old identity could not resume.
 3. **Given** an existing unseated conversation (an estate seat enrolled before this mission), **When** the operator runs `seat add --conversation <it>`, **Then** it becomes a seat with its identity kept, and can restart through the same flow.
 
 ---
@@ -170,7 +171,7 @@ Every decision the flow needs from the operator is a numbered question served by
 | FR-005 | No alert for a never-launched seat | As the operator, I want the health check to alert only on a launched seat that missed its enrol deadline or an enrolled seat whose session went gone and was not resumed, never on a requested seat, so that alerts mean something is wrong. | High | Open | [build] | no — the same fixture has a launched-and-late seat that must alert (positive control) |
 | FR-006 | Go autostart component | As the operator, I want a Go component of the suite, installed through the suite's service adapters, to start every autostart seat on its Linux or macOS machine at boot or login through the same start path, and to own the seat health check, so that the host Python autostart script and its unit can be deleted. | High | Open | [build] | no — the check restarts the component and requires the seats to reach launched |
 | FR-007 | Launcher confirms the dev-channels prompt | As the operator, I want the launcher to confirm the provider's dev-channels startup prompt for the seats it starts, so that no keystroke helper script is needed. | Medium | Open | [build] | no — the stub provider blocks on the prompt until it is confirmed |
-| FR-008 | Restart through mission B's resume | As the operator, I want `seat restart` to resume an existing seat through mission B's resume (provisional `session resume`, m-08e3j00tjzqtnjtpypbjax6glt) with the same identity, and, when B needs my confirmation, to serve B's pending decision as a numbered question, so that a pause never costs the seat its identity, claims or assignments. Built last; depends on mission B. | High | Open | [build] | no — the check compares the session identity before and after the restart |
+| FR-008 | Restart through mission B's resume | As the operator, I want `seat restart` to resume an existing seat through mission B's resume entry point (seam agreed with lab-worker-b, m-08e3j00tjzqtnjtpypbjax6glt as corrected by m-f19zd39ku1129o8ikic8tzzhpx) with the same identity; when B needs my confirmation past the resume window, to serve B's join approval intent as a numbered question answered only through `project configure --approve-intent`; and, for a session retired by removal or revocation, to start a fresh session on the same seat, so that a pause never costs the seat its identity, claims or assignments. Built last; depends on mission B. | High | Open | [build] | no — the check compares the session identity before and after the restart |
 | FR-009 | Numbered questions served by the control suite | As the operator, I want each pending decision for a seat served as numbered choices, each naming the authority it needs and its exact command, listable from the control-suite CLI and shown in the seat's session, with operator-authority answers only through the operator command, so that I can answer where I am without an agent self-approving. | High | Open | [build] | no — the check requires a session credential to be refused on an operator-authority answer and the operator command to succeed |
 | FR-010 | Operator seat list | As the operator, I want to list seats from any machine holding the operator credential, showing state, any pending question and how to reach each seat, so that after a reboot I can see what is up without knowing tmux commands. | Medium | Open | [build] | no — the check lists seats in different states and requires a reach line for each |
 | FR-011 | `launch print` refuses a mismatched workspace | As the operator, I want `launch print` to treat a seat's recorded workspace as authoritative and refuse an explicit `--workspace` that differs with `workspace_mismatch` (catalogued code, seat-slice vector, freeze row), so that a seat can't be launched in the wrong place (#238). | Medium | Open | [build] | no — a matching `--workspace` on the same fixture succeeds (positive control) |
@@ -228,7 +229,7 @@ Every decision the flow needs from the operator is a numbered question served by
 
 ## Assumptions
 
-- Mission B (lab-worker-b) provides `session resume` and the past-window pending decision with an operator-authority answer command. The names are provisional (m-08e3j00tjzqtnjtpypbjax6glt) and will be confirmed when B's plan is up. FR-008 depends on it.
+- Mission B (lab-worker-b) provides the resume entry point (a widened `session.join` or a separate resume operation; named in B's plan) for gone, away and rule-retired sessions, attended or seated, with the same session id. Past the resume window it raises the existing join approval intent (`awaiting_approval`, refused as `choice_required` with numbered choices), approved by `project configure --approve-intent`. B adds no seat-record fields; away is a session state. Seam: m-08e3j00tjzqtnjtpypbjax6glt, corrected by m-f19zd39ku1129o8ikic8tzzhpx. FR-008 depends on it.
 - The existing seat registry, managed start, launch proof and launch-bound readiness (slice 4b and 4e) are the base. This mission builds on them rather than replacing them.
 - PR #251 (mission A) lands before implementation. This mission plans against its state: store format 4, advisory acknowledgement, `launch print` workspace resolution (published D101).
 - `seat add` runs on the seat's machine with the operator credential available there. Adding a seat remotely comes later (lead decision Q3).
@@ -244,6 +245,6 @@ Every decision the flow needs from the operator is a numbered question served by
 
 ## Dependencies
 
-- Mission B (resume, the pending past-window decision) for FR-008 and the past-window part of FR-009.
+- Mission B (the resume entry point and the past-window join approval intent) for FR-008 and the past-window part of FR-009.
 - PR #251 (mission A) merged before implementation.
 - Context only: #231, #233, #237, #252, #162 (supervised hosted maintain), #222 (push identity per project).
