@@ -1,11 +1,14 @@
 ---
 work_package_id: WP04
-title: "Attended Foreground protocol and unified start decision"
+title: Attended Foreground protocol and unified start decision
 dependencies: [WP01]
 requirement_refs: [FR-001, FR-002, FR-003, FR-013, C-003, NFR-003, SC-002]
 planning_base_branch: feat/seat-entry-point
 merge_target_branch: feat/seat-entry-point
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-entry-point. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-entry-point unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-seat-entry-point-01MACZKV
+base_commit: d87341ac89a3ab983632123cf2f91e2d006420dc
+created_at: '2026-12-21T23:01:44.156934+00:00'
 subtasks: [T015, T016, T017, T018, T019, T020]
 phase: Phase 2 — Store, launch and provisioning
 agent: claude
@@ -15,10 +18,10 @@ history:
   action: Prompt generated via /spec-kitty.tasks
 agent_profile: implementer-ivan
 authoritative_surface: internal/launcher/
-create_intent: ["internal/launcher/foreground.go","internal/launcher/foreground_test.go","internal/launcher/process_identity_windows.go","internal/launcher/process_identity_unix.go","internal/launcher/owner_windows.go","internal/cli/start_decision.go","internal/cli/start_decision_test.go","internal/cli/attended_start_test.go"]
+create_intent: [internal/launcher/foreground.go, internal/launcher/foreground_test.go, internal/launcher/process_identity_windows.go, internal/launcher/process_identity_unix.go, internal/launcher/owner_windows.go, internal/cli/start_decision.go, internal/cli/start_decision_test.go, internal/cli/attended_start_test.go]
 execution_mode: code_change
 model: ''
-owned_files: ["internal/launcher/api.go","internal/launcher/backend.go","internal/launcher/child.go","internal/launcher/owner_other.go","internal/launcher/backend_test.go","internal/launcher/terminal_test.go","internal/launcher/provider_test.go","internal/launcher/foreground*.go","internal/launcher/process_identity*.go","internal/launcher/owner_windows.go","internal/cli/seat.go","internal/cli/seat_attempt.go","internal/cli/seat_evidence.go","internal/cli/launch_child.go","internal/cli/commands.go","internal/cli/grammar.go","internal/cli/seat_start_test.go","internal/cli/seat_evidence_test.go","internal/cli/launch_child_test.go","internal/cli/start_decision*.go","internal/cli/attended_start_test.go"]
+owned_files: [internal/launcher/api.go, internal/launcher/backend.go, internal/launcher/child.go, internal/launcher/owner_other.go, internal/launcher/backend_test.go, internal/launcher/terminal_test.go, internal/launcher/provider_test.go, internal/launcher/foreground*.go, internal/launcher/process_identity*.go, internal/launcher/owner_windows.go, internal/cli/seat.go, internal/cli/seat_attempt.go, internal/cli/seat_evidence.go, internal/cli/launch_child.go, internal/cli/commands.go, internal/cli/grammar.go, internal/cli/seat_start_test.go, internal/cli/seat_evidence_test.go, internal/cli/launch_child_test.go, internal/cli/start_decision*.go, internal/cli/attended_start_test.go]
 role: implementer
 tags: []
 task_type: implement
