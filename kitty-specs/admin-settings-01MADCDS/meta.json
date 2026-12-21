@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/admin-settings",
+  "created_at": "2026-12-21T22:44:16.095934+00:00",
+  "flattened": false,
+  "friendly_name": "Admin settings file and admin role",
+  "mid8": "01MADCDS",
+  "mission_base_sha": "921e81dd3aaa5ce3a839d062ae4c3178cf0e658c",
+  "mission_branch": "kitty/mission-admin-settings-01MADCDS",
+  "mission_id": "01MADCDSJ659S1RY0ZVXPFYM3A",
+  "mission_number": null,
+  "mission_slug": "admin-settings-01MADCDS",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "agent-bus#252: timers, thresholds, program floors, role limits and role capacity move from the charter-sourced policy and program configure into an admin settings file that the controller validates and loads at start. One offline migration converts existing stores and exports, and admin commands stay off every everyday surface. A separate admin credential can follow later without reshaping commands or stores.",
+  "purpose_tldr": "Move bus tuning values out of agent-editable project policy into one admin-owned settings file",
+  "slug": "admin-settings-01MADCDS",
+  "target_branch": "feat/admin-settings",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
