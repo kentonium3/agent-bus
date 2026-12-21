@@ -31,7 +31,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-21T23:38:31Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3711788 – Out-of-map edit: internal/buildgate/gates_test.go gains the size budget (634, measured) and import edges for the new package. Implementer: Claude Fable 5.2, commit d05a3fb2.",
-        "Ready for review: d05a3fb2"
+        "Ready for review: d05a3fb2",
+        "Round 1 findings fixed: 9190e0f6"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
