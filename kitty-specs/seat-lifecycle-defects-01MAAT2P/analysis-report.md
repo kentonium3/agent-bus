@@ -4,145 +4,113 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: seat-lifecycle-defects-01MAAT2P
 mission_id: 01MAAT2PGWHHKBYG5MTJX9XDT7
-generated_at: '2026-12-20T23:48:17.147620+00:00'
+generated_at: '2026-12-21T01:06:41.771651+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
-    path: .worktrees\seat-lifecycle-defects-01MAAT2P-coord\kitty-specs\seat-lifecycle-defects-01MAAT2P\spec.md
-    sha256: 171b8a5db75bae17776efa8334fa10be609988d184e5c8f4d92e9ecf9e2dd3a6
+    path: .worktrees/seat-lifecycle-defects-01MAAT2P-coord/kitty-specs/seat-lifecycle-defects-01MAAT2P/spec.md
+    sha256: 87e8281e082a18a08bdf405dccfb74aa063b58f34148820624ffce183e45b0ac
   plan.md:
-    path: .worktrees\seat-lifecycle-defects-01MAAT2P-coord\kitty-specs\seat-lifecycle-defects-01MAAT2P\plan.md
-    sha256: e3f96503c58243848ce1c44645126476b6e759877985aafe24a5ee18fa66afcb
+    path: .worktrees/seat-lifecycle-defects-01MAAT2P-coord/kitty-specs/seat-lifecycle-defects-01MAAT2P/plan.md
+    sha256: 2534bedbaf5661c053c3bf33e09802d371e8e57efba76bf79150ae8e328891e6
   tasks.md:
-    path: .worktrees\seat-lifecycle-defects-01MAAT2P-coord\kitty-specs\seat-lifecycle-defects-01MAAT2P\tasks.md
+    path: .worktrees/seat-lifecycle-defects-01MAAT2P-coord/kitty-specs/seat-lifecycle-defects-01MAAT2P/tasks.md
     sha256: 82b9f9289d1f1916d5e5372913c459290d66660282f4f1357ab05ed01878d7cc
   charter:
-    path: .kittify\charter\charter.yaml
+    path: .kittify/charter/charter.yaml
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
-  low: 3
-  medium: 0
-  high: 0
+  medium: 2
   critical: 0
+  high: 0
+  low: 4
   info: 0
 findings:
+- id: I3
+  severity: medium
+  category: inconsistency
+  summary: FR-005 amendment (stale party only in data.stale, fixed catalogue text) is not carried into WP01 T004, WP05 T023, data-model.md, research.md or the quickstart FR-005 row, which still require the party in the message.
+- id: I4
+  severity: medium
+  category: inconsistency
+  summary: workspace_mismatch drop (AD-8 second amendment) is not carried into WP01 T006 steps 3-4, contract-deltas K-8, plan P6 row, tasks.md T041 or WP09 T041 title, quickstart reference and reviewer guidance.
+- id: F1
+  severity: low
+  category: formatting
+  summary: Amendment paragraphs inserted mid-table in quickstart.md:33 and contract-deltas.md:13 split the tables; following rows (FR-008..FR-009; K-6..K-12) lose their header.
 - id: C1
   severity: low
   category: coverage
-  summary: C-001, C-003 and C-006 have substantive coverage but lack explicit WP requirement_refs and requirement-map entries.
+  summary: C-001, C-003 and C-006 have substantive coverage but lack explicit WP requirement_refs and requirement-map entries (carried).
 - id: I1
   severity: low
   category: inconsistency
-  summary: Active spec and plan text retains superseded confirmation and pending-approval wording.
+  summary: spec.md:121 and plan.md:221 retain wording superseded by AD-9/WP07 and R-12 (carried).
 - id: I2
   severity: low
   category: inconsistency
-  summary: Expiry citations point to RoleEntry at internal/core/types.go:69; Expiry begins at line 77.
+  summary: Expiry citations point to internal/core/types.go:69 (RoleEntry); Expiry begins at line 77 (carried).
 ---
 
 ## Specification Analysis Report
 
-**Mission:** `seat-lifecycle-defects-01MAAT2P`  
-**Assessment:** Ready, with three low-severity findings. No uncovered requirement, unresolved requirement conflict, untestable acceptance criterion, or project-charter violation was identified.
+**Mission:** `seat-lifecycle-defects-01MAAT2P`
+**Run:** 2026-12-20, re-analysis after two dated planning amendments: `a1778cd3` (drop `workspace_mismatch` from AD-8, lead ruling m-260g0loit6brcmb0iiaslj71ih, follow-up agent-bus#238) and `ab38b0a1` (K-5/FR-005: stale party in `data.stale` only, WP01 review round 1).
+**Assessment:** Ready. Two medium findings: both amendments are authoritative and clear, but neither was carried into the work-package prompts and secondary artifacts that implementers and reviewers follow. Three earlier low findings carry over unchanged; one new low formatting finding.
 
-Read all specified artifacts and WP01–WP10. Verification used file reads and in-memory checks only. No files were changed, no spec-kitty or git commands were run, and no builds or tests were executed. This report was not persisted.
+Scope: delta since the previous recorded report (`df70f3bd`). Planning inputs changed since then: spec.md, plan.md, data-model.md, quickstart.md, contracts/contract-deltas.md, tasks/WP09 (amendment text); tasks/WP01 (frontmatter only: base_branch, base_commit, created_at); meta.json (vcs lock); tasks/WP01-contracts/review-cycle-1.md (review record). Charter unchanged. Unchanged inputs were re-verified only where the amendments touch them; the previous report's coverage and mechanical checks otherwise stand.
 
-Locations below are mission-relative unless prefixed with `internal/`. WP labels identify their corresponding files under `tasks/`.
+Amendment notes marked **Amended 2026-12-20** are treated as authoritative and as superseding earlier text in the same file. The findings below concern files that carry no such note.
 
 | ID | Category | Severity | Location(s) | Summary | Recommendation |
 |----|----------|----------|-------------|---------|----------------|
-| C1 | Coverage metadata | LOW | `spec.md:L154–159`; `tasks.md:L224–237`; WP01–WP10 frontmatter | C-001, C-003 and C-006 are absent from every `requirement_refs` list and the summary mapping. Their substance is covered: WP06 excludes retired-seat recovery, every WP requires independent Codex review, and WP05/WP10 retain program scope under R-12. This is a traceability omission, not missing work. | Add explicit mappings for scope discipline, review discipline, and the settled program-scope decision. |
-| I1 | Inconsistency | LOW | `spec.md:L121`; `plan.md:L73,L221`; `research.md:L145`; `tasks/WP07-wake-supervisor.md:L186` | The spec still permits a later lapse to raise another prompt after confirmation, while AD-9 retains confirmation for the process lifetime. WP07 explicitly supersedes that earlier wording. Separately, the plan still says AD-8 awaits confirmation although R-12 accepts it. The governing decisions are clear; residual wording is stale. | Align the spec edge case with AD-9 and remove the plan’s pending AD-8 status. Preserve historical research dispositions. |
-| I2 | Citation precision | LOW | `plan.md:L38`; `research.md:L10`; `tasks/WP02-ack-digest-without-timers.md:L101`; `internal/core/types.go:L69,L77` | These references identify line 69 as the expiry object. That line begins `RoleEntry`; `Expiry` begins at line 77. The file and cited line exist, but the anchor identifies the wrong declaration. | Point expiry references to `internal/core/types.go:77`. |
+| I3 | Inconsistency | MEDIUM | `tasks/WP01-contracts.md:230` (T004 step 5); `tasks/WP05-program-eligibility-split.md:223`, `:225`, `:235`; `data-model.md:36`; `research.md:43`; `quickstart.md:29` (FR-005 row); `plan.md:51` | The FR-005 amendment (`spec.md:194`, `contract-deltas.md:13`) puts the stale session, role and scope only in `data.stale`, with fixed catalogue text. WP01 T004 step 5 still says "require the same party in the message"; WP05 T023 step 2 says "named in both the message and `data.stale`"; data-model.md:36 gives a party-naming message example. The ruling is recorded in WP01's review-cycle-1 feedback, so WP01 rework is covered, but WP05 has no pointer to it. A WP05 implementer following its prompt would build the superseded behaviour. | Add a dated amendment note at WP01 T004 step 5, WP05 T023 (steps 2 and 4, acceptance line 235), data-model.md stale-standing reference, and the quickstart FR-005 row. Leave research.md as history or mark it superseded. |
+| I4 | Inconsistency | MEDIUM | `tasks/WP01-contracts.md:290-291` (T006 steps 3-4); `contracts/contract-deltas.md:17` (K-8); `plan.md:102` (P6 row); `tasks.md:58`, `:188`; `tasks/WP09-launch-print-and-skill.md:187`, `:255`, `:287-288` | The `workspace_mismatch` drop is noted in spec, plan (AD-8 bullet), data-model, quickstart and WP09 T041 step 1 only. WP01, which owns the contracts and is in rework now, is still told to pin an explicit-mismatch refusal in D83 vectors and catalogue `workspace_mismatch`. K-8 still lists it as a new catalogued refusal. WP09's reviewer guidance still requires tracing "explicit match/mismatch" and a mismatch refusal code. Risk: a dead catalogue code and vector pinned by WP01, and a WP09 review that rejects correct work. | Add a dated amendment note at WP01 T006 steps 3-4, contract-deltas K-8, and WP09 lines 255 and 287-288. Update the T041 title in tasks.md and WP09, or note the drop beside it. |
+| F1 | Formatting | LOW | `quickstart.md:33`; `contracts/contract-deltas.md:13` | Each amendment paragraph was inserted between table rows. In Markdown the rows after it no longer belong to the table: quickstart's FR-008, FR-008/FR-008a and FR-009 rows, and contract-deltas K-6 to K-12, render as plain text without headers. Content is intact. | Move each note below its table, or attach it to the row's cell. |
+| C1 | Coverage metadata | LOW | `spec.md:154-159`; `tasks.md:224-237`; WP frontmatter | Carried from the previous report: C-001, C-003, C-006 lack explicit requirement_refs; substance covered. | Fold during the build (known). |
+| I1 | Inconsistency | LOW | `spec.md:121`; `plan.md:221` | Carried: superseded confirmation wording (AD-9/WP07) and "AD-8 awaits the lead's confirmation" (accepted in R-12). | Fold during the build (known). |
+| I2 | Citation precision | LOW | `plan.md:38`; `research.md:10`; `tasks/WP02-ack-digest-without-timers.md:101` | Carried: `internal/core/types.go:69` is `RoleEntry`; `Expiry` is at line 77 (re-verified). | Fold during the build (known). |
 
 **Coverage Summary Table**
 
-Coverage includes substantive prompt instructions and acceptance checks, not only frontmatter references. Task ranges are inclusive.
+Unchanged from the previous report except where noted.
 
 | Requirement Key | Has Task? | Task IDs | Notes |
 |-----------------|-----------|----------|-------|
-| FR-001 — timer-free acknowledgement digest | Yes | WP01/T001–T002, T005; WP02/T008–T011; WP03/T012–T015; WP06/T027; WP07/T034 | Includes unchanged approval digest, migration, program ratchet, and timer refresh. |
-| FR-002 — stale standing permits assignment | Yes | WP04/T016–T019; WP06/T025–T026; WP07/T033 | Covers stale caller, assignee, replay, and continuity. |
-| FR-003 — addressed messages remain visible | Yes | WP04/T016; WP05/T020–T024 | Project visibility is correctly treated as a ratchet; program delivery is reproduced first. |
-| FR-004 — remind without blocking | Yes | WP06/T025–T029; WP07/T033; WP08/T038 | Covers stale scope lists, fixed warnings, and wake reminders. |
-| FR-005 — identify the stale party | Yes | WP01/T004; WP05/T023 | Includes refusal data and the reply-concealment exception. |
-| FR-006 — visible terminal attach refusal | Yes | WP01/T006; WP08/T035–T036; WP10/T045 | Transport assertions plus mandatory real-provider observation. |
-| FR-007 — recorded workspace or refusal | Yes | WP01/T006; WP09/T039–T041 | Includes unavailable lookup, mismatch, missing path, and never-cwd rules. |
-| FR-008 — bounded outstanding prompts | Yes | WP01/T006; WP07/T030–T032 | Reproduces attended-rejoin and launch-deadline accumulation. |
-| FR-008a — answer restores readiness | Yes | WP07/T030, T032 | Requires server-accepted readiness with the current challenge. |
-| FR-009 — correlate assigned-work progress | Yes | WP09/T042 | Covers all three shipped skill variants. |
-| NFR-001 — repeated-sleep prompt bound | Yes | WP07/T030–T034 | Ten attended cycles; launch deadlines, rejoins, and timer-worker checks. |
-| NFR-002 — no stale-standing delivery blockage | Yes | WP03/T014–T015; WP04/T016–T019; WP05/T020–T022 | Includes migration preservation and both message scopes. |
-| NFR-003 — catalogued, tested refusals | Yes | WP01/T001–T007; WP05/T023; WP08/T035–T037; WP09/T041 | Catalogue, schema, vector, and output checks are assigned. |
-| NFR-004 — three-platform acceptance | Yes | WP10/T044 | Native/CI evidence required for Linux, macOS, and Windows. |
-| SC-001 — timer-only publish preserves standing | Yes | WP02/T008–T011 | Instruction-change and approval-binding controls prevent a no-op pass. |
-| SC-002 — assignments and messages reach stale seats | Yes | WP04/T016–T019; WP05/T020–T024; WP06/T028–T029; WP08/T038 | Combined assignment, delivery, and reminder evidence. |
-| SC-003 — refusal visible without logs | Yes | WP08/T035–T036; WP10/T045 | Manual visibility failure must remain an acceptance failure. |
-| SC-004 — zero wrong-workspace bindings | Yes | WP09/T039–T041 | Distinct invocation/workspace directories and refusal controls. |
-| SC-005 — one-answer sleep recovery | Yes | WP07/T030–T032 | Counted prompt fixtures and current-binding readiness. |
-| SC-006 — every progress instruction is tagged | Yes | WP09/T042 | Every relevant instruction/example is checked. |
-| C-001 — Mission A scope | Yes | WP06/T025; WP10/T045–T046 | Scope guardrails are substantive; explicit metadata missing (C1). |
-| C-002 — contracts first | Yes | WP01/T001–T007 | WP01 precedes all implementation WPs through direct or transitive dependencies. |
-| C-003 — independent judgment review | Yes | WP01–WP10 completion/reviewer checks | Every WP requires Codex review and parking if unavailable; explicit metadata missing (C1). |
-| C-004 — lean edge handling | Yes | WP10/T046; WP-specific limitations | Audit, documented limitations, and review caps are assigned. |
-| C-005 — branch and PR discipline | Yes | WP10/T046 | Feature-branch PR; lead merges after green checks. |
-| C-006 — decide program-scope split | Yes — settled | WP05/T021–T024; WP10/T046 | R-12 ruling 5 retains program scope; explicit metadata missing (C1). |
+| FR-001 | Yes | WP01/T001-T002, T005; WP02; WP03; WP06/T027; WP07/T034 | Unchanged. |
+| FR-002 | Yes | WP04; WP06/T025-T026; WP07/T033 | Unchanged. |
+| FR-003 | Yes | WP04/T016; WP05/T020-T024 | Unchanged. |
+| FR-004 | Yes | WP06/T025-T029; WP07/T033; WP08/T038 | Unchanged. |
+| FR-005 | Yes | WP01/T004; WP05/T023 | Amended: party in `data.stale` only. Task text not yet aligned (I3). |
+| FR-006 | Yes | WP01/T006; WP08/T035-T036; WP10/T045 | Unchanged. |
+| FR-007 | Yes | WP01/T006; WP09/T039-T041 | Second amendment: no `workspace_mismatch`; explicit `--workspace` used as given. Task text partly aligned (I4). |
+| FR-008, FR-008a | Yes | WP01/T006; WP07/T030-T032 | Unchanged. |
+| FR-009 | Yes | WP09/T042 | Unchanged. |
+| NFR-001 to NFR-004 | Yes | as previously mapped | Unchanged. |
+| SC-001 to SC-006 | Yes | as previously mapped | SC-004 still met without the mismatch refusal: never-cwd and the remaining refusals stay. |
+| C-001 to C-006 | Yes | as previously mapped | C1 carried. |
 
 **Charter Alignment**
 
-No violation of the supplied project charter was identified.
+No violation. P6 (honest results) still holds: the remaining refusals (`workspace_unknown`, `workspace_missing`) and warning (`workspace_unverified`) are catalogued; the dropped check is deferred to mission C with a tracked follow-up (agent-bus#238), not silently removed. The FR-005 amendment aligns the mission with contract-standard.md:80 (fixed catalogue text) and so removes a latent charter-adjacent conflict rather than creating one.
 
-| Charter obligation | Evidence |
-|--------------------|----------|
-| P1 — classify agent-facing steps and estimate token cost | `plan.md:L109–124` supplies the classifications and estimates. |
-| P2 — contracts first | WP01 owns contract changes; implementation WPs depend on it. Expected downstream behavior failures must be identified individually. |
-| P3/P4 — ownership and explicit state transitions | Existing component ownership is preserved; AD-9 defines confirmation transitions. |
-| P5/P6 — idempotence and honest results | Migration rerun checks, retained retry behavior, catalogued refusals, fixed warnings, and JSON framing checks are assigned. |
-| P7/P11 — inspectability and authority | Stale scopes remain visible; revoked grants, admission, credentials, and reply concealment have negative controls. |
-| P15 — migration and tested pre-cutover restore | WP03/T015 explicitly restores a format-3 snapshot and strictly reopens acknowledgements and outstanding deliveries unchanged. |
-| P16 — transitional-code discipline | The plan adds no shim or dual reader and identifies deleted checks and re-prompt behavior. |
-| Review and lean rules | Every WP requires the named independent reviewer, applies the review cap, and distinguishes limitations from blockers. |
-
-The requested R-12 checks all pass:
-
-| Lead ruling | Verification |
-|-------------|--------------|
-| B1 named in migration review brief | WP03 reviewer guidance explicitly names B1 at line 283. |
-| B2 named in server and client review briefs | WP06 line 314 covers heartbeat and continuity responses; WP07 line 318 covers dependent-worker replacement. |
-| AD-3 upgrade-wave rollout note | WP10/T046 explicitly requires the one-time “instructions changed” wave, nonblocking stale state, and autonomous re-acknowledgement. |
-| AD-8 never-cwd | WP09 objectives, T040, T041, and reviewer guidance enforce the accepted workspace precedence and refusal paths. |
-
-**Unmapped Tasks**
-
-None. All 46 subtasks map to requirements, acceptance outcomes, or mandated process constraints.
-
-Mechanical consistency checks also passed:
-
-- All ten WPs agree with `tasks.md` on dependencies, ownership, and subtask IDs.
-- The 65 ownership entries resolve to disjoint sets of existing files; no declared ownership overlap was found.
-- All six absent, planned files are declared in `create_intent` and covered by their WP’s ownership.
-- All 134 fully qualified `path:line` citation occurrences in WP prompts reference existing files and in-range lines. I2 records a declaration-anchor error.
-- WP08’s minimal edit to WP07-owned `supervisor_test.go` is explicitly documented and ordered after WP07.
+**Unmapped Tasks:** None. WP09 T041 step 1 is now a no-op ("Skip this step"); the subtask keeps its other steps.
 
 **Metrics**
 
 | Metric | Result |
 |--------|--------|
-| Total requirements | 26 IDs: 10 FR, 4 NFR, 6 SC, 6 constraints |
+| Total requirements | 26 (10 FR incl. FR-008a, 4 NFR, 6 SC, 6 constraints) |
 | Total tasks | 46 subtasks across 10 WPs |
-| Substantive coverage | 26/26 — **100%** |
-| Explicit frontmatter coverage | 23/26 — **88.5%** |
-| Uncovered requirements | 0 |
-| Unmapped tasks | 0 |
-| Unresolved ambiguity count | 0 |
+| Coverage | 26/26 (100%) substantive; 23/26 explicit frontmatter |
+| Ambiguity count | 0 |
 | Duplication count | 0 |
 | Critical issues | 0 |
-| High / medium / low findings | 0 / 0 / 3 |
+| High / medium / low | 0 / 2 / 4 |
 
 **Next Actions**
 
-- Implementation may proceed from this analysis assessment; the findings are low-priority traceability and wording improvements.
-- In a separately authorized edit pass, add the three constraint mappings, reconcile superseded wording, and correct the expiry anchors. Re-run `/spec-kitty.analyze` after planning changes.
-- Before owning-WP approval, ensure bare work-bearing citations such as `#231` and `#233` have the required issue-matrix treatment. Context-only and PR references remain non-gating.
-- This read-only report supplies no persisted analysis artifact or downstream gate result.
+- Implementation may proceed; no critical or high findings.
+- Before WP01's rework is resubmitted, align WP01 T004 step 5 and T006 steps 3-4 with the two amendments (I3, I4), since WP01 pins the contracts every later WP builds on. Align WP05 T023 and WP09's reviewer guidance before those WPs are claimed.
+- F1 and the carried low findings can be folded during the build. Re-run `/spec-kitty.analyze` after any planning edit.
