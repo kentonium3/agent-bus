@@ -3012,6 +3012,16 @@
                   "incarnation": 2,
                   "seat": null,
                   "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
                 }
               },
               "next_step": null,
@@ -3523,6 +3533,16 @@
                   "incarnation": 2,
                   "seat": null,
                   "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
                 }
               },
               "next_step": null,
@@ -5161,6 +5181,16 @@
                   "incarnation": 2,
                   "seat": null,
                   "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
                 }
               },
               "next_step": null,
@@ -5677,6 +5707,16 @@
                   "incarnation": 2,
                   "seat": null,
                   "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
                 }
               },
               "next_step": null,
@@ -6243,6 +6283,16 @@
                   "incarnation": 2,
                   "seat": null,
                   "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
                 }
               },
               "next_step": null,
@@ -8246,6 +8296,16 @@
                   "incarnation": 2,
                   "seat": null,
                   "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
                 }
               },
               "next_step": null,
@@ -10082,6 +10142,16 @@
                   "incarnation": 2,
                   "seat": null,
                   "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 6,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 12,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 8
                 }
               },
               "next_step": null,
@@ -10367,7 +10437,8 @@
       "cites": [
         "#50",
         "FR-002",
-        "FR-005"
+        "FR-005",
+        "D98"
       ],
       "steps": [
         {
@@ -11265,7 +11336,12 @@
                 ]
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -11597,7 +11673,8 @@
       "cites": [
         "#50",
         "FR-003",
-        "FR-006"
+        "FR-006",
+        "D98"
       ],
       "steps": [
         {
@@ -12089,7 +12166,12 @@
                 "more": false
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
@@ -12364,7 +12446,12 @@
                 "more": false
               },
               "next_step": null,
-              "warnings": [],
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": [],
               "scope": {
                 "origin": "https://bus.example.test:8443",
