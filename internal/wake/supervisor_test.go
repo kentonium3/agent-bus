@@ -511,8 +511,8 @@ func TestSessionExitCodes(t *testing.T) {
 			})
 			p := f.startPeer(t, 40*time.Millisecond)
 			p.handshake()
-			if !strings.Contains(p.finish(2, f), "agent-bus: "+string(tc.code)+"\n") {
-				t.Fatal("exit diagnostic did not name the refusal code")
+			if !strings.Contains(p.finish(2, f), terminalLine(tc.code)+"\n") {
+				t.Fatal("exit diagnostic did not carry the full refusal (D99)")
 			}
 			if tc.seedSession {
 				st, err := f.local.ReadConversation(conversation)
@@ -624,7 +624,7 @@ func TestRotationReplayOnRestart(t *testing.T) {
 				}
 				p.input.Close()
 				p.finish(0, f)
-			} else if got := p.finish(2, f); !strings.Contains(got, "unauthenticated\n") {
+			} else if got := p.finish(2, f); !strings.Contains(got, terminalLine(contract.CodeUnauthenticated)+"\n") {
 				t.Fatal("refused replay did not report its code")
 			}
 			got := f.snapshot()

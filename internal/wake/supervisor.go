@@ -233,6 +233,12 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 		json.Unmarshal(reply.Data, &joined) != nil || joined.Intent.State != "awaiting_acknowledgement" && !s.approvalPending(joined) {
 		return reply, ""
 	}
+	if reply.Replayed && joined.Intent.State == "awaiting_acknowledgement" {
+		// A waiting receipt saved before D96: the replay settled it and kept
+		// the pending bearer. Present it once and exit 2 (acknowledge, then
+		// restart attach to complete the rotation).
+		return cli.Reply{}, s.continuityWait(parent, reply)
+	}
 	deadline, err := contract.ParseTime(joined.Intent.Deadline)
 	if err != nil || !s.continuityPending(joined) || joined.Intent.Scope == nil {
 		return reply, contract.CodeResponseInvalid

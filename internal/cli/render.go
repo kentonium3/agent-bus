@@ -48,6 +48,10 @@ func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, han
 		var reply Reply
 		if err == nil {
 			if text, ok := result.Data.(interface{ TextOutput() string }); ok && !inv.json {
+				// Plain output stays pasteable, so warnings go to stderr first (D100).
+				for _, warning := range result.Warnings {
+					fmt.Fprintf(stderr, "agent-bus: %s: %s\n", warning, contract.Message(warning))
+				}
 				return writeOutput(stdout, []byte(text.TextOutput()+"\n"), contract.ExitCode(result.Code))
 			}
 			reply = resultReply(inv.operation, result)
@@ -167,6 +171,9 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 	}
 	var human bytes.Buffer
 	fmt.Fprintf(&human, "%s: %s\n", reply.Code, contract.Message(reply.Code))
+	for _, warning := range decoded.Warnings {
+		fmt.Fprintf(&human, "agent-bus: %s: %s\n", warning.Code, warning.Message)
+	}
 	if len(decoded.Data) != 0 && !bytes.Equal(bytes.TrimSpace(decoded.Data), []byte("null")) {
 		if json.Indent(&human, decoded.Data, "", "  ") == nil {
 			human.WriteByte('\n')
