@@ -439,6 +439,7 @@ func TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne(t *testing.T) {
 	members := membership.New(owner, nil, membership.Deps{Effective: service, Programs: membershipPrograms{service}})
 	service.SetSessions(membershipSessions{members})
 	service.SetAcknowledgements(members)
+	service.SetProgramStanding(membershipProgramStanding{members})
 	var notices []string
 	service.SetNotifier(fakeNotifier(func(_ *storage.Tx, _, session, scope, _ string) (string, error) {
 		notices = append(notices, session+" "+scope)
@@ -496,6 +497,9 @@ func TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne(t *testing.T) {
 		}
 		acknowledgeMember(t, store, members, session, "project", digest)
 	}
+	// The lead also holds the program, so a program-scope notice has a recipient.
+	const programScope = "program:example-program"
+	acknowledgeMember(t, store, members, sessions["lead"], programScope, configured.Digest)
 	assertCurrent := func(want map[string]bool) {
 		t.Helper()
 		if err := store.View(func(tx *storage.Tx) error {
@@ -521,14 +525,11 @@ func TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne(t *testing.T) {
 		t.Fatalf("timer-only publication notified %v", notices)
 	}
 	assertCurrent(map[string]bool{"lead": true, "worker": true})
-	if err := store.View(func(tx *storage.Tx) error {
-		after, _, err := service.Program(tx, configured.ID)
-		if err == nil && after.Digest != configured.Digest {
-			t.Error("a timer-only publication changed the program digest")
-		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
+	// Ratchet (T011): resubmitting the identical program after a timer-only
+	// publication must keep the directive digest and notify no program holder.
+	same := invoke(t, store, "program.configure", service.configureProgram, program, contract.CodeUnchanged, false).Data.(map[string]any)["program"].(ProgramView)
+	if same.Digest != configured.Digest || len(notices) != 0 {
+		t.Fatalf("identical program after timer-only publication: digest %s (want %s), notices %v", same.Digest, configured.Digest, notices)
 	}
 
 	// Control: a mixed timer and instruction change notifies the changed role once.
@@ -540,8 +541,24 @@ func TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne(t *testing.T) {
 		t.Fatalf("instruction change notices = %v, want %v", notices, want)
 	}
 	assertCurrent(map[string]bool{"lead": true, "worker": false})
+	// Control: a directive change changes the program digest and notifies its holder.
+	notices = nil
 	program["directives"] = []string{"Changed directive."}
 	if changed := invoke(t, store, "program.configure", service.configureProgram, program, contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView); changed.Digest == configured.Digest {
 		t.Fatal("a directive change left the program digest unchanged")
 	}
+	if want := []string{sessions["lead"] + " " + programScope}; !slices.Equal(notices, want) {
+		t.Fatalf("directive change notices = %v, want %v", notices, want)
+	}
+}
+
+type membershipProgramStanding struct{ *membership.Service }
+
+func (m membershipProgramStanding) ProgramHolders(tx *storage.Tx, programID string) ([]ProgramHolder, error) {
+	rows, err := m.Service.ProgramHolders(tx, programID)
+	holders := make([]ProgramHolder, len(rows))
+	for i, row := range rows {
+		holders[i] = ProgramHolder(row)
+	}
+	return holders, err
 }
