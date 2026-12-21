@@ -26,7 +26,6 @@
 | everyday surface | The `/agent-bus` skill, the MCP tools, the default help listing and every agent-facing command. | |
 | surface class | The label every command carries: everyday, operator or admin. | |
 | cutover | The one offline migration after which project policy no longer holds admin settings. | |
-| presented lease | The lease length a session was last told. Its ordinary renewals use that length. | |
 | adds occupancy | An admission that takes a new slot in a role. | |
 | continues a slot | An admission by a conversation that already holds its slot. | |
 
@@ -59,9 +58,9 @@ The admin upgrades and runs the offline migration once. Every project keeps the 
 **Acceptance Scenarios**:
 1. **Given** a pre-cutover store, **When** it is migrated, **Then** every project's effective values equal those in force before.
 2. **Given** a session whose acknowledgement was current, **When** the store is migrated, **Then** it is still current; one that was stale is still stale.
-3. **Given** a pending join waiting for acknowledgement, **When** the store is migrated, **Then** the command it is offered works.
-4. **Given** a migration interrupted at any point, **When** it is run again, **Then** it completes, or refuses with the exact repair and nothing lost.
-5. **Given** a settings file that differs from the one the migration derives, **When** the migration runs, **Then** it refuses, leaves the found file untouched and writes the derived one beside it.
+3. **Given** a pending join waiting for acknowledgement, **When** the store is migrated, **Then** its next read presents the current instructions and a command that works, and its old command is answered with that read command.
+4. **Given** a migration interrupted at any point, **When** it is run again, **Then** it completes with nothing lost.
+5. **Given** a settings file that differs from the one the migration derives, **When** the migration runs, **Then** it renames the found file aside, never deletes it, publishes the derived one and reports both paths.
 
 ### User Story 3 - Admin settings stay off everyday surfaces (Priority: P1)
 
@@ -112,8 +111,8 @@ An operator converts a charter export to the new version with a local command, r
 
 ### Edge Cases
 
-- **A shortened lease while a client still uses its old heartbeat:** the session keeps its presented lease until a response presents the new timers, so it can't expire early.
-- **A timer changed between a join being presented and acknowledged:** the acknowledgement response presents the current timers and records the lease length.
+- **A shortened lease while a client still uses its old heartbeat:** no renewal shortens the stored deadline, so the client reaches its next refresh and takes the new timers.
+- **A timer changed between a join being presented and acknowledged:** the listener takes the current timers from the refresh it makes when it adopts the session.
 - **Timer values that work today but break a recommended combination:** reported as a warning. The bus still starts.
 - **A pre-cutover notice that carries an old acknowledgement command:** refused if run, and the refusal returns the current command.
 - **An export approved before the cutover, then converted:** refused as stale, with the full plan command.
@@ -137,15 +136,14 @@ An operator converts a charter export to the new version with a local command, r
 | FR-009 | One source for every reader | As a maintainer, I want every reader of a timer, floor, limit or capacity to use the effective admin value, so that no path keeps an old source. | High | Open | [build] | no |
 | FR-010 | Presented timers keep their shape | As an agent session, I want responses to keep presenting the timers in today's shape, so that clients keep working. | High | Open | [ratchet] | yes — FR-009 on the same fixture is the positive control: the presented values change with the file |
 | FR-011 | Restart applies changes by rule | As an admin, I want a restart to apply changes timer by timer as the design's activation table says, never shortening a stored deadline. | High | Open | [build] | no |
-| FR-012 | Sessions keep their presented lease | As an agent session, I want ordinary renewals to use the lease length I was last told, updated only when a join, rejoin, refresh or acknowledgement response presents the current timers. | High | Open | [build] | no |
-| FR-013 | Acknowledgement presents the timers | As a joining session, I want the acknowledgement that completes my join to present the current timers, so that my first lease and heartbeat agree. | High | Open | [build] | no |
+| FR-012 | No renewal shortens a deadline | As an agent session, I want every renewal path to leave my stored deadline in place when the new one would be earlier, and a replayed refresh or join to renew as well as present the timers, so that a timer change never expires me early. | High | Open | [build] | no |
 | FR-014 | A lowered limit spares holders | As a session that holds a slot, I want rejoin, refresh, seat resume and a pending join never refused because the limit was lowered. | High | Open | [build] | no |
 | FR-015 | Over-limit refusal explains itself | As a joining session, I want a refusal to state the limit, the occupancy and that it is an admin setting, so that I know who can change it. | Medium | Open | [build] | no |
 | FR-016 | Role-owned commitments stay unambiguous | As a lead, I want creating a role-owned commitment refused unless the role has limit 1 and at most one holder, with each failed condition and its fix named; and a raised limit held at 1 while such commitments are active. | High | Open | [build] | no |
 | FR-017 | Deterministic extraction | As an admin, I want the migration to derive the same file from the same store every time, with lease, heartbeat and observation taken together and every role's limit and capacity copied. | High | Open | [build] | no |
-| FR-018 | Recoverable migration | As an admin, I want an interrupted migration to be safe to run again, and a differing file to be refused, preserved and shown beside the derived one. | High | Open | [build] | no |
+| FR-018 | Recoverable migration | As an admin, I want an interrupted migration to be safe to run again, and a differing file to be renamed aside, never deleted, with both paths reported. | High | Open | [build] | no |
 | FR-019 | Policies lose admin settings | As an operator, I want stored policies and digests converted so that team rules no longer contain timers, limits or capacities. | High | Open | [build] | no |
-| FR-020 | Acknowledgements carry over | As an agent session, I want a current acknowledgement to stay current and a stale one to stay stale across the cutover, for projects and programs, and pending joins to be offered a working command. | High | Open | [build] | no |
+| FR-020 | Acknowledgements carry over | As an agent session, I want a current acknowledgement to stay current and a stale one to stay stale across the cutover, for projects and programs, and a pending join to be offered a working command when it is next read. | High | Open | [build] | no |
 | FR-021 | Snapshots carry settings | As an admin, I want a snapshot of a cut-over store to bind the store and the settings that were in use, and a restore to replace both together. | High | Open | [build] | no |
 | FR-022 | Pre-cutover snapshots restore | As an admin, I want a pre-cutover snapshot restored through the same migration steps, so that the restored bus starts on that snapshot's own values. | High | Open | [build] | no |
 | FR-023 | Old exports are refused | As an operator, I want plan and publish to refuse an export that is not version 3 or that carries an admin setting, listing every obsolete member and the exact conversion command. | High | Open | [build] | no |
@@ -177,7 +175,7 @@ An operator converts a charter export to the new version with a local command, r
 | C-005 | These stay constants | Mission B's away hold and resume window, seat-machine settings, the long-poll cap, the auth lockout and the execution budgets are not admin settings. | Technical | High | Open |
 | C-006 | Store format order | This mission's store step follows mission B's format 5 and mission C's format 6. The number is confirmed before the step is written. | Process | High | Open |
 | C-007 | Decision row D112 | The row is appended at the end of the table. If the gate objects, report to the lead; don't renumber. | Process | High | Open |
-| C-008 | First review topic | The post-plan review starts with the design's four unreviewed round-3 fixes: regenerated join choices, pre-cutover snapshots without settings, timers presented at acknowledgement, and retained slots skipping the limit. | Process | High | Open |
+| C-008 | First review topic | The post-plan review starts with the design's four unreviewed round-3 fixes: regenerated join choices, pre-cutover snapshots without settings, timers presented at acknowledgement, and retained slots skipping the limit. The first and third are replaced by the lead's decisions in Amendments; the review tests the replacements, the third specifically. | Process | High | Open |
 | C-009 | Independent review | The implementer never reviews its own work, and the models used are recorded. | Process | High | Open |
 | C-010 | Lean rule | A finding blocks only if it is likely in normal use or risks data loss, a leaked secret or a security failure. At most two review rounds per checkpoint. | Process | High | Open |
 | C-011 | No live host changes | All work runs on scratch roots. The live controller, store and services are untouched. | Process | High | Open |
@@ -187,7 +185,6 @@ An operator converts a charter export to the new version with a local command, r
 - **Admin settings file**: format version, hat, bus-wide defaults, per-project overrides with role limits and capacities, and program floors.
 - **Effective settings**: what the controller computes once at start for each project, with the source of each value.
 - **Project policy (version 3)**: team rules only: roles, approvals, grants, lead, instructions and the repo list.
-- **Session record**: gains the presented lease length.
 - **Snapshot**: store and settings, bound together by their digests.
 - **Command registry entry**: gains a surface class.
 
@@ -209,3 +206,13 @@ An operator converts a charter export to the new version with a local command, r
 - D6 foundations lands join-menu text that calls the limit an admin setting (m-1r8t1apfligq8je91kj2qqbv3u). This mission makes that true.
 - The file guards against agents editing a repository file. It doesn't guard against a hostile process on the admin's own OS account, which is today's boundary.
 - Out of scope: the separate admin credential, a settings UI, notification channels, quiet hours and declared-wait caps.
+
+## Amendments
+
+**2026-12-21, lead decisions (m-awc1jmzlhg0wshr7m8aysqhl03).** Planning research found simpler forms of four parts of the merged design. The lead adopted all four. Each remaining gap is accepted as a rare case. They replace the matching design text; Kent's 13 decisions are unchanged.
+
+- **A-1, differing file at migration.** The found file is renamed aside and both paths are reported. There is no `admin_settings_conflict` refusal. Changes User Story 2 and FR-018.
+- **A-2, no `presented_lease_seconds`.** Every renewal path keeps a later stored deadline, and replays renew. Changes FR-012. Accepted gap: with a heartbeat above 90 seconds and a lease then lowered, a session can lapse once after a restart.
+- **A-3, acknowledgement response unchanged.** Accepted gap: a hosted seat whose timers changed between its join and its acknowledgement reports readiness on the old interval until its next renewal.
+  - Withdrawn, was FR-013 ("Acknowledgement presents the timers"): As a joining session, I want the acknowledgement that completes my join to present the current timers, so that my first lease and heartbeat agree. The ID is not reused.
+- **A-4, pending joins untouched.** The next read presents the current digest and command. Changes User Story 2 and FR-020. Accepted gap: an agent that runs the old command needs one extra read.
