@@ -63,7 +63,8 @@
       "last_transition_at": "2026-12-21T20:52:07.931741+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Implemented by Codex gpt-6.2-astra (high). Orchestrator ran the socket tests outside the sandbox: red without attach.go's change, green 5x with -race. wake, cli, buildgate, vet and Windows vet pass."
+        "Implemented by Codex gpt-6.2-astra (high). Orchestrator ran the socket tests outside the sandbox: red without attach.go's change, green 5x with -race. wake, cli, buildgate, vet and Windows vet pass.",
+        "Review passed: APPROVE by Fable 5.2 (claude-fable-5-2), 2026-12-21; implementer Codex gpt-6.2-astra. No blockers, 5 notes: Windows console stdin Close (accepted, not the provider path), CI timing margins (accepted), 62 s ceiling left to the real-time vector, test scaffolding tidied in WP03."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
