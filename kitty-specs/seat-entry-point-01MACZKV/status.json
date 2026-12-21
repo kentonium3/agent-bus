@@ -112,7 +112,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Built by Fable 5.2; consent helper and fake screen; entry-consent parked until WP08 per lead ruling",
-        "Changes requested, round 1 (Codex gpt-6.2-astra): R1-1 pane id, R1-2 two predicates, R1-3 whole-operation deadline"
+        "Changes requested, round 1 (Codex gpt-6.2-astra): R1-1 pane id, R1-2 two predicates, R1-3 whole-operation deadline",
+        "Round 2: R1-1 to R1-5 folded"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
