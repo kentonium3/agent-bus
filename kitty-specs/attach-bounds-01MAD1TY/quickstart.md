@@ -6,7 +6,7 @@ Run these from the repository root on the mission branch.
 
 ```sh
 go test ./internal/wake/ -run 'Bound|Answer|Confirm' -count=1
-go test ./internal/cli/ -run 'AgentInstruction|Nonce|AnswerResult' -count=1
+go test ./internal/cli/ -run 'AgentInstruction|Nonce|Answer' -count=1
 go test ./internal/contract/ ./internal/schemacheck/ ./internal/contracttest/... -count=1
 ```
 
@@ -38,4 +38,4 @@ go run ./internal/buildgate/vectorgate --logical-time --bin /tmp/ab/agent-bus --
 1. In the seat, answer a "Confirm this wake channel" prompt with the command it gives. The command exits 0 and prints nothing.
 2. Run the same command again. It prints `agent-bus: this wake channel is already confirmed; nothing to do.` and exits 0.
 3. Answer an older prompt's command while a newer one is outstanding, for example after restarting the seat. It exits 2 with `channel_answer_stale`.
-4. Stop the seat, then run an answer command. Within 3 s it exits 2 with `channel_not_ready`.
+4. Stop the seat, then run an answer command. Within 3 s it exits 2 with `channel_answer_not_consumed` and names the wake status command.

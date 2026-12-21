@@ -149,3 +149,11 @@ Lead ruling in the plan alignment (decision DM-01MAD28TF4TY0J2W4HGQBNYFXH, messa
 - The edge case "Provider never sends `initialize` at all", which the bound now covers.
 
 Such a provider also gets `handshake_timeout` and exit 2. Nothing else in the spec changes.
+
+## Addition (2026-12-21, post-plan review)
+
+Lead rulings after the Codex post-plan review (message m-fcb6wk663jb57mu3tbj25gv917):
+- **FR-006:** the stale next step is conditional: answer a different, newer confirm prompt if one is visible; otherwise stop and report it. A stale answer does not prove that a newer prompt exists.
+- **FR-008:** the outcome has its own local code, `channel_answer_not_consumed`. Its next step is the wake status command with the real conversation filled in.
+- **NFR-004:** the 10-second limit exempts one vector, `attach-handshake-timeout`, which waits the real 60 s.
+- **User Story 2 and SC-002:** the already-confirmed outcome is reported by a fixed note, not a catalogue code (FR-007).

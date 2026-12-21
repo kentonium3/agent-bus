@@ -8,11 +8,11 @@
 Two fixes to `agent-bus attach`, both changing the frozen slice-1 wake contract.
 
 - **Handshake bound (#241).** Attach waits at most 60 s, a fixed constant timed from when it holds the conversation lock, for the provider's `notifications/initialized`. When the bound passes it writes one stderr line with the new catalogue code `handshake_timeout` and exits 2. It makes no bus request, and the existing exit path releases the conversation lock (D92).
-- **Answer report (#234).** When the listener takes an answer from the owner-only answer file, it records the outcome in a result file next to it: accepted, stale or already confirmed, plus a SHA-256 fingerprint of the answer. `attach --channel-nonce N` writes N as before, then waits up to 2 s for a result carrying its own fingerprint. It reports:
+- **Answer report (#234).** Each `attach --channel-nonce N` run submits its answer with a random submission id. When the listener takes the answer it compares it and publishes a receipt for that id, all under one lock. The command waits up to 2 s for its own receipt, then reports:
   - accepted: exit 0, silent;
-  - stale: new code `channel_answer_stale`, exit 2;
   - already confirmed: exit 0, with one fixed stderr note;
-  - not consumed: the reused code `channel_not_ready`, exit 2.
+  - stale: new code `channel_answer_stale`, exit 2;
+  - not consumed: new code `channel_answer_not_consumed`, exit 2.
 
 One freeze row records both changes. It takes the next free D-number at PR time; D104 is taken by agent-bus#243.
 
@@ -20,13 +20,13 @@ One freeze row records both changes. It takes the next free D-number at PR time;
 
 **Language/Version**: Go 1.27 (module `github.com/kentonium3/agent-bus`; Go 1.27.4 on the Mac)
 **Primary Dependencies**: standard library only. Uses the existing `internal/platform` (owner-only files, file locks) and `internal/contract` (catalogue).
-**Storage**: local client state under `$XDG_STATE_HOME/agent-bus/channel/`: the existing `<C>.nonce` answer file and its `.lock`, plus one new `<C>.result` file, all owner-only (0600). No store format change.
+**Storage**: local client state under `$XDG_STATE_HOME/agent-bus/channel/`: the existing `<C>.nonce` answer file and its `.lock`, plus a new `<C>.submission` file and short-lived `<C>.<id>.receipt` files, all owner-only (0600). No store format change.
 **Testing**: `go test ./...` with scaled attach seconds (the existing `attachWithTiming` seam); contract validation `go run ./cmd/contract-test validate docs/design/slice-1-contracts`; vector gate `go run ./internal/buildgate/vectorgate --logical-time … --select all-ci --require-zero-gaps docs/design/slice-1-contracts`; pin tests `TestFreezeRows`, `TestSlice4bContractPins`, `TestFrozenVectorIDs`, `TestCatalogueCodes`, `TestToolSchemaBundles`.
 **Target Platform**: the agent-bus client binary on Linux, macOS and Windows (CI runs all three).
 **Project Type**: single Go module (CLI plus server in one binary); this mission touches the client side only.
-**Performance Goals**: handshake bound exits within 60–62 s; every `attach --channel-nonce` returns within 3 s (2 s wait plus file I/O).
+**Performance Goals**: handshake bound exits within 60–62 s; every `attach --channel-nonce` returns within 3 s (one deadline from command entry, covering lock waits, the 2 s receipt wait and file I/O).
 **Constraints**: no server, HTTP route or store change; no new flags; lean (no machinery for rare cases); no handle or challenge text in any output.
-**Scale/Scope**: about 4 Go files of product code, 2 new catalogue codes, 1 freeze row, 3 new vectors, one fake-provider mode, skill text.
+**Scale/Scope**: about 4 Go files of product code, 3 new catalogue codes, 1 freeze row, 3 new vectors, skill text.
 
 ## Charter Check
 
@@ -36,7 +36,7 @@ One freeze row records both changes. It takes the next free D-number at PR time;
 |---|---|---|
 | P1 Deterministic core | The outcome, code, exit status and next step are decided in Go. The seat only runs the next step. Directive 6 split below. | Pass |
 | P2 Contracts first | `surfaces.md` steps 3 and 6, the catalogue, the envelope enum and the freeze row change before the code (IC-03 first). Vectors pin the new codes. | Pass |
-| P3 One writer per piece of state | The answer file has two writers (attach `--channel-nonce`, `governance acknowledge`) and one taker (the listener), all under the existing `.lock`, as today. The result file has one writer (the listener). The answer writer only removes an old result before writing, under the same lock. That is the reset half of the handoff. | Pass, with that note |
+| P3 One writer per piece of state | The answer and submission files are written by answer writers and taken by the listener, all under the existing `.nonce.lock`. Each receipt has one writer (the listener) and one reader (the submission it names), which deletes it. | Pass |
 | P6 Honest results | Exit 0 only for accepted and already-confirmed. Every other outcome has a catalogued code and a next step. Not-consumed claims only what is known: nobody took the answer within the bound. | Pass |
 | P7 Nothing hidden | Both files are plain local state, inspectable. | Pass |
 | P8 Small surfaces | No new flags or commands. | Pass |
@@ -54,10 +54,10 @@ One freeze row records both changes. It takes the next free D-number at PR time;
 | On expiry: stderr line `agent-bus: handshake_timeout: <message> Next: <next_step>`, exit 2, no bus request | attach | Deterministic |
 | Decide what to do about a broken provider | operator | Judgment, guided by the catalogue next step |
 | Compare an answer with the outstanding handle | listener | Deterministic (unchanged, D93/D102) |
-| Record the outcome and fingerprint | listener | Deterministic (new) |
+| Publish a receipt for the submission | listener | Deterministic (new) |
 | Classify the writer's outcome: accepted, stale, already confirmed or not consumed | `attach --channel-nonce` | Deterministic (new) |
 | Map the outcome to exit status, code and next step | `attach --channel-nonce` | Deterministic (catalogue) |
-| Choose which prompt is the newest in the seat's own context | seat | Judgment (only the seat sees its conversation) |
+| See whether a different, newer prompt is visible in the seat's own conversation | seat | Judgment (only the seat sees its conversation) |
 | Run the named next step | seat | Judgment, reduced to reading one code. The skill no longer asks the seat to infer state from `wake status` timing. |
 
 ## Design
@@ -82,79 +82,83 @@ sequenceDiagram
 
 - **Constant.** `handshakeBoundSeconds = 60` in `internal/wake/attach.go`, multiplied by the attach `second`, so tests scale it as they scale `cli.AttachHoldWait`.
 - **Start point.** The bound starts once attach holds the conversation lock, just before the MCP reader starts. It covers a provider that sends `initialize` late or never, with one timer and no reader signal (lead alignment, item 3).
-- **Mechanism.** The `workers.Go` select at `attach.go:107-116` gets a third case on a timer. On expiry it writes the stderr line through `log.write` and calls `exit(2)`. `exitOnce` settles the race against a stdin close: whichever exit runs first wins, so a provider that closes stdin first still exits 0.
+- **Mechanism.** The `workers.Go` select at `attach.go:107-116` gets a third case on the bound's timer. One arbiter settles handshake, stdin close and timeout:
+  - when the timer fires, `peer.ready` is checked first, and a completed handshake wins;
+  - the diagnostic is written only if the timeout wins `exitOnce`, so a stdin close that wins exits 0 and prints nothing.
 - **No notification.** No channel notification is possible before `initialized`, and none is attempted. This is the stated exception to D100's final notification.
-- **Lock.** The existing `defer release()` frees it. The stdin close and the writer grace already bound the exit.
+- **Lock.** The existing `defer release()` frees it when attach returns. The one step on that path with no bound is `stdin.Close()`. The Go subprocess test holds a real inherited stdin pipe open and has a second attach take the conversation at once, on all three platforms. If the close blocks on any of them, move it off the return path.
 
 ### IC-02 Answer report
 
 ```mermaid
 sequenceDiagram
     participant W as attach --channel-nonce N
-    participant F as channel/<C>.nonce and <C>.result
+    participant F as channel state for C
     participant L as listener check (every second/4, while live)
-    W->>F: lock; remove <C>.result; write <C>.nonce = N; unlock
-    L->>F: lock; take <C>.nonce; compare; unlock
-    L->>F: lock; write <C>.result = outcome + sha256(N); unlock
-    loop every second/8, up to 2 s
-        W->>F: lock; read <C>.result; unlock
+    W->>F: lock; write nonce = N and submission = id; unlock
+    L->>F: lock; take nonce and submission; compare; write receipt(id) = outcome; unlock
+    loop every second/8, until 2 s
+        W->>F: lock; read and delete receipt(id); unlock
     end
-    W->>W: own fingerprint → report that outcome; otherwise not consumed
+    W->>F: at the deadline, one lock: last receipt check, else withdraw own submission id
 ```
 
-- **Listener.** `channelConfirmation.answer` returns `accepted`, `stale` or `already_confirmed`. The decision rules are unchanged: only equality with the outstanding handle while unconfirmed confirms, and a confirmed listener ignores later answers. `check` hands the outcome to a new `Local.RecordAnswer(conversation, outcome, fingerprint)`, which writes `<C>.result` under the channel lock. A writer polling between the take and the record sees no result yet and polls again.
-- **Writer.** `attach --channel-nonce N`:
-  1. `Local.WriteNonce` (existing) also removes `<C>.result` under the same lock, so an old result can never be taken for this answer.
-  2. The writer polls `Local.ReadAnswerResult(conversation)` every `second/8` for at most 2 seconds.
-  3. A result whose fingerprint equals `sha256(N)` gives that outcome. Otherwise, when the bound ends, the outcome is not consumed.
-
-  On not consumed the answer file stays in place, so a listener that becomes live later can still take it (spec edge case).
+- **Files.** `<C>.nonce` keeps its exact format, so a listener still running an older binary takes the answer as before, and the writer reports not consumed. `<C>.submission` holds the random id. `<C>.<id>.receipt` holds one word: `accepted`, `stale` or `already_confirmed`. No file but `<C>.nonce` holds the handle or anything derived from it.
+- **Listener.** Take, compare and publish happen in one lock scope, through a new `Local` method that takes the comparison as a function. `channelConfirmation.answer` returns the outcome; its decision rules are unchanged. With no submission file there is no receipt. The listener never reads a receipt, so a planted one cannot confirm a channel.
+- **Writer.** One deadline runs from command entry. Every lock wait uses `platform.LockWithin` with the time left.
+  1. Write the nonce and the submission id under the lock.
+  2. Poll for its own receipt every `second/8`, and delete the receipt when it reads it.
+  3. At the deadline, under one lock, check once more, then remove `<C>.submission` if it still holds its own id. The answer stays on disk, so a listener that becomes live later can still accept it, and then leaves no orphan receipt.
+- **Concurrent writers.** A later writer replaces the nonce and the submission together. The replaced writer never gets a receipt and reports not consumed. A receipt already published for the earlier writer is untouched. Identical handles stay distinct because the ids differ.
+- **`governance acknowledge --channel-nonce`.** `WriteNonce` also removes `<C>.submission` under the lock, so its answer is never attributed to an earlier submission. It leaves receipts alone, gets none and does not wait.
+- **When no check runs.** Nothing is compared before `live`, during a continuity rejoin, or while a launch-bound seat reads its server challenge. An answer sent then reports not consumed and may be accepted later (data-model table).
+- **Accepted limit.** A writer killed between submission and receipt can leave one tiny receipt file behind. It is harmless, and no cleanup is built for it (lean rule).
 - **Outcomes.**
 
   | Outcome | Exit | stderr | Code |
   |---|---|---|---|
   | accepted | 0 | none | – |
-  | already confirmed | 0 | `agent-bus: this wake channel is already confirmed; nothing to do.` | – |
+  | already confirmed | 0 | `agent-bus: this wake channel is already confirmed; nothing to do.` | – (fixed note, lead ruling (b)) |
   | stale | 2 | `agent-bus: channel_answer_stale: <message> Next: <next_step>` | `channel_answer_stale` (new) |
-  | not consumed | 2 | `agent-bus: channel_not_ready: <message> Next: <next_step>` | `channel_not_ready` (reused) |
-
-- **`governance acknowledge --channel-nonce`.** Unchanged. It writes through `WriteNonce`, so it also clears an old result, which is harmless. It does not wait for a result; the listener records one anyway, and the next writer clears it.
-- **Fingerprint.** Lowercase hex SHA-256 of the answer bytes. The result file never holds the answer (NFR-003).
+  | not consumed | 2 | `agent-bus: channel_answer_not_consumed: <message> Next: <next_step>` | `channel_answer_not_consumed` (new) |
 
 ### IC-03 Contract and coverage
 
-- **`surfaces.md`, wake channel step 3:** the writer's wait, the four outcomes, the result file and fingerprint, and the listener's record step.
+- **`surfaces.md`, wake channel step 3:** the writer's wait, the four outcomes, the submission and receipt files, and the listener's take-compare-publish step.
 - **`surfaces.md`, wake channel step 6:** "the provider handshake bound" becomes 60 seconds from when attach holds the conversation lock. Add the timeout exit: stderr only, no notification, no bus request.
 - **`freeze.md`:** one row, `D<next>`, dated, citing #241 and #234 and amending D92, D93, D100 and D102.
-- **`catalogue.json`:** two codes.
-  - `handshake_timeout`: refused, exit 2, no HTTP, retry true, owner lifecycle. Message: "The provider did not complete the MCP handshake within 60 seconds." Next step: "Restart the agent session; if it recurs, check the provider."
-  - `channel_answer_stale`: refused, exit 2, no HTTP, retry false, owner lifecycle. Message: "The listener compared this answer and it is not the current confirmation prompt." Next step: "Answer only the newest confirm prompt, at once."
-- **The rest of the code chain (research R-3):**
+- **`catalogue.json`:** three local-only codes, each refused, exit 2, no HTTP, owner lifecycle.
+
+  | Code | Retry | Message | Next step |
+  |---|---|---|---|
+  | `handshake_timeout` | true | The provider did not complete the MCP handshake within 60 seconds. | Restart the agent session; if it recurs, check the provider. |
+  | `channel_answer_stale` | false | This answer does not match the listener's outstanding confirmation prompt. | If a different, newer confirm prompt is visible, answer that one; otherwise stop and report it. |
+  | `channel_answer_not_consumed` | false | No listener reported on this answer within 2 seconds; it may still be processed. | agent-bus wake status --conversation <conversation>. Attach prints it with the real conversation filled in. |
+
+- **The rest of the code chain, for each code (research R-3):**
   - `internal/contract/codes.go`, `catalogue.go`, `codes_test.go`;
   - `schemas/envelope.schema.json` (enum);
-  - the MCP mirror `internal/wake/testdata/tool-schema-bundles.json`;
-  - `internal/schemacheck/check_test.go` (count 63 → 65);
-  - the `internal/buildgate/gates_test.go` budgets;
-  - pins `slice4b-contract-pins.txt`, `freeze-rows.txt` and `frozen-vector-ids.txt`.
+  - both MCP copies: the production schema at `internal/wake/tools.go:568` and the fixture `internal/wake/testdata/tool-schema-bundles.json`;
+  - `internal/schemacheck/check_test.go` (count 63 → 66, and its named-code list);
+  - the `internal/buildgate/gates_test.go` budgets, measured for contract, cli and wake;
+  - pins `slice4b-contract-pins.txt`, `freeze-rows.txt` and `frozen-vector-ids.txt`;
+  - the pending snapshot and histogram in `internal/contracttest/run/registry_test.go`, for provider-backed vectors.
 - **Vectors** in `vectors/cli-attach.json`, each with an index row in `contract-tests.md`. They run in the slice-1 vector gate job, not in `internal/api`.
-  - `attach-handshake-timeout`: a fake provider in the new mode `initialize_only`. A cli step expects exit 2, `stderr_code: handshake_timeout`, and only the initialize result on stdout. A second attach then gets the conversation.
-  - `attach-answer-stale`: a consented fake provider. Once the listener is live, an `attach --channel-nonce` cli step with a well-formed wrong handle expects exit 2 and `stderr_code: channel_answer_stale`.
-  - `attach-answer-not-consumed`: no listener. An `attach --channel-nonce` cli step expects exit 2 and `stderr_code: channel_not_ready`.
+  - `attach-handshake-timeout`: a direct cli step runs `attach --conversation C` with `stdin_hold: true` and no input. It expects exit 2, `stdout_empty` and `stderr_code: handshake_timeout` after the real 60 s.
+  - `attach-answer-stale`: a consented fake provider. The vector first witnesses the confirmation prompt, which proves the listener is live and unconfirmed. Then a cli step with a well-formed wrong handle expects exit 2 and `stderr_code: channel_answer_stale`.
+  - `attach-answer-not-consumed`: no listener. A cli step expects exit 2 and `stderr_code: channel_answer_not_consumed`.
 
-  `attach-wrong-nonce` is unchanged.
-- **Fake provider.** `internal/contracttest/fakeprovider` gains the mode `initialize_only`: it answers `initialize`, never sends `initialized` and keeps stdin open. The mode list in `run/provider.go` and the README action table gain it.
-- **Time budget (lead, item 4).** The vector gate job sets no `timeout-minutes`, so GitHub's 360-minute default applies. The last green `main` run (50876549457) took 27–34 minutes across the three OSes, so the 60 s vector adds about 3%.
+  `attach-wrong-nonce` stays unchanged as the governance regression.
+- **Handshake after `initialize`.** A scaled Go subprocess test covers the case in #241: `initialize` answered, stdin held open, `initialized` never sent. It asserts the exact stdout frame, one stderr line, no bus request, the elapsed time and immediate reacquisition by a second attach. No fake-provider mode is added, because the harness cannot observe the attach process a fake provider owns.
+- **Time budget (lead, item 4).** The vector gate job sets no `timeout-minutes`, so GitHub's 360-minute default applies. The last green `main` run (50876549457) took 27–34 minutes across the three OSes, so the 60 s vector adds about 3%. NFR-004's 10 s limit exempts this one vector (dated spec addition).
 
 ### IC-04 Skill text
 
-`internal/install/skills/agent-bus/claude.md:14` becomes: answer only the newest prompt, at once, with the command it gives, then act on what the command reports.
-- Exit 0 with no output means confirmed.
-- An "already confirmed" note means nothing more to do.
-- `channel_answer_stale` means a newer prompt exists, so answer that one instead.
-- `channel_not_ready` means follow its next step.
-- If the outcome repeats, stop and tell the operator.
+`internal/install/skills/agent-bus/claude.md:14` becomes: answer only the newest prompt, at once, with the command it gives, then follow what the command reports.
+- Exit 0 means the channel is confirmed, with or without the "already confirmed" note.
+- On exit 2, run the next step the command prints. For `channel_answer_stale`: if a different, newer prompt is visible, answer that one; otherwise stop and report it (a worker reports to its lead). Never answer the same prompt again.
 
-The "check wake status … answer the newest prompt once more" loop is removed (Directive 6). The phrase test `TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt` changes with it.
+The "allow a few seconds … check wake status … answer the newest prompt once more" loop is removed (Directive 6). The phrase test `TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt` changes with it.
 
 ## Project Structure
 
@@ -179,15 +183,16 @@ internal/wake/
 ├── confirm.go                        # IC-02 answer() returns an outcome
 ├── supervisor.go                     # IC-02 check() records the outcome
 ├── attach_bound_test.go              # IC-01 Go tests (new)
-├── confirm_test.go                   # IC-02 Go tests (extended)
+├── confirm_test.go, fakes_test.go, launch_attach_test.go   # IC-02 changed expectations and new tests
+├── tools.go                          # IC-03 production MCP schema
 └── testdata/tool-schema-bundles.json # IC-03 MCP mirror
-internal/cli/secrets.go               # IC-02 WriteNonce clears the result; RecordAnswer; ReadAnswerResult
+internal/cli/secrets.go               # IC-02 submission, take-compare-publish, receipt read and withdraw
 internal/contract/{codes.go,catalogue.go,codes_test.go}            # IC-03
-internal/contracttest/fakeprovider/mcp.go, run/provider.go         # IC-03 initialize_only mode
+internal/contracttest/run/registry_test.go                         # IC-03 pending snapshot and histogram
 internal/contracttest/gates/testdata/*.txt                         # IC-03 pins
 internal/schemacheck/check_test.go, internal/buildgate/gates_test.go   # IC-03 counts and budgets
 internal/install/skills/agent-bus/claude.md, internal/cli/agent_instructions_test.go   # IC-04
-docs/design/slice-1-contracts/{surfaces.md,freeze.md,catalogue.json,schemas/envelope.schema.json,vectors/cli-attach.json,contract-tests.md,README.md}   # IC-03
+docs/design/slice-1-contracts/{surfaces.md,freeze.md,catalogue.json,schemas/envelope.schema.json,vectors/cli-attach.json,contract-tests.md}   # IC-03
 ```
 
 **Structure Decision**: single Go module, as in the repository today. No new packages.
@@ -201,37 +206,42 @@ No charter violations.
 ### IC-01 — Handshake bound
 
 - **Purpose**: Stop attach waiting forever for `notifications/initialized`.
-- **Relevant requirements**: FR-001, FR-002, FR-003, FR-004; NFR-001, NFR-004; C-001, C-002.
+- **Relevant requirements**: FR-001, FR-002, FR-003, FR-004; NFR-001, NFR-004, NFR-005; C-001, C-002; SC-001.
 - **Affected surfaces**: `internal/wake/attach.go`; new `internal/wake/attach_bound_test.go`.
-- **Sequencing/depends-on**: IC-03 (the catalogue code `handshake_timeout`).
-- **Risks**: a racing stdin close must still exit 0, and `exitOnce` covers it. The test must prove the lock is free by running a second attach, not only by reading the exit code.
+- **Sequencing/depends-on**: IC-03 (the code `handshake_timeout`).
+- **Risks**:
+  - Ordering of handshake, stdin close and timeout. Test both boundary orderings.
+  - The test must prove the lock is free by running a second attach against a really held stdin pipe.
 
 ### IC-02 — Answer report
 
 - **Purpose**: Tell the seat what happened to its channel answer.
-- **Relevant requirements**: FR-005, FR-006, FR-007, FR-008, FR-009; NFR-002, NFR-003, NFR-004.
-- **Affected surfaces**: `internal/wake/confirm.go`, `supervisor.go` (`check`) and `attach.go` (the writer path); `internal/cli/secrets.go`.
-- **Sequencing/depends-on**: IC-03 (the code `channel_answer_stale`).
+- **Relevant requirements**: FR-005, FR-006, FR-007, FR-008, FR-009; NFR-002, NFR-003, NFR-004, NFR-005; C-004; SC-002, SC-003.
+- **Affected surfaces**: `internal/wake/confirm.go`, `supervisor.go` (`check`), `attach.go` (the writer path); `internal/cli/secrets.go`; the wake tests that expect silence.
+- **Sequencing/depends-on**: IC-03 (the two answer codes).
 - **Risks**:
-  - The listener's comparison rules (#192, D93/D102) must not change; the existing confirm tests stay green.
-  - The result file must never hold the answer.
-  - On Windows, use `platform.Lock` and `WriteAtomic` exactly as `nonceCandidate` does.
+  - Comparison rules (#192, D93/D102) must not change. `runCandidate` (`fakes_test.go:606`) and the launch replay test (`launch_attach_test.go:171`) currently require exit 0 and silence for stale, replayed and no-listener answers. They take the expected outcome instead, and keep their assertions on candidate removal, prompt count and readiness.
+  - Interleavings to test: a second writer after a receipt is published but unread; a second writer with an identical handle; governance acknowledge between submission and take; late consumption after a delayed rejoin.
+  - NFR-003 tests: exact output for each outcome, owner-only receipt, a submitted raw launch challenge never echoed, and a planted `accepted` receipt that starts no readiness.
+  - The backlog scenario (SC-003): N old answers each report stale, then the current one reports accepted.
+  - On Windows, close data handles before replacing or deleting a file.
 
 ### IC-03 — Contract and coverage
 
-- **Purpose**: Contracts first: the text, codes, freeze row, pins, fake-provider mode and vectors that make both behaviours frozen and covered.
-- **Relevant requirements**: FR-010; SC-004; C-003.
-- **Affected surfaces**: `docs/design/slice-1-contracts/*`; `internal/contract/*`; the pins, counts and budgets listed above; `internal/contracttest/fakeprovider`, `run/provider.go`.
-- **Sequencing/depends-on**: none. It comes first.
+- **Purpose**: Contracts first: the text, codes, freeze row, pins and vectors that make both behaviours frozen and covered.
+- **Relevant requirements**: FR-010; NFR-005; SC-004; C-003.
+- **Affected surfaces**: `docs/design/slice-1-contracts/*`; `internal/contract/*`; `internal/wake/tools.go`; the pins, counts and budgets listed above.
+- **Sequencing/depends-on**: none for the text and codes, which come first. The vectors pass only once IC-01 and IC-02 are in.
 - **Risks**:
-  - Each code touches about 12 places; a miss fails a pin test, which is the intended guard.
-  - The freeze-row number collides with #243 and other follow-ups. Use a placeholder label in the mission and set the number at PR time, after merging `main`.
-  - `attach-handshake-timeout` costs a real 60 s in the vector run.
+  - A missed place in the code chain fails a pin test, which is the intended guard.
+  - The freeze-row number collides with #243 and other follow-ups. Set the number at PR time, after merging `main`.
 
 ### IC-04 — Skill text
 
 - **Purpose**: Seats act on the reported outcome, not on inferred wake status.
-- **Relevant requirements**: FR-011.
+- **Relevant requirements**: FR-011; C-006.
 - **Affected surfaces**: `internal/install/skills/agent-bus/claude.md`; `internal/cli/agent_instructions_test.go`.
 - **Sequencing/depends-on**: IC-02 (the outcomes it names).
 - **Risks**: the phrase test must change in the same commit as the text.
+
+C-005 (independent review) and C-006 (Directive 6) apply to every work package's review brief.

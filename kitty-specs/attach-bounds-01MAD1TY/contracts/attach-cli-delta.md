@@ -7,20 +7,20 @@ This is the delta this mission makes to `docs/design/slice-1-contracts/surfaces.
 **Before:** writes N as the candidate and exits 0 with no output.
 
 **After:**
-1. Under the channel lock, the command removes any `<C>.result` and writes N to `<C>.nonce`, as before.
-2. It polls `<C>.result` for up to 2 seconds. It only reads that file and never takes the answer.
-3. It reports by the first result whose fingerprint is `sha256(N)`:
+1. Under the channel lock, the command writes N to `<C>.nonce` (format unchanged) and a fresh random submission id to `<C>.submission`.
+2. It waits up to 2 seconds for `<C>.<id>.receipt`, which it reads and deletes. One deadline from command entry also bounds every lock wait.
+3. With no receipt by then, it withdraws its submission id and leaves the answer in place.
 
-| Result | Exit | stdout | stderr |
+| Receipt | Exit | stdout | stderr |
 |---|---|---|---|
 | `accepted` | 0 | empty | empty |
 | `already_confirmed` | 0 | empty | `agent-bus: this wake channel is already confirmed; nothing to do.` |
-| `stale` | 2 | empty | `agent-bus: channel_answer_stale: <catalogue message> Next: <catalogue next_step>` |
-| none within 2 s | 2 | empty | `agent-bus: channel_not_ready: <catalogue message> Next: <catalogue next_step>` |
+| `stale` | 2 | empty | `agent-bus: channel_answer_stale: <message> Next: <next_step>` |
+| none within 2 s | 2 | empty | `agent-bus: channel_answer_not_consumed: <message> Next: agent-bus wake status --conversation C`, with the real conversation |
 
-The existing refusals are unchanged: a malformed argument is `usage_invalid`, and an unsafe or unwritable state file is the existing local-state code. Each exits 2 before any wait.
+The existing refusals are unchanged and come before any wait: a malformed argument is `usage_invalid`, and an unsafe or unwritable state file is the existing local-state code.
 
-**The listener, once live:** after taking and comparing a candidate (the rules are unchanged), it writes `<C>.result` = `<outcome> <sha256 hex of candidate>` under the channel lock. Outcome is `accepted` when the candidate equals the outstanding handle while unconfirmed, `stale` on any other candidate while unconfirmed, and `already_confirmed` on any candidate after confirmation.
+**The listener** takes the answer and its submission id, compares (rules unchanged) and publishes the receipt in one lock scope. An answer without a submission id, such as one from `governance acknowledge`, gets no receipt. The listener never reads a receipt.
 
 ## Step 6: exit
 
@@ -37,17 +37,19 @@ A stdin close before the bound passes still exits 0. D100's terminal report appl
 
 ## Catalogue
 
-| Code | Status | Exit | HTTP | Retry | Owner | Message | Next step |
-|---|---|---|---|---|---|---|---|
-| `handshake_timeout` | refused | 2 | – | true | lifecycle | The provider did not complete the MCP handshake within 60 seconds. | Restart the agent session; if it recurs, check the provider. |
-| `channel_answer_stale` | refused | 2 | – | false | lifecycle | The listener compared this answer and it is not the current confirmation prompt. | Answer only the newest confirm prompt, at once. |
-| `channel_not_ready` | existing, reused | 2 | 409 | true | lifecycle | The agent's channel is not ready to receive. | Start the agent session with its channel, then retry. |
+All three codes are new, local-only, refused, exit 2, with no HTTP status and owner lifecycle.
+
+| Code | Retry | Message | Next step |
+|---|---|---|---|
+| `handshake_timeout` | true | The provider did not complete the MCP handshake within 60 seconds. | Restart the agent session; if it recurs, check the provider. |
+| `channel_answer_stale` | false | This answer does not match the listener's outstanding confirmation prompt. | If a different, newer confirm prompt is visible, answer that one; otherwise stop and report it. |
+| `channel_answer_not_consumed` | false | No listener reported on this answer within 2 seconds; it may still be processed. | agent-bus wake status --conversation <conversation> |
 
 ## Vectors
 
 | Id | Asserts |
 |---|---|
-| `attach-handshake-timeout` | An `initialize_only` provider gets exit 2, `stderr_code` `handshake_timeout` and no stdout after the initialize result; a following attach gets the conversation. |
-| `attach-answer-stale` | With a live, unconfirmed listener, a well-formed wrong answer gets exit 2 and `stderr_code` `channel_answer_stale`, with no readiness. |
-| `attach-answer-not-consumed` | With no listener, an answer gets exit 2 and `stderr_code` `channel_not_ready`. |
+| `attach-handshake-timeout` | `attach --conversation C` with stdin held open and no input: exit 2, empty stdout, `stderr_code` `handshake_timeout`, after the real 60 s. |
+| `attach-answer-stale` | After the confirmation prompt is witnessed, a well-formed wrong answer: exit 2, `stderr_code` `channel_answer_stale`, no readiness. |
+| `attach-answer-not-consumed` | With no listener: exit 2, `stderr_code` `channel_answer_not_consumed`. |
 | `attach-wrong-nonce` | Unchanged. |

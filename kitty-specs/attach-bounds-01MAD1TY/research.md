@@ -68,3 +68,22 @@ Local-only codes do not go in `internal/api/observe.go`, `internal/cli/client.go
 
 - pipx install of the `spec-kitty-cli` wheel from the open-kitty package index, installed 2026-12-17 00:03 local time.
 - The wheel carries no commit id. The displayed version (4.0.0rc9) does not identify the build.
+
+## R-8 Post-plan review (2026-12-21) and what it supersedes
+
+Reviewer: Codex CLI 0.179.0, gpt-6.2-astra, xhigh effort, read-only. Verdict: REVISE, with 6 blockers and 6 notes. All were accepted. Rulings are the lead's (m-fcb6wk663jb57mu3tbj25gv917).
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | A shared result file loses or misattributes results between writers | Per-submission receipt; take, compare and publish in one lock scope. **Supersedes R-4's result file and fingerprint.** The id sits in its own file, so the answer file's format, and an older running listener, are unaffected. |
+| 2 | `channel_not_ready` misdiagnoses a live listener | New `channel_answer_not_consumed`. **Supersedes R-3's reuse decision** (lead ruling). |
+| 3 | The timeout vector can't observe the provider-owned attach | Direct cli step with `stdin_hold`, plus a scaled Go subprocess test. **Supersedes R-5's `initialize_only` mode.** NFR-004 exempts the vector. |
+| 4 | The production MCP schema `internal/wake/tools.go:568` was missing from the code checklist | Added; the code count is 66. |
+| 5 | Existing tests require silence for the changed outcomes | Listed in IC-02 with what they must keep asserting. |
+| 6 | "Stale means a newer prompt exists" is false and can repeat the loop | Conditional next step; "stop and report it" (lead ruling). |
+| 7 | Ordering of stdin close, handshake and timeout | One arbiter; the diagnostic prints only when the timeout wins. |
+| 8 | `stdin.Close()` has no bound of its own | Subprocess test with a held pipe on three platforms. |
+| 9 | Checks don't run in every listener state | States added to the data model. |
+| 10 | Lock waits aren't bounded | One deadline and `LockWithin`. |
+| 11 | SHA-256 fingerprint acceptable | Moot: nothing derived from the handle is stored. The NFR-003 tests are kept. |
+| 12 | Requirements without owners | Assigned in the concern map. |
