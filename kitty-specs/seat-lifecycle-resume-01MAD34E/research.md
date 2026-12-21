@@ -8,7 +8,7 @@ Phase 0 for `seat-lifecycle-resume-01MAD34E`.
 
 **Finding.** `endLease(tx, r, at, stopped)` (`internal/membership/expiry.go:49-96`) is the single place a lease lapse takes effect. It is reached from:
 - the sweeper rule `session_lease` (`internal/membership/rules.go:14`, `:28`, `:47`);
-- lazily, from `Authorize` in a writable transaction (`internal/membership/sessions.go:189-212`).
+- lazily, from `Authorize` in a writable transaction (`internal/membership/sessions.go:189-228`).
 
 In one transaction it:
 1. sets `gone` and the retirement deadline;

@@ -20,6 +20,7 @@ Both are listed for agent-bus#252, with no flag, policy member, skill text or MC
 | `away_episode` | new | integer ≥ 0, never null | Incremented at each lapse to `away`. It is the episode of the `session_away` alert |
 | `retirement` | new, nullable | `{cause: "rule"\|"deliberate", at: time}` | Set in the transaction that retires. `at` is the effective retirement instant, which for a rule retirement is the stored `retire_deadline`, not the transaction clock. Cleared by a resume |
 | `retire_deadline` | meaning changed | time | When a lapse ends in `gone` at the hold's end: `held_until + retirement_seconds`. A confirmed stop keeps today's rule |
+| `returned_at` | new, nullable | time | Set on every in-place return. It is the return-time baseline for leased-claim inactivity: `applyInactive` uses `max(LastActivityAt, holder.returned_at)` (tasks.md D-2) |
 | `incarnation` | unchanged rule | integer ≥ 1 | No bump on an ordinary-call return. Bumped, with the credential rotated, on any `session join` continuity (from away, gone or rule-retired; spec A-4) |
 
 The deadline index gains `[unix_ms, "away_hold", sessionID]`. It is written at the lapse and removed on any exit from away. At equal times, `away_hold` sorts before `commitment_abandoned` (R-14 finding 14).
