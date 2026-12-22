@@ -1,7 +1,7 @@
 {
-  "event_count": 86,
-  "last_event_id": "01MAEK605EMV65CT2SQM1BHBRV",
-  "materialized_at": "2026-12-22T10:01:35.150287+00:00",
+  "event_count": 88,
+  "last_event_id": "01MAEK63T024Q5M8NEDT51D49G",
+  "materialized_at": "2026-12-22T10:01:38.798571+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-resume-01MAD34E",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
+    "in_progress": 2,
     "in_review": 0,
-    "planned": 3
+    "planned": 2
   },
   "work_packages": {
     "WP01": {
@@ -210,15 +210,15 @@
       }
     },
     "WP06": {
-      "actor": "codex",
-      "agent": null,
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "planned",
-      "last_event_id": "01MAEK605EMV65CT2SQM1BHBRV",
-      "last_transition_at": "2026-12-22T10:01:35.150287+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAEK63T024Q5M8NEDT51D49G",
+      "last_transition_at": "2026-12-22T10:01:38.798571+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T09:56:27Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Implemented 34e82350: OpenAwayNote (alerts.go, shared queueAlert), publication (publish.go), session_away text (messages.go); T029 guard test only. Out-of-map: membership/expiry.go AwayNotes seam and call in lapse (D-5), expiry_test.go, core/types.go (AlertEvent.Session/.Away, AwayNote), vectors work.json, work-stall.json, work-defer.json (heartbeats so no stray lapse), freeze.md D109 WP06 note and pins, contract-tests.md markers, api/reset_integration_test.go, buildgate caps (contract 1428, membership 5879, messaging 3693, manager 1864).",
@@ -234,8 +234,8 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "shell_pid": 3959780,
+      "shell_pid_created_at": "1797933691.23",
       "subtasks": {
         "T026": "planned",
         "T027": "planned",
