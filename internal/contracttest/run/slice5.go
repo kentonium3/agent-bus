@@ -125,6 +125,12 @@ func handleSnapshotInspect(_ context.Context, x *executor, args snapshotInspectA
 	// From format 7 the name covers the store and settings digests together.
 	key := digest
 	if settings, ok := manifest["admin_settings"].(map[string]any); ok {
+		member := filepath.Join("snapshots", fmt.Sprintf("admin-settings-%s.json", settings["sha256"]))
+		stored, err := root.ReadFile(member)
+		if err != nil || checkOwnerOnly(root, member) != nil || fmt.Sprint(len(stored)) != fmt.Sprint(settings["size"]) ||
+			fmt.Sprintf("%x", sha256.Sum256(stored)) != settings["sha256"] {
+			return errors.New("snapshot settings file is missing, not owner-only, or differs from manifest")
+		}
 		key = fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%s\n%s", digest, settings["sha256"])))
 	}
 	if name != fmt.Sprintf("store-f%s-g%s-%s.db", manifest["format_version"], manifest["generation"], key[:12]) {
