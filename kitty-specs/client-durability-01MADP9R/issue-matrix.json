@@ -24,6 +24,18 @@
       "verdict": "not-applicable",
       "wp": null
     },
+    "#277": {
+      "evidence_ref": "FR-001, FR-002, FR-007 to FR-010",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Windows: a new secret file and recovery proofs can be reported durable when they are not",
+      "verdict": "in-mission",
+      "wp": "WP02"
+    },
     "#279": {
       "evidence_ref": "Merged pull request that this mission builds on (C-002).",
       "fr": null,
