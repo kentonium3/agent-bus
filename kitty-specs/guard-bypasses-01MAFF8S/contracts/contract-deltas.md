@@ -1,6 +1,6 @@
 # Contract deltas: guard-bypasses-01MAFF8S (freeze row D120, amends D107)
 
-One wire change (K-11, the lead's Q2-B ruling). Everything else is text and description only:
+One wire change (K-11, the lead's Q2-B ruling: refusal data only). Everything else is text and description only:
 
 | ID | Where | Change |
 |---|---|---|
@@ -15,4 +15,4 @@ One wire change (K-11, the lead's Q2-B ruling). Everything else is text and desc
 | K-9 | `internal/contracttest/gates/testdata/freeze-rows.txt` | D120 pin. |
 | K-10 | `schemas/local/enroll-request.schema.json` | Title path and description only. `$id` and members are unchanged. |
 
-| K-11 | `session.join` launch refusal (`state_conflict`), its catalogue text and one new slice-1 vector | After the launch proof verifies, a project or role that differs from the seat reservation is refused with `data: {project, role}`, the reservation. A bad proof stays bare. Ruled by the lead on 2026-12-22 (m-pu5z4v5gp5szap13auweg4pz3x), releasing C-002 for this change. Check the response schema's refusal data for `state_conflict` allows these members, and extend it if not. |
+| K-11 | `session.join` launch refusal (`state_conflict`), its catalogue text and two slice-1 vectors | Data is returned only when there is no `attach_handle`, the launch proof matched, and `seatPrincipal` accepted the caller. Then the scope-mismatch refusal carries the existing `refusal_data.choices` with one choice: `{number: 1, approver: "agent", label: "Join as this seat's reserved scope, <role> in <project>", command: "agent-bus enroll advance --conversation <C> --project <P> --role <R>"}`. Every other launch refusal stays bare. There is no schema change. Ruled by the lead on 2026-12-22 (m-pu5z4v5gp5szap13auweg4pz3x; shape m-8yubta3tomf9mig960xvvov7h0). One vector shows the choice on the proof-bearing form, and one shows its absence on the hosted-handle form. |

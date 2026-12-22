@@ -244,3 +244,20 @@ Revised test budget rows: FR-002 adds the project-only, launch and decline rows.
 1. **P-01:** accepted as a known limitation, with no send lock. D120's limitation names the recovery for the stranded pending join: `agent-bus session cancel --intent <J>`, or let it expire. It gives the exact command.
 2. **K-11:** use the existing `choices` member, carrying one choice with the exact `enroll advance` command. No schema change.
 3. **P-05:** confirmed as a one-line limitation.
+
+## Post-plan review, round 2 (final under the cap)
+
+Codex gpt-6.2-astra (high) returned REVISE with 3 blockers: `/tmp/claude-1000/s/114089230074/scratchpad/gb-plan-review2-out.md`. P-02 and P-05 to P-08 are resolved. K-11's `choices` shape fits `refusal_data` and the `choice` $def. At the cap, the lead ruled on all three as recommended (m-epp68ut66jxbpmlypbqlrqisfa, 2026-12-22). These take precedence over earlier text where they differ.
+
+- **P-01, test placement.** The FR-003 owning assertion is placed between the caller's earlier guard check (enroll.go) and preparation (`prepareSecret`). A name recorded there gives zero join sends. It is not placed at `published("pending")`, which runs after the locked check, inside the accepted window.
+  - D120 adds one limitation line: an acknowledgement already past its own check has the same dispatch window.
+- **P-03, launch completeness (security; the per-WP review checks it first).**
+  - **Fresh launch join:** under the store lock, before the attempt is recorded, the client writes every currently named part into the body. The server then compares all of them with the reservation.
+  - **Launch replay:** a recorded body that lacks a currently named part is refused locally, and the attempt is kept. The refusal names the exact recovery: the attempt's discard command (`agent-bus session join --attempt <A> --discard`, or whichever command the CLI reports for that attempt), then restarting attach for a fresh launch join. Repeating `enroll advance` cannot change a journaled body.
+  - The FR-002 test counts **all** `/v1/session/join` requests after the baseline, not only those that name a role.
+- **P-04, accepted; FR-005 narrowed.** A late reply that installs session S removes a request written after its join was sent. S's acknowledgement passed the guard before that name, and once S exists D107's live-session check governs later runs, so the removed request no longer guards anything.
+  - FR-005 now reads: a late reply never removes a request written after its session was replaced or ended.
+  - D120 adds one limitation line.
+  - The write-before-install ordering is a row in the FR-005 test, marked as the accepted behaviour.
+
+Plan step complete. `/spec-kitty.tasks` waits for agent-bus#314 to merge (C-004). Watch #314's D117 tests in the gate runs: `TestEnrollAdvanceFollowsTheCurrentJoin`, especially "a lost join for another role than the named one" and "a join for another role that never arrived", and `TestEnrollAdvanceNamesTheJoinItDoesNotReplay`. The guard split and #303 change what `place()` sees.
