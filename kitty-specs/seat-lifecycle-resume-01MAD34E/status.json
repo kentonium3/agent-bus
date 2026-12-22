@@ -221,7 +221,8 @@
       "last_transition_at": "2026-12-22T09:56:33.939280+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "- 2026-12-22T09:56:27Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Implemented 34e82350: OpenAwayNote (alerts.go, shared queueAlert), publication (publish.go), session_away text (messages.go); T029 guard test only. Out-of-map: membership/expiry.go AwayNotes seam and call in lapse (D-5), expiry_test.go, core/types.go (AlertEvent.Session/.Away, AwayNote), vectors work.json, work-stall.json, work-defer.json (heartbeats so no stray lapse), freeze.md D109 WP06 note and pins, contract-tests.md markers, api/reset_integration_test.go, buildgate caps (contract 1428, membership 5879, messaging 3693, manager 1864)."
+        "- 2026-12-22T09:56:27Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Implemented 34e82350: OpenAwayNote (alerts.go, shared queueAlert), publication (publish.go), session_away text (messages.go); T029 guard test only. Out-of-map: membership/expiry.go AwayNotes seam and call in lapse (D-5), expiry_test.go, core/types.go (AlertEvent.Session/.Away, AwayNote), vectors work.json, work-stall.json, work-defer.json (heartbeats so no stray lapse), freeze.md D109 WP06 note and pins, contract-tests.md markers, api/reset_integration_test.go, buildgate caps (contract 1428, membership 5879, messaging 3693, manager 1864).",
+        "Ready: 34e82350"
       ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
