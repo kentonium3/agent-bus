@@ -208,7 +208,7 @@
           ]
         },
         "at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time"},
-        "outcome": {"type": "string", "description": "For finalizing, the reason for the terminal decision, or an empty string when there is no reason. For controller_starting, prior_run:<run_id> or prior_run:none, reused on replay. For rolling_back after a refused migration, that refusal as JSON (code, data, command), with its code in code."},
+        "outcome": {"type": "string", "description": "For finalizing, the reason for the terminal decision, or an empty string when there is no reason. For controller_starting, prior_run:<run_id> or prior_run:none, reused on replay. For migrated and rolling_back after a refused migration, that refusal as JSON (code, data, command), with its code in code."},
         "code": {
           "description": "For finalizing, the terminal code. For controller_started, the restart outcome (ok or service_unverified).",
           "anyOf": [{"type": "null"}, {"$ref": "urn:agent-bus:contract:envelope:1#/properties/code"}]

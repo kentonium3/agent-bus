@@ -143,22 +143,21 @@ func applyRelease(ctx context.Context, options map[string]string, _ io.Reader) (
 
 // requireSettings refuses, before anything stops, an update whose controller
 // could not start again because its settings file is missing or invalid. A
-// store below the target format is left out: its migration writes the file.
+// store below the target format is left out: its migration writes the file. So
+// is a controller this update has already stopped.
 func (u *applySession) requireSettings() error {
 	if u.plan.TargetFormat < migrate.SettingsFormat {
 		return nil
 	}
 	var roots []string
-	if u.plan.Controller != nil && !u.needsMigration() {
+	running := func(unit suiteUpdate) bool { return u.journal == nil || unit.step("controller_stopped") == nil }
+	if u.plan.Controller != nil && !u.needsMigration() && running(u.scopedUnit()) {
 		roots = append(roots, u.busRoot)
 	}
-	for _, suite := range u.plan.Suites {
-		if suite.State == "running" && suite.Store.Format == u.plan.TargetFormat {
-			root, err := platform.FromContractPath(suite.BusRoot)
-			if err != nil {
-				return err
-			}
-			roots = append(roots, root)
+	for i := range u.plan.Suites {
+		suite := &u.plan.Suites[i]
+		if unit := u.machineUnit(suite); suite.State == "running" && suite.Store.Format == u.plan.TargetFormat && running(unit) {
+			roots = append(roots, unit.bus)
 		}
 	}
 	for _, root := range roots {
@@ -422,6 +421,10 @@ func (u *applySession) stageAndSwitch(ctx context.Context, release trustedReleas
 	}
 	if !published && len(u.plan.Suites) == 0 && !u.verifyRelease(ctx, path) {
 		return u.failStaging(contract.Refuse(contract.CodeStagingFailed))
+	}
+	// Staging, or an interruption after it, left time for a file to break.
+	if err := u.requireSettings(); err != nil {
+		return err
 	}
 	if u.plan.Controller != nil {
 		if err := u.stopOurController(ctx); err != nil {

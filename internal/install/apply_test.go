@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
@@ -762,4 +763,94 @@ func TestApplyRefusesBrokenSettingsBeforeTheStop(t *testing.T) {
 		maintenanceOK(t, os.Remove(adminsettings.Path(fixtures[1].bus)))
 		refused(t, m, options, fixtures[1].bus, contract.CodeAdminSettingsMissing, "init")
 	})
+}
+
+// Risk: a resumed update stops a healthy controller that cannot start again,
+// because its settings file broke while the update was interrupted.
+func TestResumedApplyChecksSettingsBeforeAStop(t *testing.T) {
+	pause := errors.New("installer stopped")
+	pauseAt := func(at string) func(string) error {
+		return func(point string) error {
+			if point == at {
+				return pause
+			}
+			return nil
+		}
+	}
+	resume := func(t *testing.T, m *updateManager, options map[string]string, bus string, stops int, running ...string) {
+		t.Helper()
+		maintenanceOK(t, os.WriteFile(adminsettings.Path(bus), []byte("{}"), 0600))
+		useApplyCheckpoint(t, func(string) error { return nil })
+		_, err := applyRelease(t.Context(), options, nil)
+		validatedApplyResponse(t, contract.RefusalEnvelope(applyOperation, assertReleaseRefusal(t, err, contract.CodeAdminSettingsInvalid)))
+		for _, name := range running {
+			if m.states[name] != service.Active || len(m.mutations) != stops {
+				t.Fatalf("%s is %s after %v", name, m.states[name], m.mutations)
+			}
+		}
+		maintenanceOK(t, os.Remove(adminsettings.Path(bus)))
+		settingstest.Write(t, bus, adminsettings.File{})
+		applyFixture(t, options, contract.CodeOK) // The repaired update completes.
+	}
+	t.Run("one bus", func(t *testing.T) {
+		m, f, options, _ := newServiceApply(t, storage.CurrentFormat, service.Active, "systemd")
+		settingstest.Write(t, f.bus, adminsettings.File{})
+		useApplyCheckpoint(t, pauseAt("after staged"))
+		if _, err := applyRelease(t.Context(), options, nil); !errors.Is(err, pause) {
+			t.Fatalf("apply = %v, want the interruption", err)
+		}
+		resume(t, m, options, f.bus, 0, f.name)
+	})
+	// The second bus breaks, before any stop or after the first one's.
+	for at, stops := range map[string]int{"after staged": 0, "after controller_stopped": 2} {
+		t.Run("every bus "+at, func(t *testing.T) {
+			root, m, fixtures := machineFixtures(t, "systemd")
+			machineStatusFixture(t, fixtures[0], "test-suite-one-operator")
+			machineStatusFixture(t, fixtures[1], "test-suite-two-operator")
+			options, _ := rollbackApplyOptions(t, root, "", "1.0.0", storage.CurrentFormat)
+			useApplyCheckpoint(t, pauseAt(at))
+			if _, err := applyRelease(t.Context(), options, nil); !errors.Is(err, pause) {
+				t.Fatalf("apply = %v, want the interruption", err)
+			}
+			running := []string{fixtures[1].name}
+			if stops == 0 {
+				running = append(running, fixtures[0].name)
+			}
+			resume(t, m, options, fixtures[1].bus, stops, running...)
+		})
+	}
+}
+
+// Risk: the migration commits a prefix and refuses, the installer dies before
+// the rollback begins, and the resumed update no longer says why it went back.
+func TestResumedApplyReportsThePartialMigrationRefusal(t *testing.T) {
+	bus := applyStore(t, 1)
+	options, _ := approvedApply(t, bus)
+	refusal := contract.Refuse(contract.CodeRecordCorrupt).WithData(map[string]any{"bucket": "governance", "family": "policies"})
+	useApplyChild(t, func(ctx context.Context, exe string, args ...string) ([]byte, error) {
+		if args[2] == "--root" {
+			if _, err := migrate.MigrateContext(ctx, bus, 2, filepath.Join(bus, "snapshots")); err != nil {
+				return nil, err
+			}
+			return contract.RefusalEnvelope("controller.migrate", refusal), errors.New("exit status 2")
+		}
+		return applyFixtureChild(ctx, exe, args...)
+	})
+	stop := errors.New("installer stopped")
+	useApplyCheckpoint(t, func(point string) error {
+		if point == "after migrated" {
+			return stop
+		}
+		return nil
+	})
+	if _, err := applyRelease(t.Context(), options, nil); !errors.Is(err, stop) {
+		t.Fatalf("apply = %v, want the interruption", err)
+	}
+	useApplyCheckpoint(t, func(string) error { return nil })
+	raw := contract.RefusalEnvelope(applyOperation, applyRollbackAttempt(t, options, contract.CodePostSwitchCheckFailed))
+	validatedApplyResponse(t, raw)
+	if want := `"migration":{"code":"record_corrupt","data":{"bucket":"governance","family":"policies"}`; !strings.Contains(string(raw), want) {
+		t.Fatalf("reply %s lacks %s", raw, want)
+	}
+	validatedApplyJournal(t, options["install-root"], contract.CodePostSwitchCheckFailed)
 }

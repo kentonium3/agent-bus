@@ -160,10 +160,21 @@ func (u *applySession) migrateStore(ctx context.Context) (bool, error) {
 		evidence = ambiguousMigration(pre, u.plan.TargetFormat)
 	}
 	u.journal.Migration = &evidence
-	if err := u.saveStep(journalStep{Name: "migrated"}); err != nil {
+	step, err := u.withRefusal(journalStep{Name: "migrated"})
+	if err != nil {
 		return false, err
 	}
-	return healthy, nil
+	return healthy, u.saveStep(step)
+}
+
+// withRefusal records the refusal of this run's migrate child in step.
+func (u *applySession) withRefusal(step journalStep) (journalStep, error) {
+	if u.refused == nil {
+		return step, nil
+	}
+	raw, err := json.Marshal(u.refused)
+	step.Code, step.Outcome = &u.refused.Code, string(raw)
+	return step, err
 }
 
 type migrationRefusal struct {

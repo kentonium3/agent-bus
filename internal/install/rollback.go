@@ -2,7 +2,6 @@ package install
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -64,13 +63,12 @@ func (u *applySession) rollbackIntent(direction string, from releaseRef, to *rel
 		}
 		return nil
 	}
-	step := journalStep{Name: "rolling_back", Direction: direction, Case: mode, From: &from.ReleaseID, To: target}
-	if u.refused != nil {
-		raw, err := json.Marshal(u.refused)
-		if err != nil {
-			return err
-		}
-		step.Code, step.Outcome = &u.refused.Code, string(raw)
+	step, err := u.withRefusal(journalStep{Name: "rolling_back", Direction: direction, Case: mode, From: &from.ReleaseID, To: target})
+	if err != nil {
+		return err
+	}
+	if migrated := u.step("migrated"); migrated != nil {
+		step.Code, step.Outcome = migrated.Code, migrated.Outcome // A resumed run has no child of its own.
 	}
 	return u.saveStep(step)
 }
