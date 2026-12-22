@@ -10,11 +10,21 @@ func TestCatalogueCodes(t *testing.T) {
 	expected := []Code{CodeOK, CodeUnchanged, CodeUsageInvalid, CodeRequestInvalid, CodeRequestTooLarge, CodeVersionUnsupported, CodeMethodNotAllowed, CodeUnsupported, CodeConfirmationRequired, CodeInterrupted, CodeCredentialMissing, CodeInsecureEndpoint, CodeUnauthenticated, CodeSessionExpired, CodeForbidden, CodeNotMember, CodeRootNotFound, CodeNotFound, CodeStateConflict, CodeRetryKeyReused, CodeBusy, CodeRecipientUnknown, CodeRoleVacant, CodeReplyTargetInvalid, CodeApprovalStale, CodeAcknowledgementRequired, CodePrerequisiteMissing, CodeDisabled, CodeUnsafeLocation, CodeRecordCorrupt, CodeMigrationRequired, CodeChoiceRequired, CodeOutcomeUnknown, CodeBusUnreachable, CodeResponseInvalid, CodeRedirectRefused, CodeResponseTooLarge, CodeCouldNotCheck, CodeOperatorStopped, CodeChannelNotReady, CodeConversationHeld, CodeHandshakeTimeout, CodeChannelAnswerStale, CodeChannelAnswerNotConsumed, CodeWorkspaceUnknown, CodeWorkspaceMissing, CodeInternalError,
 		CodeRestartRequired, CodeApprovalRequired, CodeDowngradeRefused, CodeNoPreviousRelease, CodePreviousReleaseIncomplete, CodeProtectedPathUnsafe, CodeReleaseInvalid, CodeReleaseUntrusted, CodeStagingFailed, CodeStagingIOFailed, CodeUpdateIncomplete, CodePostSwitchCheckFailed, CodeRollbackUnverified, CodeSourceUnreachable, CodeServiceUnavailable, CodeServiceUnverified, CodeControllerUnmanaged,
 		CodeLeaseNotHeld, WarnScopeNotFound, WarnKindSynonym, WarnWakeNotObserved, WarnSeatStateChanged, WarnNoEligibleCandidate, WarnAcknowledgementStale, WarnWorkspaceUnverified}
-	expected = append(expected, CodeRePairRequired)
+	expected = append(expected, CodeRePairRequired, CodeAcknowledgementUnsettled)
 	slices.Sort(expected)
 	actual := slices.Sorted(maps.Keys(catalogue))
 	if !slices.Equal(expected, actual) {
 		t.Fatalf("codes = %v, want %v", actual, expected)
+	}
+}
+
+// D113 fixes the row and its text.
+func TestAcknowledgementUnsettledCatalogue(t *testing.T) {
+	row := lookup(CodeAcknowledgementUnsettled)
+	if row.Status != "refused" || row.Exit != 2 || !row.Retry || row.HTTP != nil || row.Owner != "lifecycle" ||
+		Message(CodeAcknowledgementUnsettled) != "The acknowledgement for this conversation is not finished on this machine." ||
+		NextStepText(CodeAcknowledgementUnsettled) != "Run the command if one is given. Otherwise wait. attach continues by itself." {
+		t.Errorf("unexpected acknowledgement_unsettled catalogue row: %+v", row)
 	}
 }
 

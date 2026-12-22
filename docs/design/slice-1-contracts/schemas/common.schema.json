@@ -1774,7 +1774,8 @@
                 "output_file",
                 "launch_account",
                 "workspace",
-                "enroll-request"
+                "enroll-request",
+                "attach"
               ]
             },
             "seat": {

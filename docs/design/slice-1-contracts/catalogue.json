@@ -707,6 +707,16 @@
       "owner": "lifecycle"
     },
     {
+      "code": "acknowledgement_unsettled",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": true,
+      "message": "The acknowledgement for this conversation is not finished on this machine.",
+      "next_step": "Run the command if one is given. Otherwise wait. attach continues by itself.",
+      "owner": "lifecycle"
+    },
+    {
       "code": "workspace_unknown",
       "status": "refused",
       "exit": 2,
