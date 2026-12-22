@@ -2,7 +2,7 @@
   "mission_slug": "attach-bounds-01MAD1TY",
   "mission_number": "",
   "mission_type": "software-dev",
-  "overall_verdict": "pending",
+  "overall_verdict": "pass",
   "criteria": [
     {
       "criterion_id": "FR-001",
@@ -106,13 +106,13 @@
     },
     {
       "criterion_id": "FR-011",
-      "description": "Verify FR-011 is satisfied",
+      "description": "The installed skill tells the seat to act on the reported outcome",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "internal/install/skills/agent-bus/claude.md; internal/cli TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:58.889569+00:00",
+      "notes": ""
     }
   ],
   "negative_invariants": []
