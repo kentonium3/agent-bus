@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -22,11 +23,13 @@ import (
 
 // durableSave is one real writer with a valid destination already on disk.
 // save changes the contents from before to after. read is a fresh read.
+// recover, if set, is the operator's recovery of a save that was refused.
 type durableSave struct {
 	path          string
 	before, after string
 	save          func() error
 	read          func() (string, error)
+	recover       func(*testing.T)
 }
 
 var durableSaves = []struct {
@@ -115,6 +118,7 @@ func issuedSecretSave(t *testing.T) durableSave {
 	path := filepath.Join(t.TempDir(), "registration")
 	const old = "example-registration"
 	saving := false
+	var refused Reply
 	if err := platform.WriteAtomic(path, []byte(old+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -130,9 +134,17 @@ func issuedSecretSave(t *testing.T) durableSave {
 			var stderr bytes.Buffer
 			reply, err := inv.call(context.Background(), strings.NewReader(""), &stderr, nil)
 			if err == nil && reply.Code != contract.CodeOK {
-				err = fmt.Errorf("identity issue returned %s", reply.Code)
+				refused, err = reply, fmt.Errorf("identity issue returned %s", reply.Code)
 			}
 			return err
+		},
+		recover: func(t *testing.T) {
+			t.Helper()
+			a := wpAttempt(t, f.local, refused.Raw)
+			exit, _, _ := wpMain(t, "", "identity", "issue", "--attempt", a.Ref)
+			if _, err := os.Lstat(f.local.attemptFile(a.Ref)); refused.Code != contract.CodeOutcomeUnknown || exit != 0 || !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the refused issuance returned %s, and its recovery exit %d, record error %v", refused.Code, exit, err)
+			}
 		},
 		read: func() (string, error) {
 			raw, err := platform.ReadOwnerFile(path)
@@ -211,6 +223,8 @@ func (s durableSave) requireContents(t *testing.T, want string) {
 
 // A reader that allows delete sharing lets the non-durable fallback replace
 // the file. A durable save must fail instead and leave the old contents.
+// Risk: the operator can't finish a refused issuance once the reader is gone,
+// and the secret that the bus accepted is lost.
 func TestWindowsSaveRefusesOpenDestination(t *testing.T) {
 	for _, tc := range durableSaves {
 		t.Run(tc.name, func(t *testing.T) {
@@ -229,6 +243,14 @@ func TestWindowsSaveRefusesOpenDestination(t *testing.T) {
 				t.Errorf("save gave up after %s, want at most 3s", waited)
 			}
 			s.requireContents(t, s.before)
+			if s.recover == nil {
+				return
+			}
+			if err := reader.Close(); err != nil {
+				t.Fatal(err)
+			}
+			s.recover(t)
+			s.requireContents(t, s.after)
 		})
 	}
 }

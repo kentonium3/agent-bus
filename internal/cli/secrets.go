@@ -133,7 +133,7 @@ func resolveExisting(path string) (string, error) {
 func (l *Local) checkSecretOutput(path string, recovery bool) error {
 	bad := unsafeLocation("output_file")
 	path, err := filepath.Abs(path)
-	resolved, resolveErr := resolveExisting(filepath.Dir(path))
+	resolved, resolveErr := resolveExisting(path)
 	if err != nil || resolveErr != nil {
 		return bad
 	}
@@ -144,13 +144,13 @@ func (l *Local) checkSecretOutput(path string, recovery bool) error {
 		if err != nil || resolveErr != nil || statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 			return bad
 		}
-		for _, dir := range []string{filepath.Dir(path), resolved} {
+		for _, dir := range []string{filepath.Dir(path), filepath.Dir(resolved)} {
 			for parent := ""; dir != parent; dir, parent = filepath.Dir(dir), dir {
 				info, err := os.Stat(dir)
 				if err != nil && !errors.Is(err, os.ErrNotExist) {
 					return bad
 				}
-				if dir == client || dir == real || err == nil && folder != nil && os.SameFile(folder, info) {
+				if dir == real || err == nil && folder != nil && os.SameFile(folder, info) {
 					return clientDirectory(path, recovery)
 				}
 			}

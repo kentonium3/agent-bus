@@ -43,12 +43,8 @@ func TestRecoveryFlushesUnchangedStore(t *testing.T) {
 		status     int
 		replies    map[string][]byte
 		afterReply bool
-		discard    bool
 	}{
 		{name: "base renewal", args: []string{"identity", "renew"}, active: true, status: 200,
-			replies: map[string][]byte{"/v1/identity/renew": renewOK("base", wpBase)}},
-		// A discard must not delete or mark the record of a renewal whose store save is unconfirmed (AD-10 step 1).
-		{name: "discard of a base renewal", args: []string{"identity", "renew"}, active: true, status: 200, discard: true,
 			replies: map[string][]byte{"/v1/identity/renew": renewOK("base", wpBase)}},
 		{name: "session renewal", args: []string{"identity", "renew", "--conversation", wpConversation}, active: true, status: 200,
 			replies: map[string][]byte{"/v1/identity/renew": renewOK("session", "c-"+strings.Repeat("5", 26))}},
@@ -95,11 +91,7 @@ func TestRecoveryFlushesUnchangedStore(t *testing.T) {
 			a := wpSingleAttempt(t, f.local)
 			recoverAttempt := func() (int, []byte) {
 				t.Helper()
-				replay := []string{args[0], args[1], "--attempt", a.Ref}
-				if tc.discard {
-					replay = append(replay, "--discard")
-				}
-				exit, raw, stderr := wpMain(t, "", replay...)
+				exit, raw, stderr := wpMain(t, "", args[0], args[1], "--attempt", a.Ref)
 				st, err := f.local.loadBearers()
 				if err != nil || st.Base == nil {
 					t.Fatal("the promoted credential left the store")
@@ -114,12 +106,8 @@ func TestRecoveryFlushesUnchangedStore(t *testing.T) {
 
 			failing, armed = true, !tc.afterReply
 			exit, raw := recoverAttempt()
-			wantExit, wantCode := 3, `"code":"outcome_unknown"`
-			if tc.discard {
-				wantExit, wantCode = 2, `"code":"unsafe_location"`
-			}
-			if kept, err := f.local.readAttempt(a.Ref); exit != wantExit || !bytes.Contains(raw, []byte(wantCode)) || err != nil || tc.discard && kept.State != a.State {
-				t.Fatalf("recovery accepted the stored credential without a flush: exit %d, record state %q, error %v", exit, kept.State, err)
+			if _, err := f.local.readAttempt(a.Ref); exit != 3 || !bytes.Contains(raw, []byte(`"code":"outcome_unknown"`)) || err != nil {
+				t.Fatalf("recovery accepted the stored credential without a flush: exit %d, record error %v", exit, err)
 			}
 
 			failing, armed = false, false

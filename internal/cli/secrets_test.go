@@ -226,6 +226,13 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 			}
 			return filepath.Join(link, "missing", "registration")
 		}},
+		{name: "link to a file in a client folder", path: func(t *testing.T, l *Local, outside string) string {
+			link := filepath.Join(outside, "link")
+			if err := os.Symlink(l.bearerFile(), link); err != nil {
+				t.Skip("this account can't create a symbolic link")
+			}
+			return link
+		}},
 		{name: "another letter case", path: func(t *testing.T, l *Local, _ string) string {
 			upper := filepath.Join(filepath.Dir(l.configDir), strings.ToUpper(filepath.Base(l.configDir)))
 			if _, err := os.Stat(upper); err != nil {
