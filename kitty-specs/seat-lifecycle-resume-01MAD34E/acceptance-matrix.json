@@ -136,13 +136,15 @@
     },
     {
       "criterion_id": "FR-013",
-      "description": "Verify FR-013 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "Lease expiry must return the complete resume command for the caller's conversation, and every mission-generated command must parse as its intended CLI action.",
+      "proof_type": "code_review",
+      "evidence": "join-resume-gone-cli passed in run1/vectorgate-slice1.txt:210. TestReturnedCommandsParse belongs to the passing CLI package at run1/go-test-full.txt:9. Implementation: internal/core/types.go:259, internal/membership/sessions.go:286, internal/messaging/program_read.go:49, internal/membership/resume.go:68,104, internal/messaging/messages.go:303 and internal/cli/grammar.go:40,67.",
+      "pass_fail": "deferred",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:59:12.384144+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. The expiry join correctly renders `--conversation=--help`. The enrolment, leave and away-note status commands emit `--conversation --help` for the same valid reference, which opens help; the grammar test exercises an option-like reference only for join.",
+      "deferral_reason": "Option-like conversation references: enrolment, leave and away-note status commands still render the space form (only expiry join uses --conversation=<C>). Fixed in the post-merge fix pass before the PR; the post-merge xhigh review re-verifies this FR.",
+      "deferral_follow_up": "lead ruling m-cxi9m3pa8gvpsj6izrggy80gnk: fixed in the post-merge fix pass before the PR"
     },
     {
       "criterion_id": "FR-014",
