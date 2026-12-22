@@ -384,6 +384,8 @@ to `attach-restart`, `start-attach-restart-expired` to
 | `attach-readiness-timing` | After a join from the attach workspace, readiness appears before either interval elapses, a later report stores the 4 s observation interval, and the session remains live. | `ok` | attach, OI-22, OI-39 |
 | `attach-last-notified` | After joining from the attach workspace and reopening the store, session status has the exact receipt time bound from the wake notification observation. | `ok` | attach, OI-1, OI-38 |
 
+An `attach --channel-nonce` answer that is not saved because the channel lock stays busy (`busy`, D106) has no vector. It is covered by a Go test, `TestAnswerLockDeadline` in `internal/wake`, because no harness action can hold a client lock.
+
 ## Persisted-record vectors (server stopped before every store assertion)
 
 File `vectors/store.json`, surface `store`, setup `team`.
