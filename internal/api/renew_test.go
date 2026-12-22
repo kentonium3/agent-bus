@@ -334,7 +334,7 @@ func TestWriteExpiryRollsBackOperationAndCommitsTransition(t *testing.T) {
 	before := generation(t, store)
 	req.Header.Set("Idempotency-Key", exampleKey)
 	w := respond(newHandler(store, testOrigin, clock, app), req)
-	assertRefusal(t, w, operation.Name, contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join"))
+	assertRefusal(t, w, operation.Name, contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join --conversation own-conversation"))
 	if err := store.View(func(tx *storage.Tx) error {
 		state, _, err := app.Membership.State(tx, p.SessionID)
 		if err != nil {

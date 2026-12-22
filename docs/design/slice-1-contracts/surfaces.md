@@ -2515,6 +2515,9 @@ machine and one client profile; it does not stop other CLI commands for `C`
    `{"code": <catalogue code>, "message": <catalogue message>, "next_step":
    <next step text>}`, all strings like every channel meta value, and
    writes one stderr line `agent-bus: <code>: <message> Next: <next_step>`.
+   2026-12-22, seat-lifecycle-resume WP09 (K-11): `next_step` is the bus's
+   `next_step.command`, unchanged, when the refusal that ended attach gave
+   one, and the catalogue next step text otherwise.
 
 ## Local operations
 

@@ -253,3 +253,12 @@ func InactiveSeconds(e Expiry, found bool) int {
 	}
 	return e.StallInactiveSeconds
 }
+
+// JoinCommand is the session_expired next step. A reference that starts with
+// "-" is attached with "=", so the CLI reads it as the value, not an option.
+func JoinCommand(conversation string) string {
+	if conversation != "" && conversation[0] == '-' {
+		return "agent-bus session join --conversation=" + conversation
+	}
+	return "agent-bus session join --conversation " + conversation
+}

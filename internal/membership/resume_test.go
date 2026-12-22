@@ -69,6 +69,7 @@ func requireSessionRetired(t *testing.T, err error, role string, fresh bool) {
 	t.Helper()
 	r := requireRefusal(t, err, contract.CodeNotMember, true)
 	data, _ := r.Data.(map[string]any)
+	// Parsed by cli TestReturnedCommandsParse (the session_retired row).
 	want := "agent-bus enroll advance --conversation " + exampleConversation + " --project " + exampleProject + " --role " + role
 	if _, hinted := data["fresh_conversation"]; data["reason"] != "session_retired" || hinted != fresh || len(data) != 1+btoi(fresh) || r.Command != want {
 		t.Fatalf("refusal data = %#v, command = %q; want session_retired (fresh %t) and %q", r.Data, r.Command, fresh, want)
@@ -216,7 +217,8 @@ func TestResumeDecisionOrder(t *testing.T) {
 				t.Fatalf("resumed session = %#v, swaps %d", view, swaps)
 			}
 			// The resumed session holds its conversation again: a fresh
-			// base-bearer join there is refused with the leave command.
+			// base-bearer join there is refused with the leave command
+			// (parsed by cli TestReturnedCommandsParse, the live-holder row).
 			fresh := joinRequest("lead")
 			fresh["bearer_sha256"] = exampleJoinHash
 			_, err = callMembership(t, store, base, c.at, s.join, fresh)
@@ -598,6 +600,24 @@ func TestGoneClauseSeesSessionDisplacedFromTheIndex(t *testing.T) {
 	mustView(t, store, func(tx *storage.Tx) error {
 		if r := readSession(t, s, tx, successor); r.State != "gone" || r.Incarnation != 1 {
 			t.Fatalf("successor = %#v", r)
+		}
+		return nil
+	})
+}
+
+// Risk (WP09 review, agent-bus#258): a conversation reference that looks like
+// an option ("--help" fits the pattern) makes the returned join command show
+// help or fail to parse. Such a reference is attached with "=" (parsed by cli
+// TestReturnedCommandsParse, the option-like session_expired row).
+func TestExpiredCommandOptionLikeConversation(t *testing.T) {
+	s, store, base := joinStore(t)
+	s.deps.Credentials.(*fakeCredentials).BaseRevokedFunc = func(*storage.Tx, string) (bool, error) { return false, nil }
+	retired := exampleTime.Add(time.Hour)
+	id := seedResumeSession(t, s, store, 1, base.AgentID, "worker", "--help", "retired", "rule", retired)
+	mustView(t, store, func(tx *storage.Tx) error {
+		_, _, err := s.Authorize(tx, id, retired.Add(time.Hour), FirstAdmission)
+		if r := requireRefusal(t, err, contract.CodeSessionExpired, true); r.Command != "agent-bus session join --conversation=--help" {
+			t.Fatalf("command = %q", r.Command)
 		}
 		return nil
 	})

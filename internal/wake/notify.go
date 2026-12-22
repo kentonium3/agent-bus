@@ -22,7 +22,7 @@ type deliveryCandidate struct {
 }
 
 // A false complete result means the peer write failed.
-func (s *supervisor) notifyPending(ctx context.Context, session string, programs []deliveryCandidate, ids []string, presented map[string]bool, reminder string) (notified bool, code contract.Code, complete bool) {
+func (s *supervisor) notifyPending(ctx context.Context, session string, programs []deliveryCandidate, ids []string, presented map[string]bool, reminder string) (notified bool, end terminal, complete bool) {
 	// A project hint follows any program events from the same poll.
 	for _, candidate := range programs {
 		// Program access can change after the inbox scan.
@@ -30,14 +30,14 @@ func (s *supervisor) notifyPending(ctx context.Context, session string, programs
 			Query: map[string]string{"after": strconv.FormatInt(candidate.sequence-1, 10), "limit": "1", "wait_seconds": "0"}})
 		code := codeOf(reply, err)
 		if err != nil || sessionFailure(code) {
-			return notified, code, true
+			return notified, stopped(reply, err), true
 		}
 		if code != contract.CodeOK {
 			continue
 		}
 		var page readPage
 		if json.Unmarshal(reply.Data, &page) != nil {
-			return notified, contract.CodeResponseInvalid, true
+			return notified, terminal{code: contract.CodeResponseInvalid}, true
 		}
 		if len(page.Items) == 0 || page.Items[0].Delivery.ID != candidate.id || page.Items[0].Delivery.Consumption != "pending" {
 			continue
@@ -52,25 +52,25 @@ func (s *supervisor) notifyPending(ctx context.Context, session string, programs
 		written := s.peer.notify(ctx, content, map[string]string{"decision_id": decision, "delivery": candidate.id})
 		finish(written)
 		if !written {
-			return notified, contract.CodeOK, false
+			return notified, terminal{code: contract.CodeOK}, false
 		}
 		presented[candidate.id] = true
 		notified = true
 	}
 	if len(ids) == 0 {
-		return notified, contract.CodeOK, true
+		return notified, terminal{code: contract.CodeOK}, true
 	}
 	hint := "agent-bus: new deliveries are pending; run agent-bus message read."
 	if reminder != "" {
 		hint += "\n" + reminder
 	}
 	if !s.peer.notify(ctx, hint, map[string]string{"deliveries": strings.Join(ids, ",")}) {
-		return notified, contract.CodeOK, false
+		return notified, terminal{code: contract.CodeOK}, false
 	}
 	for _, id := range ids {
 		s.hinted[id] = true
 	}
-	return true, contract.CodeOK, true
+	return true, terminal{code: contract.CodeOK}, true
 }
 
 type notifyPreferences struct {
@@ -108,20 +108,21 @@ type preferenceCache struct {
 	episode bool
 }
 
-func (s *supervisor) readWakeStatus(ctx context.Context, session string) (ownWakeStatus, contract.Code) {
+func (s *supervisor) readWakeStatus(ctx context.Context, session string) (ownWakeStatus, terminal) {
 	reply, err := s.client.Call(ctx, cli.Request{Operation: "wake.status", Conversation: s.conversation})
-	if code := codeOf(reply, err); code != contract.CodeOK {
-		return ownWakeStatus{}, code
+	if end := stopped(reply, err); end.code != contract.CodeOK {
+		return ownWakeStatus{}, end
 	}
 	var result struct{ Sessions []ownWakeStatus }
 	if json.Unmarshal(reply.Data, &result) != nil || len(result.Sessions) != 1 || result.Sessions[0].Session != session {
-		return ownWakeStatus{}, contract.CodeResponseInvalid
+		return ownWakeStatus{}, terminal{code: contract.CodeResponseInvalid}
 	}
-	return result.Sessions[0], contract.CodeOK
+	return result.Sessions[0], terminal{code: contract.CodeOK}
 }
 
-func (c *preferenceCache) read(ctx context.Context, s *supervisor, session string) (ownWakeStatus, contract.Code) {
-	status, code := s.readWakeStatus(ctx, session)
+func (c *preferenceCache) read(ctx context.Context, s *supervisor, session string) (ownWakeStatus, terminal) {
+	status, end := s.readWakeStatus(ctx, session)
+	code := end.code
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if code == contract.CodeOK {
@@ -135,15 +136,15 @@ func (c *preferenceCache) read(ctx context.Context, s *supervisor, session strin
 			status.Preferences = c.last
 		}
 	}
-	return status, code
+	return status, end
 }
 
 func (s *supervisor) printWakesFor(ctx context.Context, session string, preferences *preferenceCache) {
 	if s.wakesForPrinted {
 		return
 	}
-	status, code := preferences.read(ctx, s, session)
-	if code == contract.CodeOK && ctx.Err() == nil {
+	status, end := preferences.read(ctx, s, session)
+	if end.code == contract.CodeOK && ctx.Err() == nil {
 		// Re-encode the raw object so even a pretty-printed reply occupies one line.
 		data, err := json.Marshal(status.WakesFor)
 		if err == nil {

@@ -27,7 +27,7 @@ Surface `http`, default setup `team`.
 | `wake-status-lead` | Current lead can list the project and read a same-project peer. | `ok` | FR-006, B9 |
 | `wake-status-operator` | Operator can select a session or project and receives not_found for a mismatched pair. | `ok`, `not_found`, `request_invalid` | FR-006, B9 |
 | `wake-status-malformed` | Invalid ids name the field in request_invalid. | `request_invalid` | FR-006, B9 |
-| `wake-status-expired` | Past the away hold, a gone caller must recover its session before reading preferences; the next step is the join command naming its conversation. Expected red until WP09 (command). | `session_expired` | FR-006, CS-HTTP, D109 |
+| `wake-status-expired` | Past the away hold, a gone caller must recover its session before reading preferences; the next step is the join command naming its conversation. | `session_expired` | FR-006, CS-HTTP, D109 |
 | `wake-status-busy` | The dual-bearer read uses its shared authentication lockout. | `unauthenticated`, `busy` | CS-HTTP |
 
 ## Wake self read
@@ -38,7 +38,7 @@ Surface `http`, default setup `team`.
 |---|---|---|---|
 | `wake-self-own` | The caller reads its own presence and wake readiness. | `ok` | status-line, B9 |
 | `wake-self-selector` | No selector exists: a live peer's session id and a missing one are refused identically. | `request_invalid` | status-line, B9 |
-| `wake-self-expired` | A caller past its away hold is refused and must join again with the command naming its conversation. Expected red until WP09 (command). | `session_expired` | status-line, CS-HTTP, D109 |
+| `wake-self-expired` | A caller past its away hold is refused and must join again with the command naming its conversation. | `session_expired` | status-line, CS-HTTP, D109 |
 | `wake-self-departed` | A caller that has left the project is refused. | `not_member` | status-line, CS-HTTP |
 | `wake-self-busy` | The session read uses its agent-class authentication lockout. | `unauthenticated`, `busy` | CS-HTTP |
 
@@ -49,7 +49,7 @@ File `vectors/lease-away.json`, surface `http`, default setup `team`. These two 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `lx-away-return-pure-read` | The pure wake self read returns an away session in place: same session, incarnation and credential (risk: a pure read cannot resume). | `ok` | status-line, SM-session, D109 |
-| `lx-away-overdue-pure-read` | A pure read that meets an overdue stored-live row applies every due transition first, each at its own time (risk: an overdue live row is misjudged, or retirement is dated from the request). Expected red until WP09 (command). | `ok`, `session_expired` | status-line, SM-session, D109 |
+| `lx-away-overdue-pure-read` | A pure read that meets an overdue stored-live row applies every due transition first, each at its own time (risk: an overdue live row is misjudged, or retirement is dated from the request). | `ok`, `session_expired` | status-line, SM-session, D109 |
 
 ## Wake commands and CLI transport
 
