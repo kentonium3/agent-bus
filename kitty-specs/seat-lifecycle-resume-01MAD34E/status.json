@@ -211,7 +211,7 @@
     },
     "WP06": {
       "actor": "codex",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -222,9 +222,11 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T09:56:27Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Implemented 34e82350: OpenAwayNote (alerts.go, shared queueAlert), publication (publish.go), session_away text (messages.go); T029 guard test only. Out-of-map: membership/expiry.go AwayNotes seam and call in lapse (D-5), expiry_test.go, core/types.go (AlertEvent.Session/.Away, AwayNote), vectors work.json, work-stall.json, work-defer.json (heartbeats so no stray lapse), freeze.md D109 WP06 note and pins, contract-tests.md markers, api/reset_integration_test.go, buildgate caps (contract 1428, membership 5879, messaging 3693, manager 1864).",
-        "Ready: 34e82350"
+        "Ready: 34e82350",
+        "Round 1: Codex gpt-6.2-astra (high) REJECT on 1 should-fix (paired request-id assertion); reviewer-renata on Claude Opus 5.5 APPROVE (4 notes). Orchestrator takes the should-fix (WP02 carried item)."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP06-away-note/review-cycle-1.md",
         "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP06-away-note/review-cycle-1.md",
@@ -232,13 +234,13 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 1108866,
-      "shell_pid_created_at": "1797926799.52",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T026": "done",
-        "T027": "done",
-        "T028": "done",
-        "T029": "done"
+        "T026": "planned",
+        "T027": "planned",
+        "T028": "planned",
+        "T029": "planned"
       }
     },
     "WP07": {
