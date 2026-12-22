@@ -175,7 +175,7 @@
     },
     "WP05": {
       "actor": "codex",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -189,7 +189,8 @@
         "Ready: 3b906ff8",
         "Round 1: Codex gpt-6.2-astra (high) REJECT (2 blockers, 1 should-fix: unswept lapsed worker treated as live in role sends, retained-alert publication, pending groups); reviewer-renata on Claude Opus 5.5 APPROVE with 4 notes. Orchestrator takes the Codex findings.",
         "- 2026-12-22T08:56:49Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1285313 – Round 2 (389bdc64): LiveInRole judges effective state at tx time (presence.go, out of map); WorkStallState and PendingBefore observe the holder at tx time via observed() (inactive.go, pending.go), so publish.go and messages.go are untouched; sweeper/catch-up transactions keep stored state via a Due scratch mark (stall.go). Tests: TestLiveInRoleJudgesTheTransactionTime, TestUnsweptLapsedWorkerIsNotLive, TestStallStateObservesTheHolderAtTheTransactionTime, TestHeldSweepPublishesAStallBeforeTheLapse. Out-of-map: presence.go(+test), api/unswept_lapse_test.go, buildgate caps (membership 5882, messaging 3785).",
-        "Round 2 ready: 389bdc64"
+        "Round 2 ready: 389bdc64",
+        "Approved at 389bdc64. Round 1: Codex gpt-6.2-astra (high) REJECT (2 blockers, 1 should-fix); reviewer-renata on Claude Opus 5.5 APPROVE with notes; orchestrator took the Codex findings. Round 2 confirmation: Codex gpt-6.2-astra (high) APPROVE, 2026-12-22. Implementer Claude Fable 5.2. Note for WP10 or the doc owner: surfaces.md episode_seq increments should name the lapse that ends an active inactive stall."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
