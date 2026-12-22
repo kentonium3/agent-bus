@@ -504,7 +504,7 @@ func TestTimerOnlyRepublishKeepsStandingAndNotifiesNoOne(t *testing.T) {
 		t.Helper()
 		if err := store.View(func(tx *storage.Tx) error {
 			for role, session := range sessions {
-				current, err := members.Current(tx, session)
+				current, _, err := members.EffectiveStanding(tx, session)
 				if err != nil {
 					return err
 				}

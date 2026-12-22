@@ -101,10 +101,6 @@ func TestEffectiveStanding(t *testing.T) {
 				if !reflect.DeepEqual(grants, tc.grants) || (err != nil) != tc.unwired {
 					t.Fatalf("session grants = %#v, %v", grants, err)
 				}
-				current, err = s.Current(tx, id)
-				if current != tc.current || (err != nil) != tc.unwired {
-					t.Fatalf("current = %t, %v", current, err)
-				}
 				return nil
 			})
 		})

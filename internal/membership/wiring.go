@@ -24,11 +24,6 @@ func (s *Service) GovernanceScope(tx *storage.Tx, id string) (project, role, bas
 	return r.Project, r.Role, agent.Base, true, nil
 }
 
-func (s *Service) Current(tx *storage.Tx, sessionID string) (bool, error) {
-	current, _, err := s.EffectiveStanding(tx, sessionID)
-	return current, err
-}
-
 func (s *Service) EffectiveStanding(tx *storage.Tx, sessionID string) (current bool, grants []string, err error) {
 	policy, ok, err := s.sessionPolicy(tx, sessionID)
 	if err != nil || !ok {
