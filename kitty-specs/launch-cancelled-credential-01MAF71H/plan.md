@@ -118,6 +118,10 @@ The text in [contracts/launch-join-refusal.md](contracts/launch-join-refusal.md)
 
 The state in the open-join tests can't be made through the fixed server, so the tests write it to the store.
 
+## Review status
+
+The plan had two Codex rounds ([research.md](research.md), R9 and R10). No reviewer has seen the fixes for the three blockers of round 2: the rule that an open join suppresses the named refusal for every request, the place of the guard in `rejoin`, and the early check in `acknowledge`. The lead accepted the plan in this state (`m-iz1mc76759d4pxgvi1kfkiwjtu`). The review of the work package and the pre-merge review must check these three points by name.
+
 ## Project Structure
 
 ### Documentation (this mission)
