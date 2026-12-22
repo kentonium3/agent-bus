@@ -294,6 +294,44 @@ func TestTerminalRecordedConversation(t *testing.T) {
 	}
 }
 
+// Risk guarded (round 7): "absent" from the terminal probe is not proof while
+// the seat's session is live. A tmux socket file can vanish while tmux and the
+// provider run on, and an explicit stop ends even a current lease. So a start
+// stops nothing for a live session and sends the operator to the seat status.
+// Without a live session it still releases the dead launch and goes on.
+func TestStartKeepsLiveSessionOnAbsentProbe(t *testing.T) {
+	for _, session := range []string{"working", "idle", "away"} {
+		bus := newSeatBus(t, "terminal")
+		dispatched := detachedChild(t)
+		bus.run("start", "--seat", "desk", "--new", "--json")
+		if len(*dispatched) != 1 {
+			t.Fatalf("the first start dispatched %d times", len(*dispatched))
+		}
+		bus.reserve("ready")
+		bus.view["session_state"], bus.view["bound_session"] = session, "s-00000000000000000000000001"
+		inner := invokeSeatChild
+		invokeSeatChild = func(child launcher.Child, ctx context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+			if mode == "--probe" || mode == "--stop" { // The socket file is gone.
+				return launcher.ChildResult{Process: launcher.Absent}
+			}
+			return inner(child, ctx, mode, input)
+		}
+		started := len(bus.starts)
+		exit, stdout := bus.run("start", "--seat", "desk", "--json")
+		invokeSeatChild = inner
+		if session == "away" { // The control: the round-3 release still happens, and the start goes on.
+			if len(bus.stops) != 1 || bus.stops[0]["process"] != "absent" || len(bus.starts) == started || bus.starts[started]["mode"] != "resume" {
+				t.Fatalf("%s: exit %d, stops %v, starts %d (was %d), dispatched %d, output %s", session, exit, bus.stops, len(bus.starts), started, len(*dispatched), stdout)
+			}
+			continue
+		}
+		if exit == 0 || len(bus.stops) != 0 || len(bus.starts) != started || len(*dispatched) != 1 || bus.view["reservation"] == nil || bus.view["state"] != "ready" ||
+			!strings.Contains(stdout, `"code":"could_not_check"`) || !strings.Contains(stdout, `"command":"agent-bus seat status --seat desk"`) {
+			t.Fatalf("%s: exit %d, stops %v, starts %d (was %d), dispatched %d, seat %v, output %s", session, exit, bus.stops, len(bus.starts), started, len(*dispatched), bus.view["state"], stdout)
+		}
+	}
+}
+
 // Risk guarded (round 5, F8): a completed terminal journal must name its boot,
 // or a reboot can never prove its provider gone. Where the boot cannot be
 // read, the start refuses before it reserves, proves or journals anything.

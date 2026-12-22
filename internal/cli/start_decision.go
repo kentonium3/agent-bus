@@ -160,6 +160,11 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			}
 			return nil, alreadyRunning(view), nil
 		case "completed_dispatch_absent":
+			if view.Session == "idle" || view.Session == "working" {
+				// A live session outweighs an absent probe (a tmux socket file can
+				// vanish), and an explicit stop would end even a current lease.
+				return nil, Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).WithCommand("agent-bus seat status --seat " + seat)
+			}
 			stop := writeCommand{Request: Request{Operation: "session.stop", Root: w.Request.Root}, Stderr: w.Stderr,
 				Options: map[string]string{"seat": seat, "launch": view.Launch.ID, "epoch": strconv.Itoa(view.Epoch)}}
 			if reply, err := c.seatWrite(ctx, stop); err != nil || reply.Code != contract.CodeOK {
