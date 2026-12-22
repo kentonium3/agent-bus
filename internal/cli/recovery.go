@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"sync"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -217,8 +218,28 @@ func (c *Client) discardAttempt(a *attemptRecord) (marked bool, err error) {
 	if err := c.writeRecord(a, "discarded"); err != nil {
 		return false, err
 	}
-	// 3. Drop the pending entry.
-	if err := l.mutateBearers(func(st *bearerStore) (bool, error) { return st.dropPending(a.Ref), nil }); err != nil {
+	// 3. Drop the pending entry. An entry with an intent is a join that waits
+	// for approval, so it stays unless its credential is also kept by another
+	// entry with an intent or by the conversation's stored session.
+	if err := l.mutateBearers(func(st *bearerStore) (bool, error) {
+		p := st.pending(a.Ref)
+		if p == nil {
+			return false, nil
+		}
+		if p.Intent != nil {
+			held := slices.ContainsFunc(st.Pending, func(other pendingEntry) bool {
+				return other.Attempt != p.Attempt && other.Intent != nil && other.Bearer == p.Bearer
+			})
+			if p.ConversationRef != nil && !held {
+				session, _ := st.sessionFor(*p.ConversationRef)
+				held = session.Bearer == p.Bearer
+			}
+			if !held {
+				return false, nil
+			}
+		}
+		return st.dropPending(a.Ref), nil
+	}); err != nil {
 		return true, err
 	}
 	// 4. Delete the record. If only the confirmation fails, a record that
