@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -1458,8 +1459,29 @@ func TestAttachWaitHoldsNoSecret(t *testing.T) {
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("attach directory: %v, %v, want the lock and the wait file", entries, err)
 	}
+	locks := 0
 	for _, entry := range entries {
-		raw, err := os.ReadFile(filepath.Join(filepath.Dir(waitPath(f.local)), entry.Name()))
+		file, err := os.Open(filepath.Join(filepath.Dir(waitPath(f.local)), entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		// attach holds its lock here, and Windows lets no other handle read a
+		// locked file. The lock file is meant to be empty, so its size shows
+		// that it holds no secret. The size is asked of the open file, because
+		// a directory listing on Windows can give an old one.
+		if entry.Name() == wpConversation+".lock" {
+			locks++
+			info, err := file.Stat()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if info.Size() != 0 {
+				t.Fatalf("%s holds %d bytes, want an empty lock file", entry.Name(), info.Size())
+			}
+			continue
+		}
+		raw, err := io.ReadAll(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1468,6 +1490,9 @@ func TestAttachWaitHoldsNoSecret(t *testing.T) {
 				t.Fatalf("%s holds the planted %s", entry.Name(), waitSecretKinds[i])
 			}
 		}
+	}
+	if locks != 1 {
+		t.Fatalf("%d lock files in the attach directory, want 1", locks)
 	}
 }
 

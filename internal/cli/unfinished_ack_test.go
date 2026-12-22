@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -518,13 +519,23 @@ func TestUnfinishedAcknowledgementWritesNothing(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			info, err := d.Info()
+			// The mode and the time are asked of the open file or directory and
+			// not taken from the listing (d.Info). On Windows a listing can give
+			// a directory's old time and the new one later, which reads as a
+			// change no lookup made. The listing still gives the kind of entry,
+			// so a link put in place of a file is seen.
+			file, err := os.Open(path)
 			if err != nil {
 				return err
 			}
-			seen[path] = info.Mode().String() + " " + info.ModTime().String()
+			defer file.Close()
+			info, err := file.Stat()
+			if err != nil {
+				return err
+			}
+			seen[path] = d.Type().String() + " " + info.Mode().String() + " " + info.ModTime().String()
 			if !d.IsDir() {
-				raw, err := os.ReadFile(path)
+				raw, err := io.ReadAll(file)
 				seen[path] += " " + string(raw)
 				return err
 			}

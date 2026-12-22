@@ -273,8 +273,25 @@ func (f *attachAcceptance) plantProof() {
 	})
 	attachMust(f.t, err)
 	path := f.statePath("attempts", "exampleproof.json")
-	attachMust(f.t, os.MkdirAll(filepath.Dir(path), 0700))
+	attachMust(f.t, ownerOnlyDirs(filepath.Dir(path)))
 	attachMust(f.t, platform.WriteAtomic(path, raw, 0600))
+}
+
+// ownerOnlyDirs makes path and its missing parents the way the client makes
+// its own directories: owner-only. os.MkdirAll won't do. On Windows its
+// directory inherits the access list of its parent, and the client refuses
+// that directory as unsafe. A directory that exists is left as it is.
+func ownerOnlyDirs(path string) error {
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := ownerOnlyDirs(filepath.Dir(path)); err != nil {
+		return err
+	}
+	if err := platform.CreateOwnerOnlyDir(path); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	return nil
 }
 
 // waitRecord is the wait file as attach wrote it, read by the field names of
@@ -559,7 +576,7 @@ func (f *attachAcceptance) holdSave(reply func()) (release func()) {
 		f.t.Fatal("the credential lock is held before the reply is released")
 	}
 	path := f.statePath("channel", attachConversation+".nonce.lock")
-	attachMust(f.t, os.MkdirAll(filepath.Dir(path), 0700))
+	attachMust(f.t, ownerOnlyDirs(filepath.Dir(path)))
 	unlock, err := platform.Lock(path)
 	attachMust(f.t, err)
 	release = sync.OnceFunc(func() { _ = unlock() })
