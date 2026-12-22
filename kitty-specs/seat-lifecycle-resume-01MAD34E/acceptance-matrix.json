@@ -36,13 +36,13 @@
     },
     {
       "criterion_id": "FR-004",
-      "description": "Verify FR-004 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "At the hold deadline, a still-away session becomes gone, its leased claims stall, pending assignments raise the gone alarm, and its bound seat becomes uncertain.",
+      "proof_type": "vector",
+      "evidence": "lx-away-hold-boundary, lx-away-restart and work-away-no-alarm passed in run1/vectorgate-slice1.txt:230\u2013231,376. sr-release-uncertain passed in run1/vectorgate-slice4.txt:72. Implementation: internal/membership/expiry.go:133,223,240,245,249 and internal/membership/seat_evidence.go:170.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:58:53.265466+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. The boundary vector places a request exactly at held_until. The work vector checks both sides of that deadline on the same deliveries, and the seated vector independently checks when the seat becomes uncertain."
     },
     {
       "criterion_id": "FR-005",
