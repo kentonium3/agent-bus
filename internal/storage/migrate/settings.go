@@ -257,13 +257,15 @@ func moveSettingsAside(root string) error {
 
 // settingsInPlace is the last check before the store leaves format 6: the
 // settings file is still owner-only and holds data. An editor takes no lock, so
-// a change in the instant after this check goes undetected. The caller reports
-// the refusal as the step's own, and a rerun publishes the file again.
-func settingsInPlace(root string, data []byte) error {
-	if found, err := platform.ReadOwnerFile(adminsettings.Path(root)); err != nil || !bytes.Equal(found, data) {
-		return contract.Refuse(contract.CodeStateConflict)
+// a change in the instant after this check goes undetected. The refusal names
+// the file and the command to run again, which publishes the file anew.
+func settingsInPlace(root string, data []byte, path string, step Step) error {
+	if found, err := platform.ReadOwnerFile(adminsettings.Path(root)); err == nil && bytes.Equal(found, data) {
+		return nil
 	}
-	return nil
+	return adminsettings.WithCommand(contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{
+		"from_version": step.From, "to_version": step.To, "step": step.Name, "path": path,
+	}), adminsettings.CommandLine("agent-bus", "controller", "migrate", "--root", root))
 }
 
 func digestHex(data []byte) string {

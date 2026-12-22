@@ -2,22 +2,27 @@ package migrate
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 func values(change map[string]int) adminsettings.Values {
@@ -232,37 +237,102 @@ func TestSupersededFilesAreNeverReplacedOrDeleted(t *testing.T) {
 }
 
 // Risk: the admin's editor replaces the settings file while the migration runs,
-// and the store moves to format 7 on values that nobody checked against it.
+// and the store moves to format 7 on values that nobody checked against it; or
+// the refusal does not say which file changed and how to go on.
 func TestMigrationRefusesSettingsChangedBeforeTheCommit(t *testing.T) {
-	for name, change := range map[string]func(path string) error{
-		"edited":   func(path string) error { return os.WriteFile(path, []byte("{}"), 0600) },
-		"removed":  os.Remove,
-		"unsafe":   func(path string) error { return os.Chmod(path, 0644) },
-		"replaced": func(path string) error { return errors.Join(os.Remove(path), os.Mkdir(path, 0700)) },
+	edit := func(path string) error { return os.WriteFile(path, []byte("{}"), 0600) }
+	for _, tc := range []struct {
+		name, bus string
+		change    func(path string) error
+	}{
+		{"edited", "bus", edit},
+		{"removed", "an example's bus", os.Remove},
+		{"unsafe", "bus", func(path string) error { return os.Chmod(path, 0644) }},
+		{"replaced", "bus", func(path string) error { return errors.Join(os.Remove(path), os.Mkdir(path, 0700)) }},
+		{"long command", filepath.Join(strings.Repeat("a", 200), strings.Repeat("b", 200)), edit},
 	} {
-		t.Run(name, func(t *testing.T) {
-			if name == "unsafe" && os.PathSeparator != '/' {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.name == "unsafe" && os.PathSeparator != '/' {
 				t.Skip("no file mode")
 			}
-			root, _ := format6Store(t)
+			fixed, _ := format6Store(t)
+			root := filepath.Join(t.TempDir(), tc.bus)
+			must(t, os.MkdirAll(filepath.Dir(root), 0700))
+			must(t, os.Rename(fixed, root))
 			derived, before, path := extracted(t, root), storeRows(t, root), adminsettings.Path(root)
-			_, err := migrate(t.Context(), root, 7, filepath.Join(root, "snapshots"), storage.CurrentFormat, registered(),
-				checkpoints{beforeCommit: func() error { return change(path) }})
-			var refused *contract.Refusal
-			if !errors.As(err, &refused) || refused.Code != contract.CodeStateConflict {
-				t.Errorf("migrate = %v, want %s", err, contract.CodeStateConflict)
+			var stdout, stderr bytes.Buffer
+			exit := cli.MainWithHandlers([]string{"controller", "migrate", "--root", root, "--json"}, nil, &stdout, &stderr,
+				cli.Handlers{"controller.migrate": func(ctx context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
+					_, err := migrate(ctx, options["root"], 7, filepath.Join(root, "snapshots"), storage.CurrentFormat, registered(),
+						checkpoints{beforeCommit: func() error { return tc.change(path) }})
+					return contract.Result{}, err
+				}})
+
+			quoted := root
+			if tc.name == "removed" { // The one root that a shell would split.
+				escape := `'\''`
+				if os.PathSeparator != '/' {
+					escape = "''"
+				}
+				quoted = "'" + strings.ReplaceAll(root, "'", escape) + "'"
 			}
+			command := "agent-bus controller migrate --root " + quoted
+			data := map[string]any{"from_version": 6, "to_version": 7, "step": "format-7", "path": platform.ToContractPath(path)}
+			next := map[string]any{"text": "Read the current state, decide, and send a new request.", "command": command}
+			if tc.name == "long command" {
+				data["command"], next["command"] = command, nil
+			}
+			want, err := json.Marshal(map[string]any{
+				"schema_version": 1, "operation": "controller.migrate", "status": "refused", "code": "state_conflict",
+				"message": "The object's current state does not allow this change.",
+				"data":    data, "next_step": next, "warnings": []any{}, "exclusions": []any{},
+			})
+			must(t, err)
+			assertMigrateReply(t, exit, stdout.Bytes(), want)
+
 			assertFormat(t, root, 6)
 			if after := storeRows(t, root); !maps.EqualFunc(after, before, bytes.Equal) {
 				t.Error("the refused migration changed the store")
 			}
-			if name == "replaced" {
-				must(t, os.Remove(path))
+			if tc.name == "replaced" {
+				// The named command refuses until the admin moves the directory.
+				_, err := Migrate(root, 7, filepath.Join(root, "snapshots"))
+				refusal(t, err, contract.CodeAdminSettingsInvalid)
+				must(t, os.Rename(path, path+".aside"))
 			}
 			if got := migrateToCurrent(t, root); got.ToVersion != 7 || !bytes.Equal(read(t, path), derived) {
 				t.Errorf("the rerun ends with %+v", got)
 			}
 		})
+	}
+}
+
+// assertMigrateReply compares a refusal of controller migrate, as the CLI
+// prints it, and checks it against both published response schemas.
+func assertMigrateReply(t *testing.T, exit int, reply, want []byte) {
+	t.Helper()
+	got, err := jsonschema.UnmarshalJSON(bytes.NewReader(reply))
+	must(t, err)
+	expected, err := jsonschema.UnmarshalJSON(bytes.NewReader(want))
+	must(t, err)
+	if exit != 2 || !reflect.DeepEqual(got, expected) {
+		t.Errorf("exit %d with\n%s\nwant exit 2 with\n%s", exit, reply, want)
+	}
+	for _, published := range []struct{ slice, id string }{{"slice-1", "1"}, {"slice-5", "2"}} {
+		compiler := jsonschema.NewCompiler()
+		for _, name := range []string{"slice-1-contracts/schemas/common", "slice-1-contracts/schemas/envelope", published.slice + "-contracts/schemas/cli/controller.migrate.response"} {
+			document, err := jsonschema.UnmarshalJSON(bytes.NewReader(read(t, "../../../docs/design/"+name+".schema.json")))
+			must(t, err)
+			must(t, compiler.AddResource(document.(map[string]any)["$id"].(string), document))
+		}
+		schema, err := compiler.Compile("urn:agent-bus:contract:cli.controller.migrate.response:" + published.id)
+		must(t, err)
+		// The exact reply too: it must be one the schema accepts.
+		for _, document := range []any{got, expected} {
+			if err := schema.Validate(document); err != nil {
+				t.Errorf("%s: %v", published.slice, err)
+			}
+		}
 	}
 }
 

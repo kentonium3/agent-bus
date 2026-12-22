@@ -2,7 +2,9 @@ package install
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -853,4 +855,42 @@ func TestResumedApplyReportsThePartialMigrationRefusal(t *testing.T) {
 		t.Fatalf("reply %s lacks %s", raw, want)
 	}
 	validatedApplyJournal(t, options["install-root"], contract.CodePostSwitchCheckFailed)
+}
+
+// Risk: the settings file changed during the migration inside an update, and
+// the update's report drops the file's path or the command that goes on. The
+// child's reply is the one TestMigrationRefusesSettingsChangedBeforeTheCommit
+// pins, and the published schema of controller migrate must accept it.
+func TestApplyReportsSettingsChangedDuringTheMigration(t *testing.T) {
+	for _, long := range []bool{false, true} {
+		t.Run(fmt.Sprintf("long=%v", long), func(t *testing.T) {
+			bus := applyStore(t, 1)
+			options, _ := approvedApply(t, bus)
+			data := map[string]any{"from_version": 6, "to_version": 7, "step": "format-7", "path": platform.ToContractPath(adminsettings.Path(bus))}
+			child := contract.Refuse(contract.CodeStateConflict).WithData(data)
+			var command any = "agent-bus controller migrate --root " + bus
+			if long {
+				data["command"], command = "agent-bus controller migrate --root /"+strings.Repeat("a", 300), nil
+			} else {
+				child = child.WithCommand(command.(string))
+			}
+			reply := contract.RefusalEnvelope("controller.migrate", child)
+			validateDocument(t, "slice-5-contracts", "urn:agent-bus:contract:cli.controller.migrate.response:2", reply)
+			useApplyChild(t, func(ctx context.Context, exe string, args ...string) ([]byte, error) {
+				if args[2] == "--root" {
+					return reply, errors.New("exit status 2")
+				}
+				return applyFixtureChild(ctx, exe, args...)
+			})
+			raw := contract.RefusalEnvelope(applyOperation, applyRollbackAttempt(t, options, contract.CodePostSwitchCheckFailed))
+			validatedApplyResponse(t, raw)
+			var got struct{ Data struct{ Migration any } }
+			maintenanceOK(t, json.Unmarshal(raw, &got))
+			want, err := json.Marshal(map[string]any{"code": "state_conflict", "data": data, "command": command})
+			maintenanceOK(t, err)
+			if report, err := json.Marshal(got.Data.Migration); err != nil || !bytes.Equal(report, want) {
+				t.Fatalf("data.migration = %s, %v; want %s", report, err, want)
+			}
+		})
+	}
 }

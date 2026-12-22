@@ -152,7 +152,7 @@ func migrate(ctx context.Context, root string, target int, snapshotDest string, 
 							return err
 						}
 					}
-					return settingsInPlace(root, data)
+					return settingsInPlace(root, data, result.AdminSettings.Path, step)
 				}
 			}
 			row, err := store.Apply(step.From, step.To, path, step.Apply, options)
@@ -160,7 +160,7 @@ func migrate(ctx context.Context, root string, target int, snapshotDest string, 
 				var rollback *storage.MigrationRollbackError
 				if errors.As(err, &rollback) {
 					var refusal *contract.Refusal
-					if errors.As(rollback.Err, &refusal) && refusal.Code != contract.CodeStateConflict {
+					if errors.As(rollback.Err, &refusal) && (refusal.Code != contract.CodeStateConflict || refusal.Data != nil) {
 						return refusal
 					}
 					return &StepError{Step: step, Err: rollback.Err}

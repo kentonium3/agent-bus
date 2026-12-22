@@ -194,6 +194,36 @@
                 },
                 {
                   "type": "object",
+                  "description": "The settings file at path changed while the migration ran, so the store stays at format 6. Running the same command again moves the changed file aside.",
+                  "properties": {
+                    "from_version": {
+                      "const": 6
+                    },
+                    "to_version": {
+                      "const": 7
+                    },
+                    "step": {
+                      "const": "format-7"
+                    },
+                    "path": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                    },
+                    "command": {
+                      "type": "string",
+                      "minLength": 301,
+                      "maxLength": 10000
+                    }
+                  },
+                  "required": [
+                    "from_version",
+                    "to_version",
+                    "step",
+                    "path"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
                   "properties": {
                     "pending": {
                       "const": "restore"
@@ -373,18 +403,28 @@
       }
     },
     {
-      "description": "An unfinished restore is a state_conflict that carries its repair command: in next_step.command, or whole in data.command when it is longer than 300 characters. The vectors pin the exact text.",
+      "description": "An unfinished restore, or a settings file changed while the migration ran, is a state_conflict that carries its repair command: in next_step.command, or whole in data.command when it is longer than 300 characters. The vectors pin the exact text for a restore.",
       "if": {
         "properties": {
           "data": {
             "type": "object",
-            "properties": {
-              "pending": {
-                "const": "restore"
+            "anyOf": [
+              {
+                "properties": {
+                  "pending": {
+                    "const": "restore"
+                  }
+                },
+                "required": [
+                  "pending"
+                ]
+              },
+              {
+                "required": [
+                  "step",
+                  "path"
+                ]
               }
-            },
-            "required": [
-              "pending"
             ]
           }
         },

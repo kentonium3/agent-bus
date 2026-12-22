@@ -2925,9 +2925,13 @@ into the settings file, complete, with the hat of the store.
   A run that was interrupted can be repeated.
 - Just before the store commits format 7, the migration checks that the file is
   still owner-only and still holds what it published. If not, it refuses
-  `state_conflict` with the step, and the store stays at format 6, so the same
-  command can be run again. An editor takes no lock: an edit in the instant
-  between that check and the commit is not detected.
+  `state_conflict` with the step and the `path` of the file, and the store stays
+  at format 6. The refusal carries the command to run again,
+  `agent-bus controller migrate --root <R>`, which moves the changed file aside
+  and publishes the derived one. Anything at `path` that is not a regular file,
+  such as a directory or a link, must be moved aside first: until then the
+  command refuses `admin_settings_invalid`. An editor takes no lock: an edit in
+  the instant between that check and the commit is not detected.
 - The step then removes the moved members from the stored roles, policies and
   programs. An acknowledgement that was current moves to the new digest of the
   same rules. One that was not current keeps its digest and stays stale. No
@@ -2952,6 +2956,10 @@ into the settings file, complete, with the hat of the store.
 | `role_owner_ambiguous` | `commitment.create` | `limit_not_one {limit}` and `occupancy_above_one {holders[]}`: at least one, each present when that condition fails | The `--owner-seat` form when a holder has a known seat, otherwise null |
 | `state_conflict` | `controller run`, `controller start`, `controller settings init`, `controller migrate` and `controller compact` while a restore is unfinished; `controller restore` when it names another snapshot | `pending: "restore"`, on these operations and this code only | The restore command, snapshot name included |
 
+- `controller migrate` also refuses `state_conflict` when the settings file
+  changed while it ran, with `from_version`, `to_version`, `step` and `path`
+  instead of `pending`; see the migration above. A command longer than 300
+  characters is whole in `data.command`.
 - Start refusals exit 2. The first two codes are local. Only
   `admin_setting_in_export` and `role_owner_ambiguous` are sent by the server.
 - A start checks in this order: an unfinished restore, then a store below
