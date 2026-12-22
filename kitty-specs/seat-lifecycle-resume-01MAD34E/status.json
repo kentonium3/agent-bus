@@ -74,7 +74,8 @@
         "Codex gpt-6.2-astra (high) review r1: REJECT, 5 blockers, 3 should-fix, 1 note; open questions answered",
         "- 2026-12-22T01:22:20Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1166351 – Round 2 (09e69701): all 8 Codex r1 findings fixed, none disputed; open-question rulings applied (A1 slice-5 away counter and retention prose, A4 order-free alert assertions, A10 in B1 case 2). Out-of-map: slice-5 surfaces.md (A1); gates move_test.go, frozen-vector-ids.txt, frozen-superseded-d109.txt (now 27 pins incl. dep-revoke), slice4b pins; run/registry_test.go pending snapshot; active_ids_test.go:17-18 from round 1. B4's seated case is a new slice-4 vector roster-away-seated because slice 1 cannot load the seated fixture.",
         "Round 2 ready: 09e69701",
-        "Codex gpt-6.2-astra (high) review r2: REJECT on 2 items. Lead (m-2auyzompq0nmeoot4ydb5yp5ff): narrow pass on those two, then a confirmation of those two only."
+        "Codex gpt-6.2-astra (high) review r2: REJECT on 2 items. Lead (m-2auyzompq0nmeoot4ydb5yp5ff): narrow pass on those two, then a confirmation of those two only.",
+        "- 2026-12-22T01:57:11Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2023963 – Narrow pass (b5c96bdb): commitment-away counts commitment_abandoned in messaging/messages (shown to fail on a scratch abandoned case); work-assignee-gone accepts either alert order with per-episode store checks. Out-of-map: run/registry_test.go pending snapshot (work-assignee-gone store-pending)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -88,12 +89,12 @@
       "shell_pid": 2023963,
       "shell_pid_created_at": "1797902828.56",
       "subtasks": {
-        "T006": "planned",
-        "T007": "planned",
-        "T008": "planned",
-        "T009": "planned",
-        "T010": "planned",
-        "T011": "planned"
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done"
       }
     },
     "WP03": {
