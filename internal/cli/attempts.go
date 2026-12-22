@@ -557,6 +557,15 @@ func withAttempt(reply Reply, cmd command, ref string, discard bool) Reply {
 	return withAttemptHandle(reply, ref)
 }
 
+// AttemptCommand reports whether the command is the CLI's own replay or discard command for this reply's attempt.
+func (r Reply) AttemptCommand() bool {
+	var ref string
+	if json.Unmarshal(r.Attempt, &ref) != nil || ref == "" {
+		return false
+	}
+	return strings.HasSuffix(strings.TrimSuffix(r.Command, " --discard"), " --attempt "+ref)
+}
+
 // withAttemptHandle adds the handle and keeps the reply's command as the next step.
 func withAttemptHandle(reply Reply, ref string) Reply {
 	var envelope map[string]json.RawMessage

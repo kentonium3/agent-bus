@@ -7,6 +7,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 )
 
 var programReadShape = object(
@@ -45,7 +46,7 @@ func (s *Service) programRead(c *op.Call) (contract.Result, error) {
 		if view, found, err := s.deps.Members.Session(c.Tx, session); err != nil {
 			return contract.Result{}, err
 		} else if found {
-			refusal.WithCommand("agent-bus session join --conversation " + view.ConversationRef)
+			refusal.WithCommand(core.JoinCommand(view.ConversationRef))
 		}
 		refusal.Header.Set("WWW-Authenticate", "Bearer")
 		return contract.Result{}, refusal

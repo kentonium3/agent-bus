@@ -41,12 +41,12 @@ func (s *supervisor) readSeat(ctx context.Context, session sessionView) (wakeSea
 	return *seat, terminal{code: contract.CodeOK}
 }
 
-func (s *supervisor) held(ctx context.Context, session sessionView) bool {
+func (s *supervisor) held(ctx context.Context, session sessionView) (bool, terminal) {
 	if session.Seat == nil {
-		return false
+		return false, terminal{}
 	}
 	seat, end := s.readSeat(ctx, session)
-	return end.code != contract.CodeOK || *seat.Hold
+	return end.code != contract.CodeOK || *seat.Hold, end
 }
 
 type readPage struct {
@@ -87,18 +87,27 @@ func (s *supervisor) poll(ctx context.Context, session sessionView, timing inter
 					}
 				}
 			}
-			if len(ids)+len(programs) > 0 && !s.held(ctx, session) {
-				var complete bool
+			if len(ids)+len(programs) > 0 {
+				// A session failure on the seat or status read ends the binding
+				// like one on the inbox read; other read errors keep their fallback.
+				held, side := s.held(ctx, session)
 				var reminder string
-				if stale {
-					reminder = s.staleReminders(ctx, session.ID)
+				if stale && !held {
+					reminder, side = s.staleReminders(ctx, session.ID)
 				}
-				notified, end, complete = s.notifyPending(ctx, session.ID, programs, ids, presented, reminder)
-				if notified {
-					s.observe(ctx, s.currentTimers(timing), "wake_notification", "notified", session, "")
-				}
-				if !complete {
+				if sessionFailure(side.code) {
+					reportFailure(ctx, failures, side)
 					return
+				}
+				if !held {
+					var complete bool
+					notified, end, complete = s.notifyPending(ctx, session.ID, programs, ids, presented, reminder)
+					if notified {
+						s.observe(ctx, s.currentTimers(timing), "wake_notification", "notified", session, "")
+					}
+					if !complete {
+						return
+					}
 				}
 			}
 		}
@@ -191,8 +200,9 @@ func (s *supervisor) readInbox(ctx context.Context, presented map[string]bool) (
 
 // staleReminders reads session status after an inbox read carried
 // acknowledgement_stale and returns one reminder line per stale scope (D99),
-// or "" if status cannot be read; the wake still goes out.
-func (s *supervisor) staleReminders(ctx context.Context, session string) string {
+// or "" if status cannot be read; the wake still goes out unless the read
+// reports that the session ended.
+func (s *supervisor) staleReminders(ctx context.Context, session string) (string, terminal) {
 	state, err := s.local.ReadConversation(s.conversation)
 	var reply cli.Reply
 	if err == nil {
@@ -209,13 +219,13 @@ func (s *supervisor) staleReminders(ctx context.Context, session string) string 
 		if ctx.Err() == nil {
 			s.log.write("could not read session status for the acknowledgement reminder.")
 		}
-		return ""
+		return "", stopped(reply, err)
 	}
 	lines := make([]string, 0, len(data.Stale))
 	for _, stale := range data.Stale {
 		lines = append(lines, staleReminder(stale.Scope, stale.NextStep))
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(lines, "\n"), terminal{}
 }
 
 // staleReminder is one wake reminder line, naming the exact inspect command

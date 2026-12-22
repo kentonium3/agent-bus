@@ -44,13 +44,18 @@ func TestReturnedCommandsParse(t *testing.T) {
 		// session_expired, from Authorize and from a program read: membership
 		// TestAuthorizeReturnsAwaySessionInPlace, messaging TestProgramReadExpiredNamesConversation.
 		{"agent-bus session join --conversation " + wpConversation, "session.join", map[string]string{"conversation": wpConversation}},
+		// An option-like reference is attached with "=": membership
+		// TestExpiredCommandOptionLikeConversation and the same messaging test.
+		{"agent-bus session join --conversation=--help", "session.join", map[string]string{"conversation": "--help"}},
+		// The live holder's refusal (WP08): membership TestResumeDecisionOrder, the leave command.
+		{"agent-bus session leave --conversation " + wpConversation, "session.leave", map[string]string{"conversation": wpConversation}},
 		// session_retired (A-6): membership requireSessionRetired, in TestResumeDecisionOrder.
 		{"agent-bus enroll advance --conversation " + wpConversation + " --project " + project + " --role worker", "enroll.advance",
 			map[string]string{"conversation": wpConversation, "project": project, "role": "worker"}},
 		// The away note (WP06, a sibling lane): the text is the one its prompt and vector give.
 		{"agent-bus session status --project " + project + " --conversation " + wpConversation + " --session " + session + " --include-departed",
 			"session.status", map[string]string{"project": project, "conversation": wpConversation, "session": session, "include-departed": "true"}},
-		// The acknowledgement and approval choices wake prints: membership TestIntentChoices.
+		// The acknowledgement and approval choices wake prints: membership TestChoiceCommandsVerbatim.
 		{"agent-bus governance acknowledge --conversation " + wpConversation + " --intent " + intent + " --digest " + digest, "governance.acknowledge",
 			map[string]string{"conversation": wpConversation, "intent": intent, "digest": digest}},
 		{"agent-bus project configure --project " + project + " --approve-intent " + intent + " --role worker", "project.configure",
@@ -59,7 +64,7 @@ func TestReturnedCommandsParse(t *testing.T) {
 		{discard, "message.send", map[string]string{"attempt": ref, "discard": "true"}},
 	} {
 		inv, refusal := parseReturnedCommand(tc.command)
-		if refusal != nil || inv.operation != tc.operation || len(inv.values) != len(tc.values) {
+		if refusal != nil || inv.help || inv.operation != tc.operation || len(inv.values) != len(tc.values) {
 			t.Errorf("%q: operation %q, values %v, refusal %v", tc.command, inv.operation, inv.values, refusal)
 			continue
 		}

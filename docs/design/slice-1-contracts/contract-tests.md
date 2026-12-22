@@ -406,7 +406,7 @@ File `vectors/store.json`, surface `store`, setup `team`.
 |---|---|---|---|
 | `st-a1` | V-a1: one message, one delivery, one reservation after a replay | `ok` | V-a1, A1, E3, R1 |
 | `st-b` | V-b: the filtered read changed no message, delivery or cursor and replaced the exact lease deadline key before acknowledgement; the acknowledgement moved the cursor and the earlier delivery stayed pending | `ok` | V-b, B, R2, FR-01 |
-| `st-a2` | V-a2: a refused replay changes no record; the replay after restored access counts once. Expected red until WP09 (command). | `ok`, `session_expired` | V-a2, A2, rule-b, D109 |
+| `st-a2` | V-a2: a refused replay stores no replay record (the first refusal commits only the session's due transitions, and a repeat writes nothing); the replay after restored access counts once. | `ok`, `session_expired` | V-a2, A2, rule-b, D109 |
 | `st-e` | V-e: a refused refresh under a send key leaves the lease and its deadline entry as they were | `ok`, `retry_key_reused` | V-e, R4 |
 | `st-c1` | V-c1: restart floors every live lease at ready plus one lease; nothing goes gone or stalls before it (K-17) | `ok` | V-c1, C1, C2, D6, K-17, FR-005 |
 | `st-d` | V-d: the changed-content retry wrote nothing | `ok`, `retry_key_reused` | V-d, D |

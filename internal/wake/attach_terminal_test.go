@@ -150,10 +150,11 @@ func TestAttachTerminalReportCarriesCommand(t *testing.T) {
 	}
 }
 
-// Risk guarded (FR-011, D-6 and analyze F5, quickstart row 5): a seat the bus
-// returned from away in place is treated as lost, so wake joins again or sends
-// a second confirmation prompt. To wake an in-place return is an ordinary
-// heartbeat: it must send no join and no prompt. The resume half (a heartbeat
+// Risk guarded (FR-011, D-6 and analyze F5, quickstart row 5): wake joins
+// again or sends a second confirmation prompt for a seat the bus returned from
+// away in place. The bus answers such a heartbeat OK (membership owns and tests
+// the return itself), so this fake models no lapse: it checks only that
+// heartbeats answered OK send no join and no prompt. The resume half (a heartbeat
 // answered session_expired joins again with one prompt) is owned by
 // TestAttendedRejoinsKeepOnePrompt.
 func TestAwayReturnHeartbeatSendsNoJoin(t *testing.T) {
@@ -162,7 +163,7 @@ func TestAwayReturnHeartbeatSendsNoJoin(t *testing.T) {
 	p := f.startPeer(t, 50*time.Millisecond)
 	p.handshake()
 	confirmation(t, p.next())
-	f.await("session.refresh", "", 4) // the lapse and the in-place return fall between heartbeats
+	f.await("session.refresh", "", 4)
 	p.quiet(p.quietWindow())
 	p.input.Close()
 	if stderr := p.finish(0, f); len(f.requestsFor("session.join", "")) != 0 || strings.Contains(stderr, " Next: ") {

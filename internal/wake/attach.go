@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"strings"
 	"sync"
 	"time"
 
@@ -175,7 +174,7 @@ type terminal struct {
 // stopped is the terminal value of one call's outcome. The CLI's own attempt
 // replay command is not the bus's command and is left out.
 func stopped(reply cli.Reply, err error) terminal {
-	if strings.Contains(reply.Command, " --attempt ") {
+	if reply.AttemptCommand() {
 		reply.Command = ""
 	}
 	return terminal{codeOf(reply, err), reply.Command}

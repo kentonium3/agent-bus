@@ -95,16 +95,27 @@ func TestHeldProgramReadScansOnlyNewer(t *testing.T) {
 // Risk (agent-bus#258): a program read that finds the caller's lease lapsed
 // returns a join command that does not parse, or names a conversation the
 // caller does not own. The command carries the session's own conversation.
+// An option-like reference (the pattern allows a leading "-") is attached with
+// "=", or the grammar would read it as an option. Both texts are parsed by
+// cli TestReturnedCommandsParse (the session_expired rows).
 func TestProgramReadExpiredNamesConversation(t *testing.T) {
-	f := newProgramAccessFixture(t)
-	f.view(func(tx *storage.Tx) error {
-		_, err := f.service.programRead(&op.Call{Tx: tx, Now: exampleTime.Add(time.Hour), Principal: principal(leadID),
-			Query: map[string]string{"program": f.policy.ID}})
-		refusal, _ := errors.AsType[*contract.Refusal](err)
-		if refusal == nil || refusal.Code != contract.CodeSessionExpired || refusal.Header.Get("WWW-Authenticate") != "Bearer" ||
-			refusal.Command != "agent-bus session join --conversation example-conversation" {
-			t.Fatalf("expired program read = %#v, %v", refusal, err)
-		}
-		return nil
-	})
+	for ref, want := range map[string]string{
+		"example-conversation": "agent-bus session join --conversation example-conversation",
+		"--help":               "agent-bus session join --conversation=--help",
+	} {
+		f := newProgramAccessFixture(t)
+		lead := f.sessions[leadID]
+		lead.ConversationRef = ref
+		f.sessions[leadID] = lead
+		f.view(func(tx *storage.Tx) error {
+			_, err := f.service.programRead(&op.Call{Tx: tx, Now: exampleTime.Add(time.Hour), Principal: principal(leadID),
+				Query: map[string]string{"program": f.policy.ID}})
+			refusal, _ := errors.AsType[*contract.Refusal](err)
+			if refusal == nil || refusal.Code != contract.CodeSessionExpired || refusal.Header.Get("WWW-Authenticate") != "Bearer" ||
+				refusal.Command != want {
+				t.Fatalf("expired program read = %#v, %v", refusal, err)
+			}
+			return nil
+		})
+	}
 }

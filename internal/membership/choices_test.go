@@ -87,6 +87,8 @@ func TestChoiceCommandsVerbatim(t *testing.T) {
 	answer["from_intent"] = menu.Intent.ID
 	stale := refuseMembership(t, store, p, s.join, answer, contract.CodeChoiceRequired, "", false).Data.(map[string]any)["choices"].([]intentChoice)
 	menuCommand := "agent-bus session join --conversation example-conversation --project example-project --role %s --from-intent " + menu.Intent.ID
+	// The acknowledgement and approval commands are parsed by cli
+	// TestReturnedCommandsParse (the choice rows).
 	ackCommand := "agent-bus governance acknowledge --conversation example-conversation --intent " + ack.Intent.ID + " --digest " + exampleJoinHash
 	for _, test := range []struct {
 		choice                   intentChoice

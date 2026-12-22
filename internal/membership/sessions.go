@@ -283,7 +283,7 @@ func (s *Service) EffectiveSession(tx *storage.Tx, id string, now time.Time) (co
 
 // The join command names the session's own conversation, so it runs as returned (agent-bus#258).
 func expiredSession(conversation string) *contract.Refusal {
-	refusal := contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join --conversation " + conversation)
+	refusal := contract.Refuse(contract.CodeSessionExpired).WithCommand(core.JoinCommand(conversation))
 	refusal.Header.Set("WWW-Authenticate", "Bearer")
 	return refusal
 }
