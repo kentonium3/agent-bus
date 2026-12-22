@@ -86,9 +86,9 @@ type attachRequest struct {
 	raw         json.RawMessage
 	response    []byte // the full response body, for interceptors
 	replay      bool
+	seq         int // the request's place in the recorder's history
 	arrivedAt   time.Time
 	completedAt time.Time
-	repliedAt   time.Time     // when the recorder had written the reply out to the client
 	elapsed     time.Duration // spent in the handler
 	contextErr  error         // the request context's state when the handler returned
 }
@@ -167,8 +167,9 @@ func (f *attachAcceptance) gate(before bool, match func(attachRequest) bool) *at
 }
 
 // pass holds request at every closed gate of this point that matches it. A
-// client that gave up, or died, releases its own request. A gate that loses
-// its requests does so whether it is closed or open.
+// client that gave up, or died, releases its own request: held before the
+// handler, that request is dropped and the bus never sees it. A gate that
+// loses its requests does so whether it is closed or open.
 func (f *attachAcceptance) pass(before bool, r *http.Request, request attachRequest) {
 	f.mu.Lock()
 	gates := slices.Clone(f.gates)
@@ -187,6 +188,9 @@ func (f *attachAcceptance) pass(before bool, r *http.Request, request attachRequ
 			select {
 			case <-g.open:
 			case <-r.Context().Done():
+				if before {
+					panic(http.ErrAbortHandler)
+				}
 			}
 		}
 		if g.lose.Load() {
@@ -306,6 +310,7 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	index := len(f.requests)
+	request.seq = index
 	f.requests = append(f.requests, request)
 	f.mu.Unlock()
 	if !tracked && request.path != wakeStatusPath {
@@ -353,16 +358,6 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(result.Code)
 	_, _ = w.Write(result.Body.Bytes())
-	if flusher, ok := w.(http.Flusher); ok {
-		flusher.Flush() // so that repliedAt is not earlier than the write to the connection
-	}
-	f.mu.Lock()
-	// A deferred completion has not stored the request yet and must not be overtaken.
-	if !f.requests[index].completedAt.IsZero() {
-		f.requests[index].repliedAt = time.Now()
-	}
-	f.mu.Unlock()
-	f.signal()
 }
 
 func (f *attachAcceptance) publishRole(previous, limit int, approval bool) string {
@@ -522,7 +517,7 @@ func (f *attachAcceptance) startAttach(checkShutdown bool, timing wake.AttachTim
 			}
 		}
 		if checkShutdown && p.code != 0 {
-			f.t.Errorf("wake.Main exited with code %d, want 0\nstderr: %s", p.code, p.stderr.String())
+			f.t.Errorf("wake.Main exited with code %d, want 0\nstderr: %s", p.code, f.redacted(p.stderrText()))
 		}
 	})
 	f.t.Cleanup(p.stop)
@@ -573,7 +568,7 @@ func (p *runningAttach) awaitWithin(budget time.Duration, what string, ready fun
 	}
 	select {
 	case <-p.exited:
-		p.f.t.Fatalf("wake.Main exited with code %d while waiting for %s\nstderr: %s", p.code, what, p.stderr.String())
+		p.f.t.Fatalf("wake.Main exited with code %d while waiting for %s\nstderr: %s", p.code, what, p.f.redacted(p.stderrText()))
 	default:
 		p.f.t.Fatalf("timed out waiting for %s", what)
 	}
@@ -1228,6 +1223,15 @@ var attachScenarios = []struct {
 		}
 		p.notification(a, "", "--role "+attachRole+" --from-intent "+a)
 		f.clock.step.Add(1) // The server orders newer intents by creation time, then ID.
+		// Every read attach sent before the selection is for A, however many a slow run let through.
+		f.mu.Lock()
+		before := 0
+		for _, req := range f.requests[p.first:] {
+			if req.read() {
+				before++
+			}
+		}
+		f.mu.Unlock()
 		b := f.agentJoin("select", a, "")
 		if b.ID == a || b.State != "awaiting_acknowledgement" {
 			t.Fatalf("role selection did not create waiting intent B, got %s and %s", b.ID, b.State)
@@ -1239,7 +1243,7 @@ var attachScenarios = []struct {
 		}
 
 		adopted := 0
-		for n := 2; n <= 8 && adopted < 2; n++ {
+		for n := before + 1; n <= before+8 && adopted < 2; n++ {
 			read := p.joinRead(n)
 			if adopted == 0 && read.body.Pin == a {
 				continue // A can be read until wake learns about B.

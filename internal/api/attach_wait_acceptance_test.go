@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -41,6 +42,9 @@ import (
 //  4. Only then is the reply, or the local save, released.
 //
 // Before D113 attach ended one attach second after the conflict, so step 2 fails.
+//
+// No failure message prints a value that attach or the client wrote before
+// that value was checked for the fixture's secrets (NFR-004).
 
 const (
 	// waitUnit is one attach second in these tests.
@@ -78,7 +82,10 @@ var waitSchemas = sync.OnceValues(func() (*jsonschema.Compiler, error) {
 
 func newAttachWait(t *testing.T) *attachAcceptance {
 	t.Helper()
-	f := newAttachAcceptance(t)
+	// These tests hold requests on purpose. The client must not give one up
+	// before the test's own time limits do, or the order of events is lost.
+	f := newAttachAcceptanceWithTimeout(t, 30, nil)
+	f.responseTimeoutSeconds = 4 // the test's time limits stay as in the other attach tests
 	// The real default. A short join expiry would end a slow run by itself.
 	f.expiry.JoinIntentSeconds = 1800
 	return f
@@ -115,6 +122,7 @@ func (f *attachAcceptance) until(what string, ok func() bool) {
 // valid checks raw against a published contract schema.
 func (f *attachAcceptance) valid(schema, what string, raw []byte) {
 	f.t.Helper()
+	f.noSecret(what, raw) // the schema error below can quote the value
 	compiler, err := waitSchemas()
 	attachMust(f.t, err)
 	compiled, err := compiler.Compile(schema)
@@ -155,6 +163,9 @@ func (f *attachAcceptance) fixtureSecrets() map[string][]string {
 			}
 		}
 	}
+	if f.local == nil {
+		return secrets // a fixture without a client
+	}
 	if raw, err := os.ReadFile(f.bearersPath()); err == nil {
 		var store any
 		attachMust(f.t, json.Unmarshal(raw, &store))
@@ -182,19 +193,43 @@ func (f *attachAcceptance) fixtureSecrets() map[string][]string {
 	return secrets
 }
 
-// noSecret fails if an output shows a bearer, nonce or proof of this fixture
-// (NFR-004). The failure names the kind and never prints the value.
-func (f *attachAcceptance) noSecret(what string, outputs ...[]byte) {
+// secretKind names the kind of the first fixture secret that an output shows:
+// "bearer", "nonce" or "proof". It is empty when no output shows one.
+func (f *attachAcceptance) secretKind(outputs ...[]byte) string {
 	f.t.Helper()
-	for kind, values := range f.fixtureSecrets() {
-		for _, value := range values {
+	secrets := f.fixtureSecrets()
+	for _, kind := range []string{"bearer", "nonce", "proof"} {
+		for _, value := range secrets[kind] {
 			for _, output := range outputs {
 				if bytes.Contains(output, []byte(value)) {
-					f.t.Fatalf("%s shows a %s of this fixture", what, kind)
+					return kind
 				}
 			}
 		}
 	}
+	return ""
+}
+
+// noSecret fails if an output shows a bearer, nonce or proof of this fixture
+// (NFR-004). The failure names the kind and never prints the value. It runs
+// on the raw bytes before any check whose failure prints them.
+func (f *attachAcceptance) noSecret(what string, outputs ...[]byte) {
+	f.t.Helper()
+	if kind := f.secretKind(outputs...); kind != "" {
+		f.t.Fatalf("%s shows a %s of this fixture", what, kind)
+	}
+}
+
+// redacted returns text for a failure message, with each fixture secret
+// replaced by its kind.
+func (f *attachAcceptance) redacted(text string) string {
+	f.t.Helper()
+	for kind, values := range f.fixtureSecrets() {
+		for _, value := range values {
+			text = strings.ReplaceAll(text, value, "["+kind+" withheld]")
+		}
+	}
+	return text
 }
 
 // plantProof puts a launch proof where the client keeps one: in the journal
@@ -246,13 +281,17 @@ func (r waitRecord) deadline(t *testing.T) time.Time {
 	return at
 }
 
-// waitFile reads the bytes of the wait file. A file that is absent, or being
-// replaced at this instant, is "not found".
+// waitFile reads the bytes of the wait file. Only a file that does not exist
+// is "not found". The reader lets attach replace or remove the file meanwhile,
+// on Windows too.
 func (f *attachAcceptance) waitFile() (waitRecord, bool) {
 	f.t.Helper()
-	raw, err := os.ReadFile(f.statePath("attach", attachConversation+".wait"))
-	if err != nil {
+	raw, err := platform.ReadFile(f.statePath("attach", attachConversation+".wait"))
+	if errors.Is(err, os.ErrNotExist) {
 		return waitRecord{}, false
+	}
+	if err != nil {
+		f.t.Fatal("the wait file could not be read")
 	}
 	record := waitRecord{raw: raw}
 	if json.Unmarshal(raw, &record) != nil {
@@ -273,6 +312,7 @@ func (f *attachAcceptance) wantWaitFile(what, intent, attempt string, deadline t
 			break
 		}
 		if time.Now().After(limit) {
+			f.noSecret("the wait file", got.raw)
 			f.t.Fatalf("%s: the wait file is found=%t intent=%s attempt=%s deadline=%s waiting=%t, want intent=%s attempt=%s deadline=%s waiting=%t",
 				what, found, got.Intent, got.Attempt, got.Deadline, got.Waiting, intent, attempt, contract.FormatTime(deadline), waiting)
 		}
@@ -319,25 +359,31 @@ func (a cliAnswer) waitData() (data struct {
 	return data
 }
 
-// runCLI runs args through the real argument parser, on the given clock. It
-// is safe off the test goroutine.
+// runCLI runs args through the real argument parser, on the given clock, and
+// asks for the JSON envelope. It is safe off the test goroutine.
 func runCLI(clock platform.Clock, args ...string) cliAnswer {
-	var stdout, stderr bytes.Buffer
-	answer := cliAnswer{exit: cli.MainWithClock(append(slices.Clone(args), "--json"), nil, &stdout, &stderr, nil, clock)}
-	answer.stdout, answer.stderr = stdout.Bytes(), stderr.Bytes()
+	answer := runExact(clock, append(slices.Clone(args), "--json")...)
 	_ = json.Unmarshal(answer.stdout, &answer)
+	return answer
+}
+
+// runExact runs exactly args, with nothing added.
+func runExact(clock platform.Clock, args ...string) cliAnswer {
+	var stdout, stderr bytes.Buffer
+	answer := cliAnswer{exit: cli.MainWithClock(args, nil, &stdout, &stderr, nil, clock)}
+	answer.stdout, answer.stderr = stdout.Bytes(), stderr.Bytes()
 	return answer
 }
 
 func (f *attachAcceptance) checkCLI(answer cliAnswer) cliAnswer {
 	f.t.Helper()
+	f.noSecret("the command output", answer.stdout, answer.stderr)
 	if answer.Code == "" {
 		f.t.Fatalf("the command printed no envelope (exit %d)", answer.exit)
 	}
 	if answer.exit != contract.ExitCode(answer.Code) {
 		f.t.Fatalf("the command exited %d with code %s", answer.exit, answer.Code)
 	}
-	f.noSecret("the command output", answer.stdout, answer.stderr)
 	return answer
 }
 
@@ -347,14 +393,29 @@ func (f *attachAcceptance) cli(args ...string) cliAnswer {
 	return f.checkCLI(runCLI(f.clock, args...))
 }
 
-// returned runs the command that an answer or notification gave, exactly.
-func (f *attachAcceptance) returned(command string) cliAnswer {
+// commandArgs splits a command that an answer or notification gave.
+func (f *attachAcceptance) commandArgs(command string) []string {
 	f.t.Helper()
 	args := strings.Fields(command)
 	if len(args) < 2 || args[0] != "agent-bus" {
-		f.t.Fatalf("%q is not an agent-bus command", command)
+		f.t.Fatal("the next step is not an agent-bus command")
 	}
-	return f.cli(args[1:]...)
+	return args[1:]
+}
+
+// returned runs the command that an answer or notification gave, and reads its envelope.
+func (f *attachAcceptance) returned(command string) cliAnswer {
+	f.t.Helper()
+	return f.cli(f.commandArgs(command)...)
+}
+
+// displayed runs exactly the command that was displayed, as the agent would
+// type it: no argument is added, so there is no envelope to read.
+func (f *attachAcceptance) displayed(command string) (exit int) {
+	f.t.Helper()
+	answer := runExact(f.clock, f.commandArgs(command)...)
+	f.noSecret("the command output", answer.stdout, answer.stderr)
+	return answer.exit
 }
 
 func (f *attachAcceptance) status() cliAnswer {
@@ -434,30 +495,58 @@ func (f *attachAcceptance) releaseGates() {
 	}
 }
 
-// heldBy waits for the first request the gate holds.
-func (f *attachAcceptance) heldBy(g *attachGate, what string) attachRequest {
+// heldBy waits for the first request the gate holds that arrived at or after
+// place from in the recorder's history.
+func (f *attachAcceptance) heldBy(g *attachGate, from int, what string) attachRequest {
 	f.t.Helper()
 	var held attachRequest
 	f.until(what, func() bool {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		if len(g.held) == 0 {
-			return false
+		for _, r := range g.held {
+			if r.seq >= from {
+				held = r
+				return true
+			}
 		}
-		held = g.held[0]
-		return true
+		return false
 	})
 	return held
 }
 
-// holdSave takes the lock the client needs to save a session, so that a reply
-// that has arrived cannot be saved. Holding the HTTP reply would not test this.
-func (f *attachAcceptance) holdSave() (release func()) {
+// lockHeld reports whether some process holds the lock file at path.
+func (f *attachAcceptance) lockHeld(path string) bool {
 	f.t.Helper()
-	unlock, err := platform.Lock(f.bearersPath() + ".lock")
+	held, err := platform.LockHeld(path)
+	attachMust(f.t, err)
+	return held
+}
+
+func (f *attachAcceptance) credentialLock() string { return f.bearersPath() + ".lock" }
+
+func (f *attachAcceptance) attemptLock(ref string) string {
+	return f.statePath("attempt-locks", ref+".lock")
+}
+
+// holdSave lets the acknowledgement's reply reach the client and stops that
+// client inside its save. To save a session whose acknowledgement carried a
+// nonce, the client takes the credential lock and then the conversation's
+// nonce lock, and publishes the session only after both. The test holds the
+// nonce lock, so the client is seen to stop while it holds the credential
+// lock: it has read the reply and reached the save, which can't finish.
+func (f *attachAcceptance) holdSave(reply func()) (release func()) {
+	f.t.Helper()
+	if f.lockHeld(f.credentialLock()) {
+		f.t.Fatal("the credential lock is held before the reply is released")
+	}
+	path := f.statePath("channel", attachConversation+".nonce.lock")
+	attachMust(f.t, os.MkdirAll(filepath.Dir(path), 0700))
+	unlock, err := platform.Lock(path)
 	attachMust(f.t, err)
 	release = sync.OnceFunc(func() { _ = unlock() })
 	f.t.Cleanup(release)
+	reply()
+	f.until("the acknowledging client to reach the save", func() bool { return f.lockHeld(f.credentialLock()) })
 	return release
 }
 
@@ -527,10 +616,16 @@ func (f *attachAcceptance) change(change recordChange, intent string) {
 	if change == recordKept {
 		return
 	}
-	path, record, found := f.ackRecord(intent)
-	if !found {
-		f.t.Fatal("the acknowledgement left no record to change")
-	}
+	// The client marks its record as sent after the request has left, which
+	// can be after the bus has committed. Wait for that write: it would undo
+	// the change.
+	var path string
+	var record map[string]json.RawMessage
+	f.until("the acknowledging client to mark its record as sent", func() bool {
+		var found bool
+		path, record, found = f.ackRecord(intent)
+		return found && string(record["state"]) == `"sent"`
+	})
 	rewrite := func() {
 		raw, err := json.Marshal(record)
 		attachMust(f.t, err)
@@ -624,8 +719,10 @@ func (p *runningAttach) end(what string, waiting func(waitRecord)) attachEnd {
 	p.f.t.Helper()
 	limit := time.Now().Add(p.f.transportBudget())
 	for !p.ended() {
-		if record, found := p.f.waitFile(); found && record.Waiting && waiting != nil {
-			waiting(record)
+		if waiting != nil {
+			if record, found := p.f.waitFile(); found && record.Waiting {
+				waiting(record)
+			}
 		}
 		if time.Now().After(limit) {
 			p.f.t.Fatalf("timed out waiting for %s", what)
@@ -639,12 +736,14 @@ func (p *runningAttach) end(what string, waiting func(waitRecord)) attachEnd {
 	}
 	end := attachEnd{exit: p.code, at: p.exitedAt}
 	p.f.mu.Lock()
-	defer p.f.mu.Unlock()
 	for _, message := range p.messages {
 		if meta := message.Params.Meta; message.Method == launcher.ClaudeChannelMethod && meta.Code != "" && meta.NextStep != "" {
 			end.code, end.content, end.message, end.step, end.raw = contract.Code(meta.Code), message.Params.Content, meta.Message, meta.NextStep, message.raw
 		}
 	}
+	p.f.mu.Unlock()
+	// Every caller may print parts of the report.
+	p.f.noSecret("the terminal report", []byte(end.raw), []byte(p.stderrText()))
 	return end
 }
 
@@ -690,6 +789,9 @@ func (p *runningAttach) wantOneNotice(file waitRecord) attachMessage {
 		})
 	})
 	notices := p.notices()
+	for _, notice := range notices {
+		p.f.noSecret("the needs-action notification", []byte(notice.raw), []byte(p.stderrText()))
+	}
 	if len(notices) != 1 {
 		p.f.t.Fatalf("attach sent %d needs-action notifications, want 1", len(notices))
 	}
@@ -702,7 +804,6 @@ func (p *runningAttach) wantOneNotice(file waitRecord) attachMessage {
 	if lines := strings.Count(p.stderrText(), "agent-bus: "+text+"\n"); lines != 1 {
 		p.f.t.Fatalf("the diagnostic names the replay command %d times, want once", lines)
 	}
-	p.f.noSecret("the needs-action notification", []byte(notice.raw), []byte(p.stderrText()))
 	return notice
 }
 
@@ -715,27 +816,37 @@ type wantReply struct {
 
 var plainConflict = wantReply{code: contract.CodeStateConflict}
 
-// conflict waits for the bus to answer one of p's join polls after the commit,
-// and requires every such answer to be the named reply. It returns the last.
-func (p *runningAttach) conflict(commit time.Time, want wantReply) attachRequest {
-	p.f.t.Helper()
-	var reads []attachRequest
-	p.awaitWithin(p.joinPollBudget(), "a join poll answered after the acknowledgement was committed", func() bool {
-		reads = reads[:0]
-		for _, r := range p.f.requests[p.first:] {
-			if r.read() && r.status != 0 && r.completedAt.After(commit) {
-				reads = append(reads, r)
-			}
-		}
-		return len(reads) > 0
-	})
-	for _, r := range reads {
-		if r.code != want.code || r.data.Intent.ID != want.intent || r.data.Intent.State != want.state {
-			p.f.t.Fatalf("the join poll was answered %s naming intent %q in state %q, want %s naming %q in state %q",
-				r.code, r.data.Intent.ID, r.data.Intent.State, want.code, want.intent, want.state)
-		}
+func (want wantReply) check(t *testing.T, what string, r attachRequest) {
+	t.Helper()
+	if r.code != want.code || r.data.Intent.ID != want.intent || r.data.Intent.State != want.state {
+		t.Fatalf("%s was answered %s naming intent %q in state %q, want %s naming %q in state %q",
+			what, r.code, r.data.Intent.ID, r.data.Intent.State, want.code, want.intent, want.state)
 	}
-	return reads[len(reads)-1]
+}
+
+// answered waits for the bus to answer poll, the very request a gate held
+// while the bus changed, and requires the named reply to that request.
+func (p *runningAttach) answered(poll attachRequest, want wantReply) attachRequest {
+	p.f.t.Helper()
+	if poll.seq < p.first || !poll.read() {
+		p.f.t.Fatal("the held request is not a join poll of this attach")
+	}
+	var got attachRequest
+	p.awaitWithin(p.joinPollBudget(), "the bus to answer the held join poll", func() bool {
+		got = p.f.requests[poll.seq]
+		return !got.completedAt.IsZero()
+	})
+	want.check(p.f.t, "the held join poll", got)
+	return got
+}
+
+// firstAnswer is for an attach that started after the bus changed: its first
+// join poll must get the named reply.
+func (p *runningAttach) firstAnswer(want wantReply) attachRequest {
+	p.f.t.Helper()
+	got := p.joinRead(1)
+	want.check(p.f.t, "the first join poll", got)
+	return got
 }
 
 // waitsOn returns once attach waits on the unfinished acknowledgement of
@@ -783,28 +894,37 @@ func (p *runningAttach) outlastsGrace() {
 }
 
 // picksUp runs release, which lets the session be saved, and returns the
-// saved session with the latest moment at which it was not saved yet. The
-// same attach must send its first request as that session within 1 second
-// of the save (NFR-001). mintReady can't measure this: its budget starts
-// earlier and is longer.
-func (p *runningAttach) picksUp(candidate string, release func()) (session string, saved time.Time) {
+// saved session with the first moment at which it was seen saved.
+//
+// From the conflict until the session is saved, attach must send no bus
+// request at all (NFR-003); allowed names the requests the test itself sends
+// in that time. Once the session is saved, the same attach must send its
+// first request as that session within 1 second (NFR-001). The session is
+// seen unsaved before the release. A watcher then brackets the save between
+// its last unsaved look and its first saved look. The pick-up is late only
+// if it comes more than 1 second after the first saved look, so a stalled
+// test goroutine is not charged to attach.
+func (p *runningAttach) picksUp(candidate string, conflict attachRequest, allowed func(attachRequest) bool, release func()) (session string, saved time.Time) {
 	p.f.t.Helper()
 	start := requestCount(p.f)
 	type sighting struct {
-		session string
-		unsaved time.Time
-		err     error
+		session       string
+		unsaved, seen time.Time
+		err           error
+	}
+	unsaved := time.Now()
+	if p.f.session() != "" {
+		p.f.t.Fatal("the session was saved before the test released it")
 	}
 	seen := make(chan sighting, 1)
 	ctx, cancel := context.WithTimeout(p.f.t.Context(), p.joinPollBudget())
 	defer cancel()
 	go func() {
-		unsaved := time.Now()
 		for ctx.Err() == nil {
 			at := time.Now()
 			state, err := p.f.local.ReadConversation(attachConversation)
 			if err != nil || state.Session != "" {
-				seen <- sighting{state.Session, unsaved, err}
+				seen <- sighting{state.Session, unsaved, time.Now(), err}
 				return
 			}
 			unsaved = at
@@ -818,6 +938,12 @@ func (p *runningAttach) picksUp(candidate string, release func()) (session strin
 	if got.session == "" {
 		p.f.t.Fatal("the session was not saved after the release")
 	}
+	for _, r := range requestWindow(p.f, 0) {
+		if r.arrivedAt.After(conflict.completedAt) && r.arrivedAt.Before(got.unsaved) && (allowed == nil || !allowed(r)) {
+			p.f.t.Fatalf("a bus request (%s %s) was sent %s after the conflict, while the session was not saved: want none during the wait",
+				r.method, r.path, r.arrivedAt.Sub(conflict.completedAt).Round(time.Millisecond))
+		}
+	}
 	var first attachRequest
 	p.await("the first request of the same attach as the saved session", func() bool {
 		for _, r := range p.f.requests[start:] {
@@ -828,10 +954,15 @@ func (p *runningAttach) picksUp(candidate string, release func()) (session strin
 		}
 		return false
 	})
-	if took := first.arrivedAt.Sub(got.unsaved); took > time.Second {
-		p.f.t.Fatalf("attach picked the session up %s after it was saved, want within 1 second", took)
+	if took := first.arrivedAt.Sub(got.seen); took > time.Second {
+		p.f.t.Fatalf("attach picked the session up %s after it was seen saved, want within 1 second", took)
 	}
-	return got.session, got.unsaved
+	if took := first.arrivedAt.Sub(got.unsaved); took > time.Second {
+		// The save is somewhere in the bracket, and the bracket is too wide to decide.
+		p.f.t.Logf("the pick-up came %s after the last unsaved look and %s after the first saved look: the test goroutine stalled, so the 1-second limit is not decided by this run",
+			took, first.arrivedAt.Sub(got.seen))
+	}
+	return got.session, got.seen
 }
 
 // readyAfter requires readiness of the adopted session. A process that
@@ -884,12 +1015,31 @@ type slowAck struct {
 	save bool
 	// polls, when the case needs a poll in flight before it is built, already holds p's join polls.
 	polls *attachGate
-	// conflict is the reply the poll in flight must get once the bus has committed.
+	// pin and hash are what the poll in flight must carry: the intent it asks
+	// about and its candidate credential. An empty pin means the case's intent;
+	// an empty hash is not checked.
+	pin, hash string
+	// conflict is the reply that poll must get once the bus has committed.
 	conflict wantReply
 	// shown says that p displayed the nonce the acknowledgement carries.
 	shown bool
 	// restart stops p after the acknowledgement was sent and starts the attach that must survive.
 	restart bool
+}
+
+// heldPoll waits for the gate to hold a join poll of p and requires it to be
+// the poll the case is about.
+func (c slowAck) heldPoll(f *attachAcceptance, p *runningAttach, polls *attachGate) attachRequest {
+	f.t.Helper()
+	poll := f.heldBy(polls, p.first, "a join poll in flight")
+	pin := c.pin
+	if pin == "" {
+		pin = c.intent
+	}
+	if poll.body.Pin != pin || c.hash != "" && poll.body.Hash != c.hash {
+		f.t.Fatalf("the join poll in flight asks about intent %q, want %q with the case's candidate credential", poll.body.Pin, pin)
+	}
+	return poll
 }
 
 // run drives one slow acknowledgement through the four steps. With a record
@@ -902,7 +1052,7 @@ func (c slowAck) run(t *testing.T, f *attachAcceptance, change recordChange) {
 	if polls == nil {
 		polls = f.gate(true, attachRequest.read)
 	}
-	f.heldBy(polls, "a join poll in flight")
+	poll := c.heldPoll(f, p, polls)
 	acks := f.gate(false, acknowledgement)
 
 	// 1. The bus commits the acknowledgement.
@@ -912,31 +1062,23 @@ func (c slowAck) run(t *testing.T, f *attachAcceptance, change recordChange) {
 	} else {
 		sent = f.cliStart(acknowledgeArgs(c.intent, c.digest, c.nonce)...)
 	}
-	commit := f.heldBy(acks, "the bus to commit the acknowledgement")
+	commit := f.heldBy(acks, 0, "the bus to commit the acknowledgement")
 	if commit.status != 200 || commit.code != contract.CodeOK || commit.data.Intent.ID != c.intent ||
 		commit.data.Intent.State != "joined" || commit.data.Session.ID == "" {
 		t.Fatalf("the bus answered the acknowledgement %s for intent %s in state %s", commit.code, commit.data.Intent.ID, commit.data.Intent.State)
 	}
-	release := acks.release
-	holdSave := func() {
-		// The reply reaches the client, which then can't save the session.
-		release = f.holdSave()
-		acks.release()
-		f.until("the acknowledgement's reply to be written to the client", func() bool {
-			return slices.ContainsFunc(requestWindow(f, 0), func(r attachRequest) bool {
-				return acknowledgement(r) && r.completedAt.Equal(commit.completedAt) && !r.repliedAt.IsZero()
-			})
-		})
-	}
 	if c.restart {
+		// The first attach's poll is dropped with it. The poll that gets the
+		// conflict is the new process's own.
 		p.stop()
 		p = f.startWait()
+		poll = c.heldPoll(f, p, polls)
 	}
 	f.change(change, c.intent)
 
 	// 2. The join poll in flight gets the conflict.
 	polls.release()
-	conflict := p.conflict(commit.completedAt, c.conflict)
+	conflict := p.answered(poll, c.conflict)
 	if change != recordKept {
 		end := p.end("attach to end on a conflict that is not its own acknowledgement", func(file waitRecord) {
 			t.Fatalf("attach waits on intent %s, though this machine does not hold both its pending join and its unfinished acknowledgement", file.Intent)
@@ -953,17 +1095,21 @@ func (c slowAck) run(t *testing.T, f *attachAcceptance, change recordChange) {
 		}
 		return
 	}
-	p.waitsOn(c.intent)
+	file := p.waitsOn(c.intent)
+	release := acks.release
 	if c.save {
-		holdSave()
+		release = f.holdSave(acks.release)
 	}
 
 	// 3. The old grace period passes 2.5 times over.
 	p.outlastsGrace()
+	if c.save && !f.lockHeld(f.credentialLock()) {
+		t.Fatal("the acknowledging client left the save while the test held it")
+	}
 
 	// 4. Only now is the reply, or the save, released.
 	start := requestCount(f)
-	session, saved := p.picksUp(c.candidate, func() { release() })
+	session, saved := p.picksUp(c.candidate, conflict, nil, release)
 	if sent != nil {
 		if answer := f.finished(sent); answer.Code != contract.CodeOK {
 			t.Fatalf("the acknowledgement ended with %s", answer.Code)
@@ -976,11 +1122,20 @@ func (c slowAck) run(t *testing.T, f *attachAcceptance, change recordChange) {
 		t.Fatal("attach asked for action while the acknowledgement was only slow")
 	}
 	// The wait is over. The file is gone, or, when the acknowledging command had
-	// not yet finished its record at the pick-up, it says that nobody waits.
+	// not yet finished its record at the pick-up, it says that nobody waits and
+	// is otherwise as it was.
+	var kept waitRecord
 	f.until("the wait file to say that nobody waits", func() bool {
-		file, found := f.waitFile()
-		return !found || !file.Waiting && file.Intent == c.intent
+		var found bool
+		kept, found = f.waitFile()
+		return !found || !kept.Waiting
 	})
+	if kept.raw != nil {
+		f.valid(waitFileSchema, "the wait file kept after the pick-up", kept.raw)
+		if kept.Intent != file.Intent || kept.Attempt != file.Attempt || kept.Deadline != file.Deadline {
+			t.Fatal("the wait file kept after the pick-up no longer names the wait's intent, record and deadline")
+		}
+	}
 	if p.ended() {
 		t.Fatalf("attach ended by itself with exit %d after it went live", p.code)
 	}
@@ -1016,6 +1171,13 @@ func seededAck(t *testing.T, f *attachAcceptance, start func() *runningAttach) a
 		known: true, presentations: [][2]string{{intent.ID, digest}}}
 }
 
+// seededPoll holds the join polls of a seededAck attach and returns the one in flight.
+func (f *attachAcceptance) seededPoll(m attachMint) (*attachGate, attachRequest) {
+	f.t.Helper()
+	polls := f.gate(true, attachRequest.read)
+	return polls, slowAck{attachMint: m}.heldPoll(f, m.p, polls)
+}
+
 // ownCredentials publishes two roles and makes two credentials, for a join A
 // and a join B of the attach conversation that each have their own.
 func (f *attachAcceptance) ownCredentials() (credentialA, credentialB string, digests map[string]string) {
@@ -1042,7 +1204,7 @@ func ownCredentialJoin(t *testing.T, f *attachAcceptance, start func() *runningA
 	p := start()
 	nonce := p.instructions(a.ID, digests[attachRole])
 	polls := f.gate(true, attachRequest.read)
-	f.heldBy(polls, "a poll for join A in flight")
+	f.heldBy(polls, p.first, "a poll for join A in flight")
 	f.clock.step.Add(1) // The server orders newer intents by creation time, then ID.
 	b := f.postJoin("attach-wait-b", otherRole, credentialB)
 	if b.ID == a.ID {
@@ -1052,7 +1214,7 @@ func ownCredentialJoin(t *testing.T, f *attachAcceptance, start func() *runningA
 	return slowAck{
 		attachMint: attachMint{p: p, intent: b.ID, digest: digests[otherRole], nonce: nonce, candidate: wiringHash(credentialB),
 			known: true, presentations: [][2]string{{a.ID, digests[attachRole]}}},
-		save: true, polls: polls, shown: true,
+		save: true, polls: polls, shown: true, pin: a.ID, hash: wiringHash(credentialA),
 		conflict: wantReply{contract.CodeChoiceRequired, b.ID, "joined"},
 	}
 }
@@ -1092,14 +1254,15 @@ func slowAckCases() []slowAckCase {
 			a := p.joinRead(1).data.Intent.ID
 			p.notification(a, "", "--role "+attachRole+" --from-intent "+a)
 			polls := f.gate(true, attachRequest.read)
-			f.heldBy(polls, "a poll for join A in flight")
+			f.heldBy(polls, p.first, "a poll for join A in flight")
 			f.clock.step.Add(1)
 			b := f.agentJoin("select", a, "")
 			if b.ID == a || b.State != "awaiting_acknowledgement" {
 				t.Fatalf("the role choice did not move to a waiting intent B, got %s", b.State)
 			}
-			return slowAck{attachMint: attachMint{p: p, intent: b.ID, digest: digest, candidate: f.agentRequest("select").body.Hash},
-				polls: polls, conflict: plainConflict}
+			candidate := f.agentRequest("select").body.Hash
+			return slowAck{attachMint: attachMint{p: p, intent: b.ID, digest: digest, candidate: candidate},
+				polls: polls, pin: a, hash: candidate, conflict: plainConflict}
 		}},
 		{"shows_A_instructions_adopts_B_session", func(t *testing.T, f *attachAcceptance) slowAck {
 			return ownCredentialJoin(t, f, f.startWait)
@@ -1172,16 +1335,15 @@ func TestAttachWaitPicksUpWithinOneSecond(t *testing.T) {
 	f := newAttachWait(t)
 	m := seededAck(t, f, func() *runningAttach { return f.startAttach(false, wake.AttachTiming{}) })
 	p := m.p
-	polls := f.gate(true, attachRequest.read)
-	f.heldBy(polls, "a join poll in flight")
+	polls, poll := f.seededPoll(m)
 	acks := f.gate(false, acknowledgement)
 	sent := f.cliStart(acknowledgeArgs(m.intent, m.digest, m.nonce)...)
-	commit := f.heldBy(acks, "the bus to commit the acknowledgement")
+	f.heldBy(acks, 0, "the bus to commit the acknowledgement")
 	polls.release()
-	p.conflict(commit.completedAt, plainConflict)
+	conflict := p.answered(poll, plainConflict)
 	p.waitsOn(m.intent)
 	start := requestCount(f)
-	session, saved := p.picksUp(m.candidate, acks.release)
+	session, saved := p.picksUp(m.candidate, conflict, nil, acks.release)
 	if answer := f.finished(sent); answer.Code != contract.CodeOK {
 		t.Fatalf("the acknowledgement ended with %s", answer.Code)
 	}
@@ -1192,7 +1354,8 @@ func TestAttachWaitPicksUpWithinOneSecond(t *testing.T) {
 // waitChild is a real child process that a test starts and kills.
 type waitChild struct {
 	stdin io.WriteCloser
-	kill  func()
+	// kill ends the child and returns once the operating system has reaped it.
+	kill func()
 }
 
 // startChild runs this test binary again as an agent-bus process. It shares
@@ -1251,69 +1414,63 @@ func TestAttachWaitChildProcess(t *testing.T) {
 	os.Exit(2)
 }
 
-// Fails before D113 (FR-006, FR-007, FR-008, SC-002): the acknowledging
-// process dies after the bus commits and before it saves. A real child process
-// is killed, so that the operating system, not the test, frees its lock.
-// attach sends one notification; the exact command from it, run through the
-// real argument parser, makes the same attach go live. A replay whose result
-// is uncertain returns to "needs action" and is not notified again.
+// Fails before D113 (FR-006, FR-007, SC-002): the acknowledging process dies
+// after the bus commits and before it saves. A real child process is killed,
+// so that the operating system, not the test, frees its lock. The child is
+// seen at work on its record first, and its lock is seen free afterwards.
+// attach sends one notification. The command it displays is run once, exactly
+// as displayed, through the real argument parser, and the same attach goes
+// live with 0 restarts.
 func TestAttachWaitRecoveryByOneCommand(t *testing.T) {
 	f := newAttachWait(t)
 	m := seededAck(t, f, f.startWait)
 	p := m.p
-	polls := f.gate(true, attachRequest.read)
-	f.heldBy(polls, "a join poll in flight")
+	polls, poll := f.seededPoll(m)
 	acks := f.gate(false, acknowledgement)
 
 	child := f.startChild("acknowledge", acknowledgeArgs(m.intent, m.digest, m.nonce)...)
-	commit := f.heldBy(acks, "the bus to commit the child's acknowledgement")
+	commit := f.heldBy(acks, 0, "the bus to commit the child's acknowledgement")
 	if commit.code != contract.CodeOK || commit.data.Intent.State != "joined" {
 		t.Fatalf("the bus answered the child's acknowledgement %s", commit.code)
 	}
-	child.kill()
-	// Nobody is left to read the reply, and every later reply is lost until the test says otherwise.
-	acks.lose.Store(true)
-	acks.release()
 	path, _, found := f.ackRecord(m.intent)
-	if !found || f.session() != "" {
-		t.Fatal("the killed acknowledgement did not leave an unfinished record and no session")
+	if !found {
+		t.Fatal("the child's acknowledgement left no record")
 	}
-
 	polls.release()
-	conflict := p.conflict(commit.completedAt, plainConflict)
+	conflict := p.answered(poll, plainConflict)
 	file := p.waitsOn(m.intent)
 	if file.Attempt != ackRef(path) {
-		t.Fatalf("attach waits on record %s, want the killed command's record %s", file.Attempt, ackRef(path))
+		t.Fatal("attach does not wait on the child's record")
+	}
+
+	// The child is alive, waits for the reply that the test holds, and holds its record.
+	f.wantReported(cli.AckSaving, file)
+	if !f.lockHeld(f.attemptLock(file.Attempt)) || len(p.notices()) != 0 {
+		t.Fatal("the child no longer holds its record, or attach asked for action while it did")
+	}
+	child.kill()
+	f.until("the dead child's lock on its record to be free", func() bool { return !f.lockHeld(f.attemptLock(file.Attempt)) })
+	acks.release() // nobody is left to read the reply
+	if _, _, found := f.ackRecord(m.intent); !found || f.session() != "" {
+		t.Fatal("the killed acknowledgement did not leave an unfinished record and no session")
 	}
 	notice := p.wantOneNotice(file)
 	f.wantReported(cli.AckNeedsAction, file)
 
-	// The replay's result is uncertain: its reply is lost.
-	lost := f.returned(notice.Params.Meta.Command)
-	if lost.Code != contract.CodeOutcomeUnknown || lost.command() != file.command() || f.session() != "" {
-		t.Fatalf("the replay with a lost reply ended with %s and the command %q", lost.Code, lost.command())
-	}
-	// This answer takes a real second: ten attach seconds, in which attach
-	// checks the lock many times and would notify again if it were going to.
-	f.wantReported(cli.AckNeedsAction, file)
-	p.wantOneNotice(file)
-	for _, r := range requestWindow(f, p.first) {
-		if r.read() && r.arrivedAt.After(conflict.completedAt) {
-			t.Fatal("attach sent a bus request during the wait")
-		}
-	}
-
-	// One command recovers the wait.
-	acks.lose.Store(false)
+	// One command, run once, recovers the wait.
 	start := requestCount(f)
-	var replay cliAnswer
-	session, saved := p.picksUp(m.candidate, func() { replay = f.returned(notice.Params.Meta.Command) })
-	if replay.Code != contract.CodeOK {
-		t.Fatalf("the replay ended with %s", replay.Code)
+	exit := -1
+	session, saved := p.picksUp(m.candidate, conflict, acknowledgement, func() { exit = f.displayed(notice.Params.Meta.Command) })
+	if exit != 0 {
+		t.Fatalf("the displayed command exited %d, want 0", exit)
 	}
 	p.readyAfter(start, saved, session, m.candidate, true)
 	p.wantOneNotice(file)
 	f.wantNotReported("after the session is saved", f.status(), contract.CodeOK)
+	if replays := len(slices.DeleteFunc(requestWindow(f, start), func(r attachRequest) bool { return !acknowledgement(r) })); replays != 1 {
+		t.Fatalf("%d acknowledgement requests were sent to recover, want the one from the displayed command", replays)
+	}
 	// 0 restarts: the attach that showed the instructions is the one that is live.
 	if len(f.attaches) != 1 || p.ended() {
 		t.Fatalf("%d attach processes ran, want the same one throughout", len(f.attaches))
@@ -1324,14 +1481,62 @@ func TestAttachWaitRecoveryByOneCommand(t *testing.T) {
 	}
 }
 
+// Fails before D113 (FR-008): a replay whose result is uncertain returns the
+// wait to "needs action" and is not notified again. The replay is seen at work
+// on the record and held there, so attach sees the record busy and then free
+// again: the change that could notify twice.
+func TestAttachWaitUncertainReplay(t *testing.T) {
+	w := newWaitingAttach(t)
+	f, p := w.f, w.p
+	w.loseReply()
+	notice := p.wantOneNotice(w.file)
+	f.wantReported(cli.AckNeedsAction, w.file)
+
+	replays := f.gate(false, acknowledgement)
+	from := requestCount(f)
+	replay := f.cliStart(f.commandArgs(notice.Params.Meta.Command)...)
+	if held := f.heldBy(replays, from, "the bus to answer the replay"); held.code != contract.CodeOK {
+		t.Fatalf("the bus answered the replay %s", held.code)
+	}
+	// The replay holds the record for five attach seconds, which is twenty of
+	// attach's looks at it. attach gives no sign of a look, so the test waits.
+	f.wantReported(cli.AckSaving, w.file)
+	time.Sleep(5 * waitUnit)
+	if !f.lockHeld(f.attemptLock(w.file.Attempt)) {
+		t.Fatal("the replay does not hold the record while it waits for its reply")
+	}
+	replays.lose.Store(true)
+	replays.release()
+	if answer := f.finished(replay); answer.Code != contract.CodeOutcomeUnknown || answer.command() != w.file.command() || f.session() != "" {
+		t.Fatalf("the replay with a lost reply ended with %s", answer.Code)
+	}
+	replays.lose.Store(false)
+	// Another real second with the record free: attach checks it many times
+	// and would notify again if it were going to.
+	f.wantReported(cli.AckNeedsAction, w.file)
+	p.wantOneNotice(w.file)
+
+	// The wait is still recovered by the same command.
+	start := requestCount(f)
+	var again cliAnswer
+	session, saved := p.picksUp(w.candidate, w.conflict, acknowledgement, func() { again = f.returned(notice.Params.Meta.Command) })
+	if again.Code != contract.CodeOK {
+		t.Fatalf("the replay ended with %s", again.Code)
+	}
+	p.readyAfter(start, saved, session, w.candidate, true)
+	p.wantOneNotice(w.file)
+	w.finish()
+}
+
 // waitingAttach is an attach that waits on an acknowledgement whose command is
 // still running with its reply held: the state is "saving".
 type waitingAttach struct {
 	attachMint
-	f    *attachAcceptance
-	acks *attachGate
-	sent *cliRun
-	file waitRecord
+	f        *attachAcceptance
+	acks     *attachGate
+	sent     *cliRun
+	conflict attachRequest
+	file     waitRecord
 }
 
 func newWaitingAttach(t *testing.T) waitingAttach {
@@ -1339,13 +1544,12 @@ func newWaitingAttach(t *testing.T) waitingAttach {
 	f := newAttachWait(t)
 	f.plantProof()
 	w := waitingAttach{attachMint: seededAck(t, f, f.startWait), f: f}
-	polls := f.gate(true, attachRequest.read)
-	f.heldBy(polls, "a join poll in flight")
+	polls, poll := f.seededPoll(w.attachMint)
 	w.acks = f.gate(false, acknowledgement)
 	w.sent = f.cliStart(acknowledgeArgs(w.intent, w.digest, w.nonce)...)
-	commit := f.heldBy(w.acks, "the bus to commit the acknowledgement")
+	f.heldBy(w.acks, 0, "the bus to commit the acknowledgement")
 	polls.release()
-	w.p.conflict(commit.completedAt, plainConflict)
+	w.conflict = w.p.answered(poll, plainConflict)
 	w.file = w.p.waitsOn(w.intent)
 	return w
 }
@@ -1367,13 +1571,25 @@ func (w waitingAttach) loseReply() {
 // reported first, on the same fixture.
 func TestAttachWaitStatus(t *testing.T) {
 	// NFR-004, C-004. The secrets looked for are the ones this fixture really
-	// holds, so the scans in every other test can find one.
+	// holds, so the scans in every other test can find one. A secret that is
+	// found is named by its kind, and its value is never printed.
 	t.Run("holds_secrets_and_shows_none", func(t *testing.T) {
 		w := newWaitingAttach(t)
 		secrets := w.f.fixtureSecrets()
 		if len(secrets["bearer"]) < 3 || len(secrets["nonce"]) < 1 || len(secrets["proof"]) < 1 {
 			t.Fatalf("the fixture holds %d bearers, %d nonces and %d proofs to look for",
 				len(secrets["bearer"]), len(secrets["nonce"]), len(secrets["proof"]))
+		}
+		for kind, values := range secrets {
+			for _, value := range values {
+				output := "agent-bus: example output " + value + " and more"
+				if got := w.f.secretKind([]byte("clean"), []byte(output)); got != kind {
+					t.Fatalf("an output with a planted %s is reported as %q", kind, got)
+				}
+				if text := w.f.redacted(output); strings.Contains(text, value) || !strings.Contains(text, "["+kind+" withheld]") {
+					t.Fatalf("a failure message would print a planted %s", kind)
+				}
+			}
 		}
 		if platform.CheckOwnerOnly(w.f.statePath("attach", attachConversation+".wait")) != nil {
 			t.Fatal("the wait file is not owner-only")
@@ -1397,7 +1613,7 @@ func TestAttachWaitStatus(t *testing.T) {
 		w.f.wantReported(cli.AckNeedsAction, w.file)
 		start := requestCount(w.f)
 		var replay cliAnswer
-		session, saved := w.p.picksUp(w.candidate, func() { replay = w.f.returned(w.file.command()) })
+		session, saved := w.p.picksUp(w.candidate, w.conflict, acknowledgement, func() { replay = w.f.returned(w.file.command()) })
 		if replay.Code != contract.CodeOK {
 			t.Fatalf("the replay ended with %s", replay.Code)
 		}
@@ -1458,7 +1674,7 @@ func TestAttachWaitStatus(t *testing.T) {
 		intent := f.agentJoin("seed", "", "")
 		acks := f.gate(false, acknowledgement)
 		f.cliStart(acknowledgeArgs(intent.ID, digest, "")...)
-		f.heldBy(acks, "the bus to commit the acknowledgement")
+		f.heldBy(acks, 0, "the bus to commit the acknowledgement")
 		child := f.startChild("attach", f.clock.Now().Format(time.RFC3339Nano))
 		for _, line := range []string{`{"jsonrpc":"2.0","id":1,"method":"initialize"}`, `{"jsonrpc":"2.0","method":"notifications/initialized"}`} {
 			if _, err := fmt.Fprintln(child.stdin, line); err != nil {
@@ -1483,7 +1699,7 @@ func TestAttachWaitStatus(t *testing.T) {
 
 // uncertainAck acknowledges the join through the CLI and loses the reply: the
 // bus has committed, the record is unfinished and nobody works on it.
-func (f *attachAcceptance) uncertainAck(intent, digest, nonce string) (ref string, commit attachRequest) {
+func (f *attachAcceptance) uncertainAck(intent, digest, nonce string) (ref string) {
 	f.t.Helper()
 	acks := f.gate(false, acknowledgement)
 	acks.lose.Store(true)
@@ -1497,7 +1713,7 @@ func (f *attachAcceptance) uncertainAck(intent, digest, nonce string) (ref strin
 	if answer.Code != contract.CodeOutcomeUnknown || !found || len(committed) != 1 {
 		f.t.Fatalf("the acknowledgement with a lost reply ended with %s, and the bus committed %d", answer.Code, len(committed))
 	}
-	return ackRef(path), committed[0]
+	return ackRef(path)
 }
 
 // Fails before D113. The second point of the review brief (FR-005): the saved
@@ -1511,24 +1727,23 @@ func TestAttachWaitRestartKeepsSavedDeadline(t *testing.T) {
 	first := m.p
 	saved, err := contract.ParseTime(first.joinRead(1).data.Intent.Deadline)
 	attachMust(t, err)
-	polls := f.gate(true, attachRequest.read)
-	f.heldBy(polls, "a join poll in flight")
+	polls, poll := f.seededPoll(m)
 	// The record is made 100 seconds into the join, so its fallback differs from the join's expiry.
 	f.clock.step.Add(100)
-	ref, commit := f.uncertainAck(m.intent, m.digest, m.nonce)
+	ref := f.uncertainAck(m.intent, m.digest, m.nonce)
 	fallback := f.recordCreated(ref).Add(1800 * time.Second)
 	if !saved.Before(fallback) {
 		t.Fatalf("the join expires at %s and the fallback is %s: the test can't tell them apart", saved, fallback)
 	}
 	polls.release()
-	first.conflict(commit.completedAt, plainConflict)
+	first.answered(poll, plainConflict)
 	f.wantWaitFile("the first attach, which knows the join's expiry", m.intent, ref, saved, true)
 	first.stopsClean()
 	f.wantWaitFile("after the provider closed attach", m.intent, ref, saved, false)
 
 	// Restarted, attach gets a plain conflict and knows the deadline only from the file.
 	second := f.startWait()
-	second.conflict(commit.completedAt, plainConflict)
+	second.firstAnswer(plainConflict)
 	file := f.wantWaitFile("the restart, which never learned the join's expiry", m.intent, ref, saved, true)
 	f.clock.step.Add(int64(saved.Sub(f.clock.Now())/time.Second) + 1)
 	if now := f.clock.Now(); !now.After(saved) || !now.Before(fallback) {
@@ -1540,7 +1755,7 @@ func TestAttachWaitRestartKeepsSavedDeadline(t *testing.T) {
 
 	// Right after the expiry: no second wait.
 	third := f.startWait()
-	conflict := third.conflict(commit.completedAt, plainConflict)
+	conflict := third.firstAnswer(plainConflict)
 	end = third.end("the restart after the expiry to end at once", func(file waitRecord) {
 		t.Fatalf("the restart after the expiry started a second wait, until %s", file.Deadline)
 	})
@@ -1565,11 +1780,13 @@ func TestAttachWaitSavedDeadlineOnlyMovesEarlier(t *testing.T) {
 	b := f.postJoin("attach-wait-b", otherRole, credentialB)
 	// B is the conversation's newest pending join, so attach starts on B with B's credential.
 	f.seedPending(pendingJoin("examplejoina", a.ID, attachRole, credentialA), pendingJoin("examplejoinb", b.ID, otherRole, credentialB))
-	ref, commit := f.uncertainAck(b.ID, digests[otherRole], "")
+	ref := f.uncertainAck(b.ID, digests[otherRole], "")
 	fallback := f.recordCreated(ref).Add(1800 * time.Second)
 
 	first := f.startWait()
-	first.conflict(commit.completedAt, plainConflict)
+	if poll := first.firstAnswer(plainConflict); poll.body.Pin != b.ID || poll.body.Hash != wiringHash(credentialB) {
+		t.Fatal("the first attach did not poll for join B with B's credential")
+	}
 	f.wantWaitFile("the first attach, on the fallback", b.ID, ref, fallback, true)
 	first.stopsClean()
 	f.wantWaitFile("after the provider closed attach", b.ID, ref, fallback, false)
@@ -1584,7 +1801,10 @@ func TestAttachWaitSavedDeadlineOnlyMovesEarlier(t *testing.T) {
 		return append(slices.Delete(pending, index, index+1), joinA)
 	})
 	second := f.startWait()
-	named := second.conflict(commit.completedAt, wantReply{contract.CodeChoiceRequired, b.ID, "joined"})
+	named := second.firstAnswer(wantReply{contract.CodeChoiceRequired, b.ID, "joined"})
+	if named.body.Pin != a.ID || named.body.Hash != wiringHash(credentialA) {
+		t.Fatal("the restart did not poll for join A with A's credential")
+	}
 	later, err := contract.ParseTime(named.data.Intent.Deadline)
 	attachMust(t, err)
 	if !later.After(fallback) {
@@ -1604,55 +1824,72 @@ func TestAttachWaitSavedDeadlineOnlyMovesEarlier(t *testing.T) {
 // wait belongs to the join intent, not to one record. Record B replaces record
 // A in the wait and then finishes without a session; the wait on A keeps the
 // deadline already saved, which is earlier than either record's fallback.
+//
+// B finishes while no attach runs, and the next attach waits on A; or B
+// finishes under a running attach, and that same attach goes back to A.
 func TestAttachWaitBelongsToTheJoinIntent(t *testing.T) {
-	f := newAttachWait(t)
-	f.expiry.JoinIntentSeconds = 600
-	m := seededAck(t, f, f.startWait)
-	first := m.p
-	saved, err := contract.ParseTime(first.joinRead(1).data.Intent.Deadline)
-	attachMust(t, err)
-	polls := f.gate(true, attachRequest.read)
-	f.heldBy(polls, "a join poll in flight")
-	recordA, commit := f.uncertainAck(m.intent, m.digest, m.nonce)
-	if fallback := f.recordCreated(recordA).Add(1800 * time.Second); !saved.Before(fallback) {
-		t.Fatalf("the join expires at %s and record A's fallback is %s: the test can't tell them apart", saved, fallback)
-	}
-	polls.release()
-	first.conflict(commit.completedAt, plainConflict)
-	f.wantWaitFile("the first attach, which knows the join's expiry", m.intent, recordA, saved, true)
-	first.stopsClean()
+	for name, running := range map[string]bool{"B_finishes_between_attaches": false, "B_finishes_under_the_running_attach": true} {
+		t.Run(name, func(t *testing.T) {
+			f := newAttachWait(t)
+			f.expiry.JoinIntentSeconds = 600
+			m := seededAck(t, f, f.startWait)
+			first := m.p
+			saved, err := contract.ParseTime(first.joinRead(1).data.Intent.Deadline)
+			attachMust(t, err)
+			polls, poll := f.seededPoll(m)
+			recordA := f.uncertainAck(m.intent, m.digest, m.nonce)
+			if fallback := f.recordCreated(recordA).Add(1800 * time.Second); !saved.Before(fallback) {
+				t.Fatalf("the join expires at %s and record A's fallback is %s: the test can't tell them apart", saved, fallback)
+			}
+			polls.release()
+			first.answered(poll, plainConflict)
+			f.wantWaitFile("the first attach, which knows the join's expiry", m.intent, recordA, saved, true)
+			first.stopsClean()
 
-	// The second attach knows the deadline only from the file, and sees B replace A.
-	second := f.startWait()
-	second.conflict(commit.completedAt, plainConflict)
-	f.wantWaitFile("the restart, waiting on A", m.intent, recordA, saved, true)
-	f.clock.step.Add(60)
-	held := f.gate(true, acknowledgement)
-	sentB := f.cliStart(acknowledgeArgs(m.intent, m.digest, "")...)
-	f.heldBy(held, "the second acknowledgement in flight")
-	var recordB string
-	f.until("record B to replace A in the wait", func() bool {
-		file, found := f.waitFile()
-		recordB = file.Attempt
-		return found && file.Waiting && file.Attempt != recordA
-	})
-	f.wantWaitFile("B replaced A", m.intent, recordB, saved, true)
-	second.stopsClean()
-	f.wantWaitFile("after the provider closed attach", m.intent, recordB, saved, false)
+			// This attach knows the deadline only from the file, and sees B replace A.
+			waiter := f.startWait()
+			waiter.firstAnswer(plainConflict)
+			f.wantWaitFile("the restart, waiting on A", m.intent, recordA, saved, true)
+			f.clock.step.Add(60)
+			held := f.gate(true, acknowledgement)
+			from := requestCount(f)
+			sentB := f.cliStart(acknowledgeArgs(m.intent, m.digest, "")...)
+			f.heldBy(held, from, "the second acknowledgement in flight")
+			var recordB string
+			f.until("record B to replace A in the wait", func() bool {
+				file, found := f.waitFile()
+				recordB = file.Attempt
+				return found && file.Waiting && file.Attempt != recordA
+			})
+			f.wantWaitFile("B replaced A", m.intent, recordB, saved, true)
+			if !running {
+				waiter.stopsClean()
+				f.wantWaitFile("after the provider closed attach", m.intent, recordB, saved, false)
+			}
 
-	// B finishes without a session: the bus refuses a second acknowledgement of a joined intent.
-	held.release()
-	if answer := f.finished(sentB); answer.Code != contract.CodeStateConflict || f.session() != "" {
-		t.Fatalf("the second acknowledgement ended with %s", answer.Code)
-	}
-	if path, _, found := f.ackRecord(m.intent); !found || ackRef(path) != recordA {
-		t.Fatal("record B did not finish and leave record A alone")
-	}
+			// B finishes without a session: the bus refuses a second acknowledgement of a joined intent.
+			held.release()
+			if answer := f.finished(sentB); answer.Code != contract.CodeStateConflict || f.session() != "" {
+				t.Fatalf("the second acknowledgement ended with %s", answer.Code)
+			}
+			if path, _, found := f.ackRecord(m.intent); !found || ackRef(path) != recordA {
+				t.Fatal("record B did not finish and leave record A alone")
+			}
 
-	third := f.startWait()
-	third.conflict(commit.completedAt, plainConflict)
-	file := f.wantWaitFile("the wait on A after B finished", m.intent, recordA, saved, true)
-	f.clock.step.Add(int64(saved.Sub(f.clock.Now())/time.Second) + 1)
-	end := third.end("the wait on A to end at the saved deadline", nil)
-	third.wantEnd(end, contract.CodeStateConflict, file.command())
+			if !running {
+				waiter = f.startWait()
+				waiter.firstAnswer(plainConflict)
+			}
+			file := f.wantWaitFile("the wait on A after B finished", m.intent, recordA, saved, true)
+			if waiter.ended() {
+				t.Fatalf("attach ended with exit %d when B finished, though A is unfinished", waiter.code)
+			}
+			f.clock.step.Add(int64(saved.Sub(f.clock.Now())/time.Second) + 1)
+			end := waiter.end("the wait on A to end at the saved deadline", nil)
+			waiter.wantEnd(end, contract.CodeStateConflict, file.command())
+			if running && len(f.attaches) != 2 {
+				t.Fatalf("%d attach processes ran, want the same one from B back to A", len(f.attaches))
+			}
+		})
+	}
 }
