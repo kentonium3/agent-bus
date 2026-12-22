@@ -61,7 +61,7 @@
       "wp": null
     },
     "#291": {
-      "evidence_ref": "WP02, T010",
+      "evidence_ref": "WP02, TestReplacedEntryGoesWhenItsRecordIsGone",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -69,7 +69,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": null
     },
     "#298": {
