@@ -136,7 +136,7 @@
     },
     "WP04": {
       "actor": "codex",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -151,7 +151,8 @@
         "- 2026-12-22T05:35:07Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=4054061 – Out-of-map paths in 96c48cc9, with reasons. Signature change of Authorize/admission: api/helpers_test.go, gate_registration_test.go, notice_episodes_test.go, install/restore_test.go. Fixtures that now cross the away hold: membership join, continuity_stale, standing, acknowledge, pinned_read tests; api continuity_acceptance, hosted_admission, reset_integration, seat_lifecycle, wake_self_lease, clock_contract tests. Restart test (T020): api/run_test.go, because manager tests use fake rule sources. Strict delayed-readiness test (WP02 allowance removed): contracttest/run/terminal_test.go. Caps, markers and pins: buildgate/gates_test.go, the four contract-tests.md, slice4b-contract-pins.txt, freeze-rows.txt, frozen-superseded-d109.txt. Frozen vector log-rule-applied: slice-5 logs.json and gates frozen_fields_test.go. ret-protected vector defect: slice-5 retention.json. D109 sentence: slice-1 freeze.md. Process: the orchestrator (Claude Opus 5.5) committed; Fable 5.2 wrote all the code.",
         "Round 1: Codex gpt-6.2-astra (high) REJECT, 3 blockers plus 1 should-fix; reviewer-renata on Claude Opus 5.5 APPROVE with 2 should-fix and 4 notes. Orchestrator takes the three Codex blockers.",
         "- 2026-12-22T06:15:36Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1962822 – Round 2 (3659894e): (1) acknowledge.go conversationFree refuses a fresh mint while the agent's conversation has an effectively live or away holder, in the mint transaction (join.go untouched), test TestMintRefusesConversationOfAwayHolder; (2) pipeline.go session-bearer join runs JoinAdmission before the base gate, TestContinuityJoinAppliesDueLapseBeforeTheGate; (3) expiry.go stop advances through the evidence time first, TestConfirmedStopAdvancesFirst and TestSeatReleaseAfterUnsweptTransitions. Out-of-map: acknowledge.go and acknowledge_test.go (orchestrator ruling), api pipeline_test.go and wake_self_lease_test.go, buildgate caps (membership 5864, api 2225). Known limitations: an away read needs a write; remove and revocation judge stored state (one sweep interval).",
-        "Round 2 ready: 3659894e"
+        "Round 2 ready: 3659894e",
+        "Approved at 3659894e. Round 1: Codex gpt-6.2-astra (high) REJECT, 3 blockers; reviewer-renata on Claude Opus 5.5 APPROVE with notes; orchestrator took the Codex blockers. Round 2 confirmation: Codex gpt-6.2-astra (high) APPROVE, 2026-12-22. Implementer Claude Fable 5.2. Notes for WP08: lx-rejoin step 2 (409 at join); continuity must cover an older gone session rejoining while another project or role holds the conversation away. Known limitations: an away read needs a write; remove and revocation judge stored state."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
