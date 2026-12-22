@@ -8,10 +8,20 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
+// inactiveDeadline counts from the later of the last work activity and the
+// holder's last in-place return from away (D109): a return restarts the clock
+// without counting as work progress.
 func (s *Service) inactiveDeadline(tx *storage.Tx, d deliveryRecord) (time.Time, error) {
 	activity, err := contract.ParseTime(d.LastActivityAt)
 	if err != nil {
 		return time.Time{}, err
+	}
+	returned, ok, err := s.deps.Members.ReturnedAt(tx, d.Recipient)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if ok && returned.After(activity) {
+		activity = returned
 	}
 	ref, err := s.deliveryRef(tx, d)
 	if err != nil {

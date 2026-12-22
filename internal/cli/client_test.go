@@ -292,6 +292,24 @@ func TestRosterRejectsWrongBearerForm(t *testing.T) {
 	}
 }
 
+// Risk: the operator CLI rejects the away-only projection (D109), or the
+// projection lets candidate lists through.
+func TestOperatorRosterAwayProjection(t *testing.T) {
+	away := `,"away":[{"session":"s-00000000000000000000000001","since":"2000-01-01T00:00:00.000Z","held_until":"2000-01-04T00:00:00.000Z"}]`
+	for fields, valid := range map[string]bool{away: true, away + `,"excluded":[]`: false, away + `,"eligible":[]`: false} {
+		cmd, _ := commandFor("project.roster")
+		cmd.bearer = operatorBearer
+		data := `{"observed_at":"2000-01-01T00:00:00.000Z","revision":1,"role":"worker","available":[]` + fields + "}"
+		body := contract.Envelope(cmd.operation, contract.Result{
+			Code: contract.CodeOK, Data: json.RawMessage(data),
+			Scope: &contract.Scope{Origin: "https://bus.example.test", Project: "project"},
+		})
+		if _, err := acceptReply(cmd, transportReply{status: 200, body: body}); (err == nil) != valid {
+			t.Fatalf("operator roster reply %s: err = %v, want valid = %t", fields, err, valid)
+		}
+	}
+}
+
 func TestReplySettlement(t *testing.T) {
 	cmd, _ := commandFor("work.read")
 	ok := func(operation, data string) []byte {

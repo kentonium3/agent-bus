@@ -313,7 +313,7 @@ func (s *Service) HostedSeatSnapshot(tx *storage.Tx) ([]core.HostedSeat, error) 
 			if err != nil || !found || session.Seat == nil || *session.Seat != seat.ID {
 				return nil, errors.New("cannot verify hosted session binding")
 			}
-			row.Live = session.live()
+			row.Live, row.Away = session.live(), session.State == "away"
 		}
 		out = append(out, row)
 	}

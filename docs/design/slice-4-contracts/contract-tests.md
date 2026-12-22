@@ -53,7 +53,7 @@ controller request logs.
 | `sr-hold-epoch` | Every fresh pause or release advances the epoch; a late report of an older epoch is refused (V-h) | `ok`, `operator_stopped`, `state_conflict` | V-h, rule-6, hold-epoch, SM-seat |
 | `sr-case-g` | Pause between the roster read and the assignment (case G) | `ok`, `state_conflict` | G, SEM-5, O1 |
 | `sr-release-uncertain` | A seat stays bound and paused while its session is away and becomes uncertain at the hold's end; releasing the hold then clears the hold only. | `ok` | rule-6, SM-seat, release-while-uncertain, D109 |
-| `roster-away-seated` | A seated away worker is misclassified: beside a live same-role peer, an overdue, unswept seated worker is refused as a direct assignee, excluded for the lead with `lease_expired` first and its away detail while the peer stays eligible, and shown to the operator CLI as the only away projection. Expected red until WP05. | `ok`, `state_conflict` | D109, D40, SM-session, SM-seat |
+| `roster-away-seated` | A seated away worker is misclassified: beside a live same-role peer, an overdue, unswept seated worker is refused as a direct assignee, excluded for the lead with `lease_expired` first and its away detail while the peer stays eligible, and shown to the operator CLI as the only away projection. | `ok`, `state_conflict` | D109, D40, SM-session, SM-seat |
 | `sr-launch-taken` | A second conversation presenting the same launch id | `ok`, `state_conflict` | launch-binding |
 | `sr-remove-busy-seat` | A seat that is not vacant cannot be removed | `state_conflict` | SM-seat |
 | `sr-claim-paused` | No handover is claimed for a paused seat | `ok`, `operator_stopped` | H1, SM-seat |

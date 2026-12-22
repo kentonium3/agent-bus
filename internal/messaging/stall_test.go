@@ -403,3 +403,164 @@ func TestHandoverExpiryRejectsSampledEpochAfterReplacement(t *testing.T) {
 		})
 	}
 }
+
+// awayWork seeds one leased claim and one pending assignment for the worker.
+func awayWork(f *workTest) (leased, pending string) {
+	f.t.Helper()
+	_, leased = f.assign(nil)
+	f.begin(leased)
+	_, pending = f.assign(nil)
+	return leased, pending
+}
+
+func (f *workTest) delivery(id string) deliveryRecord {
+	f.t.Helper()
+	var d deliveryRecord
+	f.view(func(tx *storage.Tx) error {
+		var err error
+		d, _, err = f.service.loadDelivery(tx, id)
+		return err
+	})
+	return d
+}
+
+func (f *workTest) due(upTo time.Time) []core.Due {
+	f.t.Helper()
+	var due []core.Due
+	f.view(func(tx *storage.Tx) error {
+		var err error
+		due, err = f.service.Due(tx, upTo)
+		return err
+	})
+	return due
+}
+
+// Risk: an away holder is blamed for its absence, or an alarm that opened
+// before the lapse surfaces later (D109, R-14 finding 11). At the lapse both
+// clocks stop and an active stall ends, the claim stays leased and no work
+// progress is written. The inactive stall ends in a new episode, so its
+// unpublished alert no longer matches; the pending episode is kept, because it
+// numbers the assignee_gone alert raised at held_until (work-assignee-gone).
+func TestHoldAwayStopsClocksAndEndsOpenStalls(t *testing.T) {
+	for _, stalled := range []bool{false, true} {
+		f := newWorkTest(t)
+		f.service.SetStallHook(&fakeStallHook{StalledFunc: func(*storage.Tx, core.DeliveryRef, string, time.Time) error {
+			t.Fatal("the lapse raised a stall")
+			return nil
+		}})
+		leased, pending := awayWork(f)
+		if stalled {
+			f.update(func(tx *storage.Tx) error {
+				for id, rule := range map[string]string{leased: core.RuleInactive, pending: core.RuleNotBegun} {
+					d, _, err := f.service.loadDelivery(tx, id)
+					if err != nil {
+						return err
+					}
+					d.markStalled(rule, exampleTime)
+					if err := f.service.saveDelivery(tx, &d); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+		}
+		before := map[string]deliveryRecord{leased: f.delivery(leased), pending: f.delivery(pending)}
+		f.update(func(tx *storage.Tx) error { return f.service.HoldAway(tx, workerID, exampleTime.Add(time.Minute)) })
+		if due := f.due(exampleTime.Add(1000 * time.Hour)); len(due) != 0 {
+			t.Fatalf("stalled=%t: clocks still armed for an away holder: %+v", stalled, due)
+		}
+		for id, was := range before {
+			d := f.delivery(id)
+			wantEpisode := was.episode()
+			if stalled && id == leased {
+				wantEpisode++
+			}
+			if d.Consumption != was.Consumption || d.Stall != nil || d.episode() != wantEpisode || d.LastActivityAt != was.LastActivityAt ||
+				!reflect.DeepEqual(d.Claim, was.Claim) {
+				t.Fatalf("stalled=%t: delivery after the lapse = %+v, was %+v, want episode %d and no stall", stalled, d, was, wantEpisode)
+			}
+		}
+	}
+}
+
+// Risk: a claim stalls at once when its holder returns after sleeping longer
+// than the inactive window (D-2). The return re-arms both clocks from the
+// return time, in a new episode, and writes no work progress.
+func TestHoldReturnRearmsFromTheReturn(t *testing.T) {
+	f := newWorkTest(t)
+	leased, pending := awayWork(f)
+	returned := exampleTime.Add(10 * time.Hour)
+	f.service.deps.Members.(*fakeMembers).ReturnedAtFunc = func(_ *storage.Tx, id string) (time.Time, bool, error) {
+		return returned, id == workerID, nil
+	}
+	before := f.delivery(leased)
+	f.update(func(tx *storage.Tx) error { return f.service.HoldAway(tx, workerID, exampleTime.Add(time.Minute)) })
+	f.update(func(tx *storage.Tx) error {
+		tx.SetNow(returned)
+		return f.service.HoldReturn(tx, workerID, returned)
+	})
+	want := []core.Due{
+		{Deadline: returned.Add(900 * time.Second), Rule: core.RuleNotBegun, Subject: pending, Owner: "messaging"},
+		{Deadline: returned.Add(time.Hour), Rule: core.RuleInactive, Subject: leased, Owner: "messaging"},
+	}
+	if due := f.due(exampleTime.Add(1000 * time.Hour)); !reflect.DeepEqual(due, want) {
+		t.Fatalf("clocks after the return = %+v, want %+v", due, want)
+	}
+	if d := f.delivery(leased); d.LastActivityAt != before.LastActivityAt || d.episode() != before.episode()+1 || d.Consumption != "leased" || d.Stall != nil {
+		t.Fatalf("leased delivery after the return = %+v, was %+v", d, before)
+	}
+}
+
+// Risk: rule application recomputes the inactivity deadline from stored work
+// activity alone and stalls a returned holder's claim (D-2). The baseline is
+// the later of the last work activity and the holder's return, in both orders.
+func TestInactiveBaselineIsTheLaterOfActivityAndReturn(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		returned, activity time.Duration
+	}{
+		{"return after activity", 10 * time.Hour, 0},
+		{"activity after return", 2 * time.Hour, 10 * time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newWorkTest(t)
+			leased, _ := awayWork(f)
+			stalls := 0
+			f.service.SetStallHook(&fakeStallHook{StalledFunc: func(_ *storage.Tx, _ core.DeliveryRef, rule string, _ time.Time) error {
+				if rule != core.RuleInactive {
+					t.Fatalf("stall rule = %s", rule)
+				}
+				stalls++
+				return nil
+			}})
+			f.service.deps.Members.(*fakeMembers).ReturnedAtFunc = func(*storage.Tx, string) (time.Time, bool, error) {
+				return exampleTime.Add(tc.returned), true, nil
+			}
+			stale := exampleTime.Add(time.Hour) // the deadline armed before the lapse
+			baseline := exampleTime.Add(10 * time.Hour)
+			apply := func(now time.Time, due core.Due) {
+				f.update(func(tx *storage.Tx) error {
+					tx.SetNow(now)
+					return f.service.Apply(tx, due)
+				})
+			}
+			f.update(func(tx *storage.Tx) error {
+				d, _, err := f.service.loadDelivery(tx, leased)
+				if err != nil {
+					return err
+				}
+				d.LastActivityAt = contract.FormatTime(exampleTime.Add(tc.activity))
+				return f.service.saveDelivery(tx, &d)
+			})
+			apply(baseline.Add(time.Hour-time.Millisecond), core.Due{Deadline: stale, Rule: core.RuleInactive, Subject: leased, Owner: "messaging"})
+			rearmed := core.Due{Deadline: baseline.Add(time.Hour), Rule: core.RuleInactive, Subject: leased, Owner: "messaging"}
+			if due := f.due(exampleTime.Add(1000 * time.Hour)); stalls != 0 || len(due) != 2 || due[1] != rearmed {
+				t.Fatalf("before baseline + window: stalls = %d, due = %+v, want re-armed %+v", stalls, due, rearmed)
+			}
+			apply(rearmed.Deadline, rearmed)
+			if d := f.delivery(leased); stalls != 1 || d.Stall == nil || d.Stall.Rule != core.RuleInactive {
+				t.Fatalf("at baseline + window: stalls = %d, delivery = %+v", stalls, d)
+			}
+		})
+	}
+}

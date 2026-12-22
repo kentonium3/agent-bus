@@ -174,7 +174,7 @@ File `vectors/lease-expiry.json`, surface `http`, setup `team`.
 | `lx-lead-reads-renew` | A lead that only reads stays live: a read and a held long poll renew its lease (no heartbeat, no write) | `ok` | SM-session, session_lease, FR-01 |
 | `lx-restart-floor` | Restart defers the lease lapse; the floored lapse gives away with no stall alert, the stall follows at the end of the hold, and a refreshed lead stays live. Expected red until WP06 (away note) and WP09 (command). | `ok`, `session_expired` | K-17, FR-005, session_lease, SM-session, D109 |
 | `lx-restart-floor-live` | Restart floors a lease that still has time left; the worker can refresh after its old deadline, and a session past the floor is away, then gone at the end of its hold. | `ok` | K-17, FR-005, session_lease, D109 |
-| `lx-away` | A lapsed lease gives away, visible in session status and the roster with since and held_until (risk: the lapse is not away, or not visible). Expected red until WP05 (roster). | `ok` | SM-session, SEM-1, D109 |
+| `lx-away` | A lapsed lease gives away, visible in session status and the roster with since and held_until (risk: the lapse is not away, or not visible). | `ok` | SM-session, SEM-1, D109 |
 | `lx-away-return-read` | An away session's read returns it in place: same session, incarnation and credential, presence idle (risk: a read does not resume). | `ok` | SM-session, D109 |
 | `lx-away-return-write` | An away session's write returns it in place and takes the presence the call supplies (risk: a write does not resume). | `ok` | SM-session, D109 |
 | `lx-away-hold-boundary` | A call at exactly held_until takes the gone path (risk: the hold's end is judged inconsistently). Expected red until WP09 (command). | `ok`, `session_expired` | SM-session, D109 |
@@ -250,15 +250,15 @@ File `vectors/work.json`, surface `http`, setup `team`.
 | `work-assign-not-ready` | Revalidation at publish: negative wake readiness | `state_conflict`, `ok` | SEM-5, O1, wake-health |
 | `work-capacity` | Capacity: open obligations against the role's capacity | `ok`, `state_conflict` | SEM-5 |
 | `work-not-begun-alert` | Stall detection: work not begun raises one alert per episode | `ok` | SEM-4, stall-detection |
-| `work-stalled-resume` | Holder gone past the away hold during begun work: leased while away, then stalled, alert, resume by the same conversation (C3). Expected red until WP05 (work and alarms) and WP06 (away note). | `ok`, `state_conflict` | C3, D6, D7, E12, SEM-4, SEM-1, ARCH-07, D109 |
+| `work-stalled-resume` | Holder gone past the away hold during begun work: leased while away, then stalled, alert, resume by the same conversation (C3). Expected red until WP06 (away note). | `ok`, `state_conflict` | C3, D6, D7, E12, SEM-4, SEM-1, ARCH-07, D109 |
 | `work-stalled-finish` | Finish from stalled needs the recovered result's evidence (D8); the claim is leased while its holder is away and stalls at held_until. | `ok`, `state_conflict` | C3, D8, XV-16, D109 |
 | `work-remove-holder` | Removing a session that holds a claim moves the claim to stalled in the same transaction (round 3 rule 5) The removal view names its cause, retirement deliberate. | `ok`, `not_found` | rule-5, D6, CS-RV2 |
-| `work-force-cancel` | A forced cancel withdraws a stalled claim for good and records the effect as unknown (C3, D10, O6). Expected red until WP05 (forced cancel of an away holder). | `ok`, `state_conflict`, `forbidden`, `not_found` | C3, D10, O6, rule-5 |
+| `work-force-cancel` | A forced cancel withdraws a stalled claim for good and records the effect as unknown (C3, D10, O6). Expected red until WP08 (join from away). | `ok`, `state_conflict`, `forbidden`, `not_found` | C3, D10, O6, rule-5 |
 | `work-reconcile-destination` | A destination retry needs the delivery's own effect key, and the destination applies the effect once; the claim is leased while its holder is away and stalls at held_until. | `ok`, `state_conflict` | D9, R4, XV-16, D109 |
 | `work-reconcile` | Requeue a stalled claim only with evidence from the holder (D9); the claim is leased while its holder is away and stalls at held_until. | `ok`, `state_conflict`, `forbidden`, `not_found` | D9, E14, R4, D109 |
 | `work-assign-lead-only` | Only the project's lead assigns, never to itself; an assign grant alone is forbidden | `ok`, `forbidden`, `request_invalid` | TD-messaging, lead, ARCH-08, XV-06 |
 | `work-successor-lead` | A successor lead lists and force-cancels work orphaned by its requester and assignee, and receives the alert raised while no lead was live | `ok` | SM-obligation, lead, ARCH-09, XV-14 |
-| `work-lead-rejoin-alert` | A lead returning from a lapse by continuity rejoin receives the stall alert raised while it was away, then the note for its own lapse. Expected red until WP05 (work and alarms), WP06 (away note) and WP08 (join from away). | `ok` | SM-obligation, lead, FR-01, ARCH-09, D6-L-20, XV-33, D109 |
+| `work-lead-rejoin-alert` | A lead returning from a lapse by continuity rejoin receives the stall alert raised while it was away, then the note for its own lapse. Expected red until WP06 (away note) and WP08 (join from away). | `ok` | SM-obligation, lead, FR-01, ARCH-09, D6-L-20, XV-33, D109 |
 | `work-requested-current-lead` | Removing and restoring lead changes the same session's requested view | `ok` | #50, FR-002, FR-005 |
 | `work-stalled-alert-lead-unpublished` | A stall alert is held through lead restoration until a new lead mints | `ok` | #50, FR-003, FR-006 |
 | `work-cancel-pending` | A pending request nobody has begun is cancelled without force: withdrawn, no external effect | `ok`, `state_conflict` | K-18, OI-62, O6 |
@@ -280,7 +280,7 @@ File `vectors/roster.json`, surface `http`, setup `team`.
 | `roster-operator-waiting` | The operator gets exactly the waiting selection data with a waiting agent and an observed worker in the project | `ok` | D40, FR-001 |
 | `roster-operator-empty` | The operator roster has empty waiting, warning and exclusion arrays | `ok` | D40, FR-001 |
 | `roster-project-guards` | A live roster-granted session supplying its own project and an operator omitting the project receive the specified project refusals | `request_invalid` | D40, FR-002 |
-| `roster-away` | An away session is assignable or hidden: an overdue, unswept worker is refused as a direct assignee and excluded with `lease_expired` first and its away detail; the operator CLI sees only the away projection beside a live peer. The seated candidate is `roster-away-seated` in the slice-4 package, where the seated fixture lives. Expected red until WP05. | `state_conflict`, `ok` | D109, D40, SM-session |
+| `roster-away` | An away session is assignable or hidden: an overdue, unswept worker is refused as a direct assignee and excluded with `lease_expired` first and its away detail; the operator CLI sees only the away projection beside a live peer. The seated candidate is `roster-away-seated` in the slice-4 package, where the seated fixture lives. | `state_conflict`, `ok` | D109, D40, SM-session |
 
 ## Wake readiness observations keyed by observation id
 
@@ -694,7 +694,7 @@ File `vectors/work-cancel.json`, surface `http`, setup `team` (includes a CLI re
 | Vector | Risk guarded | Codes | Cites |
 |---|---|---|---|
 | `work-cancel-cooperative-finish` | Lost outcomes, duplicate notices, delegated authority and away-assignee notice delivery. | `ok`, `unchanged`, `forbidden`, `state_conflict` | O3, O5, FR-002, FR-003, D109 |
-| `work-force-cancel-away` | A lead cannot act on an away session at once: a forced cancel withdraws a delivery still leased by an overdue, unswept assignee, as for a gone holder, and the assignee's stored session and lease are unchanged. Expected red until WP05. | `ok` | D10, O6, D109, SM-delivery |
+| `work-force-cancel-away` | A lead cannot act on an away session at once: a forced cancel withdraws a delivery still leased by an overdue, unswept assignee, as for a gone holder, and the assignee's stored session and lease are unchanged. | `ok` | D10, O6, D109, SM-delivery |
 
 ### Holder defer (slice 3, WP05)
 
@@ -776,10 +776,10 @@ File `vectors/work-stall.json`, surface `http`, setup `team`. It runs on the con
 
 | Vector | Risk guarded | Result codes | Cites |
 |---|---|---|---|
-| `work-inactive` | Heartbeats and reads cannot hide inactivity; related progress resets its clock under a configured 10 s threshold (the accessor table covers the 3600 s default); a retained current episode publishes once after restart, preserving open work. Expected red until WP05 (work and alarms), WP06 (away note) and WP08 (join from away). | `ok` | stall-detection, SEM-4, D109 |
-| `work-assignee-gone` | While the assignee is away its leased claim and pending work raise no alarm; past held_until pending work alerts without reassignment and held work uses only delivery_stalled; a return re-arms not_begun and a second departure raises one new assignee_gone episode; retirement cannot duplicate it. The alerts raised together at held_until are asserted as one stored alert per rule and target, in either order. Expected red until WP05 (work and alarms) and WP06 (away note). | `ok` | stall-detection, SM-obligation, D109 |
-| `work-not-begun-return` | A not_begun alert retained without a lead closes when its assignee goes away and is not published to a lead arriving after the return; after an in-place return the not_begun and inactive clocks restart from the return time with a new episode, each delivering exactly one alert (agent-bus#182, D109). Expected red until WP05 (work and alarms) and WP06 (away note). | `ok` | stall-detection, FR-008, D109 |
-| `work-away-no-alarm` | A lapse stalls work or raises a work alarm: with one leased and one pending item, the lead holds only the away note until held_until; delivery_stalled and assignee_gone follow it, one stored alert per rule and target, in either order. Expected red until WP05 (work and alarms) and WP06 (away note). | `ok` | D109, stall-detection, D6, SM-session |
+| `work-inactive` | Heartbeats and reads cannot hide inactivity; related progress resets its clock under a configured 10 s threshold (the accessor table covers the 3600 s default); a retained current episode publishes once after restart, preserving open work. Expected red until WP06 (away note) and WP08 (join from away). | `ok` | stall-detection, SEM-4, D109 |
+| `work-assignee-gone` | While the assignee is away its leased claim and pending work raise no alarm; past held_until pending work alerts without reassignment and held work uses only delivery_stalled; a return re-arms not_begun and a second departure raises one new assignee_gone episode; retirement cannot duplicate it. The alerts raised together at held_until are asserted as one stored alert per rule and target, in either order. Expected red until WP06 (away note). | `ok` | stall-detection, SM-obligation, D109 |
+| `work-not-begun-return` | A not_begun alert retained without a lead closes when its assignee goes away and is not published to a lead arriving after the return; after an in-place return the not_begun and inactive clocks restart from the return time with a new episode, each delivering exactly one alert (agent-bus#182, D109). Expected red until WP06 (away note). | `ok` | stall-detection, FR-008, D109 |
+| `work-away-no-alarm` | A lapse stalls work or raises a work alarm: with one leased and one pending item, the lead holds only the away note until held_until; delivery_stalled and assignee_gone follow it, one stored alert per rule and target, in either order. Expected red until WP06 (away note). | `ok` | D109, stall-detection, D6, SM-session |
 
 ### Work-read facts (slice 3 follow-up, WP03)
 

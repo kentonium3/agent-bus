@@ -54,13 +54,8 @@ func (s *Service) HeldClaims(tx *storage.Tx, sessionID string) ([]core.HeldClaim
 }
 
 func (s *Service) StallHeldBy(tx *storage.Tx, sessionID string, at time.Time) ([]contract.Effect, error) {
-	var deliveries []deliveryRecord
-	if err := s.visitHeldClaims(tx, sessionID, func(d deliveryRecord) error {
-		if d.Consumption == "leased" {
-			deliveries = append(deliveries, d)
-		}
-		return nil
-	}); err != nil {
+	deliveries, err := s.leasedClaims(tx, sessionID)
+	if err != nil {
 		return nil, err
 	}
 	effects := make([]contract.Effect, 0, len(deliveries))
@@ -85,6 +80,78 @@ func (s *Service) StallHeldBy(tx *storage.Tx, sessionID string, at time.Time) ([
 		effects = append(effects, contract.Effect{Kind: "work_claim", Target: d.ID, Result: "applied"})
 	}
 	return effects, nil
+}
+
+func (s *Service) leasedClaims(tx *storage.Tx, sessionID string) ([]deliveryRecord, error) {
+	var deliveries []deliveryRecord
+	err := s.visitHeldClaims(tx, sessionID, func(d deliveryRecord) error {
+		if d.Consumption == "leased" {
+			deliveries = append(deliveries, d)
+		}
+		return nil
+	})
+	return deliveries, err
+}
+
+// HoldAway runs at a lease lapse (D109). Nothing blames an away session: its
+// claims stay leased, the inactive and not_begun clocks stop, and a stall
+// either clock had opened ends, so an unpublished alert for it never
+// publishes. An inactive alert is current by episode, so that stall ends in a
+// new episode; a not_begun alert is current only while its stall is recorded,
+// and the pending episode still numbers assignee_gone. No work activity is
+// written and no stall is raised.
+func (s *Service) HoldAway(tx *storage.Tx, sessionID string, _ time.Time) error {
+	work, err := s.leasedClaims(tx, sessionID)
+	if err != nil {
+		return err
+	}
+	pending, err := s.pendingWork(tx, sessionID)
+	if err != nil {
+		return err
+	}
+	for _, d := range append(work, pending...) {
+		rule, stop := core.RuleInactive, s.deleteInactive
+		if d.Consumption == "pending" {
+			rule, stop = core.RuleNotBegun, s.deleteNotBegun
+		}
+		if err := stop(tx, d.ID); err != nil {
+			return err
+		}
+		if d.Stall == nil || d.Stall.Rule != rule {
+			continue
+		}
+		if d.Stall = nil; rule == core.RuleInactive {
+			d.EpisodeSeq = d.episode() + 1
+		}
+		if err := s.saveDelivery(tx, &d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// HoldReturn runs at an in-place return from away. Both clocks restart from
+// the return, in a new episode: not_begun is re-armed at once, and inactive
+// through the holder's returned_at baseline (inactiveDeadline). The return is
+// not work progress, so last_activity_at is untouched.
+func (s *Service) HoldReturn(tx *storage.Tx, sessionID string, at time.Time) error {
+	work, err := s.leasedClaims(tx, sessionID)
+	if err != nil {
+		return err
+	}
+	for _, d := range work {
+		if d.LastActivityAt == "" {
+			continue
+		}
+		d.EpisodeSeq, d.Stall = d.episode()+1, nil
+		if err := s.saveDelivery(tx, &d); err != nil {
+			return err
+		}
+		if err := s.armInactive(tx, d); err != nil {
+			return err
+		}
+	}
+	return s.NoteAssigneeReturn(tx, sessionID, at)
 }
 
 func (s *Service) requiredDeliveryMessage(tx *storage.Tx, d deliveryRecord) (messageRecord, error) {

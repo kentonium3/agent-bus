@@ -535,7 +535,7 @@ func TestHostedSeatSnapshotRunningAndStopped(t *testing.T) {
 					Data struct{ Seats []map[string]any }
 				}
 				attachMust(t, json.Unmarshal(response.Body.Bytes(), &result))
-				fields := map[string]any{"ID": "example-seat", "Backend": "hosted", "Live": true, "Outstanding": false, "Unresolved": false}
+				fields := map[string]any{"ID": "example-seat", "Backend": "hosted", "Live": true, "Outstanding": false, "Unresolved": false, "Away": false}
 				if !reflect.DeepEqual(result.Data.Seats, []map[string]any{fields}) {
 					t.Fatalf("emitted seat rows = %v", result.Data.Seats)
 				}

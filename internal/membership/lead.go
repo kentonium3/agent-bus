@@ -58,3 +58,14 @@ func (s *Service) CurrentLead(tx *storage.Tx, sessionID, project string, at time
 	standing, err := s.LeadStanding(tx, sessionID, project, at)
 	return standing == currentLead, err
 }
+
+// ReturnedAt is the session's last in-place return from away: the inactivity
+// baseline of the work it holds (D109). It is absent until the first return.
+func (s *Service) ReturnedAt(tx *storage.Tx, sessionID string) (time.Time, bool, error) {
+	r, ok, err := s.loadSession(tx, sessionID)
+	if err != nil || !ok || r.ReturnedAt == nil {
+		return time.Time{}, false, err
+	}
+	at, err := contract.ParseTime(*r.ReturnedAt)
+	return at, err == nil, err
+}

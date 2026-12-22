@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -14,6 +15,7 @@ func TestLeadStanding(t *testing.T) {
 	deadline := exampleTime.Add(time.Minute)
 	live := seedSession(t, s, store, 1, "working", "lead", deadline)
 	gone := seedSession(t, s, store, 2, "gone", "lead", deadline)
+	away := seedSession(t, s, store, 5, "away", "lead", deadline)
 	worker := seedSession(t, s, store, 3, "idle", "worker", deadline)
 	lookupErr := errors.New("example policy lookup failure")
 	for _, tc := range []struct {
@@ -26,6 +28,8 @@ func TestLeadStanding(t *testing.T) {
 	}{
 		{"missing", exampleID('s', 4), exampleProject, exampleTime, true, nil, notLead, 0},
 		{"gone", gone, exampleProject, exampleTime, true, nil, notLead, 0},
+		// Risk: an away lead keeps lead authority (D109).
+		{"away", away, exampleProject, exampleTime, true, nil, notLead, 0},
 		{"worker", worker, exampleProject, exampleTime, true, nil, notLead, 0},
 		{"other project", live, "other-project", exampleTime, true, nil, notLead, 0},
 		{"lease boundary", live, exampleProject, deadline, true, nil, notLead, 0},
@@ -55,5 +59,32 @@ func TestLeadStanding(t *testing.T) {
 				return nil
 			})
 		})
+	}
+}
+
+// Risk: the inactivity baseline of held work reads a return that never
+// happened, or misses one (D109): ReturnedAt is exactly the stored returned_at.
+func TestReturnedAt(t *testing.T) {
+	s, store := sessionStore(t)
+	id := seedSession(t, s, store, 1, "idle", "worker", exampleTime.Add(time.Minute))
+	read := func() (at time.Time, ok bool) {
+		mustView(t, store, func(tx *storage.Tx) (err error) {
+			at, ok, err = s.ReturnedAt(tx, id)
+			return err
+		})
+		return at, ok
+	}
+	if at, ok := read(); ok || !at.IsZero() {
+		t.Fatalf("ReturnedAt before any return = %v, %t", at, ok)
+	}
+	returned := exampleTime.Add(time.Hour)
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		r := readSession(t, s, tx, id)
+		stamp := contract.FormatTime(returned)
+		r.ReturnedAt = &stamp
+		return s.saveSession(tx, &r)
+	})
+	if at, ok := read(); !ok || !at.Equal(returned) {
+		t.Fatalf("ReturnedAt = %v, %t, want %v", at, ok, returned)
 	}
 }

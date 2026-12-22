@@ -51,7 +51,8 @@ type Field struct {
 }
 
 // HostedSeat contains the membership facts used to decide whether a suite can be disabled.
+// Away is a bound session that is away: it holds the seat while Live is false (D109).
 type HostedSeat struct {
-	ID, Backend                   string
-	Live, Outstanding, Unresolved bool
+	ID, Backend                         string
+	Live, Away, Outstanding, Unresolved bool
 }

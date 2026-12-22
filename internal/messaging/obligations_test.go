@@ -136,9 +136,11 @@ func TestWorkReadSuccessorLead(t *testing.T) {
 	put(otherID)
 	own := put(successorID)
 	put(foreignID)
-	for _, id := range []string{leadID, foreignID} {
+	// Risk: an away requester's work is hidden from its successor (D109): like
+	// a gone one, it is not live, so the successor lead sees the work it requested.
+	for id, state := range map[string]string{leadID: "away", foreignID: "gone"} {
 		member := f.sessions[id]
-		member.State = "gone"
+		member.State = state
 		f.sessions[id] = member
 	}
 

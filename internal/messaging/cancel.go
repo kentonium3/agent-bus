@@ -70,11 +70,13 @@ func (s *Service) cancel(c *op.Call) (contract.Result, error) {
 	}
 	if request.Force && (d.Consumption != "pending" || d.ClaimEpoch != 0) {
 		if d.Consumption != "stalled" {
-			assignee, found, err := s.deps.Members.Session(c.Tx, o.Assignee)
+			// D10 as amended by D109: the holder is judged as it stands now (away,
+			// gone, left or retired), never by a stale stored row, and is not changed.
+			assignee, found, err := s.deps.Members.EffectiveSession(c.Tx, o.Assignee, c.Now)
 			if err != nil {
 				return contract.Result{}, err
 			}
-			if !found || (assignee.State != "gone" && assignee.State != "left" && assignee.State != "retired") {
+			if !found || liveSession(assignee) {
 				return contract.Result{}, conflict
 			}
 		}

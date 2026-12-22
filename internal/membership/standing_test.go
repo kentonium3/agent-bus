@@ -384,3 +384,29 @@ func TestProgramStatusStanding(t *testing.T) {
 		return nil
 	})
 }
+
+// Risk: an away session is treated as present (D109). It gets no program
+// fan-out and no policy-change notice; a live peer gets both.
+func TestAwaySessionGetsNoFanOutOrNotice(t *testing.T) {
+	s, store, _ := joinStore(t)
+	live := seedSession(t, s, store, 1, "idle", "worker", exampleTime.Add(time.Minute))
+	away := seedSession(t, s, store, 2, "away", "worker", exampleTime.Add(-time.Minute))
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		for _, id := range []string{live, away} {
+			for _, scope := range []string{projectScope, programScope("project")} {
+				if _, err := s.putAcknowledgement(tx, id, scope, exampleOtherHash, exampleTime); err != nil {
+					return err
+				}
+			}
+		}
+		holders, err := s.ProgramHolders(tx, "project")
+		if err != nil {
+			return err
+		}
+		notified, err := s.MarkStale(tx, exampleProject, projectScope, digestsByRole(map[string]string{"worker": exampleJoinHash}), exampleTime)
+		if err == nil && (len(holders) != 1 || holders[0].Session != live || !reflect.DeepEqual(notified, []string{live})) {
+			t.Fatalf("program holders = %+v, notice recipients = %v, want only the live session %s", holders, notified, live)
+		}
+		return err
+	})
+}

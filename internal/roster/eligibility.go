@@ -49,8 +49,11 @@ func (s *Service) evaluate(tx *storage.Tx, now time.Time, role core.RoleEntry, o
 	if readiness.Value != nil {
 		view.Readiness = &readiness
 	}
+	// An away session holds its slot but is never offered (D109): like gone, it
+	// is excluded first, and no live-only seat check runs on it.
+	absent := session.State == "gone" || session.State == "away"
 	var reasons []string
-	if session.State == "gone" {
+	if absent {
 		reasons = append(reasons, "lease_expired")
 	}
 	if !opts.AllowNotWakeReady {
@@ -63,7 +66,7 @@ func (s *Service) evaluate(tx *storage.Tx, now time.Time, role core.RoleEntry, o
 			reasons = append(reasons, "wake_not_ready")
 		}
 	}
-	if session.Seat != nil && session.State != "gone" {
+	if session.Seat != nil && !absent {
 		if s.deps.Holds == nil {
 			return candidate{}, nil, errors.New("seat hold not wired")
 		}

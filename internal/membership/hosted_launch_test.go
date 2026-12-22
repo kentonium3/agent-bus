@@ -96,12 +96,21 @@ func TestHostedConfigurationAndWorkspaceApprovalReopen(t *testing.T) {
 func TestHostedSeatSnapshotIncludesIndependentBlockersAcrossScopes(t *testing.T) {
 	s, store := sessionStore(t)
 	sessionID := seedSession(t, s, store, 1, "idle", "lead", exampleTime.Add(time.Minute))
-	seatID := "live"
+	// Risk: an away session's seat reads as free, and hosted is disabled under it (D109).
+	awayID := seedSession(t, s, store, 2, "away", "worker", exampleTime)
+	seatID, awaySeat := "live", "away"
 	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
-		session := readSession(t, s, tx, sessionID)
-		session.Seat = &seatID
-		if err := s.saveSession(tx, &session); err != nil {
-			return err
+		for id, seat := range map[string]*string{sessionID: &seatID, awayID: &awaySeat} {
+			session := readSession(t, s, tx, id)
+			session.Seat = seat
+			if err := s.saveSession(tx, &session); err != nil {
+				return err
+			}
+			bound := hostedSeatRecord(*seat, "ready", "completed")
+			bound.BoundSession = &id
+			if err := s.saveSeat(tx, bound); err != nil {
+				return err
+			}
 		}
 		live := hostedSeatRecord("live", "paused", "completed")
 		live.BoundSession = &sessionID
@@ -123,6 +132,7 @@ func TestHostedSeatSnapshotIncludesIndependentBlockersAcrossScopes(t *testing.T)
 			return err
 		}
 		want := []core.HostedSeat{
+			{ID: "away", Backend: "hosted", Away: true},
 			{ID: "live", Backend: "hosted", Live: true},
 			{ID: "unresolved", Backend: "hosted", Unresolved: true},
 			{ID: "outstanding", Backend: "hosted", Outstanding: true},

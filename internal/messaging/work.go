@@ -69,7 +69,9 @@ func (s *Service) assign(c *op.Call) (contract.Result, error) {
 	if request.Assignee == caller.ID {
 		return contract.Result{}, contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": "/assignee", "reason": "self_address"})
 	}
-	assignee, found, err := s.deps.Members.Session(c.Tx, request.Assignee)
+	// The target is judged as it stands now and is not changed (D109): an
+	// overdue session that is still stored live is refused as away.
+	assignee, found, err := s.deps.Members.EffectiveSession(c.Tx, request.Assignee, c.Now)
 	if err != nil {
 		return contract.Result{}, err
 	}
