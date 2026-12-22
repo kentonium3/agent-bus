@@ -235,7 +235,11 @@ func testLeaseWindows(t *testing.T, renew func(*testing.T, *Service, *storage.Tx
 					})
 					start := exampleTime.Add(2 * time.Second)
 					at := start.Add(boundary.offset)
-					next := start.Add(time.Duration(policy.seconds)*time.Second + boundary.rounded)
+					granted := policy.seconds
+					if changeName == core.RuleSessionLeaseFloor {
+						granted = max(granted, 90) // the restart floor
+					}
+					next := start.Add(time.Duration(granted)*time.Second + boundary.rounded)
 					mustUpdate(t, store, at, func(tx *storage.Tx) error {
 						return renew(t, s, tx, id, at)
 					})

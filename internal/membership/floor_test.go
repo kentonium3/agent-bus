@@ -91,3 +91,25 @@ func TestRestartFloorPreservesEqualAndLaterDeadlines(t *testing.T) {
 			core.Due{Deadline: later, Rule: core.RuleSessionLease, Subject: laterID, Owner: "membership"})
 	})
 }
+
+// Risk (AD-4, T028): a restart with a lease set below 90 seconds grants live
+// sessions only that lease, so clients that have not yet learned the new
+// timers lapse before their next call; or the floor caps a longer lease at 90.
+func TestRestartFloorGrantsLargerOfLeaseAndNinetySeconds(t *testing.T) {
+	for _, lease := range []struct{ seconds, granted int }{{37, 90}, {90, 90}, {200, 200}} {
+		s, store := sessionStore(t)
+		s.deps.Policies.(*fakePolicies).CurrentFunc = func(*storage.Tx, string) (core.PolicyView, bool, error) {
+			return core.PolicyView{Expiry: core.Expiry{SessionLeaseSeconds: lease.seconds}}, true, nil
+		}
+		at := exampleTime.Add(3 * time.Minute)
+		id := seedSession(t, s, store, 1, "idle", "worker", at.Add(50*time.Second))
+		mustUpdate(t, store, at, func(tx *storage.Tx) error { return s.RestartFloor(tx, at) })
+		mustView(t, store, func(tx *storage.Tx) error {
+			want := contract.FormatTime(at.Add(time.Duration(lease.granted) * time.Second))
+			if got := readSession(t, s, tx, id).LeaseDeadline; got != want {
+				t.Errorf("lease of %d seconds: floor deadline = %s, want %s", lease.seconds, got, want)
+			}
+			return nil
+		})
+	}
+}
