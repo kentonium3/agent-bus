@@ -424,12 +424,17 @@ func TestTimersComeFromTheSettingsWithoutAPolicy(t *testing.T) {
 	})
 	stopped := at.Add(time.Second)
 	mustUpdate(t, store, stopped, func(tx *storage.Tx) error {
-		r := readSession(t, s, tx, id)
-		if _, err := s.endLease(tx, &r, stopped, true); err != nil {
+		// The confirmed stop, through the seat-evidence release.
+		record, err := s.seat(tx, seat)
+		if err == nil {
+			err = s.releaseLaunch(&op.Call{Tx: tx, Now: stopped}, &record, record.Reservation)
+		}
+		if err != nil {
 			return err
 		}
-		if want := contract.FormatTime(stopped.Add(1000 * time.Second)); r.RetireDeadline == nil || *r.RetireDeadline != want {
-			t.Errorf("retirement deadline = %v, want the settings' %s", r.RetireDeadline, want)
+		r := readSession(t, s, tx, id)
+		if want := contract.FormatTime(stopped.Add(1000 * time.Second)); r.State != "gone" || r.RetireDeadline == nil || *r.RetireDeadline != want {
+			t.Errorf("session after the stop = %s with retirement %v, want gone with the settings' %s", r.State, r.RetireDeadline, want)
 		}
 		return nil
 	})
