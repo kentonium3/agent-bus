@@ -97,17 +97,21 @@ The text in [contracts/launch-join-refusal.md](contracts/launch-join-refusal.md)
 
 *(Amended 2026-12-22, lead ruling `m-mrayhjd9jkqoks6z9a7m5ivhpo`.)* All of it is in `internal/cli`. The text is in [contracts/ended-saved-session.md](contracts/ended-saved-session.md).
 
-**`enroll advance`.** `EnrollAdvance` already starts with the read `wake.status` of the saved session. That request names no project and no session, so the bus answers `not_member` only if this session has left or is retired. On that answer from the bus:
+The saved session stays in place until the newer one can take its place in the same store change. So a run that stops, or is refused, removes nothing.
 
-1. Look for an unfinished acknowledgement of **another** first join: the filter that `enrollRecover` already uses, moved into one shared function, without the records whose own entry has the saved session's credential. If there is none, the run ends with the refusal, as today.
-2. In one store change, remove the saved entry if the whole entry and the store's bus, hat and trust root equal what was read **before** the request. Otherwise stop with `busy` and the same command.
-3. Go on exactly as if no session had been saved: `enrollRecover`, then a new read of the conversation, then the pending-join path.
+**`enroll advance`.**
 
-This applies to the first check of a run only. When the run itself has just saved a session, and the bus says that it has ended, the run ends with the refusal as today. So one run removes one session at most.
+1. The first read of the saved session, `wake.status`, is bound to the exact saved entry and to the store's bus, hat and trust root (`BindSession`). A bound request never tries another credential, and a changed entry is an error from the client, not a reply. The request names no project and no session, so a `not_member` from the bus means that this session has left or is retired.
+2. On that answer, look for the records that `enrollRecover` uses, in its order: the join that this client acknowledged last, newest record first. If there is none, the run ends with the refusal, as today. If `--project` or `--role` differs from the scope of the chosen record's own entry, the run ends with `state_conflict` and the command without the scope, and nothing is sent.
+3. Replay them as `enrollRecover` does, under the attempt lock and with the same binding. The request itself uses the base credential, as it does today.
+4. `promote` gets one new case. A run that carries the ended session may replace the saved entry if that entry and the store's bus, hat and trust root are still the bound ones, and the reply's session has another ID. If the reply names the ended session itself, the acknowledgement was completed long ago: the saved entry stays, and the record is settled.
+5. On success, the run goes on with the new session as today. In every other case it ends: with the reply's own result where `enrollRecover` ends a run today, and otherwise with the first `not_member`. It never goes on to the pending-join path, so it never opens or replaces a join.
 
-**`session leave`.** Where `refusedCancel` already adds a command to a refused cancel, a bare `not_member` to `session.leave` gets `agent-bus enroll advance --conversation <C>` if the same function finds a record. Nothing is removed there.
+This happens once per run, for the session that was saved when the run started. If the recovered session has ended too, the run ends with that refusal.
 
-**Not changed**: `staleJoin`, `promote`, the discard rule and its test, and the server.
+**`session leave`.** On the first send only, a bare `not_member` from the bus gets the next command `agent-bus enroll advance --conversation <C>`, if the same entry is still saved and a record as in step 2 exists. A replay and a refusal by the client keep their own commands (D111). Nothing is removed.
+
+**Not changed**: `staleJoin`, the discard rule and its test, and the server.
 
 ## Tests
 
@@ -139,11 +143,15 @@ The state in the open-join tests can't be made through the fixed server, so the 
 | Test | Where | For |
 |---|---|---|
 | The sequence of the issue, then one `enroll advance`: the newer session is saved, and no record or entry is left | `internal/api` | FR-011, SC-005 |
-| The same, with a run that stops right after the removal, and a second run | `internal/api` or `internal/cli` | FR-011 |
+| The replay is refused (`choice_required`, `state_conflict`), also with an entry that replaces the ended session: the saved entry stays, the first refusal is the result, and 0 joins are sent | `internal/api` | FR-012 |
+| The replay's reply is lost: the saved entry and the record stay, and a second run recovers the session | `internal/api` | FR-011 |
+| The only record belongs to the ended session, also after its credential was renewed: the record is settled, and the session stays | `internal/cli` | FR-012 |
+| The record is discarded, or the base registers again, while the run waits: the saved entry stays | `internal/cli` | FR-012 |
+| Two scopes: `--project` or `--role` that doesn't fit the record sends nothing | `internal/api` | FR-011 |
 | Saved session live, lapsed, or refused with `unauthenticated`, with a record: the entry stays | `internal/api`, `internal/cli` | FR-012, C-007 |
-| Saved session retired, with no record, or only its own: `not_member`, and nothing changes | `internal/cli` | FR-012 |
-| The entry changes between the read and the removal: it stays, and the run stops with `busy` | `internal/cli` | FR-012 |
-| `session leave`: the command with a record, no command without one, and the entry stays | `internal/api` | FR-013 |
+| Saved session retired, with no record: `not_member`, and nothing changes | `internal/cli` | FR-012 |
+| The entry changes between the read and the replacement: it stays | `internal/cli` | FR-012 |
+| `session leave`, text and JSON: the command with a record, none without one, and the replay's own command on a replay; the entry stays | `internal/api` | FR-013 |
 | No secret in any of the outputs | the same tests | NFR-001 |
 
 ## Review status
@@ -187,7 +195,7 @@ internal/buildgate/gates_test.go       # measured size row
 1. agent-bus#273 merges to `main`.
 2. Merge `main` into `fix/304-launch-cancelled-credential` and into the mission branch.
 3. Compare D117's final text and `dropCancelledJoin` with [research.md](research.md), R2. If the rule changed, plan again before building.
-4. Implement the two work packages. They can run in parallel: WP01 owns the contract files and writes the text for D118 and D119, and WP02 changes only client code. WP02's measured size row in `gates_test.go` is an edit outside its files, with a reason in the commit.
+4. Implement the two work packages. They can run in parallel: WP01 owns the contract files and writes the text for D118 and D119, and WP02 changes only client code. WP02 edits only the `cli` row in `gates_test.go`, outside its files and with a reason in the commit. I measure all rows again when both are together. The new freeze rows go into `freeze-rows.txt` first, so the gate fails until `freeze.md` has them.
 
 Mission C (row D110) also edits `surfaces.md`, `freeze.md` and the measured size row. Whichever merges second takes both texts and measures again.
 
@@ -213,9 +221,9 @@ Mission C (row D110) also edits `surfaces.md`, `freeze.md` and the measured size
 
 - **Purpose**: `enroll advance` recovers a newer join past a saved session that can't come back.
 - **Relevant requirements**: FR-011, FR-012, FR-013
-- **Affected surfaces**: `internal/cli/enroll.go`, `internal/cli/enroll_recover.go`, `internal/cli/attempts.go`, `internal/cli/recovery.go`
+- **Affected surfaces**: `internal/cli/enroll.go`, `internal/cli/enroll_recover.go`, `internal/cli/secrets.go`, `internal/cli/attempts.go`, `internal/cli/recovery.go`
 - **Sequencing/depends-on**: none
-- **Risks**: removing a session that could still resume.
+- **Risks**: replacing a session that could still resume.
 
 ### IC-03 — Contract text
 

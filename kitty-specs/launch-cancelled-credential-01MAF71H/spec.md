@@ -100,7 +100,7 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 
 **Acceptance Scenarios**:
 
-1. **Given** a saved session that is retired, and an unfinished acknowledgement of a newer join, **When** `enroll advance` runs once, **Then** the newer join's session is saved and reported.
+1. **Given** a saved session that is retired, and an unfinished acknowledgement of a newer join, **When** `enroll advance` runs once, **Then** the newer join's session replaces it and is reported.
 2. **Given** a saved session that is live or has only lapsed, **When** `enroll advance` runs, **Then** the saved session stays, whatever records exist.
 3. **Given** a retired saved session and no unfinished acknowledgement of another join, **When** `enroll advance` runs, **Then** it answers `not_member` and changes nothing, as today.
 4. **Given** the state of scenario 1, **When** `session leave` runs, **Then** it answers `not_member`, keeps the saved session, and names `enroll advance` as the next command.
@@ -108,8 +108,8 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 
 ### Edge Cases
 
-- **The run stops after it removed the ended session.** The record is still there, and the next run recovers the newer session.
-- **The only record belongs to the ended session itself.** Nothing is removed.
+- **The recovery is refused, or its reply is lost.** The ended session stays saved, no join is sent, and the record stays unless the bus says that its join is over (D117).
+- **The only record belongs to the ended session itself.** The session stays saved, and the record is settled.
 - **The newer session has lapsed too.** It is saved and reported as lapsed, like any lapsed session.
 
 - **The cancelled join was opened by another base identity.** The bus must not name that join. This is the same rule as for an ordinary join.
@@ -136,7 +136,7 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 | FR-007 | No dead-end command for a hosted launch | As the reader of a hosted launch's refusal, I want no command that can't work for that launch, so that I'm not sent in a circle. | Medium | Open | [build] | no |
 | FR-008 | One fresh join by attach | As a seat or agent, I want attach, when it has no saved session, to start one fresh join when its first join is refused because of a cancelled credential, with or without a saved join ID, for launch and ordinary joins, so that nobody has to restart attach. | High | Open | [build] | no |
 | FR-009 | Only one | As an operator, I want attach to end if the fresh join is cancelled too, so that it never joins in a loop. | High | Open | [ratchet] | yes: paired with FR-008 on the same fixture |
-| FR-011 | Recover past an ended session | As a seat, I want one `enroll advance` to remove a saved session that the bus says has ended, and to recover the newer join's session, so that the conversation isn't stuck. | High | Open | [build] | no |
+| FR-011 | Recover past an ended session | As a seat, I want one `enroll advance` to recover the newer join's session and to put it in the place of a saved session that the bus says has ended, so that the conversation isn't stuck. | High | Open | [build] | no |
 | FR-012 | Never remove a session that can come back | As a session, I want my saved entry kept unless the bus says that I ended, so that nobody loses a live or lapsed session. | High | Open | [ratchet] | yes: paired with FR-011 on the same fixture |
 | FR-013 | `session leave` names the way on | As the reader of the refusal of `session leave` for an ended session, I want `enroll advance` as the next command when an unfinished acknowledgement of another join exists, so that I can recover it. | Medium | Open | [build] | no |
 | FR-014 | Contract text for an ended session | As a contract reader, I want this rule in the enrolment and `session leave` text, recorded in freeze row D119, so that the text and the behaviour agree. | High | Open | [build] | no |

@@ -27,11 +27,12 @@ The first row that matches decides.
 
 *(Amended 2026-12-22, lead ruling `m-mrayhjd9jkqoks6z9a7m5ivhpo`.)*
 
-| The bus's answer to the saved session's own read | Unfinished acknowledgement of another first join | The saved session | The run |
+| The bus's answer to the saved session's own read | Unfinished acknowledgement of a first join | The saved session | The run |
 |---|---|---|---|
 | `ok` | any | stays | as today: other first joins' records go (D117) |
 | `session_expired`, `unauthenticated`, or any other refusal except `not_member` | any | stays | ends with the refusal, as today |
 | no answer, or an answer that the client made itself | any | stays | ends, as today |
-| `not_member` | none, or only the saved session's own | stays | ends with the refusal, as today |
-| `not_member` | yes, and the entry or the store changed since the read | stays | `busy`, same command |
-| `not_member` | yes | removed | recovers the other join |
+| `not_member` | none | stays | ends with the refusal, as today |
+| `not_member` | yes, and its replay returns another session | replaced by that session in one store change, if the entry and the store are still those of the read | reports the new session |
+| `not_member` | yes, and its replay returns the saved session itself | stays; the record is settled | ends with `not_member` |
+| `not_member` | yes, and its replay is refused, or has no usable reply | stays | ends; no join is sent |

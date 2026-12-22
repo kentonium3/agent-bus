@@ -89,3 +89,18 @@ From the code, `cancellationRestart` needs a saved join ID, although the contrac
 | 6 | Declines 2 and 3 of round 1 hold; the reason given for 2 was wrong | The wrong sentence in R9 is removed: agent-bus#273's client clears its pending joins when it registers again |
 | 7 | The promises for ordinary joins and after a release are too wide | Accepted |
 | 8 | Name the build tag, and check the refusal and the receipt for secrets | Accepted |
+
+## R11. Post-plan review of the addition for agent-bus#305, round 1 (Codex, GPT-6, xhigh, 2026-12-22)
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | The client can retry the read with another credential, so the refusal may not be about the saved entry | Accepted: the read is bound with `BindSession` |
+| 2 | Another process can discard the record after it was chosen, so the session is removed for nothing | Accepted by a new order: replay first, then replace in one store change. Nothing is removed before the new session is there |
+| 3 | Another credential doesn't mean another session, and an older record can allow the removal | Accepted: the session ID in the reply decides, and the record order is `enrollRecover`'s |
+| 4 | `--project` or `--role` can fit the ended session but not the recovered one | Accepted: checked before the replay |
+| 5 | After a refused replay, the run can open or replace a join | Accepted: the run ends |
+| 6 | `session leave` on a replay, and a local refusal | Accepted: first send only |
+| 7 | State the once-per-run limit; FR-014 has no check that fails first | Accepted: the text, and the row goes into the gate's list first |
+| 8 | The tasks don't have WP02 yet; both packages edit `gates_test.go` | The tasks follow this review. The two size rows are different lines, and I measure them again at the end |
+
+The first design removed the ended session and then recovered the newer one. It left a time without any saved session, and most of the findings came from that.
