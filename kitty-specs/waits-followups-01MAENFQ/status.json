@@ -46,7 +46,8 @@
       "last_transition_at": "2026-12-22T11:54:45.795206+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review: scoping test widened to four files, docs and help lines added, membership.Service.Current removed; one out-of-map test edit in internal/governance/publish_test.go"
+        "Ready for review: scoping test widened to four files, docs and help lines added, membership.Service.Current removed; one out-of-map test edit in internal/governance/publish_test.go",
+        "Review passed (Codex gpt-6.2-astra high, read-only; verdict recorded by orchestrator): FR-004/005/006/007/011 met; 2 plausible notes recorded for post-merge (help retry-key wording, slice-6 CI-form pending)."
       ],
       "provider": "__resolved_provider_absent__",
       "review_result": {
