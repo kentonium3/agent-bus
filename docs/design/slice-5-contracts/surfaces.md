@@ -248,11 +248,13 @@ replaced, and that record stays until all three are in place.
 | Snapshot name fails the plain-basename check or is absent | `not_found` | None. The name is never echoed. |
 | Snapshot or snapshots directory fails the owner-only check | `unsafe_location` | `role` `snapshot` |
 | Manifest is missing or invalid | `record_corrupt` | `role` `snapshot_manifest` |
+| `endpoint.json` in the root cannot be read as an owner-only file | `unsafe_location` | `role` `root` |
 | Manifest hat or origin differs from the root endpoint | `state_conflict` | `member` `hat` or `origin` |
 | Manifest format is newer than the binary's | `migration_required` | `from_version` |
 | The snapshot's settings file is absent or differs from the manifest's digest or size | `record_corrupt` | `role` `snapshot`, `member` `sha256` |
 | Staged bytes differ from the manifest hash | `record_corrupt` | `role` `snapshot`, `member` `sha256` |
 | Strictly opened staged store differs from the manifest | `record_corrupt` | `role` `snapshot`, `member` `format_version`, `generation`, `last_sequence`, `hat` or `origin`, as applicable |
+| Live `store.db` exists and cannot be opened as an owner-only file | `internal_error` | None |
 | Live `admin-settings.json` exists and is not a readable regular file | `internal_error` | None |
 | Confirmation is absent or differs | `confirmation_required` | `expected_digest` |
 | The next identity epoch would exceed the maximum JSON safe integer | `internal_error` | None |
@@ -323,8 +325,9 @@ Publication, under the root lock:
 3. Verify the confirmation.
 4. Back up what the restore replaces, each as a new owner-only file created
    exclusively: live `store.db` as
-   `store.db.replaced-<generation>-<utc time>`, with generation 0 for a store
-   that cannot be read, and live `admin-settings.json` as
+   `store.db.replaced-<generation>-<utc time>`, with generation 0 for any
+   store that cannot be read at the binary's format, so also for a readable
+   store of an older format, and live `admin-settings.json` as
    `admin-settings.json.replaced-<utc time>`. A file that is absent has no
    backup.
 5. Run the reset transaction on the staged store, then strictly reopen the
@@ -405,7 +408,7 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
    From format 7 the `admin-settings-<sha256>.json` file its manifest names belongs to it too.
    Pick by generation and `taken_at` in the manifest.
    `agent-bus controller restore --root R --snapshot <name>`: the refusal `confirmation_required` returns the
-   `expected_digest`; re-run with `--confirm <digest>`. Any refusal leaves `store.db` unchanged. The restore
+   `expected_digest`; re-run with `--confirm <digest>`. A refusal before the record is written leaves `store.db` unchanged. The restore
    replaces `store.db`, `admin-settings.json` and `operator.bearer` as one set; the settings are the
    snapshot's, and the file that was there is kept as `admin-settings.json.replaced-<time>`. If the command
    is interrupted, re-run the same restore: it finishes the recorded restore and needs no new `--confirm`.
@@ -451,8 +454,16 @@ recovery procedure. Open work in a format-1 rollback is recovered by that
 procedure as the format-1 binary defines; a restore by a format-2 or later
 binary always stalls open work as described above. A migration starting at format 2 leaves a format-2
 snapshot. The S2-capable format-2 binary used by CI is built from
-`7e40c52ca0e811e298ecc13864478b6ed42851e0`. Use it to run the stopped, confirmed restore
-in step 2 above and then restart with that binary. If a 1-to-3 attempt
+`7e40c52ca0e811e298ecc13864478b6ed42851e0`. Find the snapshot as in step 2 above, run
+that binary's stopped, confirmed restore and then restart with that binary.
+Its restore is the one from before the settings file, not the one described
+above. It replaces only `store.db` and `operator.bearer`, through
+`store.db.candidate` and `operator.bearer.next`, and leaves
+`admin-settings.json` as it is. It writes no `restore.pending.json` and reads
+none. Its `expected_digest` is the SHA-256 of the JSON array of two values,
+`["<manifest sha256>","<live store.db sha256>"]`. If it is interrupted after
+`store.db` was replaced, the hash of the live store has changed and the
+re-run requires a new confirmation. If a 1-to-3 attempt
 committed 1 to 2 before failing, a retry takes a new format-2 snapshot.
 
 After a format-2 rollback restore, the original open delivery ID, effect
