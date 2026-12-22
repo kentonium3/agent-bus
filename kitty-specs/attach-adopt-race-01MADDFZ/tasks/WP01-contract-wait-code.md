@@ -83,7 +83,7 @@ Add `acknowledgement_unsettled`: status refused, exit 2, `http` null, retry true
 1. `docs/design/slice-1-contracts/catalogue.json`
 2. the code enum in `schemas/envelope.schema.json`
 3. `internal/contract/codes.go`, the list in `internal/contract/catalogue.go`, and the expected list in `codes_test.go`
-4. the embedded envelope copy in `internal/wake/tools.go`, and `internal/wake/testdata/tool-schema-bundles.json`
+4. `internal/wake/tools.go`, which embeds two documents that change: the envelope, and the whole CLI `wake.status` response (T003). Then its golden file, `internal/wake/testdata/tool-schema-bundles.json`
 5. the code count and code list in `internal/schemacheck/check_test.go`
 
 Don't add it to `responseCodes` in `internal/cli/client.go`. The code is made locally; a server that sent it must still be refused.
@@ -104,22 +104,31 @@ Update the "Wake status" section of the slice 4a `surfaces.md`: when the local a
 
 ### T004: The attach text and row D113
 
-In the slice 1 `surfaces.md`, "The wake channel" section, state in plain words: what makes `attach` wait, how it finds the intent, the four deadline sources in order, the two free lock checks at least 1 second apart, the single notification and its `meta`, the exit at the deadline and its replay command, and the life of the wait file. Say that D106 ends when the handshake completes. Add the `attach` file role wherever file roles are listed for `unsafe_location` and `record_corrupt`.
+In the slice 1 `surfaces.md`, "The wake channel" section, state in plain words: what makes `attach` wait, how it finds the intent, the four deadline sources in order, the two free lock checks at least 1 second apart, the single notification and its `meta`, the exit at the deadline and its replay command, and the life of the wait file. Say that D106 ends when the handshake completes. Add `attach` to the refusal file-role enum in `schemas/common.schema.json` (near line 1665), and wherever the text lists those roles for `unsafe_location` and `record_corrupt`.
 
 Append row D113 to the same freeze table as D106 and D111, in number order. Its "changed" and "why" cells must name every file you changed. Regenerate the checksum with `go test ./internal/contracttest/gates -run TestFreezeRows -update-freeze-rows`. That run may print FAIL while it rewrites, so run it again without the flag.
 
 ### T005: Vectors and pins
 
-Add vectors for both states, `wake-status-ack-saving` and `wake-status-ack-needs-action`, using the harness's existing actions. They need a running `attach`, an unfinished record, and a held or free attempt lock.
+Add vectors for both states, `wake-status-ack-saving` and `wake-status-ack-needs-action`, in slice 4a. **Both are required** (FR-010, P2). The harness already has the actions they need:
 
-If the harness can't build one of these states with its existing actions, **don't add an action**. Leave that vector out, say so in the coverage list in `contract-tests.md`, name the Go test that will cover it (WP05), and tell the orchestrator. The lead has ruled this way before, for the `busy` answer.
+- `fake_provider` runs `attach` for a conversation that has joined but not acknowledged. See `attach-answer-stale` in `vectors/cli-attach.json` for the setup;
+- **needs action:** `relay` with `drop_reply` on the acknowledgement. The command ends with its outcome unknown, and leaves an unfinished record with a free lock;
+- **saving:** `relay` with `hold_reply` on the acknowledgement, which runs in `background`. Read the status while it is held, then `join_background`.
 
-Add a check that D113 and the added vectors exist, because the validators pass today without them. Update the pins and counts that then fail: `frozen-vector-ids.txt`, `slice4b-contract-pins.txt`, and the registry histogram.
+Add a third vector for `record_corrupt`, because T003 adds that code to the response and every code there needs a literal vector: `write_file` puts a malformed wait file where the running `attach`'s file belongs. If an action can't reach that path, corrupt another record that this answer reads.
+
+Slice 1 declares the new code but slice 4a owns its vectors. Add it to `docs/design/slice-1-contracts/coverage-delegation.json`, in order, with owner `slice-4a-contracts`.
+
+If a vector still can't be expressed, stop and tell the orchestrator. Don't drop it and don't add a harness action; the lead decides.
+
+Add a check that D113 and the added vectors exist, because the validators pass today without them. Update the pins and counts that then fail: `frozen-vector-ids.txt`, `slice4b-contract-pins.txt`, the exact slice 4a list in `internal/contracttest/gates/active_ids_test.go`, and the total and rows in the slice 4a `contract-tests.md`.
 
 ## Test commands
 
 ```sh
 go run ./cmd/contract-test validate docs/design/slice-1-contracts
+go run ./cmd/contract-test validate docs/design/slice-4a-contracts
 go test ./internal/contract/ ./internal/contracttest/... ./internal/schemacheck/ ./internal/buildgate/ ./internal/wake/ -count=1
 go run ./cmd/hygiene
 ```
@@ -128,6 +137,7 @@ go run ./cmd/hygiene
 
 - [ ] The code is in every place listed, and the catalogue text matches `contracts/wake-wait.md`.
 - [ ] An example of each state validates. An extra field, a missing `deadline`, and a command on `saving` are each rejected.
+- [ ] Both packages validate with no coverage finding.
 - [ ] D113 is present and pinned, and the new check fails when the row or a vector is removed.
 - [ ] No server route or HTTP schema changed (C-001).
 

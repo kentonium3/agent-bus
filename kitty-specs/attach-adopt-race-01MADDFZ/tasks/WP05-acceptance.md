@@ -86,37 +86,54 @@ This package changes no production code. If a test finds a defect, stop and repo
 
 Every case follows the same event order: the bus commits the acknowledgement; a join poll gets the conflict; the old grace period passes and `attach` is still running with no local session; only then is the reply or the save released. The third step is the assertion that fails without the fix.
 
+The fixture needs two additions, because `intercept` runs **after** the real handler has computed the reply, and a request is marked complete before the client has its reply:
+
+- a barrier **before** the handler, so that a poll for A can be held while B commits and is then answered with B's state;
+- evidence that the client has received the conflict, before the old grace period is counted.
+
+Assert the reply's code, intent and state in each case, so that a test can't pass on a different reply from the one it names.
+
 - The acknowledgement's reply is held: through the CLI, and through `attach`'s own tool.
-- The local save is held.
+- The local save is held, with its own barrier after the reply has arrived. Holding the HTTP reply doesn't test this.
 - `attach` is restarted after the acknowledgement was sent.
 - The role choice moves to intent B, and B commits while a poll for A is in flight.
 - Join B starts with its own credential and commits while a poll for A is in flight, so the reply names joined B, and B's save is held past the grace period.
 
-Each ends with the same process, the same nonce, and ready within 1 second of the save (NFR-001).
+- The seven combinations in research R7, with a 2.5-second delay in scaled time. Reply delayed: `requirement_drop`, `approval_after_demotion`, `role_selection_hands_off_pin`. Save delayed: the same three and `slot_loss_and_same_scope_offer`. These are what SC-001 counts.
 
-To show that the tests are real, turn off the wait in a scratch copy and record that each one fails with `state_conflict`.
+Each ends with the session adopted by the same process. Measure the 1-second pick-up from the moment the session is saved (NFR-001), not with `mintReady`, whose budget starts earlier and is longer.
+
+An `attach` that displayed a nonce keeps it, and goes ready. A restarted `attach` never displayed the earlier one, and an `attach` that hadn't yet shown B's instructions has none for B. There, prove that it survives the grace period and adopts the session, then confirm the channel in the normal way.
+
+To show that the tests are real, turn off the wait in a scratch copy. Each must fail because `attach` exits before the save, with the original reply's code. That is not always `state_conflict`: a poll for A answered with joined B can be `choice_required`.
 
 ### T020: Recovery by one command
 
-The acknowledging process dies after the bus commits. `attach` sends one notification. Run the exact command from it. The same `attach` goes live, with 0 restarts (SC-002). Also: a replay whose result is uncertain returns to "needs action" and doesn't notify again.
+The acknowledging process dies after the bus commits. Use a real child process and kill it: the fixture's `acknowledge` calls the client directly, so it can't show that the operating system frees a dead process's lock. `attach` sends one notification. Run the exact command from it, through the real CLI argument parser. The same `attach` goes live, with 0 restarts (SC-002). Also: a replay whose result is uncertain returns to "needs action" and doesn't notify again.
 
 ### T021: Status, from outside
 
-With `attach` running, `wake status --conversation C` reports the wait in both states (SC-003), then stops reporting it: after the session is saved, after the deadline, after the provider closes `attach`, and after `attach` dies without cleaning up. If WP01 left a vector out, this test covers that state; name it as the coverage list does.
+With `attach` running, `wake status --conversation C` reports the wait in both states (SC-003), then stops reporting it: after the session is saved, after the deadline, after the provider closes `attach`, and after `attach` dies without cleaning up (a killed child process). See it reported first on the same fixture each time.
+
+Then, with the record still unfinished, start `attach` again after the provider closed it, and again right after an expiry. Make the saved deadline differ from the fallback, and check that the restart uses the saved one. An expired one ends at once.
 
 ### T022: Real conflicts and the whole mission
 
-- For every T019 case, the same fixture with only the record removed, or with only its owner changed, ends with today's code and no later than today (SC-004).
+- For every T019 case, the same fixture with only the record removed, or with only its owner changed, ends with the original reply's code, today's terminal report, and no later than today (SC-004).
 - No bus request is sent during the wait.
-- Distinct planted secrets appear in no notification, status answer, wait file or diagnostic (NFR-004).
-- Run the new tests of the whole mission 20 times in a row on Linux and give the count (NFR-005). Then run the full suite.
+- The fixture's real bearer, nonce and proof values appear in none of the new outputs: the wait notification, both status answers, the wait file and the expiry diagnostics (NFR-004). Leave out the existing enrolment prompt, which shows the nonce on purpose. A failure message must not print the value.
+- Run every new test of the mission 20 times in a row on Linux, in the platform, cli, wake, contract and api packages, and give the count for each (NFR-005). Then run the full suite. The Linux, macOS and Windows results come from the pull request, and the orchestrator records them.
 
 ## Test commands
 
 ```sh
 go test ./internal/api/ -run 'AttachWait|RunningAttach' -count=20
+go test ./internal/platform/ -run 'LockHeld' -count=20
+go test ./internal/cli/ -run 'EnrollRecover|Unfinished|AttachWait|WakeStatus' -count=20
+go test ./internal/wake/ -run 'AckWait|Pin|Mint' -count=20
 go test ./... -count=1
 go run ./cmd/contract-test validate docs/design/slice-1-contracts
+go run ./cmd/contract-test validate docs/design/slice-4a-contracts
 go run ./cmd/hygiene
 go vet ./... && GOOS=windows go vet ./... && gofmt -l internal cmd
 ```

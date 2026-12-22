@@ -81,6 +81,7 @@ In `attach_wait.go`, add functions on `Local` to read, write and delete `attach/
 
 - Write atomically, owner-only, with the existing platform helpers.
 - Read strictly against the schema shape. The conversation in the file must match its name. A wrong shape is `record_corrupt`; an unsafe path or mode is `unsafe_location`. Neither may be read as "no wait".
+- The decision between `saving` and `needs_action` is one shared function (P4, plan section 3), used here and by `attach` in WP04. It takes a series of observations, each a record reference, whether its lock is held, and when. It answers `needs_action` only after two free observations **of the same record** at least 1 second apart. A held lock or a different record restarts the count. Export it with the file functions.
 - Missing is "no wait". Deleting a missing file is not an error.
 
 ### T010: The status answer
@@ -91,16 +92,16 @@ Report the wait only if **all** of these hold:
 
 1. the conversation's attach lock is held (`LockHeld`), and the wait file exists with `waiting` true;
 2. the deadline has not passed;
-3. the record named in the file is still unfinished and has this profile's bus origin;
-4. this profile's credential store has a pending join for the same conversation and intent. This keeps out another profile that shares the state directory.
+3. **the exact record named in the file** is still unfinished, for this conversation, and has this profile's bus origin. Use WP02's exact lookup, not the newest match;
+4. this profile's credential store has a pending join for the same conversation and that record's intent. Look at every pending entry: `ReadConversation` returns only one intent. This keeps out another profile that shares the state directory.
 
 If any fails, return today's `credential_missing`. A read error is returned as itself.
 
-If the attempt lock is held, answer `saving`. If it is free, wait 1 second, then **repeat every condition**. Answer `needs_action` only if they all still hold and the lock is still free; answer `saving` if it is now held. If a session was saved meanwhile, make the normal request. The wait must stop at once when the context is cancelled, and tests need a way to shorten it that adds no flag or environment variable.
+If the attempt lock is held, answer `saving`. If it is free, wait 1 second, then **repeat every condition**, reading the file again. Answer `needs_action` only if they all still hold and the shared function says so. If the lock is now held, or the file now names a different record, answer `saving`: the new record has been seen free only once. If a session was saved meanwhile, make the normal request. The wait must stop at once when the context is cancelled, and tests need a way to shorten it that adds no flag or environment variable.
 
 ### T011: Rendering
 
-The refusal carries the `data` and `next_step.command` in `contracts/wake-wait.md`: the replay command for `needs_action`, null for `saving`. Check the human-readable output as well as JSON. Validate both against the WP01 schema in a test.
+The refusal carries the `data` and `next_step.command` in `contracts/wake-wait.md`: the replay command for `needs_action`, null for `saving`. Validate the JSON for both states against the WP01 schema in a test. Check the human-readable output separately: its text, whether a command is shown, and the exit code. The renderer should already support this shape.
 
 ### T012: Tests
 
@@ -108,7 +109,12 @@ Build the live wait by hand: hold the conversation lock, write the file, write t
 
 Also:
 
-- lock held; free twice; free then held; free, and a session saved between the checks;
+- change each of the conditions above **between the two checks**, not only before the first. A second check that repeats only the lock must fail a test;
+- lock held; free twice; free then held; free, and a session saved between the checks, which must send the normal request;
+- the record replaced between the checks: no command is given for the new one;
+- two unfinished records for the same intent, with different lock states: the one named in the file decides;
+- a missing and an unreadable configuration, on an otherwise live wait: each keeps its own refusal;
+- the context cancelled during the 1-second gap;
 - corrupt and unsafe wait file; corrupt record;
 - the file is owner-only on Unix;
 - no request reaches the bus for any local answer;
@@ -125,7 +131,7 @@ go vet ./... && GOOS=windows go vet ./internal/cli/ && gofmt -l internal
 ## Definition of Done
 
 - [ ] Both states match the contract exactly, with exit 2.
-- [ ] Removing any one of the four conditions makes a test fail.
+- [ ] Removing any one of the four conditions, from either check, makes a test fail.
 - [ ] `wake status` with a saved session, by project, or as operator is unchanged.
 
 ## Risks

@@ -38,7 +38,9 @@
         "internal/cli/unfinished_ack.go",
         "internal/cli/unfinished_ack_test.go",
         "internal/platform/lock.go",
-        "internal/platform/lock_test.go"
+        "internal/platform/lock_test.go",
+        "internal/platform/lock_unix.go",
+        "internal/platform/lock_windows.go"
       ],
       "predicted_surfaces": [
         "api",
@@ -112,7 +114,7 @@
       "parallel_group": 3
     }
   ],
-  "computed_at": "2026-12-22T03:01:49.089015+00:00",
+  "computed_at": "2026-12-22T03:11:12.636533+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "7796d25c63a057a97ab99ccfd934876a54ea8f4c"

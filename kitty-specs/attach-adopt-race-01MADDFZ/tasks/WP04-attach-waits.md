@@ -108,8 +108,8 @@ Every quarter second (`s.second/4`), in this order:
 
 1. Read the conversation. A saved session is returned as adopted, keeping the policy and the nonce already shown.
 2. Look up the unfinished acknowledgement for the pin. If there is none, read the conversation once more and return a session if it is there. Otherwise, if a record was seen before, or 1 second has passed since the conflict, return the original reply.
-3. If the deadline has passed, end as expired.
-4. Write the wait file if the record or the deadline changed.
+3. If the deadline has passed, first make sure the file holds this record and deadline, with `waiting` false, then end as expired. Without this, a deadline that has already passed at the first look is lost, and a restart begins a second wait.
+4. Write the wait file if the record, the deadline or `waiting` changed. `waiting` counts: after a restart, the record and deadline can be the same while it is still false.
 5. Check for "needs action" (T016).
 
 The first look must not delay today's result: with no record, `attach` still stops about 1 second after the conflict (NFR-002). A lookup or file error ends the wait with that error; it is never "no record". No bus request is sent during the wait (NFR-003).
@@ -125,15 +125,17 @@ Use the first source available:
 
 A saved deadline never moves later for the same record.
 
-- Right after `attach` takes the conversation lock, set `waiting` to false if a file exists.
+- Right after `attach` takes the conversation lock, set `waiting` to false if a file exists, or delete the file if its record is finished. This covers a record that was finished while no `attach` ran, and an `attach` that starts with a saved session and never enters the join loop.
+- **Start the 60-second handshake timer first, straight after the lock, as today.** The file work must not extend D106 (C-005).
 - Set it to true while waiting, and to false when the wait ends for any reason, including a provider that closes.
-- Delete the file only when its record is finished. After an expiry or a provider exit it stays, so a restart finds the same deadline and can't start a new 1800-second wait.
+- Delete the file only when its record is finished. A session can be adopted just before the record is removed, so the clean-up at the next start covers that case.
+- An unreadable file at startup is reported when the wait needs it. It must not stop an `attach` that has a saved session. After an expiry or a provider exit it stays, so a restart finds the same deadline and can't start a new 1800-second wait.
 
 At expiry the code is `state_conflict`, as in `expiredJoin`. The terminal channel report and the stderr line name the replay command instead of the general next step. Other `state_conflict` exits keep today's text exactly.
 
 ### T016: "Needs action" and the notification
 
-The state is "needs action" after the attempt lock is seen free on two checks at least 1 second apart. A held lock or a different record restarts the count. Read the record again just before notifying.
+Use the shared decision function from WP03. Don't write a second one. Read the record again just before notifying.
 
 Send the notification in `contracts/wake-wait.md` once per record in one `attach` process, from its own goroutine with a time limit, as the confirmation prompt is. A provider that stops reading must not delay the pick-up. A line the writer accepted is never sent again; only one it didn't accept is retried (`post` returns both facts). Write the same text to stderr once.
 
@@ -146,12 +148,17 @@ Send the notification in `contracts/wake-wait.md` once per record in one `attach
 Use `startBus`, `startPeer` and a scaled second. For the tests that fail today, the order is: the conflict arrives; the old grace period passes and `attach` is still running; only then is the session saved.
 
 - The session is saved late, for each of the three `mintConflict` reply forms: same process, same nonce, adopted.
-- The same three with no record (guard): same code, no later than today.
+- The same three with no record (guard): same code, no later than today, and the same channel text, `meta` and stderr as before the change.
+- The first read of the conversation finds nothing; then the session is saved and the record removed before the lookup. It must be adopted at once. This is the only test that proves the second read.
 - A record for another conversation or another intent (guard). Both an old and a new intent on disk.
 - T013: the reply names joined B, with B's pending join and record, with only one of them, and with neither; the pin moves to B while a poll for A is in flight; the reply names a different, unjoined intent (guard).
-- Each of the four deadline sources. Restart after an expiry: expires at once. Restart after the provider closed: same deadline.
+- Each of the four deadline sources. At expiry, the channel report and stderr each name the exact replay command.
+- The deadline has already passed at the first look, and the fallback would still be in the future: this `attach` and the next one both expire at once.
+- Restart after an expiry: expires at once. Restart after the provider closed: same deadline, and `waiting` is true again.
+- Startup with a file whose record is finished, with and without a saved session: the file is gone. Startup with a retained file doesn't move the handshake bound.
 - The record finishes with no session after the grace period: original reply.
-- Lock held; free once; free twice; free, held, then free; a new record after a notification; a provider that stops reading.
+- Lock held; free once; free twice; free, held, then free; a new record after a notification.
+- Notification delivery, both outcomes of `post`: a line that was not accepted is sent again; a line accepted but written late is delivered exactly once. One stderr line either way. A provider that stops reading doesn't delay the pick-up.
 - An unreadable record, and an unreadable wait file.
 - The bus request count doesn't change during the wait.
 
@@ -167,7 +174,7 @@ go vet ./... && GOOS=windows go vet ./internal/wake/ && gofmt -l internal
 
 - [ ] Every test marked as failing today was seen failing for the intended reason.
 - [ ] Existing wake tests pass unmodified, except where the plan changes the text at expiry.
-- [ ] Removing the second conversation read, the intent match, the saved deadline or the second lock check each makes a test fail.
+- [ ] Removing the second conversation read, the intent match, the saved deadline, the file write at expiry or the second lock check each makes a test fail.
 
 ## Risks
 

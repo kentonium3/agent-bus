@@ -23,6 +23,8 @@ execution_mode: code_change
 model: claude-fable-5-2
 owned_files:
 - internal/platform/lock.go
+- internal/platform/lock_unix.go
+- internal/platform/lock_windows.go
 - internal/platform/lock_test.go
 - internal/cli/enroll_recover.go
 - internal/cli/enroll_recover_test.go
@@ -78,7 +80,7 @@ Out-of-map edit allowed: the `platform` and `cli` rows in `internal/buildgate/ga
 `LockHeld(path string) (bool, error)`:
 
 - tries a shared, non-blocking lock on an existing file and releases it at once;
-- **never creates the file**. `openLockFile` creates a missing one, so open with `openExistingLock` or an equivalent. A missing file means "not held" and no error;
+- **never creates the file**, even if it is removed while the probe runs. `lock` opens through `openLockFile`, which creates a missing file, so checking first and then calling `LockWithin` is not enough. Open with `openExistingLock` and lock that handle, in both `lock_unix.go` and `lock_windows.go`. A missing file means "not held" and no error;
 - returns true only for contention. Any other failure is an error, never "not held".
 
 Tests: held by another process (use the child-process pattern in the existing lock tests), held through another handle in this process, free, missing file and it is still missing afterwards, and an unsafe file gives an error. It must work on Windows, where the existing file is opened with share flags.
@@ -94,24 +96,27 @@ Move the scan loop out of `enrollRecover` into one function in `unfinished_ack.g
 
 `enrollRecover` passes its current conditions as the filter, including the earlier-session check from D111. This is a move with no behaviour change: its existing tests must pass unmodified. Commit it on its own.
 
-### T008: The lookup `attach` and `wake status` use
+### T008: The two lookups
 
-An exported method on `Local`, for example `UnfinishedAcknowledgement(conversation, origin, intent string)`. It matches when all of these hold:
+**Newest match, for `attach`.** An exported method on `Local`, for example `UnfinishedAcknowledgement(conversation, origin, intent string)`. It matches when all of these hold:
 
 - operation is `governance.acknowledge`, and state is neither `settled` nor `discarded`;
 - the conversation, the bus origin and `body.intent` match.
 
 It returns the reference, the creation time, whether the attempt lock is held (T006), and the exact replay command, `agent-bus governance acknowledge --attempt <ref>`. Build the command the way `withAttempt` does, so the two can't drift. No match is a clear "none", separate from an error. It returns no record body, bearer or nonce.
 
+**One exact record, for `wake status`.** The same checks and the same result for a given attempt reference, without scanning. The wait file names a record, and a newer record for the same intent must not stand in for it. Share the checks between the two. The result must carry the intent, so the caller can match it to a pending join.
+
 Don't filter on `scope.session`: it is empty on every acknowledgement of a join, so it can't identify a first join. The caller checks that no session is saved.
 
-Tests: a match; another conversation; another intent; another origin; both an old and a new intent on disk, where the older one is the right one; settled and discarded; corrupt record; the record vanishing during the scan; lock held and free; and the function writes nothing.
+Tests: a match; another operation with everything else equal; another conversation; another intent; another origin; both an old and a new intent on disk, where the older one is the right one; two matches of different ages; two with the same creation time, where the reference decides; the exact lookup returning the older of two matches; settled and discarded; corrupt record; the record vanishing between the listing and the read, forced in process; lock held and free; and the function writes nothing.
 
 ## Test commands
 
 ```sh
 go test ./internal/platform/ ./internal/cli/ ./internal/buildgate/ -count=1
-go test ./internal/cli/ -run 'EnrollRecover|Unfinished' -race -count=3
+go test ./internal/cli/ -run 'EnrollRecover|Unfinished' -race -count=20
+go test ./internal/platform/ -run 'LockHeld' -race -count=20
 go vet ./... && GOOS=windows go vet ./internal/platform/ ./internal/cli/ && gofmt -l internal
 ```
 

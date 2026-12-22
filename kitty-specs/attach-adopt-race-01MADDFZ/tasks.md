@@ -18,8 +18,8 @@ Every review starts with the two points in the plan's "Review brief".
 | T005 | Add vectors, pins and their check | WP01 | [P] |
 | T006 | Add the LockHeld probe | WP02 | [P] |
 | T007 | Move the journal scan into one shared function | WP02 | [P] |
-| T008 | Add the lookup for one conversation, origin and intent | WP02 | [P] |
-| T009 | Read, write and delete the wait file | WP03 |  |
+| T008 | Add the newest-match and exact-record lookups | WP02 | [P] |
+| T009 | The wait file and the shared state decision | WP03 |  |
 | T010 | Answer wake status from local state | WP03 |  |
 | T011 | Render the refusal and its command | WP03 |  |
 | T012 | Status, stale-wait and secret tests | WP03 |  |
@@ -68,7 +68,7 @@ T005 Add vectors, pins and their check (WP01)
 
 T006 Add the LockHeld probe (WP02)
 T007 Move the journal scan into one shared function (WP02)
-T008 Add the lookup for one conversation, origin and intent (WP02)
+T008 Add the newest-match and exact-record lookups (WP02)
 
 ### Dependencies
 
@@ -87,7 +87,7 @@ T008 Add the lookup for one conversation, origin and intent (WP02)
 
 ### Included Subtasks
 
-T009 Read, write and delete the wait file (WP03)
+T009 The wait file and the shared state decision (WP03)
 T010 Answer wake status from local state (WP03)
 T011 Render the refusal and its command (WP03)
 T012 Status, stale-wait and secret tests (WP03)
