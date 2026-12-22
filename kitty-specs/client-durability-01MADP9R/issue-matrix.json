@@ -25,15 +25,15 @@
       "wp": null
     },
     "#279": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Merged pull request that this mission builds on (C-002).",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "title": "Save attempt records and the credential store durably on Windows",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#281": {
