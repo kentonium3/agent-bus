@@ -22,14 +22,8 @@ import (
 )
 
 // startRefused writes a refused start to the service log and returns it. A
-// store that is not at this binary's format gets its exact migrate command.
-// A store another controller holds is not logged: that controller is serving.
-// requested is the root as the admin gave it.
-func startRefused(logger *platform.Logger, err error, requested string) error {
-	var format *storage.FormatError
-	if errors.As(err, &format) {
-		err = adminsettings.MigrationRequired(format.Version, requested)
-	}
+// store another controller holds is not logged: that controller is serving.
+func startRefused(logger *platform.Logger, err error) error {
 	var refusal *contract.Refusal
 	if errors.As(err, &refusal) && !errors.Is(err, storage.ErrServerRunning) {
 		logger.Log("error", "api", "start", platform.Fields{Status: "refused", Code: string(refusal.Code)})

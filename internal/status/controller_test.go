@@ -428,6 +428,14 @@ func TestControllerStatusShowsTheLoadedSettings(t *testing.T) {
 
 	loaded := Settings{File: SettingsFile{Path: "/srv/bus/admin-settings.json", SHA256: strings.Repeat("0a", 32), SchemaVersion: 1}}
 	service.SetSettings(func(*storage.Tx) (Settings, error) { return loaded, nil })
+	// A store below the first format with the settings file shows none.
+	first := settingsFormat
+	t.Cleanup(func() { settingsFormat = first })
+	settingsFormat = storage.CurrentFormat + 1
+	if _, shown := encode()["admin_settings"]; shown {
+		t.Fatal("status showed settings for a store from before the settings file")
+	}
+	settingsFormat = storage.CurrentFormat
 	got := encode()
 	for _, list := range []string{"admin_settings_unmatched", "admin_settings_constrained", "combination_warnings", "short_lease", "default_limit_roles"} {
 		if items, ok := got[list].([]any); !ok || len(items) != 0 {

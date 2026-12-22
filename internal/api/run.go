@@ -86,12 +86,12 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return rootNotFound(cfg.Root)
 	}
 	if err != nil {
-		return startRefused(logger, err, cfg.Root)
+		return startRefused(logger, err)
 	}
 	defer store.Close()
 	// The store's format is settled first; then the settings file is required.
 	if cfg.settings, err = adminsettings.Require(root.Name(), ep.Hat, cfg.Root); err != nil {
-		return startRefused(logger, err, cfg.Root)
+		return startRefused(logger, err)
 	}
 	logger.Log("info", "api", "start", platform.Fields{})
 	certificate, err := controllerCertificate(ep)

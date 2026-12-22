@@ -54,18 +54,18 @@ func endpointHat(root string) (string, error) {
 	return ep.Hat, nil
 }
 
-// storeFormat refuses a store that is not at the format this binary runs.
+// storeFormat refuses a store that is not at the format this binary runs. An
+// older one gets the exact migrate command; no migration helps a newer one.
 // running reports that another process holds the store, so nothing was read.
 func storeFormat(root, given string) (running bool, err error) {
 	stamp, err := migrate.ReadStamp(root)
-	var format *storage.FormatError
 	switch {
 	case errors.Is(err, storage.ErrServerRunning):
 		return true, nil
-	case errors.As(err, &format):
-		return false, adminsettings.MigrationRequired(format.Version, given)
-	case err == nil && stamp.Format != storage.CurrentFormat:
+	case err == nil && stamp.Format < storage.CurrentFormat:
 		return false, adminsettings.MigrationRequired(stamp.Format, given)
+	case err == nil && stamp.Format > storage.CurrentFormat:
+		return false, storage.FormatRequired(stamp.Format)
 	}
 	return false, err
 }

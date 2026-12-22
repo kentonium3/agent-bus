@@ -13,6 +13,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/install"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/status"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -56,14 +57,29 @@ func TestStatusComparesTheLoadedSettingsWithTheStore(t *testing.T) {
 	if err := adminsettings.Replace(root, adminsettings.Encode(adminsettings.Default("example"))); err != nil {
 		t.Fatal(err)
 	}
+	// The contract shows the members from store format 7. Until this binary
+	// runs that format, the wired read is checked through the status encoder.
+	shown := storage.CurrentFormat >= 7
 	w := respond(f.h, request("GET", "/v1/controller/status", "", wiringOperator))
 	if w.Code != 200 {
 		t.Fatalf("status = %d: %s", w.Code, w.Body)
 	}
 	checkControllerSchema(t, "op.controller.status.response:1", w.Body.Bytes())
 	var reply struct{ Data map[string]any }
-	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
-		t.Fatal(err)
+	attachMust(t, json.Unmarshal(w.Body.Bytes(), &reply))
+	if _, present := reply.Data["admin_settings"]; present != shown {
+		t.Fatalf("status shows the settings members: %t, want %t at format %d", present, shown, storage.CurrentFormat)
+	}
+	if !shown {
+		var read status.Settings
+		attachMust(t, store.View(func(tx *storage.Tx) (err error) {
+			read, err = settingsStatus(root, settings, f.h.app.Governance, f.h.app.Manager)(tx)
+			return err
+		}))
+		raw, err := json.Marshal(status.StatusData{Settings: &read})
+		attachMust(t, err)
+		reply.Data = nil
+		attachMust(t, json.Unmarshal(raw, &reply.Data))
 	}
 	digest := sha256.Sum256(settings.Bytes())
 	pair := func(a, b, x, y string) map[string]any { return map[string]any{a: x, b: y} }

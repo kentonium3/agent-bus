@@ -71,6 +71,11 @@ var familyReads = map[string]string{
 // Use CounterView to retry if a counter flush overtakes the read snapshot.
 // Limit 0 means absent and defaults to 100. The caller must validate the request
 // against the controller.status schema before calling Status.
+// settingsFormat is the first store format whose status shows the settings
+// file: the contract requires the six members from format 7 and the status
+// vectors of earlier formats carry none.
+var settingsFormat = 7
+
 func (s *Service) Status(tx *storage.Tx, now time.Time, q StatusQuery) (data StatusData, err error) {
 	if q.Family != "" {
 		data.Records, err = statusRecords(tx, q)
@@ -143,7 +148,7 @@ func (s *Service) Status(tx *storage.Tx, now time.Time, q StatusQuery) (data Sta
 	if err != nil {
 		return StatusData{}, err
 	}
-	if s.deps.Settings != nil {
+	if s.deps.Settings != nil && meta.FormatVersion >= settingsFormat {
 		settings, err := s.deps.Settings(tx)
 		if err != nil {
 			return StatusData{}, err

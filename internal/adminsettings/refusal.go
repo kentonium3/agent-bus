@@ -75,9 +75,9 @@ func commandLine(windows bool, words ...string) string {
 	return strings.Join(out, " ")
 }
 
-// MigrationRequired is the refusal of a store that is not at the format this
-// binary runs, with the exact migrate command. It comes before any refusal
-// about the settings file.
+// MigrationRequired is the refusal of a store below the format this binary
+// runs, with the exact migrate command. It comes before any refusal about
+// the settings file.
 func MigrationRequired(from any, requested string) *contract.Refusal {
 	return WithCommand(contract.Refuse(contract.CodeMigrationRequired).WithData(map[string]any{"from_version": from}),
 		CommandLine("agent-bus", "controller", "migrate", "--root", requested))

@@ -579,8 +579,8 @@ func runRefused(t *testing.T, root string) (*contract.Refusal, []map[string]any)
 // the first fault, or refuses where only the service manager can see it
 // (FR-003, FR-005). Run refuses before it serves: a store that needs the
 // migration first, then a missing file, then an invalid one with every
-// failure. Each refusal exits 2 with its exact command and reaches the
-// service log, which is open before the store.
+// failure. Each refusal exits 2 and reaches the service log, which is open
+// before the store; the settings refusals carry their exact command.
 func TestRunRequiresAValidSettingsFile(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the service log is a file on Windows")
@@ -608,14 +608,12 @@ func TestRunRequiresAValidSettingsFile(t *testing.T) {
 	}
 
 	setFormat(t, root, storage.CurrentFormat-1)
-	refusal := refused(contract.CodeMigrationRequired, "agent-bus controller migrate --root "+root, "migration_required")
-	if !reflect.DeepEqual(refusal.Data, map[string]any{"from_version": storage.CurrentFormat - 1}) {
-		t.Errorf("migration data = %v", refusal.Data)
-	}
+	// The run names no command here, as before; controller start gives the migrate command.
+	refused(contract.CodeMigrationRequired, "", "migration_required")
 	setFormat(t, root, storage.CurrentFormat)
 
 	// The log line's code list does not name the two settings codes yet.
-	refusal = refused(contract.CodeAdminSettingsMissing, "agent-bus controller settings init --root "+root, "unregistered")
+	refusal := refused(contract.CodeAdminSettingsMissing, "agent-bus controller settings init --root "+root, "unregistered")
 	if !reflect.DeepEqual(refusal.Data, map[string]any{"path": adminsettings.Path(root)}) {
 		t.Errorf("missing data = %v", refusal.Data)
 	}

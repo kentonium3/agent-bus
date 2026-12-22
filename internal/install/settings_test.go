@@ -155,6 +155,14 @@ func TestSettingsInitCreatesOnlyAnAbsentFile(t *testing.T) {
 	}
 	requireMissing(t, path)
 
+	// No migration helps a store newer than this binary: no command is offered.
+	editApplyStoreMeta(t, root, func(meta *storage.Meta) { meta.FormatVersion = storage.CurrentFormat + 1 })
+	_, refusal = settingsReply(t, "controller.settings.init", nil, root)
+	if refusal == nil || refusal.Code != contract.CodeMigrationRequired || refusal.Command != "" {
+		t.Fatalf("init beside a newer store = %+v", refusal)
+	}
+	requireMissing(t, path)
+
 	editApplyStoreMeta(t, root, func(meta *storage.Meta) { meta.FormatVersion = storage.CurrentFormat })
 	result, refusal := settingsReply(t, "controller.settings.init", nil, root)
 	if refusal != nil {
