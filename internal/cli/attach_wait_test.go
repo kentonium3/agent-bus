@@ -376,6 +376,8 @@ type waitLive struct {
 	between func()
 	// elapsed is the real time a pause takes; zero means the time asked for.
 	elapsed time.Duration
+	// real is the stepped real time behind the pause.
+	real time.Time
 }
 
 func waitRecord(ref string) attemptRecord {
@@ -425,8 +427,9 @@ func newWaitLive(t *testing.T) *waitLive {
 	f.write(waitFile())
 
 	// The pause between the two lock checks runs on real time, which a test steps by hand.
-	real, previous := time.Now(), ackGap
-	ackGap.now = func() time.Time { return real }
+	previous := ackGap
+	f.real = time.Now()
+	ackGap.now = func() time.Time { return f.real }
 	ackGap.after = func(d time.Duration) <-chan time.Time {
 		f.gaps = append(f.gaps, d)
 		if f.between != nil {
@@ -435,9 +438,9 @@ func newWaitLive(t *testing.T) *waitLive {
 		if f.elapsed != 0 {
 			d = f.elapsed
 		}
-		real = real.Add(d)
+		f.real = f.real.Add(d)
 		fired := make(chan time.Time, 1)
-		fired <- real
+		fired <- f.real
 		return fired
 	}
 	t.Cleanup(func() { ackGap = previous })
@@ -814,6 +817,9 @@ func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 				}
 			})
 			f.wantNoWait(f.status())
+			if len(f.gaps) != pass-1 {
+				t.Fatalf("pauses %v, want %d", f.gaps, pass-1)
+			}
 		})
 		t.Run("deadline reached during the "+name, func(t *testing.T) {
 			f := newWaitLive(t)
@@ -823,6 +829,9 @@ func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 				}
 			})
 			f.wantNoWait(f.status())
+			if len(f.gaps) != pass-1 {
+				t.Fatalf("pauses %v, want %d", f.gaps, pass-1)
+			}
 		})
 		t.Run("wait file removed during the "+name, func(t *testing.T) {
 			f := newWaitLive(t)
@@ -834,6 +843,9 @@ func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 				}
 			})
 			f.wantNoWait(f.status())
+			if len(f.gaps) != pass-1 {
+				t.Fatalf("pauses %v, want %d", f.gaps, pass-1)
+			}
 		})
 		t.Run("waiting ended during the "+name, func(t *testing.T) {
 			f := newWaitLive(t)
@@ -845,6 +857,9 @@ func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 				}
 			})
 			f.wantNoWait(f.status())
+			if len(f.gaps) != pass-1 {
+				t.Fatalf("pauses %v, want %d", f.gaps, pass-1)
+			}
 		})
 	}
 	// attach moved on because the record it waited on finished. That is not the end of the wait.
@@ -860,6 +875,86 @@ func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 		})
 		wantMoved(t, f, f.status())
 	})
+	// Every look counts, also one that is repeated because the file changed: what
+	// it saw restarts the count. Each sequence ends on the first record seen free
+	// again, which is one free check since the reset.
+	const reset = `"data":{"conversation_ref":"` + wpConversation + `","state":"saving","deadline":"2026-12-21T10:28:00.000Z"},` +
+		`"next_step":{"text":"Run the command if one is given. Otherwise wait. attach continues by itself.","command":null}`
+	back := func(f *waitLive) {
+		wait := waitFile()
+		wait.Deadline = waitDeadline.Add(-2 * time.Minute)
+		f.write(wait)
+	}
+	wantReset := func(t *testing.T, f *waitLive, got waitAnswer, looks int) {
+		t.Helper()
+		if got.exit != 2 || !bytes.Contains(got.stdout, []byte(reset)) || f.requests != 0 || len(f.gaps) != 1 || looks != 3 {
+			t.Fatalf("exit %d after %d looks, %d requests, pauses %v: %s\nwant saving, the current deadline and no command after 3 looks",
+				got.exit, looks, f.requests, f.gaps, got.stdout)
+		}
+	}
+	for name, finished := range map[string]bool{"another record seen unfinished": false, "another record seen finished": true} {
+		t.Run("free, "+name+", free again", func(t *testing.T) {
+			f := newWaitLive(t)
+			f.lock(waitRef)()
+			f.lock(waitOther)()
+			looks := 0
+			f.onCheck(ackLockFile(f.local, waitRef), func(int) { looks++ })
+			f.between = func() {
+				f.waitSwitch()
+				// While the other record is looked at, attach goes back to the first one.
+				f.onCheck(ackLockFile(f.local, waitOther), func(int) {
+					looks++
+					back(f)
+					if finished {
+						if err := os.Remove(f.local.attemptFile(waitOther)); err != nil {
+							t.Fatal(err)
+						}
+					}
+					f.onCheck(ackLockFile(f.local, waitRef), func(int) { looks++ })
+				})
+			}
+			wantReset(t, f, f.status(), looks)
+		})
+	}
+	t.Run("free, held with another deadline, free again", func(t *testing.T) {
+		f := newWaitLive(t)
+		f.lock(waitRef)()
+		looks, stage := 0, 0
+		var unlock func()
+		f.onCheck(ackLockFile(f.local, waitRef), func(int) {
+			switch stage {
+			case 0: // the first look
+				looks++
+			case 1: // the second look probes a held lock; the file changes under it
+				looks++
+				back(f)
+				stage = 2
+			case 2: // the repeated look probes a free lock
+				looks++
+				unlock()
+				stage = 3
+			}
+		})
+		f.between = func() {
+			stage = -1 // taking the lock checks its path too
+			unlock = f.lock(waitRef)
+			stage = 1
+		}
+		wantReset(t, f, f.status(), looks)
+	})
+	// A slow look must not make two probes seem further apart than they were.
+	for name, slow := range map[string]int{"slow first look": 1, "slow second look": 2} {
+		t.Run(name, func(t *testing.T) {
+			f := newWaitLive(t)
+			f.elapsed = 999 * time.Millisecond
+			f.onProbe(waitRef, func(n int) {
+				if n == slow {
+					f.real = f.real.Add(5 * time.Second)
+				}
+			})
+			f.wantWait(f.status(), AckSaving, waitRef)
+		})
+	}
 	// With the attempt lock held the first check alone answers.
 	t.Run("attach gone during the probe of a held lock", func(t *testing.T) {
 		f := newWaitLive(t)
@@ -962,6 +1057,43 @@ func TestWakeStatusWaitOriginChangedBetweenChecks(t *testing.T) {
 		})
 		f.wantNoWait(f.status())
 	})
+	// An error that belongs to the old bus's record is not this profile's.
+	t.Run("with the old record's lock unsafe", func(t *testing.T) {
+		if os.Geteuid() == 0 || os.PathSeparator != '/' {
+			t.Skip("needs Unix permission bits")
+		}
+		f := newWaitLive(t)
+		f.between = func() {
+			reconfigure(f)
+			f.lock(waitRef)()
+			if err := os.Chmod(ackLockFile(f.local, waitRef), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		f.wantNoWait(f.status())
+	})
+	// An error that applies under the new origin too is still reported.
+	t.Run("with a corrupt wait file", func(t *testing.T) {
+		f := newWaitLive(t)
+		f.between = func() {
+			reconfigure(f)
+			waitPlant(t, f.local, `{"schema_version":1`)
+		}
+		f.wantRefused(f.status(), contract.CodeRecordCorrupt, `{"role":"attach"}`)
+	})
+	t.Run("with a wait file corrupted after the old origin's look", func(t *testing.T) {
+		f := newWaitLive(t)
+		f.between = func() {
+			reconfigure(f)
+			// The second look under the old origin reads a valid file, twice.
+			f.onCheck(waitPath(f.local), func(n int) {
+				if n == 3 {
+					waitPlant(t, f.local, `{"schema_version":1`)
+				}
+			})
+		}
+		f.wantRefused(f.status(), contract.CodeRecordCorrupt, `{"role":"attach"}`)
+	})
 }
 
 // Risk: the newest match stands in for the record the file names.
@@ -1059,6 +1191,15 @@ func TestWakeStatusWaitReadErrors(t *testing.T) {
 		f.unhold()
 		waitPlant(t, f.local, `{"schema_version":1`)
 		f.wantRefused(f.status(), contract.CodeRecordCorrupt, `{"role":"attach"}`)
+	})
+	// The same holds for the record a readable wait file names.
+	t.Run("corrupt record, no attach", func(t *testing.T) {
+		f := newWaitLive(t)
+		f.unhold()
+		if err := platform.WriteAtomicStrict(f.local.attemptFile(waitRef), []byte("{}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		f.wantRefused(f.status(), contract.CodeRecordCorrupt, "null")
 	})
 }
 
@@ -1160,15 +1301,21 @@ func TestWakeStatusWaitCancelledDuringGap(t *testing.T) {
 	}
 }
 
-// Risk: the pause ends and the caller is cancelled at the same moment, and the pause wins.
+// waitCancelled is a cancelled context whose Done channel never fires, so the pause always ends first.
+type waitCancelled struct{ context.Context }
+
+func (waitCancelled) Done() <-chan struct{} { return nil }
+func (waitCancelled) Err() error            { return context.Canceled }
+
+// Risk: the pause ends and the caller is cancelled at the same moment, the
+// pause wins and the second look runs.
 func TestWakeStatusWaitCancelledAsGapEnds(t *testing.T) {
 	f := newWaitLive(t)
-	for range 40 {
-		ctx, cancel := context.WithCancel(t.Context())
-		f.between = cancel
-		if err := f.command(ctx); refusalCode(err) != contract.CodeInterrupted || f.requests != 0 {
-			t.Fatalf("got %v with %d requests, want interrupted", err, f.requests)
-		}
+	probes := 0
+	f.onProbe(waitRef, func(int) { probes++ })
+	err := f.command(waitCancelled{t.Context()})
+	if refusalCode(err) != contract.CodeInterrupted || probes != 1 || len(f.gaps) != 1 || f.requests != 0 {
+		t.Fatalf("got %v after %d probes, pauses %v and %d requests, want interrupted after one probe", err, probes, f.gaps, f.requests)
 	}
 }
 
