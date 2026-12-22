@@ -283,6 +283,56 @@ func TestSavedAttemptIsConfirmedBeforeResend(t *testing.T) {
 	}
 }
 
+// Risk: a finished command whose record is already deleted fails only its
+// clean-up, and answers outcome_unknown with an attempt that no longer exists
+// (AD-9). The caller can't replay it, and the saved session looks lost.
+func TestFinishedCommandOffersNoDeletedAttempt(t *testing.T) {
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	session := wpSessionView(wpSession, "idle")
+	f := wpFake(t, func(r *http.Request) (int, []byte) {
+		if r.URL.Path == "/v1/session/join" {
+			return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", scope, nil, nil))
+		}
+		return 200, wpOK("governance.acknowledge", wpAckResult(session))
+	})
+	wpSetBase(t, f.local, false)
+	if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--project", "project", "--role", "worker"); exit != 0 {
+		t.Fatalf("join returned exit %d", exit)
+	}
+	ref := ""
+	crashPoint = func(point string) {
+		if point == "recorded" {
+			ref = wpSingleAttempt(t, f.local).Ref
+		}
+	}
+	// The store save fails once the acknowledgement's record has been deleted.
+	saveBearerStore = func(path string, data []byte, mode os.FileMode) error {
+		if _, err := os.Lstat(f.local.attemptFile(ref)); ref != "" && errors.Is(err, os.ErrNotExist) {
+			return errors.New("simulated store save failure")
+		}
+		return platform.WriteAtomicStrict(path, data, mode)
+	}
+	t.Cleanup(func() { crashPoint, saveBearerStore = nil, platform.WriteAtomicStrict })
+	exit, raw, _ := wpMain(t, "", "governance", "acknowledge", "--conversation", wpConversation, "--intent", wpIntent, "--digest", "example")
+	st, err := f.local.loadBearers()
+	if err != nil || ref == "" || st.pending(ref) == nil {
+		t.Fatalf("the clean-up did not fail after the record was deleted (load error %v)", err)
+	}
+	if exit != 0 || !bytes.Contains(raw, []byte(`"code":"ok"`)) || bytes.Contains(raw, []byte(ref)) {
+		t.Errorf("a finished command with a deleted record returned exit %d and offered its attempt: %t", exit, bytes.Contains(raw, []byte(ref)))
+	}
+	if saved, found := st.sessionFor(wpConversation); !found || saved.Session != wpSession {
+		t.Error("the acknowledged session was not saved")
+	}
+	// A later save sweeps the copy that the failed clean-up left, and nothing else.
+	saveBearerStore = platform.WriteAtomicStrict
+	wpAddPending(t, f.local, "otherjoin")
+	st, err = f.local.loadBearers()
+	if saved, found := st.sessionFor(wpConversation); err != nil || st.pending(ref) != nil || st.pending("otherjoin") == nil || !found || saved.Session != wpSession {
+		t.Errorf("the sweep did not drop only the copy (load error %v)", err)
+	}
+}
+
 func init() {
 	failAttemptSync = func(t *testing.T) {
 		// Only the flush that confirms a deleted record fails: the flushes before
