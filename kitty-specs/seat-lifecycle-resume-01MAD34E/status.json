@@ -241,7 +241,8 @@
         "Ready: 08844b8e",
         "- 2026-12-22T09:00:09Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Correction (lead m-e3xnyhmn5jk5o8zp4flddqcmna, 2026-12-22): defaultAwayLimitSeconds moves to admin settings under agent-bus#296, after agent-bus#252, not in #252 itself. Earlier notes and the 08844b8e message that name #252 for it mean #296.",
         "Round 1: Codex gpt-6.2-astra (high) REJECT (2 blockers, 1 should-fix); reviewer-renata on Claude Opus 5.5 APPROVE (1 should-fix, 4 notes). Orchestrator: blocker 2 and the stamp to WP07; blocker 1 (depart on stored state) to WP08 round 2, which owns the remove.go edit.",
-        "- 2026-12-22T09:37:45Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2715158 – Round 2: SessionAway skips a commitment whose clock_start is at or after the lapse (TestLapseAlreadyCoveredByAResumeDoesNotPauseAgain); SessionBack keeps the clear's cause (gone: away_hold; otherwise the transaction's change; non-session actor written as operator), TestSessionBackKeepsTheCauseOfTheClear. Out-of-map: lifecycle_test.go, buildgate cap manager 1879. Limitations: progress in the unswept window also covers the lapse; a base-bearer clear is recorded as operator."
+        "- 2026-12-22T09:37:45Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2715158 – Round 2: SessionAway skips a commitment whose clock_start is at or after the lapse (TestLapseAlreadyCoveredByAResumeDoesNotPauseAgain); SessionBack keeps the clear's cause (gone: away_hold; otherwise the transaction's change; non-session actor written as operator), TestSessionBackKeepsTheCauseOfTheClear. Out-of-map: lifecycle_test.go, buildgate cap manager 1879. Limitations: progress in the unswept window also covers the lapse; a base-bearer clear is recorded as operator.",
+        "Round 2 ready"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
