@@ -1,7 +1,7 @@
 {
-  "event_count": 112,
-  "last_event_id": "01MAF6RDWJAMTJ8CD0WSP73BSW",
-  "materialized_at": "2026-12-22T15:43:41.970132+00:00",
+  "event_count": 115,
+  "last_event_id": "01MAF72SDZCZHBZXNBSNF3FT0R",
+  "materialized_at": "2026-12-22T15:49:21.363642+00:00",
   "mission_number": "",
   "mission_slug": "seat-entry-point-01MACZKV",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
-    "in_review": 1,
+    "in_progress": 1,
+    "in_review": 0,
     "planned": 6
   },
   "work_packages": {
@@ -172,15 +172,15 @@
       }
     },
     "WP05": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 1,
-      "implementer_of_record": "claude:claude-opus-5-5:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01MAF6RDWJAMTJ8CD0WSP73BSW",
-      "last_transition_at": "2026-12-22T15:43:41.970132+00:00",
+      "force_count": 2,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "in_progress",
+      "last_event_id": "01MAF72SDZCZHBZXNBSNF3FT0R",
+      "last_transition_at": "2026-12-22T15:49:21.363642+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "317dba71: T021-T025 and all ruling DoD items incl. the three T025 must-fixes; grants m-omoqqtjiyi7f2i8foj10b0x347. Built by Claude Fable 5.2; verified by Opus 5.5.",
@@ -189,20 +189,20 @@
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP05-seat-record-approval/review-cycle-1.md",
-        "reference": "review-cycle://seat-entry-point-01MACZKV/WP05-seat-record-approval/review-cycle-1.md",
+        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP05-seat-record-approval/review-cycle-2.md",
+        "reference": "review-cycle://seat-entry-point-01MACZKV/WP05-seat-record-approval/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": 2330054,
-      "shell_pid_created_at": "1797954203.72",
+      "role": "implementer",
+      "shell_pid": 2406133,
+      "shell_pid_created_at": "1797954558.12",
       "subtasks": {
-        "T021": "done",
-        "T022": "done",
-        "T023": "done",
-        "T024": "done",
-        "T025": "done"
+        "T021": "planned",
+        "T022": "planned",
+        "T023": "planned",
+        "T024": "planned",
+        "T025": "planned"
       }
     },
     "WP06": {
