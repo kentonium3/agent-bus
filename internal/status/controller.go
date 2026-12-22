@@ -42,6 +42,7 @@ var familyReads = map[string]string{
 	"identity/lockouts":                  statusRead,
 	"identity/registration_keys":         statusRead,
 	"manager/alerts":                     statusRead,
+	"manager/waits":                      "wait.list",
 	"manager/commitments":                "commitment.read",
 	"manager/lead_absence":               statusRead,
 	"manager/operator_steps":             statusRead,

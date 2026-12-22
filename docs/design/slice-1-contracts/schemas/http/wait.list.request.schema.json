@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.wait.list.request:1",
+  "title": "wait.list request query, version 1",
+  "type": "object",
+  "properties": {
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "state": {
+      "enum": [
+        "open",
+        "all"
+      ],
+      "default": "open"
+    },
+    "kind": {
+      "enum": [
+        "operator",
+        "commitment",
+        "obligation",
+        "external"
+      ]
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

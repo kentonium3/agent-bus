@@ -353,10 +353,12 @@ func (s *Service) finish(c *op.Call) (contract.Result, error) {
 	if len(request.Evidence) != 0 {
 		d.Evidence = append(d.Evidence, request.Evidence)
 	}
-	if err := s.closeWork(c.Tx, &o, &d); err != nil {
+	// Progress first, then the close: a wait that the close fails leaves its
+	// commitment quiet, and tracked progress must not reset that stage.
+	if err := s.workStep(c, o.Request); err != nil {
 		return contract.Result{}, err
 	}
-	if err := s.workStep(c, o.Request); err != nil {
+	if err := s.closeWork(c.Tx, &o, &d); err != nil {
 		return contract.Result{}, err
 	}
 	presence, err := s.presenceAfterRelease(c, id)
@@ -391,6 +393,11 @@ func (s *Service) closeWork(tx *storage.Tx, o *obligationRecord, d *deliveryReco
 	}
 	if err := s.saveDeliveryAndStamp(tx, d); err != nil {
 		return err
+	}
+	if s.deps.Waits != nil {
+		if err := s.deps.Waits.Closed(tx, o.Request, d.ID, o.State); err != nil {
+			return err
+		}
 	}
 	return s.deleteInbox(tx, d)
 }

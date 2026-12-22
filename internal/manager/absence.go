@@ -138,7 +138,7 @@ func (s *Service) publishAbsentSteps(tx *storage.Tx, prefix []any, at time.Time,
 			lead, live, err = recipient(step.Project)
 		}
 		if err == nil && live {
-			err = s.deliverStep(tx, step.Project, step.ID, lead, at)
+			err = s.deliverStep(tx, step.Project, step.ID, lead, core.AlertEvent{Rule: step.Cause, Project: step.Subject, Episode: step.Episode}, at)
 		}
 	}
 	return err

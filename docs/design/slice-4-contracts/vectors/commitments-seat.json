@@ -7,7 +7,7 @@
   "vectors": [
     {
       "id": "commitment-create-seat",
-      "title": "The lead and a seated member create commitments owned by a seat; the owner's live session is the seat's bound session",
+      "title": "The lead and a seated member create commitments owned by a seat; the owner's live session is the seat's bound session; only the session in the owner seat keeps it",
       "cites": [
         "FR-002",
         "FR-012"
@@ -74,7 +74,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000040"
+                  "owner_session": "s-example0000000000000000040",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -82,7 +84,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/ladder/clock_start"
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.seat.lead",
@@ -166,7 +169,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000040"
+                  "owner_session": "s-example0000000000000000040",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -174,7 +179,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/ladder/clock_start"
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.seat.self",
@@ -246,7 +252,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000040"
+                    "owner_session": "s-example0000000000000000040",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.keep",
+                        "command": "agent-bus commitment keep --conversation example-conv-worker2 --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--evidence-ref"
+                        ]
+                      }
+                    ]
                   },
                   {
                     "id": "cm-example0000000000000000002",
@@ -281,7 +298,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000040"
+                    "owner_session": "s-example0000000000000000040",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.keep",
+                        "command": "agent-bus commitment keep --conversation example-conv-worker2 --commitment cm-example0000000000000000002",
+                        "needs": [
+                          "--evidence-ref"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -296,7 +324,9 @@
             },
             "ignore": [
               "/data/commitments/0/ladder/clock_start",
-              "/data/commitments/1/ladder/clock_start"
+              "/data/commitments/1/ladder/clock_start",
+              "/data/commitments/0/next_due_at",
+              "/data/commitments/1/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.seat.lead",
@@ -314,6 +344,141 @@
               "/data/commitments/1/generation": "cm.seat.self.generation",
               "/data/commitments/1/updated_at": "cm.seat.self.created_at",
               "/data/commitments/1/last_change/actor": "worker2.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment keep --conversation {launch.1.conv} --commitment {cm.seat.lead}",
+              "/data/commitments/1/actions/0/command": "agent-bus commitment keep --conversation {launch.1.conv} --commitment {cm.seat.self}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/commitment/keep",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-cm-seat-keep-other",
+            "body": {
+              "schema_version": 1,
+              "commitment": "cm-example0000000000000000001",
+              "evidence_ref": "example-evidence-ref-1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.keep.request:1",
+          "subst": {
+            "/http/body/commitment": "cm.seat.lead"
+          },
+          "note": "Risk (must-cover 4, agent-bus#244): a member with no seat keeps a commitment owned by a seat, because it holds the same role as the seat's session. Only the session in the owner seat may keep.",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.commitment.keep.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.keep",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "owner"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker2",
+            "method": "POST",
+            "path": "/v1/commitment/keep",
+            "auth": {
+              "bearer": "worker2.session_bearer"
+            },
+            "idempotency_key": "example-key-cm-seat-keep-owner",
+            "body": {
+              "schema_version": 1,
+              "commitment": "cm-example0000000000000000001",
+              "evidence_ref": "example-evidence-ref-seat"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.keep.request:1",
+          "subst": {
+            "/http/body/commitment": "cm.seat.lead"
+          },
+          "note": "Risk (agent-bus#244): the seat-owner branch of keep is untested. The session sitting in the owner seat keeps the commitment; end records that session.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.commitment.keep.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.keep",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000001",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.keep",
+                    "actor": "s-example0000000000000000040"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "seat": "example-seat"
+                  },
+                  "statement": "Example statement: keep the example seat moving.",
+                  "tracks": [],
+                  "created_by": "s-example0000000000000000001",
+                  "state": "kept",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": {
+                    "by": "s-example0000000000000000040",
+                    "at": "2000-01-01T00:00:00.000Z",
+                    "evidence_ref": "example-evidence-ref-seat"
+                  },
+                  "owner_session": "s-example0000000000000000040"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/generation",
+              "/data/commitment/updated_at",
+              "/data/commitment/end/at",
+              "/data/commitment/ladder/clock_start"
+            ],
+            "vars": {
+              "/data/commitment/id": "cm.seat.lead",
+              "/data/commitment/created_at": "cm.seat.lead.created_at",
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "worker2.session",
+              "/data/commitment/last_change/actor": "worker2.session",
+              "/data/commitment/end/by": "worker2.session"
             }
           }
         },
@@ -732,10 +897,11 @@
     },
     {
       "id": "roster-commitments",
-      "title": "The roster shows each eligible candidate's active owned commitments as a fact, and only those",
+      "title": "The roster shows each eligible candidate's active owned commitments and the open waits on them as facts, and only those",
       "cites": [
         "FR-013",
-        "D104"
+        "D104",
+        "D108"
       ],
       "ci": true,
       "steps": [
@@ -932,6 +1098,212 @@
           }
         },
         {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "dl.far",
+              "offset_seconds": 3600
+            }
+          },
+          "note": "A deadline far beyond this vector."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-roster-cm-wait",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "pr:example#1"
+              },
+              "reason": "Example reason: w1",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "subst": {
+            "/http/body/subject/commitment": "cm.roster",
+            "/http/body/deadline": "dl.far"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pr:example#1"
+                  },
+                  "reason": "Example reason: w1",
+                  "declared_by": {
+                    "role": "lead"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/wait/id": "w.roster",
+              "/data/wait/declared_at": "w.roster.at"
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.roster",
+              "/data/wait/deadline": "dl.far",
+              "/data/wait/spell_start": "w.roster.at"
+            }
+          },
+          "note": "The lead declares a wait on the commitment worker2's seat owns."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+          "note": "Risk (FR-011): a wait on a member's commitment is hidden from the roster, or shows on the wrong member. worker2, in the owner seat, carries waits with the lead's wait; the unseated worker has no waits member; both stay eligible in the same order.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observed_at": "2000-01-01T00:00:00.000Z",
+                "revision": 1,
+                "role": "worker",
+                "eligible": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "agent": {
+                      "id": "a-example0000000000000000008",
+                      "machine": "example-machine-worker",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": null
+                  },
+                  {
+                    "session": "s-example0000000000000000036",
+                    "agent": {
+                      "id": "a-example0000000000000000030",
+                      "machine": "example-machine-worker2",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    },
+                    "commitments": [
+                      "cm-example0000000000000000001"
+                    ],
+                    "waits": [
+                      "wt-example0000000000000000001"
+                    ]
+                  }
+                ],
+                "excluded": [],
+                "available": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/observed_at",
+              "/data/revision",
+              "/data/eligible/0/agent/registered_at",
+              "/data/eligible/0/lease_deadline",
+              "/data/eligible/0/idle_since",
+              "/data/eligible/0/readiness/observed_at",
+              "/data/eligible/0/readiness/received_at",
+              "/data/eligible/1/agent/registered_at",
+              "/data/eligible/1/lease_deadline",
+              "/data/eligible/1/idle_since",
+              "/data/eligible/1/readiness/observed_at",
+              "/data/eligible/1/readiness/received_at"
+            ],
+            "vars": {
+              "/data/eligible/0/session": "worker.session",
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/eligible/1/session": "worker2.session",
+              "/data/eligible/1/agent/id": "worker2.agent",
+              "/data/eligible/1/commitments/0": "cm.roster",
+              "/data/eligible/1/waits/0": "w.roster"
+            }
+          }
+        },
+        {
           "http": {
             "actor": "worker2",
             "method": "POST",
@@ -1025,7 +1397,7 @@
             }
           },
           "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
-          "note": "Risk: an ended commitment still shows. After the keep no candidate carries commitments.",
+          "note": "Risk: an ended commitment, or the wait that ended with it, still shows. After the keep no candidate carries commitments or waits.",
           "expect": {
             "status": 200,
             "schema": "urn:agent-bus:contract:op.project.roster.response:1",

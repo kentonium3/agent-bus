@@ -1,0 +1,126 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-21T18:16:28.275490Z",
+      "decision_id": "01MACX3EBKZQWJ5ZVX168NH6Z9",
+      "final_answer": "Commitments and obligations (lead 2026-12-21; the 12-02 CI case is the main reason waits exist).",
+      "input_key": "wait_subjects",
+      "mission_id": "01MACX25PDD1WGFED6XGV5ZJH9",
+      "mission_slug": "declared-waits-01MACX25",
+      "opened_by": "cli",
+      "options": [
+        "commitments and obligations (recommended)",
+        "commitments only",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Which subjects can carry a declared wait in this mission: commitments only, or commitments plus obligations (a holder's wait inside its own request, suspending that delivery's inactive rule, #114's CI case)?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T18:17:41.041272Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.wait-subjects",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T18:16:29.531181Z",
+      "decision_id": "01MACX3FJVVMBQJRJ2VMD89Y9J",
+      "final_answer": "Apply D97 to capacity.request and capacity.read as a reviewed contract change: drop the restored gate, capacity-proposal steps 21-22 expect ok plus acknowledgement_stale, amend the D97 row. Merge main in after mission A lands, before touching capacity (lead 2026-12-21).",
+      "input_key": "capacity_d97",
+      "mission_id": "01MACX25PDD1WGFED6XGV5ZJH9",
+      "mission_slug": "declared-waits-01MACX25",
+      "opened_by": "cli",
+      "options": [
+        "apply D97 (option 2, recommended)",
+        "keep the gate (option 1)",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "#250: apply D97 to capacity.request and capacity.read (drop the restored standing gate; capacity-proposal steps 21-22 expect ok with acknowledgement_stale), or keep the gate?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T18:17:42.278107Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.capacity-d97",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T18:16:30.776432Z",
+      "decision_id": "01MACX3GSR4X4HM56ED5MKXG7M",
+      "final_answer": "Skill guidance using the existing external kind with a ref naming the run; owner declares before launching the sub-agent and clears when the run reports; no new kind. Source: lead's 12-21 note, inactive episodes 9-20+ during 30-60 min vectorgate or Codex runs.",
+      "input_key": "long_gate_runs",
+      "mission_id": "01MACX25PDD1WGFED6XGV5ZJH9",
+      "mission_slug": "declared-waits-01MACX25",
+      "opened_by": "cli",
+      "options": [
+        "skill guidance using an existing wait kind (recommended)",
+        "a new wait kind",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "What exactly is the long-gate-run lesson to fold in: skill guidance that an owner declares a wait before a long sub-agent gate run, or also a new wait kind the bus must support?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T18:17:43.530868Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.long-gate-runs",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T18:16:32.016620Z",
+      "decision_id": "01MACX3J0G95QCQB5Z238D9VDJ",
+      "final_answer": "Fold in #244 under the lean rule: consolidation in files this mission touches; coverage gaps only where likely in normal use, the rest as notes; close #244 from the PR (lead 2026-12-21).",
+      "input_key": "cleanup_244",
+      "mission_id": "01MACX25PDD1WGFED6XGV5ZJH9",
+      "mission_slug": "declared-waits-01MACX25",
+      "opened_by": "cli",
+      "options": [
+        "all of #244 (recommended)",
+        "only items this mission touches",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Fold in all of #244 (coverage gaps plus about 30-45 lines of consolidation), or only the items in code this mission touches?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T18:17:44.771239Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.cleanup-244",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T18:24:47.583286Z",
+      "decision_id": "01MACXJNYZT2D4J8XD6TVYWEYQ",
+      "final_answer": "A: derived from open waits; commitment record unchanged; wait and pause coexist; operator resume cannot clear a wait's hold. Alignment 1-8 accepted; event.report matches its ref exactly, never by prefix (lead 2026-12-21).",
+      "input_key": "commitment_hold",
+      "mission_id": "01MACX25PDD1WGFED6XGV5ZJH9",
+      "mission_slug": "declared-waits-01MACX25",
+      "opened_by": "cli",
+      "options": [
+        "A: derived from open waits (recommended)",
+        "B: widen pause.source",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "How does an open wait hold a commitment: (A) derived \u2014 the commitment record's pause field is unchanged and the ladder treats the commitment as held while any open wait names it (pause and waits can coexist); or (B) widen pause.source to operator|wait with a wait id, one hold at a time (a wait on an operator-paused commitment is refused)?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T18:25:38.214466Z",
+      "resolved_by": null,
+      "slot_key": "plan.architecture.commitment-hold",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MACX25PDD1WGFED6XGV5ZJH9",
+  "version": 1
+}

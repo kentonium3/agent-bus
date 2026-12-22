@@ -1,0 +1,179 @@
+{
+  "mission_slug": "declared-waits-01MACX25",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Verify FR-001 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "All existing slice-1/4/4a/5 suites green at each WP (go test ./..., all-ci vectorgate 0 gaps/0 failures); only intended FR-012 steps changed; NFR-005 main-store reopen (WP06 hand-in)",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:52:46.847482+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Verify FR-002 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors waits, wait-cli, work-wait; WP01 bd0bec6c, WP02 0b2e121e, WP04 e212a439+6fe1bd14; go test ./... and all-ci vectorgate green at every WP; Codex gpt-6.2-astra approvals",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:52:49.725505+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Verify FR-003 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors waits, commitment-wait; WP01, WP03 4a87fc44+2f94dd3e; go test ./... and all-ci vectorgate green at every WP; Codex gpt-6.2-astra approvals",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:52:52.667703+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "Verify FR-004 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector wait-end (event.report meets matching external waits in project only); WP02 0b2e121e; go test ./... and all-ci vectorgate green at every WP; Codex gpt-6.2-astra approvals",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:52:55.555386+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors wait-end, commitment-wait, work-wait (met on keep, failed on withdraw/close); WP02-WP04; go test ./... and all-ci vectorgate green at every WP; Codex gpt-6.2-astra approvals",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:52:58.412624+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector wait-end operator decision steps; WP02 0b2e121e; go test ./... and all-ci vectorgate green at every WP; Codex gpt-6.2-astra approvals",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:01.177357+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "Verify FR-007 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors wait-end, work-wait (clear keeps episode and onset); WP02, WP04 6fe1bd14; go test ./... and all-ci vectorgate green at every WP; Codex gpt-6.2-astra approvals",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:03.999440+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "Verify FR-008 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors commitment-wait (expiry enters quiet), work-wait (expiry raises inactive to holder and lead); WP03, WP04; go test ./... and all-ci vectorgate green at every WP; Codex gpt-6.2-astra approvals",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:06.872233+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "Verify FR-009 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors commitment-wait C14/C15, work-wait 3a/3b (suspend, met closes episode); WP03 2f94dd3e, WP04 6fe1bd14; mutation checks",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:09.712933+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "Verify FR-010 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors waits/wait-end deadline_too_far with latest_deadline, renewal_limit incl. replacement wait; caps are code constants (internal/manager/waits.go); WP01-WP02",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:12.649810+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "Verify FR-011 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors waits (wait.list, operator filter), commitment-wait (commitment view waits), work-wait (work.read waits), roster-waits; WP01, WP03, WP04, WP06 b18e662b",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:15.530931+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-012",
+      "description": "Verify FR-012 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors capacity-proposal steps 21-23 and commitment-create/commitment-end T040 steps: failing-before on old binary, pass after; WP05 94aaaebd+2b34dd2f, WP06 b18e662b",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:18.329655+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-013",
+      "description": "Verify FR-013 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/skills/agent-bus/shared.md Waits section; TestAgentInstructionCommandsParse (min 52); WP06 b18e662b+7f25f14c+912094b3",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:21.195521+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-014",
+      "description": "Verify FR-014 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "#244 disposition table in WP06 hand-in: CLI union, ExactlyOne, scanCommitments, loadCommitment, SetAway comment done; seat/role-owner coverage added; rest as notes",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:24.119646+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-015",
+      "description": "Verify FR-015 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector commitment-wait (next_stage, next_due_at, actions with needs); WP03 4a87fc44+2f94dd3e",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:26.953213+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-016",
+      "description": "Verify FR-016 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vector commitment-wait (alert recipient_role, cause, command); WP03 4a87fc44",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:29.833626+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    },
+    {
+      "criterion_id": "FR-017",
+      "description": "Verify FR-017 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": "vectors commitment-progress, work-stall, work-related, work-read-facts (progress_recorded_for); WP04 e212a439",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T04:53:32.796773+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
+    }
+  ],
+  "negative_invariants": []
+}

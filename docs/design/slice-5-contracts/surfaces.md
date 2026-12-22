@@ -80,6 +80,7 @@ addition to the families supplied by `migrate.Families()`.
 | `manager/commitments` | `commitment.read` | Commitments with each owner's live session |
 | `manager/lead_absence` | `controller.status` | Metadata |
 | `manager/operator_steps` | `controller.status` | Metadata |
+| `manager/waits` | `wait.list` | Declared waits on commitments and request deliveries |
 | `membership/acknowledgements` | `controller.status` | Metadata |
 | `membership/agents` | `controller.status` | Metadata |
 | `membership/deadlines` | `controller.status` | Count only |

@@ -404,7 +404,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000023"
+                  "owner_session": "s-example0000000000000000023",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -412,7 +414,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.a",
@@ -576,7 +579,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000020"
+                  "owner_session": "s-example0000000000000000020",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -584,7 +589,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.l",
@@ -661,7 +667,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "owner",
+                        "command": "agent-bus commitment read --conversation example-conv-worker --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -690,6 +698,9 @@
               "/scope/session": "worker.session",
               "/data/items/0/message/to/0": "worker.session",
               "/data/items/0/message/alert/commitment": "cm.a"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-worker --commitment {cm.a}"
             }
           },
           "note": "Risk (SC-003, FR-005): untagged activity prevents quiet, or the owner is not prompted. Exactly one prompt reaches the owner's live session."
@@ -747,7 +758,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -776,6 +789,9 @@
               "/scope/session": "lead.session",
               "/data/items/0/message/to/0": "lead.session",
               "/data/items/0/message/alert/commitment": "cm.a"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.a}"
             }
           },
           "note": "Risk (FR-005): the lead is not told, or is told twice. Exactly one alert reaches the live lead."
@@ -862,7 +878,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -879,7 +906,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.a",
@@ -892,6 +920,9 @@
               "/data/commitments/0/ladder/lead_alert/message": "cm.a.lead",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.a}"
             }
           },
           "note": "Risk (NFR-007, NFR-002): the stage is entered late, or its alert ids are not recorded with it. due_at is the deadline, entered_at the first sweep after it, and the record names both alerts."
@@ -957,7 +988,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -989,7 +1022,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -1024,6 +1059,10 @@
               "/data/items/0/message/id": "cm.a.lead",
               "/data/items/1/message/to/0": "lead.session",
               "/data/items/1/message/alert/commitment": "cm.l"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.a}",
+              "/data/items/1/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.l}"
             }
           },
           "note": "Risk (Kent: once, not twice): a lead-owned commitment alerts the lead as owner and as lead. One alert is added."
@@ -1110,7 +1149,25 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000020"
+                    "owner_session": "s-example0000000000000000020",
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.keep",
+                        "command": "agent-bus commitment keep --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--evidence-ref"
+                        ]
+                      },
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -1127,7 +1184,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.l",
@@ -1139,6 +1197,10 @@
               "/data/commitments/0/ladder/lead_alert/message": "cm.l.lead",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment keep --conversation example-conv-lead --commitment {cm.l}",
+              "/data/commitments/0/actions/1/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.l}"
             }
           },
           "note": "The lead-owned commitment records the lead alert only; owner_prompt stays null."
@@ -1208,7 +1270,10 @@
                     "id": "d-example0000000000000000098",
                     "recipient": "s-example0000000000000000020"
                   }
-                ]
+                ],
+                "progress_recorded_for": {
+                  "commitment": "cm-example0000000000000000001"
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -1226,7 +1291,8 @@
               "/data/message/sender/agent": "worker.agent",
               "/data/message/sender/session": "worker.session",
               "/data/deliveries/0/recipient": "lead.session",
-              "/data/message/relates_to/commitment": "cm.a"
+              "/data/message/relates_to/commitment": "cm.a",
+              "/data/progress_recorded_for/commitment": "cm.a"
             }
           },
           "note": "The owner sends progress tagged to its commitment."
@@ -1292,7 +1358,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -1309,7 +1386,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.a",
@@ -1319,6 +1397,9 @@
               "/data/commitments/0/last_progress_at": "cm.a.progress",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.a}"
             }
           },
           "note": "Risk (FR-004): tagged progress does not end the episode. The stage returns to none, the episode count stays 1 and the clock restarts."
@@ -1393,7 +1474,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -1425,7 +1508,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -1458,7 +1543,9 @@
                         "request": null,
                         "episode": 2,
                         "commitment": "cm-example0000000000000000001",
-                        "owner_unreachable": true
+                        "owner_unreachable": true,
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -1499,6 +1586,11 @@
               "/data/items/1/message/id": "cm.l.lead",
               "/data/items/2/message/to/0": "lead.session",
               "/data/items/2/message/alert/commitment": "cm.a"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.a}",
+              "/data/items/1/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.l}",
+              "/data/items/2/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.a}"
             }
           },
           "note": "Risk (Kent Q9): an unreachable owner is not reported. The lead's alert carries owner_unreachable: true."
@@ -1585,7 +1677,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": null
+                    "owner_session": null,
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -1602,7 +1705,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.a",
@@ -1614,6 +1718,9 @@
               "/data/commitments/0/last_progress_at": "cm.a.progress",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.a}"
             }
           },
           "note": "Risk: a prompt is held for an owner with no live session. owner_prompt stays null and episode 2 begins."
@@ -2196,7 +2303,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000023"
+                  "owner_session": "s-example0000000000000000023",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -2204,7 +2313,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.l",
@@ -2654,7 +2764,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -2671,7 +2792,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "bind": {
               "/data/commitments/0/ladder/owner_prompt": "cm.l.prompt",
@@ -2686,6 +2808,9 @@
               "/data/commitments/0/ladder/entered_at": "cm.l.in",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.l}"
             }
           },
           "note": "Risk (spec edge case): a threshold change is not picked up until deadlines are rewritten. Quiet uses the new W at the next check; due_at is the computed deadline and entered_at the time it was applied."
@@ -2762,7 +2887,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -2779,7 +2915,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.l",
@@ -2792,6 +2929,9 @@
               "/data/commitments/0/ladder/lead_alert/message": "cm.l.lead",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.l}"
             }
           },
           "note": "Risk (post-plan fold 5): shortening W erases the response window. Unresponsive counts N x W from entered_at, not due_at (which would have fired at start), so it has not fired three seconds later."
@@ -2883,7 +3023,18 @@
                       "step": "os-example0000000000000000001"
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "abandoned",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -2900,7 +3051,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "bind": {
               "/data/commitments/0/ladder/step": "cm.l.step"
@@ -2915,6 +3067,9 @@
               "/data/commitments/0/ladder/owner_prompt": "cm.l.prompt",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.l}"
             }
           },
           "note": "Risk (FR-006, NFR-007): unresponsive is late or records no operator step. It is entered at entered_at + N x W with one step; the step now carries the lead alert."
@@ -2972,7 +3127,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -3004,7 +3161,9 @@
                         "rule": "commitment_unresponsive",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -3037,6 +3196,10 @@
               "/data/items/0/message/id": "cm.l.lead",
               "/data/items/1/message/to/0": "lead.session",
               "/data/items/1/message/alert/commitment": "cm.l"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.l}",
+              "/data/items/1/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.l}"
             }
           },
           "note": "Risk (FR-006): the lead is not told at unresponsive. One alert is added."
@@ -3126,12 +3289,22 @@
                       "owner_unreachable": false,
                       "lead_alert": {
                         "rule": "commitment_abandoned",
-                        "message": "m-example0000000000000000099"
+                        "message": "m-example0000000000000000099",
+                        "cause": "no_progress"
                       },
                       "step": "os-example0000000000000000001"
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -3164,6 +3337,9 @@
               "/data/commitments/0/ladder/step": "cm.l.step",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.l}"
             }
           },
           "note": "Risk (FR-007, NFR-007): abandoned is late, or changes the commitment. It is entered at entered_at + A; state stays active and the owner is unchanged."
@@ -3230,7 +3406,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -3262,7 +3440,9 @@
                         "rule": "commitment_unresponsive",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -3286,7 +3466,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Commitment abandoned",
-                      "body": "A commitment has had no progress past its abandonment limit. Proposal: decide whether to reassign, withdraw or keep it. The bus will not reassign it.",
+                      "body": "A commitment has had no progress past its abandonment limit. Proposal: decide whether to reassign or withdraw it; only its owner can keep it. The bus will not reassign it.",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -3294,7 +3474,10 @@
                         "rule": "commitment_abandoned",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "cause": "no_progress"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -3333,6 +3516,11 @@
               "/data/items/2/message/to/0": "lead.session",
               "/data/items/2/message/alert/commitment": "cm.l",
               "/data/items/2/message/id": "cm.l.abandon"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.l}",
+              "/data/items/1/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.l}",
+              "/data/items/2/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.l}"
             }
           },
           "note": "Risk (FR-007, NFR-002): the reassignment proposal is missing or repeated. Exactly one proposal alert, phrased as a decision for the lead."
@@ -3460,7 +3648,10 @@
                     "id": "d-example0000000000000000098",
                     "recipient": "s-example0000000000000000020"
                   }
-                ]
+                ],
+                "progress_recorded_for": {
+                  "commitment": "cm-example0000000000000000001"
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -3478,7 +3669,8 @@
               "/data/message/sender/agent": "worker.agent",
               "/data/message/sender/session": "worker.session",
               "/data/deliveries/0/recipient": "lead.session",
-              "/data/message/relates_to/commitment": "cm.l"
+              "/data/message/relates_to/commitment": "cm.l",
+              "/data/progress_recorded_for/commitment": "cm.l"
             }
           },
           "note": "Progress at abandoned ends the episode."
@@ -3573,7 +3765,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -3590,7 +3793,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "bind": {
               "/data/commitments/0/ladder/owner_prompt": "cm.l.prompt2",
@@ -3606,6 +3810,9 @@
               "/data/commitments/0/last_progress_at": "cm.l.progress",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.l}"
             }
           },
           "note": "Risk: progress at abandoned does not start a new episode. The next quiet is episode 2."
@@ -4010,7 +4217,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000023"
+                  "owner_session": "s-example0000000000000000023",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -4018,7 +4227,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.p",
@@ -4129,7 +4339,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000023"
+                  "owner_session": "s-example0000000000000000023",
+                  "next_stage": "abandoned",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -4140,7 +4352,8 @@
               "/data/commitment/revision",
               "/data/commitment/generation",
               "/data/commitment/updated_at",
-              "/data/commitment/last_change"
+              "/data/commitment/last_change",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/pause/since": "cm.p.since",
@@ -4218,7 +4431,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000023"
+                  "owner_session": "s-example0000000000000000023",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -4226,7 +4441,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.r",
@@ -4308,7 +4524,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000023"
+                  "owner_session": "s-example0000000000000000023",
+                  "next_stage": "abandoned",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -4319,7 +4537,8 @@
               "/data/commitment/revision",
               "/data/commitment/generation",
               "/data/commitment/updated_at",
-              "/data/commitment/last_change"
+              "/data/commitment/last_change",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/pause/since": "cm.r.since"
@@ -4410,7 +4629,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "abandoned",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -4427,7 +4657,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.p",
@@ -4441,6 +4672,9 @@
               "/data/commitments/0/pause/since": "cm.p.since",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.p}"
             }
           },
           "note": "Risk (FR-008): a pause does not hold the clock. Unresponsive would be due by now without the pause; the stage is still quiet."
@@ -4510,7 +4744,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "abandoned",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -4527,7 +4772,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.r",
@@ -4537,6 +4783,9 @@
               "/data/commitments/0/pause/since": "cm.r.since",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.r}"
             }
           },
           "note": "Risk (FR-008): a paused commitment goes quiet. Its quiet deadline has passed; the stage is still none."
@@ -4602,7 +4851,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000023"
+                  "owner_session": "s-example0000000000000000023",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -4613,7 +4864,8 @@
               "/data/commitment/revision",
               "/data/commitment/generation",
               "/data/commitment/updated_at",
-              "/data/commitment/last_change"
+              "/data/commitment/last_change",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/ladder/clock_start": "cm.r.resumed"
@@ -4717,7 +4969,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -4734,7 +4997,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "bind": {
               "/data/commitments/0/ladder/owner_prompt": "cm.r.prompt",
@@ -4749,6 +5013,9 @@
               "/data/commitments/0/ladder/entered_at": "cm.r.in",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.r}"
             }
           },
           "note": "Risk (FR-008): resume keeps the old clock. Quiet comes W after the resume, not after creation."
@@ -4842,12 +5109,22 @@
                       "owner_unreachable": false,
                       "lead_alert": {
                         "rule": "commitment_abandoned",
-                        "message": "m-example0000000000000000099"
+                        "message": "m-example0000000000000000099",
+                        "cause": "away_limit"
                       },
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -4880,6 +5157,9 @@
               "/data/commitments/0/pause/since": "cm.p.since",
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.p}"
             }
           },
           "note": "Risk (FR-008, NFR-007): the away limit never fires. Abandoned is entered at pause.since + L while still paused."
@@ -4937,7 +5217,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -4969,7 +5251,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -4993,7 +5277,7 @@
                         "s-example0000000000000000020"
                       ],
                       "subject": "Commitment abandoned",
-                      "body": "A commitment has had no progress past its abandonment limit. Proposal: decide whether to reassign, withdraw or keep it. The bus will not reassign it.",
+                      "body": "A commitment has been held by a pause or by waits past its away limit. Proposal: decide whether to reassign or withdraw it; only its owner can keep it. The bus will not reassign it.",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -5001,7 +5285,10 @@
                         "rule": "commitment_abandoned",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "cause": "away_limit"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -5040,6 +5327,11 @@
               "/data/items/2/message/to/0": "lead.session",
               "/data/items/2/message/alert/commitment": "cm.p",
               "/data/items/2/message/id": "cm.p.abandon"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.p}",
+              "/data/items/1/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.r}",
+              "/data/items/2/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.p}"
             }
           },
           "note": "Risk: the away-limit proposal is not sent, or a paused stage alerts. The lead has exactly these three alerts."
@@ -5443,7 +5735,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000023"
+                  "owner_session": "s-example0000000000000000023",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -5451,7 +5745,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.s",
@@ -5537,7 +5832,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "owner",
+                        "command": "agent-bus commitment read --conversation example-conv-worker --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -5566,6 +5863,9 @@
               "/scope/session": "worker.session",
               "/data/items/0/message/to/0": "worker.session",
               "/data/items/0/message/alert/commitment": "cm.s"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-worker --commitment {cm.s}"
             }
           },
           "note": "The owner is prompted once."
@@ -5653,7 +5953,25 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      },
+                      {
+                        "operation": "commitment.pause",
+                        "command": "agent-bus commitment pause --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -5669,7 +5987,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.s",
@@ -5680,6 +5999,10 @@
               "/data/commitments/0/ladder/entered_at": "cm.s.in",
               "/data/commitments/0/ladder/owner_prompt": "cm.s.prompt",
               "/data/commitments/0/created_by": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --commitment {cm.s}",
+              "/data/commitments/0/actions/1/command": "agent-bus commitment pause --commitment {cm.s}"
             }
           },
           "note": "Risk (F-11): an alert for an absent lead is lost. It is retained in the record: lead_alert.message is null."
@@ -5749,7 +6072,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "owner",
+                        "command": "agent-bus commitment read --conversation example-conv-worker --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -5776,6 +6101,9 @@
               "/data/items/0/message/to/0": "worker.session",
               "/data/items/0/message/alert/commitment": "cm.s",
               "/data/items/0/message/id": "cm.s.prompt"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-worker --commitment {cm.s}"
             }
           },
           "note": "Risk (NFR-002, SC-004): a restart re-enters quiet. The owner still has exactly one prompt."
@@ -5920,7 +6248,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -5949,6 +6279,9 @@
               "/scope/session": "lead.session",
               "/data/items/0/message/to/0": "lead.session",
               "/data/items/0/message/alert/commitment": "cm.s"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.s}"
             }
           },
           "note": "Risk (F-11): the retained alert is not delivered to the next lead. It arrives once, on the lead's return."
@@ -6018,7 +6351,25 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      },
+                      {
+                        "operation": "commitment.pause",
+                        "command": "agent-bus commitment pause --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -6034,7 +6385,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.s",
@@ -6046,6 +6398,10 @@
               "/data/commitments/0/ladder/owner_prompt": "cm.s.prompt",
               "/data/commitments/0/ladder/lead_alert/message": "cm.s.lead",
               "/data/commitments/0/created_by": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --commitment {cm.s}",
+              "/data/commitments/0/actions/1/command": "agent-bus commitment pause --commitment {cm.s}"
             }
           },
           "note": "The delivered alert's id is recorded, so no later arrival repeats it."
@@ -6115,7 +6471,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -6142,6 +6500,9 @@
               "/data/items/0/message/to/0": "lead.session",
               "/data/items/0/message/alert/commitment": "cm.s",
               "/data/items/0/message/id": "cm.s.lead"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.s}"
             }
           },
           "note": "Risk (NFR-002): the start publishes the delivered alert again. The lead still has one."
@@ -6235,7 +6596,25 @@
                       "step": "os-example0000000000000000001"
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000023"
+                    "owner_session": "s-example0000000000000000023",
+                    "next_stage": "abandoned",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      },
+                      {
+                        "operation": "commitment.pause",
+                        "command": "agent-bus commitment pause --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -6251,7 +6630,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "bind": {
               "/data/commitments/0/ladder/step": "cm.s.step"
@@ -6265,6 +6645,10 @@
               "/data/commitments/0/ladder/entered_at": "cm.s.uin",
               "/data/commitments/0/ladder/owner_prompt": "cm.s.prompt",
               "/data/commitments/0/created_by": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --commitment {cm.s}",
+              "/data/commitments/0/actions/1/command": "agent-bus commitment pause --commitment {cm.s}"
             }
           },
           "note": "Unresponsive is entered with its step while no lead is live; the step retains the lead alert."
@@ -6421,7 +6805,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -6453,7 +6839,9 @@
                         "rule": "commitment_unresponsive",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -6488,6 +6876,10 @@
               "/data/items/0/message/id": "cm.s.lead",
               "/data/items/1/message/to/0": "lead.session",
               "/data/items/1/message/alert/commitment": "cm.s"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.s}",
+              "/data/items/1/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.s}"
             }
           },
           "note": "Risk (F-11, NFR-002): the step's retained alert is lost, or the quiet alert repeats. Exactly one unresponsive alert is added."
@@ -6557,7 +6949,9 @@
                         "rule": "commitment_quiet",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -6589,7 +6983,9 @@
                         "rule": "commitment_unresponsive",
                         "request": null,
                         "episode": 1,
-                        "commitment": "cm-example0000000000000000001"
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
                       },
                       "created_at": "2000-01-01T00:00:00.000Z"
                     }
@@ -6622,6 +7018,10 @@
               "/data/items/1/message/to/0": "lead.session",
               "/data/items/1/message/alert/commitment": "cm.s",
               "/data/items/1/message/id": "cm.s.um"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.s}",
+              "/data/items/1/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.s}"
             }
           },
           "note": "Risk (NFR-002, SC-004): the start re-sends the delivered step alert. The count is unchanged."
@@ -6685,7 +7085,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000023"
+                  "owner_session": "s-example0000000000000000023",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -6693,7 +7095,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.d",
@@ -6866,7 +7269,25 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": null
+                    "owner_session": null,
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --commitment cm-example0000000000000000002",
+                        "needs": [
+                          "--reason"
+                        ]
+                      },
+                      {
+                        "operation": "commitment.pause",
+                        "command": "agent-bus commitment pause --commitment cm-example0000000000000000002",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -6884,13 +7305,18 @@
               "/data/commitments/0/updated_at",
               "/data/commitments/0/last_change",
               "/data/commitments/0/ladder/due_at",
-              "/data/commitments/0/ladder/entered_at"
+              "/data/commitments/0/ladder/entered_at",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.d",
               "/data/commitments/0/created_at": "cm.d.created_at",
               "/data/commitments/0/ladder/clock_start": "cm.d.clock0",
               "/data/commitments/0/created_by": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --commitment {cm.d}",
+              "/data/commitments/0/actions/1/command": "agent-bus commitment pause --commitment {cm.d}"
             }
           },
           "note": "Risk (F-11): a delayed entry resolves liveness at the stage's deadline and tells sessions whose leases have since expired. Neither is live at entry: the owner is not prompted, owner_unreachable is true and the lead alert is retained, not delivered."

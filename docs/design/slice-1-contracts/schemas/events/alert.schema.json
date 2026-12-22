@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:event.alert:1",
   "title": "Alert event carried by a message of kind alert, version 1",
-  "description": "Delivery rules require delivery. The commitment ladder rules require commitment, and lead_absent requires project; both have request null. owner_unreachable appears only on commitment_quiet.",
+  "description": "Delivery rules require delivery. The commitment ladder rules require commitment, and lead_absent requires project; both have request null. Only the commitment ladder rules carry recipient_role, command, owner_unreachable (quiet and unresponsive) and cause (abandoned); each is omitted when it has no value, never null, and alerts published before D108 lack them.",
   "type": "object",
   "properties": {
     "rule": {
@@ -45,7 +45,25 @@
     },
     "owner_unreachable": {
       "const": true,
-      "description": "Present on the lead's commitment_quiet alert when the owner had no live session."
+      "description": "Present on the lead's commitment_quiet and commitment_unresponsive alerts when the owner had no live session to prompt at quiet."
+    },
+    "recipient_role": {
+      "enum": [
+        "owner",
+        "lead"
+      ],
+      "description": "Whether this copy was sent to the commitment's owner or to the project lead. A lead that also owns the commitment gets the lead copy only."
+    },
+    "command": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/command_line",
+      "description": "The recipient's exact agent-bus commitment read command for this commitment."
+    },
+    "cause": {
+      "enum": [
+        "no_progress",
+        "away_limit"
+      ],
+      "description": "Why the commitment was abandoned: away_limit when a pause or a wait spell passed the away limit."
     }
   },
   "required": [
@@ -74,7 +92,10 @@
     "properties": {
       "commitment": false,
       "project": false,
-      "owner_unreachable": false
+      "owner_unreachable": false,
+      "recipient_role": false,
+      "command": false,
+      "cause": false
     }
   },
   "else": {
@@ -97,7 +118,10 @@
       ],
       "properties": {
         "commitment": false,
-        "owner_unreachable": false
+        "owner_unreachable": false,
+        "recipient_role": false,
+        "command": false,
+        "cause": false
       }
     },
     "else": {
@@ -110,13 +134,18 @@
       "if": {
         "properties": {
           "rule": {
-            "const": "commitment_quiet"
+            "const": "commitment_abandoned"
           }
+        }
+      },
+      "then": {
+        "properties": {
+          "owner_unreachable": false
         }
       },
       "else": {
         "properties": {
-          "owner_unreachable": false
+          "cause": false
         }
       }
     }

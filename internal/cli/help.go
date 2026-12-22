@@ -65,5 +65,10 @@ var workDescriptions = map[string]string{
 	"commitment.withdraw": "The current lead, or the operator without --conversation, withdraws a commitment with a reason; the bus never reassigns or changes work because of a commitment.",
 	"commitment.pause":    "The operator holds a commitment's clock while its owner is away; the bus never reassigns or changes work because of a commitment.",
 	"commitment.resume":   "The operator ends a commitment's hold and restarts its clock; the bus never reassigns or changes work because of a commitment.",
+	"wait.declare":        "Record a wait on a commitment or held request without changing the work, using --conversation or the operator's --project.",
+	"wait.renew":          "Set a new deadline within the wait's limits, which only the operator can extend.",
+	"wait.clear":          "Clear a wait, or use the operator's --decision-ref to record the decision that met it.",
+	"wait.list":           "List open waits by default, filter by kind, or use --state all to include ended waits.",
+	"event.report":        "Report an external event by exact ref in your project because the bus never polls an outside system.",
 	"message.send":        "Use --relates-to M with kind question, progress or blocker to discuss a work request with its other party. Omit --to for automatic routing, or name exactly that party. Discussion never closes the obligation. Only related progress from the assignee on leased work resets the inactivity clock.",
 }

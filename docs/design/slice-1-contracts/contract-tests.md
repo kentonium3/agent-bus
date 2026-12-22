@@ -264,6 +264,7 @@ File `vectors/roster.json`, surface `http`, setup `team`.
 | `roster-operator-waiting` | The operator gets exactly the waiting selection data with a waiting agent and an observed worker in the project | `ok` | D40, FR-001 |
 | `roster-operator-empty` | The operator roster has empty waiting, warning and exclusion arrays | `ok` | D40, FR-001 |
 | `roster-project-guards` | A live roster-granted session supplying its own project and an operator omitting the project receive the specified project refusals | `request_invalid` | D40, FR-002 |
+| `roster-waits` | A waiting worker looks like a stalled one, or its wait is hidden from the lead; an ended wait still shows, or an empty list appears as null; a wait someone else declared on a member's commitment does not show on that member; a request wait shows on a member that does not hold the lease, or a commitment wait on every row; the roster's role-owner branch (a limit-1 role that owns a commitment) is untested (agent-bus#244). A candidate with waits stays eligible with the same facts. Post-merge review (2026-12-22): a worker with no capacity left loses its waits from the roster; its excluded row carries them, with its reasons unchanged. | `ok` | FR-011, D108, agent-bus#244 |
 
 ## Wake readiness observations keyed by observation id
 
@@ -475,6 +476,7 @@ File `vectors/cli.json`, surface `cli`, default setup `team_cli`.
 |---|---|---|---|
 | `cli-acknowledgement-required` | A real CLI write with stale project acknowledgement succeeds with exit 0. | `ok` | D4, N2-2, D97 |
 | `commitment-cli` | A commitment command drops a repeated `--tracks`, an `--evidence-ref` or the operator's `--project`, or picks the wrong bearer: each of the six commands, in its session and operator forms, reaches its operation and returns its CLI result (commitments WP03) | `ok` | FR-002, FR-008, FR-009, FR-015, D104 |
+| `wait-cli` | Incorrect subject, event, bearer or deadline mapping prevents an agent from declaring, renewing, clearing, listing or reporting through the CLI. | `ok`, `request_invalid` | FR-004, FR-006, FR-007, FR-010, NFR-001, D108 |
 
 ### Policy republication and scoped standing
 
@@ -696,7 +698,7 @@ File `vectors/capacity.json`, surface `http`, setup `team` (includes CLI transpo
 
 | Vector | Risk guarded | Results | Cites |
 |---|---|---|---|
-| `capacity-proposal` | A proposal changes effective capacity or roster eligibility, accumulates instead of replacing, replays as a second record, names a role outside the policy, crosses projects, or is replayed or read with stale standing. | `ok`, `request_invalid`, `forbidden`, `acknowledgement_required`, `busy` | FR-002, FR-003, NFR-002, NFR-003, C-002, PP-2, PP-3 |
+| `capacity-proposal` | A proposal changes effective capacity or roster eligibility, accumulates instead of replacing, replays as a second record, names a role outside the policy, crosses projects, or a stale member is refused capacity, unlike every other D97 operation: its replay, a new proposal and its read succeed with `acknowledgement_stale`. | `ok`, `request_invalid`, `forbidden`, `busy` | FR-002, FR-003, NFR-002, NFR-003, C-002, D97 |
 | `capacity-proposal-cli` | The CLI drops or mistypes the integer limit, or the read loses the effective capacity. | `ok` | FR-002, FR-003 |
 
 ### Commitments (commitments WP02)
@@ -705,7 +707,21 @@ File `vectors/commitments.json`, surface `http`, setup `team`. Seat ownership ne
 
 | Vector | Risk guarded | Results | Cites |
 |---|---|---|---|
-| `commitment-create` | A member creates a commitment owned by a seat or role not its own; a role held by several members owns one; an unknown owner, a session-named project, two owners or a missing operator project are accepted; a replay records a second commitment; a stale acknowledgement replays a create or reads; another project's commitment is visible; the operator's credential id reaches the record; a create or read view omits the stored revision, generation, created_at, updated_at or last_change. | `ok`, `request_invalid`, `forbidden`, `not_found`, `retry_key_reused`, `acknowledgement_required`, `busy` | FR-002, FR-012, NFR-001, NFR-003, NFR-004, D104 |
+| `commitment-create` | A member creates a commitment owned by a seat or role not its own; a role held by several members owns one; an unknown owner, a session-named project, two owners or a missing operator project are accepted; a replay records a second commitment; a stale member is refused a commitment operation, unlike every other D97 operation (its replayed create, a new create and its read succeed with `acknowledgement_stale`); another project's commitment is visible; the operator's credential id reaches the record; a create or read view omits the stored revision, generation, created_at, updated_at or last_change. | `ok`, `request_invalid`, `forbidden`, `not_found`, `retry_key_reused`, `busy` | FR-002, FR-012, NFR-001, NFR-003, NFR-004, D104, D97 |
+
+### Declared waits (declared-waits WP01)
+
+File `vectors/waits.json`, surface `http`, setup `team`. The contract clock supplies deadlines relative to declaration and gives successive declarations distinct timestamps.
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `waits` | A declaration crosses project or holder boundaries, restarts a continuous hold, accepts a deadline past its cap, or stores an operator credential id. Replay must check current authority, and a stale acknowledgement must warn. Project and operator queues must return the exact open waits in order and respect the kind filter. | `ok`, `request_invalid`, `forbidden`, `not_found`, `state_conflict`, `retry_key_reused`, `busy` | FR-002, FR-003, FR-010, FR-011, NFR-003, C-003, D108 |
+
+File `vectors/wait-end.json`, surface `http`, setup `team`.
+
+| Vector | Risk | Result codes | Requirements |
+|---|---|---|---|
+| `wait-end` | Ended and parallel waits reset the renewal budget, a session can record an operator decision, replay bypasses current authority, or an event meets a different ref or project. Commitment and request closure must finish dependent waits and clear the subject’s own waits in the same transaction. Post-merge review (2026-12-22): a replacement or parallel declaration extends the hold after the renewal is spent, or a worker that never renews extends it by re-declaring with a later deadline, uncharged; a spent-budget re-declaration past the cap loses the operator handoff; a renewal to a past deadline is offered the renewal at the cap; the read named for an ended request cannot show it to the caller; a wait opens on a commitment or request that has already ended, or that precondition is applied to a replay; a refusal leaves the caller to rebuild a command the bus knows (the renewal at the latest deadline, the operator handoff with the deadline asked for, the history view for an ended wait), or gives a session a command that is not scoped to its conversation. | `ok`, `forbidden`, `request_invalid`, `not_found`, `state_conflict`, `retry_key_reused`, `unauthenticated`, `busy` | FR-004, FR-005, FR-006, FR-007, FR-010, NFR-003, C-002, C-003, C-004, SC-003, SC-004, D108 |
 
 ### Ending, pausing and resuming commitments (commitments WP03)
 
@@ -713,7 +729,7 @@ File `vectors/commitment-end.json`, surface `http`, setup `team`. The owner is t
 
 | Vector | Risk guarded | Results | Cites |
 |---|---|---|---|
-| `commitment-end` | Someone other than the owner keeps a commitment, or it is kept without evidence; a member that is not the lead withdraws; a session pauses or resumes; a second pause restarts the hold, or resume leaves the clock where the pause held it; an ended commitment is kept, withdrawn, paused or resumed; a replayed keep or withdraw is applied twice, or succeeds with stale standing; another project's session keeps or withdraws the commitment; an operator write records the credential id; each lifecycle route ignores the peer lockout. | `ok`, `unchanged`, `request_invalid`, `forbidden`, `not_found`, `state_conflict`, `acknowledgement_required`, `unauthenticated`, `busy` | FR-008, FR-009, FR-015, NFR-001, NFR-003, NFR-004, D104 |
+| `commitment-end` | Someone other than the owner keeps a commitment, or it is kept without evidence; a member that is not the lead withdraws; a session pauses or resumes; a second pause restarts the hold, or resume leaves the clock where the pause held it; an ended commitment is kept, withdrawn, paused or resumed; a replayed keep or withdraw is applied twice; a stale member is refused a keep or a withdraw, unlike every other D97 operation (the replayed withdraw and keep, a new create and a new withdraw succeed with `acknowledgement_stale`); another project's session keeps or withdraws the commitment; an operator write records the credential id; each lifecycle route ignores the peer lockout. | `ok`, `unchanged`, `request_invalid`, `forbidden`, `not_found`, `state_conflict`, `unauthenticated`, `busy` | FR-008, FR-009, FR-015, NFR-001, NFR-003, NFR-004, D104, D97 |
 
 ### Commitment progress (commitments WP04)
 
@@ -733,6 +749,15 @@ File `vectors/commitment-ladder.json`, surface `http`, setup `team`. It runs on 
 | `commitment-ladder` | A shortened window is not picked up, or erases the response window (unresponsive anchored to `due_at`); unresponsive is late or records no operator step; the lead is not told at unresponsive; abandoned is late, repeats, changes the commitment, or acts on open work; the proposal is missing; progress at abandoned does not start a new episode. | `ok` | FR-005, FR-006, FR-007, SC-002, C-002, NFR-002, NFR-007, D104 |
 | `commitment-pause` | A pause does not hold quiet or unresponsive; the away limit never fires; resume keeps the old clock. | `ok` | FR-007, FR-008, NFR-007, D104 |
 | `commitment-restart` | A restart re-enters a stage or repeats a prompt; an alert for an absent lead is lost, is not delivered to the next lead, or is delivered again at the next start; an unresponsive step's retained alert is lost or repeated; a delayed quiet entry prompts an owner, or tells a lead, whose lease expired after the deadline but before the entry. | `ok` | FR-005, FR-006, NFR-002, SC-004, D104 |
+
+### Waits hold the ladder (declared-waits WP03)
+
+File `vectors/commitment-wait.json`, surface `http`, setup `team`. It runs on the contract clock (`--logical-time` with a `contractclock` candidate). The policy sets W 2 s, N 2 and an away limit of 8 s with a 6 s lease, so the worker can own each commitment. Each scenario's commitment is withdrawn when it ends, and every alert read after the first uses `after`, so a read asserts exactly the alerts published since the previous one. Deadlines the bus computes are bound from one response and compared with a later one, never with a harness stamp.
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `commitment-wait` | An open wait does not hold the ladder, or a held commitment prompts or alerts; the read hides the hold or the next stage, or `next_due_at` is not the deadline the ladder uses; an expiry is lost, late, repeated, or enters quiet while another hold remains; a wait declared during an episode closes it, or the held time is charged at resume; a replacement wait, a pause or an extension moves the away limit; an expiry tied with the away limit enters quiet; an operator resume ends a wait's hold; a met wait is not progress; a failed wait is silent; an expiry during downtime is lost or applied twice; an alert does not say who it is for, what to run, why a commitment was abandoned, or that its owner was never told. | `ok` | FR-003, FR-005, FR-007, FR-008, FR-009, FR-011, FR-015, FR-016, NFR-002, NFR-007, SC-002, SC-005, C-002, D108 |
+| `commitment-wait-tracked` | Post-merge review (2026-12-22): a commitment tracks a request's work ref and also awaits that request. A failed finish, or a terminal cancel, fails the wait and enters quiet, and the tracked progress of the same step then resets the stage: the read shows stage `none` while the owner and lead hold a quiet alert, and a second alert follows a window later. The read must show `quiet` with both alert ids and `last_progress_at` at the step's own instant, and each of the owner and the lead must have exactly one alert. It runs on the default policy and needs no clock: the stage is entered by the failing transaction. | `ok` | FR-004, FR-005, NFR-002, C-002, D104, D108 |
 
 ### Lead absence (commitments WP06)
 
@@ -759,3 +784,11 @@ File `vectors/work-read-facts.json`, surface `http`, setup `team`. It uses the s
 | Vector | Risk guarded | Result codes | Cites |
 |---|---|---|---|
 | `work-read-facts` | Work reads omit or misstate the cancellation request, the last defer or the live stall rule; a stall survives progress or an assignee return; `since` is estimated instead of the alert's time; a successor lead sees less; a read changes state. | `ok` | FR-005, stall-detection |
+
+### Request hold (declared-waits WP04)
+
+File `vectors/work-wait.json`, surface `http`, setup `team`. It runs on the contract clock (`--logical-time` with a `contractclock` candidate). The policy sets a 3 s inactive window with a 6 s lease, and a not-begun threshold far beyond the vector, so every alert is an `inactive` alert. Each scenario's request is completed when it ends, and every alert read after the first uses `after`, so a read asserts exactly the alerts published since the previous one. Reads of work and waits assert the scenario's own row and ignore the rows of earlier scenarios.
+
+| Vector | Risk guarded | Results | Cites |
+|---|---|---|---|
+| `work-wait` | A held request goes inactive, or progress during the hold re-arms the rule; `work.read` hides the open waits or shows one of two; a met or cleared wait alerts at once, or restarts the window from the old activity; a met wait leaves an earlier inactive episode open, so its stall stays and the next alert is de-duplicated; a clear after an inactive alert alerts again or moves the stall's onset; an expiry raises nothing, raises late, is de-duplicated against an earlier inactive alert, or alerts again later; the holder is not told at expiry or failure, is told twice, or is sent ordinary inactive alerts; an expiry raises while another wait still holds the delivery; a defer leaves the wait attached, or its old deadline alerts on the re-begun request; completing held work leaves its wait open; a failed awaited request is silent; a send receipt does not say whether it recorded progress for the request. | `ok` | FR-002, FR-005, FR-007, FR-008, FR-009, FR-011, FR-017, NFR-002, NFR-007, SC-001, C-002, D108 |

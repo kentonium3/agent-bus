@@ -161,9 +161,9 @@ The tools do not cover everything the CLI does:
 - `message_send` has no program option.
 - There is no MCP tool for `program read`.
 - There are no MCP tools for capacity proposals.
-- There are no MCP tools for commitments.
+- There are no MCP tools for commitments or waits.
 
-Use the CLI for program reads and sends, for `capacity request` and `capacity read`, and for commitments.
+Use the CLI for program reads and sends, for `capacity request` and `capacity read`, for commitments and for waits.
 
 ## Commitments and the absence ladder
 
@@ -177,9 +177,27 @@ Without counted progress, the commitment climbs a ladder. Each stage is entered 
 | unresponsive | still quiet N×W after that (`commitment_unresponsive_windows`, 3) | An operator step is recorded and the lead told. |
 | abandoned | still unresponsive A later (`commitment_abandoned_seconds`, 1 day) | The lead gets a reassignment proposal. |
 
-A program's `floors` can raise N and the lead-absence limit for its projects, never lower them. Only the operator pauses a commitment (`commitment pause` and `resume`) while its owner is away; a paused commitment does not go quiet, but is abandoned after the away limit (`commitment_away_limit_seconds`, 3 days). A project with no live lead for `lead_absent_seconds` (600 by default) while it owes work gets one operator step and one alert retained for the next lead. Lead alerts raised with no live lead wait for the next lead. Operator steps are recorded at a named seam (`OperatorChannel`); delivering them to the operator is separate work.
+The windows and limits in this section are admin-configurable for each project through its policy's `expiry` ([issue 252](../../../issues/252)); the table shows the defaults. A program's `floors` can raise N and the lead-absence limit for its projects, never lower them. Only the operator pauses a commitment (`commitment pause` and `resume`) while its owner is away; a paused commitment does not go quiet, but is abandoned after the away limit (`commitment_away_limit_seconds`, 3 days). A project with no live lead for `lead_absent_seconds` (600 by default) while it owes work gets one operator step and one alert retained for the next lead. Lead alerts raised with no live lead wait for the next lead. Operator steps are recorded at a named seam (`OperatorChannel`); delivering them to the operator is separate work.
 
 The bus records and alerts only. It never assigns, reassigns or changes work because of a commitment. The roster shows each eligible candidate's active commitments as a fact, not a stall.
+
+## Declared waits
+
+A **wait** records that someone is blocked on something the bus cannot see, so that waiting is not mistaken for a stall. It has a subject, an awaited event, a reason and a deadline:
+- **Subject.** A begun request, declared by the session holding it, or an active commitment, declared by its owner or the lead. The operator can declare on either.
+- **Awaited event.** One of four kinds: `operator` (a decision by the operator), `commitment` (another commitment ends), `obligation` (another request closes) or `external` (anything outside the bus, such as a CI run or a PR review). `--ref` names it.
+
+While a wait is open, its subject is held: a request raises no `inactive` alert, and a commitment does not go quiet. A wait ends in one of four ways:
+- **Met.** A member reports the external event (`agent-bus event report --ref R`), the awaited commitment is kept or the awaited request completes, or the operator clears an operator wait with a decision reference. A met wait counts as progress.
+- **Cleared.** The declaring seat, the request's holder, the commitment's owner or the lead, or the operator clears it (`agent-bus wait clear`), or its subject ends or is released.
+- **Expired.** The deadline passes. The request then raises its `inactive` alert, to the holder and the lead, and the commitment goes quiet.
+- **Failed.** The awaited commitment or request ends another way. The effect is the same as an expiry.
+
+Refs are opaque. The bus compares a reported ref with a wait's ref for exact equality within the project and never parses one: `pr:x#1` does not meet `pr:x#10`. The bus never polls an outside system, and it never assigns, reassigns, cancels or otherwise changes work because of a wait.
+
+A wait's deadline and its renewals (`agent-bus wait renew`) are limited. The limits are fixed defaults in the code until the admin configuration file of [issue 252](../../../issues/252) exists: no policy member, command or flag sets them. Only the operator can extend a wait past them. A refused declare or renew names the latest deadline or the command to run next.
+
+`agent-bus wait list --conversation C` shows a member its project's open waits, and `--state all` adds the ended ones. `--kind operator` narrows the list to the decisions that agents are waiting for. Without `--conversation` the command uses the operator's credential: `agent-bus wait list --kind operator` is the operator's queue across every project. A commitment's read, a request's `work read` and the roster each show the open waits that concern them, as a fact and never as a stall or an exclusion.
 
 ## Program messaging
 

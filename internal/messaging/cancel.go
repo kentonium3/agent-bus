@@ -85,13 +85,13 @@ func (s *Service) cancel(c *op.Call) (contract.Result, error) {
 		externalEffect := "unknown"
 		d.ExternalEffect = &externalEffect
 	}
+	if err := s.workStep(c, o.Request); err != nil { // Before the close, as in finish.
+		return contract.Result{}, err
+	}
 	if err := s.closeWork(c.Tx, &o, &d); err != nil {
 		return contract.Result{}, err
 	}
 	if err := s.deleteNotBegun(c.Tx, d.ID); err != nil {
-		return contract.Result{}, err
-	}
-	if err := s.workStep(c, o.Request); err != nil {
 		return contract.Result{}, err
 	}
 	detail := deliveryDetail(d, id == o.Requester || id == d.Recipient)

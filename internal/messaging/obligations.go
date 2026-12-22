@@ -39,7 +39,7 @@ func obligationView(o obligationRecord, d deliveryRecord) data {
 }
 
 // readView adds the work.read facts (research F-04, F-05). Reads never write.
-func (s *Service) readView(tx *storage.Tx, o obligationRecord, d deliveryRecord) (data, error) {
+func (s *Service) readView(tx *storage.Tx, project string, o obligationRecord, d deliveryRecord) (data, error) {
 	view := obligationView(o, d)
 	if o.CancelRequestedBy != "" {
 		cancellation := data{"requested_by": o.CancelRequestedBy, "requested_at": o.CancelRequestedAt}
@@ -51,7 +51,19 @@ func (s *Service) readView(tx *storage.Tx, o obligationRecord, d deliveryRecord)
 	if d.LastDefer != nil {
 		view["last_defer"] = data{"at": d.LastDefer.At}
 	}
-	if d.Stall == nil || o.State != "open" {
+	if o.State != "open" {
+		return view, nil
+	}
+	if s.deps.Waits != nil {
+		waits, err := s.deps.Waits.OpenWaits(tx, project, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(waits) != 0 {
+			view["waits"] = waits
+		}
+	}
+	if d.Stall == nil {
 		return view, nil
 	}
 	// The recorded stall shows only while its rule's live condition holds.
@@ -148,7 +160,7 @@ func (s *Service) readWork(c *op.Call) (contract.Result, error) {
 		if err != nil {
 			return err
 		}
-		view, err := s.readView(c.Tx, o, d)
+		view, err := s.readView(c.Tx, caller.Project, o, d)
 		if err == nil {
 			entries = append(entries, entry{d.Message.Sequence, view})
 		}

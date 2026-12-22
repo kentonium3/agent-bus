@@ -7,13 +7,14 @@
   "vectors": [
     {
       "id": "commitment-create",
-      "title": "The lead, the operator and a member for its own role create commitments; authority, owner validity, replay, standing and project scope are enforced; reads resolve the owner's live session",
+      "title": "The lead, the operator and a member for its own role create commitments; authority, owner validity, replay and project scope are enforced, and a stale acknowledgement warns without refusing; reads resolve the owner's live session",
       "cites": [
         "FR-002",
         "FR-012",
         "NFR-001",
         "NFR-003",
-        "NFR-004"
+        "NFR-004",
+        "D97"
       ],
       "steps": [
         {
@@ -81,7 +82,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000036"
+                  "owner_session": "s-example0000000000000000036",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -89,7 +92,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/ladder/clock_start"
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.lead",
@@ -174,7 +178,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000020"
+                  "owner_session": "s-example0000000000000000020",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -182,7 +188,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/ladder/clock_start"
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.operator",
@@ -263,7 +270,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000036"
+                  "owner_session": "s-example0000000000000000036",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -271,7 +280,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/ladder/clock_start"
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.reviewer",
@@ -699,7 +709,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000036"
+                  "owner_session": "s-example0000000000000000036",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -708,7 +720,8 @@
               "replayed": true
             },
             "ignore": [
-              "/data/commitment/ladder/clock_start"
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
             ],
             "vars": {
               "/data/commitment/id": "cm.lead",
@@ -819,7 +832,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000026"
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   },
                   {
                     "id": "cm-example0000000000000000002",
@@ -854,7 +878,25 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000020"
+                    "owner_session": "s-example0000000000000000020",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.keep",
+                        "command": "agent-bus commitment keep --conversation example-conv-lead --commitment cm-example0000000000000000002",
+                        "needs": [
+                          "--evidence-ref"
+                        ]
+                      },
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000002",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   },
                   {
                     "id": "cm-example0000000000000000003",
@@ -889,7 +931,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000026"
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000003",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -905,7 +958,10 @@
             "ignore": [
               "/data/commitments/0/ladder/clock_start",
               "/data/commitments/1/ladder/clock_start",
-              "/data/commitments/2/ladder/clock_start"
+              "/data/commitments/2/ladder/clock_start",
+              "/data/commitments/0/next_due_at",
+              "/data/commitments/1/next_due_at",
+              "/data/commitments/2/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.lead",
@@ -928,6 +984,12 @@
               "/data/commitments/2/generation": "cm.reviewer.generation",
               "/data/commitments/2/updated_at": "cm.reviewer.created_at",
               "/data/commitments/2/last_change/actor": "reviewer.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.lead}",
+              "/data/commitments/1/actions/0/command": "agent-bus commitment keep --conversation example-conv-lead --commitment {cm.operator}",
+              "/data/commitments/1/actions/1/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.operator}",
+              "/data/commitments/2/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.reviewer}"
             }
           }
         },
@@ -993,7 +1055,9 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000026"
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z"
                   }
                 ]
               },
@@ -1007,7 +1071,8 @@
               }
             },
             "ignore": [
-              "/data/commitments/0/ladder/clock_start"
+              "/data/commitments/0/ladder/clock_start",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.reviewer",
@@ -1081,7 +1146,25 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000020"
+                    "owner_session": "s-example0000000000000000020",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --commitment cm-example0000000000000000002",
+                        "needs": [
+                          "--reason"
+                        ]
+                      },
+                      {
+                        "operation": "commitment.pause",
+                        "command": "agent-bus commitment pause --commitment cm-example0000000000000000002",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -1094,7 +1177,8 @@
               }
             },
             "ignore": [
-              "/data/commitments/0/ladder/clock_start"
+              "/data/commitments/0/ladder/clock_start",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.operator",
@@ -1102,6 +1186,10 @@
               "/data/commitments/0/created_at": "cm.operator.created_at",
               "/data/commitments/0/generation": "cm.operator.generation",
               "/data/commitments/0/updated_at": "cm.operator.created_at"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --commitment {cm.operator}",
+              "/data/commitments/0/actions/1/command": "agent-bus commitment pause --commitment {cm.operator}"
             }
           },
           "subst": {
@@ -1948,23 +2036,171 @@
             }
           },
           "request_schema": "urn:agent-bus:contract:op.commitment.create.request:1",
-          "note": "Risk (must-cover 3): a member whose acknowledgement went stale replays its create. Standing is checked on replay.",
+          "note": "Risk (D97, agent-bus#250): a stale member is refused a commitment operation, unlike every other D97 operation. The replay of a create saved before the policy changed returns the saved commitment with the acknowledgement_stale warning.",
           "expect": {
-            "status": 409,
+            "status": 201,
             "schema": "urn:agent-bus:contract:op.commitment.create.response:1",
             "body": {
               "schema_version": 1,
               "operation": "commitment.create",
-              "status": "refused",
-              "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this operation.",
-              "data": null,
-              "next_step": {
-                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000003",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.create",
+                    "actor": "s-example0000000000000000026"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "reviewer"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [],
+                  "created_by": "s-example0000000000000000026",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000036",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
+                }
               },
-              "warnings": [],
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
+            ],
+            "vars": {
+              "/data/commitment/created_by": "reviewer.session",
+              "/data/commitment/owner_session": "reviewer.session",
+              "/data/commitment/updated_at": "cm.reviewer.created_at",
+              "/data/commitment/last_change/actor": "reviewer.session",
+              "/data/commitment/id": "cm.reviewer",
+              "/data/commitment/created_at": "cm.reviewer.created_at",
+              "/data/commitment/generation": "cm.reviewer.generation"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/commitment/create",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-cm-stale",
+            "body": {
+              "schema_version": 1,
+              "owner_role": "reviewer",
+              "statement": "Example statement: created with a stale acknowledgement."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.create.request:1",
+          "note": "Risk (D97, agent-bus#250): a stale member is refused a commitment operation, unlike every other D97 operation. A new create by the stale member is recorded, with the warning; it is not the earlier commitment.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.commitment.create.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.create",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000004",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.create",
+                    "actor": "s-example0000000000000000026"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "reviewer"
+                  },
+                  "statement": "Example statement: created with a stale acknowledgement.",
+                  "tracks": [],
+                  "created_by": "s-example0000000000000000026",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000036",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at",
+              "/data/commitment/generation"
+            ],
+            "bind": {
+              "/data/commitment/id": "cm.stale",
+              "/data/commitment/created_at": "cm.stale.created_at"
+            },
+            "vars": {
+              "/data/commitment/created_by": "reviewer.session",
+              "/data/commitment/owner_session": "reviewer.session",
+              "/data/commitment/last_change/actor": "reviewer.session",
+              "/data/commitment/updated_at": "cm.stale.created_at"
+            },
+            "differs": {
+              "/data/commitment/id": "cm.reviewer"
             }
           }
         },
@@ -1977,26 +2213,92 @@
               "bearer": "worker.session_bearer"
             },
             "idempotency_key": null,
-            "query": {}
+            "query": {
+              "commitment": "cm-example0000000000000000003"
+            }
           },
           "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
-          "note": "Risk: a member with stale standing reads commitments.",
+          "subst": {
+            "/http/query/commitment": "cm.stale"
+          },
+          "note": "Risk (D97, agent-bus#250): a stale member is refused a commitment operation, unlike every other D97 operation. The stale member's read returns that commitment, with the warning (D99).",
           "expect": {
-            "status": 409,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
             "body": {
               "schema_version": 1,
               "operation": "commitment.read",
-              "status": "refused",
-              "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this operation.",
-              "data": null,
-              "next_step": {
-                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitments": [
+                  {
+                    "id": "cm-example0000000000000000004",
+                    "revision": 1,
+                    "generation": 1,
+                    "created_at": "2000-01-01T00:00:00.000Z",
+                    "updated_at": "2000-01-01T00:00:00.000Z",
+                    "last_change": {
+                      "by": "command",
+                      "name": "commitment.create",
+                      "actor": "s-example0000000000000000026"
+                    },
+                    "project": "example-project",
+                    "owner": {
+                      "role": "reviewer"
+                    },
+                    "statement": "Example statement: created with a stale acknowledgement.",
+                    "tracks": [],
+                    "created_by": "s-example0000000000000000026",
+                    "state": "active",
+                    "pause": null,
+                    "last_progress_at": null,
+                    "ladder": {
+                      "stage": "none",
+                      "episode": 0,
+                      "clock_start": "2000-01-01T00:00:00.000Z",
+                      "due_at": null,
+                      "entered_at": null,
+                      "owner_prompt": null,
+                      "owner_unreachable": false,
+                      "lead_alert": null,
+                      "step": null
+                    },
+                    "end": null,
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z"
+                  }
+                ]
               },
-              "warnings": [],
-              "exclusions": []
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "ignore": [
+              "/data/commitments/0/ladder/clock_start",
+              "/data/commitments/0/next_due_at",
+              "/data/commitments/0/generation"
+            ],
+            "vars": {
+              "/data/commitments/0/id": "cm.stale",
+              "/data/commitments/0/created_by": "reviewer.session",
+              "/data/commitments/0/owner_session": "reviewer.session",
+              "/scope/session": "worker.session",
+              "/data/commitments/0/created_at": "cm.stale.created_at",
+              "/data/commitments/0/updated_at": "cm.stale.created_at",
+              "/data/commitments/0/last_change/actor": "reviewer.session"
             }
           }
         },

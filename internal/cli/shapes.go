@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 
@@ -40,7 +41,8 @@ func loadResultShapes() map[string][]*contract.Shape {
 			"message.read message.reconcile message.reply message.send observation.report project.configure " +
 			"project.roster session.join session.leave session.refresh session.remove session.status " +
 			"work.assign work.begin work.defer work.cancel work.finish work.read capacity.request capacity.read " +
-			"commitment.create commitment.read commitment.keep commitment.withdraw commitment.pause commitment.resume",
+			"commitment.create commitment.read commitment.keep commitment.withdraw commitment.pause commitment.resume " +
+			"wait.declare wait.renew wait.clear wait.list event.report",
 	) {
 		surface := "cli"
 		switch operation {
@@ -181,7 +183,7 @@ func (defs schemaDefs) shape(schema *resultSchema) *contract.Shape {
 		}
 	}
 	if len(schema.OneOf) > 0 {
-		return nil // Other alternatives (commitment owner, creator, end): presence only; the contract tests check the form.
+		return defs.union(schema.OneOf)
 	}
 	// The reply decoder checks wire types and required fields. The frozen
 	// contract tests enforce value constraints and closed object schemas.
@@ -191,6 +193,7 @@ func (defs schemaDefs) shape(schema *resultSchema) *contract.Shape {
 		for _, name := range schema.Required {
 			shape.Members = append(shape.Members, contract.RequiredMember(name, defs.shape(schema.Properties[name])))
 		}
+		shape.Check = mixed(schema)
 		return shape
 	case `"array"`:
 		return array(defs.shape(schema.Items))
@@ -219,6 +222,102 @@ func (defs schemaDefs) shape(schema *resultSchema) *contract.Shape {
 		return str
 	}
 	panic("unsupported result schema")
+}
+
+// union covers the two alternative forms CLI results use beyond "or null"
+// (agent-bus#244), not JSON Schema in general: all strings (an id or a
+// constant), or all inline objects, where the value must fit exactly one
+// alternative: it holds every member that one requires and no member that
+// only another one has. An object-or-string mix is left to mixed.
+func (defs schemaDefs) union(alternatives []*resultSchema) *contract.Shape {
+	shape, strs := open(), 0
+	var objects []*resultSchema
+	for _, alt := range alternatives {
+		switch kind := string(alt.Type); {
+		case kind == `"null"`:
+			shape.Nullable = true
+		case kind == `"object"`:
+			objects = append(objects, alt)
+			for _, name := range slices.Sorted(maps.Keys(alt.Properties)) {
+				if !slices.ContainsFunc(shape.Members, func(m contract.Member) bool { return m.Name == name }) {
+					shape.Members = append(shape.Members, optional(name, defs.shape(alt.Properties[name])))
+				}
+			}
+		case alt.Ref != "" || alt.Const != nil || kind == `"string"`:
+			if form := defs.shape(alt); form == nil || form.Kind != contract.String {
+				return nil
+			}
+			strs++
+		default:
+			return nil
+		}
+	}
+	if objects == nil {
+		return &contract.Shape{Kind: contract.String, Nullable: shape.Nullable}
+	}
+	if strs > 0 {
+		return nil
+	}
+	shape.Check = func(obj *contract.Object) *contract.Refusal {
+		fits := 0
+		for _, alt := range objects {
+			fit := !slices.ContainsFunc(alt.Required, func(name string) bool { return !obj.Has(name) })
+			for _, field := range obj.Fields {
+				// A member no alternative names is an addition, as in every open shape.
+				fit = fit && (alt.Properties[field.Name] != nil ||
+					!slices.ContainsFunc(objects, func(other *resultSchema) bool { return other.Properties[field.Name] != nil }))
+			}
+			if fit {
+				fits++
+			}
+		}
+		if fits != 1 {
+			return contract.Refuse(contract.CodeResponseInvalid)
+		}
+		return nil
+	}
+	return shape
+}
+
+// mixed checks the members of schema that are a constant string or one inline
+// object (a wait's declared_by): no shape kind holds both, so the containing
+// object checks the form. The object needs its required members, and the
+// members it names are strings.
+func mixed(schema *resultSchema) func(*contract.Object) *contract.Refusal {
+	consts, objects := map[string][]string{}, map[string]*resultSchema{}
+	for name, member := range schema.Properties {
+		for _, alt := range member.OneOf {
+			if text, ok := alt.Const.(string); ok {
+				consts[name] = append(consts[name], text)
+			} else if string(alt.Type) == `"object"` {
+				objects[name] = alt
+			}
+		}
+		if len(consts[name])+1 != len(member.OneOf) || objects[name] == nil {
+			delete(objects, name)
+		}
+	}
+	if len(objects) == 0 {
+		return nil
+	}
+	return func(obj *contract.Object) *contract.Refusal {
+		for name, form := range objects {
+			value, exists := obj.Get(name)
+			text, _ := value.(string)
+			valid := !exists || slices.Contains(consts[name], text)
+			if inner, ok := value.(*contract.Object); ok {
+				valid = !slices.ContainsFunc(form.Required, func(member string) bool { return !inner.Has(member) })
+				for _, field := range inner.Fields {
+					_, isText := field.Value.(string)
+					valid = valid && (isText || form.Properties[field.Name] == nil)
+				}
+			}
+			if !valid {
+				return contract.Refuse(contract.CodeResponseInvalid)
+			}
+		}
+		return nil
+	}
 }
 
 func senderShape() *contract.Shape {
