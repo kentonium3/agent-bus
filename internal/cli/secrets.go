@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -319,7 +320,7 @@ func (run *writeRun) dropCancelledJoin(reply Reply) error {
 		return dropped, nil
 	})
 	if err == nil && dropped && run.stderr != nil {
-		_, _ = io.WriteString(run.stderr, "agent-bus: the join ended (cancelled or expired). Run session join to start a new join.\n")
+		_, _ = io.WriteString(run.stderr, "agent-bus: the join ended (cancelled or expired). Run agent-bus session join --conversation "+*a.Scope.Conversation+" to start a new join.\n")
 	}
 	return err
 }
@@ -501,47 +502,158 @@ func fieldString(body map[string]json.RawMessage, key string) string {
 	return value
 }
 
-func (l *Local) WriteNonce(conversation, nonce string) error {
-	if !retryKey.Pattern.MatchString(nonce) {
-		return contract.Refuse(contract.CodeRequestInvalid)
+// withChannelLock runs fn with the conversation's file prefix. A bounded
+// caller gets no result if the lock is still busy at its deadline.
+func (l *Local) withChannelLock(conversation string, writing bool, deadline *time.Time, fn func(string) error) (err error) {
+	path, err := l.stateFile("channel", conversation, ".nonce.lock", writing)
+	if err != nil {
+		return err
 	}
-	_, _, err := l.nonceCandidate(conversation, &nonce)
+	if !writing {
+		if _, err := os.Stat(filepath.Dir(path)); errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+	}
+	base := strings.TrimSuffix(path, ".nonce.lock")
+	if writing {
+		// Check the existing candidate before waiting. A single open tolerates
+		// a listener removing it concurrently and validates the opened object.
+		f, err := platform.OpenOwnerOnly(base + ".nonce")
+		if err == nil {
+			if err := f.Close(); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return unsafeLocation("channel")
+		}
+	}
+	var unlock func() error
+	if deadline == nil {
+		unlock, err = platform.Lock(path)
+	} else {
+		unlock, err = platform.LockWithin(path, false, max(0, time.Until(*deadline)))
+		if errors.Is(err, platform.ErrLockTimeout) {
+			return nil
+		}
+	}
+	if err != nil {
+		return unsafeLocation("channel")
+	}
+	defer func() { err = errors.Join(err, unlock()) }()
+	return fn(base)
+}
+
+func removeChannelFile(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return unsafeLocation("channel")
+	}
+	return nil
+}
+
+func (l *Local) WriteNonce(conversation, nonce string) error {
+	_, err := l.writeAnswer(conversation, nonce, nil)
 	return err
 }
 
-func (l *Local) TakeNonce(conversation string) (string, bool, error) {
-	return l.nonceCandidate(conversation, nil)
+func (l *Local) SubmitNonce(conversation, nonce string, deadline time.Time) (string, error) {
+	return l.writeAnswer(conversation, nonce, &deadline)
 }
 
-func (l *Local) nonceCandidate(conversation string, value *string) (nonce string, found bool, err error) {
-	path, err := l.stateFile("channel", conversation, ".nonce", value != nil)
-	if err != nil {
-		return "", false, err
+func (l *Local) writeAnswer(conversation, nonce string, deadline *time.Time) (string, error) {
+	if !retryKey.Pattern.MatchString(nonce) {
+		return "", contract.Refuse(contract.CodeRequestInvalid)
 	}
-	if _, err := os.Stat(filepath.Dir(path)); value == nil && errors.Is(err, os.ErrNotExist) {
-		return "", false, nil
+	var submitted string
+	err := l.withChannelLock(conversation, true, deadline, func(base string) error {
+		if err := removeChannelFile(base + ".submission"); err != nil {
+			return err
+		}
+		published("submission_removed")
+		if err := platform.WriteAtomic(base+".nonce", []byte(nonce+"\n"), 0600); err != nil {
+			return err
+		}
+		published("candidate_written")
+		if deadline == nil {
+			return nil
+		}
+		id, err := GenerateSecret()
+		if err != nil {
+			return err
+		}
+		if err := platform.WriteAtomic(base+".submission", []byte(id+"\n"), 0600); err != nil {
+			return unsafeLocation("channel")
+		}
+		published("submission_written")
+		submitted = id
+		return nil
+	})
+	if err == nil && deadline != nil && submitted == "" {
+		// The lock stayed busy, so nothing was written.
+		return "", contract.Refuse(contract.CodeBusy)
 	}
-	if err := checkProvisioningPath(path+".lock", "channel", false); err != nil {
-		return "", false, err
+	return submitted, err
+}
+
+func validSubmission(id string) bool { return len(id) == 43 && retryKey.Pattern.MatchString(id) }
+
+func submissionID(base string) string {
+	raw, err := platform.ReadOwnerFile(base + ".submission")
+	id, ok := strings.CutSuffix(string(raw), "\n")
+	if err != nil || !ok || !validSubmission(id) {
+		return ""
 	}
-	unlock, err := platform.Lock(path + ".lock")
-	if err != nil {
-		return "", false, unsafeLocation("channel")
+	return id
+}
+
+func (l *Local) CompareNonce(conversation string, compare func(string) string) error {
+	return l.withChannelLock(conversation, false, nil, func(base string) error {
+		raw, err := platform.ReadOwnerFile(base + ".nonce")
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		nonce := strings.TrimSuffix(string(raw), "\n")
+		if err != nil || !retryKey.Pattern.MatchString(nonce) {
+			return unsafeLocation("channel")
+		}
+		id := submissionID(base)
+		if err := os.Remove(base + ".nonce"); err != nil {
+			return err
+		}
+		removeErr := removeChannelFile(base + ".submission")
+		outcome := compare(nonce)
+		if id == "" {
+			return removeErr
+		}
+		return errors.Join(removeErr, platform.WriteAtomic(base+"."+id+".receipt", []byte(outcome+"\n"), 0600))
+	})
+}
+
+// AnswerReceipt consumes this submission's receipt. On the last poll it
+// also withdraws a still-pending id, leaving the candidate for a late listener.
+func (l *Local) AnswerReceipt(conversation, id string, deadline time.Time, withdraw bool) (string, error) {
+	if !validSubmission(id) {
+		return "", unsafeLocation("channel")
 	}
-	defer func() { err = errors.Join(err, unlock()) }()
-	if value != nil {
-		return "", false, platform.WriteAtomic(path, []byte(*value+"\n"), 0600)
-	}
-	raw, err := platform.ReadOwnerFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", false, nil
-	}
-	nonce = strings.TrimSuffix(string(raw), "\n")
-	if err != nil || !retryKey.Pattern.MatchString(nonce) {
-		return "", false, unsafeLocation("channel")
-	}
-	if err := os.Remove(path); err != nil {
-		return "", false, err
-	}
-	return nonce, true, nil
+	var outcome string
+	err := l.withChannelLock(conversation, false, &deadline, func(base string) error {
+		path := base + "." + id + ".receipt"
+		raw, err := platform.ReadOwnerFile(path)
+		if err == nil {
+			if err := removeChannelFile(path); err != nil {
+				return err
+			}
+			switch string(raw) {
+			case "accepted\n", "stale\n", "already_confirmed\n":
+				outcome = strings.TrimSuffix(string(raw), "\n")
+				return nil
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return unsafeLocation("channel")
+		}
+		if withdraw && submissionID(base) == id {
+			return removeChannelFile(base + ".submission")
+		}
+		return nil
+	})
+	return outcome, err
 }

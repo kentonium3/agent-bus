@@ -68,7 +68,7 @@ func TestAckIsAtomicAndCursorNeverLowers(t *testing.T) {
 	}{
 		{other.ID, contract.CodeNotFound, ""},
 		{exampleID('d', 99), contract.CodeNotFound, ""},
-		{work.ID, contract.CodeStateConflict, "agent-bus work begin"},
+		{work.ID, contract.CodeStateConflict, "agent-bus work begin --conversation example-conv-worker --delivery " + work.ID},
 	} {
 		f.refused("message.ack", worker, data{"deliveries": []string{discussion.ID, tc.id}, "cursor": 5},
 			nil, tc.code, nil, tc.command)

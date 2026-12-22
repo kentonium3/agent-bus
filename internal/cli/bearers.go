@@ -138,7 +138,7 @@ func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), after
 	if _, refusal := contract.Decode(data, bearerStoreShape); refusal != nil {
 		return unsafeLocation("bearer_store")
 	}
-	if err := platform.WriteAtomic(l.bearerFile(), data, 0600); err != nil {
+	if err := platform.WriteAtomicStrict(l.bearerFile(), data, 0600); err != nil {
 		return err
 	}
 	if afterPublish != nil {

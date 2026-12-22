@@ -700,12 +700,8 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 
 	var preferences preferenceCache
 	check := func(timing intervals) {
-		candidate, found, err := s.local.TakeNonce(s.conversation)
-		if err != nil {
+		if err := s.local.CompareNonce(s.conversation, s.confirm.answer); err != nil {
 			s.log.write("could not read the channel confirmation candidate.")
-		}
-		if found && err == nil {
-			s.confirm.answer(candidate)
 		}
 		if s.confirm.confirmed {
 			s.confirm.checked = true

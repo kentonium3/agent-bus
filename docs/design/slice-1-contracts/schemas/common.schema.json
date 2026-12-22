@@ -1581,6 +1581,12 @@
                 "role_not_unique"
               ]
             },
+            "actor": {
+              "enum": [
+                "operator"
+              ],
+              "description": "Who has to act next. Set only by the CLI's membership_changed refusal on --attempt (D111)."
+            },
             "limit_bytes": {
               "type": "integer",
               "minimum": 1

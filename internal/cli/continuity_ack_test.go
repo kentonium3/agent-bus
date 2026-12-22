@@ -134,7 +134,9 @@ func TestContinuityStandingAcknowledgement(t *testing.T) {
 			} else if len(st.Pending) != 1 || st.Pending[0].Bearer != candidate || current.Bearer != "example-session" {
 				t.Fatal("acknowledgement failed to preserve the candidate and predecessor")
 			}
-			gotNonce, found, err := f.local.TakeNonce(wpConversation)
+			var gotNonce string
+			found = false
+			err = f.local.CompareNonce(wpConversation, func(n string) string { gotNonce, found = n, true; return "accepted" })
 			if err != nil || !found || gotNonce != nonce {
 				t.Fatal("acknowledgement did not publish its retained nonce")
 			}

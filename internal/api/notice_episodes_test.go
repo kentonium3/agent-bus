@@ -297,9 +297,9 @@ func TestNoticeEpisodeEndsAtGoneContinuity(t *testing.T) {
 		t.Fatalf("rejoin at A did not restore the session directly: %+v", rejoin)
 	}
 	assertNoticeEpisodeMark(f, session, "current")
-	assertNoticeEpisodeInbox(f, newBearer, digestB)
+	assertNoticeEpisodeInboxIn(f, newBearer, bearer, digestB)
 	digestC := f.publish(3)
-	assertNoticeEpisodeInbox(f, newBearer, digestB, digestC)
+	assertNoticeEpisodeInboxIn(f, newBearer, bearer, digestB, digestC)
 }
 
 type noticeEpisodeNotifier func(*storage.Tx, string, string, string, string) (string, error)
@@ -358,7 +358,13 @@ func assertNoticeEpisodeMark(f wiringFixture, session, want string) {
 	}
 }
 
+// wiringFixture.join uses the bearer as the conversation reference.
 func assertNoticeEpisodeInbox(f wiringFixture, bearer string, digests ...string) {
+	f.t.Helper()
+	assertNoticeEpisodeInboxIn(f, bearer, bearer, digests...)
+}
+
+func assertNoticeEpisodeInboxIn(f wiringFixture, bearer, conversation string, digests ...string) {
 	f.t.Helper()
 	var inbox struct {
 		Items []struct{ Message struct{ Kind, Body string } }
@@ -370,7 +376,7 @@ func assertNoticeEpisodeInbox(f wiringFixture, bearer string, digests ...string)
 	}
 	for i, digest := range digests {
 		message := inbox.Items[i].Message
-		want := fmt.Sprintf(`The instructions for project changed (digest %s). Run "agent-bus governance inspect" to read them, then acknowledge with "agent-bus governance acknowledge".`, digest)
+		want := fmt.Sprintf(`The instructions for project changed (digest %s). Run "agent-bus governance inspect --conversation %s" to read them, then acknowledge the digest that inspect shows.`, digest, conversation)
 		if message.Kind != "instruction_changed" || message.Body != want {
 			f.t.Fatalf("notice %d = %+v, want digest %s", i, message, digest)
 		}
