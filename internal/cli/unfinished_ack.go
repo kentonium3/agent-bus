@@ -69,14 +69,31 @@ type UnfinishedAck struct {
 // join intent for the conversation on the bus at origin. It reads the journal
 // and the attempt lock, and writes nothing.
 func (l *Local) UnfinishedAcknowledgement(conversation, origin, intent string) (UnfinishedAck, bool, error) {
-	a, found, err := l.newestAttempt(func(a attemptRecord) bool {
-		named, ok := unfinishedAck(a, conversation, origin)
-		return ok && intent != "" && named == intent
-	})
-	if err != nil || !found {
-		return UnfinishedAck{}, false, err
+	for range ackLooks {
+		undated := false
+		a, found, err := l.newestAttempt(func(a attemptRecord) bool {
+			named, ok := unfinishedAck(a, conversation, origin)
+			if !ok || intent == "" || named != intent {
+				return false
+			}
+			// The scan ranks created_at as text, so every match must hold a real time.
+			if _, err := contract.ParseTime(a.Created); err != nil {
+				undated = true
+			}
+			return true
+		})
+		if err == nil && undated {
+			err = contract.Refuse(contract.CodeRecordCorrupt)
+		}
+		if err != nil || !found {
+			return UnfinishedAck{}, false, err
+		}
+		// A record that settled under the lookup is not a match; an older one can remain.
+		if ack, found, err := l.describeAck(a, conversation, origin); err != nil || found {
+			return ack, found, err
+		}
 	}
-	return l.describeAck(a, conversation, origin)
+	return UnfinishedAck{}, false, contract.Refuse(contract.CodeBusy)
 }
 
 // UnfinishedAcknowledgementAttempt applies the same checks to the one record
@@ -124,8 +141,22 @@ func (l *Local) describeAck(a attemptRecord, conversation, origin string) (Unfin
 		// The file role is the one lockAttempt reports; attempt-locks is only a directory name.
 		return UnfinishedAck{}, false, unsafeLocation("attempts")
 	}
+	if !held {
+		// A worker can settle the record and release its lock between the read and the
+		// probe, so a free lock counts only for a record that is still unfinished.
+		again, err := l.readAttempt(a.Ref)
+		if _, unfinished := unfinishedAck(again, conversation, origin); errors.Is(err, os.ErrNotExist) || err == nil && !unfinished {
+			return UnfinishedAck{}, false, nil
+		}
+		if err != nil {
+			return UnfinishedAck{}, false, err
+		}
+	}
 	// The reply an uncertain attempt gets, so the command is the one the agent was given.
 	cmd, _ := commandFor(a.Operation)
 	reply := withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), cmd, a.Ref, false)
 	return UnfinishedAck{Attempt: a.Ref, Intent: intent, Created: created, LockHeld: held, Command: reply.Command}, true, nil
 }
+
+// ackLooks bounds how often the newest lookup looks again after a record settled under it.
+const ackLooks = 4

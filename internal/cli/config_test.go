@@ -201,3 +201,30 @@ func TestRepairProtectedPathsDoesNotCreatePaths(t *testing.T) {
 		}
 	}
 }
+
+// Risk: a file that is removed between the two looks at it reads as unsafe, not as missing (agent-bus#260).
+func TestProvisioningPathRemovedDuringCheck(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "example.json")
+	if err := platform.WriteAtomic(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ownerCheck = func(checked string) error {
+		if err := os.Remove(checked); err != nil {
+			t.Error(err)
+		}
+		return platform.CheckOwnerOnly(checked)
+	}
+	t.Cleanup(func() { ownerCheck = platform.CheckOwnerOnly })
+	if err := checkProvisioningPath(path, "attempts", false); err != nil {
+		t.Fatalf("a file removed during the check is not missing: %v", err)
+	}
+	// A file that is still there and fails the owner check stays unsafe.
+	if err := platform.WriteAtomic(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	ownerCheck = func(string) error { return os.ErrPermission }
+	refusal, ok := errors.AsType[*contract.Refusal](checkProvisioningPath(path, "attempts", false))
+	if !ok || refusal.Code != contract.CodeUnsafeLocation {
+		t.Fatalf("a failed owner check gave %v", refusal)
+	}
+}

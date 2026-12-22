@@ -86,8 +86,15 @@ func checkProvisioningPath(path, role string, directory bool) error {
 	if err != nil || directory && !info.IsDir() || !directory && !info.Mode().IsRegular() {
 		return unsafeLocation(role)
 	}
-	return checkLocation(path, role)
+	// A file removed since the first look is missing, as it is when the first look finds nothing.
+	if err := ownerCheck(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return unsafeLocation(role)
+	}
+	return nil
 }
+
+// ownerCheck is replaced by tests that change the file between the two looks.
+var ownerCheck = platform.CheckOwnerOnly
 
 func ensureDirectory(path, role string) error {
 	if err := createDirectories(path); err != nil {

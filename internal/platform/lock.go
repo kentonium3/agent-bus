@@ -24,6 +24,7 @@ func LockWithin(path string, shared bool, timeout time.Duration) (func() error, 
 // It opens only an existing file, so it never creates one: a missing file is
 // not held. Any failure other than contention is an error.
 func LockHeld(path string) (bool, error) {
+	probeOpening(path)
 	f, err := openExistingLock(path, true)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
@@ -38,3 +39,6 @@ func LockHeld(path string) (bool, error) {
 	// Closing the handle releases a lock the probe took.
 	return held, errors.Join(err, f.Close())
 }
+
+// probeOpening runs just before the probe opens the file; a test removes the file there.
+var probeOpening = func(string) {}

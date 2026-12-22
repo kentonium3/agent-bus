@@ -83,6 +83,21 @@ func TestUnfinishedAcknowledgementMatch(t *testing.T) {
 	}
 }
 
+// Risk: a filter on scope.session is added. It can't identify a first join, and it must not hide a record.
+func TestUnfinishedAcknowledgementIgnoresSessionScope(t *testing.T) {
+	l := localFixture(t)
+	a := ackRecord("scoped0001")
+	project := "project"
+	a.Scope.Project, a.Scope.Session = &project, &wpSession
+	ackPut(t, l, a)
+	if got, found := ackFind(t, l); !found || got.Attempt != a.Ref {
+		t.Fatalf("newest match with a session in the scope: found=%t %+v", found, got)
+	}
+	if got, found, err := l.UnfinishedAcknowledgementAttempt(a.Ref, wpConversation, ackOrigin); err != nil || !found || got.Attempt != a.Ref {
+		t.Fatalf("exact record with a session in the scope: found=%t %+v, %v", found, got, err)
+	}
+}
+
 // Risk: attach waits for an acknowledgement that is not this join's, or status reports one.
 func TestUnfinishedAcknowledgementRejects(t *testing.T) {
 	other := "other-conversation"
@@ -207,6 +222,10 @@ func TestUnfinishedAcknowledgementUnreadableRecord(t *testing.T) {
 		if refusal(t, err, contract.CodeRecordCorrupt); found {
 			t.Fatal("a corrupt record was found")
 		}
+		// The exact lookup reads the record it is asked about, and no other.
+		if got, found, err := l.UnfinishedAcknowledgementAttempt("match00001", wpConversation, ackOrigin); err != nil || !found || got.Attempt != "match00001" {
+			t.Fatalf("exact record beside a corrupt one: found=%t %+v, %v", found, got, err)
+		}
 	})
 	// The record's shape checks the digits of created_at, not the date.
 	t.Run("no such date", func(t *testing.T) {
@@ -217,6 +236,26 @@ func TestUnfinishedAcknowledgementUnreadableRecord(t *testing.T) {
 		_, found, err := l.UnfinishedAcknowledgement(wpConversation, ackOrigin, wpIntent)
 		if refusal(t, err, contract.CodeRecordCorrupt); found {
 			t.Fatal("a record with no creation time was found")
+		}
+	})
+	// The times are ranked as text, so a bad one that sorts first must not lose to a later record.
+	t.Run("no such date beside a later match", func(t *testing.T) {
+		l := localFixture(t)
+		bad := ackRecord("aaaaaa0001")
+		bad.Created = "2026-00-10T10:00:00.000Z"
+		ackPut(t, l, bad, ackRecord("zzzzzz0001"))
+		_, found, err := l.UnfinishedAcknowledgement(wpConversation, ackOrigin, wpIntent)
+		if refusal(t, err, contract.CodeRecordCorrupt); found {
+			t.Fatal("a later match hid a record with no creation time")
+		}
+	})
+	t.Run("no such date on another intent", func(t *testing.T) {
+		l := localFixture(t)
+		bad := ackIntent(ackRecord("aaaaaa0001"), ackOtherIntent)
+		bad.Created = "2026-00-10T10:00:00.000Z"
+		ackPut(t, l, bad, ackRecord("zzzzzz0001"))
+		if got, found := ackFind(t, l); !found || got.Attempt != "zzzzzz0001" {
+			t.Fatalf("a record of another intent decided this lookup: found=%t %+v", found, got)
 		}
 	})
 	t.Run("unsafe", func(t *testing.T) {
@@ -389,4 +428,191 @@ func TestUnfinishedAcknowledgementWritesNothing(t *testing.T) {
 	}
 	unlock()
 	check(t, l, true)
+}
+
+// ackOnOwnerCheck runs step when the path check reaches its owner check of path:
+// after the file was seen, and before it is opened.
+func ackOnOwnerCheck(t *testing.T, step func(path string)) {
+	t.Helper()
+	ownerCheck = func(path string) error {
+		step(path)
+		return platform.CheckOwnerOnly(path)
+	}
+	t.Cleanup(func() { ownerCheck = platform.CheckOwnerOnly })
+}
+
+func ackLockFile(l *Local, ref string) string {
+	return filepath.Join(l.stateDir, platform.AttemptLocksDir, ref+platform.AttemptLockSuffix)
+}
+
+// Risk: record B settles while its path is checked, and attach stops with unsafe_location
+// although record A is still unfinished for the same intent.
+func TestUnfinishedAcknowledgementRecordRemovedDuringPathCheck(t *testing.T) {
+	later := ackRecord("zzzzzz0001")
+	later.Created = ackLater
+	for _, lookup := range []string{"newest", "exact"} {
+		t.Run(lookup, func(t *testing.T) {
+			l := localFixture(t)
+			ackPut(t, l, ackRecord("aaaaaa0001"), later)
+			removed := 0
+			ackOnOwnerCheck(t, func(path string) {
+				if path == l.attemptFile(later.Ref) {
+					removed++
+					if err := os.Remove(path); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+			if lookup == "exact" {
+				got, found, err := l.UnfinishedAcknowledgementAttempt(later.Ref, wpConversation, ackOrigin)
+				if err != nil || found || removed != 1 {
+					t.Fatalf("exact record removed during its path check (%d removals): found=%t %+v, %v", removed, found, got, err)
+				}
+				return
+			}
+			got, found, err := l.UnfinishedAcknowledgement(wpConversation, ackOrigin, wpIntent)
+			if err != nil || !found || got.Attempt != "aaaaaa0001" || removed != 1 {
+				t.Fatalf("newest record removed during its path check (%d removals): found=%t %+v, %v", removed, found, got, err)
+			}
+		})
+	}
+}
+
+// Risk: a worker removes its lock file while the lookup checks the path, and the lookup fails.
+func TestUnfinishedAcknowledgementLockRemovedDuringPathCheck(t *testing.T) {
+	for _, lookup := range []string{"newest", "exact"} {
+		t.Run(lookup, func(t *testing.T) {
+			l := localFixture(t)
+			ackPut(t, l, ackRecord("match00001"))
+			unlock, err := l.lockAttempt("match00001", false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			unlock()
+			removed := 0
+			ackOnOwnerCheck(t, func(path string) {
+				if path == ackLockFile(l, "match00001") {
+					removed++
+					if err := os.Remove(path); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+			find := func() (UnfinishedAck, bool, error) {
+				return l.UnfinishedAcknowledgement(wpConversation, ackOrigin, wpIntent)
+			}
+			if lookup == "exact" {
+				find = func() (UnfinishedAck, bool, error) {
+					return l.UnfinishedAcknowledgementAttempt("match00001", wpConversation, ackOrigin)
+				}
+			}
+			got, found, err := find()
+			if err != nil || !found || got.LockHeld || removed != 1 {
+				t.Fatalf("lock removed during its path check (%d removals): found=%t %+v, %v", removed, found, got, err)
+			}
+		})
+	}
+}
+
+// Risk: a worker settles record B and releases its lock between the read and the probe.
+// The lookup then reports a finished attempt as unfinished and free, with a replay command.
+func TestUnfinishedAcknowledgementSettledBeforeProbe(t *testing.T) {
+	later := ackRecord("zzzzzz0001")
+	later.Created = ackLater
+	// settle runs once, after the lookup has read the record and before it probes the lock.
+	start := func(t *testing.T, l *Local) {
+		t.Helper()
+		unlock, err := l.lockAttempt(later.Ref, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(unlock)
+		done := false
+		ackOnOwnerCheck(t, func(path string) {
+			if path != ackLockFile(l, later.Ref) || done {
+				return
+			}
+			done = true
+			if err := os.Remove(l.attemptFile(later.Ref)); err != nil {
+				t.Error(err)
+			}
+			unlock()
+		})
+	}
+	t.Run("exact", func(t *testing.T) {
+		l := localFixture(t)
+		ackPut(t, l, ackRecord("aaaaaa0001"), later)
+		start(t, l)
+		if got, found, err := l.UnfinishedAcknowledgementAttempt(later.Ref, wpConversation, ackOrigin); err != nil || found {
+			t.Fatalf("a record settled before the probe was reported: found=%t %+v, %v", found, got, err)
+		}
+	})
+	// The record is still on disk, but in a finished state.
+	t.Run("exact, marked settled", func(t *testing.T) {
+		l := localFixture(t)
+		ackPut(t, l, later)
+		unlock, err := l.lockAttempt(later.Ref, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(unlock)
+		ackOnOwnerCheck(t, func(path string) {
+			if path == ackLockFile(l, later.Ref) {
+				finished := later
+				finished.State = "settled"
+				ackPut(t, l, finished)
+				unlock()
+			}
+		})
+		if got, found, err := l.UnfinishedAcknowledgementAttempt(later.Ref, wpConversation, ackOrigin); err != nil || found {
+			t.Fatalf("a record marked settled before the probe was reported: found=%t %+v, %v", found, got, err)
+		}
+	})
+	t.Run("newest falls back to the older record", func(t *testing.T) {
+		l := localFixture(t)
+		ackPut(t, l, ackRecord("aaaaaa0001"), later)
+		start(t, l)
+		got, found, err := l.UnfinishedAcknowledgement(wpConversation, ackOrigin, wpIntent)
+		if err != nil || !found || got.Attempt != "aaaaaa0001" || got.LockHeld || got.Command != "agent-bus governance acknowledge --attempt aaaaaa0001" {
+			t.Fatalf("after the newer record settled: found=%t %+v, %v", found, got, err)
+		}
+	})
+	t.Run("newest with nothing left", func(t *testing.T) {
+		l := localFixture(t)
+		ackPut(t, l, later)
+		start(t, l)
+		if got, found, err := l.UnfinishedAcknowledgement(wpConversation, ackOrigin, wpIntent); err != nil || found {
+			t.Fatalf("a record settled before the probe was reported: found=%t %+v, %v", found, got, err)
+		}
+	})
+	// Each look finds a record that settles before its probe. The lookup stops and says so.
+	t.Run("bounded", func(t *testing.T) {
+		l := localFixture(t)
+		refs := []string{"aaaaaa0001", "bbbbbb0001", "cccccc0001", "dddddd0001", "eeeeee0001"}
+		for _, ref := range refs {
+			ackPut(t, l, ackRecord(ref))
+			unlock, err := l.lockAttempt(ref, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			unlock()
+		}
+		settled := 0
+		ackOnOwnerCheck(t, func(path string) {
+			if ref, ok := strings.CutSuffix(filepath.Base(path), platform.AttemptLockSuffix); ok && filepath.Dir(path) == filepath.Dir(ackLockFile(l, ref)) {
+				settled++
+				if err := os.Remove(l.attemptFile(ref)); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+		_, found, err := l.UnfinishedAcknowledgement(wpConversation, ackOrigin, wpIntent)
+		refusal, ok := errors.AsType[*contract.Refusal](err)
+		if found || !ok || refusal.Code != contract.CodeBusy || settled != ackLooks {
+			t.Fatalf("after %d records settled before their probes: found=%t, %v", settled, found, err)
+		}
+		if _, err := l.readAttempt("aaaaaa0001"); err != nil {
+			t.Fatalf("the lookup did not stop while a record remained: %v", err)
+		}
+	})
 }

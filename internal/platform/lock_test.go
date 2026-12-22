@@ -3,8 +3,10 @@ package platform
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -293,33 +295,37 @@ func TestLockHeldRefusesUnsafeFile(t *testing.T) {
 }
 
 // Risk: the lock file is removed while the probe runs, and the probe puts it back.
-// Nothing here forces the order, so a probe that can create the file fails this
-// only most of the time; a probe that can't create it always passes.
 func TestLockHeldNeverRecreatesRemovedFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "owner.lock")
-	stop, done := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-				// The file can be half made or already gone; only its creation matters here.
-				_, _ = LockHeld(path)
-			}
+	if err := WriteAtomic(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	removed := 0
+	probeOpening = func(opening string) {
+		// No handle is open on the file here, so the removal needs no retry on any platform.
+		if err := os.Remove(opening); err != nil || opening != path {
+			t.Errorf("removing %s before the probe opens it: %v", opening, err)
 		}
-	}()
-	defer func() { close(stop); <-done }()
-	for range 3000 {
-		f, err := CreateOwnerOnly(path)
-		if err != nil {
-			t.Fatalf("the lock file was there before it was created: %v", err)
-		}
-		f.Close()
-		// A probe that has the file open can refuse the removal on Windows.
-		for os.Remove(path) != nil {
-			runtime.Gosched()
-		}
+		removed++
+	}
+	t.Cleanup(func() { probeOpening = func(string) {} })
+	if held, err := LockHeld(path); err != nil || held {
+		t.Fatalf("lock removed just before the probe opened it: held=%t, %v", held, err)
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) || removed != 1 {
+		t.Fatalf("the probe put the removed lock file back (removed %d times): %v", removed, err)
+	}
+}
+
+// Risk: the probe takes the lock exclusively, so two observers each report a worker when there is none.
+func TestLockHeldIgnoresSharedHolder(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "owner.lock")
+	unlock, err := LockWithin(path, true, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	if held, err := LockHeld(path); err != nil || held {
+		t.Fatalf("lock shared through another handle: held=%t, %v", held, err)
 	}
 }
