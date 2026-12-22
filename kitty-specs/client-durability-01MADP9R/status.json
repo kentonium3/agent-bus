@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-22T02:35:09.523134+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Contract text, schema value, freeze row D115. All checks pass; no vector changed."
+        "Contract text, schema value, freeze row D115. All checks pass; no vector changed.",
+        "Round 1 findings fixed in 31b1037d (wording only). All checks pass."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
