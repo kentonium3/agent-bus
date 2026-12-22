@@ -71,7 +71,8 @@
       "notes": [
         "- 2026-12-22T00:30:39Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3216537 – WP02 at ed029bed. Out-of-map edits:\n- slice-1 contract-tests.md rows and markers;\n- vector.schema.json in slices 1, 4, 5 and 6 (format_4 selector; slice 1 also server_start argument, migration_snapshot_restore, snapshot format 4, three relay enums);\n- slice-1 README.md and cmd/contract-test/run.go (--secondary-format4-bin);\n- internal/contracttest/gates: frozen_superseded_test.go and testdata/frozen-superseded-d109.txt (26 superseded frozen vectors, SHA-256 pinned), two hooks in frozen_fields_test.go, 31 new ids, 4b pins.\nDeviations: D-7 follow-ups (the away counter on 27 slice-5 counters, four members on stored session bodies) are left for WP03, listed in the WP02 open-questions file, section C. TestReleaseUncertainWithDelayedReadinessHeartbeat tolerates step-7 failure until WP04 removes the allowance.\nMarker owners: WP03 14, WP04 49, WP05 17, WP06 15, WP07 3, WP08 18, WP09 17.",
         "Ready for review: ed029bed",
-        "Codex gpt-6.2-astra (high) review r1: REJECT, 5 blockers, 3 should-fix, 1 note; open questions answered"
+        "Codex gpt-6.2-astra (high) review r1: REJECT, 5 blockers, 3 should-fix, 1 note; open questions answered",
+        "- 2026-12-22T01:22:20Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1166351 – Round 2 (09e69701): all 8 Codex r1 findings fixed, none disputed; open-question rulings applied (A1 slice-5 away counter and retention prose, A4 order-free alert assertions, A10 in B1 case 2). Out-of-map: slice-5 surfaces.md (A1); gates move_test.go, frozen-vector-ids.txt, frozen-superseded-d109.txt (now 27 pins incl. dep-revoke), slice4b pins; run/registry_test.go pending snapshot; active_ids_test.go:17-18 from round 1. B4's seated case is a new slice-4 vector roster-away-seated because slice 1 cannot load the seated fixture."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -85,12 +86,12 @@
       "shell_pid": 1166351,
       "shell_pid_created_at": "1797899714.81",
       "subtasks": {
-        "T006": "planned",
-        "T007": "planned",
-        "T008": "planned",
-        "T009": "planned",
-        "T010": "planned",
-        "T011": "planned"
+        "T006": "done",
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done"
       }
     },
     "WP03": {
