@@ -169,8 +169,16 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 	if !sent && !initial { // Nothing reached the bus, so the attempt stays as it was.
 		return withAttempt(reply, cmd, ref, false), nil
 	}
+	if replayOnly {
+		// Every write to the attempt, and every dispatch, lies below this
+		// return, so no reply can change a settled record or launch from it.
+		if _, owned := ownedReservation(reply); owned || reply.Code == contract.CodeBusy || reply.Code == contract.CodeOutcomeUnknown {
+			return withAttempt(reply, cmd, ref, false), nil
+		}
+		return settledStartReply(reply, false), nil
+	}
 	if reply.Code == contract.CodeOutcomeUnknown && sent {
-		if !openHosted && !replayOnly {
+		if !openHosted {
 			_ = c.record(&run.attempt, "unknown")
 		}
 		return withAttempt(reply, cmd, ref, false), nil
@@ -224,9 +232,6 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 	}
 	if proofErr != nil && run.attempt.Dispatch == nil {
 		return Reply{}, proofErr
-	}
-	if replayOnly {
-		return withAttempt(reply, cmd, ref, false), nil
 	}
 	if attended {
 		return run.attendSeat(ctx, w, intent.Seat, reserved, proof, unlock)
