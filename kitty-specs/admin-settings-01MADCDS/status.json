@@ -1,7 +1,7 @@
 {
-  "event_count": 120,
-  "last_event_id": "01MAF5DPJ16ACW3H8XFQWV9DMN",
-  "materialized_at": "2026-12-22T15:20:21.720491+00:00",
+  "event_count": 122,
+  "last_event_id": "01MAF5WTPC7CHD8C63A7X3J10P",
+  "materialized_at": "2026-12-22T15:28:37.580690+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 5
   },
   "work_packages": {
@@ -311,15 +311,15 @@
       }
     },
     "WP09": {
-      "actor": "claude",
-      "agent": "claude:claude-opus-5-6:implementer-ivan",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-opus-5-6:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MAF5DPJ16ACW3H8XFQWV9DMN",
-      "last_transition_at": "2026-12-22T15:20:21.720491+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAF5WTPC7CHD8C63A7X3J10P",
+      "last_transition_at": "2026-12-22T15:28:37.580690+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T01:16:33Z – unknown – Lead allowance, 2026-12-21 (m-bot19qp1sx6b00r2ium5sqo47l): when this mission takes store format 7, raise the format pins 6 to 7 in the same file set that mission C used for 5 to 6, and move the future format in st-newer-format-3 from 7 to 8. Change only numbers, and list each file in the commit. File list: research.md R-20 on kitty/mission-seat-entry-point-01MACZKV. Mission C adds format6 as a named value in internal/storage/migrate/frozen.go; format7 widens it (m-525lylx20yastyy9i0vstxo5wa). Some of these files are outside this package's owned_files; record those edits.",
@@ -328,7 +328,8 @@
         "- 2026-12-22T11:45:37Z – lab-worker-g – Must turn green here (red since WP05, 15efd8b9): TestFrozenCurrentFormatMatchesLiveFamilies, TestFormat6MigrateReopenRestore and TestFormat6ShapeAgreement in internal/storage/migrate, and the vectors st-migrate-slice1, st-migrate-format-5, st-migrate-format-5-rollback and st-migrate-format-4-acknowledgements. The last also failed before WP05 for a mission B reason: state that reason if it remains. Confirm the servers' own start error, which WP05 did not see. WP05 already changed schemas/store/governance-policies and governance-programs.",
         "- 2026-12-22T12:29:23Z – lab-worker-g – From WP08 (09825d7e). Must turn green here: st-migrate-slice1, st-migrate-format-2, st-migrate-legacy-approval, st-migrate-scoped-approval, st-migrate-corrupt-identity-rollback, st-migrate-format-5, st-migrate-format-5-rollback and mig-journal-applied. All are red because controller run now refuses a root without a settings file, which this package's migration writes. Raising the store format to 7 also makes controller status show its six settings members: check the status vectors then. install apply stops the controller too, and does not validate the settings file first: decide it with the install apply row. WP05 and WP08 both changed size caps in internal/buildgate/gates_test.go and both have a shell quoting function (cli.ShellCommand, and one in adminsettings/refusal.go): measure the caps again after the merge.",
         "- 2026-12-22T15:15:02Z – lab-worker-g – shell_pid=972540 – Known exceptions at 9ee666d3, for the reviewer. Red until WP10, because the snapshot manifest requires admin_settings from format 7: TestOnlineSnapshot in internal/api, and 21 slice 5 vectors (snap-ok, snap-repeat, and the rs-* vectors that take a snapshot first). Contract files beyond the literal grant, put to the lead: schemas/cli/controller.migrate.response.schema.json in slices 1 and 5 (two settings codes) and slice 6's schemas/local/update-journal.schema.json. Known gap: if the process dies between saving \"migrated\" and \"rolling_back\", the report loses a refusal after a partly committed migration. The install apply tests were written after the code; four mutations were each caught. Files outside owned_files are listed in the hand-back and in D112.",
-        "Implemented by Claude Opus 5.6 at 9ee666d3 (1a897796, 5d41ac64, 9ee666d3). gofmt, vet, build and contract validate pass; go test passes except TestOnlineSnapshot, which needs WP10's snapshot manifest."
+        "Implemented by Claude Opus 5.6 at 9ee666d3 (1a897796, 5d41ac64, 9ee666d3). gofmt, vet, build and contract validate pass; go test passes except TestOnlineSnapshot, which needs WP10's snapshot manifest.",
+        "Round 1 fixes by Claude Opus 5.6 at 67d8afe4 (64b7c69a, 67d8afe4). gofmt, vet, build, contract validate and 39 affected vectors pass; go test passes except TestOnlineSnapshot (WP10)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -338,17 +339,17 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 2027455,
-      "shell_pid_created_at": "1797952813.56",
+      "role": "reviewer",
+      "shell_pid": 2092155,
+      "shell_pid_created_at": "1797953307.12",
       "subtasks": {
-        "T044": "planned",
-        "T045": "planned",
-        "T046": "planned",
-        "T047": "planned",
-        "T048": "planned",
-        "T049": "planned",
-        "T050": "planned"
+        "T044": "done",
+        "T045": "done",
+        "T046": "done",
+        "T047": "done",
+        "T048": "done",
+        "T049": "done",
+        "T050": "done"
       }
     },
     "WP10": {
@@ -395,7 +396,8 @@
         "- 2026-12-22T13:27:57Z – lab-worker-g – Known limitations to state in the operator documentation, from WP08: (1) with a bus root path so long that a repair command exceeds 300 characters, the text still says \"Run next_step.command\" while the command is in data.command; a direct controller run leaves a long migrate command out. (2) controller status scans each project's commitments once per role. (3) The Windows permission repair command was not run on Windows.",
         "- 2026-12-22T13:33:08Z – lab-worker-g – Known limitation from WP08, accepted by the lead (bus m-icjrh40gfxqau8uykpvvar8ggo): when controller configure fails on a new root, a settings file saved between its comparison and its delete is lost. State it with the other WP08 limitations.",
         "- 2026-12-22T14:03:32Z – lab-worker-g – Needed before the PR, granted by the lead (bus m-gl04ckgr43q5pvnqw903jbj9zm): add one line to .hygiene-allow, \"internal/install/controller_service_test.go api_token\", with a comment that names commit 9811472f (the constant \"credential\" with the invented value \"fixture-root-operator\") and commit 88ad8946 (the rename). The lead's grant covers only this path and detector. Mission C's own line for internal/storage/migrate/step6_test.go comes in with its merge.",
-        "- 2026-12-22T15:16:30Z – lab-worker-g – Lead, 2026-12-22 (bus m-7ls73cqgj8r7kvwbcsvbla1ngy). (1) The three extra contract files of WP09 are confirmed: controller.migrate response in slices 1 and 5, and the slice 6 update-journal schema. (2) The PR body needs rollout notes with a dry migration on a copy of the live bus store, run by the lead and not by this mission: the exact commands on a copied root. Try those commands on a scratch root first, and say how to check the result (controller settings check, effective values and acknowledgement standing before and after)."
+        "- 2026-12-22T15:16:30Z – lab-worker-g – Lead, 2026-12-22 (bus m-7ls73cqgj8r7kvwbcsvbla1ngy). (1) The three extra contract files of WP09 are confirmed: controller.migrate response in slices 1 and 5, and the slice 6 update-journal schema. (2) The PR body needs rollout notes with a dry migration on a copy of the live bus store, run by the lead and not by this mission: the exact commands on a copied root. Try those commands on a scratch root first, and say how to check the result (controller settings check, effective values and acknowledgement standing before and after).",
+        "- 2026-12-22T15:20:24Z – lab-worker-g – From WP09's review, after main with mission C is merged: pass the migration's converted, repo-bearing policy fixture through SpecKittyExport.Compile and assert that the canonical policy and the approval digest equal what the 6 to 7 step wrote. Today the live compiler drops repos, and the test checks a handwritten expectation."
       ]
     }
   }
