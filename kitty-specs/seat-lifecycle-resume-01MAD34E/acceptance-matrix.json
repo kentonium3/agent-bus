@@ -26,13 +26,13 @@
     },
     {
       "criterion_id": "FR-003",
-      "description": "Verify FR-003 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "An ordinary authenticated call within the hold restores the same session, credential, leased claims and assignments without a join, acknowledgement or approval.",
+      "proof_type": "vector",
+      "evidence": "lx-away-return-read, lx-away-return-write, lx-away-business-refusal and work-not-begun-return passed in run1/vectorgate-slice1.txt:228\u2013229,232,375. lx-away-return-pure-read and lx-away-overdue-pure-read passed in run1/vectorgate-slice4a.txt:2\u20133. Implementation: internal/membership/sessions.go:240, internal/membership/expiry.go:290 and internal/messaging/stall.go:137.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:58:50.993660+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. The read and write cases check the original session ID and incarnation with a renewed lease. The work vector follows the existing claim and pending assignment across the return, and the refusal case checks that a refused operation still commits the return."
     },
     {
       "criterion_id": "FR-004",
