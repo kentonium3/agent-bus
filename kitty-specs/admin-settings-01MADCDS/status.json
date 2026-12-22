@@ -356,7 +356,7 @@
     },
     "WP10": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -372,6 +372,7 @@
         "Implemented by Claude Fable 5.2 at 98b2ee0b (15a2efc5, 8e77b6fc, 3a2b4312, 98b2ee0b). gofmt, vet, build, go test (40 packages), contract validate and hygiene pass; slice 5: 77 pass, 4 fail for other packages' reasons; slice 6: 56 pass. Contract files granted by the lead (m-hanq7alyc0x9nuf5yxd0lbhg7p) and listed in D112."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP10-snapshots-carry-settings/review-cycle-1.md",
         "reference": "review-cycle://admin-settings-01MADCDS/WP10-snapshots-carry-settings/review-cycle-1.md",
@@ -379,12 +380,12 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 2798476,
-      "shell_pid_created_at": "1797956255.78",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T051": "done",
-        "T052": "done",
-        "T053": "done"
+        "T051": "planned",
+        "T052": "planned",
+        "T053": "planned"
       }
     },
     "WP11": {
