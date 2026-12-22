@@ -373,7 +373,8 @@
       "last_transition_at": "2026-12-22T14:49:37.850033+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "- 2026-12-22T14:49:31Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=713045 – Implemented cef5dbea (builder Claude Opus 5.5 during the Fable limit; lane merges 407e1711..630805b6 by Claude Fable 5.2, verified). T042 skill lines + no-rule assertion; T043 concepts/README; T044 quickstart rows 1-23, M-1 handoff, rollout notes, agent-bus#257 open. Out-of-map: manager/publish.go + test (away notes publish by away.since then session id, lead ruling m-z1s48k0yb0k63ukot9cqxvm62g), slice-1 join.json and contract-tests.md (join-resume-retired-past-window names the three retained notes), freeze.md D109 + freeze-rows.txt, surfaces.md episode_seq, cli/agent_instructions_test.go, membership/windows.go comment, buildgate manager cap 1938."
+        "- 2026-12-22T14:49:31Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=713045 – Implemented cef5dbea (builder Claude Opus 5.5 during the Fable limit; lane merges 407e1711..630805b6 by Claude Fable 5.2, verified). T042 skill lines + no-rule assertion; T043 concepts/README; T044 quickstart rows 1-23, M-1 handoff, rollout notes, agent-bus#257 open. Out-of-map: manager/publish.go + test (away notes publish by away.since then session id, lead ruling m-z1s48k0yb0k63ukot9cqxvm62g), slice-1 join.json and contract-tests.md (join-resume-retired-past-window names the three retained notes), freeze.md D109 + freeze-rows.txt, surfaces.md episode_seq, cli/agent_instructions_test.go, membership/windows.go comment, buildgate manager cap 1938.",
+        "Ready: cef5dbea"
       ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
