@@ -71,8 +71,10 @@ func (c *Client) replayThen(
 			return Reply{}, contract.Refuse(contract.CodeNotMember)
 		}
 	}
+	// A record marked discarded is never sent (AD-10).
+	marked := err == nil && a.State == "discarded"
 	if rotating.Session != "" {
-		if errors.Is(err, os.ErrNotExist) {
+		if errors.Is(err, os.ErrNotExist) || marked {
 			return Reply{}, nil
 		}
 		if err == nil && (a.Operation != "session.join" || !sameString(a.Scope.Conversation, &rotating.ConversationRef)) {
@@ -88,9 +90,13 @@ func (c *Client) replayThen(
 	if err != nil {
 		return Reply{}, err
 	}
-	if discard {
+	if discard || marked {
 		if _, err := c.discardAttempt(&a); err != nil {
 			return Reply{}, err
+		}
+		if !discard {
+			// The clean-up is finished. Answer as for an unknown attempt.
+			return Reply{}, usage(expected)
 		}
 		return resultReply(a.Operation, contract.Result{Code: contract.CodeOK, Data: map[string]any{
 			"attempt": ref, "effects": []map[string]string{{"kind": "attempt", "target": ref, "result": "applied"}},
