@@ -27,7 +27,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
-	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 	"github.com/kentonium3/agent-bus/internal/wake"
 )
 
@@ -151,18 +150,47 @@ func newAttachAcceptanceWithTimeout(t *testing.T, responseTimeoutSeconds int, in
 	return newAttachAcceptanceWithLimit(t, responseTimeoutSeconds, intercept, 4)
 }
 
-// attachWiring is the shared fixture on the attach timers, with the attach
-// role's limit: the admin settings value of the exports these tests publish.
+// attachSettings is the admin settings value of the exports the attach tests
+// publish: the attach timers and the attach role's limit, then change.
+func attachSettings(t *testing.T, limit int, change func(*adminsettings.File)) *adminsettings.Settings {
+	t.Helper()
+	return settingsWith(t, func(file *adminsettings.File) {
+		file.Defaults["heartbeat_seconds"], file.Defaults["observation_interval_seconds"] = attachExpiry.HeartbeatSeconds, attachExpiry.ObservationIntervalSeconds
+		roles := file.Projects[wiringProject]
+		roles.RoleLimits[attachRole], roles.RoleLimits["lead"], roles.RoleCapacity[attachRole] = limit, 2, 1
+		if change != nil {
+			change(file)
+		}
+	})
+}
+
+// attachWiring is the shared fixture on the attach settings, on a store it
+// can reopen.
 func attachWiring(t *testing.T, limit int) wiringFixture {
 	t.Helper()
-	return newWiringFixtureWithConfig(t, storagetest.TempStore(t, Families(), nil), Config{
-		Root: t.TempDir(), Clock: fixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)),
-		settings: settingsWith(t, func(file *adminsettings.File) {
-			file.Defaults["heartbeat_seconds"], file.Defaults["observation_interval_seconds"] = attachExpiry.HeartbeatSeconds, attachExpiry.ObservationIntervalSeconds
-			roles := file.Projects[wiringProject]
-			roles.RoleLimits[attachRole], roles.RoleLimits["lead"], roles.RoleCapacity[attachRole] = limit, 2, 1
-		}),
+	root := t.TempDir()
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), nil)
+	attachMust(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	f := newWiringFixtureWithConfig(t, store, Config{
+		Root: root, Clock: fixedClock(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), settings: attachSettings(t, limit, nil),
 	})
+	f.root, f.limit = root, limit
+	return f
+}
+
+// restart reopens the store with the attach settings after change has edited
+// them: an admin edit followed by the restart that applies it. No request may
+// be in flight.
+func (f *attachAcceptance) restart(change func(*adminsettings.File)) {
+	f.t.Helper()
+	attachMust(f.t, f.store.Close())
+	store, err := storage.Open(f.root, Families(), storage.Options{})
+	attachMust(f.t, err)
+	f.t.Cleanup(func() { _ = store.Close() })
+	f.store = store
+	app := wire(store, store.Owner("membership"), f.clock, testOrigin, "example", nil, f.root, Config{settings: attachSettings(f.t, f.limit, change)})
+	f.h = (Config{Clock: f.clock}).newHandler(store, testOrigin, app)
 }
 
 func newAttachAcceptanceWithLimit(t *testing.T, responseTimeoutSeconds int, intercept func(http.ResponseWriter, *http.Request, attachRequest) bool, limit int) *attachAcceptance {

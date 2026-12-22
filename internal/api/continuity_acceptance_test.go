@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -26,11 +27,15 @@ const acknowledgePath = "/v1/governance/acknowledge"
 // the stale acknowledgement as current, or keeps the seat on old timers.
 func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {
 	f := newAttachAcceptance(t)
-	// The republished export states another handover lease. Exports are no
-	// longer a source of timers, so the rejoin presents the admin value in force.
-	exported := attachExpiry
+	// The republished export states another handover lease, which is no longer
+	// a source. The admin then changes the lease and restarts, so the rejoin
+	// has to present that third value: neither the one the session was first
+	// shown nor the export's.
+	exported, timers := attachExpiry, attachExpiry
 	exported.HandoverLeaseSeconds++
+	timers.HandoverLeaseSeconds += 5
 	original, oldHash, digest := seedContinuity(t, f, exported)
+	f.restart(func(file *adminsettings.File) { file.Defaults["handover_lease_seconds"] = timers.HandoverLeaseSeconds })
 
 	p := f.start()
 	joined := p.joinRead(1)
@@ -38,7 +43,7 @@ func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {
 	var reply struct{ Expiry *core.Expiry }
 	attachMust(t, json.Unmarshal(joined.raw, &reply))
 	if joined.data.Intent.State != "joined" || joined.data.Session.ID != original || joined.data.Policy != nil ||
-		reply.Expiry == nil || *reply.Expiry != attachExpiry {
+		reply.Expiry == nil || *reply.Expiry != timers {
 		t.Fatalf("continuity rejoin did not resume the original session with the current expiry: %s", joined.raw)
 	}
 	assertContinuityReadiness(t, p, original, joined.body.Hash)

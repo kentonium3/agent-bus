@@ -30,6 +30,9 @@ type wiringFixture struct {
 	store  *storage.Store
 	h      *handler
 	digest string
+	// root and limit are set by fixtures that reopen their store.
+	root  string
+	limit int
 }
 
 func wiringHash(value string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(value))) }
