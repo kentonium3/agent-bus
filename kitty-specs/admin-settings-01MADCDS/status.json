@@ -1,7 +1,7 @@
 {
-  "event_count": 78,
-  "last_event_id": "01MAES4T7M0YHJJHV30J0NPZJ7",
-  "materialized_at": "2026-12-22T11:45:47.764633+00:00",
+  "event_count": 84,
+  "last_event_id": "01MAESEQ078N5W5P4MY4VK0XCG",
+  "materialized_at": "2026-12-22T11:51:12.039328+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 2,
+    "in_progress": 3,
+    "in_review": 0,
     "planned": 6
   },
   "work_packages": {
@@ -172,15 +172,15 @@
       }
     },
     "WP05": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
+      "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01MAES4T7M0YHJJHV30J0NPZJ7",
-      "last_transition_at": "2026-12-22T11:45:47.764633+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAESEQ078N5W5P4MY4VK0XCG",
+      "last_transition_at": "2026-12-22T11:51:12.039328+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T00:21:27Z – unknown – From the WP02 review: when extending internal/wake/surface_test.go, plant a name in the hosted attach usage as its own case. The planted test takes only the first surface of each kind, so today it exercises the instruction only.",
@@ -192,27 +192,34 @@
         "Implemented by Claude Fable 5.2 at 15efd8b9. gofmt, vet, build and contract validate pass. go test: all packages pass except three tests in internal/storage/migrate, which need WP09's format step."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "reviewer",
-      "shell_pid": 2228818,
-      "shell_pid_created_at": "1797939934.22",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP05-exports-floors-and-converter/review-cycle-1.md",
+        "reference": "review-cycle://admin-settings-01MADCDS/WP05-exports-floors-and-converter/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "changes_requested"
+      },
+      "role": "implementer",
+      "shell_pid": 2404562,
+      "shell_pid_created_at": "1797940264.05",
       "subtasks": {
-        "T022": "done",
-        "T023": "done",
-        "T024": "done",
-        "T025": "done",
-        "T026": "done"
+        "T022": "planned",
+        "T023": "planned",
+        "T024": "planned",
+        "T025": "planned",
+        "T026": "planned"
       }
     },
     "WP06": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
+      "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01MAES0Y76B41CD5K65MCBGBM3",
-      "last_transition_at": "2026-12-22T11:43:40.774400+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAES73B7X330TBC3NVAV3QRA",
+      "last_transition_at": "2026-12-22T11:47:02.553685+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T10:24:34Z – lab-worker-g – From WP04's hand-over (157dd7e2): three defaults at the point of use remain in membership and belong here: sessions.go:178 (90 s and 7 days when the project has no policy), hosted_renew.go:57 (90 and 30), and intents.go:131 (1800 for a join intent with no scope; no package owned this file, so it is added to this one). Read them from the settings; the defaults for no project come from Effective(\"\").",
@@ -220,15 +227,22 @@
         "Implemented by Claude Fable 5.2 at 0b0acc1b. gofmt, vet, build, go test ./... and contract validate for five slices pass; no vector turned from green to red."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "reviewer",
-      "shell_pid": 2179134,
-      "shell_pid_created_at": "1797939808.5",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP06-lease-guard-and-replays/review-cycle-1.md",
+        "reference": "review-cycle://admin-settings-01MADCDS/WP06-lease-guard-and-replays/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "changes_requested"
+      },
+      "role": "implementer",
+      "shell_pid": 2258146,
+      "shell_pid_created_at": "1797940015.43",
       "subtasks": {
-        "T027": "done",
-        "T028": "done",
-        "T029": "done",
-        "T030": "done",
-        "T031": "done"
+        "T027": "planned",
+        "T028": "planned",
+        "T029": "planned",
+        "T030": "planned",
+        "T031": "planned"
       }
     },
     "WP07": {
