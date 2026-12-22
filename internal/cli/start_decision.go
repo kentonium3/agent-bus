@@ -163,8 +163,8 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			decision = decideStart(view, dispatch, process, rebooted)
 		}
 		// An explicit mode is checked against the decision, never instead of it.
-		// A joined conversation refuses --new whatever the launch evidence says.
-		if w.Options["new"] != "" && view.Session.joined() {
+		// A joined conversation refuses --new whatever the launch evidence says. A hosted seat is the server's: admission answers first.
+		if w.Options["new"] != "" && view.Session.joined() && !view.hosted() {
 			return nil, Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand(plain)
 		}
 		switch decision.Reason {

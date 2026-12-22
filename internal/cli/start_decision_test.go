@@ -95,6 +95,21 @@ func TestStartSeatModeDecision(t *testing.T) {
 			t.Fatalf("exit %d, starts %d, output %s", exit, len(bus.starts), stdout)
 		}
 	})
+	// Risk guarded (round 5): the server answers a hosted start by its
+	// admission before it checks the conversation, so a backend that is closed
+	// says so. The client must not answer for it: --new on a joined hosted seat
+	// reaches the server and reports the server's refusal.
+	t.Run("joined-new-hosted", func(t *testing.T) {
+		bus := newSeatBus(t, "hosted")
+		bus.view["session_state"] = "gone"
+		bus.refuseStart = func(map[string]any) []byte {
+			return contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": "desk"}))
+		}
+		exit, stdout := bus.run("start", "--seat", "desk", "--new", "--json")
+		if exit != 3 || len(bus.starts) != 1 || bus.starts[0]["mode"] != "new" || !strings.Contains(stdout, `"code":"could_not_check"`) {
+			t.Fatalf("exit %d, starts %v, output %s", exit, bus.starts, stdout)
+		}
+	})
 	t.Run("resume", func(t *testing.T) {
 		bus := newSeatBus(t, "terminal")
 		bus.view["session_state"] = "away"
