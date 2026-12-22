@@ -365,6 +365,8 @@ var controllerResultShapes = map[string][]*contract.Shape{
 			contract.RequiredMember("format_version", integer), contract.RequiredMember("generation", integer),
 			contract.RequiredMember("last_sequence", integer), contract.RequiredMember("sha256", str),
 			contract.RequiredMember("taken_at", str), contract.RequiredMember("hat", str), contract.RequiredMember("origin", str),
+			// Present from store format 7: the settings bytes the snapshot carries.
+			contract.Member{Name: "admin_settings", Shape: object(contract.RequiredMember("sha256", str), contract.RequiredMember("size", integer))},
 		)),
 	)},
 	"controller.configure": {

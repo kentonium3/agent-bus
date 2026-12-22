@@ -466,3 +466,32 @@ func TestAcceptReplyKeepsAdminSettingsServerCodes(t *testing.T) {
 		}
 	}
 }
+
+// Risk: the admin's `controller snapshot` fails with response_invalid on every
+// cut-over store, because its manifest now binds the settings bytes.
+func TestSnapshotReplyMayBindSettings(t *testing.T) {
+	cmd, _ := commandFor("controller.snapshot")
+	reply := func(settings any) error {
+		manifest := map[string]any{"format_version": 7, "generation": 1, "last_sequence": 0, "sha256": strings.Repeat("0", 64),
+			"taken_at": "2000-01-01T00:00:00.000Z", "hat": "example-hat", "origin": "https://bus.example.test:8443"}
+		if settings != nil {
+			manifest["admin_settings"] = settings
+		}
+		_, err := acceptReply(cmd, transportReply{status: 200, body: jsonValue(map[string]any{
+			"schema_version": 1, "operation": "controller.snapshot", "status": "ok", "code": "ok", "message": "The operation completed.",
+			"data":      map[string]any{"snapshot": "store-f7-g1-000000000000.db", "manifest": manifest},
+			"next_step": nil, "warnings": []any{}, "exclusions": []any{},
+		})})
+		return err
+	}
+	if err := reply(map[string]any{"sha256": strings.Repeat("0", 64), "size": 2}); err != nil {
+		t.Fatalf("manifest with settings was rejected: %v", err)
+	}
+	if err := reply(nil); err != nil {
+		t.Fatalf("manifest of an older format was rejected: %v", err)
+	}
+	err := reply(map[string]any{"sha256": strings.Repeat("0", 64)})
+	if refusal, ok := errors.AsType[*contract.Refusal](err); !ok || refusal.Code != contract.CodeResponseInvalid {
+		t.Fatalf("settings without a size returned %v", err)
+	}
+}
