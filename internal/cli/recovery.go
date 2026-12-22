@@ -103,6 +103,10 @@ func (c *Client) replayThen(
 			Options: map[string]string{"attempt": ref}, Stderr: stderr})
 	}
 
+	// Confirm the record on disk before it is sent again (AD-3).
+	if err := c.local.confirmAttempt(ref); err != nil {
+		return Reply{}, err
+	}
 	cmd, _ := commandFor(a.Operation)
 	if a.Local.Output != nil {
 		// The folder can have changed since the attempt was recorded.

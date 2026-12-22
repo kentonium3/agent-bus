@@ -113,6 +113,15 @@ func (l *Local) readAttempt(ref string) (attemptRecord, error) {
 	return a, nil
 }
 
+// confirmAttempt flushes the attempts folder, so that a record that was read
+// is on disk before it is sent again. The caller holds the attempt lock.
+func (l *Local) confirmAttempt(ref string) error {
+	if syncAttemptDirectory(filepath.Dir(l.attemptFile(ref))) != nil {
+		return unsafeLocation("attempts")
+	}
+	return nil
+}
+
 func (c *Client) record(a *attemptRecord, state string) error {
 	if err := c.writeRecord(a, state); err != nil {
 		return err
