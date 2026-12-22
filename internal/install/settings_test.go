@@ -1,0 +1,169 @@
+package install
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
+	"github.com/kentonium3/agent-bus/internal/identity"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+const settingsHat = "example-hat"
+
+// settingsReply runs a settings command and checks its envelope, answer or
+// refusal, against the command's response schema.
+func settingsReply(t *testing.T, operation string, facts SettingsFacts, root string) (contract.Result, *contract.Refusal) {
+	t.Helper()
+	handler := settingsInit
+	if operation == "controller.settings.check" {
+		handler = SettingsCheck(facts)
+	}
+	result, err := handler(t.Context(), map[string]string{"root": root}, nil)
+	var refusal *contract.Refusal
+	var raw []byte
+	if err == nil {
+		raw = contract.Envelope(operation, result)
+	} else if errors.As(err, &refusal) {
+		raw = contract.RefusalEnvelope(operation, refusal)
+	} else {
+		t.Fatalf("%s failed without a refusal: %v", operation, err)
+	}
+	pkg, findings := load.Load("../../docs/design/slice-5-contracts")
+	if len(findings) != 0 {
+		t.Fatal("could not load the settings response schemas")
+	}
+	schema, err := load.NewCompiler(pkg).Compile("urn:agent-bus:contract:cli." + operation + ".response:1")
+	maintenanceOK(t, err)
+	doc, err := match.Decode(raw)
+	maintenanceOK(t, err)
+	if err := schema.Validate(doc); err != nil {
+		t.Fatalf("%s envelope does not match its schema: %v\n%s", operation, err, raw)
+	}
+	return result, refusal
+}
+
+func noFacts(string) (*adminsettings.Facts, error) { return nil, nil }
+
+func someFacts(string) (*adminsettings.Facts, error) {
+	return &adminsettings.Facts{Roles: map[string][]string{"alpha": {"worker"}}}, nil
+}
+
+// Risk: the admin cannot create, check and trust the file (FR-004, SC-005).
+// Quickstart steps 1 and 2 on a scratch root: a new root checks valid with the
+// complete defaults the product wrote, and one out-of-bounds value plus one
+// misspelled member are both reported, with pointers, in one answer.
+func TestSettingsQuickstartConfigureThenCheck(t *testing.T) {
+	root := maintenanceRoot(t, identity.Families(), settingsHat, testOrigin)
+	path := adminsettings.Path(root)
+	written := snapshot(t, path)
+
+	result, refusal := settingsReply(t, "controller.settings.check", someFacts, root)
+	if refusal != nil {
+		t.Fatalf("check of the product's own defaults refused: %v", refusal)
+	}
+	check := result.Data.(adminsettings.Check)
+	if !check.Valid || len(check.Failures) != 0 || check.StoreChecks != "checked" || len(check.Warnings) != 0 ||
+		len(check.Projects) != 1 || check.Projects[0].Project != "alpha" || len(check.Projects[0].Values) != 16 {
+		t.Fatalf("check = %+v", check)
+	}
+	for _, v := range check.Projects[0].Values {
+		want := adminsettings.SourceDefaults
+		if v.Role != "" {
+			want = adminsettings.SourceBuiltIn
+		}
+		if v.Source != want {
+			t.Errorf("%s %q source = %s, want %s", v.Name, v.Role, v.Source, want)
+		}
+	}
+	requireUnchanged(t, path, written)
+
+	broken := strings.NewReplacer(`"session_lease_seconds": 90`, `"session_lease_seconds": 0`,
+		`"heartbeat_seconds"`, `"hartbeat_seconds"`).Replace(string(written.data))
+	if broken == string(written.data) {
+		t.Fatal("the fixture edit changed nothing")
+	}
+	maintenanceOK(t, adminsettings.Replace(root, []byte(broken)))
+	_, refusal = settingsReply(t, "controller.settings.check", someFacts, root)
+	if refusal == nil || refusal.Code != contract.CodeAdminSettingsInvalid || contract.ExitCode(refusal.Code) != 2 ||
+		refusal.Command != "agent-bus controller settings check --root "+root {
+		t.Fatalf("check of a broken file = %+v", refusal)
+	}
+	var got []string
+	for _, failure := range refusal.Data.(map[string]any)["failures"].([]adminsettings.Failure) {
+		got = append(got, failure.Pointer+" "+failure.Reason)
+	}
+	want := []string{"/defaults/hartbeat_seconds unknown_member", "/defaults/session_lease_seconds out_of_bounds"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("failures = %v, want %v", got, want)
+	}
+}
+
+// Risk: a check run beside a live controller claims store findings it could
+// not read, or a check answers "valid" about a file that is not there.
+func TestSettingsCheckWithoutTheStoreAndWithoutTheFile(t *testing.T) {
+	root := maintenanceRoot(t, identity.Families(), settingsHat, testOrigin)
+	settingstest.Write(t, root, adminsettings.File{Hat: settingsHat, Projects: map[string]adminsettings.Project{"alpha": {}}})
+	result, refusal := settingsReply(t, "controller.settings.check", noFacts, root)
+	if check, _ := result.Data.(adminsettings.Check); refusal != nil || check.StoreChecks != "unchecked" || len(check.Projects) != 1 {
+		t.Fatalf("check without the store = %+v, %v", result.Data, refusal)
+	}
+
+	maintenanceOK(t, os.Remove(adminsettings.Path(root)))
+	_, refusal = settingsReply(t, "controller.settings.check", noFacts, root)
+	want := map[string]any{"failures": []adminsettings.Failure{{Reason: adminsettings.ReasonUnreadable, Data: map[string]any{"path": adminsettings.Path(root)}}}}
+	if refusal == nil || refusal.Code != contract.CodeAdminSettingsInvalid || !reflect.DeepEqual(refusal.Data, want) ||
+		refusal.Command != "agent-bus controller settings init --root "+root {
+		t.Fatalf("check without a file = %+v", refusal)
+	}
+
+	_, refusal = settingsReply(t, "controller.settings.check", noFacts, filepath.Join(root, "absent"))
+	if refusal == nil || refusal.Code != contract.CodeRootNotFound {
+		t.Fatalf("check of no root = %+v", refusal)
+	}
+}
+
+// Risk: init replaces an admin's file, or writes defaults beside a store whose
+// values still live in its records (FR-006). It creates the file only when it
+// is absent and the store is at the format this binary runs; an existing file
+// is its own conflict, with no pending restore named.
+func TestSettingsInitCreatesOnlyAnAbsentFile(t *testing.T) {
+	root := maintenanceRoot(t, identity.Families(), settingsHat, testOrigin)
+	path := adminsettings.Path(root)
+	before := snapshot(t, path)
+	_, refusal := settingsReply(t, "controller.settings.init", nil, root)
+	if refusal == nil || refusal.Code != contract.CodeStateConflict || !reflect.DeepEqual(refusal.Data, map[string]string{"path": path}) {
+		t.Fatalf("init over a file = %+v", refusal)
+	}
+	requireUnchanged(t, path, before)
+
+	maintenanceOK(t, os.Remove(path))
+	editApplyStoreMeta(t, root, func(meta *storage.Meta) { meta.FormatVersion = storage.CurrentFormat - 1 })
+	_, refusal = settingsReply(t, "controller.settings.init", nil, root)
+	if refusal == nil || refusal.Code != contract.CodeMigrationRequired || refusal.Command != "agent-bus controller migrate --root "+root ||
+		!reflect.DeepEqual(refusal.Data, map[string]any{"from_version": storage.CurrentFormat - 1}) {
+		t.Fatalf("init beside an old store = %+v", refusal)
+	}
+	requireMissing(t, path)
+
+	editApplyStoreMeta(t, root, func(meta *storage.Meta) { meta.FormatVersion = storage.CurrentFormat })
+	result, refusal := settingsReply(t, "controller.settings.init", nil, root)
+	if refusal != nil {
+		t.Fatalf("init = %v", refusal)
+	}
+	created := snapshot(t, path)
+	want := adminsettings.Encode(adminsettings.Default(settingsHat))
+	if !bytes.Equal(created.data, want) || !reflect.DeepEqual(result.Data, map[string]string{"path": path, "sha256": releaseDigest(want)}) {
+		t.Fatalf("init wrote %s and answered %v", created.data, result.Data)
+	}
+	requireOwners(t, path)
+}

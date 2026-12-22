@@ -134,7 +134,7 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 const everyday, operator, admin = "everyday", "operator", "admin"
 
 var classes = map[string]string{
-	admin: "hosted.pair controller.compact controller.configure controller.migrate controller.restore controller.run controller.snapshot controller.start controller.stop " +
+	admin: "hosted.pair controller.compact controller.configure controller.migrate controller.restore controller.run controller.settings.check controller.settings.init controller.snapshot controller.start controller.stop " +
 		"install.configure install.plan install.apply install.register install.remove install.repair install.status install.verify install.rollback " +
 		"identity.issue identity.revoke identity.list",
 	operator: "controller.status launch.print governance.plan governance.publish project.configure program.configure " +
@@ -190,6 +190,8 @@ var commands = slices.Concat([]command{
 	define("controller.migrate", "", noBearer, 0, false, "root:P [plan] [journal]", ""),
 	define("controller.restore", "", noBearer, 0, false, "root:P snapshot:NAME [confirm:DIGEST]", ""),
 	define("controller.run", "", noBearer, 0, false, "root:P", ""),
+	define("controller.settings.check", "", noBearer, 0, false, "root:P", ""),
+	define("controller.settings.init", "", noBearer, 0, false, "root:P", ""),
 	define("controller.snapshot", post, operatorBearer, 200, false, "", ""),
 	define("controller.start", "", noBearer, 0, false, "root:P"+installRootOption+" [wait-seconds:N] [restart]", ""),
 	define("controller.status", get, operatorBearer, 200, false, "[family:F] [after:ID] [limit:N]", ""),
@@ -332,6 +334,10 @@ var commandDescriptions = map[string]string{
 	"message.read":     "Read your pending inbox. To page within one sweep, pass --after the last item's sequence while more is true. The top-level cursor is your stored acknowledgement cursor (0 until message ack --cursor raises it), not a paging token for --after. Only program read returns a cursor to save and resume from.",
 	"controller.start": "Start the bus controller as a supervised service for --root (the bus service; to start an agent, use agent-bus start).",
 	"controller.stop":  "Stop the bus controller service for --root and wait until its store is free.",
+
+	// The admin settings commands.
+	"controller.settings.check": "Validate the bus settings file of --root and print each project's effective values with their sources. Checks that need the store are reported as unchecked while the controller runs.",
+	"controller.settings.init":  "Create the bus settings file of --root with the built-in defaults. It never replaces a file.",
 }
 
 func (c command) path() string {

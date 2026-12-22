@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/identity"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -106,14 +107,14 @@ func TestControllerConfigure(t *testing.T) {
 	}
 
 	files := map[string]fileSnapshot{}
-	for _, name := range []string{"endpoint.json", "trust-root.crt", "tls-server.crt", "tls-server.private", "operator.bearer", "store.db", platform.StoreLockFile} {
+	for _, name := range []string{"endpoint.json", "trust-root.crt", "tls-server.crt", "tls-server.private", "operator.bearer", "store.db", platform.StoreLockFile, adminsettings.FileName} {
 		path := filepath.Join(root, name)
 		requireOwners(t, path)
 		files[name] = snapshot(t, path)
 	}
 	entries, err := os.ReadDir(root)
 	if err != nil || len(entries) != len(files) {
-		t.Fatalf("expected exactly seven files, got %d, %v", len(entries), err)
+		t.Fatalf("expected exactly eight files, got %d, %v", len(entries), err)
 	}
 	var ep endpoint
 	requireEndpointBytes(t, root, opts, files["endpoint.json"].data)
@@ -175,6 +176,47 @@ func TestControllerConfigure(t *testing.T) {
 	for name, before := range files {
 		requireUnchanged(t, filepath.Join(root, name), before)
 	}
+}
+
+// Risk: a new root starts on values nobody wrote down, or a reconfigure
+// replaces the admin's edits (FR-006). A fresh configure leaves the complete
+// built-in defaults, owner-only, and an existing root's file is never touched:
+// not rewritten when present and not recreated when absent.
+func TestConfigureWritesTheDefaultSettingsOnlyOnANewRoot(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	maintenanceOK(t, err)
+	root := filepath.Join(parent, "bus")
+	configure := ControllerConfigureWithHosted(identity.Families(), nil, CheckHostedTarget)
+	opts := controllerOptions(root)
+	_, err = configure(context.Background(), opts, nil)
+	maintenanceOK(t, err)
+	path := adminsettings.Path(root)
+	requireOwners(t, path)
+	created := snapshot(t, path)
+	if !bytes.Equal(created.data, adminsettings.Encode(adminsettings.Default(opts["hat"]))) {
+		t.Fatalf("configure wrote %s, want the encoded defaults", created.data)
+	}
+	settings, failures, err := adminsettings.Load(root, opts["hat"])
+	if err != nil || len(failures) != 0 || len(settings.File().Defaults) != 14 {
+		t.Fatalf("created file: %v, %+v, %d defaults", err, failures, len(settings.File().Defaults))
+	}
+
+	edited := adminsettings.Default(opts["hat"])
+	edited.Defaults["session_lease_seconds"] = 120
+	maintenanceOK(t, adminsettings.Replace(root, adminsettings.Encode(edited)))
+	before := snapshot(t, path)
+	opts["listen"] = "localhost:8080"
+	if result, err := configure(context.Background(), opts, nil); err != nil || result.Code != contract.CodeOK {
+		t.Fatalf("reconfigure = %s, %v", result.Code, err)
+	}
+	requireUnchanged(t, path, before)
+
+	maintenanceOK(t, os.Remove(path))
+	opts["listen"] = "localhost:8081"
+	if result, err := configure(context.Background(), opts, nil); err != nil || result.Code != contract.CodeOK {
+		t.Fatalf("reconfigure without a file = %s, %v", result.Code, err)
+	}
+	requireMissing(t, path)
 }
 
 func requireEndpointBytes(t *testing.T, root string, opts map[string]string, raw []byte) {

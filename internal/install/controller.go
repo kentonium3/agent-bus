@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/identity"
@@ -239,6 +240,12 @@ func configureRoot(root, endpointFile, bearerFile string, ep endpoint, families 
 	}
 	created = append(created, filepath.Join(root, "store.db"))
 	if err := store.Close(); err != nil {
+		return "", err
+	}
+	// The settings file comes before endpoint.json, the completion marker, so
+	// a configured root always has it. Only a new root gets one here.
+	created = append(created, adminsettings.Path(root))
+	if err := adminsettings.Create(root, adminsettings.Encode(adminsettings.Default(ep.Hat))); err != nil {
 		return "", err
 	}
 	created = append(created, endpointFile)

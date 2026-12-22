@@ -32,6 +32,8 @@ func TestCommandTable(t *testing.T) {
 		"controller.migrate root plan journal",
 		"controller.restore root snapshot confirm",
 		"controller.run root",
+		"controller.settings.check root",
+		"controller.settings.init root",
 		"controller.snapshot",
 		"controller.start root install-root wait-seconds restart",
 		"controller.status family after limit",

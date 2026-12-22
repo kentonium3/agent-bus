@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -21,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
@@ -63,7 +66,9 @@ func newControllerFixture(t *testing.T, installed bool) *controllerFixture {
 
 func newControllerServiceFixture(t *testing.T, installed bool) *controllerFixture {
 	t.Helper()
-	f := &controllerFixture{root: tempInstallRoot(t), bus: applyStore(t, 3), config: t.TempDir(), state: service.Absent}
+	// A start needs a store at this binary's format and a valid settings file.
+	f := &controllerFixture{root: tempInstallRoot(t), bus: applyStore(t, storage.CurrentFormat), config: t.TempDir(), state: service.Absent}
+	settingstest.Write(t, f.bus, adminsettings.File{})
 	if installed {
 		useApplyChild(t, applyFixtureChild)
 		opts, _ := rollbackApplyOptions(t, f.root, "", "1.0.0", 3)
@@ -751,4 +756,92 @@ func TestControllerStartRefusesWhileApplyOwnsLock(t *testing.T) {
 	if got.Code != contract.CodeOK {
 		t.Fatal("apply did not finish after start refused")
 	}
+}
+
+// Risk: a restart stops a working controller and the new one then refuses its
+// settings file, leaving the bus down (FR-003, SC-005; quickstart step 3).
+// Start validates before any service action: a restart and a changed service
+// definition both leave the running controller untouched, and each refusal
+// carries the exact repair command. A store that needs the migration is
+// refused first.
+func TestControllerStartValidatesSettingsBeforeItStops(t *testing.T) {
+	f := newControllerFixture(t, true)
+	f.start = f.startRun(t, servicePriorRun)
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	valid := snapshot(t, adminsettings.Path(f.bus)).data
+	rec, err := service.ReadRecord(f.root, f.name)
+	maintenanceOK(t, err)
+	changed := *rec
+	changed.ContentSHA256 = strings.Repeat("f", 64)
+
+	refused := func(code contract.Code, command string) *contract.Refusal {
+		t.Helper()
+		for _, path := range []string{"restart", "changed definition"} {
+			delete(f.opts, "restart")
+			maintenanceOK(t, service.WriteRecord(f.root, *rec))
+			if path == "restart" {
+				f.opts["restart"] = "true"
+			} else {
+				maintenanceOK(t, service.WriteRecord(f.root, changed))
+			}
+			f.mutations, f.calls = nil, 0
+			_, err := controllerStart(t.Context(), f.opts, nil)
+			refusal := assertReleaseRefusal(t, err, code)
+			if refusal.Command != command || contract.ExitCode(code) != 2 {
+				t.Fatalf("%s: command %q, want %q", path, refusal.Command, command)
+			}
+			if f.calls != 0 || len(f.mutations) != 0 || f.state != service.Active {
+				t.Fatalf("%s: a refused start reached the service manager: %d calls, %v", path, f.calls, f.mutations)
+			}
+			validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
+			if path == "changed definition" {
+				return refusal
+			}
+		}
+		return nil
+	}
+
+	maintenanceOK(t, adminsettings.Replace(f.bus, []byte(`{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0}}`)))
+	refusal := refused(contract.CodeAdminSettingsInvalid, "agent-bus controller settings check --root "+f.bus)
+	if failures := refusal.Data.(map[string]any)["failures"].([]adminsettings.Failure); len(failures) != 1 || failures[0].Pointer != "/defaults/session_lease_seconds" {
+		t.Errorf("failures = %+v", failures)
+	}
+
+	if runtime.GOOS != "windows" {
+		maintenanceOK(t, adminsettings.Replace(f.bus, valid))
+		maintenanceOK(t, os.Chmod(adminsettings.Path(f.bus), 0644))
+		refused(contract.CodeAdminSettingsInvalid, "chmod 600 "+adminsettings.Path(f.bus))
+	}
+
+	maintenanceOK(t, os.Remove(adminsettings.Path(f.bus)))
+	refused(contract.CodeAdminSettingsMissing, "agent-bus controller settings init --root "+f.bus)
+
+	// With the file back the same restart goes through.
+	maintenanceOK(t, adminsettings.Replace(f.bus, valid))
+	maintenanceOK(t, service.WriteRecord(f.root, *rec))
+	f.opts["restart"] = "true"
+	f.mutations = nil
+	f.start = f.startRun(t, serviceNextRun)
+	got, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeOK || !slices.Equal(f.mutations, []string{"disable", "stop", "enable", "start"}) {
+		t.Fatalf("restart on a valid file = %s, %v", got.Code, f.mutations)
+	}
+}
+
+// Risk: start registers a service over a store that still needs the
+// migration, and the refusal reaches only the service log. The store's format
+// is checked before the settings file, so the refusal is not a missing file.
+func TestControllerStartRefusesAStoreThatNeedsTheMigration(t *testing.T) {
+	f := newControllerFixture(t, true)
+	maintenanceOK(t, os.Remove(adminsettings.Path(f.bus)))
+	editApplyStoreMeta(t, f.bus, func(meta *storage.Meta) { meta.FormatVersion = 2 })
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeMigrationRequired)
+	if refusal.Command != "agent-bus controller migrate --root "+f.bus || !reflect.DeepEqual(refusal.Data, map[string]any{"from_version": 2}) ||
+		f.calls != 0 || len(f.mutations) != 0 {
+		t.Fatalf("start over an old store = %+v, %d manager calls", refusal, f.calls)
+	}
+	validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
 }

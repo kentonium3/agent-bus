@@ -88,6 +88,13 @@ func controllerService(ctx context.Context, options map[string]string, action st
 	} else if err != nil {
 		return result, err
 	}
+	if action == "start" {
+		// Before any service action: every path that stops a running
+		// controller, a restart or a changed definition, lies beyond this.
+		if err := requireStartSettings(bus, givenRoot); err != nil {
+			return result, err
+		}
+	}
 
 	rec, err := service.Lookup(root, bus)
 	if err != nil {
