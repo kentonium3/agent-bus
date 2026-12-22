@@ -20,6 +20,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -42,6 +44,7 @@ func machineFixtures(t *testing.T, manager string) (string, *updateManager, []*c
 	})
 	fixtures := make([]*controllerFixture, 0, len(buses))
 	for _, bus := range buses {
+		settingstest.Write(t, bus, adminsettings.File{})
 		f := &controllerFixture{root: root, bus: bus}
 		f.name = recordUpdateUnit(t, m, root, bus, service.Active)
 		maintenanceOK(t, writeServiceRun(bus, servicePriorRun))

@@ -15,8 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/service"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
@@ -660,4 +662,104 @@ func TestApplyKeepsActiveReleaseDamagedDuringStaging(t *testing.T) {
 	assertReleaseRefusal(t, err, contract.CodeStagingFailed)
 	assertApplyPointer(t, root, plan.Release.ID)
 	assertStageFile(t, path, tampered)
+}
+
+// Risk: the update goes back because the migration refused, and the admin is
+// told only that a check failed (R-9). The refusal survives an interruption
+// after the rollback began.
+func TestApplyReportsTheMigrationRefusal(t *testing.T) {
+	bus := applyStore(t, 1)
+	options, _ := approvedApply(t, bus)
+	refusal := contract.Refuse(contract.CodeRecordCorrupt).WithData(map[string]any{"bucket": "governance", "family": "policies"})
+	useApplyChild(t, func(ctx context.Context, exe string, args ...string) ([]byte, error) {
+		if args[2] == "--root" {
+			return contract.RefusalEnvelope("controller.migrate", refusal.WithCommand("agent-bus example")), errors.New("exit status 2")
+		}
+		return applyFixtureChild(ctx, exe, args...)
+	})
+	stop := errors.New("installer stopped")
+	useApplyCheckpoint(t, func(point string) error {
+		if point == "after rolling_back" {
+			return stop
+		}
+		return nil
+	})
+	if _, err := applyRelease(t.Context(), options, nil); !errors.Is(err, stop) {
+		t.Fatalf("apply = %v, want the interruption", err)
+	}
+	useApplyCheckpoint(t, func(string) error { return nil })
+	got := applyRollbackAttempt(t, options, contract.CodePostSwitchCheckFailed)
+	raw := contract.RefusalEnvelope(applyOperation, got)
+	validatedApplyResponse(t, raw)
+	want := `"migration":{"code":"record_corrupt","data":{"bucket":"governance","family":"policies"},"command":"agent-bus example"}`
+	if !strings.Contains(string(raw), want) {
+		t.Fatalf("reply %s lacks %s", raw, want)
+	}
+	validatedApplyJournal(t, options["install-root"], contract.CodePostSwitchCheckFailed)
+}
+
+// Risk: a settings file the admin wrote before the cutover is moved aside by
+// the migration inside an update, and nothing says where it went (AD-3).
+func TestApplyReportsSupersededSettings(t *testing.T) {
+	for _, live := range []bool{false, true} {
+		t.Run(fmt.Sprintf("live=%v", live), func(t *testing.T) {
+			var bus string
+			var options map[string]string
+			if live {
+				_, f, opts, _ := newServiceApply(t, 1, service.Active, "systemd")
+				bus, options = f.bus, opts
+			} else {
+				bus = applyStore(t, 1)
+				options, _ = approvedApply(t, bus)
+			}
+			aside := filepath.Join(bus, "admin-settings.superseded-0123456789ab.json")
+			useApplyChild(t, func(ctx context.Context, exe string, args ...string) ([]byte, error) {
+				if args[2] == "--root" {
+					maintenanceOK(t, os.WriteFile(aside, []byte("{}"), 0600))
+				}
+				return applyFixtureChild(ctx, exe, args...)
+			})
+			result, err := applyRelease(t.Context(), options, nil)
+			raw := contract.Envelope(applyOperation, result)
+			if !live {
+				raw = contract.RefusalEnvelope(applyOperation, assertReleaseRefusal(t, err, contract.CodeRestartRequired))
+			}
+			validatedApplyResponse(t, raw)
+			if want := fmt.Sprintf(`"superseded":[%q]`, platform.ToContractPath(aside)); !strings.Contains(string(raw), want) {
+				t.Fatalf("reply %s lacks %s", raw, want)
+			}
+		})
+	}
+}
+
+// Risk: an update stops a running controller that cannot start again, because
+// its settings file is missing or broken, and so turns a file error into an
+// outage. It must refuse with the repair before anything changes.
+func TestApplyRefusesBrokenSettingsBeforeTheStop(t *testing.T) {
+	refused := func(t *testing.T, m *updateManager, options map[string]string, bus string, code contract.Code, command string) {
+		t.Helper()
+		_, err := applyRelease(t.Context(), options, nil)
+		refusal := assertReleaseRefusal(t, err, code)
+		if refusal.Command != "agent-bus controller settings "+command+" --root "+bus {
+			t.Errorf("command = %q", refusal.Command)
+		}
+		validatedApplyResponse(t, contract.RefusalEnvelope(applyOperation, refusal))
+		if entry, err := findOpenJournal(options["install-root"]); err != nil || entry != nil || len(m.mutations) != 0 {
+			t.Fatalf("the refused update began: %v, %v, %v", entry, err, m.mutations)
+		}
+	}
+	t.Run("one bus", func(t *testing.T) {
+		m, f, options, _ := newServiceApply(t, storage.CurrentFormat, service.Active, "systemd")
+		refused(t, m, options, f.bus, contract.CodeAdminSettingsMissing, "init")
+		maintenanceOK(t, adminsettings.Create(f.bus, []byte(`{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0}}`)))
+		refused(t, m, options, f.bus, contract.CodeAdminSettingsInvalid, "check")
+	})
+	t.Run("every bus", func(t *testing.T) {
+		root, m, fixtures := machineFixtures(t, "systemd")
+		machineStatusFixture(t, fixtures[0], "test-suite-one-operator")
+		machineStatusFixture(t, fixtures[1], "test-suite-two-operator")
+		options, _ := rollbackApplyOptions(t, root, "", "1.0.0", storage.CurrentFormat)
+		maintenanceOK(t, os.Remove(adminsettings.Path(fixtures[1].bus)))
+		refused(t, m, options, fixtures[1].bus, contract.CodeAdminSettingsMissing, "init")
+	})
 }

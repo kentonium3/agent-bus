@@ -11,10 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
 const currentPointer = "current"
@@ -23,6 +25,7 @@ type applySession struct {
 	root, busRoot string
 	plan          digestedPlan
 	journal       *updateJournal
+	refused       *migrationRefusal // By the migrate child of this run.
 }
 
 var (
@@ -132,7 +135,42 @@ func applyRelease(ctx context.Context, options map[string]string, _ io.Reader) (
 			return contract.Result{Code: contract.CodeUnchanged}, nil
 		}
 	}
+	if err := update.requireSettings(); err != nil {
+		return result, err
+	}
 	return update.forward(ctx, release, options)
+}
+
+// requireSettings refuses, before anything stops, an update whose controller
+// could not start again because its settings file is missing or invalid. A
+// store below the target format is left out: its migration writes the file.
+func (u *applySession) requireSettings() error {
+	if u.plan.TargetFormat < migrate.SettingsFormat {
+		return nil
+	}
+	var roots []string
+	if u.plan.Controller != nil && !u.needsMigration() {
+		roots = append(roots, u.busRoot)
+	}
+	for _, suite := range u.plan.Suites {
+		if suite.State == "running" && suite.Store.Format == u.plan.TargetFormat {
+			root, err := platform.FromContractPath(suite.BusRoot)
+			if err != nil {
+				return err
+			}
+			roots = append(roots, root)
+		}
+	}
+	for _, root := range roots {
+		hat, err := endpointHat(root)
+		if err != nil {
+			return err
+		}
+		if _, err := adminsettings.Require(root, hat, root); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (u *applySession) validatePlan() error {

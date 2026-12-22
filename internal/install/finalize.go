@@ -3,6 +3,8 @@ package install
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -103,6 +105,17 @@ func (u *applySession) finish(ctx context.Context, d terminalDecision) (contract
 				data["effects"] = append([]string{}, u.journal.Effects...)
 			}
 		}
+	}
+	report := u.migrationReport()
+	var refusal *contract.Refusal
+	if errors.As(replyErr, &refusal) {
+		if fields, ok := refusal.Data.(map[string]any); ok {
+			maps.Copy(fields, report)
+		}
+	} else if data == nil && len(report) > 0 {
+		data = report
+	} else {
+		maps.Copy(data, report)
 	}
 	var payload any
 	if data != nil {

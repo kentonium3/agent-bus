@@ -2,6 +2,7 @@ package install
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -63,7 +64,15 @@ func (u *applySession) rollbackIntent(direction string, from releaseRef, to *rel
 		}
 		return nil
 	}
-	return u.saveStep(journalStep{Name: "rolling_back", Direction: direction, Case: mode, From: &from.ReleaseID, To: target})
+	step := journalStep{Name: "rolling_back", Direction: direction, Case: mode, From: &from.ReleaseID, To: target}
+	if u.refused != nil {
+		raw, err := json.Marshal(u.refused)
+		if err != nil {
+			return err
+		}
+		step.Code, step.Outcome = &u.refused.Code, string(raw)
+	}
+	return u.saveStep(step)
 }
 
 // undoUpdate is shared by rollback directions. The install lock is held by

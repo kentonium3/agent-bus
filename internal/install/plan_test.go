@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
@@ -57,6 +59,7 @@ func TestLivePlanApprovalBindsController(t *testing.T) {
 
 func TestLivePlanApprovalAcceptsWriteBeforeApply(t *testing.T) {
 	_, f, opts, _ := newServiceApply(t, storage.CurrentFormat, service.Active, "systemd")
+	settingstest.Write(t, f.bus, adminsettings.File{})
 	original := probeRootStatus
 	probeRootStatus = func(ctx context.Context, root string) (int, string, string, error) {
 		stamp, _, _, err := readLiveStatus(ctx, root)
