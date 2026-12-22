@@ -489,10 +489,14 @@ func newTestPeer(t *testing.T, second time.Duration, f *fakeBus) *testPeer {
 		p.result <- code
 	}()
 	go func() {
-		scanner := bufio.NewScanner(output)
-		scanner.Buffer(make([]byte, 4096), maxLine)
+		scanner := newPeerScanner(output)
 		defer close(p.scanned)
 		defer close(p.messages)
+		defer func() {
+			if errors.Is(scanner.Err(), bufio.ErrTooLong) {
+				t.Errorf("an attach stdout line exceeded the test peer cap of %d bytes", peerMaxLine)
+			}
+		}()
 		for scanner.Scan() {
 			p.stdout.Write(scanner.Bytes())
 			p.stdout.WriteByte('\n')
@@ -512,6 +516,17 @@ func newTestPeer(t *testing.T, second time.Duration, f *fakeBus) *testPeer {
 		}
 	}()
 	return p
+}
+
+// peerMaxLine is the test peer's cap on one line of attach stdout. It is a test
+// limit, separate from maxLine, the production bound on lines read from the
+// client, and it stays above toolsListBudget (agent-bus#297).
+const peerMaxLine = maxLine
+
+func newPeerScanner(r io.Reader) *bufio.Scanner {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 4096), peerMaxLine)
+	return scanner
 }
 
 func (p *testPeer) send(line string) {
