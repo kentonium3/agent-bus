@@ -106,7 +106,7 @@ func TestRestartedAttachRecoversCancelledJoin(t *testing.T) {
 }
 
 func TestAttachPollsOffer(t *testing.T) {
-	const answer = "agent-bus session join --conversation " + conversation + " --from-intent " + intentID + " --choice "
+	const answer = choiceCommand + " --choice "
 	const accept, decline = answer + "accept_offer", answer + "decline_offer"
 	for _, outcome := range []string{"accepted", "declined", "cancelled", "context cancelled"} {
 		t.Run(outcome, func(t *testing.T) {
@@ -1296,9 +1296,9 @@ type menuRun struct {
 	polls []time.Time
 }
 
-// runMenuPolls answers a pinned join's polls with replies in order and
-// returns once attach asks for one more.
-func runMenuPolls(t *testing.T, ctx context.Context, local *cli.Local, second time.Duration, replies ...object) menuRun {
+// runMenuPolls answers a pinned join's polls with replies in order, each with
+// code, and returns once attach asks for one more.
+func runMenuPolls(t *testing.T, ctx context.Context, local *cli.Local, second time.Duration, code contract.Code, replies ...object) menuRun {
 	t.Helper()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -1313,7 +1313,7 @@ func runMenuPolls(t *testing.T, ctx context.Context, local *cli.Local, second ti
 				return cli.Reply{}, ctx.Err()
 			}
 			run.polls = append(run.polls, time.Now())
-			return fakeJoinReply(contract.CodeOK, replies[len(run.polls)-1])
+			return fakeJoinReply(code, replies[len(run.polls)-1])
 		}}}
 	done := make(chan struct{})
 	go func() {
@@ -1361,24 +1361,27 @@ func TestWakeMenuMatchesRawJoinReply(t *testing.T) {
 	open["full_roles"] = []object{}
 	states := []struct {
 		name, title string
+		code        contract.Code
 		data        object
 	}{
-		{"open", "agent-bus: choose a role by running one of these commands.", open},
-		{"all full", "agent-bus: choose a role by running one of these commands.", allFullFixture(1, 1)},
+		{"open", "agent-bus: choose a role by running one of these commands.", contract.CodeOK, open},
+		{"all full", "agent-bus: join choices.", contract.CodeOK, allFullFixture(1, 1)},
 		// The states below carry no full_roles list: a missing list is empty.
-		{"offered", "agent-bus: accept or decline the offer of worker in example.",
-			joinFixture(intentID, "offered", scopeFixture, []object{
+		// A pinned poll of an offer or a workspace choice is refused with
+		// choice_required, and its data holds only the intent and the choices.
+		{"offered", "agent-bus: accept or decline the offer of worker in example.", contract.CodeChoiceRequired,
+			object{"intent": intentFixture(intentID, "offered", scopeFixture), "choices": []object{
 				{"number": 1, "label": "Accept the offer", "command": answer + "accept_offer", "approver": "agent"},
 				{"number": 2, "label": "Decline the offer", "command": answer + "decline_offer", "approver": "agent"},
-			}, nil, nil)},
-		{"workspace", "agent-bus: choose a workspace.",
-			joinFixture(intentID, "choosing_workspace", scopeFixture, []object{
+			}}},
+		{"workspace", "agent-bus: choose a workspace.", contract.CodeChoiceRequired,
+			object{"intent": intentFixture(intentID, "choosing_workspace", scopeFixture), "choices": []object{
 				{"number": 1, "label": "Map this clone", "approver": "operator",
 					"command": "agent-bus project configure --project example --approve-workspace " + intentID},
 				{"number": 2, "label": "Use the approved clone", "command": scopedJoinCommand, "approver": "agent"},
 				{"number": 3, "label": "Cancel", "command": "agent-bus session cancel --intent " + intentID, "approver": "agent"},
-			}, nil, nil)},
-		{"approval", "agent-bus: this join is waiting for operator approval.",
+			}}},
+		{"approval", "agent-bus: this join is waiting for operator approval.", contract.CodeOK,
 			joinFixture(intentID, "awaiting_approval", scopeFixture, approvalFixture(intentID), nil, nil)},
 	}
 	for _, state := range states {
@@ -1403,7 +1406,7 @@ func TestWakeMenuMatchesRawJoinReply(t *testing.T) {
 			}
 			ctx, cancel := testContext(t, t.Context())
 			defer cancel()
-			sent := runMenuPolls(t, ctx, local, 5*time.Millisecond, state.data).sent
+			sent := runMenuPolls(t, ctx, local, 5*time.Millisecond, state.code, state.data).sent
 			if len(sent) != 1 || sent[0] != strings.Join(want, "\n") {
 				t.Fatalf("attach sent %q, want one notification:\n%s", sent, strings.Join(want, "\n"))
 			}
@@ -1419,7 +1422,7 @@ func TestApprovalMenuSentOncePerEntry(t *testing.T) {
 		const second = 20 * time.Millisecond
 		approval := joinFixture(intentID, "awaiting_approval", scopeFixture, approvalFixture(intentID), nil, nil)
 		menu := joinFixture(intentID, "available", nil, menuFixture(), nil, nil)
-		run := runMenuPolls(t, t.Context(), local, second, approval, approval, approval, menu, approval)
+		run := runMenuPolls(t, t.Context(), local, second, contract.CodeOK, approval, approval, approval, menu, approval)
 		if len(run.sent) != 3 || !strings.Contains(run.sent[0], "--approve-intent "+intentID) ||
 			run.sent[1] == run.sent[0] || run.sent[2] != run.sent[0] {
 			t.Fatalf("attach sent %q, want the approval state once per entry around one menu", run.sent)
@@ -1446,7 +1449,7 @@ func TestMenuRepeatsOnlyWhenChoicesChange(t *testing.T) {
 	opened["full_roles"] = []object{fullRoleFixture("lead", 1, 1)}
 	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
-	sent := runMenuPolls(t, ctx, local, 5*time.Millisecond, allFullFixture(2, 2), allFullFixture(3, 2), allFullFixture(3, 2), opened).sent
+	sent := runMenuPolls(t, ctx, local, 5*time.Millisecond, contract.CodeOK, allFullFixture(2, 2), allFullFixture(3, 2), allFullFixture(3, 2), opened).sent
 	if len(sent) != 2 || !strings.Contains(sent[0], "(2 of 2)") || !strings.Contains(sent[1], "1. Join example as worker (agent)\n"+choiceCommand) {
 		t.Fatalf("attach sent %d notifications, want the full menu once and the opened slot once:\n%s", len(sent), strings.Join(sent, "\n---\n"))
 	}

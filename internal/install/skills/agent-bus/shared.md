@@ -44,7 +44,7 @@ agent-bus enroll advance --conversation <C> --project <project> --role lead
 agent-bus enroll advance --conversation <C> --role lead
 ```
 
-Use one of these commands on the first call for a worker. If the attach channel started the join first, this call asks instead of defaulting: choose your authorized project and role from `data.choices` as described below.
+Use one of these commands on the first call for a worker. If attach started the join and it is still at the unscoped menu, this call asks instead of defaulting: choose your authorized project and role from `data.choices` as described below.
 
 ```sh
 agent-bus enroll advance --conversation <C> --project <project>

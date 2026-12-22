@@ -995,7 +995,7 @@ func TestRunningAttachAcceptance(t *testing.T) {
 		if refusal.Code != contract.CodeChoiceRequired || lost.Intent.ID != intent.ID || lost.Intent.State != "available" {
 			t.Fatalf("slot loss did not return the original intent to the menu, got %s and %s", refusal.Code, lost.Intent.State)
 		}
-		p.notification(intent.ID, "", "choose a role")
+		p.notification(intent.ID, "", "join choices")
 		f.ok(f.post("session/leave", blocker, "attach-blocker-leave", map[string]any{}), 200, nil)
 
 		var selection string

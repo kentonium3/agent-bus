@@ -352,6 +352,15 @@ func (run *writeRun) retainAcknowledgement() error {
 		return nil
 	}
 	intent := fieldString(body, "intent")
+	// A replay passes the guard of the last named role too (D107): the role
+	// can have been named after the acknowledgement was saved.
+	for _, p := range run.store.Pending {
+		if p.Scope != nil && a.Scope.Conversation != nil && sameString(p.ConversationRef, a.Scope.Conversation) && (p.Attempt == a.Ref || sameString(p.Intent, &intent)) {
+			if _, err := run.client.local.NamedRoleConflict(*a.Scope.Conversation, *p.Scope); err != nil {
+				return err
+			}
+		}
+	}
 	return run.client.local.withBearersLocked(func(st *bearerStore) (bool, error) {
 		if st.pending(a.Ref) != nil {
 			return false, nil

@@ -591,6 +591,9 @@ func joinMenu(joined joinResult) (menu, shown string) {
 		scope = *joined.Intent.Scope
 	}
 	title := "agent-bus: choose a role by running one of these commands."
+	if len(joined.Choices) == 1 && joined.Choices[0].Command == nil {
+		title = "agent-bus: join choices." // No role is open: the only choice is to wait.
+	}
 	switch joined.Intent.State {
 	case "offered":
 		title = "agent-bus: accept or decline the offer of " + scope.Role + " in " + scope.Project + "."

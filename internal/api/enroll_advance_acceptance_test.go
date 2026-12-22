@@ -1625,6 +1625,32 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		before := requestCount(f)
 		requireNamedRoleRefusal(t, f, runEnrollAdvance(t, f, attachConversation), before)
 	})
+	t.Run("an_attempt_replay_does_not_finish_another_role_than_the_last_named", func(t *testing.T) {
+		// Risk (G-1, post-merge fix pass): the worker acknowledgement is
+		// saved and never reaches the server, the agent names lead and is
+		// refused, and the saved acknowledgement's own --attempt command
+		// replays it: the worker join completes.
+		f := newAttachAcceptance(t)
+		publishKeptRoles(t, f, 1)
+		shown := runEnrollAdvance(t, f, attachConversation)
+		requireEnrollBoundary(t, shown, "acknowledgement")
+		f.unreceived = func(r attachRequest) bool { return r.path == "/v1/governance/acknowledge" }
+		killed := runBusCommand(t, f, "agent-bus governance acknowledge --conversation "+attachConversation+" --intent "+shown.Data.Intent.ID+" --digest "+shown.Data.Instructions.Digest)
+		f.unreceived = nil
+		var unknown struct{ Attempt string }
+		attachMust(t, json.Unmarshal([]byte(killed.stdout), &unknown))
+		if killed.Code != contract.CodeOutcomeUnknown || unknown.Attempt == "" {
+			t.Fatalf("fixture did not keep the unsent acknowledgement: %s", killed)
+		}
+		if conflict := runEnrollAdvance(t, f, attachConversation, "--role", "lead"); conflict.Code != contract.CodeStateConflict {
+			t.Fatalf("asking for lead over the pending worker join: %s", conflict)
+		}
+		before := requestCount(f)
+		requireNamedRoleRefusal(t, f, runBusCommand(t, f, "agent-bus governance acknowledge --attempt "+unknown.Attempt), before)
+		// The continue choice names worker, and recovery then completes the join.
+		base := "agent-bus enroll advance --conversation " + attachConversation
+		requireEnrollBoundary(t, runNamingWorker(t, f, base+" --project "+wiringProject+" --role worker"), "channel")
+	})
 	t.Run("a_digest_only_call_does_not_finish_another_role_than_the_last_named", func(t *testing.T) {
 		// Risk (option-A review A-3): a worker join waits for its
 		// acknowledgement, the agent names lead and is refused, and a
