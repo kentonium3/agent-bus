@@ -1,7 +1,7 @@
 {
   "rows": {
     "#260": {
-      "evidence_ref": "In progress across WP01 to WP05; WP05 proves it end to end",
+      "evidence_ref": "WP04 28c081ff (the wait in attach) and WP05 41dc8fad (end-to-end tests): all 13 slow-save cases fail with the wait turned off and pass with it on",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -9,7 +9,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "Attach acceptance flake: attach exits while its own acknowledgement is being saved",
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP05"
     },
     "#270": {
