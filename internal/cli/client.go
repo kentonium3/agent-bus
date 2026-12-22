@@ -358,16 +358,26 @@ var hostedStatusShape = object(
 	contract.RequiredMember("health", hostedEnum("ok", "unsafe", "unreadable", "corrupt")),
 )
 
+// The settings bytes a snapshot carries: required from store format 7 and
+// refused below it, as the manifest schema states.
+var snapshotManifestShape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
+	contract.RequiredMember("format_version", integer), contract.RequiredMember("generation", integer),
+	contract.RequiredMember("last_sequence", integer), contract.RequiredMember("sha256", str),
+	contract.RequiredMember("taken_at", str), contract.RequiredMember("hat", str), contract.RequiredMember("origin", str),
+	optional("admin_settings", object(contract.RequiredMember("sha256", contract.PatternedString(`^[0-9a-f]{64}$`)),
+		contract.RequiredMember("size", &contract.Shape{Kind: contract.Integer, HasMin: true}))),
+}, Check: func(obj *contract.Object) *contract.Refusal {
+	format, _ := obj.Get("format_version")
+	if n, _ := format.(json.Number).Int64(); obj.Has("admin_settings") != (n >= 7) {
+		return contract.Refuse(contract.CodeResponseInvalid)
+	}
+	return nil
+}}
+
 var controllerResultShapes = map[string][]*contract.Shape{
 	"controller.snapshot": {open(
 		contract.RequiredMember("snapshot", str),
-		contract.RequiredMember("manifest", object(
-			contract.RequiredMember("format_version", integer), contract.RequiredMember("generation", integer),
-			contract.RequiredMember("last_sequence", integer), contract.RequiredMember("sha256", str),
-			contract.RequiredMember("taken_at", str), contract.RequiredMember("hat", str), contract.RequiredMember("origin", str),
-			// Present from store format 7: the settings bytes the snapshot carries.
-			contract.Member{Name: "admin_settings", Shape: object(contract.RequiredMember("sha256", str), contract.RequiredMember("size", integer))},
-		)),
+		contract.RequiredMember("manifest", snapshotManifestShape),
 	)},
 	"controller.configure": {
 		object(contract.RequiredMember("root", str), contract.RequiredMember("hat", slugShape), contract.RequiredMember("origin", originShape),
