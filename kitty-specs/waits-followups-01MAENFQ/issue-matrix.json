@@ -25,16 +25,16 @@
       "wp": null
     },
     "#301": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Worked by this mission (WP01-WP04); closes when WP04 lands after mission B.",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
-      "wp": null
+      "title": "Declared waits (#114 part 2): non-blocking review follow-ups",
+      "verdict": "in-mission",
+      "wp": "WP04"
     }
   },
   "schema_version": 1
