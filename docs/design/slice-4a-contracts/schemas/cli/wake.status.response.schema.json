@@ -33,7 +33,9 @@
             "bus_unreachable",
             "response_invalid",
             "redirect_refused",
-            "response_too_large"
+            "response_too_large",
+            "acknowledgement_unsettled",
+            "record_corrupt"
           ]
         },
         "attempt": false,
@@ -63,9 +65,89 @@
         ]
       },
       "else": {
-        "properties": {
-          "data": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+        "if": {
+          "properties": {
+            "code": {
+              "const": "acknowledgement_unsettled"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "description": "The local answer while attach waits on an unfinished acknowledgement (D113). Nothing is sent to the bus.",
+          "properties": {
+            "data": {
+              "type": "object",
+              "properties": {
+                "conversation_ref": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
+                },
+                "state": {
+                  "enum": [
+                    "saving",
+                    "needs_action"
+                  ]
+                },
+                "deadline": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+                }
+              },
+              "required": [
+                "conversation_ref",
+                "state",
+                "deadline"
+              ],
+              "additionalProperties": false
+            },
+            "next_step": {
+              "type": "object"
+            }
+          },
+          "if": {
+            "properties": {
+              "data": {
+                "properties": {
+                  "state": {
+                    "const": "needs_action"
+                  }
+                },
+                "required": [
+                  "state"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "next_step": {
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "pattern": "^agent-bus governance acknowledge --attempt [a-z0-9]{6,16}$"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "next_step": {
+                "properties": {
+                  "command": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            }
           }
         }
       }
