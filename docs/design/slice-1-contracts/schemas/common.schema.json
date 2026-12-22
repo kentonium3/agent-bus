@@ -1578,7 +1578,8 @@
                 "program_address",
                 "qualified_role_required",
                 "unknown",
-                "role_not_unique"
+                "role_not_unique",
+                "client_directory"
               ]
             },
             "actor": {
