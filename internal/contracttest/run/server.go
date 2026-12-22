@@ -48,7 +48,33 @@ func (x *executor) startServer(ctx context.Context) error {
 	return x.startServerLocked(ctx)
 }
 
+// startHistoricalServer runs a pinned secondary binary as the server. It has no
+// contract clock, so the vector runs on wall time until that server stops.
+func (x *executor) startHistoricalServer(ctx context.Context, selector string) error {
+	binary, err := x.selectCLI(selector)
+	if err != nil {
+		return err
+	}
+	x.heartbeatMu.Lock()
+	running := len(x.heartbeats)
+	x.heartbeatMu.Unlock()
+	if running != 0 {
+		return errors.New("stop every heartbeat before starting a historical server")
+	}
+	x.serverMu.Lock()
+	defer x.serverMu.Unlock()
+	if err := x.startServerBinaryLocked(ctx, binary); err != nil {
+		return err
+	}
+	x.historicalServer.Store(true)
+	return nil
+}
+
 func (x *executor) startServerLocked(ctx context.Context) error {
+	return x.startServerBinaryLocked(ctx, x.cli)
+}
+
+func (x *executor) startServerBinaryLocked(ctx context.Context, binary string) error {
 	if x.server != nil {
 		select {
 		case <-x.server.done:
@@ -62,7 +88,7 @@ func (x *executor) startServerLocked(ctx context.Context) error {
 	if _, err := x.client(); err != nil {
 		return err
 	}
-	child, err := x.command(context.WithoutCancel(x.ctx), "operator", []string{"controller", "run", "--root", x.vars.storedString("root"), "--json"}, nil)
+	child, err := x.commandWithBinary(context.WithoutCancel(x.ctx), binary, "operator", []string{"controller", "run", "--root", x.vars.storedString("root"), "--json"}, nil)
 	if err != nil {
 		return err
 	}

@@ -327,8 +327,8 @@
               "minItems": 1
             },
             "secondary_executable": {
-              "const": "format_2",
-              "description": "Run the step with the separately supplied and independently probed format-2 binary."
+              "enum": ["format_2", "format_4"],
+              "description": "Run the step with the separately supplied and independently probed format-2 or format-4 binary."
             },
             "stdin_text": {
               "type": "string"
