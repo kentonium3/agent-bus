@@ -104,7 +104,7 @@ type Deps struct {
 	Policy               Policy
 	Work                 Work
 	Requests             Requests
-	AcknowledgementStale func(tx *storage.Tx, session string) (bool, error)
+	AcknowledgementStale func(tx *storage.Tx, session string) ([]string, error)
 	Operator             OperatorChannel // Optional; nil is the default no-op.
 }
 

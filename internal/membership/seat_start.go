@@ -281,7 +281,7 @@ func (s *Service) replaySeatResult(c *op.Call, result contract.Result) (contract
 		result.Data = map[string]any{"seat": data.Seat.ID, "launch": data.Launch, "current": view}
 	}
 	if changed {
-		result.Warnings = append(result.Warnings, contract.WarnSeatStateChanged)
+		result.Warnings = append(result.Warnings, contract.Warning{Code: contract.WarnSeatStateChanged})
 	}
 	return result, nil
 }

@@ -83,8 +83,8 @@ func (s *Service) requestCapacity(c *op.Call) (contract.Result, error) {
 // warns and never refuses. The pipeline adds the same warning to capacity.read.
 func (s *Service) staleWarning(c *op.Call, result contract.Result) (contract.Result, error) {
 	stale, err := s.deps.AcknowledgementStale(c.Tx, c.Principal.SessionID)
-	if stale {
-		result.Warnings = append(result.Warnings, contract.WarnAcknowledgementStale)
+	for _, command := range stale {
+		result.Warnings = append(result.Warnings, contract.Warning{Code: contract.WarnAcknowledgementStale, Command: command})
 	}
 	return result, err
 }

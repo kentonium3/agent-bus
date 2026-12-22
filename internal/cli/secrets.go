@@ -226,6 +226,15 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		if body["intent"] == nil {
 			return false, nil
 		}
+		// Every acknowledgement of a join passes the guard of the last named
+		// scope (D107), whichever surface printed its command.
+		for _, p := range run.store.Pending {
+			if intent := fieldString(body, "intent"); p.Scope != nil && sameString(p.Intent, &intent) && sameString(p.ConversationRef, &w.Request.Conversation) {
+				if _, err := run.client.local.NamedRoleConflict(w.Request.Conversation, *p.Scope); err != nil {
+					return false, err
+				}
+			}
+		}
 		if nonce, ok := w.Options["channel-nonce"]; ok {
 			if !retryKey.Pattern.MatchString(nonce) {
 				return false, usage(run.cmd)
@@ -343,6 +352,15 @@ func (run *writeRun) retainAcknowledgement() error {
 		return nil
 	}
 	intent := fieldString(body, "intent")
+	// A replay passes the guard of the last named scope too (D107): it can
+	// have been named after the acknowledgement was saved.
+	for _, p := range run.store.Pending {
+		if p.Scope != nil && a.Scope.Conversation != nil && sameString(p.ConversationRef, a.Scope.Conversation) && (p.Attempt == a.Ref || sameString(p.Intent, &intent)) {
+			if _, err := run.client.local.NamedRoleConflict(*a.Scope.Conversation, *p.Scope); err != nil {
+				return err
+			}
+		}
+	}
 	return run.client.local.withBearersLocked(func(st *bearerStore) (bool, error) {
 		if st.pending(a.Ref) != nil {
 			return false, nil
@@ -388,7 +406,8 @@ func (run *writeRun) dropCancelledJoin(reply Reply) error {
 		return nil
 	}
 	dropped := false
-	err := run.client.local.mutateBearers(func(st *bearerStore) (bool, error) {
+	l := run.client.local
+	err := l.mutateBearers(func(st *bearerStore) (bool, error) {
 		p := st.pending(a.Ref)
 		if p == nil {
 			return false, nil
@@ -418,6 +437,10 @@ func (run *writeRun) dropCancelledJoin(reply Reply) error {
 		if dropped {
 			st.dropPending(a.Ref)
 			st.Pending = slices.DeleteFunc(st.Pending, sameCandidate)
+			if result.Intent.State == "cancelled" {
+				// The server says the join was cancelled, so a cancel replayed later finds no entry.
+				l.forgetCancelledRequest(*a.Scope.Conversation, result.Intent.Scope)
+			}
 		}
 		return dropped, nil
 	})
@@ -425,6 +448,67 @@ func (run *writeRun) dropCancelledJoin(reply Reply) error {
 		_, _ = io.WriteString(run.stderr, "agent-bus: the join ended (cancelled or expired). Run agent-bus session join --conversation "+*a.Scope.Conversation+" to start a new join.\n")
 	}
 	return err
+}
+
+// clearCancelledJoin applies a verified session cancel locally (R2-4). It
+// drops the cancelled candidate's entries, which are the cancelled intent and
+// the menu it answered. It removes that conversation's remembered request
+// only when the request, read under the same lock, is for the cancelled
+// intent's scope: a request for another role was made since and is kept.
+// Another candidate's entries, and an acknowledgement kept under its own
+// attempt (no intent), are left alone.
+func (l *Local) clearCancelledJoin(reply Reply, intent string) error {
+	var result membershipView
+	if json.Unmarshal(reply.Data, &result) != nil || result.Intent.ID != intent || result.Intent.State != "cancelled" {
+		return nil
+	}
+	return l.mutateBearers(func(st *bearerStore) (bool, error) {
+		cancelled := slices.DeleteFunc(slices.Clone(st.Pending), func(p pendingEntry) bool {
+			return p.Kind != "session" || p.ConversationRef == nil || !sameString(p.Intent, &intent)
+		})
+		for _, p := range cancelled {
+			l.forgetCancelledRequest(*p.ConversationRef, result.Intent.Scope)
+		}
+		size := len(st.Pending)
+		st.Pending = slices.DeleteFunc(st.Pending, func(p pendingEntry) bool {
+			return p.Intent != nil && slices.ContainsFunc(cancelled, func(c pendingEntry) bool {
+				return p.Kind == c.Kind && p.Bearer == c.Bearer && sameString(p.ConversationRef, c.ConversationRef)
+			})
+		})
+		return size != len(st.Pending), nil
+	})
+}
+
+// forgetCancelledRequest needs the bearer-store lock. When the cancelled
+// join had a scope and the conversation's remembered request names no other
+// project or role, a marker with no scope takes the request's place, also
+// when there was none: later calls that name no role ask for one. A cancelled menu has no scope and
+// clears nothing. A failure here does not undo the cancel.
+func (l *Local) forgetCancelledRequest(conversation string, cancelled *JoinScope) {
+	remembered, err := l.readEnrollRequest(conversation)
+	if err != nil {
+		_ = l.removeEnrollRequest(conversation)
+	} else if cancelled != nil && !scopeConflict(remembered, cancelled) {
+		_ = l.writeEnrollRequest(conversation, JoinScope{})
+	}
+}
+
+// keptAcknowledgementOnly reports whether the conversation's pending entries
+// are all acknowledgements kept for recovery. Such an entry keeps the scope of
+// its join and no intent ID; it is not a join in flight.
+func (l *Local) keptAcknowledgementOnly(conversation string) bool {
+	st, err := l.loadBearers()
+	kept := false
+	for _, p := range st.Pending {
+		if p.Kind == "session" && sameString(p.ConversationRef, &conversation) {
+			a, err := l.readAttempt(p.Attempt)
+			if p.Intent != nil || err != nil || a.Operation != "governance.acknowledge" {
+				return false
+			}
+			kept = true
+		}
+	}
+	return err == nil && kept
 }
 
 func (run *writeRun) promote(reply Reply) error {
@@ -437,6 +521,12 @@ func (run *writeRun) promote(reply Reply) error {
 	switch a.Operation {
 	case "identity.renew":
 		return run.promoteRenewal(matches)
+	case "session.leave":
+		if a.Scope.Conversation != nil {
+			return l.clearEnrollRequest(*a.Scope.Conversation)
+		}
+	case "session.cancel":
+		return l.clearCancelledJoin(reply, fieldString(body, "intent"))
 	case "identity.issue":
 		st, err := l.loadBearers()
 		if err != nil {
@@ -593,6 +683,9 @@ func (run *writeRun) promote(reply Reply) error {
 		if err == nil {
 			if result.Session != nil {
 				published("session_entry")
+				// A session exists, so the remembered request has done its work.
+				// A failed removal does not undo the join: enrolment retries it.
+				_ = l.clearEnrollRequest(conversation)
 			}
 			published("promoted")
 		}

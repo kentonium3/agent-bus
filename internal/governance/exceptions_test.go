@@ -232,7 +232,7 @@ func TestEffectiveExceptionsAfterRestore(t *testing.T) {
 
 type membershipSessions struct{ *membership.Service }
 
-func (m membershipSessions) SessionScope(tx *storage.Tx, id string) (string, string, string, bool, error) {
+func (m membershipSessions) SessionScope(tx *storage.Tx, id string) (string, string, string, string, bool, error) {
 	return m.GovernanceScope(tx, id)
 }
 

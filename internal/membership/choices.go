@@ -21,7 +21,19 @@ const (
 	approveCommand     = "agent-bus project configure --project %s --approve-intent %s --role %s"
 	acknowledgeCommand = "agent-bus governance acknowledge --conversation %s --intent %s --digest %s"
 	leaveCommand       = "agent-bus session leave --conversation %s"
+	holdersCommand     = "agent-bus session status --project %s"
+	fullRoleMessage    = "All slots for %s in %s are held (%d of %d). The limit is an admin setting."
 )
+
+type fullRole struct {
+	Project  string `json:"project"`
+	Role     string `json:"role"`
+	Limit    int    `json:"limit"`
+	Holders  int    `json:"holders"`
+	Message  string `json:"message"`
+	Command  string `json:"command"`
+	Approver string `json:"approver"`
+}
 
 func (s *Service) occupiedSlots(tx *storage.Tx) (map[core.IntentScope]int, error) {
 	records, err := s.sessions(tx, func(r sessionRecord) bool { return r.live() || r.State == "gone" })
@@ -35,23 +47,32 @@ func (s *Service) occupiedSlots(tx *storage.Tx) (map[core.IntentScope]int, error
 	return occupied, nil
 }
 
-func (s *Service) menuChoices(tx *storage.Tx, r intentRecord) ([]intentChoice, error) {
+// joinMenu computes the menu for an open intent as it is now. Each published
+// role is a choice or a full role, in published order (AD-6). A reply never
+// shows the choices saved on an available intent (AD-7).
+func (s *Service) joinMenu(tx *storage.Tx, r intentRecord) ([]intentChoice, []fullRole, error) {
 	roles, err := s.deps.Policies.Roles(tx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	occupied, err := s.occupiedSlots(tx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var choices []intentChoice
+	full := []fullRole{}
 	for _, role := range roles {
-		if occupied[core.IntentScope{Project: role.Project, Role: role.Role}] < role.Limit {
+		holders := occupied[core.IntentScope{Project: role.Project, Role: role.Role}]
+		if holders < role.Limit {
 			command := fmt.Sprintf(menuJoinCommand, r.ConversationRef, role.Project, role.Role, r.ID)
 			choices = append(choices, intentChoice{Number: len(choices) + 1, Label: fmt.Sprintf(joinLabel, role.Project, role.Role), Command: &command, Approver: "agent"})
+			continue
 		}
+		full = append(full, fullRole{Project: role.Project, Role: role.Role, Limit: role.Limit, Holders: holders,
+			Message: fmt.Sprintf(fullRoleMessage, role.Role, role.Project, holders, role.Limit),
+			Command: fmt.Sprintf(holdersCommand, role.Project), Approver: "operator"})
 	}
-	return append(choices, intentChoice{Number: len(choices) + 1, Label: waitAssignmentLabel, Approver: "agent"}), nil
+	return append(choices, intentChoice{Number: len(choices) + 1, Label: waitAssignmentLabel, Approver: "agent"}), full, nil
 }
 
 func approvalChoices(r intentRecord) []intentChoice {
@@ -72,28 +93,46 @@ func readPolicyChoice(r intentRecord) intentChoice {
 	return intentChoice{Number: 1, Label: readPolicyLabel, Command: &command, Approver: "agent"}
 }
 
-func staleChoices(r intentRecord) []intentChoice {
-	if r.State == intentApproval {
-		return approvalChoices(r)
-	}
-	if r.State != intentAck {
-		return r.Choices
-	}
-	choices := append([]intentChoice{readPolicyChoice(r)}, r.Choices...)
-	for i := 1; i < len(choices); i++ {
-		choices[i].Number = i + 1
-	}
-	return choices
-}
-
 func choiceRequired(r intentRecord, choices []intentChoice) *contract.Refusal {
 	return contract.Refuse(contract.CodeChoiceRequired).WithData(map[string]any{"choices": choices, "intent": r.view()})
 }
 
+// staleAnswer refuses an answer that does not fit the caller's newest intent
+// and returns that intent's choices as they are now and, for a menu, the full
+// roles. The answers to an offer are built from its current scope, so an
+// offer saved before K-16 never shows an answer that names no role.
+func (s *Service) staleAnswer(tx *storage.Tx, code contract.Code, r intentRecord) error {
+	refusal := contract.Refuse(code)
+	if r.ID == "" {
+		return refusal
+	}
+	data := map[string]any{"intent": r.view(), "choices": r.Choices}
+	switch r.State {
+	case intentAvailable:
+		choices, full, err := s.joinMenu(tx, r)
+		if err != nil {
+			return err
+		}
+		data["choices"], data["full_roles"] = choices, full
+	case intentOffered:
+		data["choices"] = offerChoices(r)
+	case intentApproval:
+		data["choices"] = approvalChoices(r)
+	case intentAck:
+		choices := append([]intentChoice{readPolicyChoice(r)}, r.Choices...)
+		for i := 1; i < len(choices); i++ {
+			choices[i].Number = i + 1
+		}
+		data["choices"] = choices
+	}
+	return refusal.WithData(data)
+}
+
+// offerChoices names the offered project and role in both answers, so a
+// command kept from an earlier offer cannot answer a different one (K-16).
 func offerChoices(r intentRecord) []intentChoice {
-	const answer = "agent-bus session join --conversation %s --from-intent %s --choice %s"
-	accept := fmt.Sprintf(answer, r.ConversationRef, r.ID, "accept_offer")
-	decline := fmt.Sprintf(answer, r.ConversationRef, r.ID, "decline_offer")
+	answer := fmt.Sprintf(menuJoinCommand, r.ConversationRef, r.Scope.Project, r.Scope.Role, r.ID) + " --choice "
+	accept, decline := answer+"accept_offer", answer+"decline_offer"
 	return []intentChoice{
 		{Number: 1, Label: "Accept the offer", Command: &accept, Approver: "agent"},
 		{Number: 2, Label: "Decline the offer", Command: &decline, Approver: "agent"},
@@ -109,12 +148,4 @@ func workspaceChoices(r intentRecord) []intentChoice {
 		{Number: 2, Label: "Use the approved clone", Command: &useClone, Approver: "agent"},
 		{Number: 3, Label: "Cancel", Command: &cancel, Approver: "agent"},
 	}
-}
-
-func choiceConflict(r intentRecord) *contract.Refusal {
-	refusal := contract.Refuse(contract.CodeStateConflict)
-	if r.ID != "" {
-		return refusal.WithData(map[string]any{"intent": r.view(), "choices": staleChoices(r)})
-	}
-	return refusal
 }
