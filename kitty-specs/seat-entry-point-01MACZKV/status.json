@@ -71,7 +71,7 @@
     },
     "WP04": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 4,
@@ -87,7 +87,8 @@
         "Changes requested, round 2 (Codex): 5 narrow items; lead approved a third round (m-vjn8o9r7e0vxi2j2tu4kx8u1fp)",
         "Round 3 (narrow): R2-1 to R2-5",
         "R2-2 incomplete; lead ruled its completion (m-xbf9vm1b4bjgz5yeuv6hb3v0gf)",
-        "R2-2 completed"
+        "R2-2 completed",
+        "R2-2 still open on 8e6706c2 (busy for another starter); fix c0591d79 under the same ruling"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -98,15 +99,15 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1691501,
-      "shell_pid_created_at": "1797901344.1",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T015": "done",
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done"
+        "T015": "planned",
+        "T016": "planned",
+        "T017": "planned",
+        "T018": "planned",
+        "T019": "planned",
+        "T020": "planned"
       }
     },
     "WP05": {
