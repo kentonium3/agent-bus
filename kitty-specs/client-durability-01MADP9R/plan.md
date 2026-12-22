@@ -60,7 +60,7 @@ All code changes are in the client (`internal/cli`). *Revised 2026-12-22 after t
   - **Which entry stays.** An entry with an intent is a join that is waiting for approval, and a poll can hold its only copy. Another place is a second entry with an intent and the same credential (a scoped choice leaves its menu entry there), or the conversation's stored session. If there is one, the discarded entry goes, as today.
   - **An installed credential is never offered to a new join.** `prepareSecret` skips a candidate whose credential is already the conversation's stored session credential, because the bus refuses its hash. This works even if the clean-up failed.
   - **A recovered join returns the older receipt**, unchanged, whatever happens to the clean-up: the result is known and saved. If the triggering record couldn't be marked, one line on stderr gives the `--discard` command. The bus refused that request, so the reply never offers to send it again.
-  - **A discard is a decision to give up the attempt.** If the bus already accepted the request and the reply was lost, the discard can remove the only copy of the new credential, as today. The contract says so.
+  - **A discard is a decision to give up the attempt.** If the bus already accepted the request and the reply was lost, the discard can remove the only copy of the new credential, as today. The contract says so, and so does the `--help` of each command that creates a credential, so that the operator sees it before choosing (lead ruling m-nbyfh0qkzdm3b34e73144neljz).
 
 - **AD-11, lock first (agent-bus#283).** `executeWriteMode` takes the attempt lock right after it picks the reference, before `prepareSecret` or `recordIntent` makes the record visible. The re-read that followed the old lock is removed, because nothing can change the record any more. The order is attempt lock, then store lock, which `replay` and `seatWrite` already use. Nothing takes an attempt lock while holding the store lock. The seat and hosted paths keep their own locking, including the points where they release the lock.
 - **AD-12, enrolment.** `enrollRecover` takes the attempt lock, reads the record again, checks the owner, recovers, checks the owner again and settles, all under that lock. If the record is gone by then, it goes on as if there were none. `replay` is split so that its body can run under a lock its caller holds.
@@ -136,6 +136,7 @@ internal/cli/attempts.go             # AD-3, AD-4, AD-9 to AD-11
 internal/cli/recovery.go             # AD-3, AD-6, AD-10, AD-12
 internal/cli/enroll_recover.go       # AD-12
 internal/cli/seat_attempt.go         # AD-3
+internal/cli/help.go                 # AD-10, the --discard warning
 internal/cli/*_test.go               # existing files, no new one
 docs/design/slice-1-contracts/       # surfaces.md, freeze.md, common.schema.json
 docs/design/state-machines.md

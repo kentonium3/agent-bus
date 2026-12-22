@@ -94,7 +94,7 @@ Revision 3995bfb3. Reviewer: Codex gpt-6.2-astra (xhigh), REJECT. This was the l
 
 ## R-11: Narrow review of AD-10, 2026-12-22
 
-Revision 2a3c7e85, AD-10 only, by order of the lead. Reviewer: Codex gpt-6.2-astra (xhigh), REJECT. The changes below haven't been reviewed.
+Revision 2a3c7e85, AD-10 only, by order of the lead. Reviewer: Codex gpt-6.2-astra (xhigh), REJECT. The lead accepted the changes below without another plan pass (m-nbyfh0qkzdm3b34e73144neljz). The WP04 code review checks each one, by Codex and by reviewer-renata on Opus.
 
 | Finding | Disposition |
 |---|---|
