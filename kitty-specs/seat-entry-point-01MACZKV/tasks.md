@@ -345,6 +345,11 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - The pin allowance also covers future-format fixture inputs (current+1) and the generation operands that follow from the extra step, with their dependent expectations. The reviewer checks each such edit.
   - `st-newer-format-3`'s note cites D110.
 - Drift from main (lead ruling, 2026-12-22, m-sxhfu5cx3g8tzvd11ifw2havjq). be47e16e already conflicts with main (59923114) in 17 files. When mission B lands on main, the orchestrator merges main into `feat/seat-entry-point` straight away, as one reviewed merge like 36c026a8. It also does one at any natural pause before then if main gets another big merge (the waits mission is next). It tells the lead each time.
+- WP04 reopened for round 5 (lead ruling, 2026-12-22, m-cdnmnexhm7cz8gz4jvxq240eui). Codex's read-only review of the lane-d → lane-e merge (6e350bfa) found defects in WP04's own code. Round 5 fixes:
+  - finding 1, WP04's side: refuse an implicit start when session history is unknown; WP05 serves the projection;
+  - findings 2, 4, 5, 6, 7, 8 and 9;
+  - finding 3: the ci.yml vector-index pin, with the slice-4 count derived from the index if that is a small change, otherwise 91.
+  Each high fix (1, 2, 4) gets a test that fails first, and 4 is proven on macOS CI. Fable 5.2 builds; Codex high plus reviewer-renata on Opus 5.5 review. One build and one review, with no sixth round without a ruling. D110 records it. WP05 cannot start until WP04 is approved again (spec-kitty dependencies_not_satisfied).
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
