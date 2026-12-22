@@ -37,7 +37,7 @@
       "wp": null
     },
     "#273": {
-      "evidence_ref": "This mission, WP01 to WP05",
+      "evidence_ref": "WP01 to WP05; TestKeepRecoveryInRandomUse",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -45,7 +45,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": null
     },
     "#285": {
