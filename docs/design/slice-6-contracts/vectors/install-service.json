@@ -130,7 +130,7 @@
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 4}
+            "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 6}
           },
           "supported": "service:ci-only"
         },
@@ -179,13 +179,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": ["stage", "switch", "check"],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000"
                 },
@@ -195,7 +195,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -341,7 +341,7 @@
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 4}
+            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}
           }
         },
         {
@@ -389,7 +389,7 @@
                   "install_root": "/example/path",
                   "scope": {"kind": "binary+store", "bus_root": "/example/path"},
                   "store": {
-                    "format": 4,
+                    "format": 6,
                     "generation": 1,
                     "hat": "example-hat",
                     "bus_origin": "https://bus.example.test"
@@ -397,13 +397,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": ["stage", "switch", "check"],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000",
                   "controller": {"unit": "agent-bus-test-fixture-controller-000000000000", "manager": "systemd"}
@@ -414,7 +414,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -429,7 +429,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -597,7 +597,7 @@
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 4}
+            "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 6}
           },
           "supported": "service:ci-only"
         },
@@ -646,13 +646,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": ["stage", "switch", "check"],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000"
                 },
@@ -662,7 +662,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -808,7 +808,7 @@
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 4}
+            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}
           }
         },
         {
@@ -856,7 +856,7 @@
                   "install_root": "/example/path",
                   "scope": {"kind": "binary+store", "bus_root": "/example/path"},
                   "store": {
-                    "format": 4,
+                    "format": 6,
                     "generation": 1,
                     "hat": "example-hat",
                     "bus_origin": "https://bus.example.test"
@@ -864,13 +864,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": ["stage", "switch", "check"],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000",
                   "controller": {"unit": "agent-bus-test-fixture-controller-000000000000", "manager": "systemd"}
@@ -881,7 +881,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -896,7 +896,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -1083,7 +1083,7 @@
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 5}
+            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 7}
           }
         },
         {
@@ -1284,7 +1284,7 @@
               "into": "old",
               "binary": "primary",
               "version": "1.0.0",
-              "store_format": 4
+              "store_format": 6
             }
           },
           "supported": "service:ci-only"
@@ -1337,13 +1337,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -1357,7 +1357,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -1519,7 +1519,7 @@
               "into": "new",
               "binary": "primary",
               "version": "1.1.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -1571,7 +1571,7 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
@@ -1580,7 +1580,7 @@
                     "release_id": "1.0.0-000000000000",
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "stop",
@@ -1596,7 +1596,7 @@
                       "manager": "systemd",
                       "state": "running",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -1610,7 +1610,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -1962,7 +1962,7 @@
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 4}
+            "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 6}
           },
           "supported": "service:ci-only"
         },
@@ -2011,13 +2011,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": ["stage", "switch", "check"],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000"
                 },
@@ -2027,7 +2027,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -2193,7 +2193,7 @@
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 4}
+            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}
           }
         },
         {
@@ -2241,7 +2241,7 @@
                   "install_root": "/example/path",
                   "scope": {"kind": "binary+store", "bus_root": "/example/path"},
                   "store": {
-                    "format": 4,
+                    "format": 6,
                     "generation": 1,
                     "hat": "example-hat",
                     "bus_origin": "https://bus.example.test"
@@ -2249,13 +2249,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": ["stage", "switch", "check"],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000",
                   "controller": {"unit": "agent-bus-test-fixture-controller-000000000000", "manager": "systemd"}
@@ -2266,7 +2266,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -2281,7 +2281,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -2520,7 +2520,7 @@
                   "install_root": "/example/path",
                   "scope": {"kind": "binary+store", "bus_root": "/example/path"},
                   "store": {
-                    "format": 4,
+                    "format": 6,
                     "generation": 1,
                     "hat": "example-hat",
                     "bus_origin": "https://bus.example.test"
@@ -2528,13 +2528,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": ["stage", "switch", "check"],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000"
                 },
@@ -2544,7 +2544,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -2559,7 +2559,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -2795,7 +2795,7 @@
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 4}
+            "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 6}
           },
           "supported": "service:ci-only"
         },
@@ -2844,13 +2844,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": ["stage", "switch", "check"],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000"
                 },
@@ -2860,7 +2860,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -3006,7 +3006,7 @@
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 4}
+            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}
           }
         },
         {
@@ -3054,7 +3054,7 @@
                   "install_root": "/example/path",
                   "scope": {"kind": "binary+store", "bus_root": "/example/path"},
                   "store": {
-                    "format": 4,
+                    "format": 6,
                     "generation": 1,
                     "hat": "example-hat",
                     "bus_origin": "https://bus.example.test"
@@ -3062,13 +3062,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": ["stage", "switch", "check"],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000",
                   "controller": {"unit": "agent-bus-test-fixture-controller-000000000000", "manager": "systemd"}
@@ -3079,7 +3079,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -3094,7 +3094,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -3493,7 +3493,7 @@
         {
           "harness": {
             "action": "release_fixture",
-            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 4}
+            "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}
           }
         },
         {
@@ -3535,7 +3535,7 @@
                   "install_root": "/example/path",
                   "scope": {"kind": "binary+store", "bus_root": "/example/path"},
                   "store": {
-                    "format": 4,
+                    "format": 6,
                     "generation": 1,
                     "hat": "example-hat",
                     "bus_origin": "https://bus.example.test:8443"
@@ -3543,13 +3543,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": ["stage", "switch", "check"],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000"
                 },
@@ -3559,7 +3559,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -3574,7 +3574,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -3685,14 +3685,14 @@
                 "current": {
                   "release_id": "1.0.0-000000000000",
                   "version": "1.1.0",
-                  "store_format": 4,
+                  "store_format": 6,
                   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                   "root": "/example/path",
                   "migration": null
                 },
                 "live": {
-                  "format": 4,
-                  "binary_format": 4,
+                  "format": 6,
+                  "binary_format": 6,
                   "generation": 1,
                   "version": "1.1.0",
                   "current": false

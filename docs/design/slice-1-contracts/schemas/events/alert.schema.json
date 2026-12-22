@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:event.alert:1",
   "title": "Alert event carried by a message of kind alert, version 1",
-  "description": "Delivery rules require delivery. The commitment ladder rules require commitment, and lead_absent requires project; both have request null. owner_unreachable appears only on commitment_quiet.",
+  "description": "Delivery rules require delivery. The commitment ladder rules require commitment, lead_absent requires project, and session_away requires session and away; all three have request null. owner_unreachable appears only on commitment_quiet.",
   "type": "object",
   "properties": {
     "rule": {
@@ -15,7 +15,9 @@
         "commitment_quiet",
         "commitment_unresponsive",
         "commitment_abandoned",
-        "lead_absent"
+        "lead_absent",
+        "session_away",
+        "seat_unready"
       ],
       "description": "handover_uncertain is reserved for the deferred handover facet and is never raised in slice 1."
     },
@@ -35,7 +37,7 @@
     "episode": {
       "type": "integer",
       "minimum": 1,
-      "description": "Positive rule-specific episode: inactive and assignee_gone use the delivery episode_seq; existing rules keep their claim-epoch semantics; the commitment rules use the commitment episode and lead_absent the absence episode."
+      "description": "Positive rule-specific episode: inactive and assignee_gone use the delivery episode_seq; existing rules keep their claim-epoch semantics; the commitment rules use the commitment episode, lead_absent the absence episode and session_away the session's away_episode."
     },
     "commitment": {
       "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
@@ -46,79 +48,200 @@
     "owner_unreachable": {
       "const": true,
       "description": "Present on the lead's commitment_quiet alert when the owner had no live session."
+    },
+    "session": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id",
+      "description": "The session that went away (session_away only)."
+    },
+    "away": {
+      "description": "The away session's detail as captured at the lapse (session_away only). held_until is since plus the away hold.",
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "seat": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            }
+          ]
+        },
+        "since": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "held_until": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "project",
+        "role",
+        "seat",
+        "since",
+        "held_until"
+      ],
+      "additionalProperties": false
+    },
+    "seat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "launch_id": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+    },
+    "cause": {
+      "enum": [
+        "join_deadline",
+        "absence_exhausted"
+      ]
+    },
+    "since": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
     }
   },
   "required": [
-    "rule",
-    "request",
-    "episode"
+    "rule"
   ],
   "additionalProperties": false,
   "if": {
     "properties": {
       "rule": {
-        "enum": [
-          "delivery_stalled",
-          "handover_uncertain",
-          "not_begun",
-          "inactive",
-          "assignee_gone"
-        ]
+        "const": "seat_unready"
       }
-    }
+    },
+    "required": [
+      "rule"
+    ]
   },
   "then": {
     "required": [
-      "delivery"
+      "rule",
+      "seat",
+      "launch_id",
+      "cause",
+      "since"
     ],
     "properties": {
+      "delivery": false,
+      "request": false,
+      "episode": false,
       "commitment": false,
       "project": false,
-      "owner_unreachable": false
+      "owner_unreachable": false,
+      "session": false,
+      "away": false
     }
   },
   "else": {
-    "properties": {
-      "delivery": false,
-      "request": {
-        "type": "null"
-      }
-    },
+    "required": [
+      "rule",
+      "request",
+      "episode"
+    ],
     "if": {
       "properties": {
         "rule": {
-          "const": "lead_absent"
+          "enum": [
+            "delivery_stalled",
+            "handover_uncertain",
+            "not_begun",
+            "inactive",
+            "assignee_gone"
+          ]
         }
       }
     },
     "then": {
       "required": [
-        "project"
+        "delivery"
       ],
       "properties": {
         "commitment": false,
-        "owner_unreachable": false
+        "project": false,
+        "owner_unreachable": false,
+        "session": false,
+        "away": false
       }
     },
     "else": {
-      "required": [
-        "commitment"
-      ],
       "properties": {
-        "project": false
+        "delivery": false,
+        "request": {
+          "type": "null"
+        }
       },
       "if": {
         "properties": {
           "rule": {
-            "const": "commitment_quiet"
+            "const": "session_away"
           }
+        }
+      },
+      "then": {
+        "required": [
+          "session",
+          "away"
+        ],
+        "properties": {
+          "commitment": false,
+          "project": false,
+          "owner_unreachable": false
         }
       },
       "else": {
         "properties": {
-          "owner_unreachable": false
+          "session": false,
+          "away": false
+        },
+        "if": {
+          "properties": {
+            "rule": {
+              "const": "lead_absent"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "project"
+          ],
+          "properties": {
+            "commitment": false,
+            "owner_unreachable": false
+          }
+        },
+        "else": {
+          "required": [
+            "commitment"
+          ],
+          "properties": {
+            "project": false
+          },
+          "if": {
+            "properties": {
+              "rule": {
+                "const": "commitment_quiet"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "owner_unreachable": false
+            }
+          }
         }
       }
+    },
+    "properties": {
+      "seat": false,
+      "launch_id": false,
+      "cause": false,
+      "since": false
     }
   }
 }

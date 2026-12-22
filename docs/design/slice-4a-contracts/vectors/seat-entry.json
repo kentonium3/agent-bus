@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "suite": "seat-entry",
+  "title": "Seat entry point",
+  "surface": "cli",
+  "setup": "",
+  "vectors": [
+    {
+      "id": "entry-attach-pointers",
+      "title": "Keep repo paths outside acknowledged text",
+      "cites": [
+        "D110",
+        "C-9"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "stream": {
+                  "given": "Policy with one repo and a fixed instruction digest",
+                  "when": "Attach and inspect the instructions notification",
+                  "expect": "Quoted instructions and digest are unchanged. Repo, AGENTS.md and charter paths follow the quote."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP03 owns the candidate check. Expected red until WP03."
+    },
+    {
+      "id": "entry-wake-questions",
+      "title": "Relay decisions without an agent answer path",
+      "cites": [
+        "D110",
+        "C-11"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "before": {
+                  "given": "Pending join returned choice_required",
+                  "when": "Read the notification stream before enrolment",
+                  "expect": "Same numbered choices and rendered commands. Operator choices say the operator runs this with !."
+                },
+                "after": {
+                  "given": "Enrolled session has a pending question",
+                  "when": "Read the stream, answer through the operator CLI, reread",
+                  "expect": "Same choices as its own-seat read. Answer closes the question. No agent answer tool."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP10 owns the candidate check. Expected red until WP10."
+    },
+    {
+      "id": "entry-channel-boundary",
+      "title": "Select the boundary from the recorded provider",
+      "cites": [
+        "D110",
+        "C-17"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "hand": {
+                  "given": "Joined Codex seat, no wake channel",
+                  "when": "Advance and attach",
+                  "expect": "hand_polling. Enrolment is complete and no channel is expected. No placeholder command."
+                },
+                "channel": {
+                  "given": "Joined Claude Code seat before its first prompt with absent or stale readiness",
+                  "when": "Advance and attach",
+                  "expect": "awaiting_prompt, null command. No switch to hand polling. Only a real prompt supplies the confirmation command."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP12 owns the candidate check. Expected red until WP12."
+    }
+  ]
+}

@@ -220,7 +220,7 @@ An example refusal, as written to stdout under `--json`:
   "code": "not_member",
   "message": "The session is not a member of this conversation.",
   "data": null,
-  "next_step": { "text": "Ask the project lead to add this session, then send again.", "command": null },
+  "next_step": { "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.", "command": null },
   "warnings": [],
   "exclusions": []
 }
@@ -405,7 +405,7 @@ sessions), `credentials`, `install` (install, update, rollback), `lifecycle`
 | `unauthenticated` | 401 | no | The credential is not valid for this bus. | Ask the operator for a current credential. | credentials |
 | `session_expired` | 401 | no | The session's lease has ended. | Join again. | store |
 | `forbidden` | 403 | no | The credential does not allow this action on this resource. | Ask the operator or lead for the capability in `data.capability`. | credentials |
-| `not_member` | 403 | no | The session is not a member of this conversation. | Ask the project lead to add this session, then send again. | store |
+| `not_member` | 403 | no | The session is not a member of this conversation. | Run next_step.command when one is given; otherwise stop and report it to the project lead. | store |
 
 ### State (`refused`, exit 2)
 
@@ -641,7 +641,11 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `membership_changed`), so a lost request is never executed and a saved
   result never released under it (WP17 XV-01, ARCH-02). One exception: keys for `agent-bus start` are scoped to the launcher's
   principal and the seat, because a headless start with `--new` reserves the
-  seat before any conversation exists.
+  seat before any conversation exists. A second exception: a continuity
+  `session join` made with the bearer of an away, gone or rule-retired
+  session uses the base bearer's scope (the agent and its conversation), so a
+  base-bearer retry after a lost rotation reply finds the same reservation
+  ([Retry keys](slice-1-contracts/surfaces.md#retry-keys)).
 - Same key and same intent: the caller is authorized again, against current
   credentials and membership, **before** the saved result is released. If the
   caller is still allowed, the original result is returned with
@@ -658,7 +662,8 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `session_expired`), `busy`, `uncertain` with `internal_error`, or another
   lost reply. The envelope carries the same `attempt`, and its next step is to
   re-run with `--attempt <attempt>`, after restoring access where that is the
-  cause. The caller is never told to send again with a fresh key, which could
+  cause. When the bus's reply names the command that restores access, the
+  envelope keeps that command and the handle stays in `attempt`. The caller is never told to send again with a fresh key, which could
   duplicate the original. Where a catalogue next step says "send again" and the
   envelope carries an `attempt`, it means re-running with that attempt
   reference.
@@ -750,7 +755,8 @@ above that are easiest to get wrong:
    The caller is then removed from the conversation and re-runs with
    `--attempt`. Expected: `refused`, `not_member`, exit 2, no part of the saved
    result in the output, the same `attempt` in the envelope, and a next step
-   that names `--attempt`, not a fresh key. After access is restored to the
+   that is the join or enrol command the bus's reply supplies, kept as given
+   with the handle in `attempt`, or else names `--attempt`; never a fresh key. After access is restored to the
    **same membership** (a rejoin with continuity after the lease ended), the
    same re-run returns the original result with `replayed: true`, exit 0, and
    the conversation holds exactly one copy of the message. After a removal

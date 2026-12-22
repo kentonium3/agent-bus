@@ -184,7 +184,7 @@ func seedLiveMember(t *testing.T, store *storage.Store, owner *storage.Owned, pr
 		return owner.In(tx).PutRecord("sessions", []any{session}, map[string]any{
 			"id": session, "agent": agent, "project": project, "role": role, "conversation_ref": session,
 			"state": "idle", "presence": "idle", "restriction": "none", "incarnation": 1,
-			"lease_deadline": contract.FormatTime(sampleTime.Add(time.Minute)), "retire_deadline": nil, "seat": nil,
+			"lease_deadline": contract.FormatTime(sampleTime.Add(time.Minute)), "away_since": nil, "away_episode": 0, "retirement": nil, "returned_at": nil, "retire_deadline": nil, "seat": nil,
 		})
 	}); err != nil {
 		t.Fatal(err)

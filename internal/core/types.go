@@ -1,6 +1,9 @@
 package core
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type SessionView struct {
 	ID              string  `json:"id"`
@@ -15,6 +18,23 @@ type SessionView struct {
 	Incarnation     uint64  `json:"incarnation"`
 	Seat            *string `json:"seat"`
 	LastNotifiedAt  *string `json:"last_notified_at"`
+	// Away is present exactly while the session is away, and Retirement
+	// exactly while it is retired (D109).
+	Away       *AwayView          `json:"away,omitempty"`
+	Retirement *SessionRetirement `json:"retirement,omitempty"`
+}
+
+// AwayView is the away detail of a session: HeldUntil is Since plus the away hold.
+type AwayView struct {
+	Since     string `json:"since"`
+	HeldUntil string `json:"held_until"`
+}
+
+// SessionRetirement is the stored retirement of a session. Cause is "rule" or
+// "deliberate"; only a rule retirement can resume.
+type SessionRetirement struct {
+	Cause string `json:"cause"`
+	At    string `json:"at"`
 }
 type IntentScope struct {
 	Project string `json:"project"`
@@ -123,7 +143,14 @@ type DeliveryState struct {
 	Episode          uint64
 	Project, Request string
 }
+
+const RuleSeatUnready = "seat_unready"
+
 type AlertEvent struct {
+	Seat             string  `json:"seat,omitempty"`
+	LaunchID         string  `json:"launch_id,omitempty"`
+	Cause            string  `json:"cause,omitempty"`
+	Since            string  `json:"since,omitempty"`
 	Rule             string  `json:"rule"`
 	Delivery         string  `json:"delivery,omitempty"`
 	Request          *string `json:"request"`
@@ -132,6 +159,22 @@ type AlertEvent struct {
 	Project          string  `json:"project,omitempty"`
 	OwnerUnreachable bool    `json:"owner_unreachable,omitempty"`
 }
+
+// Seat alerts have no delivery, request or numeric episode.
+func (e AlertEvent) MarshalJSON() ([]byte, error) {
+	if e.Rule == RuleSeatUnready {
+		return json.Marshal(struct {
+			Rule     string `json:"rule"`
+			Seat     string `json:"seat"`
+			LaunchID string `json:"launch_id"`
+			Cause    string `json:"cause"`
+			Since    string `json:"since"`
+		}{e.Rule, e.Seat, e.LaunchID, e.Cause, e.Since})
+	}
+	type event AlertEvent
+	return json.Marshal(event(e))
+}
+
 type ReadinessView struct {
 	Value      *string `json:"value"`
 	ObservedAt *string `json:"observed_at"`
