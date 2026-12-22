@@ -90,7 +90,7 @@
     },
     "WP03": {
       "actor": "codex",
-      "agent": "codex",
+      "agent": "codex::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 3,
@@ -103,7 +103,8 @@
         "Implemented by claude-fable-5-2 in a2496b03. Orchestrator reran the full suite. wake-status-ack-record-corrupt passes; the other two wait vectors need WP04.",
         "Round 1 findings fixed in af537f56 by claude-fable-5-2 (pending-join half of finding 3 declined). Orchestrator reran the full suite.",
         "Round 2 fixes in f72e8e23 by claude-fable-5-2. Orchestrator ran the new tests against af537f56 (they fail: needs_action given too early) and against f72e8e23 (pass), and reran the full suite.",
-        "Clean-second-pass rule in d31e3728 and the lead's saving-command ruling in 160d2c5c, both by claude-fable-5-2. Orchestrator ran the new tests against f72e8e23 and reran the full suite and validators."
+        "Clean-second-pass rule in d31e3728 and the lead's saving-command ruling in 160d2c5c, both by claude-fable-5-2. Orchestrator ran the new tests against f72e8e23 and reran the full suite and validators.",
+        "Approved at 160d2c5c. Implementer claude-fable-5-2; reviewer Codex gpt-6.2-astra, high effort, static read-only: two rounds (a2496b03, af537f56) and two limited checks allowed by the lead (f72e8e23, 160d2c5c). All findings closed; the pending-join half of round 1 finding 3 was declined. The orchestrator (claude-opus-5-6) reran the full suite (exit 0, 39 packages ok) and ran the new tests against the old code."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
