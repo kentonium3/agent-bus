@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -30,10 +31,17 @@ func IdentifyProcess(pid int) (ProcessIdentity, error) {
 }
 
 // Rebooted reports proof of another boot. An id derived from the wall clock
-// (macOS, Windows) drifts, so there the start stamp or the terminal decides.
+// (Windows) drifts, so there the start stamp or the terminal decides.
 func Rebooted(recorded string) bool {
 	boot := BootID()
-	return bootIDExact && recorded != "" && boot != "" && recorded != boot
+	return comparableBoot(recorded) && boot != "" && recorded != boot
+}
+
+// comparableBoot reports whether a recorded id is in the format of an exact
+// boot id, a UUID. Any other value is from an older build (macOS recorded the
+// boot time in seconds): another format, never proof of another boot.
+func comparableBoot(recorded string) bool {
+	return bootIDExact && len(recorded) == 36 && strings.Count(recorded, "-") == 4
 }
 
 // Probe reports absent only on proof: another boot, no such pid, or a pid
@@ -46,7 +54,7 @@ func (p ProcessIdentity) Probe() Observation {
 	if err != nil || boot == "" {
 		return Unknown
 	}
-	if bootIDExact && boot != p.Boot {
+	if comparableBoot(p.Boot) && boot != p.Boot {
 		return Absent
 	}
 	start, err := readProcessStart(p.PID)

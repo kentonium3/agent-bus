@@ -28,6 +28,15 @@ type startProof struct {
 	Target launchTarget
 }
 
+// The boot a terminal launch is journalled under. Tests substitute an unreadable one.
+var bootID = launcher.BootID
+
+// noBootIdentity refuses a terminal start where the boot cannot be read: its
+// completed journal could not name the boot, as the journal schema requires.
+func noBootIdentity(seat string) error {
+	return contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).WithCommand("agent-bus seat status --seat " + seat)
+}
+
 // The request schema requires a digest even when no terminal proof is made.
 var hostedStartDigest = sha256Hex(nil)
 var hostedCreateHook func(context.Context, *writeRun, string, startIntent, seatLaunch) Reply
@@ -141,9 +150,13 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 	if !hosted {
 		proof, proofErr = c.readStartProof(ref, intent.Digest)
 	}
-	attended := proofErr == nil && proof.Target.attended() && run.attempt.Dispatch == nil
-	// A settled attended attempt only replays its receipt: it reserves and dispatches nothing.
-	replayOnly := attended && run.attempt.State == "settled"
+	attendedTarget := proofErr == nil && proof.Target.attended()
+	attended := attendedTarget && run.attempt.Dispatch == nil
+	// An attended attempt that settled or dispatched only replays its receipt:
+	// it has launched once, so it reserves and dispatches nothing again. A
+	// settled attempt whose proof cannot be read may be one, so it does the same.
+	settled := run.attempt.State == "settled"
+	replayOnly := attendedTarget && (settled || run.attempt.Dispatch != nil) || !hosted && proofErr != nil && settled
 	if attended && !initial && !replayOnly {
 		// This retry can still reserve or dispatch, so it passes the first try's checks.
 		if err := attendedTerminal(w, "agent-bus "+cmd.path()+" --attempt "+ref); err != nil {
@@ -279,9 +292,12 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 		}
 		return Reply{}, c.record(&run.attempt, "pending_reconciliation")
 	}
-	if pin := w.Options["launch"]; pin != "" { // The server refuses a start whose pins have moved (C-4).
-		epoch, _ := strconv.Atoi(w.Options["epoch"])
-		body["launch_id"], body["hold_epoch"] = jsonValue(pin), jsonValue(epoch)
+	if pinned := w.Options["epoch"]; pinned != "" { // The server refuses a start whose pins have moved (C-4).
+		epoch, _ := strconv.Atoi(pinned)
+		body["hold_epoch"] = jsonValue(epoch)
+		if pin := w.Options["launch"]; pin != "" { // Absent once this command released that launch.
+			body["launch_id"] = jsonValue(pin)
+		}
 	}
 	if view.Backend == "hosted" {
 		body["mode"], body["launch_proof_sha256"] = jsonValue(mode), jsonValue(hostedStartDigest)
@@ -314,6 +330,9 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 		}
 		if target.Endpoint == "" {
 			return Reply{}, launcher.MissingProgram("launch_account", "")
+		}
+		if bootID() == "" { // Refused here, before anything is reserved.
+			return Reply{}, noBootIdentity(seat)
 		}
 	}
 	proof, err := GenerateSecret()
@@ -410,6 +429,10 @@ func (run *writeRun) dispatchSeat(ctx context.Context, root string, child launch
 	if !proof.Target.matches(child) {
 		return Reply{}, launcher.MissingProgram("launch_account", "")
 	}
+	boot := bootID() // Read before the dispatch, so no completed journal lacks it.
+	if boot == "" {
+		return Reply{}, noBootIdentity(seat)
+	}
 	journal := launchJournal{Version: 1, ID: launch.ID, Attempt: a.Ref, Epoch: proof.Epoch, Target: &proof.Target}
 	if err := platform.WriteAtomic(path, jsonValue(journal), 0600); err != nil {
 		return Reply{}, err
@@ -429,7 +452,7 @@ func (run *writeRun) dispatchSeat(ctx context.Context, root string, child launch
 	}
 	journal.End = &dispatchEnd{dispatch, contract.FormatTime(c.clock.Now())}
 	if dispatch == "completed" {
-		journal.BootID = launcher.BootID()
+		journal.BootID = boot
 	}
 	if err := platform.WriteAtomic(path, jsonValue(journal), 0600); err != nil {
 		return Reply{}, err

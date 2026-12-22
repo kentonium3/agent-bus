@@ -8,7 +8,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const bootIDExact = false
+const bootIDExact = true
 
 // A bare pid can be reused between the check and the signal, so nothing is signalled.
 func terminate(ProcessIdentity) error { return errors.New("no stable process handle") }
@@ -18,12 +18,10 @@ func isTerminal(fd uintptr) bool {
 	return err == nil
 }
 
+// The kernel names each boot session once. Unlike kern.boottime, which moves
+// with the wall clock, the name is the same on every read until the next boot.
 func systemBootID() (string, error) {
-	boot, err := unix.SysctlTimeval("kern.boottime")
-	if err != nil {
-		return "", err
-	}
-	return strconv.FormatInt(boot.Sec, 10), nil
+	return unix.Sysctl("kern.bootsessionuuid")
 }
 
 func systemProcessStart(pid int) (string, error) {

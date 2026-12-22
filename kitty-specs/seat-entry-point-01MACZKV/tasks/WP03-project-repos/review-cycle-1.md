@@ -1,0 +1,30 @@
+---
+affected_files: []
+cycle_number: 1
+mission_slug: seat-entry-point-01MACZKV
+reproduction_command:
+reviewed_at: '2026-12-22T08:23:27Z'
+reviewer_agent: codex:gpt-6.2-astra:reviewer-renata
+wp_id: WP03
+---
+
+# WP03 review round 1 — Codex gpt-6.2-astra (high), 2026-12-22, read-only, range 94ad2227..73273258 (built by Claude Fable 5.2)
+
+Orchestrator notes: lead ruling m-yqiipxlhdx20lrcjo37b47t4uf already grants the acknowledge_test.go assertion as an out-of-list file (recorded in D110; not red-first), so finding 3's move request is overridden by that ruling. Its join-response coverage point is folded into finding 1. Also per that ruling, the builder's file-level git checkout revert of ci.yml (intended outcome) is noted here.
+
+VERDICT: CHANGES REQUIRED
+
+1. **High — Both active vectors can pass against a candidate that lacks WP03.** The runner passes `AGENT_BUS_SEAT_CANDIDATE` at `internal/contracttest/run/seat_entry.go:57`. The policy test calls the checkout’s plan, publish and inspect handlers directly at `internal/governance/publish_test.go:597`. The attach test supplies a fake join response and starts an in-process peer at `internal/wake/confirm_test.go:165`. Run both vectors through the supplied binary. Use a hand-written `--export-file` for plan and publish, read the stored pointers through inspect and join, and observe the candidate’s attach notification. Record each vector failing against `94ad2227` for the expected missing behavior and passing against the corrected candidate. The reported slice counts of 74 and 33 do not establish this.
+2. **Medium — Identical duplicate entries produce a different refusal pointer from D110’s promise.** `docs/design/slice-1-contracts/freeze.md:353` says a repeated repo is refused at the second entry’s `repo`. Two identical entries hit `Unique: true` at `internal/governance/shapes.go:143` first. The validator returns `duplicate_item` at `/export/repos/1`, before the compiler can report `/export/repos/1/repo`. The test at `internal/governance/source_test.go:184` changes the second path, so it covers only the compiler branch. Add the identical-entry case. If the existing generic refusal is intended, distinguish the two cases in D110 and regenerate the pin. If the member-level pointer is required for both, coordinate the validator change with its owner.
+3. **Medium — The join assertion is outside the amendment and was written after implementation.** `internal/membership/acknowledge_test.go:249` checks a worthwhile behavior, but that file is outside the explicit grant. Move the assertion to the authorized candidate test from finding 1. Check the actual join response with populated and empty lists. The empty-list test at `internal/governance/digest_test.go:177` establishes approval-digest equivalence only. For the other tests, the recorded range contains tests and implementation in one commit. I could not verify historical red runs from that evidence.
+4. **Low — One frozen documentation edit exceeds the grant.** The slice-4a parked-list update at `docs/design/slice-4a-contracts/contract-tests.md:4` is authorized. The extra “active in CI” annotation at line 88 changes the behavior-owner row as well. Restore that row. The ruling explicitly grants the analogous row edit in the **slice-4** document.
+
+**What I verified**
+
+- **Pointer security and publication.** Both operator request paths compile the export before use. The shared schema and server validator require closed entries, an `owner/repo` identifier and ASCII repo-relative paths. They reject parent segments, absolute paths, URL schemes, backslashes and control characters. The compiler sorts the list and publish stores it. Attach renders text without opening the targets. `internal/governance/shapes.go:130`, `internal/governance/source.go:41`, `internal/governance/publish.go:85`.
+- **Acknowledgement boundary.** Repos enter the project approval digest after the role digests are computed. The effective digest also uses acknowledgement fields that exclude repos. A pointer can therefore change which file an agent reads without prompting the seat again. AD-11 explicitly authorizes that behavior and requires fresh operator approval for the changed list. The republish test checks session currency and zero notices, then changes role instructions and observes a notice. The `exceptions.go` edit is the authorized `EffectivePolicy` projection. Placing pointers after the acknowledgement command satisfies AD-11 and preserves the quote, command and metadata. `internal/governance/digest.go:12`, `internal/governance/exceptions.go:69`, `internal/governance/publish_test.go:661`, `internal/wake/confirm.go:27`.
+- **Join and compatibility.** `internal/membership/join.go:411` omits `repos` for nil and empty lists. Both frozen join response schemas reference the amended `role_policy`, where `repos` is optional. The prior bundled CLI accepts additional response members, and prior wake clients ignore them. An external validator pinned to the old closed schema will reject a populated list.
+- **Scope and size.** Only the two vectors marked “Expected red until WP03” were activated. `ci.yml` is unchanged. I verified the affected pins and independently counted the four component caps: contract **1,450**, governance **1,439**, membership **5,567**, wake **2,615**. Net growth is **46** against **150** allocated.
+- **Anti-pattern checklist.** Dead code **PASS**. Synthetic-fixture check **PASS at the package layer**: the assertions exercise production compilation, storage and rendering. Public-surface FR-012 coverage **FAIL** under finding 1. Silent empty return **PASS**. Frozen surface **FAIL** under finding 4. Locked decision **PASS** for AD-11. Shared-file ownership **FAIL** under finding 3. Production fragility **N/A**.
+
+I reviewed `94ad2227..73273258` read-only. Build, vet, formatting, cross-builds, the Go suite and gate counts are the orchestrator’s reported results. Verdict recording and coordination of WP06/WP12 rebases remain with the orchestrator.

@@ -351,7 +351,7 @@ func testSeatStartLostCompetingReply(t *testing.T, hosted bool) {
 	}
 	t.Cleanup(func() { readDial, invokeSeatChild = previousRead, previousInvoke })
 	client := NewClient(fixture.local, nil)
-	start := writeCommand{Request: Request{Operation: "seat.start"}, Options: map[string]string{"seat": "seat"}}
+	start := writeCommand{Request: Request{Operation: "seat.start"}, Options: map[string]string{"seat": "seat", "new": "true"}}
 	lost, err := client.seatWrite(t.Context(), start)
 	var ref string
 	if err != nil || lost.Code != contract.CodeOutcomeUnknown || json.Unmarshal(lost.Attempt, &ref) != nil || ref == "" {

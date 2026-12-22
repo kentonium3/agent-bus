@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -13,10 +14,11 @@ import (
 func TestProviderIdentityMismatch(t *testing.T) {
 	previousBoot, previousStart := readBootID, readProcessStart
 	t.Cleanup(func() { readBootID, readProcessStart = previousBoot, previousStart })
-	boot, start, startErr := "boot-a", "100", error(nil)
+	const bootA, bootB = "aaaaaaaa-0000-0000-0000-000000000000", "bbbbbbbb-0000-0000-0000-000000000000"
+	boot, start, startErr := bootA, "100", error(nil)
 	readBootID = func() (string, error) { return boot, nil }
 	readProcessStart = func(int) (string, error) { return start, startErr }
-	identity := ProcessIdentity{PID: 7, Start: "100", Boot: "boot-a"}
+	identity := ProcessIdentity{PID: 7, Start: "100", Boot: bootA}
 	check := func(name string, want Observation) {
 		t.Helper()
 		if got := identity.Probe(); got != want {
@@ -26,18 +28,60 @@ func TestProviderIdentityMismatch(t *testing.T) {
 	check("matching identity", Alive)
 	start = "101"
 	check("reused pid", Absent)
-	start, boot = "100", "boot-b"
+	start, boot = "100", bootB
 	if bootIDExact {
 		check("another boot", Absent)
 	} else { // A wall-clock boot id drifts; the matching start stamp decides.
 		check("drifted boot id, same process", Alive)
 	}
-	boot, startErr = "boot-a", errNoProcess
+	boot, startErr = bootA, errNoProcess
 	check("no such pid", Absent)
 	startErr = errors.New("access denied")
 	check("denied probe", Unknown)
 	identity.Start = ""
 	check("journal without an identity", Unknown)
+}
+
+// Risk guarded (round 5, F4): "another boot proves absence" is contracted on
+// every system the seat vectors run on. An id taken from the wall clock drifts
+// and can prove nothing, so Linux and macOS must each name the boot exactly:
+// the same value on every read, and never a clock reading.
+func TestBootIdentityIsExact(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("this system has no exact boot id; the start stamp or the terminal decides")
+	}
+	const anotherBoot = "00000000-0000-0000-0000-000000000000"
+	first, err := systemBootID()
+	second, _ := systemBootID()
+	_, clock := strconv.ParseInt(first, 10, 64)
+	if err != nil || first == "" || first != second || clock == nil || !bootIDExact || !comparableBoot(first) || !Rebooted(anotherBoot) || Rebooted(first) {
+		t.Fatalf("boot id %q then %q (%v), exact %v, another boot proves a reboot %v", first, second, err, bootIDExact, Rebooted(anotherBoot))
+	}
+}
+
+// Risk guarded (round 6): a journal written before the boot id became the
+// kernel's boot session id carries a boot time in seconds. It is in another
+// format, not from another boot, so it must prove nothing: the start stamp
+// decides, and a live provider must never read as absent after an upgrade.
+func TestOldFormatBootIDProvesNothing(t *testing.T) {
+	previousBoot, previousStart := readBootID, readProcessStart
+	t.Cleanup(func() { readBootID, readProcessStart = previousBoot, previousStart })
+	readBootID = func() (string, error) { return "11111111-2222-3333-4444-555555555555", nil }
+	readProcessStart = func(int) (string, error) { return "100", nil }
+	const seconds = "1766400000"
+	if got := (ProcessIdentity{PID: 7, Start: "100", Boot: seconds}).Probe(); got != Alive {
+		t.Errorf("live provider under an old-format boot id = %s, want %s", got, Alive)
+	}
+	if got := (ProcessIdentity{PID: 7, Start: "99", Boot: seconds}).Probe(); got != Absent {
+		t.Errorf("reused pid under an old-format boot id = %s, want %s", got, Absent)
+	}
+	if Rebooted(seconds) {
+		t.Error("an old-format boot id proved a reboot")
+	}
+	another := "99999999-2222-3333-4444-555555555555"
+	if got := (ProcessIdentity{PID: 7, Start: "100", Boot: another}).Probe(); bootIDExact && (got != Absent || !Rebooted(another)) {
+		t.Errorf("another boot = %s, rebooted %v", got, Rebooted(another))
+	}
 }
 
 // Risk guarded: the provider must run on the caller's own handles and stay

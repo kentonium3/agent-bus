@@ -299,7 +299,7 @@ func testSeatDispatchJournal(t *testing.T, dispatch string) {
 	}
 	t.Cleanup(func() { readDial, invokeSeatChild = previousRead, previousInvoke })
 	client = NewClient(fixture.local, nil)
-	start := writeCommand{Request: Request{Operation: "seat.start", RetryKey: "example-start-key-12345"}, Options: map[string]string{"seat": "seat"}}
+	start := writeCommand{Request: Request{Operation: "seat.start", RetryKey: "example-start-key-12345"}, Options: map[string]string{"seat": "seat", "new": "true"}}
 	if reply, err := client.seatWrite(context.Background(), start); err != nil || reply.Code != contract.CodeStateConflict {
 		t.Fatalf("start = %s, %v", reply.Code, err)
 	}
@@ -364,7 +364,7 @@ func TestSeatStartReplayUsesSavedSeatForConsent(t *testing.T) {
 			t.Cleanup(func() { readDial, invokeSeatChild = previousRead, previousInvoke })
 			client := NewClient(fixture.local, nil)
 			ctx := context.Background()
-			start := writeCommand{Request: Request{Operation: "seat.start", RetryKey: "example-start-key-12345"}, Options: map[string]string{"seat": seat}}
+			start := writeCommand{Request: Request{Operation: "seat.start", RetryKey: "example-start-key-12345"}, Options: map[string]string{"seat": seat, "new": "true"}}
 			lost, err := client.seatWrite(ctx, start)
 			if err != nil || lost.Code != contract.CodeOutcomeUnknown {
 				t.Fatalf("lost reply = %s, %v", lost.Code, err)
@@ -414,5 +414,48 @@ func TestSeatStartReplayUsesSavedSeatForConsent(t *testing.T) {
 				t.Fatalf("consent is not pinned to the saved seat and launch: %v", choiceData)
 			}
 		})
+	}
+}
+
+// Risk guarded (round 5, F8): the journal schema closes its two target shapes,
+// and process evidence is only as good as the target it is probed through. A
+// journal mixing them, or naming a terminal without its account or switch
+// program, must read as corrupt, never as evidence. Journals from before the
+// upgrade stay readable: a completed one without identity members, and one
+// with no target at all.
+func TestDispatchJournalTargetShapes(t *testing.T) {
+	path, unlock, err := NewClient(localFixture(t), nil).lockLaunch(evidenceLaunch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	const completed = `{"outcome":"completed","observed_at":"2000-01-01T00:00:00.000Z"}`
+	for name, tc := range map[string]struct {
+		target, end string
+		ok          bool
+	}{
+		"terminal":                  {`{"account":"","switch_program":"","endpoint":"socket"}`, "null", true},
+		"attended":                  {`{"backend":"attended"}`, "null", true},
+		"legacy terminal, no boot":  {`{"account":"","switch_program":"","endpoint":"socket"}`, completed, true},
+		"legacy attended, no ids":   {`{"backend":"attended"}`, completed, true},
+		"legacy, no target":         {"", completed, true},
+		"attended with an endpoint": {`{"backend":"attended","endpoint":"socket"}`, "null", false},
+		"attended with an account":  {`{"backend":"attended","account":"other"}`, "null", false},
+		"terminal with a backend":   {`{"account":"","switch_program":"","endpoint":"socket","backend":""}`, "null", false},
+		"terminal, no account":      {`{"switch_program":"","endpoint":"socket"}`, "null", false},
+		"terminal, no switch":       {`{"account":"","endpoint":"socket"}`, "null", false},
+		"terminal, no endpoint":     {`{"account":"","switch_program":""}`, "null", false},
+		"another backend":           {`{"backend":"other"}`, "null", false},
+	} {
+		raw := `{"schema_version":1,"launch_id":"` + evidenceLaunch + `","attempt":"` + evidenceAttempt + `","hold_epoch":2,"dispatch_end":` + tc.end
+		if tc.target != "" {
+			raw += `,"target":` + tc.target
+		}
+		if err := platform.WriteAtomic(path, []byte(raw+"}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readDispatchJournal(path, evidenceLaunch); (err == nil) != tc.ok {
+			t.Errorf("%s: read returned %v, want accepted = %v", name, err, tc.ok)
+		}
 	}
 }
