@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func TestReplayMembershipBindingSendsNothing(t *testing.T) {
@@ -673,5 +675,122 @@ func TestDiscardDropsScopedChoiceAndKeepsMenu(t *testing.T) {
 	if err != nil || st.pending(choice.Ref) != nil || st.pending(menu.Attempt) == nil || len(st.Pending) != 1 {
 		t.Fatalf("the discard did not drop the scoped entry and keep the menu entry: scoped kept %t, menu kept %t, load error %v",
 			st.pending(choice.Ref) != nil, st.pending(menu.Attempt) != nil, err)
+	}
+}
+
+// Risk: a join that recovered an older rotation fails to clean up its own
+// attempt, which the bus refused. It then hides the result, offers to send
+// the refused request again, or leaves an entry with the credential that is
+// now installed, which the next join reuses and the bus refuses (AD-10).
+func TestRecoveredJoinKeepsReceiptWhenCleanupFails(t *testing.T) {
+	failure := errors.New("simulated failure")
+	for _, step := range []string{"marking the record", "cleaning the store"} {
+		for _, code := range []contract.Code{contract.CodeOK, contract.CodeUnchanged} {
+			t.Run(step+"/"+string(code), func(t *testing.T) {
+				view := wpSessionView("s-"+strings.Repeat("0", 26), "idle")
+				var hashes []string
+				f := wpFake(t, func(r *http.Request) (int, []byte) {
+					hashes = append(hashes, fieldString(wpBody(t, r), "bearer_sha256"))
+					switch len(hashes) {
+					case 1:
+						// The rotation's reply is lost.
+						return 0, nil
+					case 4:
+						// The rotation's replay with the base bearer returns its receipt.
+						return 200, contract.Envelope("session.join", contract.Result{
+							Code: code, Replayed: true, Data: wpJoinResult("joined", nil, &view, nil),
+						})
+					}
+					return 401, wpRefused("session.join", contract.CodeUnauthenticated)
+				})
+				wpSetBase(t, f.local, true)
+				join := []string{"session", "join", "--conversation", wpConversation}
+				exit, raw, _ := wpMain(t, "", join...)
+				rotation := wpAttempt(t, f.local, raw)
+				if exit != 3 {
+					t.Fatalf("the rotation returned exit %d", exit)
+				}
+				// The triggering join's own record, once it exists.
+				own := func() string {
+					entries, _ := os.ReadDir(filepath.Dir(f.local.attemptFile("")))
+					for _, entry := range entries {
+						if ref := strings.TrimSuffix(entry.Name(), ".json"); ref != rotation.Ref {
+							return ref
+						}
+					}
+					return ""
+				}
+				// The failure starts once the rotation is settled, so that it
+				// hits only the triggering join's clean-up.
+				var ref string
+				var saved []byte
+				t.Cleanup(func() { crashPoint, saveBearerStore = nil, platform.WriteAtomicStrict })
+				crashPoint = func(point string) {
+					if point != "settled" || ref != "" {
+						return
+					}
+					ref = own()
+					path := f.local.attemptFile(ref)
+					if step == "cleaning the store" {
+						saveBearerStore = func(string, []byte, os.FileMode) error { return failure }
+						return
+					}
+					// A folder in the record's place refuses the save of the mark.
+					var err error
+					if saved, err = os.ReadFile(path); err != nil {
+						t.Error(err)
+					}
+					if err := errors.Join(os.Remove(path), os.Mkdir(path, 0700)); err != nil {
+						t.Error(err)
+					}
+				}
+				exit, raw, stderr := wpMain(t, "", join...)
+				crashPoint, saveBearerStore = nil, platform.WriteAtomicStrict
+				var env struct {
+					Code     contract.Code
+					Replayed bool
+					Attempt  *string
+					Data     membershipView
+					NextStep *struct{ Command *string } `json:"next_step"`
+				}
+				if err := json.Unmarshal(raw, &env); err != nil {
+					t.Fatal(err)
+				}
+				if exit != 0 || len(hashes) != 4 || env.Code != code || !env.Replayed || env.Attempt != nil ||
+					env.NextStep != nil && env.NextStep.Command != nil || env.Data.Session == nil || env.Data.Session.ID != view.ID {
+					t.Fatalf("the recovered join did not return the older receipt unchanged: exit %d, code %s, replayed %t, %d requests", exit, env.Code, env.Replayed, len(hashes))
+				}
+				st, err := f.local.loadBearers()
+				if err != nil || len(st.Sessions) != 1 || sha256Hex([]byte(st.Sessions[0].Bearer)) != hashes[0] {
+					t.Fatalf("the recovered credential was not installed: %v", err)
+				}
+				wpAssertRedacted(t, raw, stderr, st.Sessions[0].Bearer, hashes[0], "example-session", "example-base")
+				// The refused request is never offered again: only its discard is.
+				discard := "agent-bus session join --attempt " + ref + " --discard"
+				if rest := strings.ReplaceAll(stderr, discard, ""); strings.Contains(rest, "--attempt") || bytes.Contains(raw, []byte("--attempt")) {
+					t.Error("the recovered join offered to send its refused request again")
+				}
+				if step == "marking the record" {
+					if strings.Count(stderr, discard) != 1 || strings.Count(stderr, "\n") != 1 {
+						t.Errorf("stderr did not give the discard command in one line: %d lines, command given %d times", strings.Count(stderr, "\n"), strings.Count(stderr, discard))
+					}
+					// Put the unmarked record back, as a failed save leaves it.
+					path := f.local.attemptFile(ref)
+					if err := errors.Join(os.Remove(path), os.WriteFile(path, saved, 0600)); err != nil {
+						t.Fatal(err)
+					}
+				} else if kept, err := f.local.readAttempt(ref); err != nil || kept.State != "discarded" || stderr != "" {
+					t.Errorf("the record was not left marked without a stderr line: state %q, error %v, %d stderr bytes", kept.State, err, len(stderr))
+				}
+				if st.pending(ref) == nil {
+					t.Fatal("the failed clean-up left no pending entry to test the next join with")
+				}
+				// The next join must not send the installed credential's hash.
+				wpMain(t, "", join...)
+				if len(hashes) < 5 || !hexDigest.Pattern.MatchString(hashes[4]) || hashes[4] == hashes[0] {
+					t.Errorf("the next join did not send a new hash (%d requests)", len(hashes))
+				}
+			})
+		}
 	}
 }
