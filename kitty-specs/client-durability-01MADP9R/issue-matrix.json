@@ -71,6 +71,18 @@
       "title": "<auto-classified: pr_or_commit_ref>",
       "verdict": "not-applicable",
       "wp": null
+    },
+    "#283": {
+      "evidence_ref": "FR-015 (WP03), FR-016 (WP04)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Client can delete an attempt record that another process already replayed",
+      "verdict": "in-mission",
+      "wp": "WP03"
     }
   },
   "schema_version": 1
