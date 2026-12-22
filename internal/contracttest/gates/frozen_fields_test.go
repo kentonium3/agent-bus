@@ -622,6 +622,49 @@ var historicalFormatExamples = func() map[frozenVectorStep][]historicalFormatExa
 	}
 }()
 
+// D112 (admin-settings WP10): from store format 7 a snapshot manifest binds
+// its settings. Exactly the frozen steps that expect a manifest, which are the
+// manifest sites of historicalFormatExamples, gain the admin_settings member,
+// its two captures, and the example format 7 the schema requires with it.
+func applyFrozenSnapshotSettings(id string, old map[string]any) {
+	for site, examples := range historicalFormatExamples {
+		if site.id != id {
+			continue
+		}
+		for _, example := range examples {
+			manifest, isManifest := strings.CutSuffix(example.field, "manifest/format_version")
+			if !isManifest {
+				continue
+			}
+			manifest += "manifest"
+			pointer := strings.TrimSuffix(example.selector, "/format_version")
+			replaceFrozenField(old, site.index, example.field, json.Number("2"), json.Number("7"))
+			addFrozenField(old, site.index, manifest+"/admin_settings",
+				map[string]any{"sha256": strings.Repeat("0", 64), "size": json.Number("0")})
+			for member, source := range map[string]string{"sha256": "snapshot.settings_sha256", "size": "snapshot.settings_size"} {
+				addFrozenField(old, site.index, example.rule+"/"+jsonPointerSegment(pointer+"/admin_settings/"+member), source)
+			}
+		}
+	}
+}
+
+func TestFrozenSnapshotSettingsRejectsOtherChanges(t *testing.T) {
+	t.Run("another example size", func(t *testing.T) {
+		checkFrozenSliceFiveSibling(t, frozenVectorStep{"snap-ok", 4}, "/expect/body/data/manifest/admin_settings/size",
+			json.Number("0"), json.Number("1"))
+	})
+	t.Run("another capture name", func(t *testing.T) {
+		const rule = "/subst/~1harness~1args~1expect_manifest~1admin_settings~1sha256"
+		checkFrozenSliceFiveSibling(t, frozenVectorStep{"rs-manifest-format", 7}, rule, "snapshot.settings_sha256", "snapshot.sha256")
+	})
+	t.Run("a step without a manifest", func(t *testing.T) {
+		site := frozenVectorStep{"snap-ok", 3}
+		checkFrozenSliceFiveMutation(t, site, func(vector map[string]any) {
+			addFrozenField(vector, site.index, "/expect/body/data/admin_settings_extra", true)
+		}, "/expect/body/data/admin_settings_extra: field added")
+	})
+}
+
 func TestHistoricalFormatExamplesHaveCoveringRules(t *testing.T) {
 	root, err := load.FindModuleRoot(".")
 	if err != nil {
@@ -995,6 +1038,7 @@ func compareFrozenSliceFiveVector(id string, old, current map[string]any, failur
 			}
 		}
 	}
+	applyFrozenSnapshotSettings(id, old)
 	applyFrozenFamilyChanges(id, old)
 	applyFrozenSliceFiveExpiry(id, old)
 	for site, reference := range sliceFiveRestoreWorkspaceRefs {

@@ -122,7 +122,12 @@ func handleSnapshotInspect(_ context.Context, x *executor, args snapshotInspectA
 	if err != nil || manifest["sha256"] != digest {
 		return errors.New("snapshot database digest differs from manifest")
 	}
-	if name != fmt.Sprintf("store-f%s-g%s-%s.db", manifest["format_version"], manifest["generation"], digest[:12]) {
+	// From format 7 the name covers the store and settings digests together.
+	key := digest
+	if settings, ok := manifest["admin_settings"].(map[string]any); ok {
+		key = fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%s\n%s", digest, settings["sha256"])))
+	}
+	if name != fmt.Sprintf("store-f%s-g%s-%s.db", manifest["format_version"], manifest["generation"], key[:12]) {
 		return errors.New("snapshot basename differs from manifest")
 	}
 	if args.Into == "" {
@@ -130,7 +135,7 @@ func handleSnapshotInspect(_ context.Context, x *executor, args snapshotInspectA
 	}
 	bindings := map[string]match.Value{
 		args.Into:                {V: name},
-		args.Into + ".sha256_12": {V: digest[:12]},
+		args.Into + ".sha256_12": {V: key[:12]},
 	}
 	for key, value := range manifest {
 		bindings[args.Into+"."+key] = match.Value{V: value}

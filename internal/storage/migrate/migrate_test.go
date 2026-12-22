@@ -117,13 +117,24 @@ func noOp(from int) Step {
 	return Step{From: from, To: from + 1, Name: fmt.Sprintf("synthetic-%d", from), Apply: func(*storage.Tx) error { return nil }}
 }
 
+// snapshotName states the naming rule apart from SnapshotFiles: the store
+// digest alone below SettingsFormat, and with the settings digest from it.
+func snapshotName(m Manifest) string {
+	key := m.SHA256
+	if m.FormatVersion >= SettingsFormat {
+		sum := sha256.Sum256([]byte(m.SHA256 + "\n" + m.AdminSettings.SHA256))
+		key = hex.EncodeToString(sum[:])
+	}
+	return fmt.Sprintf("store-f%d-g%d-%s.db", m.FormatVersion, m.Generation, key[:12])
+}
+
 func manifestFor(t *testing.T, db string) Manifest {
 	t.Helper()
 	var manifest Manifest
 	must(t, json.Unmarshal(read(t, db+".manifest.json"), &manifest))
 	digest := sha256.Sum256(read(t, db))
 	if manifest.SHA256 != hex.EncodeToString(digest[:]) ||
-		filepath.Base(db) != fmt.Sprintf("store-f%d-g%d-%x.db", manifest.FormatVersion, manifest.Generation, digest[:6]) {
+		filepath.Base(db) != snapshotName(manifest) {
 		t.Fatal("manifest does not match database bytes")
 	}
 	must(t, platform.CheckOwnerOnly(db))

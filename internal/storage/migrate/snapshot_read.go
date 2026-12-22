@@ -27,8 +27,13 @@ func SnapshotFiles(m Manifest) (db, manifest string) {
 	if len(m.SHA256) < 12 {
 		return "", ""
 	}
-	// OP-8: snapshot.go defines these literals inline.
-	db = fmt.Sprintf("store-f%d-g%d-%s.db", m.FormatVersion, m.Generation, m.SHA256[:12])
+	// From SettingsFormat the name covers the store and its settings together:
+	// the digest of the two lowercase hex digests joined by a newline.
+	key := m.SHA256
+	if m.AdminSettings.SHA256 != "" {
+		key = digestHex([]byte(m.SHA256 + "\n" + m.AdminSettings.SHA256))
+	}
+	db = fmt.Sprintf("store-f%d-g%d-%s.db", m.FormatVersion, m.Generation, key[:12])
 	return db, db + ".manifest.json"
 }
 

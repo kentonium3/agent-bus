@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -100,7 +99,7 @@ func TestSnapshotDoesNotOverwriteHashedNames(t *testing.T) {
 	dest := filepath.Join(root, "snapshots")
 	original, err := Snapshot(root, dest)
 	must(t, err)
-	name := fmt.Sprintf("store-f%d-g%d-%s.db", original.FormatVersion, original.Generation, original.SHA256[:12])
+	name, _ := SnapshotFiles(original)
 	path := filepath.Join(dest, name)
 	again, err := Snapshot(root, dest)
 	must(t, err)
@@ -231,39 +230,65 @@ func TestSnapshotStoreCarriesTheGivenSettings(t *testing.T) {
 	assertAbsent(t, filepath.Join(root, "other"))
 }
 
-// Risk: a second writer with other settings turns an existing snapshot into a
-// pair of a store and settings it never ran on, or replaces its files.
-func TestSnapshotRefusesOtherSettingsForTheSameStore(t *testing.T) {
-	st, owner, dest := openSnapshotFixture(t)
-	original, err := SnapshotStore(st, dest, loadedSettings)
-	must(t, err)
-	db, manifest := SnapshotFiles(original)
-	if _, err := SnapshotStore(st, dest, []byte("other settings")); !errors.Is(err, fs.ErrExist) {
-		t.Fatalf("snapshot of the same store with other settings = %v, want existence error", err)
+// Risk: after the admin edits the settings and restarts, a snapshot of an
+// unchanged store is refused, or replaces the earlier snapshot, so one of the
+// two pairs of store and settings is lost.
+func TestSnapshotOfTheSameStoreWithOtherSettingsHasItsOwnName(t *testing.T) {
+	st, _, dest := openSnapshotFixture(t)
+	root := filepath.Dir(dest)
+	load := func(file adminsettings.File) []byte {
+		t.Helper()
+		must(t, platform.WriteAtomic(adminsettings.Path(root), adminsettings.Encode(file), 0600))
+		settings, err := adminsettings.Require(root, "example", root)
+		must(t, err)
+		return settings.Bytes()
 	}
-	got, stored, err := ReadSnapshot(dest, db)
+	file := adminsettings.Default("example")
+	before := load(file)
+	first, err := SnapshotStore(st, dest, before)
 	must(t, err)
-	if got != original || !bytes.Equal(stored, loadedSettings) || manifestFor(t, filepath.Join(dest, db)) != original {
-		t.Fatalf("the first snapshot changed (manifest %s)", manifest)
+
+	file.Defaults["join_intent_seconds"]++
+	after := load(file) // the edit, loaded as a restart loads it
+	second, err := SnapshotStore(st, dest, after)
+	must(t, err)
+	firstDB, _ := SnapshotFiles(first)
+	secondDB, _ := SnapshotFiles(second)
+	if second.SHA256 != first.SHA256 || second.Generation != first.Generation || bytes.Equal(before, after) || firstDB == secondDB {
+		t.Fatalf("want one unchanged store under two names, got %s and %s", firstDB, secondDB)
+	}
+	for db, want := range map[string][]byte{firstDB: before, secondDB: after} {
+		manifest, stored, err := ReadSnapshot(dest, db)
+		if err != nil || !bytes.Equal(stored, want) || manifestFor(t, filepath.Join(dest, db)) != manifest {
+			t.Fatalf("%s does not read back with its own settings (error %v)", db, err)
+		}
 	}
 
-	// A member name that holds other bytes is never replaced.
+	// Repeating either snapshot returns the existing manifest, as before.
+	again, err := SnapshotStore(st, dest, before)
+	must(t, err)
+	entries, err := os.ReadDir(dest)
+	must(t, err)
+	if again != first || len(entries) != 6 {
+		t.Fatalf("a repeated snapshot was not reused: %d files", len(entries))
+	}
+}
+
+// Risk: a settings member name that holds other bytes is replaced, or a
+// manifest is published that names bytes which are not there.
+func TestSnapshotNeverReplacesASettingsMember(t *testing.T) {
+	st, _, dest := openSnapshotFixture(t)
 	other := []byte("more settings")
 	occupied := filepath.Join(dest, SettingsFile(Manifest{AdminSettings: SettingsMember{SHA256: digestHex(other)}}))
+	must(t, platform.CreateOwnerOnlyDir(dest))
 	must(t, platform.WriteAtomic(occupied, []byte("foreign"), 0600))
-	must(t, writeSnapshotCounter(st, owner))
 	if _, err := SnapshotStore(st, dest, other); !errors.Is(err, fs.ErrExist) {
 		t.Fatalf("snapshot over a foreign settings member = %v, want existence error", err)
 	}
-	if string(read(t, occupied)) != "foreign" {
-		t.Fatal("a foreign settings member was replaced")
-	}
-	entries, err := os.ReadDir(dest)
+	manifests, err := filepath.Glob(filepath.Join(dest, "*.manifest.json"))
 	must(t, err)
-	for _, entry := range entries {
-		if strings.HasSuffix(entry.Name(), ".manifest.json") && entry.Name() != manifest {
-			t.Fatalf("a manifest was published without its settings: %s", entry.Name())
-		}
+	if string(read(t, occupied)) != "foreign" || len(manifests) != 0 {
+		t.Fatal("a foreign settings member was replaced, or a manifest names it")
 	}
 }
 
@@ -333,7 +358,7 @@ func writeSnapshotCounter(st *storage.Store, owner *storage.Owned) error {
 
 func checkSnapshotCounter(t *testing.T, dest string, manifest Manifest) {
 	t.Helper()
-	name := fmt.Sprintf("store-f%d-g%d-%s.db", manifest.FormatVersion, manifest.Generation, manifest.SHA256[:12])
+	name, _ := SnapshotFiles(manifest)
 	snapshotPath := filepath.Join(dest, name)
 	if manifestFor(t, snapshotPath) != manifest || manifest.LastSequence != sequence {
 		t.Fatalf("unexpected snapshot publication: %+v", manifest)
