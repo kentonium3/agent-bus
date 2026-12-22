@@ -1,0 +1,204 @@
+package run
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/contracttest/match"
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
+)
+
+// Risk: the runner writes a settings file the controller would refuse, so
+// every vector fails at its first start.
+func TestComposeAdminSettingsBaseIsValid(t *testing.T) {
+	data, err := composeAdminSettings("example-hat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings, failures := adminsettings.Parse(data, "example-hat")
+	if len(failures) != 0 {
+		t.Fatalf("base fixture value is refused: %+v", failures)
+	}
+	effective := settings.Effective("example-project", nil).Expiry
+	if effective.SessionLeaseSeconds != 6 || effective.HeartbeatSeconds != 2 || effective.ObservationIntervalSeconds != 2 ||
+		effective.HandoverLeaseSeconds != 4 || effective.JoinIntentSeconds != 120 || effective.LaunchJoinSeconds != 4 ||
+		effective.RetirementSeconds != 12 || effective.StallNotBegunSeconds != 8 {
+		t.Errorf("base timer set = %+v", effective)
+	}
+	if limit, capacity := settings.RoleLimit("example-project", "worker").Value, settings.RoleCapacity("example-project", "worker").Value; limit != 3 || capacity != 2 {
+		t.Errorf("base worker limit %d capacity %d, want 3 and 2", limit, capacity)
+	}
+	if limit := settings.RoleLimit("example-project", "lead").Value; limit != 1 {
+		t.Errorf("base lead limit %d, want the built-in 1", limit)
+	}
+}
+
+// Risk: a fixture or vector value replaces the base instead of changing only
+// the members it names, so unrelated timers silently change.
+func TestComposeAdminSettingsLayers(t *testing.T) {
+	fixture := json.RawMessage(`{"defaults":{"session_lease_seconds":84},"projects":{"example-other":{"role_limits":{"worker":3}}}}`)
+	vector := json.RawMessage(`{"defaults":{"stall_inactive_seconds":10},"projects":{"example-project":{"role_limits":{"worker":1},"lead_absent_seconds":4}},"program_floors":{"example-program":{"lead_absent_seconds":10}}}`)
+	data, err := composeAdminSettings("example-hat", nil, fixture, vector)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{
+		"schema_version": 1.0, "hat": "example-hat",
+		"defaults": map[string]any{
+			"session_lease_seconds": 84.0, "heartbeat_seconds": 2.0, "observation_interval_seconds": 2.0, "handover_lease_seconds": 4.0,
+			"join_intent_seconds": 120.0, "launch_join_seconds": 4.0, "retirement_seconds": 12.0, "stall_not_begun_seconds": 8.0,
+			"stall_inactive_seconds": 10.0,
+		},
+		"projects": map[string]any{
+			"example-project": map[string]any{"role_limits": map[string]any{"worker": 1.0}, "role_capacity": map[string]any{"worker": 2.0}, "lead_absent_seconds": 4.0},
+			"example-other":   map[string]any{"role_limits": map[string]any{"worker": 3.0}},
+		},
+		"program_floors": map[string]any{"example-program": map[string]any{"lead_absent_seconds": 10.0}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("composed value = %s", data)
+	}
+	if _, failures := adminsettings.Parse(data, "example-hat"); len(failures) != 0 {
+		t.Errorf("layered value is refused: %+v", failures)
+	}
+	if _, err := composeAdminSettings("example-hat", json.RawMessage(`[]`)); err == nil {
+		t.Error("a value that is not an object was accepted")
+	}
+}
+
+func settingsExecutor(t *testing.T, layers ...json.RawMessage) (*executor, string) {
+	t.Helper()
+	dir := t.TempDir()
+	root := filepath.Join(dir, "root")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	x := workspaceExecutor(t, dir)
+	x.adminSettings = layers
+	x.vars.seed(map[string]match.Value{"root": {V: root}})
+	return x, root
+}
+
+func writeEndpoint(t *testing.T, root string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(root, "endpoint.json"), []byte(`{"schema_version":1,"hat":"example-hat"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Risk: a restart rewrites the file, so an edit or a restore under test is
+// lost; or the file is written into a root that is not configured yet.
+func TestAdminSettingsWrittenOncePerRoot(t *testing.T) {
+	x, root := settingsExecutor(t)
+	path := filepath.Join(root, adminSettingsFile)
+	if err := x.writeAdminSettings(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the file was written before the root was configured")
+	}
+	writeEndpoint(t, root)
+	if err := os.WriteFile(path, []byte(`{"schema_version":1,"hat":"example-hat","defaults":{"session_lease_seconds":90},"projects":{},"program_floors":{},"padding":"a default file longer than the fixture value is replaced whole................................................................................................................................................................................................................................................................................"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.writeAdminSettings(); err != nil {
+		t.Fatal(err)
+	}
+	first, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, failures := adminsettings.Parse(first, "example-hat"); len(failures) != 0 {
+		t.Fatalf("first start left a refused file: %+v", failures)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm()&0077 != 0 {
+		t.Errorf("settings file is not owner-only: %v %v", info.Mode(), err)
+	}
+	edited := []byte(`{"schema_version":1,"hat":"example-hat","defaults":{"session_lease_seconds":30}}`)
+	if err := os.WriteFile(path, edited, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.writeAdminSettings(); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(edited) {
+		t.Error("a restart rewrote the edited settings file")
+	}
+}
+
+// Risk: an old binary's root gets a settings file, which the migration then
+// finds and moves aside.
+func TestAdminSettingsNeverForHistoricalRoot(t *testing.T) {
+	x, root := settingsExecutor(t)
+	writeEndpoint(t, root)
+	path := filepath.Join(root, adminSettingsFile)
+	if err := x.writeAdminSettings(); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.historicalRoot(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the runner's file stayed in a root handed to an old format")
+	}
+	if err := x.writeAdminSettings(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the runner wrote a settings file into a historical root")
+	}
+
+	y, other := settingsExecutor(t)
+	writeEndpoint(t, other)
+	derived := []byte(`{"schema_version":1,"hat":"example-hat"}`)
+	if err := y.historicalRoot(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, adminSettingsFile), derived, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.historicalRoot(); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(other, adminSettingsFile)); string(got) != string(derived) {
+		t.Error("a file the runner did not write was removed from a historical root")
+	}
+}
+
+// Risk: a vector cannot show a root with no settings file, because configure
+// writes one; or the removal reaches outside the vector workspace.
+func TestWriteFileAbsentRemovesOnlyWorkspaceFiles(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	x := workspaceExecutor(t, dir)
+	inside, kept := filepath.Join(dir, "admin-settings.json"), filepath.Join(outside, "kept.json")
+	for _, path := range []string{inside, kept} {
+		if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	absent := func(path string) error {
+		return handleChangeFile(t.Context(), x, model.Step{Harness: &model.HarnessStep{Action: "write_file"}}, harnessArgs{Path: path, Absent: true}, "")
+	}
+	for range 2 { // Removing a file that is already absent is not a failure.
+		if err := absent(inside); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(inside); !os.IsNotExist(err) {
+		t.Error("the file is still present")
+	}
+	if err := absent(kept); err == nil {
+		t.Error("a path outside the workspace was accepted")
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Error("a file outside the workspace was removed")
+	}
+}

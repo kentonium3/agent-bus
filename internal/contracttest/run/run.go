@@ -249,6 +249,10 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		}
 		x.vars.now = x.clock.now
 	}
+	for _, fixture := range chain {
+		x.adminSettings = append(x.adminSettings, fixture.AdminSettings)
+	}
+	x.adminSettings = append(x.adminSettings, v.AdminSettings)
 	x.vars.done = ctx.Done()
 	x.vars.currentFormat = format
 	var relay func()
@@ -391,6 +395,10 @@ type executor struct {
 
 	serverMu sync.Mutex
 	server   *serverProcess
+	// Settings fixture layers, root fixture first, and the state of each bus
+	// root: written or historical. serverMu guards the map.
+	adminSettings []json.RawMessage
+	settingsRoots map[string]string
 
 	background     sync.WaitGroup
 	foregroundDone chan struct{}

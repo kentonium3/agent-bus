@@ -214,6 +214,9 @@ func handleConfigureHistoricalStore(ctx context.Context, x *executor, args histo
 	if x.serverRunningLocked() {
 		return errors.New("server is running")
 	}
+	if err := x.historicalRoot(); err != nil {
+		return err
+	}
 	root, err := x.openBusRoot()
 	if err != nil {
 		return err
@@ -342,6 +345,9 @@ func handleMigrationSnapshotRestore(_ context.Context, x *executor, _ struct{}) 
 	defer x.serverMu.Unlock()
 	if x.serverRunningLocked() {
 		return errors.New("server is running")
+	}
+	if err := x.historicalRoot(); err != nil {
+		return err
 	}
 	root, err := x.openBusRoot()
 	if err != nil {
