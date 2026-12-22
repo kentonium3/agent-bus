@@ -2338,7 +2338,8 @@ machine and one client profile; it does not stop other CLI commands for `C`
    deliveries are pending; run agent-bus message read --conversation <C>", "meta":
    {"deliveries": "<delivery ids>"}}}`, with the delivery IDs in hint order, joined by
    `,` with no spaces; never empty. `<C>` is attach's conversation reference,
-   and the content ends with it, with no closing full stop (D111). Every channel notification's meta values
+   and the first line of the content ends with it, with no closing full stop
+   (D111). Stale-instruction reminder lines can follow it (below). Every channel notification's meta values
    are strings and its keys are identifiers (letters, digits, underscore), per
    the provider contract. Attach reports `observation.report` of
    `wake_notification` `notified`. When the server applies that observation,

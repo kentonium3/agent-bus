@@ -22,8 +22,6 @@ var operatorPlaceholders = map[string]string{
 	"<workspace>":           "/example/workspace",
 	"<absolute-t3-program>": "/example/t3",
 	"<absolute-t3-home>":    "/example/t3-home",
-	"<root>":                "/example/root",
-	"<provider>":            "claude_code",
 	"<model>":               "example-model",
 }
 
@@ -36,8 +34,8 @@ var agentPlaceholderValues = map[string]string{
 	"<message>":  "m-example0000000000000000001",
 }
 
-// bareSessionJoin is the one exemption: mission B (seat-lifecycle-resume)
-// owns the session_expired next step.
+// bareSessionJoin is the one exemption, and only under session_expired:
+// mission B (seat-lifecycle-resume) owns that next step.
 const bareSessionJoin = "agent-bus session join"
 
 var (
@@ -109,77 +107,67 @@ func parseReturnedCommand(t *testing.T, command string) (operation string, refus
 	return inv.operation, refusal
 }
 
-// Risk: a builder drops an option. Parsing catches a required one; `must`
-// catches an optional one whose absence changes the target or the credential.
+// Risk: a builder drops an option. The exact comparison catches any change;
+// parsing shows the expected text is itself a command the CLI accepts.
 func TestNextCommandBuildersParse(t *testing.T) {
 	const c, s = "example-conv-worker", "s-example0000000000000000023"
 	for _, tc := range []struct {
 		name, got, want, operation string
-		must                       []string
 	}{
 		{
 			"begin work", contract.BeginWorkCommand(c, "d-example0000000000000000001"),
 			"agent-bus work begin --conversation example-conv-worker --delivery d-example0000000000000000001",
-			"work.begin", []string{"conversation", "delivery"},
+			"work.begin",
 		},
 		{
 			"finish work", contract.FinishWorkCommand(c, "m-example0000000000000000001"),
 			"agent-bus work finish --conversation example-conv-worker --request m-example0000000000000000001 --outcome '<outcome>' --body-file -",
-			"work.finish", []string{"conversation", "request", "outcome", "body-file"},
+			"work.finish",
 		},
 		{
 			"reply", contract.ReplyCommand(c),
 			"agent-bus message reply --conversation example-conv-worker --reply-to '<message>' --body-file -",
-			"message.reply", []string{"conversation", "reply-to", "body-file"},
+			"message.reply",
 		},
 		{
 			"assign work to a known session", contract.AssignWorkCommand(c, s),
 			"agent-bus work assign --conversation example-conv-worker --assignee s-example0000000000000000023 --subject '<subject>' --body-file -",
-			"work.assign", []string{"conversation", "assignee", "subject", "body-file"},
+			"work.assign",
 		},
 		{
 			"assign work, assignee unknown", contract.AssignWorkCommand(c, ""),
 			"agent-bus work assign --conversation example-conv-worker --assignee '<assignee>' --subject '<subject>' --body-file -",
-			"work.assign", []string{"conversation", "assignee", "subject", "body-file"},
+			"work.assign",
 		},
 		{
 			"send to a program", contract.ProgramSendCommand(c, "example-program", "question"),
 			"agent-bus message send --conversation example-conv-worker --program example-program --kind question --body-file -",
-			"message.send", []string{"conversation", "program", "kind", "body-file"},
+			"message.send",
 		},
 		{
 			"read messages", contract.ReadMessagesCommand(c),
 			"agent-bus message read --conversation example-conv-worker",
-			"message.read", []string{"conversation"},
+			"message.read",
 		},
 		{
 			"inspect instructions", contract.InspectInstructionsCommand(c),
 			"agent-bus governance inspect --conversation example-conv-worker",
-			"governance.inspect", []string{"conversation"},
+			"governance.inspect",
 		},
 		{
 			"preview a removal as a session", contract.RemovalPreviewCommand(c, s),
 			"agent-bus session remove --conversation example-conv-worker --session s-example0000000000000000023 --dry-run",
-			"session.remove", []string{"conversation", "session", "dry-run"},
+			"session.remove",
 		},
 		{
 			"preview a removal as the operator", contract.RemovalPreviewCommand("", s),
 			"agent-bus session remove --session s-example0000000000000000023 --dry-run",
-			"session.remove", []string{"session", "dry-run"},
+			"session.remove",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.got != tc.want {
 				t.Errorf("command = %q, want %q", tc.got, tc.want)
-			}
-			if strings.Contains(tc.got, "--discard") {
-				t.Errorf("command %q offers --discard", tc.got)
-			}
-			args := returnedCommandArgs(t, tc.got)
-			for _, name := range tc.must {
-				if !slices.Contains(args, "--"+name) {
-					t.Errorf("command %q is missing --%s", tc.got, name)
-				}
 			}
 			if operation, refusal := parseReturnedCommand(t, tc.got); refusal != nil || operation != tc.operation {
 				t.Errorf("command %q parsed as operation %q with refusal %v, want %q accepted", tc.got, operation, refusal, tc.operation)
@@ -206,17 +194,19 @@ func TestHostedPairUsageCommandParses(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &reply); err != nil {
 		t.Fatalf("hosted pair output %q: %v", out.String(), err)
 	}
+	// Pairing and a model setting are separate writes, so the command must not combine them.
+	const want = "agent-bus hosted pair --help"
 	command := reply.NextStep.Command
-	if operation, refusal := parseReturnedCommand(t, command); refusal != nil || operation != "hosted.pair" {
-		t.Errorf("command %q parsed as operation %q with refusal %v", command, operation, refusal)
+	if operation, refusal := parseReturnedCommand(t, command); command != want || refusal != nil || operation != "hosted.pair" {
+		t.Errorf("command %q parsed as operation %q with refusal %v, want %q accepted", command, operation, refusal, want)
 	}
 }
 
 // vectorNextStepCommands collects every next_step.command under value. A
 // vector body's templates and ignore are pointers relative to that body.
 type vectorCommands struct {
-	commands              []string
-	fromTemplate, ignored int
+	commands                      []string
+	fromTemplate, ignored, exempt int
 }
 
 func (v *vectorCommands) walk(value any, owner map[string]any, pointer string) {
@@ -252,6 +242,10 @@ func (v *vectorCommands) walk(value any, owner map[string]any, pointer string) {
 		if templated {
 			command = templateVariable.ReplaceAllString(template, "example")
 			v.fromTemplate++
+		}
+		if command == bareSessionJoin && value["code"] == string(contract.CodeSessionExpired) {
+			v.exempt++
+			return
 		}
 		v.commands = append(v.commands, command)
 	}
@@ -311,12 +305,8 @@ func TestVectorNextStepCommandsParse(t *testing.T) {
 		}
 		var found vectorCommands
 		found.walk(vector, nil, "")
-		fromTemplate, ignored = fromTemplate+found.fromTemplate, ignored+found.ignored
+		fromTemplate, ignored, exempt = fromTemplate+found.fromTemplate, ignored+found.ignored, exempt+found.exempt
 		for _, command := range found.commands {
-			if command == bareSessionJoin {
-				exempt++
-				continue
-			}
 			parsed++
 			if strings.Contains(command, "--discard") {
 				t.Errorf("%s: command %q offers --discard", file, command)

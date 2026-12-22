@@ -430,7 +430,7 @@ func (s *Service) visibleAssignee(tx *storage.Tx, caller core.SessionView, addre
 		return ""
 	}
 	assignee, found, err := s.deps.Members.Session(tx, address)
-	if err != nil || !found || assignee.Project != caller.Project || assignee.State == "left" || assignee.State == "retired" {
+	if err != nil || !found || assignee.Project != caller.Project || !liveSession(assignee) {
 		return ""
 	}
 	return address

@@ -166,9 +166,10 @@ suppressed, wait a heartbeat before checking again, so pending deliveries
 can be hinted after a preference update.
 
 The project hint is `agent-bus: new deliveries are pending; run agent-bus
-message read --conversation <C>`, with the bound conversation reference. It
-ends with the command and has no closing full stop, because a conversation
-reference may itself end in one (slice 1 D111).
+message read --conversation <C>`, with the bound conversation reference. Its
+first line ends with the command and has no closing full stop, because a
+conversation reference may itself end in one (slice 1 D111). Reminder lines
+for stale instructions can follow it.
 
 A program delivery wakes the bound session whenever `wake=on`, regardless
 of kind or group preferences. The poller skips handover for program

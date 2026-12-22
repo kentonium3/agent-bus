@@ -87,7 +87,10 @@ func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string) 
 // acknowledgementOwner reports whether an acknowledgement attempt carries a
 // mark of an earlier session, and whether a first-join candidate holds its
 // intent. The marks are a journal session, a predecessor file (also one that
-// can't be read) and a candidate for the intent that replaces a session.
+// can't be read) and a candidate for the intent that replaces a session or
+// whose retained join journal names one (also one that can't be read). An
+// earlier client's stale-join fallback kept the old intent and cleared the
+// replacement, so the journal of that join is the only mark left.
 func (c *Client) acknowledgementOwner(a attemptRecord) (earlier, firstJoin bool) {
 	if _, err := platform.ReadOwnerFile(c.local.predecessor(a.Ref)); a.Scope.Session != nil || !errors.Is(err, os.ErrNotExist) {
 		return true, false
@@ -98,7 +101,8 @@ func (c *Client) acknowledgementOwner(a attemptRecord) (earlier, firstJoin bool)
 	st, err := c.local.loadBearers()
 	for _, p := range st.Pending {
 		if p.Kind == "session" && sameString(p.ConversationRef, a.Scope.Conversation) && sameString(p.Intent, &intent) {
-			earlier, firstJoin = earlier || p.ReplacesSession != nil, true
+			join, unread := c.local.readAttempt(p.Attempt)
+			earlier, firstJoin = earlier || p.ReplacesSession != nil || join.Scope.Session != nil || unread != nil && !errors.Is(unread, os.ErrNotExist), true
 		}
 	}
 	return earlier || err != nil, firstJoin && !earlier

@@ -444,8 +444,8 @@ func (run *writeRun) staleJoin(ctx context.Context, reply Reply) bool {
 			if run.stderr != nil && s.ID == old.Session && (s.State == "idle" || s.State == "working") {
 				fmt.Fprintf(
 					run.stderr,
-					"agent-bus: this conversation still has a live session %s; run agent-bus session leave with the same --conversation before joining another scope.\n",
-					old.Session,
+					"agent-bus: this conversation still has a live session %s; run agent-bus session leave --conversation %s before joining another scope.\n",
+					old.Session, old.ConversationRef,
 				)
 				break
 			}

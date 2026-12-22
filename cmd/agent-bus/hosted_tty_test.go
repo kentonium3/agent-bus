@@ -87,7 +87,7 @@ func TestHostedTTY(t *testing.T) {
 		must(t, failure == "", failure)
 		step, _ := got["next_step"].(map[string]any)
 		command, _ := step["command"].(string)
-		must(t, strings.Contains(command, "--root") && strings.Contains(command, "--model"), "next step names both pairing options")
+		must(t, command == "agent-bus hosted pair --help", "next step is the help, which keeps pairing and a model setting apart")
 	})
 	t.Run("model-only", func(t *testing.T) {
 		checkModels := func(claude, codex string) {

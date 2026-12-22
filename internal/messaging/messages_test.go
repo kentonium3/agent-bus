@@ -336,6 +336,8 @@ func sendBody(kind string, to ...string) data {
 
 func TestSendRefusals(t *testing.T) {
 	f := newMessagingTest(t)
+	goneID := exampleID('s', 11)
+	f.sessions[goneID] = core.SessionView{ID: goneID, Agent: exampleID('a', 11), Project: exampleProject, Role: "worker", State: "gone"}
 	for _, tc := range []struct {
 		name    string
 		body    data
@@ -354,6 +356,7 @@ func TestSendRefusals(t *testing.T) {
 		{"msg-kind-request-foreign", sendBody("request", foreignID), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
 		{"msg-kind-request-self", sendBody("request", leadID), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
 		{"msg-kind-request-departed", sendBody("request", departedID), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
+		{"msg-kind-request-gone", sendBody("request", goneID), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
 		// A failed lookup must not turn the refusal into an error, which would tell a hidden session from an unknown one.
 		{"msg-kind-request-unreadable", sendBody("request", brokenID), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), assignCommand("'<assignee>'")},
 		{"msg-kind-reply", sendBody("reply", "role:operator"), []string{"send"}, contract.CodeRequestInvalid, kindRefusalData(), replyCommand},

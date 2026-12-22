@@ -202,9 +202,29 @@ func TestEnrollRecoverKeepsEarlierSessionAttempt(t *testing.T) {
 		if exit != 2 || !bytes.Contains(raw, []byte(`"code":"credential_missing"`)) || len(f.keys) != 0 || err != nil || len(entries) != 1 {
 			t.Fatalf("old intent's acknowledgement: exit %d, %d sent, %d journals, output %s", exit, len(f.keys), len(entries), raw)
 		}
+		// A client from before this change kept the old intent on that candidate. An acknowledgement
+		// journaled then has no mark; only the fallback's retained join journal names the earlier session.
+		join, err := f.local.readAttempt(st.Pending[0].Attempt)
+		if err != nil || join.Operation != "session.join" || join.Scope.Session == nil || *join.Scope.Session != earlier {
+			t.Fatalf("stale join's journal does not name the earlier session: %v", err)
+		}
+		if err := f.local.mutateBearers(func(st *bearerStore) (bool, error) {
+			st.Pending[0].Intent = &wpIntent
+			return true, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		a := lost(t, f, true)
+		if _, err := os.Lstat(f.local.predecessor(a.Ref)); a.Scope.Session != nil || !os.IsNotExist(err) {
+			t.Fatal("pre-upgrade acknowledgement carries a mark of its own")
+		}
+		before := read(t, f.local.attemptFile(a.Ref))
 		recover(t, f)
-		if len(f.keys) != 0 {
+		if len(f.keys) != 1 {
 			t.Fatal("enrolment replayed an acknowledgement of the old intent")
+		}
+		if after, err := os.ReadFile(f.local.attemptFile(a.Ref)); err != nil || !bytes.Equal(after, before) {
+			t.Fatalf("enrolment changed an earlier session's attempt: %v", err)
 		}
 	})
 
