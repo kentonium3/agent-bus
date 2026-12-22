@@ -412,10 +412,10 @@ func TestCatalogueEnvelope(t *testing.T) {
 	if !slices.Contains(catalogueCodes, "lease_not_held") {
 		t.Error("catalogue is missing lease_not_held")
 	}
-	if len(catalogueCodes) != 66 {
-		t.Errorf("expected 66 catalogue codes, got %d", len(catalogueCodes))
+	if len(catalogueCodes) != 67 {
+		t.Errorf("expected 67 catalogue codes, got %d", len(catalogueCodes))
 	}
-	for _, code := range []string{"acknowledgement_required", "protected_path_unsafe", "operator_stopped", "channel_not_ready", "conversation_held", "handshake_timeout", "channel_answer_stale", "channel_answer_not_consumed", "service_unavailable", "service_unverified", "controller_unmanaged"} {
+	for _, code := range []string{"acknowledgement_required", "protected_path_unsafe", "operator_stopped", "channel_not_ready", "conversation_held", "handshake_timeout", "channel_answer_stale", "channel_answer_not_consumed", "acknowledgement_unsettled", "service_unavailable", "service_unverified", "controller_unmanaged"} {
 		if !slices.Contains(catalogueCodes, code) {
 			t.Errorf("catalogue is missing %q", code)
 		}
