@@ -210,8 +210,10 @@ func (s *Service) requestInProject(tx *storage.Tx, project, request string) erro
 	return err
 }
 
-// Returns the pause start, when present, for a new wait joining a hold.
-func (s *Service) authorizeWaitSubject(c *op.Call, caller core.SessionView, subject *waitSubject) (string, error) {
+// Returns the pause start, when present, for a new wait joining a hold. A
+// replay rechecks authority, which includes the lease on a request subject but
+// not a commitment's state (D108 point 11).
+func (s *Service) authorizeWaitSubject(c *op.Call, caller core.SessionView, subject *waitSubject, replay bool) (string, error) {
 	if subject.Request != "" {
 		if err := s.requestInProject(c.Tx, caller.Project, subject.Request); err != nil {
 			return "", waitReadStep(caller, err, false)
@@ -227,7 +229,7 @@ func (s *Service) authorizeWaitSubject(c *op.Call, caller core.SessionView, subj
 		return "", waitReadStep(caller, err, false)
 	}
 	r, err := findCommitment(s.owned.In(c.Tx), caller.Project, subject.Commitment)
-	if err == nil && r.State != "active" {
+	if err == nil && !replay && r.State != "active" {
 		err = contract.Refuse(contract.CodeStateConflict)
 	}
 	if err == nil && caller.ID != "" {
@@ -255,14 +257,14 @@ func (s *Service) waitOwnerOrLead(c *op.Call, caller core.SessionView, r commitm
 
 // authorizeDeclare also returns, as ended, the refusal for an awaited
 // commitment or request that has already ended: the wait could only expire and
-// report a stall that is not one. Only a fresh declaration acts on it; a
-// replay rechecks authority alone. Its command reads the ended record where
+// report a stall that is not one. Only a fresh declaration comes here: a replay
+// never looks at the awaited event. Its command reads the ended record where
 // the caller can see it, or else the subject the caller holds.
 func (s *Service) authorizeDeclare(c *op.Call, request *declareRequest) (caller core.SessionView, pause string, ended, err error) {
 	if caller, err = s.waitCaller(c, request.Project); err != nil {
 		return caller, "", nil, err
 	}
-	if pause, err = s.authorizeWaitSubject(c, caller, &request.Subject); err != nil {
+	if pause, err = s.authorizeWaitSubject(c, caller, &request.Subject, false); err != nil {
 		return caller, "", nil, err
 	}
 	read := func(commitment string) error {
@@ -416,7 +418,10 @@ func (s *Service) replayDeclare(c *op.Call, saved contract.Result) (contract.Res
 	if err := json.Unmarshal(c.Body, &request); err != nil {
 		return contract.Result{}, err
 	}
-	_, _, _, err := s.authorizeDeclare(c, &request)
+	caller, err := s.waitCaller(c, request.Project)
+	if err == nil {
+		_, err = s.authorizeWaitSubject(c, caller, &request.Subject, true)
+	}
 	return saved, err
 }
 
@@ -612,18 +617,23 @@ func (s *Service) renewWait(c *op.Call) (contract.Result, error) {
 	}
 	member, spent := c.Principal.Kind != op.Operator, false
 	if member {
+		// A malformed or past deadline is refused with no command. A session
+		// renewal that does not extend then returns the wait as it is, with
+		// nothing charged or stored (D108 point 10).
+		asked, err := waitDeadline(c, w.Awaited.Kind, request.Deadline, false)
+		if err != nil || asked <= w.Deadline {
+			return contract.Result{Code: contract.CodeOK, Data: map[string]any{"wait": w}}, err
+		}
 		if spent, _, _, err = s.waitBudget(c.Tx, w); err != nil {
 			return contract.Result{}, err
 		}
 	}
 	// A spent budget goes to the operator with the deadline asked for, which no
-	// cap limits. With budget left, a refused deadline names the exact renewal
-	// the caller may still make (D111).
+	// cap limits. With budget left, a deadline past the cap names the exact
+	// renewal the caller may still make (D111).
 	w.Deadline, err = waitDeadline(c, w.Awaited.Kind, request.Deadline, member && !spent)
 	if refusal, ok := errors.AsType[*contract.Refusal](err); ok && member && !spent {
-		// A past deadline gets no command: the caller has to choose a future time.
-		asked, _ := time.Parse(time.RFC3339Nano, request.Deadline)
-		if data, tooFar := refusal.Data.(map[string]string); tooFar && asked.Truncate(time.Millisecond).After(c.Now) {
+		if data, _ := refusal.Data.(map[string]string); data["reason"] == "deadline_too_far" {
 			refusal.WithCommand("agent-bus wait renew" + waitScope(caller) + " --wait " + w.ID + " --deadline " + data["latest_deadline"])
 		}
 	}

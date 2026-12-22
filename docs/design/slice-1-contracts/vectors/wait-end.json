@@ -516,29 +516,49 @@
             }
           },
           "request_schema": "urn:agent-bus:contract:op.wait.renew.request:1",
-          "note": "A second renewal points to the precise operator command for this wait.",
+          "note": "Risk (D108 point 10): a renewal that does not extend is charged or refused. With the budget spent, resending the current deadline returns the wait unchanged, not renewal_limit: renewals stays 1.",
           "expect": {
-            "status": 403,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.wait.renew.response:1",
             "body": {
               "schema_version": 1,
               "operation": "wait.renew",
-              "status": "refused",
-              "code": "forbidden",
-              "message": "The credential does not allow this action on this resource.",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
               "data": {
-                "reason": "renewal_limit",
-                "capability": "operator"
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pr:x#1"
+                  },
+                  "reason": "wait.a",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 1,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
               },
-              "next_step": {
-                "text": "Ask the operator or lead for the capability in data.capability.",
-                "command": "agent-bus wait renew --project example-project --wait wt-example0000000000000000001 --deadline 2000-01-01T00:00:00.000Z"
-              },
+              "next_step": null,
               "warnings": [],
               "exclusions": []
             },
-            "templates": {
-              "/next_step/command": "agent-bus wait renew --project example-project --wait {wait.a} --deadline {deadline.two}"
+            "vars": {
+              "/data/wait/deadline": "deadline.two",
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/spell_start": "wait.a.at",
+              "/data/wait/declared_at": "wait.a.at",
+              "/data/wait/id": "wait.a"
             }
           },
           "subst": {
@@ -884,7 +904,7 @@
             }
           },
           "request_schema": "urn:agent-bus:contract:op.wait.renew.request:1",
-          "note": "Clearing and redeclaring does not reset the consumed renewal.",
+          "note": "Risk: clearing and redeclaring resets the consumed renewal. A later deadline on the redeclared wait is refused renewal_limit, and the operator command carries the deadline asked for.",
           "expect": {
             "status": 403,
             "schema": "urn:agent-bus:contract:op.wait.renew.response:1",
@@ -906,12 +926,12 @@
               "exclusions": []
             },
             "templates": {
-              "/next_step/command": "agent-bus wait renew --project example-project --wait {wait.b} --deadline {deadline.two}"
+              "/next_step/command": "agent-bus wait renew --project example-project --wait {wait.b} --deadline {deadline.three}"
             }
           },
           "subst": {
             "/http/body/id": "wait.b",
-            "/http/body/deadline": "deadline.two"
+            "/http/body/deadline": "deadline.three"
           }
         },
         {
@@ -2199,6 +2219,450 @@
           "subst": {
             "/http/body/id": "wait.short",
             "/http/body/deadline": "offered.renew"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/renew",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-fu-01",
+            "body": {
+              "schema_version": 1,
+              "id": "wt-example0000000000000000001",
+              "project": "example-project",
+              "deadline": "tomorrow"
+            }
+          },
+          "note": "Risk (FR-003): the renew-at-the-cap command is chosen by the shape of the refusal data, so a malformed deadline with budget left is offered it. The refusal names the member and carries no command.",
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.wait.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.renew",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/deadline",
+                "reason": "format"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/id": "wait.long"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/renew",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-fu-02",
+            "body": {
+              "schema_version": 1,
+              "id": "wt-example0000000000000000001",
+              "project": "example-project",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.renew.request:1",
+          "note": "Risk (D108 point 10): a renewal that does not extend spends the only renewal. Resending the current deadline with the budget unspent returns the wait unchanged: renewals stays 0.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pr:x#10"
+                  },
+                  "reason": "wait.long",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/spell_start": "wait.long.at",
+              "/data/wait/declared_at": "wait.long.at",
+              "/data/wait/id": "wait.long"
+            }
+          },
+          "subst": {
+            "/http/body/id": "wait.long",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/wait/renew",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wait-end-fu-03",
+            "body": {
+              "schema_version": 1,
+              "id": "wt-example0000000000000000001",
+              "project": "example-project",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.renew.request:1",
+          "note": "The operator sets a deadline past the session cap on an event whose session budget is unspent.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pr:x#10"
+                  },
+                  "reason": "wait.long",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.dayplus",
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/spell_start": "wait.long.at",
+              "/data/wait/declared_at": "wait.long.at",
+              "/data/wait/id": "wait.long"
+            }
+          },
+          "subst": {
+            "/http/body/id": "wait.long",
+            "/http/body/deadline": "deadline.dayplus"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/renew",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-fu-04",
+            "body": {
+              "schema_version": 1,
+              "id": "wt-example0000000000000000001",
+              "project": "example-project",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.renew.request:1",
+          "note": "Risk (D108 point 10): restating an operator-set deadline past the session cap is refused deadline_too_far. It is at the current deadline, so the wait is returned unchanged and uncharged.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pr:x#10"
+                  },
+                  "reason": "wait.long",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.dayplus",
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/spell_start": "wait.long.at",
+              "/data/wait/declared_at": "wait.long.at",
+              "/data/wait/id": "wait.long"
+            }
+          },
+          "subst": {
+            "/http/body/id": "wait.long",
+            "/http/body/deadline": "deadline.dayplus"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/renew",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-fu-05",
+            "body": {
+              "schema_version": 1,
+              "id": "wt-example0000000000000000001",
+              "project": "example-project",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.renew.request:1",
+          "note": "Risk (D108 point 10): a session renewal shortens the wait and spends the allowance. An earlier future deadline returns the wait unchanged: the deadline and renewals stay as they were.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pr:x#10"
+                  },
+                  "reason": "wait.long",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.dayplus",
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/spell_start": "wait.long.at",
+              "/data/wait/declared_at": "wait.long.at",
+              "/data/wait/id": "wait.long"
+            }
+          },
+          "subst": {
+            "/http/body/id": "wait.long",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/wait/renew",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wait-end-fu-06",
+            "body": {
+              "schema_version": 1,
+              "id": "wt-example0000000000000000001",
+              "project": "example-project",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.renew.request:1",
+          "note": "Risk (C-005): the non-extending rule is applied to the operator. An operator renewal to an earlier deadline still moves the deadline, uncharged.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pr:x#10"
+                  },
+                  "reason": "wait.long",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.two",
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/spell_start": "wait.long.at",
+              "/data/wait/declared_at": "wait.long.at",
+              "/data/wait/id": "wait.long"
+            }
+          },
+          "subst": {
+            "/http/body/id": "wait.long",
+            "/http/body/deadline": "deadline.two"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/renew",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-fu-07",
+            "body": {
+              "schema_version": 1,
+              "id": "wt-example0000000000000000001",
+              "project": "example-project",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.renew.request:1",
+          "note": "Risk (D108 point 10): the non-extending renewals above consumed the allowance. A later deadline within the cap is accepted as the one renewal: renewals is 1.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pr:x#10"
+                  },
+                  "reason": "wait.long",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 1,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.three",
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/spell_start": "wait.long.at",
+              "/data/wait/declared_at": "wait.long.at",
+              "/data/wait/id": "wait.long"
+            }
+          },
+          "subst": {
+            "/http/body/id": "wait.long",
+            "/http/body/deadline": "deadline.three"
           }
         },
         {
@@ -3844,6 +4308,82 @@
           "http": {
             "actor": "lead",
             "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-fu-08",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "pending:withdrawn"
+              },
+              "reason": "wait.gone",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "The owner declares a wait on its own commitment, which is then withdrawn before the owner retries.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pending:withdrawn"
+                  },
+                  "reason": "wait.gone",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "lead"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/subject/commitment": "cm.three",
+              "/data/wait/spell_start": "wait.gone.at"
+            },
+            "bind": {
+              "/data/wait/id": "wait.gone",
+              "/data/wait/declared_at": "wait.gone.at"
+            }
+          },
+          "subst": {
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/subject/commitment": "cm.three"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
             "path": "/v1/commitment/withdraw",
             "auth": {
               "bearer": "lead.session_bearer"
@@ -4111,6 +4651,81 @@
             "/http/body/deadline": "deadline.hour",
             "/http/body/subject/commitment": "cm.one",
             "/http/body/awaited/ref": "cm.two"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-fu-08",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "pending:withdrawn"
+              },
+              "reason": "wait.gone",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Risk (D108 point 11): a retry after the subject ends cannot settle a write that succeeded. The owner replays its declaration after the withdrawal and gets the saved receipt, not state_conflict: a replay does not recheck the commitment's state.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pending:withdrawn"
+                  },
+                  "reason": "wait.gone",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "lead"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/subject/commitment": "cm.three",
+              "/data/wait/spell_start": "wait.gone.at",
+              "/data/wait/id": "wait.gone",
+              "/data/wait/declared_at": "wait.gone.at"
+            }
+          },
+          "subst": {
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/subject/commitment": "cm.three"
           }
         },
         {
@@ -5322,6 +5937,81 @@
         },
         {
           "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-pm-08",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "pr:x#3"
+              },
+              "reason": "wait.e",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Risk (D108 point 11): a retry after the subject ends cannot settle a write that succeeded. The owner kept its commitment, then replays a declaration on it and gets the saved receipt, not state_conflict.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pr:x#3"
+                  },
+                  "reason": "wait.e",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/spell_start": "wait.keep.at",
+              "/data/wait/id": "wait.e",
+              "/data/wait/declared_at": "wait.e.at"
+            }
+          },
+          "subst": {
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/subject/commitment": "cm.one"
+          }
+        },
+        {
+          "http": {
             "actor": "lead",
             "method": "POST",
             "path": "/v1/work/assign",
@@ -5794,6 +6484,30 @@
         },
         {
           "harness": {
+            "action": "store_record_replace_member",
+            "args": {
+              "bucket": "manager",
+              "family": "commitments",
+              "key": [
+                "example-project",
+                "cm-example0000000000000000001"
+              ],
+              "member": "owner",
+              "expect": {
+                "role": "reviewer"
+              },
+              "value": {
+                "role": "worker"
+              }
+            }
+          },
+          "note": "Hand the kept commitment to another role, so the reviewer no longer owns it and is not the lead.",
+          "subst": {
+            "/harness/args/key/1": "cm.one"
+          }
+        },
+        {
+          "harness": {
             "action": "server_start",
             "args": {}
           },
@@ -5871,6 +6585,56 @@
           },
           "subst": {
             "/http/body/id": "wait.seated"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-pm-08",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "pr:x#3"
+              },
+              "reason": "wait.e",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Risk (D108 point 11, authority): a replay returns the receipt to a caller that lost its authority. The reviewer no longer owns the commitment and is not the lead, so its replay is refused with the owner capability.",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "capability": "owner"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": "agent-bus commitment read --conversation example-conv-reviewer"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/subject/commitment": "cm.one"
           }
         },
         {
@@ -5956,6 +6720,192 @@
           "subst": {
             "/http/body/id": "wait.replay",
             "/http/body/deadline": "deadline.two"
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-73",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "request": "m-example0000000000000000054",
+                "delivery": "d-example0000000000000000055"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "hold:leased"
+              },
+              "reason": "wait.replay",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Risk (D108 point 11, ratchet): a replay returns a receipt to a caller without the lease. The lease on a request subject is authority, so the worker's replay after its deferral is refused state_conflict with its own assigned view.",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": "agent-bus work read --conversation example-conv-worker --view assigned"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/subject/request": "m.replay",
+            "/http/body/subject/delivery": "d.replay"
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/wait/list",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.list.request:1",
+          "note": "Risk (D108 point 11, ratchet): a refused replay opens a wait. No wait is open in the project after it.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.list.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.list",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "items": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/work/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "view": "assigned"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.read.request:1",
+          "note": "Risk (D108 point 11, ratchet): a refused replay holds the request or takes its lease. The deferred delivery, the last one listed, is still pending and lists no wait.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "obligations": [
+                  {
+                    "request": "m-example0000000000000000054",
+                    "assignee": "s-example0000000000000000023",
+                    "requester": "s-example0000000000000000020",
+                    "state": "completed",
+                    "reply": "m-example0000000000000000097",
+                    "delivery": {
+                      "id": "d-example0000000000000000055",
+                      "consumption": "acknowledged",
+                      "handover": "not_handed"
+                    }
+                  },
+                  {
+                    "request": "m-example0000000000000000054",
+                    "assignee": "s-example0000000000000000023",
+                    "requester": "s-example0000000000000000020",
+                    "state": "cancelled",
+                    "reply": null,
+                    "delivery": {
+                      "id": "d-example0000000000000000055",
+                      "consumption": "withdrawn",
+                      "handover": "not_handed"
+                    }
+                  },
+                  {
+                    "request": "m-example0000000000000000054",
+                    "assignee": "s-example0000000000000000023",
+                    "requester": "s-example0000000000000000020",
+                    "state": "open",
+                    "reply": null,
+                    "delivery": {
+                      "id": "d-example0000000000000000055",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "last_defer": {
+                      "at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session",
+              "/data/obligations/0/request": "m.r",
+              "/data/obligations/0/assignee": "worker.session",
+              "/data/obligations/0/requester": "lead.session",
+              "/data/obligations/0/delivery/id": "d.r",
+              "/data/obligations/1/request": "m.cancel",
+              "/data/obligations/1/assignee": "worker.session",
+              "/data/obligations/1/requester": "lead.session",
+              "/data/obligations/1/delivery/id": "d.cancel",
+              "/data/obligations/2/request": "m.replay",
+              "/data/obligations/2/assignee": "worker.session",
+              "/data/obligations/2/requester": "lead.session",
+              "/data/obligations/2/delivery/id": "d.replay",
+              "/data/obligations/0/reply": "m.rep1"
+            },
+            "ignore": [
+              "/data/obligations/2/last_defer/at"
+            ]
           }
         },
         {
