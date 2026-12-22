@@ -231,7 +231,7 @@ func TestLapseAlreadyCoveredByAResumeDoesNotPauseAgain(t *testing.T) {
 // a clear is stamped away_hold although no hold ended, loses the command that
 // caused it, or records an operator's credential id in the commitment.
 func TestSessionBackKeepsTheCauseOfTheClear(t *testing.T) {
-	const id, session, lead, credential = "cm-00000000000000000000000001", "s-00000000000000000000000001", "s-00000000000000000000000020", "c-00000000000000000000000009"
+	const id, session, lead, operatorKey = "cm-00000000000000000000000001", "s-00000000000000000000000001", "s-00000000000000000000000020", "c-00000000000000000000000009"
 	command := func(name, actor string) storage.Change {
 		return storage.Change{By: "command", Name: name, Actor: &actor}
 	}
@@ -242,9 +242,9 @@ func TestSessionBackKeepsTheCauseOfTheClear(t *testing.T) {
 	}{
 		{"in-place return", "idle", command("session.refresh", session), command("session.refresh", session)},
 		{"hold end", "gone", hold, hold},
-		{"confirmed stop", "gone", command("seat.report", credential), hold},
-		{"operator removal", "retired", command("session.remove", credential), command("session.remove", operatorActor)},
-		{"revocation", "retired", command("credential.revoke", credential), command("credential.revoke", operatorActor)},
+		{"confirmed stop", "gone", command("seat.report", operatorKey), hold},
+		{"operator removal", "retired", command("session.remove", operatorKey), command("session.remove", operatorActor)},
+		{"revocation", "retired", command("credential.revoke", operatorKey), command("credential.revoke", operatorActor)},
 		{"lead removal", "retired", command("session.remove", lead), command("session.remove", lead)},
 	} {
 		now, covered, away := testTime, false, false
