@@ -337,7 +337,8 @@
       "last_transition_at": "2026-12-22T11:59:20.274958+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "- 2026-12-22T11:59:13Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=884784 – Implemented (see commit): T038 expiredSession(conversation) and program_read; T039 wake attach/heartbeat/poll carry the bus's next_step.command, returned acknowledgement choice; T040 withAttemptHandle (withAttempt signature unchanged); T041 commandgrammar_test.go. Out-of-map: membership/sessions.go, command-text pins in expiry_test.go, program_read_test.go, api renew_test.go and wiring_test.go, 8 wake tests, four contract-tests.md, slice4b pin, buildgate caps (membership 6051, messaging 3684, cli 8167, wake 2625). st-a2 remains marked WP09: step 7 store generation differs after the first refused send (owner question)."
+        "- 2026-12-22T11:59:13Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=884784 – Implemented (see commit): T038 expiredSession(conversation) and program_read; T039 wake attach/heartbeat/poll carry the bus's next_step.command, returned acknowledgement choice; T040 withAttemptHandle (withAttempt signature unchanged); T041 commandgrammar_test.go. Out-of-map: membership/sessions.go, command-text pins in expiry_test.go, program_read_test.go, api renew_test.go and wiring_test.go, 8 wake tests, four contract-tests.md, slice4b pin, buildgate caps (membership 6051, messaging 3684, cli 8167, wake 2625). st-a2 remains marked WP09: step 7 store generation differs after the first refused send (owner question).",
+        "Ready"
       ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
