@@ -25,7 +25,8 @@ func (l *Local) stateFile(role, conversation, suffix string, writing bool) (stri
 		}
 	}
 	path := filepath.Join(dir, conversation+suffix)
-	return path, checkProvisioningPath(path, role, false)
+	// A worker can remove a journal file while a reader checks it; that file is missing, not unsafe.
+	return path, checkPath(path, role, false, !writing)
 }
 
 var cacheExpiryShape = func() *contract.Shape {

@@ -58,6 +58,7 @@ func openExistingLock(path string, shared bool) (*os.File, error) {
 	if shared {
 		access = unix.O_RDONLY
 	}
+	lockOpening(path)
 	return openOwnerOnly(path, access, false)
 }
 

@@ -202,29 +202,66 @@ func TestRepairProtectedPathsDoesNotCreatePaths(t *testing.T) {
 	}
 }
 
-// Risk: a file that is removed between the two looks at it reads as unsafe, not as missing (agent-bus#260).
+// Risk: a journal file that a worker removes between the two looks at it reads as unsafe
+// to a reader (agent-bus#260), or the same removal stops being refused anywhere else.
 func TestProvisioningPathRemovedDuringCheck(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "example.json")
-	if err := platform.WriteAtomic(path, nil, 0600); err != nil {
+	l := localFixture(t)
+	removeAt := func(target string) {
+		ownerCheck = func(checked string) error {
+			if checked == target {
+				if err := os.Remove(checked); err != nil {
+					t.Error(err)
+				}
+			}
+			return platform.CheckOwnerOnly(checked)
+		}
+	}
+	t.Cleanup(func() { ownerCheck = platform.CheckOwnerOnly })
+	record, err := l.stateFile("attempts", "example", ".json", true)
+	if err != nil {
 		t.Fatal(err)
 	}
+	plant := func(path string) {
+		t.Helper()
+		if err := platform.WriteAtomic(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	plant(record)
+	removeAt(record)
+	if _, err := l.stateFile("attempts", "example", ".json", false); err != nil {
+		t.Fatalf("a file removed while a reader checked it is not missing: %v", err)
+	}
+	// The bearer store's lock is stable: a writer that sees it disappear must not make another.
+	if err := l.mutateBearers(func(*bearerStore) (bool, error) { return false, nil }); err != nil {
+		t.Fatal(err)
+	}
+	lock := l.bearerFile() + ".lock"
+	removeAt(lock)
+	err = l.mutateBearers(func(*bearerStore) (bool, error) {
+		t.Error("the store was opened after its lock disappeared")
+		return false, nil
+	})
+	wantRefusal(t, err, contract.CodeUnsafeLocation, "bearer_store")
+	if _, err := os.Lstat(lock); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a second lock file was made: %v", err)
+	}
+
+	// A writer's check stays strict.
+	removeAt(record)
+	plant(record)
+	_, err = l.stateFile("attempts", "example", ".json", true)
+	wantRefusal(t, err, contract.CodeUnsafeLocation, "attempts")
+
+	// A file that is still there and fails the owner check stays unsafe to a reader.
+	plant(record)
 	ownerCheck = func(checked string) error {
-		if err := os.Remove(checked); err != nil {
-			t.Error(err)
+		if checked == record {
+			return os.ErrPermission
 		}
 		return platform.CheckOwnerOnly(checked)
 	}
-	t.Cleanup(func() { ownerCheck = platform.CheckOwnerOnly })
-	if err := checkProvisioningPath(path, "attempts", false); err != nil {
-		t.Fatalf("a file removed during the check is not missing: %v", err)
-	}
-	// A file that is still there and fails the owner check stays unsafe.
-	if err := platform.WriteAtomic(path, nil, 0600); err != nil {
-		t.Fatal(err)
-	}
-	ownerCheck = func(string) error { return os.ErrPermission }
-	refusal, ok := errors.AsType[*contract.Refusal](checkProvisioningPath(path, "attempts", false))
-	if !ok || refusal.Code != contract.CodeUnsafeLocation {
-		t.Fatalf("a failed owner check gave %v", refusal)
-	}
+	_, err = l.stateFile("attempts", "example", ".json", false)
+	wantRefusal(t, err, contract.CodeUnsafeLocation, "attempts")
 }

@@ -301,14 +301,14 @@ func TestLockHeldNeverRecreatesRemovedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	removed := 0
-	probeOpening = func(opening string) {
+	lockOpening = func(opening string) {
 		// No handle is open on the file here, so the removal needs no retry on any platform.
 		if err := os.Remove(opening); err != nil || opening != path {
 			t.Errorf("removing %s before the probe opens it: %v", opening, err)
 		}
 		removed++
 	}
-	t.Cleanup(func() { probeOpening = func(string) {} })
+	t.Cleanup(func() { lockOpening = func(string) {} })
 	if held, err := LockHeld(path); err != nil || held {
 		t.Fatalf("lock removed just before the probe opened it: held=%t, %v", held, err)
 	}

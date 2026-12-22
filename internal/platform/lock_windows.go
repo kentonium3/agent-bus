@@ -58,6 +58,7 @@ func openExistingLock(path string, shared bool) (*os.File, error) {
 	if shared {
 		access = windows.GENERIC_READ
 	}
+	lockOpening(path)
 	return openOwnerOnly(path, access, lockShare, false)
 }
 

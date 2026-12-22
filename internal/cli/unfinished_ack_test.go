@@ -608,7 +608,7 @@ func TestUnfinishedAcknowledgementSettledBeforeProbe(t *testing.T) {
 		})
 		_, found, err := l.UnfinishedAcknowledgement(wpConversation, ackOrigin, wpIntent)
 		refusal, ok := errors.AsType[*contract.Refusal](err)
-		if found || !ok || refusal.Code != contract.CodeBusy || settled != ackLooks {
+		if found || !ok || refusal.Code != contract.CodeBusy || settled != 4 {
 			t.Fatalf("after %d records settled before their probes: found=%t, %v", settled, found, err)
 		}
 		if _, err := l.readAttempt("aaaaaa0001"); err != nil {
