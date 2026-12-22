@@ -1,0 +1,119 @@
+{
+  "mission_slug": "attach-bounds-01MAD1TY",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "Attach exits when notifications/initialized has not arrived 60 s after it took the conversation lock",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestHandshakeBoundStall; vector attach-handshake-timeout (real 60 s) passed. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:42.075793+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "Bound expiry exits 2 with one handshake_timeout stderr line, no bus request and no further stdout",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestHandshakeBoundStall and TestHandshakeBoundNoBusRequest; vector attach-handshake-timeout passed. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:43.794819+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Bound expiry releases the conversation lock",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestHandshakeBoundHeldPipe: the lock is refused while the child holds it and is taken at once after it exits, with stdin still open. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:45.521928+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "A prompt handshake is unaffected by the bound",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestHandshakeBoundPrompt (still serving after the bound), TestHandshakeBoundEarlyEOF and TestHandshakeBoundOrderings. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:47.247572+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "An accepted answer exits 0 with no output",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestWrongNonce (final answer) and TestLaunchReadinessKeepsChallengePrivate. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:48.888751+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "A stale answer exits 2 with channel_answer_stale and its next step",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestWrongNonce; vector attach-answer-stale passed. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:50.555001+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "An answer after confirmation exits 0 with the already-confirmed note and does not disturb the channel",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestConfirmedListenerIgnoresLaterAnswers. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:52.201689+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "An answer no listener takes returns channel_answer_not_consumed within the 2 s deadline",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestCandidateCommand, TestAnswerLockDeadline, TestAnswerFinalLockDeadline and TestAnswerOverdueWithdrawal; vector attach-answer-not-consumed passed. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:53.863264+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "The listener's comparison rules are unchanged: only equality confirms and compared answers are removed",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake TestWrongNonce and TestConfirmedListenerIgnoresLaterAnswers; vector attach-wrong-nonce passed. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:55.490801+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-010",
+      "description": "The slice-1 contract states the bound, outcomes, codes and next steps, with one freeze row",
+      "proof_type": "automated_test",
+      "evidence": "docs/design/slice-1-contracts/surfaces.md steps 3 and 6 and freeze row D106; contract-test validate reports errors=0; internal/contracttest/gates passes. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:57.191684+00:00",
+      "notes": ""
+    },
+    {
+      "criterion_id": "FR-011",
+      "description": "The installed skill tells the seat to act on the reported outcome",
+      "proof_type": "automated_test",
+      "evidence": "internal/install/skills/agent-bus/claude.md; internal/cli TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:58.889569+00:00",
+      "notes": ""
+    }
+  ],
+  "negative_invariants": []
+}
