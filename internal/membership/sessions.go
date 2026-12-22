@@ -249,13 +249,13 @@ func (s *Service) Authorize(tx *storage.Tx, sessionID string, now time.Time, kin
 		}
 		wrote = true
 	case r.State == "away" || r.State == "gone":
-		return empty, wrote, expiredSession().Committing()
+		return empty, wrote, expiredSession(r.ConversationRef).Committing()
 	default:
 		// A departed session gets the answer its join would (D109): the join
 		// command when it can still resume, else the resume decision's refusal.
 		refusal, err := s.resumeDecision(tx, r, now)
 		if err == nil && refusal == nil {
-			refusal = expiredSession().Committing()
+			refusal = expiredSession(r.ConversationRef).Committing()
 		}
 		if err != nil {
 			return empty, wrote, err
@@ -281,8 +281,9 @@ func (s *Service) EffectiveSession(tx *storage.Tx, id string, now time.Time) (co
 	return view, true, err
 }
 
-func expiredSession() *contract.Refusal {
-	refusal := contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join")
+// The join command names the session's own conversation, so it runs as returned (agent-bus#258).
+func expiredSession(conversation string) *contract.Refusal {
+	refusal := contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join --conversation " + conversation)
 	refusal.Header.Set("WWW-Authenticate", "Bearer")
 	return refusal
 }

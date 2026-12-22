@@ -156,7 +156,7 @@ File `vectors/seat-pipeline.json`.
 | `seat-cli-interrupt-control` | The shared CLI cancellation path emits interrupted before any request |
 | `seat-http-retry-key-conflict` | The same key with a different intent is refused |
 | `seat-status-not-member` | Seat status refuses a session without current membership |
-| `seat-status-session-expired` | Past the away hold, seat status refuses a gone session's bearer with the join command naming its conversation. Expected red until WP09 (command). |
+| `seat-status-session-expired` | Past the away hold, seat status refuses a gone session's bearer with the join command naming its conversation. |
 | `seat-cli-probe-unknown` | Seat status preserves could_not_check as an uncertain result |
 
 ## Fixtures

@@ -212,7 +212,9 @@ func TestAuthorizeReturnsAwaySessionInPlace(t *testing.T) {
 			}
 			return err
 		}), contract.CodeSessionExpired, true)
-		if r.Header.Get("WWW-Authenticate") != "Bearer" {
+		// The join command runs as returned: it names the session's own
+		// conversation (agent-bus#258; parsed by cli TestReturnedCommandsParse).
+		if r.Header.Get("WWW-Authenticate") != "Bearer" || r.Command != "agent-bus session join --conversation example-conversation" {
 			t.Fatalf("refusal = %#v", r)
 		}
 	}

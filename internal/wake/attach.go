@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -107,9 +108,9 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	workers.Go(func() {
 		select {
 		case <-peer.ready:
-			if code := s.run(ctx); code != "" {
+			if end := s.run(ctx); end.code != "" {
 				exitOnce.Do(func() {
-					reportTerminal(ctx, peer, &log, code, second)
+					reportTerminal(ctx, peer, &log, end, second)
 					cancel()
 					result <- 2
 				})
@@ -164,12 +165,33 @@ func attachArgs(args []string) (conversation, launch, nonce string, valid bool) 
 // that stopped reading stdout cannot hold attach open.
 const terminalNoticeSeconds = 10
 
+// terminal is why attach stops: the code and, when a bus refusal named one,
+// its next-step command, which wake carries unchanged and never builds (K-11).
+type terminal struct {
+	code    contract.Code
+	command string
+}
+
+// stopped is the terminal value of one call's outcome. The CLI's own attempt
+// replay command is not the bus's command and is left out.
+func stopped(reply cli.Reply, err error) terminal {
+	if strings.Contains(reply.Command, " --attempt ") {
+		reply.Command = ""
+	}
+	return terminal{codeOf(reply, err), reply.Command}
+}
+
 // reportTerminal sends the D100 terminal report: one final channel
 // notification with the catalogue code, message and next step, then the same
-// text on stderr. The supervisor runs only after the MCP handshake, so the
-// channel is ready here. A failed notification leaves the stderr line.
-func reportTerminal(ctx context.Context, peer mcpPeer, log *diagnostic, code contract.Code, second time.Duration) {
-	message, next := contract.Message(code), contract.NextStepText(code)
+// text on stderr. The next step is the bus's command when the refusal carried
+// one, else the catalogue text. The supervisor runs only after the MCP
+// handshake, so the channel is ready here. A failed notification leaves the
+// stderr line.
+func reportTerminal(ctx context.Context, peer mcpPeer, log *diagnostic, end terminal, second time.Duration) {
+	code, message, next := end.code, contract.Message(end.code), contract.NextStepText(end.code)
+	if end.command != "" {
+		next = end.command
+	}
 	text := string(code) + ": " + message + " Next: " + next
 	ctx, cancel := context.WithTimeout(ctx, terminalNoticeSeconds*second)
 	defer cancel()

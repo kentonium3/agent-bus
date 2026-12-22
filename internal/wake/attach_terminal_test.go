@@ -105,6 +105,71 @@ func TestAttachTerminalReport(t *testing.T) {
 	})
 }
 
+// retiredCommand is the enrol command a session_retired refusal carries (A-6).
+const retiredCommand = "agent-bus enroll advance --conversation " + conversation + " --project example --role worker"
+
+func sessionRetired() *contract.Refusal {
+	return contract.Refuse(contract.CodeNotMember).WithData(object{"reason": "session_retired"}).WithCommand(retiredCommand)
+}
+
+// Risk guarded (FR-012, K-11, quickstart row 19): attach stops on a refusal
+// and shows the catalogue's general next step instead of the exact command the
+// bus returned, so the agent has to work the command out. The command must
+// arrive unchanged from the attach-time refresh and from the running
+// heartbeat and poll workers, on the channel and on stderr.
+func TestAttachTerminalReportCarriesCommand(t *testing.T) {
+	for _, source := range []string{"attach", "heartbeat", "poll"} {
+		t.Run(source, func(t *testing.T) {
+			f := startBus(t, true)
+			f.policy(2, 4)
+			var refreshes atomic.Int32
+			f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+				switch {
+				case req.Operation == "session.refresh" && (source == "attach" || source == "heartbeat" && refreshes.Add(1) > 1),
+					req.Operation == "message.read" && source == "poll":
+					f.refuse(w, req, sessionRetired())
+				default:
+					f.normal(w, r, req)
+				}
+			})
+			p := f.startPeer(t, 40*time.Millisecond)
+			p.handshake()
+			if source != "attach" {
+				confirmation(t, p.next()) // the binding was live before the refusal
+			}
+			message := contract.Message(contract.CodeNotMember)
+			line := "agent-bus: not_member: " + message + " Next: " + retiredCommand
+			want := object{"code": "not_member", "message": message, "next_step": retiredCommand}
+			if msg := p.next(); msg.Params.Content != line || !reflect.DeepEqual(msg.Params.Meta, want) {
+				t.Fatalf("final notification did not carry the bus's command: %q %v", msg.Params.Content, msg.Params.Meta)
+			}
+			if stderr := p.finish(2, f); !strings.Contains(stderr, line+"\n") {
+				t.Fatalf("stderr did not carry the bus's command: %q", stderr)
+			}
+		})
+	}
+}
+
+// Risk guarded (FR-011, D-6 and analyze F5, quickstart row 5): a seat the bus
+// returned from away in place is treated as lost, so wake joins again or sends
+// a second confirmation prompt. To wake an in-place return is an ordinary
+// heartbeat: it must send no join and no prompt. The resume half (a heartbeat
+// answered session_expired joins again with one prompt) is owned by
+// TestAttendedRejoinsKeepOnePrompt.
+func TestAwayReturnHeartbeatSendsNoJoin(t *testing.T) {
+	f := startBus(t, true)
+	f.policy(1, 1)
+	p := f.startPeer(t, 50*time.Millisecond)
+	p.handshake()
+	confirmation(t, p.next())
+	f.await("session.refresh", "", 4) // the lapse and the in-place return fall between heartbeats
+	p.quiet(p.quietWindow())
+	p.input.Close()
+	if stderr := p.finish(0, f); len(f.requestsFor("session.join", "")) != 0 || strings.Contains(stderr, " Next: ") {
+		t.Fatalf("an in-place return joined again or stopped attach: %q", stderr)
+	}
+}
+
 // stallingStdout passes the first write (the initialize answer) to the peer
 // and then blocks every later write until released: a provider that stopped
 // reading a full stdout pipe.
@@ -194,7 +259,7 @@ func TestSavedReceiptStalledNotice(t *testing.T) {
 			log: &diagnostic{out: &log}, peer: mcpPeer{out: make(chan outputLine)}}
 		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
 		defer cancel()
-		if code := s.run(ctx); code != contract.CodeAcknowledgementRequired || ctx.Err() != nil ||
+		if code := s.run(ctx).code; code != contract.CodeAcknowledgementRequired || ctx.Err() != nil ||
 			!strings.Contains(log.String(), continuityCommand(scopedIntent, digest)) {
 			t.Fatalf("code %q, context %v, diagnostics %q", code, ctx.Err(), log.String())
 		}

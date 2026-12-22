@@ -105,6 +105,27 @@ func TestRestartedAttachRecoversCancelledJoin(t *testing.T) {
 	}
 }
 
+// Risk guarded (K-11, Directive 6): a cancelled join ends attach with wake's
+// own "Run session join" prose, which is not a runnable command. The bus's
+// command leaves join unchanged for the terminal report, and wake adds none.
+func TestCancelledJoinKeepsBusCommand(t *testing.T) {
+	local, _, _ := startLocal(t)
+	const command = "agent-bus session join --conversation " + conversation
+	var stderr bytes.Buffer
+	s := supervisor{local: local, conversation: conversation, second: time.Millisecond,
+		log: &diagnostic{out: &stderr}, client: wakeTestClient{
+			call: func(context.Context, cli.Request) (cli.Reply, error) {
+				reply, err := fakeJoinReply(contract.CodeStateConflict, object{"intent": intentFixture(intentID, "cancelled", nil)})
+				reply.Command = command
+				return reply, err
+			},
+		}}
+	_, reply, _, _ := s.join(t.Context(), cli.Conversation{Intent: intentID})
+	if reply.Code != contract.CodeStateConflict || reply.Command != command || strings.Contains(stderr.String(), "session join") {
+		t.Fatalf("cancelled join = %s, command %q, stderr %q", reply.Code, reply.Command, &stderr)
+	}
+}
+
 func TestAttachPollsOffer(t *testing.T) {
 	const answer = "agent-bus session join --conversation " + conversation + " --from-intent " + intentID + " --choice "
 	const accept, decline = answer + "accept_offer", answer + "decline_offer"
@@ -624,8 +645,10 @@ func TestRotationReplayOnRestart(t *testing.T) {
 				}
 				p.input.Close()
 				p.finish(0, f)
+				// The refused replay carries only the CLI's attempt command, which
+				// is not the bus's: the report keeps the catalogue next step (K-11).
 			} else if got := p.finish(2, f); !strings.Contains(got, terminalLine(contract.CodeUnauthenticated)+"\n") {
-				t.Fatal("refused replay did not report its code")
+				t.Fatalf("refused replay did not report its code: %q", got)
 			}
 			got := f.snapshot()
 			if len(got) < 3 {
@@ -734,7 +757,7 @@ func TestHandoverRecoveryOnStartup(t *testing.T) {
 				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: &log}}
 			done := make(chan contract.Code, 1)
 			go func() {
-				done <- s.live(ctx, sessionView{ID: sessionID, launch: testLaunch}, intervals{heartbeat: time.Hour}, "")
+				done <- s.live(ctx, sessionView{ID: sessionID, launch: testLaunch}, intervals{heartbeat: time.Hour}, "").code
 			}()
 			if tc.startupCode == contract.CodeOK {
 				close(awaitEvent(t, wait, s.peer.out, "confirmation notice").written)
@@ -913,6 +936,9 @@ func joinedWithExpiry(heartbeat, observation int) object {
 // operator's answer to the first one no longer confirms (FR-008, NFR-001,
 // SC-005, AD-9). A stale continuity rejoin must also resume without an
 // acknowledgement wait or an implicit acknowledgement (FR-002, AD-4, D97).
+// This is also the resume half of FR-011 (D-6, analyze F5): a heartbeat
+// answered session_expired, for a gone or a resumable rule-retired session,
+// drives the continuity join and carries on with no new prompt.
 func TestAttendedRejoinsKeepOnePrompt(t *testing.T) {
 	const cycles = 10
 	f := startBus(t, true)
@@ -922,7 +948,9 @@ func TestAttendedRejoinsKeepOnePrompt(t *testing.T) {
 		switch req.Operation {
 		case "session.refresh":
 			if refreshes.Add(1) > 1 && joins.Load() < cycles {
-				f.reply(w, req, contract.CodeSessionExpired, nil)
+				// The bus's join command (D109) is followed, not reported:
+				// the command passes through only when attach stops.
+				f.refuse(w, req, contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join --conversation "+conversation))
 				return
 			}
 			f.reply(w, req, contract.CodeOK, object{"session": sessionFixture(), "expiry": policyFixture(1, 1)})
@@ -959,7 +987,9 @@ func TestAttendedRejoinsKeepOnePrompt(t *testing.T) {
 	f.await("observation.report", "wake_readiness", 1)
 	p.quiet(window)
 	p.input.Close()
-	p.finish(0, f)
+	if stderr := p.finish(0, f); strings.Contains(stderr, " Next: ") || strings.Contains(p.stdout.String(), `"next_step"`) {
+		t.Fatal("a recovered session_expired took the terminal path")
+	}
 	if len(f.requestsFor("governance.acknowledge", "")) != 0 {
 		t.Fatal("a stale continuity rejoin sent an acknowledgement")
 	}

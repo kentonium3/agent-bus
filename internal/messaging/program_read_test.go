@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -89,4 +90,21 @@ func TestHeldProgramReadScansOnlyNewer(t *testing.T) {
 	if refusal == nil || refusal.Code != contract.CodeNotMember || refusal.Data != nil || result.Data != nil || *held != before {
 		t.Fatalf("revoked snapshot = %+v, %v, scan %+v, want not_member without data or a scan", result, err, held)
 	}
+}
+
+// Risk (agent-bus#258): a program read that finds the caller's lease lapsed
+// returns a join command that does not parse, or names a conversation the
+// caller does not own. The command carries the session's own conversation.
+func TestProgramReadExpiredNamesConversation(t *testing.T) {
+	f := newProgramAccessFixture(t)
+	f.view(func(tx *storage.Tx) error {
+		_, err := f.service.programRead(&op.Call{Tx: tx, Now: exampleTime.Add(time.Hour), Principal: principal(leadID),
+			Query: map[string]string{"program": f.policy.ID}})
+		refusal, _ := errors.AsType[*contract.Refusal](err)
+		if refusal == nil || refusal.Code != contract.CodeSessionExpired || refusal.Header.Get("WWW-Authenticate") != "Bearer" ||
+			refusal.Command != "agent-bus session join --conversation example-conversation" {
+			t.Fatalf("expired program read = %#v, %v", refusal, err)
+		}
+		return nil
+	})
 }

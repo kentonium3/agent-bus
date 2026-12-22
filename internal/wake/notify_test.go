@@ -209,7 +209,7 @@ func TestWakeStatusMembershipFailureEndsPoll(t *testing.T) {
 				}
 			}}
 			s := supervisor{client: client, peer: mcpPeer{out: make(chan outputLine)}}
-			failures := make(chan contract.Code, 1)
+			failures := make(chan terminal, 1)
 			ctx, cancel := testContext(t, t.Context())
 			defer cancel()
 			s.poll(ctx, sessionView{ID: sessionID}, intervals{heartbeat: 20 * time.Millisecond}, failures, &preferenceCache{
@@ -217,8 +217,8 @@ func TestWakeStatusMembershipFailureEndsPoll(t *testing.T) {
 			})
 			select {
 			case got := <-failures:
-				if got != code {
-					t.Fatalf("poll ended with %s, want %s", got, code)
+				if got.code != code {
+					t.Fatalf("poll ended with %s, want %s", got.code, code)
 				}
 			default:
 				t.Fatal("poll did not report the membership failure")

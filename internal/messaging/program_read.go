@@ -40,7 +40,13 @@ func (s *Service) programRead(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	if !eligible {
-		refusal := contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join")
+		// The join command names the caller's own conversation (agent-bus#258); none is guessed.
+		refusal := contract.Refuse(contract.CodeSessionExpired)
+		if view, found, err := s.deps.Members.Session(c.Tx, session); err != nil {
+			return contract.Result{}, err
+		} else if found {
+			refusal.WithCommand("agent-bus session join --conversation " + view.ConversationRef)
+		}
 		refusal.Header.Set("WWW-Authenticate", "Bearer")
 		return contract.Result{}, refusal
 	}

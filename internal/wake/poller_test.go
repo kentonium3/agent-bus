@@ -297,13 +297,13 @@ func TestProgramWakeSkipsDeliveryWithoutPendingRecheck(t *testing.T) {
 			tools := &channelTools{}
 			s := supervisor{client: client, conversation: conversation, peer: mcpPeer{out: make(chan outputLine), tools: tools}}
 			presented := make(map[string]bool)
-			candidates, _, _, code := s.readInbox(ctx, presented)
-			if code != contract.CodeOK || len(candidates) != 1 {
-				t.Fatalf("inbox returned %d candidates with code %s", len(candidates), code)
+			candidates, _, _, end := s.readInbox(ctx, presented)
+			if end.code != contract.CodeOK || len(candidates) != 1 {
+				t.Fatalf("inbox returned %d candidates with code %s", len(candidates), end.code)
 			}
 			w := startWorker(ctx, func(ctx context.Context) {
-				if notified, code, complete := s.notifyPending(ctx, sessionID, candidates, nil, presented, ""); notified || code != contract.CodeOK || !complete {
-					t.Errorf("recheck yielded notified=%t, code=%s, complete=%t", notified, code, complete)
+				if notified, end, complete := s.notifyPending(ctx, sessionID, candidates, nil, presented, ""); notified || end.code != contract.CodeOK || !complete {
+					t.Errorf("recheck yielded notified=%t, code=%s, complete=%t", notified, end.code, complete)
 				}
 			})
 			defer w.stop()
@@ -349,7 +349,7 @@ func TestProgramWakeRecheckFailure(t *testing.T) {
 			ctx, cancel := testContext(t, t.Context())
 			defer cancel()
 			retrying, recovered := make(chan struct{}), make(chan struct{})
-			failures := make(chan contract.Code)
+			failures := make(chan terminal)
 			var reads int
 			client := wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
 				switch req.Operation {
@@ -404,8 +404,8 @@ func TestProgramWakeRecheckFailure(t *testing.T) {
 				if meta["delivery"] != deliveryID {
 					t.Fatalf("recovered poll emitted unexpected notification metadata %v", meta)
 				}
-			case code := <-failures:
-				if code != contract.CodeNotMember || code != tc.code {
+			case end := <-failures:
+				if code := end.code; code != contract.CodeNotMember || code != tc.code {
 					t.Fatalf("unexpected session failure %s for %s", code, tc.name)
 				}
 				awaitEvent(t, ctx, w.done, "poller exit after session refusal")
@@ -596,7 +596,7 @@ func TestHoldLeavesDeliveryPending(t *testing.T) {
 	preferences := preferenceCache{last: notifyPreferences{Wake: "on"}}
 	w := startWorker(ctx, func(ctx context.Context) {
 		s.poll(ctx, sessionView{ID: sessionID, Seat: &seat, launch: testLaunch},
-			intervals{time.Millisecond, time.Second, 1}, make(chan contract.Code), &preferences)
+			intervals{time.Millisecond, time.Second, 1}, make(chan terminal), &preferences)
 	})
 	defer w.stop()
 	scoped := func(hold json.RawMessage) cli.Reply {

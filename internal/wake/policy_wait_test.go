@@ -30,7 +30,7 @@ func TestAttachPolicyWait(t *testing.T) {
 			policy := object{"digest": digest, "policy": object{"schema_version": 1, "project": "example",
 				"expiry": policyFixture(2, 4), "role": object{"role": "worker", "instructions": instructionsText,
 					"limit": 2, "capacity": 1, "needs_approval": false, "grants": []string{"observe", "wake"}}}}
-			waiting := joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, []object{}, policy, nil)
+			waiting := joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, acknowledgementFixture(scopedIntent), policy, nil)
 			rotated := sessionFixture()
 			rotated["incarnation"] = 2
 			type savedReceipt struct {
@@ -255,7 +255,10 @@ func continuityWaiting(t *testing.T, deadline time.Time, digest string) cli.Repl
 	t.Helper()
 	policy := object{"digest": digest, "policy": object{"project": "example",
 		"role": object{"role": "worker", "instructions": instructionsText}}}
-	data := joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, nil, policy, nil)
+	// The bus returns the acknowledgement choice; wake prints its command.
+	choices := acknowledgementFixture(scopedIntent)
+	choices[0]["command"] = "agent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + digest
+	data := joinFixture(scopedIntent, "awaiting_acknowledgement", scopeFixture, choices, policy, nil)
 	data["intent"].(object)["deadline"] = contract.FormatTime(deadline)
 	return continuityReply(t, contract.CodeOK, data)
 }
@@ -343,7 +346,7 @@ func TestContinuityTerminalOutcomes(t *testing.T) {
 					defer close(writerDone)
 					s.peer.write(ctx, io.Discard, func(int) { cancel() })
 				}()
-				code := s.run(ctx)
+				code := s.run(ctx).code
 				if code != test.want || binds != 1 || !strings.Contains(log.String(), test.diagnostic) ||
 					strings.Count(log.String(), "agent-bus governance acknowledge --conversation ") != 2 {
 					t.Fatalf("code %s, binds %d, diagnostics %s", code, binds, log.String())
@@ -449,7 +452,7 @@ func TestContinuityResumesOnOriginalBinding(t *testing.T) {
 					log:  &diagnostic{out: &stderr},
 					peer: mcpPeer{out: make(chan outputLine), tools: &channelTools{client: recorder, conversation: conversation}}}
 				done := make(chan contract.Code, 1)
-				go func() { done <- s.run(ctx) }()
+				go func() { done <- s.run(ctx).code }()
 				var digests []string
 				for {
 					select {

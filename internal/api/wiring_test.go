@@ -92,7 +92,7 @@ func AssertSessionAuthorizationUsesClock(t *testing.T, cfg Config, advance func(
 		t.Fatal(err)
 	}
 	read := respond(f.h, request(http.MethodGet, "/v1/message/read", "", bearer))
-	assertRefusal(t, read, "message.read", contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join"))
+	assertRefusal(t, read, "message.read", contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join --conversation example-managed-clock-session"))
 }
 
 func (f wiringFixture) post(path, bearer, key string, body map[string]any) *httptest.ResponseRecorder {
