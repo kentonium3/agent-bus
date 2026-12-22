@@ -101,11 +101,11 @@ func (c *Client) replay(
 		return Reply{}, contract.Refuse(contract.CodeInsecureEndpoint)
 	}
 	if !run.matchesMembership() {
-		reply := localReply(
-			a.Operation,
-			contract.Refuse(contract.CodeNotMember).WithData(map[string]string{"reason": "membership_changed"}),
-		)
-		return withAttempt(reply, cmd, a.Ref, true), c.record(&a, "pending_reconciliation")
+		// The operator reconciles this attempt, so the reply names it and offers no command (D111).
+		refusal := contract.Refuse(contract.CodeNotMember).WithData(map[string]string{"reason": "membership_changed", "actor": "operator"})
+		reply := localReply(a.Operation, refusal)
+		reply.Attempt, reply.Raw = jsonValue(a.Ref), contract.RefusalEnvelope(a.Operation, refusal, a.Ref)
+		return reply, c.record(&a, "pending_reconciliation")
 	}
 	if err != nil {
 		return Reply{}, err

@@ -340,7 +340,7 @@ func (t *channelTools) replyToBus(ctx context.Context, args map[string]any) (cli
 	id := args["decision_id"].(string)
 	invalid := contract.Refuse(contract.CodeReplyTargetInvalid)
 	if !strings.HasPrefix(id, "program:") {
-		return cli.Reply{}, invalid.WithCommand("agent-bus message reply")
+		return cli.Reply{}, invalid.WithCommand(contract.ReplyCommand(t.conversation))
 	}
 	t.mu.Lock()
 	target := t.replies[id]

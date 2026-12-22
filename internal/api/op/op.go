@@ -109,6 +109,9 @@ type Op struct {
 	Shape      *contract.Shape
 	WriteQuery *contract.Shape
 	Handle     func(c *Call) (contract.Result, error)
+	// Explain completes a refusal that decoding raised, once the caller is
+	// authorized. It only reads: no write and no lease renewal.
+	Explain func(c *Call, refusal *contract.Refusal) error
 	// Outside runs after the authorizing read closes. Call.Tx is nil.
 	Outside func(c *Call) (contract.Result, error)
 	Replay  func(c *Call, saved contract.Result) (contract.Result, error)

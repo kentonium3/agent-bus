@@ -569,9 +569,12 @@ is live at a later republication, the same comparison applies. Exception expiry
 alone sends no message. A different effective digest can qualify for a notice
 at the next republication even if the session is already marked stale.
 The subject is `Instructions changed`. The body is
-`The instructions for <scope> changed (digest <digest>).
-Run "agent-bus governance inspect" to read them, then acknowledge with
-"agent-bus governance acknowledge".` Existing leases and deliveries are kept.
+`The instructions for project changed (digest <D>). Run "agent-bus governance
+inspect --conversation <C>" to read them, then acknowledge the digest that
+inspect shows.` on one line, with the effective digest and the recipient's
+conversation reference filled in. It carries no acknowledge command (D111). The
+[program notice](#program-messages) keeps its own text. Existing leases and
+deliveries are kept.
 
 **`project.configure`** (operator). `action: create` creates the project with
 `enabled: true`. An existing project is `unchanged`.
@@ -966,7 +969,7 @@ Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, f
 
 0. **Scope check (F-05).** Read `ReadConversation(C)`. If `--project` or `--role` is given and differs from the session's scope or from a pending entry's scope (a scoped intent), refuse with `state_conflict`. `next_step.command` is `agent-bus enroll advance --conversation C` without the scope flags. Nothing is sent. A pending unscoped (menu) entry matches any requested scope.
 1. **Session present:** no join write. Read `wake.status --conversation C` and return `channel` or `ready`.
-2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. If one exists, replay it with `ReplayAttempt` before sending any join or new acknowledgement. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, go to step 1. A definite refusal settles the attempt, and the run continues at step 3.
+2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. Only a first-join acknowledgement qualifies (D111). One that belongs to an earlier session is skipped before the newest is chosen, and is left for the operator: its journal scope names a session, it has a continuity predecessor file (one that can't be read counts), or the pending join candidate for its intent replaces a session. One with no candidate left for its intent is skipped too. If one exists, replay it with `ReplayAttempt` before sending any join or new acknowledgement. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, the replay settles the attempt, as in the attempt row "Re-run with `--attempt` and the server returns `ok`" of [`state-machines.md`](../state-machines.md); go to step 1. A definite refusal settles the attempt, unless it has gained one of those marks since it was chosen, and the run continues at step 3.
 3. **No pending entry:** send the **unscoped** first join `EnrollJoin(C, nil, "")`. This is the same request attach's first join sends. It is never scoped, even when `--project` and `--role` are both given (F-04). Under the bearer-store lock, `prepareSecret` reuses an existing unscoped entry's prospective bearer for `C`. So whichever of attach and `enroll advance` prepares second carries the same bearer hash, and the server returns the existing pending menu intent for that hash.
 4. **Pending entry and its intent:** send the pinned read. **Pending entry with no intent** (lost reply): re-send `EnrollJoin` with the entry's scope, which reuses its bearer.
 5. Loop while the boundary is automatic (at most 5 requests per run):
@@ -1069,7 +1072,9 @@ An already retired session returns `unchanged` with `effects` `[]` before
 the comparison. Otherwise, inside the removal transaction the server
 recomputes the preview. A different digest returns `approval_stale` with
 command `agent-bus session remove --session <id> --dry-run` and changes
-nothing. A successful removal retires the session (record kept), revokes its
+nothing. For a session caller the command names its own conversation, so the
+preview runs as that caller and not as the operator: `agent-bus session remove
+--conversation <C> --session <id> --dry-run` (D111). A successful removal retires the session (record kept), revokes its
 bearer, keeps its mail and moves every delivery it holds `leased` to
 `stalled`, in one transaction. `effects`, in this order: `session_record`
 (`will_apply`, then `applied`), `access` (`will_apply`, then `applied`),
@@ -1119,12 +1124,23 @@ rule (D102).
 
 ## Messages
 
+**Returned commands (D111).** A `next_step.command` named in this section
+carries every required option. `<C>` is the caller's conversation reference,
+and ids are the ones the refusal is about. A value that only the caller can
+choose is one of four placeholders, always in single quotes: `'<outcome>'`,
+`'<assignee>'`, `'<subject>'` and `'<message>'`. The caller replaces each with
+one quoted argument. A command never contains the caller's subject or body.
+
 **Kinds in a project conversation.** `message send` takes `question`,
 `progress` and `blocker`; `blocked` is accepted as `blocker` with warning
 `kind_synonym`. `request` is refused `request_invalid` with `data`
 `{"pointer": "/kind", "reason": "kind_not_allowed", "valid_kinds":
-["question", "progress", "blocker"]}` and command `agent-bus work assign`;
-`reply` and `response` the same with command `agent-bus message reply`;
+["question", "progress", "blocker"]}` and command `agent-bus work assign
+--conversation <C> --assignee <S> --subject '<subject>' --body-file -` (`<S>`
+is the addressed session when `to` is exactly one session id that names
+another current session in the caller's project, and `'<assignee>'` otherwise);
+`reply` and `response` the same with command `agent-bus message reply
+--conversation <C> --reply-to '<message>' --body-file -`;
 `note`, `proposal`, `decision`, `alert` and `instruction_changed` the same
 with command null. A kind outside the request schema's list is a decoding
 error: pointer `/kind`, reason `format`, no `valid_kinds`.
@@ -1171,7 +1187,9 @@ to a later slice (OI-55).
 
 **`message.reply`** (grant `respond`). `reply_to` must name a message the
 caller holds a delivery of, that is not a work request and not an alert; a
-work request is `reply_target_invalid` with command `agent-bus work finish`.
+work request addressed to the caller is `reply_target_invalid` with command
+`agent-bus work finish --conversation <C> --request <M> --outcome '<outcome>'
+--body-file -`, naming that request.
 Choosing between the two commands is the caller's responsibility (OI-54,
 accepted). Other invalid targets are `reply_target_invalid` with command null.
 The reply has kind `reply`, `to` `[<original sender's session>]`, `subject`
@@ -1195,7 +1213,8 @@ renewal](#expiry-rules-and-timing)). `scope`: origin, project, session.
 
 **`message.ack`.** Every named delivery must be the caller's: an unknown or
 another session's delivery is `not_found`, and nothing changes. A work request
-is `state_conflict` with command `agent-bus work begin`. Each `pending`
+is `state_conflict` with command `agent-bus work begin --conversation <C>
+--delivery <D>`, naming the delivery that caused the refusal. Each `pending`
 delivery becomes `acknowledged` (`applied`); an already acknowledged one is
 `kept`. `cursor`, when given, raises the caller's cursor and never lowers it.
 `unchanged` when nothing was applied and the cursor did not rise. `effects`
@@ -1311,14 +1330,20 @@ Use `message.send` with `program` to publish a `question`, `blocker`, `note`,
 `blocker` and `note`, respectively, with a `kind_synonym` warning. Publish
 a `reply` through `message reply`. A program send of kind `request` returns
 `request_invalid` with `reason: kind_not_allowed`, the five allowed kinds
-and `agent-bus work assign` in `next_step.command`. Program messages create
+and `agent-bus work assign --conversation <C> --assignee '<assignee>'
+--subject '<subject>' --body-file -` in `next_step.command`. Program messages create
 and discharge no work obligations.
 
 **Addresses.** Project sends require `to`, preserve the session-id and
 `role:<role>` grammar, and refuse literal repeats with `duplicate_item`.
 A project send naming `program:<id>` returns `request_invalid` with
-`reason: program_address` and `agent-bus message send --program <id>` in
-`next_step.command`. Other qualified entries in a project send return
+`reason: program_address`. Its `next_step.command` depends on the send
+(D111). With `relates_to` it is null, because a program send would show the
+related message to the whole program. For a kind or alias that a program can
+publish it is `agent-bus message send --conversation <C> --program <id>
+--kind <K> --body-file -`, with the kind as sent and no other address. For
+`request`, `reply` and `response` it is the wrong-kind command under
+[Messages](#messages). Otherwise it is null. Other qualified entries in a project send return
 `request_invalid` with `reason: format`.
 
 Program sends accept session ids and only the qualified roles
@@ -1942,7 +1967,8 @@ with the stated types (members it does not know are allowed, so a later
 additive field never breaks an older client). An `ok` that fails this is
 treated as a reply that is not a valid envelope: for a write, `outcome_unknown`
 with the attempt kept; for a read, `response_invalid`. Exit code: 0 for `ok` and `unchanged`, 2 for `refused`,
-3 for `uncertain`, 1 only when stdout cannot be written.
+3 for `uncertain`, 1 only when stdout cannot be written. Without `--json`, a
+reply that has an `attempt` and a null command prints the attempt id (D111).
 
 **Attempts** (every keyed command). Before sending, the CLI writes an attempt
 record (`urn:agent-bus:contract:local.attempt:1`) to
@@ -1987,8 +2013,9 @@ checks that the conversation's current session entry has the attempt's
 `project` and `session`. A rejoin with continuity keeps both, so its retry
 goes ahead. Any other session (a new membership after a leave, removal or
 retirement, in this project or another) is `not_member` (exit 2) with `data`
-`{"reason": "membership_changed"}`, `attempt`, and command `agent-bus
-<command path> --attempt <attempt> --discard`; nothing is sent, so a lost
+`{"reason": "membership_changed", "actor": "operator"}`, `attempt`, and
+command null (D111). The operator reconciles the attempt, which is kept
+(`pending_reconciliation`); nothing is sent, so a lost
 request is never executed, and a saved receipt never released, under another
 membership. The server's session-id retry scope enforces the second half
 independently.
@@ -2006,7 +2033,8 @@ return `credential_missing` (exit 2), retain the attempt, and send nothing
 `--attempt` with `--retry-key-file` is `usage_invalid`. A result that is `ok`
 settles the attempt. Any other result keeps it (`pending_reconciliation`):
 the envelope gets `attempt` and command `agent-bus <command path> --attempt
-<attempt>`, with the code's catalogue text unchanged. `--attempt A --discard`
+<attempt>`, with the code's catalogue text unchanged. The membership-binding
+refusal above is the one exception: its command is null. `--attempt A --discard`
 removes the record and returns `ok` with `data` `{"attempt": A, "effects":
 [{"kind": "attempt", "target": A, "result": "applied"}]}`; nothing is sent.
 
@@ -2307,9 +2335,11 @@ machine and one client profile; it does not stop other CLI commands for `C`
    process has yet to hint, it sends the provider one notification
    `{"jsonrpc": "2.0", "method":
    "notifications/claude/channel", "params": {"content": "agent-bus: new
-   deliveries are pending; run agent-bus message read.", "meta":
+   deliveries are pending; run agent-bus message read --conversation <C>", "meta":
    {"deliveries": "<delivery ids>"}}}`, with the delivery IDs in hint order, joined by
-   `,` with no spaces; never empty. Every channel notification's meta values
+   `,` with no spaces; never empty. `<C>` is attach's conversation reference,
+   and the first line of the content ends with it, with no closing full stop
+   (D111). Stale-instruction reminder lines can follow it (below). Every channel notification's meta values
    are strings and its keys are identifiers (letters, digits, underscore), per
    the provider contract. Attach reports `observation.report` of
    `wake_notification` `notified`. When the server applies that observation,

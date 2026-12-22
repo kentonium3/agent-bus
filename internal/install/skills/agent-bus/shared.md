@@ -7,6 +7,8 @@ Keep the hat configuration selected by the launch environment. Never change or e
 
 Replace placeholders with values from the current operation. Supply the intended message body on standard input when `--body-file` is `-`.
 
+A quoted placeholder such as `'<name>'` in a returned command is a value for you to choose: replace it with one quoted argument.
+
 | Placeholder | Value |
 | --- | --- |
 | `<C>` | Conversation reference from the launch command or attach channel |
@@ -191,7 +193,7 @@ If a recipient permanently loses program access, their pending delivery remains 
 - `recipient_unknown`. Check the session ID or qualified role and use an eligible address.
 - `role_vacant`. Choose another address or wait for an eligible holder.
 - `request_invalid` with `qualified_role_required`. Use `<project>:lead` or `<project>:worker`.
-- `request_invalid` with `program_address`. Move the program ID into `--program`. Omit `--to` for a program-wide send.
+- `request_invalid` with `program_address`. Run the returned command. If there is none, don't send this message to the program.
 - `request_invalid` with `format`. Use session IDs or qualified roles, with at most 32 addresses. Use session IDs for projects named `role` or `program`.
 - `request_invalid` with `self_address`. Remove your own session ID.
 - `reply_target_invalid`. Use an accessible message from another eligible author. If your program acknowledgement went stale, inspect and acknowledge the program scope before retrying. This refusal can omit the inspection command.
@@ -209,7 +211,7 @@ agent-bus message delivery --conversation <C> --message <M> --json
 
 After a timeout, `outcome_unknown` or `interrupted`, never submit a fresh message to replace an uncertain one. Inspect delivery when you know the message ID.
 
-If attempt recovery returns `membership_changed`, preserve the attempt and stop for operator reconciliation. Do not run the offered `--discard`.
+If attempt recovery returns `membership_changed`, there is no command to run and `data.actor` is `operator`: stop and give the operator the attempt ID.
 
 If the CLI returns a replay command, use it to reuse the original intent and key. If you supplied a retry-key file on the original write, rerun the same command with that file and identical intent, including the body and addresses, only within the original session and, for a program write, the original program. You may reorder program `--to` entries and must keep every repeat (agent-bus#176). If you cannot establish the outcome or recover the attempt, stop and ask the operator.
 

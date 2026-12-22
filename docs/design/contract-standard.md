@@ -658,7 +658,9 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `session_expired`), `busy`, `uncertain` with `internal_error`, or another
   lost reply. The envelope carries the same `attempt`, and its next step is to
   re-run with `--attempt <attempt>`, after restoring access where that is the
-  cause. The caller is never told to send again with a fresh key, which could
+  cause. One exception: the CLI's own `membership_changed` refusal carries the
+  `attempt`, a null command and `data.actor` `operator`, because a re-run
+  would meet the same refusal. The operator reconciles that attempt. The caller is never told to send again with a fresh key, which could
   duplicate the original. Where a catalogue next step says "send again" and the
   envelope carries an `attempt`, it means re-running with that attempt
   reference.
@@ -755,9 +757,11 @@ above that are easiest to get wrong:
    same re-run returns the original result with `replayed: true`, exit 0, and
    the conversation holds exactly one copy of the message. After a removal
    and a new membership of the conversation, the re-run is `not_member` with
-   reason `membership_changed`, sends nothing, and offers only `--discard`. The attempt also
-   stays pending, with the same next step, when the replay meets `forbidden`,
-   `busy` or `uncertain` with `internal_error`.
+   reason `membership_changed`, sends nothing, and returns the same `attempt`,
+   a null command and `data.actor` `operator`; the attempt is kept. When the
+   replay meets `forbidden`, `busy` or `uncertain` with `internal_error`, the
+   attempt also stays pending, and the next step is the command to re-run
+   `--attempt <attempt>`.
 2. **Destructive removal, preview then result.** The preview of a forced
    session removal lists three effects: the session record `will_apply`
    (removed), the session's access `will_apply` (revoked), and its addressed

@@ -24,7 +24,7 @@ import (
 func checkHint(t *testing.T, msg peerMessage, ids ...string) {
 	t.Helper()
 	if msg.ID != nil || msg.Method != "notifications/claude/channel" ||
-		msg.Params.Content != "agent-bus: new deliveries are pending; run agent-bus message read." ||
+		msg.Params.Content != "agent-bus: new deliveries are pending; run agent-bus message read --conversation "+conversation ||
 		!reflect.DeepEqual(msg.Params.Meta, object{"deliveries": strings.Join(ids, ",")}) {
 		t.Fatal("wake hint did not match the contract")
 	}
@@ -137,7 +137,7 @@ func TestStaleWakeReminder(t *testing.T) {
 			p.handshake()
 			confirmation(t, p.next())
 			hint := p.next()
-			want := strings.Join(append([]string{"agent-bus: new deliveries are pending; run agent-bus message read."}, tc.lines...), "\n")
+			want := strings.Join(append([]string{"agent-bus: new deliveries are pending; run agent-bus message read --conversation " + conversation}, tc.lines...), "\n")
 			if hint.Params.Content != want || !reflect.DeepEqual(hint.Params.Meta, object{"deliveries": deliveryID}) {
 				t.Fatalf("wake notification %q, want %q", hint.Params.Content, want)
 			}
