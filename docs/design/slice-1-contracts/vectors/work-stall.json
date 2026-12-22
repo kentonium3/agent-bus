@@ -2451,13 +2451,7 @@
               "/data/items/0/message/to/0": "lead.session",
               "/data/items/0/message/alert/session": "worker.session",
               "/data/items/0/message/alert/away/since": "worker.lease",
-              "/data/items/0/message/alert/away/held_until": "t.ag.held",
-              "/data/items/1/message/to/0": "lead.session",
-              "/data/items/1/message/alert/delivery": "d.held",
-              "/data/items/1/message/alert/request": "m.held",
-              "/data/items/2/message/to/0": "lead.session",
-              "/data/items/2/message/alert/delivery": "d.r",
-              "/data/items/2/message/alert/request": "m.r"
+              "/data/items/0/message/alert/away/held_until": "t.ag.held"
             },
             "ignore": [
               "/data/items/0/delivery/id",
@@ -2465,17 +2459,11 @@
               "/data/items/0/message/sequence",
               "/data/items/0/message/created_at",
               "/data/items/0/message/body",
-              "/data/items/1/delivery/id",
-              "/data/items/1/message/id",
-              "/data/items/1/message/sequence",
-              "/data/items/1/message/created_at",
-              "/data/items/2/delivery/id",
-              "/data/items/2/message/id",
-              "/data/items/2/message/sequence",
-              "/data/items/2/message/created_at"
+              "/data/items/1",
+              "/data/items/2"
             ]
           },
-          "note": "At held_until the session is gone: the held claim stalls and the pending item raises assignee_gone, once each. Leased work never also raises assignee_gone."
+          "note": "At held_until the session is gone: the held claim stalls and the pending item raises assignee_gone, once each. Leased work never also raises assignee_gone. The delivery_stalled and assignee_gone alerts raised together at held_until are published in an unspecified relative order, so items 1 and 2 are not compared here; the store steps at the end assert one alert per rule and target."
         },
         {
           "http": {
@@ -3020,12 +3008,6 @@
                       "/data/items/0/message/alert/session": "worker.session",
                       "/data/items/0/message/alert/away/since": "worker.lease",
                       "/data/items/0/message/alert/away/held_until": "t.ag.held",
-                      "/data/items/1/message/to/0": "lead.session",
-                      "/data/items/1/message/alert/delivery": "d.held",
-                      "/data/items/1/message/alert/request": "m.held",
-                      "/data/items/2/message/to/0": "lead.session",
-                      "/data/items/2/message/alert/delivery": "d.r",
-                      "/data/items/2/message/alert/request": "m.r",
                       "/data/items/3/message/to/0": "lead.session",
                       "/data/items/3/message/alert/delivery": "d.r",
                       "/data/items/3/message/alert/request": "m.r",
@@ -3040,14 +3022,6 @@
                       "/data/items/0/message/sequence",
                       "/data/items/0/message/created_at",
                       "/data/items/0/message/body",
-                      "/data/items/1/delivery/id",
-                      "/data/items/1/message/id",
-                      "/data/items/1/message/sequence",
-                      "/data/items/1/message/created_at",
-                      "/data/items/2/delivery/id",
-                      "/data/items/2/message/id",
-                      "/data/items/2/message/sequence",
-                      "/data/items/2/message/created_at",
                       "/data/items/3/delivery/id",
                       "/data/items/3/message/id",
                       "/data/items/3/message/sequence",
@@ -3056,10 +3030,12 @@
                       "/data/items/4/message/id",
                       "/data/items/4/message/sequence",
                       "/data/items/4/message/created_at",
-                      "/data/items/4/message/body"
+                      "/data/items/4/message/body",
+                      "/data/items/1",
+                      "/data/items/2"
                     ]
                   },
-                  "note": "The return re-armed not_begun, which was raised while the assignee was live. The second lapse raises its own away note (away episode 2) and no further work alarm."
+                  "note": "The return re-armed not_begun, which was raised while the assignee was live. The second lapse raises its own away note (away episode 2) and no further work alarm. The delivery_stalled and assignee_gone alerts raised together at held_until are published in an unspecified relative order, so items 1 and 2 are not compared here; the store steps at the end assert one alert per rule and target."
                 }
               ]
             }
@@ -3333,12 +3309,6 @@
                       "/data/items/0/message/alert/session": "worker.session",
                       "/data/items/0/message/alert/away/since": "worker.lease",
                       "/data/items/0/message/alert/away/held_until": "t.ag.held",
-                      "/data/items/1/message/to/0": "lead.session",
-                      "/data/items/1/message/alert/delivery": "d.held",
-                      "/data/items/1/message/alert/request": "m.held",
-                      "/data/items/2/message/to/0": "lead.session",
-                      "/data/items/2/message/alert/delivery": "d.r",
-                      "/data/items/2/message/alert/request": "m.r",
                       "/data/items/3/message/to/0": "lead.session",
                       "/data/items/3/message/alert/delivery": "d.r",
                       "/data/items/3/message/alert/request": "m.r",
@@ -3356,14 +3326,6 @@
                       "/data/items/0/message/sequence",
                       "/data/items/0/message/created_at",
                       "/data/items/0/message/body",
-                      "/data/items/1/delivery/id",
-                      "/data/items/1/message/id",
-                      "/data/items/1/message/sequence",
-                      "/data/items/1/message/created_at",
-                      "/data/items/2/delivery/id",
-                      "/data/items/2/message/id",
-                      "/data/items/2/message/sequence",
-                      "/data/items/2/message/created_at",
                       "/data/items/3/delivery/id",
                       "/data/items/3/message/id",
                       "/data/items/3/message/sequence",
@@ -3376,10 +3338,12 @@
                       "/data/items/5/delivery/id",
                       "/data/items/5/message/id",
                       "/data/items/5/message/sequence",
-                      "/data/items/5/message/created_at"
+                      "/data/items/5/message/created_at",
+                      "/data/items/1",
+                      "/data/items/2"
                     ]
                   },
-                  "note": "The same assignee is gone again: exactly one new assignee_gone episode is visible; the held delivery stays stalled with no second delivery_stalled alert."
+                  "note": "The same assignee is gone again: exactly one new assignee_gone episode is visible; the held delivery stays stalled with no second delivery_stalled alert. The delivery_stalled and assignee_gone alerts raised together at held_until are published in an unspecified relative order, so items 1 and 2 are not compared here; the store steps at the end assert one alert per rule and target."
                 },
                 {
                   "http": {
@@ -3738,12 +3702,6 @@
                       "/data/items/0/message/alert/session": "worker.session",
                       "/data/items/0/message/alert/away/since": "worker.lease",
                       "/data/items/0/message/alert/away/held_until": "t.ag.held",
-                      "/data/items/1/message/to/0": "lead.session",
-                      "/data/items/1/message/alert/delivery": "d.held",
-                      "/data/items/1/message/alert/request": "m.held",
-                      "/data/items/2/message/to/0": "lead.session",
-                      "/data/items/2/message/alert/delivery": "d.r",
-                      "/data/items/2/message/alert/request": "m.r",
                       "/data/items/3/message/to/0": "lead.session",
                       "/data/items/3/message/alert/delivery": "d.r",
                       "/data/items/3/message/alert/request": "m.r",
@@ -3761,14 +3719,6 @@
                       "/data/items/0/message/sequence",
                       "/data/items/0/message/created_at",
                       "/data/items/0/message/body",
-                      "/data/items/1/delivery/id",
-                      "/data/items/1/message/id",
-                      "/data/items/1/message/sequence",
-                      "/data/items/1/message/created_at",
-                      "/data/items/2/delivery/id",
-                      "/data/items/2/message/id",
-                      "/data/items/2/message/sequence",
-                      "/data/items/2/message/created_at",
                       "/data/items/3/delivery/id",
                       "/data/items/3/message/id",
                       "/data/items/3/message/sequence",
@@ -3781,10 +3731,12 @@
                       "/data/items/5/delivery/id",
                       "/data/items/5/message/id",
                       "/data/items/5/message/sequence",
-                      "/data/items/5/message/created_at"
+                      "/data/items/5/message/created_at",
+                      "/data/items/1",
+                      "/data/items/2"
                     ]
                   },
-                  "note": "Gone to retired produces no additional alert."
+                  "note": "Gone to retired produces no additional alert. The delivery_stalled and assignee_gone alerts raised together at held_until are published in an unspecified relative order, so items 1 and 2 are not compared here; the store steps at the end assert one alert per rule and target."
                 },
                 {
                   "http": {
@@ -3877,6 +3829,207 @@
           },
           "subst": {
             "/harness/args/at": "t.ag2.retired"
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "delivery_stalled",
+              "/subject": "d-example0000000000000000055",
+              "/episode": 1
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.manager.alerts:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "example-alert",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "rule",
+                    "name": "delivery_stalled",
+                    "actor": null
+                  },
+                  "rule": "delivery_stalled",
+                  "subject": "d-example0000000000000000055",
+                  "episode": 1,
+                  "raised_at": "2000-01-01T00:00:00.000Z",
+                  "message": "m-example0000000000000000099"
+                },
+                "ignore": [
+                  "/id",
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/last_change",
+                  "/raised_at",
+                  "/message"
+                ],
+                "vars": {
+                  "/subject": "d.held"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1subject": "d.held"
+          },
+          "note": "Exactly one delivery_stalled alert, for the held item, in episode 1."
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "assignee_gone",
+              "/subject": "d-example0000000000000000055",
+              "/episode": 1
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.manager.alerts:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "example-alert",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "rule",
+                    "name": "assignee_gone",
+                    "actor": null
+                  },
+                  "rule": "assignee_gone",
+                  "subject": "d-example0000000000000000055",
+                  "episode": 1,
+                  "raised_at": "2000-01-01T00:00:00.000Z",
+                  "message": "m-example0000000000000000099"
+                },
+                "ignore": [
+                  "/id",
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/last_change",
+                  "/raised_at",
+                  "/message"
+                ],
+                "vars": {
+                  "/subject": "d.r"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1subject": "d.r"
+          },
+          "note": "One assignee_gone alert for the pending item in episode 1, from the first departure."
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "assignee_gone",
+              "/subject": "d-example0000000000000000055",
+              "/episode": 2
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.manager.alerts:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "example-alert",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "rule",
+                    "name": "assignee_gone",
+                    "actor": null
+                  },
+                  "rule": "assignee_gone",
+                  "subject": "d-example0000000000000000055",
+                  "episode": 2,
+                  "raised_at": "2000-01-01T00:00:00.000Z",
+                  "message": "m-example0000000000000000099"
+                },
+                "ignore": [
+                  "/id",
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/last_change",
+                  "/raised_at",
+                  "/message"
+                ],
+                "vars": {
+                  "/subject": "d.r"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1subject": "d.r"
+          },
+          "note": "One more in episode 2, from the second departure."
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "delivery_stalled",
+              "/subject": "d-example0000000000000000055"
+            },
+            "count": 0,
+            "records": []
+          },
+          "subst": {
+            "/store/where/~1subject": "d.r"
+          },
+          "note": "Neither rule fired for the other item."
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "assignee_gone",
+              "/subject": "d-example0000000000000000055"
+            },
+            "count": 0,
+            "records": []
+          },
+          "subst": {
+            "/store/where/~1subject": "d.held"
           }
         }
       ],

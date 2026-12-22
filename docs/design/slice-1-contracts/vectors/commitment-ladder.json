@@ -9181,15 +9181,19 @@
         },
         {
           "store": {
-            "bucket": "manager",
-            "family": "alerts",
+            "bucket": "messaging",
+            "family": "messages",
             "where": {
-              "/rule": "commitment_abandoned"
+              "/alert/rule": "commitment_abandoned",
+              "/alert/commitment": "cm-example0000000000000000001"
             },
             "count": 0,
             "records": []
           },
-          "note": "Risk (FR-012, IC-03): the tie raises an abandonment alert while the commitment stays active. After the sweep at held_until and one more window, the store holds no commitment_abandoned alert for any commitment."
+          "subst": {
+            "/store/where/~1alert~1commitment": "cm.w1"
+          },
+          "note": "Risk (FR-012, IC-03): the tie raises an abandonment alert while the commitment stays active. An abandonment alert is a stored message whose alert names the rule and the commitment (manager/alerts holds delivery and session rules only). After the sweep at held_until and one more window, no commitment_abandoned message exists for this commitment."
         }
       ]
     }
