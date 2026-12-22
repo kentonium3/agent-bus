@@ -110,7 +110,8 @@
         "Implemented by Claude Fable 5.2 at 4d6dc4be. gofmt, vet, build, 40 test packages and contract validate for five slices pass. Export v3, floors and store schemas are left to WP05 and WP09, whose Go mirrors own them.",
         "Round 1 fixes by Claude Fable 5.2 at b84d2713 (d06c5f60, eee36bfa, b84d2713). gofmt, vet, build, 40 test packages and contract validate for five slices pass.",
         "Round 2 fixes by Claude Fable 5.2 at 648ba141 (0f4c588e, 648ba141). gofmt, vet, build, 40 test packages and contract validate for five slices pass.",
-        "Last four edits by Claude Fable 5.2 at 5826c82c."
+        "Last four edits by Claude Fable 5.2 at 5826c82c.",
+        "Approved on the project lead's ruling (bus m-iv6nnhu8i8rjfjgvd3wm9ag6hr), 2026-12-22, at 5826c82c. Codex gpt-6.2-astra (high) reviewed rounds 1 and 2 and one narrow check at 648ba141 and rejected each. The last four edits (381216ec, 5826c82c) were NOT reviewed by Codex; each of its counterexamples is now a test row. The orchestrator (Claude Opus 5.6) did not review the code: it re-ran gofmt, vet, go test ./... (40 packages ok), the required rows and contract validate. The post-merge Codex review at xhigh covers these edits."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
