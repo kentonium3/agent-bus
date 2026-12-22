@@ -30,7 +30,7 @@ func newWakeSelfFixture(t *testing.T) wakeSelfFixture {
 	store := storagetest.TempStore(t, Families(), nil)
 	members := store.Owner("membership")
 	cfg := Config{Root: t.TempDir(), Clock: clock}
-	app := wire(store, members, clock, testOrigin, "example", nil, cfg.Root, Config{})
+	app := wire(store, members, clock, testOrigin, "example", nil, cfg.Root, Config{settings: settingsWith(t, nil)})
 	if err := store.Update(func(tx *storage.Tx) error {
 		tx.SetNow(clock.Now())
 		tx.Change(storage.Change{By: "command", Name: "test.seed"})

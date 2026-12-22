@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
@@ -105,6 +106,8 @@ type harnessArgs struct {
 	NotContains                                           []string `json:"not_contains"`
 	NotContainsVars                                       []string `json:"not_contains_vars"`
 	ExpectState                                           *string  `json:"expect_state"`
+	// Absent makes write_file remove the file instead of writing it.
+	Absent bool
 }
 
 func withHarnessArgs(handle func(context.Context, *executor, model.Step, harnessArgs, string) error) handlerFunc {
@@ -187,6 +190,19 @@ func handleReadFile(_ context.Context, x *executor, _ model.Step, args harnessAr
 }
 
 func handleChangeFile(_ context.Context, x *executor, step model.Step, args harnessArgs, _ string) error {
+	if args.Absent {
+		if step.Harness.Action != "write_file" || args.Content != "" || args.Mode != "" {
+			return errors.New("absent takes a write_file path alone")
+		}
+		relative, err := x.workspacePath(args.Path)
+		if err == nil {
+			err = x.workspace.Remove(relative)
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("write_file: %w", fixtureFileCause(err))
+		}
+		return nil
+	}
 	return x.changeFile(step.Harness.Action, args.Actor, args.Path, args.Content, args.Mode)
 }
 

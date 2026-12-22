@@ -73,6 +73,7 @@ type Fixture struct {
 	Name          string `json:"fixture"`
 	Title         string
 	Extends       *string
+	AdminSettings json.RawMessage `json:"admin_settings"`
 	Steps         []Step
 }
 
@@ -89,8 +90,10 @@ type Vector struct {
 	Setup     *string
 	CI        *bool
 	Note      string
-	Steps     []Step
-	Pointer   string `json:"-"`
+	// AdminSettings is laid over the fixtures' values and the runner's base.
+	AdminSettings json.RawMessage `json:"admin_settings"`
+	Steps         []Step
+	Pointer       string `json:"-"`
 }
 
 type Step struct {

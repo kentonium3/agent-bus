@@ -39,7 +39,7 @@ type components struct {
 func Families() []storage.Family { return migrate.Families() }
 
 func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.Clock, origin, hat string, logger *platform.Logger, root string, cfg Config) *components {
-	governanceService := governance.New(store.Owner("governance"), clock, governance.Deps{Source: governance.SpecKittyExport{}})
+	governanceService := governance.New(store.Owner("governance"), clock, governance.Deps{Source: governance.SpecKittyExport{}, Settings: cfg.settings})
 	var memberService *membership.Service
 	var messageService *messaging.Service
 	ready := routes(healthOps())["/v1/health/ready"].Handle

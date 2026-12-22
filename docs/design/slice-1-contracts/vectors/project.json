@@ -1133,7 +1133,10 @@
                   "scope": null,
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "launch_id": null
-                }
+                },
+                "limit": 1,
+                "occupancy": 1,
+                "source": "admin_settings"
               },
               "next_step": {
                 "text": "Re-run with one of the commands in data.choices.",
@@ -2500,7 +2503,10 @@
                   "scope": null,
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "launch_id": null
-                }
+                },
+                "limit": 1,
+                "occupancy": 1,
+                "source": "admin_settings"
               },
               "next_step": {
                 "text": "Re-run with one of the commands in data.choices.",
@@ -3702,7 +3708,10 @@
                   "scope": null,
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "launch_id": null
-                }
+                },
+                "limit": 1,
+                "occupancy": 1,
+                "source": "admin_settings"
               },
               "next_step": {
                 "text": "Re-run with one of the commands in data.choices.",
@@ -4614,7 +4623,10 @@
                   "scope": null,
                   "deadline": "2000-01-01T00:00:00.000Z",
                   "launch_id": null
-                }
+                },
+                "limit": 1,
+                "occupancy": 1,
+                "source": "admin_settings"
               },
               "next_step": {
                 "text": "Re-run with one of the commands in data.choices.",

@@ -1923,7 +1923,6 @@
                 "program_address",
                 "qualified_role_required",
                 "unknown",
-                "role_not_unique",
                 "session_retired",
                 "terminal_required"
               ]
@@ -2100,6 +2099,19 @@
             },
             "seat_workspace": {
               "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 64,
+              "description": "With occupancy and source on an over-limit refusal; each operation that sends them requires the three together."
+            },
+            "occupancy": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "source": {
+              "const": "admin_settings"
             }
           },
           "required": [],
@@ -3029,6 +3041,105 @@
       },
       "uniqueItems": true,
       "description": "Sorted by repo. Each repo occurs once."
+    },
+    "settings_failure": {
+      "description": "One reason the bus settings file is refused. pointer is the JSON pointer of the member; it is empty for a failure of the whole file.",
+      "type": "object",
+      "properties": {
+        "pointer": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "reason": {
+          "enum": [
+            "unreadable",
+            "unsafe_mode",
+            "syntax",
+            "duplicate_member",
+            "case_folded_member",
+            "unknown_member",
+            "missing_member",
+            "wrong_type",
+            "out_of_bounds",
+            "version_unsupported",
+            "hat_mismatch",
+            "invalid_id"
+          ]
+        },
+        "data": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 4096
+            },
+            "offset": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "expected": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "bounds": {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": "integer"
+                },
+                "max": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "additionalProperties": false
+            },
+            "supported": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "pattern": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "pointer",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "admin_refusal_data": {
+      "description": "Refusal data of the local controller commands that read the settings file or meet an unfinished restore. No server operation sends it.",
+      "type": "object",
+      "properties": {
+        "failures": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/settings_failure"
+          },
+          "description": "On admin_settings_invalid: every failure found, in document order."
+        },
+        "pending": {
+          "const": "restore",
+          "description": "On state_conflict while a confirmed restore is unfinished."
+        },
+        "command": {
+          "type": "string",
+          "maxLength": 10000
+        }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
     }
   }
 }

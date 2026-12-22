@@ -13,6 +13,18 @@
         "FR-012"
       ],
       "ci": true,
+      "admin_settings": {
+        "projects": {
+          "example-other": {
+            "role_limits": {
+              "worker": 3
+            },
+            "role_capacity": {
+              "worker": 2
+            }
+          }
+        }
+      },
       "steps": [
         {
           "http": {
