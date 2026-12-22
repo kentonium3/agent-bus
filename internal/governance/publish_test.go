@@ -1,6 +1,7 @@
 package governance
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -626,24 +627,28 @@ func TestRepoOnlyRepublishNoAcknowledgement(t *testing.T) {
 	}
 	alpha := map[string]any{"repo": "example-org/alpha", "agents_md": "docs/AGENTS.md", "charter": ".kittify/charter/charter.md"}
 	zeta := map[string]any{"repo": "example-org/zeta", "agents_md": "AGENTS.md"}
-	var first map[string]any
+	// The session exists before any republication: the seed writes its record
+	// directly, which the service's live-session index only sees when it is built.
+	var agent string
+	if err := store.Update(func(tx *storage.Tx) (err error) {
+		tx.SetNow(sampleTime)
+		tx.Change(storage.Change{By: "command", Name: "test.seed"})
+		agent, err = members.CreateAgent(tx, core.AgentSpec{BaseID: base, Machine: "example", Provider: "codex", Model: "example"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seedLiveMember(t, store, owner, project, "worker", session, agent)
+	// Each case publishes its own baseline, so each runs alone.
 	t.Run("handwritten", func(t *testing.T) {
-		first = publish(handWrittenExport(t, zeta, alpha))
+		publish(handWrittenExport(t, zeta, alpha))
 		const want = `[{"repo":"example-org/alpha","agents_md":"docs/AGENTS.md","charter":".kittify/charter/charter.md"},{"repo":"example-org/zeta","agents_md":"AGENTS.md"}]`
 		if got := string(marshal(t, inspect()["repos"])); got != want {
 			t.Fatalf("inspect repos = %s, want %s", got, want)
 		}
 	})
 	t.Run("republish", func(t *testing.T) {
-		var agent string
-		if err := store.Update(func(tx *storage.Tx) (err error) {
-			tx.SetNow(sampleTime)
-			tx.Change(storage.Change{By: "command", Name: "test.seed"})
-			agent, err = members.CreateAgent(tx, core.AgentSpec{BaseID: base, Machine: "example", Provider: "codex", Model: "example"})
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
+		first := publish(handWrittenExport(t, zeta, alpha))
 		effectiveDigest := func() (digest string) {
 			t.Helper()
 			if err := store.View(func(tx *storage.Tx) error {
@@ -656,7 +661,6 @@ func TestRepoOnlyRepublishNoAcknowledgement(t *testing.T) {
 			return digest
 		}
 		acknowledged := effectiveDigest()
-		seedLiveMember(t, store, owner, project, "worker", session, agent)
 		acknowledgeMember(t, store, members, session, "project", acknowledged)
 		current := func() (current bool) {
 			t.Helper()
@@ -689,6 +693,7 @@ func TestRepoOnlyRepublishNoAcknowledgement(t *testing.T) {
 		}
 	})
 	t.Run("invalid", func(t *testing.T) {
+		publish(handWrittenExport(t, zeta, alpha))
 		before := inspect()
 		for name, repos := range map[string][]map[string]any{
 			"repeated repo":  {zeta, {"repo": "example-org/zeta", "agents_md": "other/AGENTS.md"}},
@@ -770,6 +775,19 @@ func repoPolicyThroughCandidate(t *testing.T, bin string) {
 			"--intent", joined.Intent.ID, "--digest", joined.Policy.Digest), &acknowledged); err != nil || acknowledged.Session.ID == "" {
 			t.Fatalf("acknowledgement created no session: %v", err)
 		}
+		// notices counts the instruction_changed notices in the worker's inbox.
+		notices := func() int {
+			t.Helper()
+			var inbox struct{ Items []json.RawMessage }
+			if err := json.Unmarshal(bus.ok(bus.worker, "message", "read", "--conversation", "example-conversation-3", "--kind", "instruction_changed"), &inbox); err != nil {
+				t.Fatal(err)
+			}
+			return len(inbox.Items)
+		}
+		// The role digests compared below must be real: an empty plan would compare equal.
+		if !slices.ContainsFunc(first.Roles, func(row struct{ Role, Digest string }) bool { return row.Role == "worker" && row.Digest != "" }) {
+			t.Fatalf("the first plan has no worker digest: %+v", first.Roles)
+		}
 		moved := map[string]any{"repo": "example-org/zeta", "agents_md": "docs/AGENTS.md"}
 		second := bus.publish(handWrittenExport(t, alpha, moved))
 		if second.Digest == first.Digest {
@@ -778,20 +796,21 @@ func repoPolicyThroughCandidate(t *testing.T, bin string) {
 		if !reflect.DeepEqual(second.Roles, first.Roles) || inspect().Digest != joined.Policy.Digest {
 			t.Fatal("a repo-only change altered an acknowledgement digest")
 		}
-		if got := standing(acknowledged.Session.ID); got != "current" {
-			t.Fatalf("after a repo-only republication the session's standing is %s", got)
+		if got, sent := standing(acknowledged.Session.ID), notices(); got != "current" || sent != 0 {
+			t.Fatalf("after a repo-only republication the session's standing is %s with %d instruction_changed notices", got, sent)
 		}
 		// Control: the same path still stales the session on an instruction change.
 		changed := handWrittenExport(t, alpha, moved)
 		worker := changed["roles"].([]any)[2].(map[string]any)
 		worker["instructions"] = worker["instructions"].(string) + " Example change."
 		bus.publish(changed)
-		if got := standing(acknowledged.Session.ID); got != "stale" {
-			t.Fatalf("after an instruction change the session's standing is %s", got)
+		if got, sent := standing(acknowledged.Session.ID), notices(); got != "stale" || sent != 1 {
+			t.Fatalf("after an instruction change the session's standing is %s with %d instruction_changed notices", got, sent)
 		}
 	})
 	t.Run("invalid", func(t *testing.T) {
 		bus.t = t
+		bus.publish(handWrittenExport(t, alpha, zeta)) // Its own baseline: the case runs alone.
 		before := inspect()
 		for name, repos := range map[string][]map[string]any{
 			"repeated repo":  {zeta, {"repo": "example-org/zeta", "agents_md": "other/AGENTS.md"}},
@@ -839,7 +858,7 @@ func startCandidateBus(t *testing.T, bin string) *candidateBus {
 	const origin, hat = "https://bus.example.test:8443", "example-hat"
 	root := filepath.Join(dir, "bus")
 	bus.ok(bus.operator, "controller", "configure", "--root", root, "--hat", hat, "--origin", origin, "--listen", listen)
-	server := bus.command(bus.operator, "controller", "run", "--root", root)
+	server := bus.command(context.Background(), bus.operator, "controller", "run", "--root", root)
 	if err := server.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -864,8 +883,8 @@ func startCandidateBus(t *testing.T, bin string) *candidateBus {
 	return bus
 }
 
-func (bus *candidateBus) command(home string, args ...string) *exec.Cmd {
-	cmd := exec.Command(bus.bin, args...)
+func (bus *candidateBus) command(ctx context.Context, home string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, bus.bin, args...)
 	cmd.Env = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_STATE_HOME=" + filepath.Join(home, "state"), "PATH=" + os.Getenv("PATH")}
 	return cmd
 }
@@ -873,10 +892,13 @@ func (bus *candidateBus) command(home string, args ...string) *exec.Cmd {
 // run returns the code and data of one CLI command's JSON envelope.
 func (bus *candidateBus) run(home string, args ...string) (contract.Code, json.RawMessage) {
 	bus.t.Helper()
-	cmd := bus.command(home, append(args, "--json")...)
+	// One call is bounded, so a candidate that hangs fails its check.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := bus.command(ctx, home, append(args, "--json")...)
 	out, err := cmd.Output()
-	if err != nil && cmd.ProcessState == nil {
-		bus.t.Fatalf("the candidate did not run: %v", err)
+	if ctx.Err() != nil || err != nil && cmd.ProcessState == nil {
+		bus.t.Fatalf("%s %s: the candidate did not finish: %v", args[0], args[1], err)
 	}
 	var reply struct {
 		Code contract.Code

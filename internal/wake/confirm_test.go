@@ -3,6 +3,7 @@ package wake
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"net"
 	"os"
@@ -224,7 +225,7 @@ func attachPointersThroughCandidate(t *testing.T, bin string) {
 	const conversation = "example-conversation-2"
 	joined := bus.join(conversation)
 
-	attach := bus.command(bus.worker, "attach", "--conversation", conversation)
+	attach := bus.command(context.Background(), bus.worker, "attach", "--conversation", conversation)
 	stdin, err := attach.StdinPipe()
 	must(t, err)
 	stdout, err := attach.StdoutPipe()
@@ -292,7 +293,7 @@ func startCandidateBus(t *testing.T, bin string) *candidateBus {
 	const origin, hat = "https://bus.example.test:8443", "example-hat"
 	root := filepath.Join(dir, "bus")
 	bus.ok(bus.operator, "controller", "configure", "--root", root, "--hat", hat, "--origin", origin, "--listen", listen)
-	server := bus.command(bus.operator, "controller", "run", "--root", root)
+	server := bus.command(context.Background(), bus.operator, "controller", "run", "--root", root)
 	if err := server.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -317,8 +318,8 @@ func startCandidateBus(t *testing.T, bin string) *candidateBus {
 	return bus
 }
 
-func (bus *candidateBus) command(home string, args ...string) *exec.Cmd {
-	cmd := exec.Command(bus.bin, args...)
+func (bus *candidateBus) command(ctx context.Context, home string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, bus.bin, args...)
 	cmd.Env = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_STATE_HOME=" + filepath.Join(home, "state"), "PATH=" + os.Getenv("PATH")}
 	return cmd
 }
@@ -326,10 +327,13 @@ func (bus *candidateBus) command(home string, args ...string) *exec.Cmd {
 // run returns the code and data of one CLI command's JSON envelope.
 func (bus *candidateBus) run(home string, args ...string) (contract.Code, json.RawMessage) {
 	bus.t.Helper()
-	cmd := bus.command(home, append(args, "--json")...)
+	// One call is bounded, so a candidate that hangs fails its check.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := bus.command(ctx, home, append(args, "--json")...)
 	out, err := cmd.Output()
-	if err != nil && cmd.ProcessState == nil {
-		bus.t.Fatalf("the candidate did not run: %v", err)
+	if ctx.Err() != nil || err != nil && cmd.ProcessState == nil {
+		bus.t.Fatalf("%s %s: the candidate did not finish: %v", args[0], args[1], err)
 	}
 	var reply struct {
 		Code contract.Code
