@@ -41,6 +41,7 @@ const (
 
 type controllerFixture struct {
 	root, bus, name, exe, config   string
+	origin                         string
 	state                          service.State
 	registered, enabled            bool
 	unavailable, leaveRun          bool
@@ -848,19 +849,27 @@ func TestControllerStartRefusesAStoreThatNeedsTheMigration(t *testing.T) {
 	validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
 }
 
-// live makes the fixture's running controller answer the status probe with
-// the given store format; format 0 makes the probe fail.
+// live makes the fixture's running controller answer the format probe with
+// the given store format; format 0 makes the probe fail. No client profile
+// and no credential is read.
 func (f *controllerFixture) live(t *testing.T, format int) {
 	t.Helper()
-	raw, err := platform.ReadOwnerFile(filepath.Join(f.bus, "endpoint.json"))
-	maintenanceOK(t, err)
-	var ep endpoint
-	maintenanceOK(t, decodeMachine(raw, endpointShape, &ep))
-	if format == 0 {
-		setLiveReply(t, f.bus, cli.Reply{}, os.ErrDeadlineExceeded)
-		return
+	useRootStatus(t, f.bus, format)
+}
+
+func useRootStatus(t *testing.T, bus string, format int) {
+	t.Helper()
+	prior := probeRootStatus
+	probeRootStatus = func(ctx context.Context, root string) (int, string, string, error) {
+		if root != bus {
+			return prior(ctx, root)
+		}
+		if format == 0 {
+			return 0, "", "", contract.Refuse(contract.CodeCredentialMissing)
+		}
+		return format, "example", "", nil
 	}
-	useLiveReply(t, f.bus, storeStamp{Format: format, Generation: 7, Hat: ep.Hat, BusOrigin: ep.Origin})
+	t.Cleanup(func() { probeRootStatus = prior })
 }
 
 // Risk: a restart stops a running controller whose store this binary cannot
@@ -936,4 +945,86 @@ func TestControllerStartRepairCommandNamesARootTheCommandAccepts(t *testing.T) {
 	if _, err := settingsInit(t.Context(), map[string]string{"root": alias}, nil); err == nil {
 		t.Fatal("the alias is accepted by settings init: the test premise is gone")
 	}
+}
+
+// realProbe undoes the fixture's stand-in for the format probe, so the
+// product's own probe runs against the fixture's status server. The client
+// profile directories are scratch ones: no real credential is ever read.
+func (f *controllerFixture) realProbe(t *testing.T) {
+	t.Helper()
+	prior := probeRootStatus
+	probeRootStatus = cli.ProbeRootStatus
+	t.Cleanup(func() { probeRootStatus = prior })
+}
+
+// Risk: a restart, the path every rollout takes, refuses a healthy
+// controller because the admin's default client profile is not this bus's
+// operator, or stops one it could not ask. The store's format is asked with
+// the root's own credential when no matching profile answers. A controller
+// that answers restarts with exactly a stop and a start; one that does not
+// answer, or answers with an older format, is never stopped.
+func TestControllerRestartProbesWithTheRootsOwnCredential(t *testing.T) {
+	const credential = "fixture-root-operator"
+	for _, tc := range []struct {
+		name    string
+		profile func(t *testing.T)
+		format  int
+		answer  string // The credential the fixture controller accepts.
+		code    contract.Code
+		probed  int32
+	}{
+		{"no default profile", func(*testing.T) {}, storage.CurrentFormat, credential, contract.CodeOK, 1},
+		{"default profile of another bus", otherBusProfile, storage.CurrentFormat, credential, contract.CodeOK, 1},
+		{"older format", func(*testing.T) {}, storage.CurrentFormat - 1, credential, contract.CodeMigrationRequired, 1},
+		{"no answer", func(*testing.T) {}, storage.CurrentFormat, "fixture-other-operator", contract.CodeBusy, 0},
+		{"no answer, profile of another bus", otherBusProfile, storage.CurrentFormat, "fixture-other-operator", contract.CodeBusy, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+			t.Setenv("XDG_STATE_HOME", t.TempDir())
+			tc.profile(t)
+			f := newControllerFixture(t, true)
+			f.start = f.startRun(t, servicePriorRun)
+			_, err := controllerStart(t.Context(), f.opts, nil)
+			maintenanceOK(t, err)
+
+			// The running controller: it holds the store and answers status
+			// for one credential. The root's file holds the fixture's.
+			probed := statusServer(t, f, tc.answer, tc.format)
+			maintenanceOK(t, platform.WriteAtomic(filepath.Join(f.bus, operatorBearer), []byte(credential+"\n"), 0600))
+			f.realProbe(t)
+			f.opts["restart"] = "true"
+			f.start = f.startRun(t, serviceNextRun)
+			f.mutations = nil
+			got, err := controllerStart(t.Context(), f.opts, nil)
+			if probed.Load() != tc.probed {
+				t.Errorf("authenticated status calls = %d, want %d", probed.Load(), tc.probed)
+			}
+			if tc.code == contract.CodeOK {
+				maintenanceOK(t, err)
+				if got.Code != contract.CodeOK || !slices.Equal(f.mutations, []string{"disable", "stop", "enable", "start"}) || f.state != service.Active {
+					t.Fatalf("restart = %s, %v", got.Code, f.mutations)
+				}
+				return
+			}
+			refusal := assertReleaseRefusal(t, err, tc.code)
+			if len(f.mutations) != 0 || f.state != service.Active || !f.ready.Load() {
+				t.Fatalf("a refused restart changed the service: %v, state %s", f.mutations, f.state)
+			}
+			run, err := service.ReadRun(f.bus)
+			maintenanceOK(t, err)
+			if run == nil || run.RunID != servicePriorRun {
+				t.Fatalf("the running controller was replaced: %+v", run)
+			}
+			validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
+		})
+	}
+}
+
+// otherBusProfile gives the caller a default client profile for another bus.
+func otherBusProfile(t *testing.T) {
+	t.Helper()
+	opts, _ := installOptions(t)
+	opts["provider-program"], opts["connect"] = filepath.Join(t.TempDir(), "absent"), "localhost:8080"
+	runConfigure(t, opts, contract.CodeOK)
 }

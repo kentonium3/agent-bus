@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"maps"
@@ -71,6 +72,19 @@ func machineFixtures(t *testing.T, manager string) (string, *updateManager, []*c
 
 func machineStatusFixture(t *testing.T, f *controllerFixture, credential string) *atomic.Int32 {
 	t.Helper()
+	authenticated := statusServer(t, f, credential, storage.CurrentFormat)
+	editApplyStoreMeta(t, f.bus, func(meta *storage.Meta) { meta.BusOrigin = f.origin })
+	f.holdStore(t)
+	f.ready.Store(true)
+	return authenticated
+}
+
+// statusServer makes the fixture's endpoint a controller that answers the
+// readiness probe and, for the root's own fixture credential alone, the
+// status call with the given store format. It writes that credential to the
+// root as configure does.
+func statusServer(t *testing.T, f *controllerFixture, credential string, format int) *atomic.Int32 {
+	t.Helper()
 	var authenticated atomic.Int32
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		scope := &contract.Scope{Origin: "https://" + r.Host}
@@ -86,12 +100,12 @@ func machineStatusFixture(t *testing.T, f *controllerFixture, credential string)
 			if r.Header.Get("Authorization") == "Bearer "+credential {
 				authenticated.Add(1)
 				_, _ = w.Write(contract.Envelope("controller.status", contract.Result{
-					Code: contract.CodeOK, Scope: scope, Data: json.RawMessage(`{
+					Code: contract.CodeOK, Scope: scope, Data: json.RawMessage(fmt.Sprintf(`{
 						"server":{"version":"1.0.0","started_at":"2026-01-01T00:00:00.000Z","ready":true},
-						"store":{"format":6,"binary_format":6,"generation":7,"file_bytes":1,"last_reopen_ms":0},
+						"store":{"format":%d,"binary_format":%d,"generation":7,"file_bytes":1,"last_reopen_ms":0},
 						"migrations":[],"sessions":{"idle":0,"working":0,"away":0,"gone":0,"left":0,"retired":0},
 						"components":[],"counters":{},"families":[],"retention":[],"stalled_pending":[]
-					}`),
+					}`, format, format)),
 				}))
 				return
 			}
@@ -112,9 +126,7 @@ func machineStatusFixture(t *testing.T, f *controllerFixture, credential string)
 	maintenanceOK(t, err)
 	maintenanceOK(t, platform.WriteAtomic(filepath.Join(f.bus, "endpoint.json"), raw, 0600))
 	maintenanceOK(t, platform.WriteAtomic(filepath.Join(f.bus, operatorBearer), []byte(credential+"\n"), 0600))
-	editApplyStoreMeta(t, f.bus, func(meta *storage.Meta) { meta.BusOrigin = server.URL })
-	f.holdStore(t)
-	f.ready.Store(true)
+	f.origin = server.URL
 	return &authenticated
 }
 

@@ -70,17 +70,17 @@ func commandRoot(given, resolved string) string {
 // storeFormat refuses a store that is not at the format this binary runs. An
 // older one gets the exact migrate command; no migration helps a newer one.
 // A running controller holds the store, so the format is asked of it over
-// the status call the update commands already use. A format nobody can
-// establish is busy: nothing is decided on a guess.
+// the status call the update plan already uses: with the caller's client
+// profile when that is this bus's operator, else with the root's own
+// credential. A format nobody can establish is busy: nothing is decided on
+// a guess, and nothing is stopped.
 func storeFormat(ctx context.Context, root, given string) error {
 	stamp, err := migrate.ReadStamp(root)
 	format := stamp.Format
 	if errors.Is(err, storage.ErrServerRunning) {
-		var live storeStamp
-		if live, _, _, err = readLiveStatus(ctx, root); err != nil {
+		if format, _, _, err = probeRootStatus(ctx, root); err != nil {
 			return installBusy("")
 		}
-		format = live.Format
 	}
 	if err != nil {
 		return err

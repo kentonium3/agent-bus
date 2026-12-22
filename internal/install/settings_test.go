@@ -13,7 +13,6 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
-	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
@@ -193,9 +192,7 @@ func TestSettingsInitBesideARunningController(t *testing.T) {
 	unlock, err := storage.LockRoot(root)
 	maintenanceOK(t, err)
 	t.Cleanup(func() { _ = unlock() })
-	live := func(format int) {
-		useLiveReply(t, root, storeStamp{Format: format, Generation: 1, Hat: settingsHat, BusOrigin: testOrigin})
-	}
+	live := func(format int) { useRootStatus(t, root, format) }
 
 	live(storage.CurrentFormat - 1)
 	_, refusal := settingsReply(t, "controller.settings.init", nil, root)
@@ -204,7 +201,7 @@ func TestSettingsInitBesideARunningController(t *testing.T) {
 	}
 	requireMissing(t, path)
 
-	setLiveReply(t, root, cli.Reply{}, os.ErrDeadlineExceeded)
+	live(0)
 	_, refusal = settingsReply(t, "controller.settings.init", nil, root)
 	if refusal == nil || refusal.Code != contract.CodeBusy {
 		t.Fatalf("init with no answer about the format = %+v", refusal)
