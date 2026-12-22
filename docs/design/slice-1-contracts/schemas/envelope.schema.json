@@ -94,6 +94,7 @@
         "handshake_timeout",
         "channel_answer_stale",
         "channel_answer_not_consumed",
+        "acknowledgement_unsettled",
         "workspace_unknown",
         "workspace_missing",
         "internal_error"
@@ -2250,6 +2251,36 @@
             "properties": {
               "text": {
                 "const": "Restore the directory at data.path, or re-run with --workspace naming the seat's workspace."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "acknowledgement_unsettled"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The acknowledgement for this conversation is not finished on this machine."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Run the command if one is given. Otherwise wait. attach continues by itself."
               }
             }
           }

@@ -79,6 +79,11 @@ func checkLocation(path, role string) error {
 }
 
 func checkProvisioningPath(path, role string, directory bool) error {
+	return checkPath(path, role, directory, false)
+}
+
+// checkPath also accepts, when transient is set, a file removed between its two looks.
+func checkPath(path, role string, directory, transient bool) error {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -86,8 +91,14 @@ func checkProvisioningPath(path, role string, directory bool) error {
 	if err != nil || directory && !info.IsDir() || !directory && !info.Mode().IsRegular() {
 		return unsafeLocation(role)
 	}
-	return checkLocation(path, role)
+	if err := ownerCheck(path); err != nil && !(transient && errors.Is(err, os.ErrNotExist)) {
+		return unsafeLocation(role)
+	}
+	return nil
 }
+
+// ownerCheck is replaced by tests that change the file between the two looks.
+var ownerCheck = platform.CheckOwnerOnly
 
 func ensureDirectory(path, role string) error {
 	if err := createDirectories(path); err != nil {

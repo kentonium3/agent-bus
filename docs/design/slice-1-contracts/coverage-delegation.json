@@ -1,4 +1,5 @@
 [
+  {"code": "acknowledgement_unsettled", "owner": "slice-4a-contracts"},
   {"code": "approval_required", "owner": "slice-6-contracts"},
   {"code": "channel_not_ready", "owner": "slice-4-contracts"},
   {"code": "controller_unmanaged", "owner": "slice-6-contracts"},

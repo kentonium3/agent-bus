@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -308,5 +311,19 @@ func TestReadinessStatusSeedsOnlyItsBoundCache(t *testing.T) {
 	status, _ = replacement.read(t.Context(), &s, sessionID)
 	if status.Preferences.allows(sessionID, direct) {
 		t.Fatal("a different binding inherited the previous binding's preferences")
+	}
+}
+
+// D113: the local wait answer belongs to the wake status command. The
+// supervisor's own read keeps credential_missing when no session is saved,
+// also beside a wait file that can't be read.
+func TestReadWakeStatusKeepsCredentialMissingBesideWaitFile(t *testing.T) {
+	bus := startBus(t, false)
+	dir := filepath.Join(bus.state, "attach")
+	must(t, os.MkdirAll(dir, 0700))
+	must(t, os.WriteFile(filepath.Join(dir, conversation+".wait"), []byte(`{"schema_version":1`), 0600))
+	s := supervisor{client: cli.NewClient(bus.local, nil), conversation: conversation, log: &diagnostic{out: io.Discard}}
+	if _, code := s.readWakeStatus(t.Context(), sessionID); code != contract.CodeCredentialMissing {
+		t.Fatalf("readWakeStatus gave %s, want credential_missing", code)
 	}
 }

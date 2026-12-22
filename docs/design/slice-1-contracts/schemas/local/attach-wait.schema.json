@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.attach-wait:1",
+  "title": "Attach wait file $XDG_STATE_HOME/agent-bus/attach/<C>.wait (owner-only), version 1",
+  "description": "Records that attach is waiting on an unfinished acknowledgement for a join intent (D113). attach is the only writer and replaces the file atomically. It holds no secret: no bearer, nonce or proof. Whether the wait is saving or needs action is computed when the file is read and is never stored. waiting is trusted only while the conversation lock is held.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "conversation_ref": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref",
+      "description": "Equals <C> in the file name."
+    },
+    "intent": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_id",
+      "description": "The join intent this wait and its deadline belong to."
+    },
+    "attempt": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/attempt_ref",
+      "description": "The unfinished acknowledgement attach is waiting on now."
+    },
+    "deadline": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time",
+      "description": "When attach stops waiting. Once saved for an intent it only moves earlier."
+    },
+    "waiting": {
+      "type": "boolean",
+      "description": "True while an attach process is waiting."
+    }
+  },
+  "required": [
+    "schema_version",
+    "conversation_ref",
+    "intent",
+    "attempt",
+    "deadline",
+    "waiting"
+  ],
+  "additionalProperties": false
+}
