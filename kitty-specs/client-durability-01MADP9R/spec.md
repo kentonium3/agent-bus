@@ -3,7 +3,7 @@
 **Mission Branch**: `kitty/mission-client-durability-01MADP9R` (target `fix/client-durability`, PR into `main`)
 **Created**: 2026-12-22
 **Status**: Draft
-**Input**: agent-bus#277 and agent-bus#278, both found in the plan review of agent-bus#274. The project lead confirmed the scope and intent on 2026-12-22 (request m-wo340suc44t8j2x5wgvh16pogf, reply m-efoo9gadryqluoeyva27b33dnh).
+**Input**: agent-bus#277 and agent-bus#278, both found in the plan review of agent-bus#274. The project lead confirmed the scope and intent on 2026-12-22 (request m-wo340suc44t8j2x5wgvh16pogf, reply m-efoo9gadryqluoeyva27b33dnh) and then added agent-bus#283 (m-sd9zz5szt3wsco0cfy4bwne5zp).
 
 ## Summary
 
@@ -11,7 +11,9 @@ The client keeps credentials, recovery records and new secrets in local files. I
 
 After this mission, a save that the client reports as done survives a power loss. A failed save doesn't cost a credential. The client only offers a recovery record that is still there.
 
-These cases were found by reading the code. None has been seen in use.
+Two commands that overlap can also lead to a recovery record being deleted after the bus has acted on it.
+
+These cases were found by reading the code. None has been seen in use. The overlap was reproduced in a test.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -76,6 +78,21 @@ A command succeeds, but the client can't finish its own clean-up after deleting 
 1. **Given** a command that succeeded and whose result is saved, **When** clean-up fails after the recovery record is deleted, **Then** the command reports success and offers no recovery command.
 2. **Given** an operator who discards an attempt, **When** the discard fails partway, **Then** running the same discard command again finishes it, and no leftover entry stays for good.
 
+---
+
+### User Story 5 - Two commands don't delete each other's evidence (Priority: P2)
+
+One command saves its recovery record. Before it goes on, a second command finds the record, sends the request and crashes. The first command must not delete the record. *(added 2026-12-22, agent-bus#283)*
+
+**Why this priority**: For a first join's acknowledgement, the record is the only way to recover the session. It takes an overlap and a crash at one moment.
+
+**Independent Test**: Start a second recovery as soon as the first command's record is visible. It waits until the first command is finished.
+
+**Acceptance Scenarios**:
+
+1. **Given** a command that has saved its record, **When** another process tries to recover that record, **Then** it waits for the first command and sends nothing before then.
+2. **Given** an enrolment that recovered an acknowledgement and got a definite refusal, **When** another process recovers the same record, **Then** it can't run between the refusal and the deletion of the record.
+
 ### Edge Cases
 
 - Discarding an attempt that finished long ago must not remove a join that is still waiting for approval.
@@ -94,7 +111,7 @@ A command succeeds, but the client can't finish its own clean-up after deleting 
 | FR-002 | Durable recovery proofs | As a seat, I want the proof that recovery depends on to be saved durably before the request is sent, so that an interrupted registration, renewal or acknowledgement can be recovered. | High | Open | [build] | no |
 | FR-003 | Confirm a credential that is already in place | As a seat, I want the client to confirm the saved credential store before it accepts a credential already in it and deletes the recovery record, so that a replay after a failed save can't lose the credential. This covers renewal, registration, join and acknowledgement. | High | Open | [build] | no |
 | FR-004 | Confirm an operator credential that is already in place | As an operator, I want installing the operator credential again to confirm the save, so that success means it is saved. | Medium | Open | [build] | no |
-| FR-005 | Confirm a secret file that is already in place | As an operator, I want recovery of an issued secret to confirm the existing file before it deletes the recovery record, so that the secret isn't lost. | High | Open | [build] | no |
+| FR-005 | A secret file already in place is confirmed | As an operator, I want recovery of an issued secret to rely on the existing file only if it was confirmed, so that the secret isn't lost. FR-001 gives this: the client's copy is dropped only after a confirmed save. *(amended 2026-12-22, plan review)* | High | Open | [folded] | yes, satisfied by FR-001 |
 | FR-006 | Confirm that a recovery record is gone | As a seat, I want a join candidate retired only when the deletion of its recovery record is confirmed, so that a record that reappears still has its secret. | Medium | Open | [build] | no |
 | FR-007 | Refuse the client's own folders | As an operator, I want `--secret-out` refused for any path inside the client's config or state folder, with links and letter case resolved, before anything is sent or recorded, so that I can't destroy my credentials. | High | Open | [build] | no |
 | FR-008 | Refuse on recovery too | As an operator, I want the same check when an attempt is recovered, before anything is sent, with the attempt kept, so that a folder changed since then can't cause the overwrite. | Medium | Open | [build] | no |
@@ -102,7 +119,11 @@ A command succeeds, but the client can't finish its own clean-up after deleting 
 | FR-010 | Other destinations still work | As an operator, I want every other destination that is accepted today to stay accepted, so that the check blocks only the client's folders. | High | Open | [ratchet] | yes, paired with FR-007 on the same fixture |
 | FR-011 | Success stays success after failed clean-up | As a seat, I want a command whose result is saved to report success when only clean-up failed, so that I'm not given a recovery command for a deleted record. | High | Open | [build] | no |
 | FR-012 | A failed discard can be finished | As an operator, I want to run the same discard again after it fails partway, so that no entry is left behind for good. | Medium | Open | [build] | no |
-| FR-013 | The secret outlives its record | As a seat, I want the client's copy of a secret kept until the deletion of its recovery record is confirmed, so that a record that reappears can still be recovered. | High | Open | [ratchet] | yes, paired with FR-011 on the same fixture |
+| FR-013 | The secret outlives its record | As a seat, I want the client's copy of a secret kept until the deletion of its recovery record is confirmed, so that a record that reappears can still be recovered. A discarded record is the exception, see FR-014. | High | Open | [ratchet] | yes, paired with FR-011 on the same fixture |
+| FR-014 | A discarded attempt can't be sent again | As an operator, I want a discard to mark the record before it removes anything, so that a record that reappears is only cleaned up and never sent. *(added 2026-12-22, plan review)* | High | Open | [build] | no |
+| FR-015 | A record can't be recovered while its command runs | As a seat, I want a command to hold its recovery record's lock from before the record is visible, so that no other process can send it and crash unnoticed. *(added 2026-12-22, agent-bus#283)* | High | Open | [build] | no |
+| FR-016 | Enrolment settles under the same lock | As a seat, I want enrolment to recover an acknowledgement and delete its record under one lock, so that it can't delete a record that another process is using. *(added 2026-12-22, plan review)* | Medium | Open | [build] | no |
+| FR-017 | New client folders are confirmed | As a seat, I want a client folder whose creation wasn't confirmed to be created again on the next run, so that the records in it can't disappear together. *(added 2026-12-22, plan review)* | Medium | Open | [build] | no |
 
 ### Non-Functional Requirements
 
@@ -117,7 +138,7 @@ A command succeeds, but the client can't finish its own clean-up after deleting 
 
 | ID | Title | Constraint | Category | Priority | Status |
 |----|-------|------------|----------|----------|--------|
-| C-001 | Order of clean-up | The recovery record is still deleted before the client's copy of the secret. That order protects the secret if the record reappears. | Security | High | Open |
+| C-001 | Order of clean-up | The recovery record is still deleted before the client's copy of the secret. That order protects the secret if the record reappears. A discard is the exception: its record is first marked as discarded, so nothing needs the secret again. *(amended 2026-12-22)* | Security | High | Open |
 | C-002 | Build on #279 | Use the durable save that #279 already uses. Add no second one. | Technical | High | Open |
 | C-003 | Start after #281 | Implementation is based on `main` after agent-bus PR #281 is merged, because both change the same file. | Scope | High | Open |
 | C-004 | Freeze | A change to frozen contract text is recorded as freeze row D115, with the affected text and vectors. | Governance | High | Open |

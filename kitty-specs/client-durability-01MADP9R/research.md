@@ -30,9 +30,10 @@ A failed folder flush means a failing disk, so an error is the right answer in e
 
 ## R-4: Comparing folders
 
-- **Decision**: compare by file identity, along both the path as given and the resolved path.
-- **Rationale**: text comparison misses letter case and links. `filepath.EvalSymlinks` doesn't pass through Windows junctions (noted in `internal/contracttest/releasefixture/path.go`), but `os.Stat` does follow them. Checking both paths covers a junction to either folder.
-- **Accepted gap**: a Windows junction that points to a subfolder of a client folder isn't detected. It needs a deliberate set-up by the same user. It gets a one-line comment.
+- **Decision**: compare by file identity, along the path as given and along the deepest existing folder with links resolved.
+- **Rationale**: text comparison misses letter case and links. Resolving only the deepest existing folder also handles a link to a subfolder with a missing part below it. `filepath.EvalSymlinks` doesn't pass through Windows junctions (noted in `internal/contracttest/releasefixture/path.go`), but `os.Stat` follows them, so the first chain covers a junction to either folder.
+- **Accepted gaps**, each a one-line comment: a Windows junction or a Linux bind mount that points to a *subfolder* of a client folder. Both need a deliberate set-up.
+- **Accepted refusal**: a path that starts inside a client folder is refused even if a link there leads outside.
 - **Hard links**: a hard link to `bearers.json` from outside is safe. The save replaces the link, not the file it shares.
 
 ## R-5: Test layouts
@@ -41,11 +42,38 @@ A failed folder flush means a failing disk, so an error is the right answer in e
 
 ## R-6: Making a discard repeatable
 
-- **Decision**: clear the join intent first, then settle (AD-10).
-- **Rationale**: once the record is gone, an entry with an intent looks exactly like a join that is waiting for approval. Letting `--discard` act on a missing record would allow an old reference to delete such a join.
-- **Alternatives considered**: a new "discarding" record state (a schema change for a rare fault); dropping the entry before the record (breaks C-001: a record that reappears would have no secret).
+- **Decision**: save the record as `discarded`, clean the store, then delete the record (AD-10).
+- **Rationale**: the state is already in the attempt schema and in `state-machines.md`, but the client never saved it. Once a record is marked, its secret isn't needed again, so the store can be cleaned while the record still exists. Every failure then leaves a record that the same command can finish.
+- **Rejected on review**: clearing the join intent first. It left a usable record without its recovery check, and an unconfirmed deletion could be sent again.
+- **Accepted**: a later poll of a waiting join takes over its entry. Discarding that poll also drops the entry, as today, and the seat has to join again.
 
 ## R-7: Recovering a record whose first save failed
 
 - **Finding**: `sent` is saved after the last request byte (OI-20), so it can't protect the send. The first save's flush is the only protection, and a recovery doesn't repeat it.
 - **Decision**: flush the attempts folder before a recovery sends (AD-4).
+
+## R-8: Post-plan review, 2026-12-22
+
+Plan at a30a19f4, written by Claude Opus 5.6. Reviewers: Codex gpt-6.2-astra (xhigh), REJECT; debugger-debbie on Claude Fable 5.2, REJECT; paula-patterns on Claude Fable 5.2, APPROVE with notes.
+
+| Finding | From | Disposition |
+|---|---|---|
+| Custom next-step text breaks the closed envelope | Codex 9, debbie 2 | Fixed: AD-7 |
+| A discard deletes the record before the store is confirmed | debbie 1 (proven in a copy) | Fixed: AD-10, with a row in the flush table |
+| A discard reports `ok`, and the record can be sent again | Codex 3, debbie 4, paula 2 | Fixed: the marker in AD-10 |
+| A recovered join leaves an entry that no sweep collects | Codex 6, debbie 3, paula 1 | Fixed: AD-10 is shared |
+| Clearing the intent first loses a recovery check | Codex 2 | Fixed: AD-10 replaced. The take-over by a later poll is accepted, see R-6 |
+| A folder whose creation wasn't confirmed is trusted | Codex 4 | Fixed: AD-5 |
+| `seatWrite` sends an unconfirmed record | Codex 5 | Fixed: AD-3 |
+| Enrolment settles outside the lock | Codex 7 | Fixed: AD-12 |
+| A link to a subfolder with a missing part passes the check | Codex 8 | Fixed: AD-6. The check still runs after the empty attempts folders are created, which changes no client file |
+| Registration deletes a pending session renewal | Codex 1 | Not in this scope. Put to the lead |
+| Launch profiles hold a credential store outside both folders | paula 3 | Not in this scope. Put to the lead |
+| The flush of an existing secret file isn't needed | debbie 5 | Removed: FR-005 is folded into FR-001 |
+| Other roles aren't in the schema either | paula 4 | Filed separately after the mission's plan is approved |
+| Tests that can't fail for the right reason, and a missing seam | Codex, debbie 7 | Fixed: test budget |
+
+## R-9: Taking the attempt lock first
+
+- **Finding**: `lockAttempt` has four callers in production code, and none of them holds the store lock. A nested recovery (`replayRotation`) takes only locks of attempts that were already in the store when this command read it, so two commands can't wait for each other.
+- **Trial**: in a scratch copy with only AD-11 applied, `go test ./internal/cli/` passed, except `TestConcurrentJoinDiscardInterrupts`, which discards inside the gap in the same process and so waits for its own lock.

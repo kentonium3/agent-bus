@@ -5,12 +5,13 @@
 
 ## Summary
 
-All changes are in the client (`internal/cli`), plus one refusal text in `internal/contract`.
+All code changes are in the client (`internal/cli`). *Revised 2026-12-22 after the post-plan review; see research R-8.*
 
 1. **Use the durable save** (`platform.WriteAtomicStrict`, from PR #279) for the secret file and the recovery proofs.
-2. **Flush before accepting.** When the store lock is released without a write, the store's folder is flushed first. That one place covers every credential that is already there. The secret file, the attempts folder on recovery, and the "record is absent" checks get their own flush.
+2. **Flush before accepting.** When the store lock is released without a write, the store's folder is flushed first. That one place covers every credential that is already there. A saved record is confirmed before it is sent again, and a record counts as gone only when that is confirmed.
 3. **Refuse the client's own folders** for `--secret-out`, with one check used before sending, on recovery and before the write.
-4. **Judge clean-up by the record.** After a failed settlement, the client offers the attempt only if its record is still there. A discard first makes its pending entry collectable, so a later sweep can always finish the job.
+4. **Offer an attempt only while its record is usable.** A discard marks the record as `discarded` first, a state the contract already has.
+5. **Lock first.** A command takes the attempt lock before its record becomes visible, and enrolment settles under the lock it recovered with.
 
 ## Technical Context
 
@@ -22,7 +23,7 @@ All changes are in the client (`internal/cli`), plus one refusal text in `intern
 **Project Type**: single Go module (one binary)
 **Performance Goals**: 0 added bus requests (NFR-003). One folder flush for each locked store access that changes nothing
 **Constraints**: closed schemas and freeze rows (charter P2); no code before PR #281 is on `main` (C-003)
-**Scale/Scope**: about 5 production files, 1 schema, 2 contract documents
+**Scale/Scope**: about 7 production files, 1 schema, 3 contract documents
 
 ## Directive 6 split
 
@@ -30,25 +31,32 @@ All changes are in the client (`internal/cli`), plus one refusal text in `intern
 |---|---|---|---|
 | Choose where the secret file goes | Operator, with no warning | Operator; a client folder is refused with the reason and an allowed place | Judgment, with a mechanical check |
 | Work out whether an offered attempt still exists | Agent, after a failed command | Offered only when it exists | Mechanical, in Go |
-| Finish a partly failed discard | Not possible in one case | Run the same command again | Mechanical, in Go |
+| Finish a partly failed discard | Not possible in some cases | Run the same command again | Mechanical, in Go |
 
 ## Design decisions
 
-- **AD-1, durable saves.** `promote` saves the secret file with `WriteAtomicStrict`. The three proof writes in `secrets.go` go through one helper, `Local.savePredecessor(ref, value)`, which also uses it. A failed save already keeps the attempt or stops before sending.
-- **AD-2, flush an unchanged store.** `withBearersLockedThen` returns early when the callback changes nothing. It will flush the config folder first, through the existing `syncAttemptDirectory` seam (a no-op on Windows, where a failed durable save leaves the old file). A callback error returns as it does today, with no flush. This covers renewal, registration, join and acknowledgement promotion, `retainAcknowledgement` and `InstallOperator`. Alternatives are in research R-2.
-- **AD-3, flush the secret file.** When an issuance is recovered and its pending entry is gone, `promote` checks the file as today, then flushes its folder before it returns.
-- **AD-4, flush the attempts folder on recovery.** The `sent` state is saved only after the last byte is written. If the first save of a record failed at its flush, a recovery would send before the record is safe. `replay` flushes the attempts folder after it reads the record and before it sends. A failed flush refuses with `unsafe_location` (`attempts`), and sends nothing.
-- **AD-5, one test for "the record is gone".** `Local.attemptGone(ref)` is true only if the record is absent and the attempts folder was flushed. `sweepPending` already does this inline. `AdoptJoinCandidate` and `prepareSecret` will use the same helper. If it is false, the old candidate stays.
-- **AD-6, protected folders.** `Local.checkSecretOutput(path)` first applies today's owner-only check. It then compares the file's folder, and each folder above it, with the config and state folders by file identity (`os.Stat` and `os.SameFile`). It does this along the path as given and along the path with links resolved. Identity handles letter case and links. A folder that doesn't exist yet is skipped, and its existing parents are still checked. `prepareSecret`, `replay` and `promote` all call it. In `replay` it runs before anything is sent, and the attempt is unchanged.
-- **AD-7, the refusal.** Code `unsafe_location`, with `data` `{"role": "output_file", "path": <path>, "reason": "client_directory"}`. The plain-text output doesn't show `data`, so the reason and the allowed place must also be in the next-step text. `RefusalEnvelope` chooses that text from the reason, as it already does for `restart_required`:
-  > data.path is inside the client's config or state folder. Use a file outside both, such as one in your home folder. For a saved attempt, repair the folder link. Then re-run.
+- **AD-1, durable saves.** `promote` saves the secret file with `WriteAtomicStrict`. The three proof writes in `secrets.go` go through one helper, `Local.savePredecessor(ref, value)`, which also uses it. A failed save already keeps the attempt or stops before sending. The client drops its copy of an issued secret only after this save, so a missing entry means the file is confirmed (FR-005).
+- **AD-2, flush an unchanged store.** `withBearersLockedThen` returns early when the callback changes nothing. It will flush the config folder first, through the existing `syncAttemptDirectory` seam (a no-op on Windows, where a failed durable save leaves the old file). A callback error returns as it does today. This covers renewal, registration, join and acknowledgement promotion, `retainAcknowledgement` and `InstallOperator`.
+- **AD-3, confirm a record before sending it again.** `sent` is saved only after the last byte is written. If a record's first save failed at its flush, a recovery would send before the record is safe. One helper reads a saved attempt and flushes the attempts folder. `replay` and `seatWrite` both use it, under the attempt lock. If the flush fails, they refuse with `unsafe_location` (`attempts`) and send nothing.
+- **AD-4, one test for "the record is gone".** `Local.attemptGone(ref)` is true only if the record is absent (`ErrNotExist`, no other error) and the attempts folder was flushed. `sweepPending` already does this inline. `AdoptJoinCandidate` and `prepareSecret` will use the same helper. If it is false, the old candidate stays.
+- **AD-5, new folders.** On Linux and macOS, if a flush fails after `durableMkdir` creates a folder, it removes the empty folder and returns the error. The next run creates and flushes it again.
+- **AD-6, protected folders.** `Local.checkSecretOutput(path)` first compares the file's folder with the config and state folders, then applies today's owner-only check. It compares by file identity (`os.Stat`, `os.SameFile`) along two chains of parents: the path as given, and the deepest existing folder with links resolved. Identity handles letter case. A missing part of the path is skipped. Any other error is a refusal. `prepareSecret`, `replay` and `promote` call it. In `replay` it comes after the discard branch, so a refused attempt can still be discarded, and before anything is sent.
+- **AD-7, the refusal.** Code `unsafe_location`. The schema fixes the next-step text to "Repair or move data.path, then re-run.", so the reason and the allowed place go in `data`, which plain output also prints:
+  `{"role": "output_file", "path": P, "reason": "client_directory", "choices": [...]}`. The choices use the existing `choice` shape, with a null command and approver `operator`:
+  - before sending: "Use a file outside the client's config and state folders, such as one in your home folder."
+  - on recovery: "Repair the folder link, then run this attempt again." and "Discard this attempt, then issue a new secret to a file outside the client's config and state folders."
 
-  On recovery the reply also carries the attempt and its command. `withAttempt` keeps this text.
-- **AD-8, role name.** Today's `--secret-out` refusals send `role: "secret_out"`, which the frozen schema doesn't list. They change to `output_file`, which it does.
-- **AD-9, failed settlement.** `settle` keeps its order and its errors. After an error, `finish` and discard look for the record:
-  - record present: as today, `outcome_unknown` with the attempt (or the discard's error);
-  - record absent: the result is saved and only clean-up is left, so the command returns its own result. The pending entry stays until a later sweep confirms that the record is gone.
-- **AD-10, discard.** A sweep never collects an entry that carries a join intent. So a discard first clears the intent in the store while the record still exists, then settles as today. If that first save fails, the record is still there and the same command works again. No new state is needed. Running discard on an attempt that settled earlier is still refused as unknown, so it can't remove a join that is waiting for approval.
+  On recovery the reply also carries the attempt and its command, and the record is unchanged. `path` is left out if it is over the schema's 4096 characters.
+- **AD-8, role name.** Today's `--secret-out` refusals send `role: "secret_out"`, which the frozen schema doesn't list. They change to `output_file`, which it does. Other roles outside the list are reported separately.
+- **AD-9, failed settlement of a finished command.** `settle` keeps its order: delete the record, confirm, then drop the entry. After an error, `finish` checks the record. If it is still there, the reply is `outcome_unknown` with the attempt, as today. If it is absent, the result is saved and only clean-up is left, so the command returns its own result, and a later sweep drops the entry. A proof file left behind is harmless and stays.
+- **AD-10, discard.** One routine, used by `--discard` and for the triggering attempt of a recovered join:
+  1. save the record as `discarded`, durably;
+  2. drop its pending entry, always through the store lock, so AD-2 also confirms any credential that was already in place;
+  3. delete the record.
+
+  If a step fails, the discard returns an error, and the same command works again while the record exists. If only the last confirmation fails, it returns `ok`: a record that reappears is already marked. A record marked `discarded` is never sent. Any other use of it finishes the clean-up and answers as for an unknown attempt. A recovered join returns the older receipt unless step 1 failed.
+- **AD-11, lock first (agent-bus#283).** `executeWriteMode` takes the attempt lock right after it picks the reference, before `prepareSecret` or `recordIntent` makes the record visible. The re-read that followed the old lock is removed, because nothing can change the record any more. The order is attempt lock, then store lock, which `replay` and `seatWrite` already use. Nothing takes an attempt lock while holding the store lock.
+- **AD-12, enrolment.** `enrollRecover` takes the attempt lock, recovers, checks the owner and settles, all under that lock. `replay` is split so that its body can run under a lock its caller holds.
 
 ## Charter Check
 
@@ -59,31 +67,33 @@ All changes are in the client (`internal/cli`), plus one refusal text in `intern
 | P1 Deterministic core | The client decides whether an attempt can be offered. See the split above |
 | P2 Contracts first | `surfaces.md`, the schema and freeze row D115 change with the behaviour |
 | P3 One writer | No state is added |
-| P4 State machines | No attempt state is added |
+| P4 State machines | No attempt state is added. `discarded` is already in the schema and `state-machines.md`; the client starts to save it |
 | P6 Honest results | Success is reported only for a confirmed save, and uncertainty only when it is real |
-| P8 Small surfaces | Three small unexported helpers; no new option |
+| P8 Small surfaces | A few small unexported helpers; no new option |
 | P11 Least privilege | Refusals name a path, never a secret or its hash (NFR-002) |
 | P15 Fix forward | No compatibility path |
 | Lean rule | See the test budget |
 
 ## Test budget
 
-Each new test is committed before its fix and fails without it.
+Each new test is committed before its fix and fails without it. Tests drive the real commands, not the new helpers. One new seam is needed: a package variable for the store's save, so that a test can make it fail.
 
 | Risk | Owning test | Runs on |
 |---|---|---|
-| The secret file or a proof is reported saved through the weak fallback | Two rows added to the table in `durable_windows_test.go` | Windows |
-| A credential already in place is accepted without a flush | One table: stop at `promoted`, recover with the config-folder flush failing, expect an uncertain result and the record kept; then recover with it working. Rows: base renewal, session renewal, registration, join | Linux, macOS |
+| The secret file or a proof is reported saved through the weak fallback | Two rows in the table in `durable_windows_test.go`: a real issuance and `retainAcknowledgement`, each with an existing, open destination. The secret stays recoverable, and the wait ends within 3 seconds | Windows |
+| A credential already in place is accepted without a flush | One table: stop at `promoted`, then make the config-folder flush fail. Rows: base renewal, session renewal, registration, joined session, first-join acknowledgement (failure armed after the reply), and a **discard** of the renewal. Each keeps the record, then succeeds once the flush works. The pending list is otherwise empty, so no sweep writes the store | Linux, macOS |
 | `InstallOperator` reports success without a flush | One case in the same file | Linux, macOS |
-| A secret file already in place is accepted without a flush | One case: stop after the pending entry is dropped, with the file's folder flush failing | Linux, macOS |
-| A recovery sends before its record is safe | One case: the attempts-folder flush fails, 0 requests are sent | Linux, macOS |
+| A saved record is sent before it is confirmed | One table: `--attempt` and `seat start`; 0 requests | Linux, macOS |
 | A join candidate is retired on an unconfirmed deletion | One table with both callers | Linux, macOS |
-| `--secret-out` reaches a client folder | One table: `bearers.json`, an attempt record, a new file in each folder, through a link, in a folder that doesn't exist yet; different letter case where the file system ignores case; an outside path as the control. Checks 0 requests, unchanged files, the reason and the text | All |
-| The same on recovery | One case: the folder becomes a link after the attempt is recorded | Linux, macOS |
-| A deleted attempt is offered | One case: the store save fails after the record is deleted. The command returns `ok` with no attempt, and a later sweep removes the entry | Linux, macOS |
-| A discard can't be finished | One case with a join intent, failing at each step | Linux, macOS |
+| An unconfirmed folder is trusted on the next run | One case added to the existing directory test | Linux, macOS |
+| `--secret-out` reaches a client folder | One table: `bearers.json`, an attempt record, a new file in each folder, a link to a **subfolder with a missing part below it**, another letter case where the file system ignores case, and an outside path as the control. Checks 0 requests and unchanged files | All |
+| The refusal breaks the contract | The replies before sending and on recovery are validated against the `identity.issue` schema | All |
+| The check is skipped on recovery | One case: the folder becomes a link after the attempt is recorded. The attempt is kept and can be discarded | Linux, macOS |
+| A deleted attempt is offered | One case: a first-join acknowledgement whose store save fails after the record is deleted. It returns `ok` with no attempt, the session is saved, and a later sweep drops only the copy | Linux, macOS |
+| A discard can't be finished, or is sent again | One case with a join intent, failing at each step through the public `--discard`, then recovering a marked record: 0 requests. One row for a recovered join | Linux, macOS |
+| Another process recovers a record too early | `TestConcurrentJoinDiscardInterrupts` is replaced: a second process starts at `recorded` and must wait. One case for enrolment | All |
 
-The existing `TestAttemptUnlinkSyncsBeforeDroppingSecret` covers FR-013. No vector is added: the harness can't make a flush fail, and the folder refusal is owned by the CLI table. A power loss isn't simulated.
+The existing `TestAttemptUnlinkSyncsBeforeDroppingSecret` covers FR-013. It changes to a settlement without a discard. No vector is added: the harness can't make a flush fail, and the CLI table owns the folder refusal. A power loss isn't simulated.
 
 ## Project Structure
 
@@ -104,13 +114,16 @@ kitty-specs/client-durability-01MADP9R/
 ### Source Code (repository root)
 
 ```
-internal/cli/secrets.go              # AD-1, AD-3, AD-5, AD-6, AD-8
-internal/cli/bearers.go              # AD-2
-internal/cli/attempts.go             # AD-5, AD-9, AD-10
-internal/cli/recovery.go             # AD-4, AD-6, AD-9, AD-10
-internal/contract/envelope.go        # AD-7
-internal/cli/durable_unix_test.go, durable_windows_test.go, secrets_test.go
+internal/cli/secrets.go              # AD-1, AD-4, AD-6 to AD-8
+internal/cli/bearers.go              # AD-2, the save seam
+internal/cli/attempts.go             # AD-3, AD-4, AD-9 to AD-11
+internal/cli/recovery.go             # AD-3, AD-6, AD-10, AD-12
+internal/cli/enroll_recover.go       # AD-12
+internal/cli/seat_attempt.go         # AD-3
+internal/cli/durable_unix.go         # AD-5
+internal/cli/*_test.go               # existing files, no new one
 docs/design/slice-1-contracts/       # surfaces.md, freeze.md, common.schema.json
+docs/design/state-machines.md
 ```
 
 **Structure Decision**: the existing single-module layout. No production file is added.
@@ -119,32 +132,32 @@ docs/design/slice-1-contracts/       # surfaces.md, freeze.md, common.schema.jso
 
 ### IC-01 — Contract text and schema
 
-- **Purpose**: State the refusal and the clean-up rule before the code changes.
-- **Relevant requirements**: FR-007, FR-008, FR-009, FR-011, FR-012, C-004
-- **Affected surfaces**: `docs/design/slice-1-contracts/` (`surfaces.md`, `freeze.md` D115, `schemas/common.schema.json`), the tool schema mirror and the gates' frozen lists
+- **Purpose**: State the refusal, the clean-up rule and the discard marker before the code changes.
+- **Relevant requirements**: FR-007 to FR-009, FR-011, FR-012, FR-014, C-004
+- **Affected surfaces**: `docs/design/slice-1-contracts/` (`surfaces.md`, `freeze.md` D115, `schemas/common.schema.json`), `docs/design/state-machines.md`, the frozen tool-bundle baseline and the freeze-row pin
 - **Sequencing/depends-on**: none
-- **Risks**: other missions add members to the same closed object and rows to the end of `freeze.md`.
+- **Risks**: other missions add members to the same closed object and rows to the end of `freeze.md`. The envelope schema doesn't change.
 
-### IC-02 — Durable saves and flushes
+### IC-02 — Attempt lock and discard
 
-- **Purpose**: Accept a credential, secret file or deletion only when it is confirmed.
-- **Relevant requirements**: FR-001 to FR-006, FR-013, NFR-001
-- **Affected surfaces**: `internal/cli/secrets.go`, `bearers.go`, `recovery.go`
-- **Sequencing/depends-on**: PR #281 on `main`
+- **Purpose**: Lock before the record is visible, and make a discard safe at every step.
+- **Relevant requirements**: FR-011 to FR-016, C-001
+- **Affected surfaces**: `internal/cli/attempts.go`, `recovery.go`, `enroll_recover.go`
+- **Sequencing/depends-on**: PR #281 on `main`; IC-01
+- **Risks**: every write command uses this path. A trial of AD-11 on 2026-12-22 passed all of `internal/cli` except the one test that acts inside the gap.
+
+### IC-03 — Durable saves and flushes
+
+- **Purpose**: Accept a credential, record, folder or deletion only when it is confirmed.
+- **Relevant requirements**: FR-001 to FR-006, FR-013, FR-017, NFR-001
+- **Affected surfaces**: `internal/cli/secrets.go`, `bearers.go`, `attempts.go`, `recovery.go`, `seat_attempt.go`, `durable_unix.go`
+- **Sequencing/depends-on**: IC-02 (same files)
 - **Risks**: the flush in AD-2 is on a shared path, so a new error can reach every caller. Research R-3 lists them.
 
-### IC-03 — Protected folders
+### IC-04 — Protected folders
 
 - **Purpose**: Refuse the client's own folders for `--secret-out`.
 - **Relevant requirements**: FR-007 to FR-010, NFR-002
-- **Affected surfaces**: `internal/cli/secrets.go`, `recovery.go`, `attempts.go` (`withAttempt`), `internal/contract/envelope.go`
-- **Sequencing/depends-on**: IC-01
+- **Affected surfaces**: `internal/cli/secrets.go`, `recovery.go`
+- **Sequencing/depends-on**: IC-01, IC-03 (same files)
 - **Risks**: Windows junctions, covered in research R-4.
-
-### IC-04 — Clean-up after deletion
-
-- **Purpose**: Never offer a deleted attempt, and let a discard finish.
-- **Relevant requirements**: FR-011 to FR-013, C-001
-- **Affected surfaces**: `internal/cli/attempts.go`, `recovery.go`
-- **Sequencing/depends-on**: IC-02 (shared helper)
-- **Risks**: clearing the intent early must not affect an attempt that isn't being discarded.

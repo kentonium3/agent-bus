@@ -1,22 +1,30 @@
 # Data model: Client durability follow-ups
 
-No record, field or state is added to any stored file.
+No record or field is added to any stored file. The client starts to save the attempt state `discarded`, which the schema already has.
 
 ## Invariants
 
 1. A recovery record is deleted only after the credential or secret file it protects is confirmed on disk.
-2. A pending entry is dropped only after the deletion of its record is confirmed. The one exception is promotion, which moves the secret and drops the entry in one save.
+2. After a finished command, a pending entry is dropped only when the deletion of its record is confirmed. Promotion is separate: it moves the secret and drops the entry in one save.
 3. A request that registers a new secret is sent only after its record is confirmed on disk.
-4. A reply offers an attempt only if its record exists.
-5. `--secret-out` never resolves into the client's config or state folder.
+4. A reply offers an attempt only if its record exists and isn't discarded.
+5. A record marked `discarded` is never sent.
+6. A record is visible only while its command holds the attempt lock, or after that command has ended.
+7. `--secret-out` never resolves into the client's config or state folder, apart from the gaps in research R-4.
 
-## Settlement
+## Settlement of a finished command
 
-| Step that fails | Record | Pending entry | Reply after a successful command | Reply to a discard |
-|---|---|---|---|---|
-| Clearing the intent (discard only) | present | unchanged | not applicable | error; run it again |
-| Deleting the record | present | unchanged | `outcome_unknown` with the attempt | error; run it again |
-| Confirming the deletion | absent | kept until a sweep confirms the deletion | the command's own result | `ok` |
-| Dropping the entry | absent | kept until the next sweep | the command's own result | `ok` |
+| Step that fails | Record | Pending entry | Reply |
+|---|---|---|---|
+| Deleting the record | present | unchanged | `outcome_unknown` with the attempt |
+| Confirming the deletion | absent | kept until a sweep confirms the deletion | the command's own result |
+| Dropping the entry | absent | kept until the next sweep | the command's own result |
 
-If the deletion wasn't confirmed, a power loss can bring the record back. Its secret is still there, so it can be recovered or discarded as usual.
+## Discard
+
+| Step that fails | Record | Pending entry | Reply |
+|---|---|---|---|
+| Marking the record | present, marked or not | unchanged | error; run it again |
+| Cleaning the store | present, marked | may remain | error; run it again |
+| Deleting the record | present, marked | dropped | error; run it again |
+| Confirming the deletion | absent; may reappear, marked | dropped | `ok` |
