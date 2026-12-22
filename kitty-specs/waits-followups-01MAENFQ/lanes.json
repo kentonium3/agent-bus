@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "mission_slug": "waits-followups-01MAENFQ",
+  "mission_id": "01MAENFQ1S3YQYF2NNDMXY0Y5R",
+  "mission_branch": "kitty/mission-waits-followups-01MAENFQ",
+  "target_branch": "feat/waits-followups",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/wait-end.json",
+        "internal/buildgate/gates_test.go",
+        "internal/contracttest/gates/testdata/freeze-rows.txt",
+        "internal/manager/waits.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/collaboration.md",
+        "internal/cli/agent_instructions_test.go",
+        "internal/cli/help.go",
+        "internal/install/skills/agent-bus/claude.md",
+        "internal/install/skills/agent-bus/codex.md",
+        "internal/install/skills/agent-bus/shared.md",
+        "internal/membership/wiring.go",
+        "internal/membership/wiring_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/vectors/roster.json",
+        "docs/design/slice-1-contracts/vectors/waits.json",
+        "docs/design/slice-4-contracts/contract-tests.md",
+        "docs/design/slice-4-contracts/vectors/commitments-seat.json",
+        "internal/contracttest/gates/testdata/slice4b-contract-pins.txt"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/vectors/work-wait.json",
+        "internal/manager/api.go",
+        "internal/manager/owned.go",
+        "internal/messaging/api.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b",
+        "lane-c"
+      ],
+      "parallel_group": 1
+    }
+  ],
+  "computed_at": "2026-12-22T10:58:37.836608+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "063f615a618b3e69667843a3ed26d3a0df85b7cb"
+}

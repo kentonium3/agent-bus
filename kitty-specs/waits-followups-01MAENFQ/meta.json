@@ -1,6 +1,7 @@
 {
   "contracts": "none",
   "contracts_rationale": "The mission adds no interface: no schema, endpoint, CLI response, refusal reason or stored shape changes. The behaviour fixes are recorded as a dated clause in the existing D108 freeze row.",
+  "coordination_branch": "kitty/mission-waits-followups-01MAENFQ",
   "create_return_branch": "feat/waits-followups",
   "created_at": "2026-12-22T10:41:50.709579+00:00",
   "flattened": false,
@@ -17,7 +18,15 @@
   "purpose_tldr": "Fix four small declared-wait defects, correct two doc lines, close cheap coverage gaps, and record known limits from the declared-waits reviews.",
   "slug": "waits-followups-01MAENFQ",
   "target_branch": "feat/waits-followups",
-  "topology": "single_branch",
-  "topology_settled": false,
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 4,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 4
+  },
+  "topology_settled": true,
   "topology_source": "default"
 }
