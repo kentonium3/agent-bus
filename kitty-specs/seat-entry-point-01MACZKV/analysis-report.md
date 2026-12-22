@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: seat-entry-point-01MACZKV
 mission_id: 01MACZKV71E2B9PWKPJ726NC6S
-generated_at: '2026-12-22T20:30:02.778671+00:00'
+generated_at: '2026-12-22T20:30:18.231482+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -21,8 +21,8 @@ input_artifacts:
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
-  critical: 0
   medium: 1
+  critical: 0
   high: 0
   low: 5
   info: 0
@@ -107,3 +107,12 @@ Analyst: Claude Opus 5.5 (lab-worker-c), 2026-12-21. Inputs: spec.md, plan.md, t
 ## Next Actions
 
 No critical or high findings, so implementation can start with WP01, then WP04 and WP07. WP02 waits for mission B's format 5, and the packages that depend on it wait too. WP10 also waits for #256 and #257.
+
+## Addendum 2026-12-22: scope cut to vertical slice 1
+Lead rulings m-yoiwkxeln7liathg6ne8opn3ji and m-hyvm4zi38ahwpsn4q97898n8az (Kent's scope reset). WP08-WP11 are canceled in the workflow as deferred. FR-004/005/006/008/009/010/013/014, NFR-002 and SC-003 to SC-006 have moved to spec.md's "Deferred to later slices". WP06 drops autostart flags, adoption and question formatting. WP12 is thinned to depend on WP06 only (T055, T056 and T060 deferred).
+Consistency re-checked:
+- WP06's dependencies (WP03, WP05) are approved and need nothing from WP08-WP11.
+- WP12's dependencies are [WP06].
+- Every remaining FR (001, 002, 003, 007, 011, 012) maps to an approved WP or to WP06.
+- Remaining SCs: SC-001 (WP06, WP12) and SC-002 (WP04, WP12).
+Verdict: ready.
