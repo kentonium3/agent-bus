@@ -136,7 +136,8 @@ type attachAcceptance struct {
 	changed  chan struct{}
 	requests []attachRequest
 	gates    []*attachGate
-	attaches []*runningAttach // every attach this fixture started
+	secrets  map[string][]string // every secret the fixture held at any time, by kind
+	attaches []*runningAttach    // every attach this fixture started
 }
 
 // attachGate holds the requests it matches at one point of the recorder until
@@ -188,10 +189,12 @@ func (f *attachAcceptance) pass(before bool, r *http.Request, request attachRequ
 			select {
 			case <-g.open:
 			case <-r.Context().Done():
-				if before {
-					panic(http.ErrAbortHandler)
-				}
 			}
+		}
+		// A request its client gave up, here or at an earlier point, never
+		// reaches the handler through a gate that is there to hold it back.
+		if before && r.Context().Err() != nil {
+			panic(http.ErrAbortHandler)
 		}
 		if g.lose.Load() {
 			panic(http.ErrAbortHandler)
@@ -616,6 +619,27 @@ func (p *runningAttach) joinRead(n int) attachRequest {
 	return got
 }
 
+// joinReadAfter returns the nth join read that arrived after the request at
+// place seq of the recorder's history, once it is completed.
+func (p *runningAttach) joinReadAfter(seq, n int) attachRequest {
+	p.f.t.Helper()
+	var got attachRequest
+	p.awaitWithin(p.joinPollBudget(), fmt.Sprintf("completed attach join read %d after the selection", n), func() bool {
+		count := 0
+		for _, req := range p.f.requests[seq+1:] {
+			if req.read() {
+				count++
+				if count == n {
+					got = req
+					return req.status != 0
+				}
+			}
+		}
+		return false
+	})
+	return got
+}
+
 // Two HTTP commands can overlap. Wait for a completed read of the new
 // state, allowing older responses already in flight to arrive first.
 func (p *runningAttach) joinState(start int, id, state string) int {
@@ -725,7 +749,7 @@ func (p *runningAttach) toolReply(callID int) attachMessage {
 		return false
 	})
 	if len(reply.Error) != 0 {
-		p.f.t.Fatalf("MCP acknowledgement returned a JSON-RPC error: %s", reply.Error)
+		p.f.t.Fatalf("MCP acknowledgement returned a JSON-RPC error: %s", p.f.redacted(string(reply.Error)))
 	}
 	return reply
 }
@@ -1223,15 +1247,6 @@ var attachScenarios = []struct {
 		}
 		p.notification(a, "", "--role "+attachRole+" --from-intent "+a)
 		f.clock.step.Add(1) // The server orders newer intents by creation time, then ID.
-		// Every read attach sent before the selection is for A, however many a slow run let through.
-		f.mu.Lock()
-		before := 0
-		for _, req := range f.requests[p.first:] {
-			if req.read() {
-				before++
-			}
-		}
-		f.mu.Unlock()
 		b := f.agentJoin("select", a, "")
 		if b.ID == a || b.State != "awaiting_acknowledgement" {
 			t.Fatalf("role selection did not create waiting intent B, got %s and %s", b.ID, b.State)
@@ -1242,9 +1257,22 @@ var attachScenarios = []struct {
 			t.Fatal("recorder did not identify the agent's A-to-B role selection")
 		}
 
+		// However many reads a slow run let through before the selection, each
+		// is the first, unpinned one or is pinned to A.
+		f.mu.Lock()
+		earlier := 0
+		for _, req := range f.requests[p.first:selection.seq] {
+			if req.read() {
+				if earlier++; req.body.Pin != a && (earlier != 1 || req.body.Pin != "") {
+					f.mu.Unlock()
+					t.Fatal("a read before the role selection was not for A")
+				}
+			}
+		}
+		f.mu.Unlock()
 		adopted := 0
-		for n := before + 1; n <= before+8 && adopted < 2; n++ {
-			read := p.joinRead(n)
+		for n := 1; n <= 8 && adopted < 2; n++ {
+			read := p.joinReadAfter(selection.seq, n)
 			if adopted == 0 && read.body.Pin == a {
 				continue // A can be read until wake learns about B.
 			}

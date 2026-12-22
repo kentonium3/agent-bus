@@ -83,8 +83,9 @@ var waitSchemas = sync.OnceValues(func() (*jsonschema.Compiler, error) {
 func newAttachWait(t *testing.T) *attachAcceptance {
 	t.Helper()
 	// These tests hold requests on purpose. The client must not give one up
-	// before the test's own time limits do, or the order of events is lost.
-	f := newAttachAcceptanceWithTimeout(t, 30, nil)
+	// before the test's own time limits do, or the order of events is lost: a
+	// gate can be held across several steps, each with its own limit.
+	f := newAttachAcceptanceWithTimeout(t, 120, nil)
 	f.responseTimeoutSeconds = 4 // the test's time limits stay as in the other attach tests
 	// The real default. A short join expiry would end a slow run by itself.
 	f.expiry.JoinIntentSeconds = 1800
@@ -136,24 +137,32 @@ func (f *attachAcceptance) valid(schema, what string, raw []byte) {
 	}
 }
 
+// know records a secret of this fixture for every later scan.
+func (f *attachAcceptance) know(kind, value string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.secrets == nil {
+		f.secrets = map[string][]string{"bearer": {wiringBase, wiringOperator}}
+	}
+	if len(value) >= 16 && !slices.Contains(f.secrets[kind], value) {
+		f.secrets[kind] = append(f.secrets[kind], value)
+	}
+}
+
 // fixtureSecrets collects every secret this fixture really holds, by kind:
 // the credentials in the client's store, the nonces attach displayed or a
-// journal record keeps, and the launch proofs in the journal.
+// journal record keeps, and the launch proofs in the journal. A secret stays
+// known for the fixture's lifetime, also after its file or entry is removed.
 func (f *attachAcceptance) fixtureSecrets() map[string][]string {
 	f.t.Helper()
-	secrets := map[string][]string{"bearer": {wiringBase, wiringOperator}}
-	add := func(kind string, value any) {
-		if text, ok := value.(string); ok && len(text) >= 16 && !slices.Contains(secrets[kind], text) {
-			secrets[kind] = append(secrets[kind], text)
-		}
-	}
+	f.know("bearer", wiringBase)
 	var walk func(kind, key string, value any)
 	walk = func(kind, key string, value any) {
 		switch value := value.(type) {
 		case map[string]any:
 			for name, member := range value {
-				if name == key {
-					add(kind, member)
+				if text, ok := member.(string); ok && name == key {
+					f.know(kind, text)
 				}
 				walk(kind, key, member)
 			}
@@ -163,32 +172,41 @@ func (f *attachAcceptance) fixtureSecrets() map[string][]string {
 			}
 		}
 	}
-	if f.local == nil {
-		return secrets // a fixture without a client
-	}
-	if raw, err := os.ReadFile(f.bearersPath()); err == nil {
-		var store any
-		attachMust(f.t, json.Unmarshal(raw, &store))
-		walk("bearer", "bearer", store)
-	}
-	records, _ := filepath.Glob(f.statePath("attempts", "*.json"))
-	for _, path := range records {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			continue // settled meanwhile
+	if f.local != nil { // a fixture with a client
+		if raw, err := platform.ReadFile(f.bearersPath()); err == nil {
+			var store any
+			attachMust(f.t, json.Unmarshal(raw, &store))
+			walk("bearer", "bearer", store)
 		}
-		var record any
-		if json.Unmarshal(raw, &record) == nil {
-			walk("nonce", "channel_nonce", record)
-			walk("proof", "launch_proof", record)
+		records, _ := filepath.Glob(f.statePath("attempts", "*.json"))
+		for _, path := range records {
+			raw, err := platform.ReadFile(path)
+			if err != nil {
+				continue // settled meanwhile
+			}
+			var record any
+			if json.Unmarshal(raw, &record) == nil {
+				walk("nonce", "channel_nonce", record)
+				walk("proof", "launch_proof", record)
+			}
 		}
 	}
 	f.mu.Lock()
-	defer f.mu.Unlock()
+	var shown []string
 	for _, p := range f.attaches {
 		for _, message := range p.messages {
-			add("nonce", message.Params.Meta.Nonce)
+			shown = append(shown, message.Params.Meta.Nonce)
 		}
+	}
+	f.mu.Unlock()
+	for _, nonce := range shown {
+		f.know("nonce", nonce)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	secrets := make(map[string][]string)
+	for kind, values := range f.secrets {
+		secrets[kind] = slices.Clone(values)
 	}
 	return secrets
 }
@@ -238,6 +256,7 @@ func (f *attachAcceptance) plantProof() {
 	f.t.Helper()
 	proof, err := cli.GenerateSecret()
 	attachMust(f.t, err)
+	f.know("proof", proof)
 	key, err := cli.GenerateSecret()
 	attachMust(f.t, err)
 	body, err := json.Marshal(map[string]any{"schema_version": 1, "conversation_ref": otherConversation, "launch_proof": proof})
@@ -566,7 +585,7 @@ func (f *attachAcceptance) ackRecord(intent string) (path string, record map[str
 	paths, err := filepath.Glob(f.statePath("attempts", "*.json"))
 	attachMust(f.t, err)
 	for _, candidate := range paths {
-		raw, err := os.ReadFile(candidate)
+		raw, err := platform.ReadFile(candidate)
 		if err != nil {
 			continue
 		}
@@ -588,7 +607,7 @@ func ackRef(path string) string { return strings.TrimSuffix(filepath.Base(path),
 
 func (f *attachAcceptance) recordCreated(ref string) time.Time {
 	f.t.Helper()
-	raw, err := os.ReadFile(f.statePath("attempts", ref+".json"))
+	raw, err := platform.ReadFile(f.statePath("attempts", ref+".json"))
 	attachMust(f.t, err)
 	var record struct {
 		Created string `json:"created_at"`
@@ -613,6 +632,7 @@ const (
 
 func (f *attachAcceptance) change(change recordChange, intent string) {
 	f.t.Helper()
+	f.fixtureSecrets() // what the change removes stays known to the scans
 	if change == recordKept {
 		return
 	}
@@ -661,7 +681,8 @@ func (f *attachAcceptance) change(change recordChange, intent string) {
 // editPending rewrites the pending credentials of the fixture's own store.
 func (f *attachAcceptance) editPending(edit func([]map[string]any) []map[string]any) {
 	f.t.Helper()
-	raw, err := os.ReadFile(f.bearersPath())
+	f.fixtureSecrets() // what the edit removes stays known to the scans
+	raw, err := platform.ReadFile(f.bearersPath())
 	attachMust(f.t, err)
 	var store map[string]json.RawMessage
 	attachMust(f.t, json.Unmarshal(raw, &store))
@@ -721,6 +742,7 @@ func (p *runningAttach) end(what string, waiting func(waitRecord)) attachEnd {
 	for !p.ended() {
 		if waiting != nil {
 			if record, found := p.f.waitFile(); found && record.Waiting {
+				p.f.noSecret("the wait file", record.raw) // the callback may print parts of it
 				waiting(record)
 			}
 		}
@@ -1037,7 +1059,7 @@ func (c slowAck) heldPoll(f *attachAcceptance, p *runningAttach, polls *attachGa
 		pin = c.intent
 	}
 	if poll.body.Pin != pin || c.hash != "" && poll.body.Hash != c.hash {
-		f.t.Fatalf("the join poll in flight asks about intent %q, want %q with the case's candidate credential", poll.body.Pin, pin)
+		f.t.Fatal("the join poll in flight does not ask about the case's intent with its candidate credential")
 	}
 	return poll
 }
@@ -1188,6 +1210,8 @@ func (f *attachAcceptance) ownCredentials() (credentialA, credentialB string, di
 	attachMust(f.t, err)
 	credentialB, err = cli.GenerateSecret()
 	attachMust(f.t, err)
+	f.know("bearer", credentialA)
+	f.know("bearer", credentialB)
 	return credentialA, credentialB, digests
 }
 
