@@ -324,6 +324,20 @@ func TestReplayRenewsOnlyTheCallersCurrentSession(t *testing.T) {
 				base.AgentID = exampleID('a', 99)
 				return base
 			}, rejoinBody(), false},
+		// Review round 1: the first confirmation reads readiness without
+		// renewing, so its exact retry must not extend the lease either.
+		{"launch-channel confirmation by the session", "session.join",
+			func(_ *testing.T, _ *Service, _ *storage.Store, _, session op.Principal, _ string) op.Principal {
+				return session
+			},
+			map[string]any{"schema_version": 1, "channel_confirmation": "fresh"}, false},
+		// Review round 1 (security): the join names a bearer that is no longer
+		// the session's credential.
+		{"continuity join naming a rotated credential", "session.join",
+			func(_ *testing.T, _ *Service, _ *storage.Store, base, _ op.Principal, _ string) op.Principal {
+				return base
+			},
+			map[string]any{"schema_version": 1, "conversation_ref": exampleConversation, "bearer_sha256": exampleJoinHash}, false},
 		{"refresh of a lapsed session", "session.refresh",
 			func(t *testing.T, s *Service, store *storage.Store, _, session op.Principal, id string) op.Principal {
 				lapse(t, s, store, id)
@@ -387,5 +401,75 @@ func TestReplayShowsTheActualDeadline(t *testing.T) {
 	var shown core.SessionView
 	if err := json.Unmarshal([]byte(member(t, got, "session")), &shown); err != nil || shown.LeaseDeadline != contract.FormatTime(held) {
 		t.Fatalf("replay shows deadline %s (%v), want the held %s", shown.LeaseDeadline, err, contract.FormatTime(held))
+	}
+}
+
+// SessionBearer makes rejoinBody's bearer the one active session credential.
+func (f *fakeCredentials) SessionBearer(_ *storage.Tx, hash, _, _ string) (bool, error) {
+	return hash == exampleOtherHash, nil
+}
+
+// Risk (review round 1): a replay returns the session as it stands now, so a
+// retry of a heartbeat saved while idle shows later activity (presence,
+// last_notified_at) that the original reply never carried. Only the deadline
+// and the timers may differ from the saved reply.
+func TestReplayPatchesOnlyTheDeadline(t *testing.T) {
+	s, store, base := joinStore(t)
+	view, session := enrolledWorker(t, s, store, base)
+	working := "working"
+	mustUpdate(t, store, exampleTime.Add(5*time.Second), func(tx *storage.Tx) error {
+		_, err := s.Activity(tx, view.ID, &working, tx.Now())
+		return err
+	})
+	notified := exampleTime.Add(6 * time.Second)
+	s.deps.Notifications.(*fakeNotifications).LastNotifiedFunc = func(*storage.Tx, string) (*time.Time, error) { return &notified, nil }
+	got := replayed(t, s, store, session, "session.refresh", map[string]any{"schema_version": 1}, json.RawMessage(wire(t, map[string]any{"session": view})))
+	want := view
+	want.LeaseDeadline = contract.FormatTime(replayTime.Add(60 * time.Second))
+	var shown core.SessionView
+	if err := json.Unmarshal([]byte(member(t, got, "session")), &shown); err != nil || wire(t, shown) != wire(t, want) {
+		t.Fatalf("replay session = %s (%v), want the saved reply with only the deadline renewed: %s", wire(t, shown), err, wire(t, want))
+	}
+}
+
+type clockAt time.Time
+
+func (c clockAt) Now() time.Time { return time.Time(c) }
+
+// Risk (review round 1): a join replayed with the base credential has no
+// write-time clock check from the pipeline, so a replay that starts before
+// the lease ends and writes after it revives a lapsed session; or it renews
+// from the stale request time rather than the time of the write.
+func TestBaseReplayRenewsAtTheTimeOfTheWrite(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		offset time.Duration // the service clock at the write, after the session's deadline
+		renews bool
+	}{{"before the deadline", -10 * time.Second, true}, {"at the deadline", 0, false}, {"after the deadline", time.Second, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, store, base := joinStore(t)
+			view, _ := enrolledWorker(t, s, store, base)
+			deadline, err := contract.ParseTime(view.LeaseDeadline)
+			if err != nil || !deadline.After(replayTime) {
+				t.Fatalf("fixture deadline %s must follow the replay's request time (%v)", view.LeaseDeadline, err)
+			}
+			write := deadline.Add(tc.offset)
+			s.clock = clockAt(write)
+			got := replayed(t, s, store, base, "session.join", rejoinBody(), json.RawMessage(wire(t, map[string]any{"session": view})))
+			want := view.LeaseDeadline
+			if tc.renews {
+				want = contract.FormatTime(write.Add(60 * time.Second))
+			}
+			var shown core.SessionView
+			if err := json.Unmarshal([]byte(member(t, got, "session")), &shown); err != nil || shown.LeaseDeadline != want {
+				t.Errorf("replay shows deadline %s (%v), want %s", shown.LeaseDeadline, err, want)
+			}
+			mustView(t, store, func(tx *storage.Tx) error {
+				if stored := readSession(t, s, tx, view.ID).LeaseDeadline; stored != want {
+					t.Errorf("stored deadline = %s, want %s", stored, want)
+				}
+				return nil
+			})
+		})
 	}
 }
