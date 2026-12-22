@@ -188,7 +188,8 @@
         "Round 3 (final; Fable 5.2 build, 7d4dc237): all six Codex round-2 findings",
         "Same-key fix b28d0162 (Fable 5.2) per m-bukrjl1vv20fw94qvv3ldxq762 / m-fvjxdyee43emlq3ja835glrg27; Sonnet renata confirms (budget fallback)",
         "Approved by lead ruling m-tr32q95hwhwlfwmb3asokenc0x after reviewer-renata (Sonnet 5.5) confirmed b28d0162; Codex rounds 1-3 recorded; conditions in the review record",
-        "Regression fix 8fbc4c87 (Fable 5.2): hosted --new goes to the server; ruling m-hyvm4zi38ahwpsn4q97898n8az"
+        "Regression fix 8fbc4c87 (Fable 5.2): hosted --new goes to the server; ruling m-hyvm4zi38ahwpsn4q97898n8az",
+        "Regression fix 8fbc4c87 confirmed by reviewer-renata (Sonnet 5.5); CI-faithful gates show no WP05-attributed failures; approved under lead rulings m-tr32q95hwhwlfwmb3asokenc0x / m-hyvm4zi38ahwpsn4q97898n8az"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
