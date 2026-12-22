@@ -368,7 +368,7 @@ func TestProgramStatusStanding(t *testing.T) {
 	}
 	check("current", exampleOtherHash)
 	mustUpdate(t, store, lease, func(tx *storage.Tx) error {
-		return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: worker})
+		return lapseToGone(tx, s, worker, lease)
 	})
 	program.Directives = []string{"Updated example instructions."}
 	program.Digest, program.Revision = exampleJoinHash, 2

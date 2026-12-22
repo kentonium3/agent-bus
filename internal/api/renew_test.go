@@ -307,6 +307,10 @@ func TestJoinCommitsDueRetirementBeforeDecoding(t *testing.T) {
 	assertAuthFailures(t, store, app.Identity, key, true)
 }
 
+// Risk (D109, round-3 fix 1): a write whose renewal passes its lease deadline
+// commits its work, or its rollback re-authorization returns the session it
+// just found lapsed. The write is answered session_expired, the session is
+// away, and its next request returns it.
 func TestWriteExpiryRollsBackOperationAndCommitsTransition(t *testing.T) {
 	deadline := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	clock := &adjustableClock{at: deadline.Add(-time.Second)}
@@ -333,7 +337,7 @@ func TestWriteExpiryRollsBackOperationAndCommitsTransition(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if state != "gone" || tx.Generation() != before+1 {
+		if state != "away" || tx.Generation() != before+1 {
 			t.Fatalf("state %q, generation %d", state, tx.Generation())
 		}
 		_, found, err := tx.Reservation([]any{"session", p.SessionID}, exampleKey)
@@ -359,4 +363,57 @@ func TestWriteExpiryRollsBackOperationAndCommitsTransition(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertAuthFailures(t, store, app.Identity, key, false)
+}
+
+// Risk (D109): a business refusal of the returning call rolls back the return
+// with the refused work, so an away session's first request leaves it away; or
+// the replay that keeps the return also commits the refused work.
+func TestBusinessRefusalKeepsReturnAndDropsWork(t *testing.T) {
+	deadline := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	back := deadline.Add(time.Hour) // the stored row is still live and overdue: lapse, then return
+	clock := &adjustableClock{at: back}
+	store, app, p := seededGate(t, clock, deadline, "idle", core.RuleSessionLease)
+	operation := testOp("message.ack", "POST", op.Session)
+	operation.Policy = func(json.RawMessage, op.Principal) op.Policy {
+		return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewOnSuccess}
+	}
+	refusal := contract.Refuse(contract.CodeRecipientUnknown)
+	operation.Handle = func(c *op.Call) (contract.Result, error) {
+		if _, err := app.Messaging.PublishAlert(c.Tx, "example-project", p.SessionID,
+			core.AlertEvent{Rule: core.RuleNotBegun, Delivery: "d-" + id26(1), Episode: 1}, c.Now); err != nil {
+			return contract.Result{}, err
+		}
+		return contract.Result{}, refusal
+	}
+	app.Ops = append(app.Ops, operation)
+	req := request("POST", "/v1/message/ack", "{}", "example-session")
+	req.Header.Set("Idempotency-Key", exampleKey)
+	assertRefusal(t, respond(newHandler(store, testOrigin, clock, app), req), operation.Name, refusal)
+	if err := store.View(func(tx *storage.Tx) error {
+		view, _, err := app.Membership.Session(tx, p.SessionID)
+		if err != nil {
+			return err
+		}
+		if view.State != "idle" || view.Presence != "idle" || view.Incarnation != 1 || view.Away != nil ||
+			view.LeaseDeadline != contract.FormatTime(back.Add(90*time.Second)) {
+			t.Fatalf("the refused call did not return the session in place: %+v", view)
+		}
+		read := testOp("message.read", "GET", op.Session)
+		for _, candidate := range app.Messaging.Ops() {
+			if candidate.Name == read.Name {
+				read = candidate
+			}
+		}
+		result, err := read.Handle(&op.Call{Tx: tx, Now: clock.Now(), Principal: p, Query: map[string]string{}})
+		if err != nil {
+			return err
+		}
+		empty, err := emptyPoll(result.Data)
+		if err == nil && !empty {
+			t.Fatal("the refused work was committed with the return")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 }

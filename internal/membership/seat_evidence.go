@@ -114,8 +114,8 @@ func (s *Service) releaseLaunch(c *op.Call, r *seatRecord, launch *seatLaunch) e
 		if err != nil {
 			return err
 		}
-		if session.live() {
-			if _, err := s.endLease(c.Tx, &session, c.Now, true); err != nil {
+		if session.live() || session.State == "away" {
+			if _, err := s.gone(c.Tx, &session, c.Now, true, true); err != nil {
 				return err
 			}
 		}

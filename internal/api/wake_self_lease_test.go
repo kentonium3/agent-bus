@@ -121,31 +121,39 @@ func TestWakeSelfNeverRenews(t *testing.T) {
 		t.Fatal("a read after an authentication failure changed the session record")
 	}
 
-	// (c) Past the deadline the read is refused and still changes nothing.
+	// (c) The seat lapses on schedule: the sweep at the original deadline makes
+	// the session away by rule (D109).
 	f.clock.at = deadline
-	w := respond(f.h, request(http.MethodGet, "/v1/wake/self", "", wakeSelfBearer))
-	assertRefusal(t, w, "wake.self", contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join"))
-	if !bytes.Equal(f.record(), before) {
-		t.Fatal("an expired read changed the session record")
-	}
-
-	// (d) The seat lapses on schedule: the sweep at the original deadline ends
-	// the lease by rule.
 	if err := f.h.app.Sweeper.Sweep(deadline); err != nil {
 		t.Fatal(err)
 	}
 	var lapsed struct {
 		storage.RecordMeta
-		State          string  `json:"state"`
-		RetireDeadline *string `json:"retire_deadline"`
+		State     string  `json:"state"`
+		AwaySince *string `json:"away_since"`
 	}
 	if err := json.Unmarshal(f.record(), &lapsed); err != nil {
 		t.Fatal(err)
 	}
-	// The wiring fixture's project expiry retires a gone session after 120 s.
-	if lapsed.State != "gone" || lapsed.RetireDeadline == nil ||
-		*lapsed.RetireDeadline != contract.FormatTime(deadline.Add(120*time.Second)) ||
+	if lapsed.State != "away" || lapsed.AwaySince == nil || *lapsed.AwaySince != contract.FormatTime(deadline) ||
 		lapsed.LastChange != (storage.Change{By: "rule", Name: core.RuleSessionLease}) {
 		t.Fatalf("polled seat did not lapse at its original deadline: %s", f.record())
+	}
+
+	// (d) wake.self is a genuine request: within the hold it returns the away
+	// session in place (IC-07), and later reads still never renew it.
+	f.clock.at = deadline.Add(time.Hour)
+	f.ok(respond(f.h, request(http.MethodGet, "/v1/wake/self", "", wakeSelfBearer)), http.StatusOK, nil)
+	returned := f.record()
+	if err := json.Unmarshal(returned, &lapsed); err != nil {
+		t.Fatal(err)
+	}
+	if lapsed.State != "idle" || lapsed.AwaySince != nil {
+		t.Fatalf("pure read did not return the away session: %s", returned)
+	}
+	f.clock.at = f.clock.at.Add(10 * time.Second)
+	f.ok(respond(f.h, request(http.MethodGet, "/v1/wake/self", "", wakeSelfBearer)), http.StatusOK, nil)
+	if !bytes.Equal(f.record(), returned) {
+		t.Fatal("a read after the return changed the session record")
 	}
 }

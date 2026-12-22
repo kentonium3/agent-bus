@@ -990,7 +990,7 @@ func TestRestoreDepartedCredentials(t *testing.T) {
 		for _, session := range sessions {
 			_, err := idService.Issuer().Lookup(tx, op.Session, session.bearer)
 			requireRefusal(t, err, contract.CodeUnauthenticated, nil)
-			_, err = members.Authorize(tx, session.id, clock.Now())
+			_, _, err = members.Authorize(tx, session.id, clock.Now(), membership.FirstAdmission)
 			requireRefusal(t, err, contract.CodeNotMember, nil)
 		}
 		return nil

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/identity"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
@@ -310,14 +312,24 @@ func TestJoinBearerAndGETAuthorization(t *testing.T) {
 	store := storagetest.TempStore(t, identity.Families(), nil)
 	app.Identity = identity.New(store.Owner("identity"), nil, identity.Deps{})
 	gate := app.SessionGate.(*fakeSessionGate)
+	// Risk (D109, A-6): the widened join gate admits a live or left session,
+	// keeps an away, gone or retired one from its join handler, or hides the
+	// session_retired tag behind forbidden(base).
+	expired := contract.Refuse(contract.CodeSessionExpired)
+	retired := contract.Refuse(contract.CodeNotMember).WithData(map[string]any{"reason": "session_retired"}).
+		WithCommand("agent-bus enroll advance --conversation example --project example --role worker")
 	for _, tc := range []struct {
 		state        string
 		authorizeErr error
+		want         *contract.Refusal // nil: the join handler ran
 	}{
-		{"idle", nil}, {"left", nil}, {"retired", nil}, {"gone", nil},
-		{"gone", contract.Refuse(contract.CodeSessionExpired)},
+		{"idle", nil, forbidden("base")}, {"left", nil, forbidden("base")},
+		{"gone", nil, nil}, {"gone", expired, nil}, {"away", expired, nil}, {"retired", expired, nil},
+		{"retired", contract.Refuse(contract.CodeNotMember).Committing(), forbidden("base")},
+		{"retired", retired, retired},
 	} {
 		state := tc.state
+		gate.Kinds = nil
 		gate.AuthorizeFunc = func(*storage.Tx, string, time.Time) (core.SessionView, error) {
 			return core.SessionView{}, tc.authorizeErr
 		}
@@ -326,14 +338,14 @@ func TestJoinBearerAndGETAuthorization(t *testing.T) {
 		req := request("POST", "/v1/session/join", "{}", "example-session")
 		key := seedAuthFailure(t, store, app.Identity, req, join.Bearers, time.Now())
 		w := respond(h, req)
-		if state == "gone" {
-			if w.Code != 200 {
-				t.Fatalf("gone join: %s", w.Body)
+		if tc.want == nil {
+			if w.Code != 200 || !slices.Equal(gate.Kinds, []membership.Admission{membership.JoinAdmission}) {
+				t.Fatalf("%s join (%v): admission kinds %v, %s", state, tc.authorizeErr, gate.Kinds, w.Body)
 			}
 		} else {
-			assertRefusal(t, w, join.Name, forbidden("base"))
+			assertRefusal(t, w, join.Name, tc.want)
 		}
-		assertAuthFailures(t, store, app.Identity, key, state != "gone")
+		assertAuthFailures(t, store, app.Identity, key, tc.want != nil)
 	}
 	gate.AuthorizeFunc = func(*storage.Tx, string, time.Time) (core.SessionView, error) { return core.SessionView{}, nil }
 	h := testHandler(store, app)

@@ -1779,6 +1779,13 @@ func applyFrozenAwayResume(id string, vector map[string]any) {
 		}
 	}
 	applyFrozenAwayCounter(vector)
+	// D109: the reviewer's lapse after the 7 s wait makes it away, not gone
+	// (seat-lifecycle-resume WP04, 2026-12-21). The rule_applied log line the
+	// vector guards is unchanged.
+	if id == "log-rule-applied" {
+		replaceFrozenField(vector, 2, "/expect/body/data/sessions/away", json.Number("0"), json.Number("1"))
+		replaceFrozenField(vector, 2, "/expect/body/data/sessions/gone", json.Number("1"), json.Number("0"))
+	}
 }
 
 // D109 (K-12) adds the away count to every session counter object. The count

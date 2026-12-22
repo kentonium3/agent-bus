@@ -148,11 +148,7 @@ func TestReleaseUncertainWithDelayedReadinessHeartbeat(t *testing.T) {
 	report := runWithRegistry(t.Context(), pkg, Options{
 		CLI: binary, ListenHost: "127.0.0.1", Only: []string{"sr-release-uncertain"}, VectorTimeout: time.Minute, LogicalTime: true,
 	}, reg)
-	// Expected red until WP04: the vector's first away assertion is step 7, and
-	// today's binary fails exactly there. Every earlier step, with the delayed
-	// heartbeat, must pass. WP04 deletes this allowance and requires a pass.
-	awayPending := report.Failed == 1 && strings.HasPrefix(report.Results[0].Reason, "/vectors/5/steps/7: ")
-	if !delayed || (report.Passed != 1 && !awayPending) {
+	if !delayed || report.Passed != 1 {
 		t.Fatalf("release after delayed readiness heartbeat (injected=%t): %+v", delayed, report)
 	}
 }

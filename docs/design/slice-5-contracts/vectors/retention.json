@@ -1566,7 +1566,7 @@
       "id": "ret-protected", "title": "Keep aged live, gone, stored-observation, leave and in-progress receipts, with the gone session past its away hold.",
       "cites": ["FR-012"],
       "steps": [
-        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat", "args": {"actor": "worker", "refresh": true, "readiness": null, "every_seconds": 80}}, "note": "seat-lifecycle-resume WP04, 2026-12-21: the worker stays live on an 80 s beat and leaves after the 72 h jump (below). A left session's unstored observation receipt is deleted by replay_receipt after 24 h, so a worker that left before the jump lost the receipt this vector ages by hand."},
         {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
         {"harness": {"action": "wait", "args": {"seconds": 0.05}}},
         {"harness": {"action": "set_time", "args": {"into": "t.current", "offset_seconds": 0}}},
@@ -1680,6 +1680,18 @@
           }
         },
         {
+          "harness": {
+            "action": "heartbeat",
+            "args": {"actor": "lead", "refresh": true, "readiness": null, "every_seconds": 80}
+          },
+          "note": "Keep the lead working, on an 80 s beat inside its 84 s lease, while the reviewer is held and then lost."
+        },
+        {
+          "harness": {"action": "set_time", "args": {"into": "t.reviewer.gone", "offset_seconds": 259295}},
+          "note": "The reviewer's lease ends 84 s after its refresh and its hold 72 h later; this instant is past the hold and inside its 45 s retirement window."
+        },
+        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"harness": {"action": "wait", "args": {"seconds": 0}}}]}}, "subst": {"/harness/args/at": "t.reviewer.gone"}, "note": "The reviewer is gone before the retention pass and still within the retirement window."},
+        {
           "http": {
             "actor": "worker", "method": "POST", "path": "/v1/session/leave",
             "auth": {"bearer": "worker.session_bearer"},
@@ -1706,18 +1718,6 @@
             "vars": {"/data/session/id": "worker.session"}
           }
         },
-        {
-          "harness": {
-            "action": "heartbeat",
-            "args": {"actor": "lead", "refresh": true, "readiness": null, "every_seconds": 80}
-          },
-          "note": "Keep the lead working, on an 80 s beat inside its 84 s lease, while the reviewer is held and then lost."
-        },
-        {
-          "harness": {"action": "set_time", "args": {"into": "t.reviewer.gone", "offset_seconds": 259295}},
-          "note": "The reviewer's lease ends 84 s after its refresh and its hold 72 h later; this instant is past the hold and inside its 45 s retirement window."
-        },
-        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"harness": {"action": "wait", "args": {"seconds": 0}}}]}}, "subst": {"/harness/args/at": "t.reviewer.gone"}, "note": "The reviewer is gone before the retention pass and still within the retirement window."},
         {"harness": {"action": "server_stop", "args": {}}},
         {
           "store": {

@@ -278,7 +278,7 @@ func TestJoinRejoinContinuity(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustUpdate(t, store, lease, func(tx *storage.Tx) error {
-		return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: view.ID})
+		return lapseToGone(tx, s, view.ID, lease)
 	})
 	body := joinRequest("lead")
 	body["bearer_sha256"] = exampleOtherHash
@@ -431,7 +431,7 @@ func TestContinuityResolvesWorkspace(t *testing.T) {
 				t.Fatal(err)
 			}
 			mustUpdate(t, store, lease, func(tx *storage.Tx) error {
-				return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: session.ID})
+				return lapseToGone(tx, s, session.ID, lease)
 			})
 			sessionPrincipal := base
 			sessionPrincipal.Kind, sessionPrincipal.SessionID, sessionPrincipal.CredentialID = op.Session, session.ID, exampleID('c', 10)

@@ -24,7 +24,7 @@ const (
 )
 
 func (s *Service) occupiedSlots(tx *storage.Tx) (map[core.IntentScope]int, error) {
-	records, err := s.sessions(tx, func(r sessionRecord) bool { return r.live() || r.State == "gone" })
+	records, err := s.sessions(tx, func(r sessionRecord) bool { return r.live() || r.State == "away" || r.State == "gone" })
 	if err != nil {
 		return nil, err
 	}
