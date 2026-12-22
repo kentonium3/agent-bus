@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/guard-bypasses",
+  "created_at": "2026-12-22T18:12:26.397339+00:00",
+  "flattened": false,
+  "friendly_name": "Requested-role guard bypasses",
+  "mid8": "01MAFF8S",
+  "mission_base_sha": "f0c536913fdd48415aeb5485094467db4d8dfe3e",
+  "mission_branch": "kitty/mission-guard-bypasses-01MAFF8S",
+  "mission_id": "01MAFF8S405MYY5EQJ9FKH1PVG",
+  "mission_number": null,
+  "mission_slug": "guard-bypasses-01MAFF8S",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "D107 keeps the project and role an agent asked for, but the d6-foundations whole-diff review found four paths around its guard (first-join replays, concurrent enrolment runs, attach's launch-bound first join, late leave or promote replies), plus a request-file name that fails on Windows. #303: enroll advance without --project joins the only project with an open slot when the authorized project is full. Fix the bypasses with the existing guard; no new guard framework.",
+  "purpose_tldr": "Close the remaining paths around the requested-project-and-role guard (agent-bus#307) and stop role-only enrolment from picking an unauthorized project (#303).",
+  "slug": "guard-bypasses-01MAFF8S",
+  "target_branch": "feat/guard-bypasses",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
