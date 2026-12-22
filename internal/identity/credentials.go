@@ -174,6 +174,18 @@ func revokeSessionCredential(tx *storage.Tx, bucket *storage.Bucket, entry crede
 	return bucket.PutRecord("credentials", []any{entry.ID}, entry)
 }
 
+// SessionBearer reports whether hash is the current, unrevoked credential of
+// the agent's session. A hash that renewal or a rejoin replaced is not.
+func (s *Service) SessionBearer(tx *storage.Tx, hash, agent, session string) (bool, error) {
+	bucket := s.owned.In(tx)
+	index, exists, err := getRecord[credentialIndex](bucket, "credential_by_hash", hash)
+	if err != nil || !exists {
+		return false, err
+	}
+	entry, exists, err := getRecord[credential](bucket, "credentials", index.Target)
+	return exists && entry.Kind == "session" && entry.Subject == agent+"/"+session && entry.Hash == hash && entry.RevokedAt == nil, err
+}
+
 func (s *Service) requireAvailableHash(tx *storage.Tx, hash string) error {
 	taken, err := s.HashTaken(tx, hash)
 	if err == nil && taken {
@@ -189,18 +201,6 @@ func (s *Service) HashTaken(tx *storage.Tx, hash string) (bool, error) {
 	}
 	key, err := findRegistrationKey(bucket, hash)
 	return key.ID != "", err
-}
-
-// SessionBearer reports whether hash is the current, unrevoked credential of
-// the agent's session. A hash that renewal or a rejoin replaced is not.
-func (s *Service) SessionBearer(tx *storage.Tx, hash, agent, session string) (bool, error) {
-	bucket := s.owned.In(tx)
-	index, exists, err := getRecord[credentialIndex](bucket, "credential_by_hash", hash)
-	if err != nil || !exists {
-		return false, err
-	}
-	entry, exists, err := getRecord[credential](bucket, "credentials", index.Target)
-	return exists && entry.Kind == "session" && entry.Subject == agent+"/"+session && entry.Hash == hash && entry.RevokedAt == nil, err
 }
 
 func (s *Service) CreateSession(tx *storage.Tx, hash, agent, sessionID string) (string, error) {

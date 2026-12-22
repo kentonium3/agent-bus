@@ -180,6 +180,102 @@ func TestWriteRenewalRules(t *testing.T) {
 	}
 }
 
+// Risk (AD-4, FR-012): through the pipeline a replayed heartbeat presents the
+// timers but leaves the lease where the first answer put it, so a client whose
+// reply was lost lapses on the old deadline; or the replay shows a deadline
+// other than the stored one.
+func TestReplayedRefreshRenewsThroughThePipeline(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	clock := &adjustableClock{at: now}
+	store, app, p := seededGate(t, clock, now.Add(time.Minute), "idle", core.RuleSessionLease)
+	h := newHandler(store, testOrigin, clock, app)
+	refresh := func() (reply struct {
+		Replayed bool
+		Data     struct{ Session core.SessionView }
+	}) {
+		t.Helper()
+		req := request("POST", "/v1/session/refresh", `{"schema_version":1}`, "example-session")
+		req.Header.Set("Idempotency-Key", exampleKey)
+		w := respond(h, req)
+		if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("refresh HTTP %d: %s (%v)", w.Code, w.Body, err)
+		}
+		return reply
+	}
+	if first := refresh(); first.Replayed || first.Data.Session.LeaseDeadline != contract.FormatTime(now.Add(90*time.Second)) {
+		t.Fatalf("first refresh = %+v", first)
+	}
+	clock.at = now.Add(30 * time.Second)
+	second, want := refresh(), contract.FormatTime(now.Add(120*time.Second))
+	if !second.Replayed || second.Data.Session.LeaseDeadline != want {
+		t.Fatalf("replayed refresh = %+v, want a replay showing the renewed deadline %s", second, want)
+	}
+	if err := store.View(func(tx *storage.Tx) error {
+		view, _, err := app.Membership.Session(tx, p.SessionID)
+		if err == nil && view.LeaseDeadline != want {
+			t.Errorf("stored deadline after the replay = %s, want %s", view.LeaseDeadline, want)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Risk (AD-4, review round 1, security): identity.renew rotates a session's
+// credential without changing its incarnation, so an old continuity join,
+// replayed with the agent's base credential, keeps extending a session whose
+// credential that join no longer names.
+func TestReplayedJoinStopsRenewingAfterCredentialRotation(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	clock := &adjustableClock{at: start}
+	f := newWiringFixtureWithConfig(t, storagetest.TempStore(t, Families(), nil), Config{Root: t.TempDir(), Clock: clock})
+	const first, second, third, workspace = "example-rotation-first", "example-rotation-second", "example-rotation-third", "example-rotation-workspace"
+	id := f.mint(f.join(first, workspace), first)
+	rejoin := func(bearer string) (reply struct {
+		Replayed bool
+		Data     struct{ Session core.SessionView }
+	}) {
+		t.Helper()
+		w := f.post("session/join", bearer, "rotation-rejoin", map[string]any{
+			"conversation_ref": first, "project": wiringProject, "role": "worker", "bearer_sha256": wiringHash(second),
+		})
+		if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("join HTTP %d: %s (%v)", w.Code, w.Body, err)
+		}
+		return reply
+	}
+	stored := func() string {
+		t.Helper()
+		var deadline string
+		if err := f.store.View(func(tx *storage.Tx) error {
+			view, _, err := f.h.app.Membership.Session(tx, id)
+			deadline = view.LeaseDeadline
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return deadline
+	}
+	clock.at = start.Add(61 * time.Second) // past the fixture's 60 s lease
+	if w := respond(f.h, request(http.MethodGet, "/v1/message/read", "", first)); w.Code != http.StatusUnauthorized {
+		t.Fatalf("read past the lease HTTP %d, want the lapse: %s", w.Code, w.Body)
+	}
+	if joined := rejoin(first); joined.Replayed || joined.Data.Session.Incarnation != 2 {
+		t.Fatalf("continuity join = %+v", joined)
+	}
+	clock.at = clock.at.Add(10 * time.Second)
+	if replay, want := rejoin(wiringBase), contract.FormatTime(clock.at.Add(60*time.Second)); !replay.Replayed || stored() != want {
+		t.Fatalf("replay before rotation left deadline %s, want the renewed %s", stored(), want)
+	}
+	f.ok(f.post("identity/renew", second, "rotation-renew", map[string]any{"bearer_sha256": wiringHash(third)}), http.StatusOK, nil)
+	before := stored()
+	clock.at = clock.at.Add(10 * time.Second)
+	replay := rejoin(wiringBase)
+	if after := stored(); !replay.Replayed || after != before || replay.Data.Session.LeaseDeadline == contract.FormatTime(clock.at.Add(60*time.Second)) {
+		t.Fatalf("replay after rotation moved the deadline %s -> %s (shown %s), want it unchanged", before, after, replay.Data.Session.LeaseDeadline)
+	}
+}
+
 type adjustableClock struct{ at time.Time }
 
 func (c *adjustableClock) Now() time.Time { return c.at }
@@ -359,100 +455,4 @@ func TestWriteExpiryRollsBackOperationAndCommitsTransition(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertAuthFailures(t, store, app.Identity, key, false)
-}
-
-// Risk (AD-4, FR-012): through the pipeline a replayed heartbeat presents the
-// timers but leaves the lease where the first answer put it, so a client whose
-// reply was lost lapses on the old deadline; or the replay shows a deadline
-// other than the stored one.
-func TestReplayedRefreshRenewsThroughThePipeline(t *testing.T) {
-	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	clock := &adjustableClock{at: now}
-	store, app, p := seededGate(t, clock, now.Add(time.Minute), "idle", core.RuleSessionLease)
-	h := newHandler(store, testOrigin, clock, app)
-	refresh := func() (reply struct {
-		Replayed bool
-		Data     struct{ Session core.SessionView }
-	}) {
-		t.Helper()
-		req := request("POST", "/v1/session/refresh", `{"schema_version":1}`, "example-session")
-		req.Header.Set("Idempotency-Key", exampleKey)
-		w := respond(h, req)
-		if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != http.StatusOK {
-			t.Fatalf("refresh HTTP %d: %s (%v)", w.Code, w.Body, err)
-		}
-		return reply
-	}
-	if first := refresh(); first.Replayed || first.Data.Session.LeaseDeadline != contract.FormatTime(now.Add(90*time.Second)) {
-		t.Fatalf("first refresh = %+v", first)
-	}
-	clock.at = now.Add(30 * time.Second)
-	second, want := refresh(), contract.FormatTime(now.Add(120*time.Second))
-	if !second.Replayed || second.Data.Session.LeaseDeadline != want {
-		t.Fatalf("replayed refresh = %+v, want a replay showing the renewed deadline %s", second, want)
-	}
-	if err := store.View(func(tx *storage.Tx) error {
-		view, _, err := app.Membership.Session(tx, p.SessionID)
-		if err == nil && view.LeaseDeadline != want {
-			t.Errorf("stored deadline after the replay = %s, want %s", view.LeaseDeadline, want)
-		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// Risk (AD-4, review round 1, security): identity.renew rotates a session's
-// credential without changing its incarnation, so an old continuity join,
-// replayed with the agent's base credential, keeps extending a session whose
-// credential that join no longer names.
-func TestReplayedJoinStopsRenewingAfterCredentialRotation(t *testing.T) {
-	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	clock := &adjustableClock{at: start}
-	f := newWiringFixtureWithConfig(t, storagetest.TempStore(t, Families(), nil), Config{Root: t.TempDir(), Clock: clock})
-	const first, second, third, workspace = "example-rotation-first", "example-rotation-second", "example-rotation-third", "example-rotation-workspace"
-	id := f.mint(f.join(first, workspace), first)
-	rejoin := func(bearer string) (reply struct {
-		Replayed bool
-		Data     struct{ Session core.SessionView }
-	}) {
-		t.Helper()
-		w := f.post("session/join", bearer, "rotation-rejoin", map[string]any{
-			"conversation_ref": first, "project": wiringProject, "role": "worker", "bearer_sha256": wiringHash(second),
-		})
-		if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != http.StatusOK {
-			t.Fatalf("join HTTP %d: %s (%v)", w.Code, w.Body, err)
-		}
-		return reply
-	}
-	stored := func() string {
-		t.Helper()
-		var deadline string
-		if err := f.store.View(func(tx *storage.Tx) error {
-			view, _, err := f.h.app.Membership.Session(tx, id)
-			deadline = view.LeaseDeadline
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		return deadline
-	}
-	clock.at = start.Add(61 * time.Second) // past the fixture's 60 s lease
-	if w := respond(f.h, request(http.MethodGet, "/v1/message/read", "", first)); w.Code != http.StatusUnauthorized {
-		t.Fatalf("read past the lease HTTP %d, want the lapse: %s", w.Code, w.Body)
-	}
-	if joined := rejoin(first); joined.Replayed || joined.Data.Session.Incarnation != 2 {
-		t.Fatalf("continuity join = %+v", joined)
-	}
-	clock.at = clock.at.Add(10 * time.Second)
-	if replay, want := rejoin(wiringBase), contract.FormatTime(clock.at.Add(60*time.Second)); !replay.Replayed || stored() != want {
-		t.Fatalf("replay before rotation left deadline %s, want the renewed %s", stored(), want)
-	}
-	f.ok(f.post("identity/renew", second, "rotation-renew", map[string]any{"bearer_sha256": wiringHash(third)}), http.StatusOK, nil)
-	before := stored()
-	clock.at = clock.at.Add(10 * time.Second)
-	replay := rejoin(wiringBase)
-	if after := stored(); !replay.Replayed || after != before || replay.Data.Session.LeaseDeadline == contract.FormatTime(clock.at.Add(60*time.Second)) {
-		t.Fatalf("replay after rotation moved the deadline %s -> %s (shown %s), want it unchanged", before, after, replay.Data.Session.LeaseDeadline)
-	}
 }
