@@ -5,6 +5,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -17,10 +18,14 @@ type Authenticator interface {
 	Lookup(tx *storage.Tx, route op.BearerKind, bearer string) (op.Principal, error)
 }
 
-// SessionGate.Authorize can commit a refusal only after applying a due
-// session_lease or retirement transition.
+// SessionGate.Authorize applies the admission rule (D109): every due
+// session_lease, away_hold and retirement transition, then the call's kind. A
+// first admission returns an away session in place; a join and a recheck do
+// not. wrote reports an applied transition or return. In a read-only
+// transaction it returns membership.ErrAdmissionWrite when it has a write to
+// make. It can commit a refusal only after applying a transition.
 type SessionGate interface {
-	Authorize(tx *storage.Tx, sessionID string, now time.Time) (core.SessionView, error)
+	Authorize(tx *storage.Tx, sessionID string, now time.Time, kind membership.Admission) (view core.SessionView, wrote bool, err error)
 	Renew(tx *storage.Tx, sessionID string, now time.Time) (core.SessionView, error)
 	Grants(tx *storage.Tx, sessionID string) ([]string, error)
 	ConversationOfIntent(tx *storage.Tx, intentID string) (agent, conv string, ok bool, err error)

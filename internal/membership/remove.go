@@ -73,16 +73,21 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 		}
 	}
-	if r.departed() {
+	// A deliberate removal supersedes a rule retirement, so it cannot resume.
+	supersede := r.Retirement != nil && r.Retirement.Cause == "rule"
+	if r.departed() && !supersede {
 		return s.departureResult(c.Tx, &r, contract.CodeUnchanged, []contract.Effect{})
 	}
-	claims, err := s.deps.Holds.HeldClaims(c.Tx, r.ID)
-	if err != nil {
-		return contract.Result{}, err
-	}
-	preview := departureEffects(r.ID, "will_apply", "will_keep")
-	for _, claim := range claims {
-		preview = append(preview, contract.Effect{Kind: "work_claim", Target: claim.DeliveryID, Result: "will_apply"})
+	preview := []contract.Effect{{Kind: "session_record", Target: r.ID, Result: "will_apply"}}
+	if !supersede {
+		claims, err := s.deps.Holds.HeldClaims(c.Tx, r.ID)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		preview = departureEffects(r.ID, "will_apply", "will_keep")
+		for _, claim := range claims {
+			preview = append(preview, contract.Effect{Kind: "work_claim", Target: claim.DeliveryID, Result: "will_apply"})
+		}
 	}
 	canonical, err := contract.Canonical(preview)
 	if err != nil {
@@ -101,11 +106,22 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, contract.Refuse(contract.CodeApprovalStale).
 			WithCommand("agent-bus session remove --session " + r.ID + " --dry-run")
 	}
-	effects, err := s.depart(c.Tx, &r, "retired", c.Now)
+	var effects []contract.Effect
+	if supersede {
+		effects, err = s.supersedeRule(c.Tx, &r)
+	} else {
+		effects, err = s.depart(c.Tx, &r, "retired", c.Now)
+	}
 	if err != nil {
 		return contract.Result{}, err
 	}
 	return s.departureResult(c.Tx, &r, contract.CodeOK, effects)
+}
+
+// supersedeRule makes a rule retirement deliberate and keeps its time.
+func (s *Service) supersedeRule(tx *storage.Tx, r *sessionRecord) ([]contract.Effect, error) {
+	r.Retirement = &core.SessionRetirement{Cause: "deliberate", At: r.Retirement.At}
+	return []contract.Effect{{Kind: "session_record", Target: r.ID, Result: "applied"}}, s.saveSession(tx, r)
 }
 
 func departureEffects(id, applied, kept string) []contract.Effect {
@@ -116,17 +132,18 @@ func departureEffects(id, applied, kept string) []contract.Effect {
 	}
 }
 
+// depart ends a session by command: left, or retired deliberately. From away
+// it also ends the hold.
 func (s *Service) depart(tx *storage.Tx, r *sessionRecord, state string, at time.Time) ([]contract.Effect, error) {
-	rule, lead := core.RuleSessionLease, leadCandidate(*r, r.Project)
-	deadline, err := contract.ParseTime(r.LeaseDeadline)
-	if r.State == "gone" {
-		rule = core.RuleRetirement
-		deadline, err = retirementDeadline(r)
-	}
+	lead, away := leadCandidate(*r, r.Project), r.State == "away"
+	rule, deadline, err := pendingDeadline(r)
 	if err != nil {
 		return nil, err
 	}
-	r.State = state
+	r.State, r.AwaySince = state, nil
+	if state == "retired" {
+		r.Retirement = &core.SessionRetirement{Cause: "deliberate", At: contract.FormatTime(at)}
+	}
 	if err := s.saveSession(tx, r); err != nil {
 		return nil, err
 	}
@@ -143,6 +160,11 @@ func (s *Service) depart(tx *storage.Tx, r *sessionRecord, state string, at time
 	}
 	if err := s.noteAssignee(tx, r.ID, at, false); err != nil {
 		return nil, err
+	}
+	if away {
+		if err := s.sessionBack(tx, r, at); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.leadDeparted(tx, r.Project, lead, at); err != nil {
 		return nil, err

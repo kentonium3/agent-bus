@@ -3,6 +3,7 @@ package core
 const (
 	RuleSessionLease      = "session_lease"
 	RuleRetirement        = "retirement"
+	RuleAwayHold          = "away_hold"
 	RuleIntentDeadline    = "intent_deadline"
 	RuleInactive          = "inactive"
 	RuleAssigneeGone      = "assignee_gone"
@@ -40,19 +41,23 @@ func ruleOrder(rule string) int {
 		return 0
 	case RuleRetirement:
 		return 1
-	case RuleNotBegun:
+	case RuleAwayHold:
+		// Ahead of every work and commitment rule: at a tie the session is
+		// gone before commitment_abandoned judges its owner (D109).
 		return 2
-	case RuleDeliveryStalled:
+	case RuleNotBegun:
 		return 3
-	case RuleHandoverUncertain:
+	case RuleDeliveryStalled:
 		return 4
-	case RuleIntentDeadline:
+	case RuleHandoverUncertain:
 		return 5
-	case RuleInactive:
+	case RuleIntentDeadline:
 		return 6
-	case RuleAssigneeGone:
+	case RuleInactive:
 		return 7
-	default:
+	case RuleAssigneeGone:
 		return 8
+	default:
+		return 9
 	}
 }

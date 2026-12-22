@@ -38,18 +38,18 @@ func (s *Service) Apply(tx *storage.Tx, d core.Due) error {
 			return s.applySeatDeadline(tx, d)
 		}
 		return s.applyIntentDeadline(tx, d)
-	case core.RuleSessionLease, core.RuleRetirement:
+	case core.RuleSessionLease, core.RuleAwayHold, core.RuleRetirement:
 		r, ok, err := s.loadSession(tx, d.Subject)
 		if err != nil {
 			return err
 		}
-		captured := contract.FormatTime(d.Deadline)
-		if ok && d.Rule == core.RuleSessionLease && r.live() && r.LeaseDeadline == captured {
-			_, err := s.endLease(tx, &r, d.Deadline, false)
-			return err
-		}
-		if ok && d.Rule == core.RuleRetirement && r.State == "gone" && r.RetireDeadline != nil && *r.RetireDeadline == captured {
-			return s.retire(tx, &r, d.Deadline)
+		if ok && !r.departed() {
+			// The captured deadline must still be the session's own: a renewed,
+			// returned or already advanced session leaves a stale entry behind.
+			if rule, at, err := pendingDeadline(&r); err == nil && rule == d.Rule && at.Equal(d.Deadline) {
+				_, err := s.advance(tx, &r, d.Deadline)
+				return err
+			}
 		}
 		return bucket.Delete("deadlines", key)
 	default:

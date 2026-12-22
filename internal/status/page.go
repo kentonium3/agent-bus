@@ -40,8 +40,8 @@ func RenderPage(w io.Writer, data StatusData) error {
 			Rows: [][]any{{server.Version, server.StartedAt, server.Ready}}},
 		{Heading: "Store", Columns: []string{"Format", "Binary format", "Generation", "File bytes", "Last reopen (ms)"},
 			Rows: [][]any{{store.Format, store.BinaryFormat, store.Generation, store.FileBytes, store.LastReopenMS}}},
-		{Heading: "Sessions", Columns: strings.Fields("Idle Working Gone Left Retired"),
-			Rows: [][]any{{sessions.Idle, sessions.Working, sessions.Gone, sessions.Left, sessions.Retired}}},
+		{Heading: "Sessions", Columns: strings.Fields("Idle Working Away Gone Left Retired"),
+			Rows: [][]any{{sessions.Idle, sessions.Working, sessions.Away, sessions.Gone, sessions.Left, sessions.Retired}}},
 		statusRows("Components", []string{"Component", "At", "Interval (ms)", "State", "Code"}, data.Components, func(v StatusComponent) []any {
 			return []any{v.Component, v.At, v.IntervalMS, v.State, v.Code}
 		}),

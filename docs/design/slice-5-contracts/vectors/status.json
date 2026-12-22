@@ -35,7 +35,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -137,7 +137,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -404,7 +404,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -523,7 +523,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -724,7 +724,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -944,7 +944,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -1622,7 +1622,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -1729,7 +1729,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": "2000-01-01T00:00:00.000Z", "interval_ms": 250, "state": "stale", "code": "ok"},
@@ -1833,7 +1833,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": "2000-01-01T00:00:00.000Z", "interval_ms": 250, "state": "failing", "code": "internal_error"},
@@ -2108,7 +2108,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -2398,7 +2398,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -2496,7 +2496,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -2638,7 +2638,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -2875,7 +2875,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -3056,7 +3056,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -3195,7 +3195,7 @@
                     "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                     "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                     "migrations": [],
-                    "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                    "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                     "counters": {},
                     "families": [
                       {"name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"},
@@ -3328,6 +3328,17 @@
             }
           }
         }
+      ]
+    },
+    {
+      "id": "stat-sessions-away",
+      "title": "A lapsed session is counted as away, not gone, while its hold runs",
+      "cites": ["D109", "FR-002"],
+      "note": "Risk: the operator status cannot tell a held seat from a lost one (K-12).",
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "wait", "args": {"seconds": 7}}, "note": "The worker's 6 s lease has ended; its 72 h hold is running."},
+        {"http": {"actor": "operator", "method": "GET", "path": "/v1/controller/status", "auth": {"bearer": "operator.bearer"}, "idempotency_key": null}, "request_schema": "urn:agent-bus:contract:op.controller.status.request:1", "expect": {"status": 200, "schema": "urn:agent-bus:contract:op.controller.status.response:1", "vars": {"/data/store/format": "current_format", "/data/store/binary_format": "current_format"}, "body": {"schema_version": 1, "operation": "controller.status", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true}, "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0}, "migrations": [], "sessions": {"idle": 2, "working": 0, "away": 1, "gone": 0, "left": 0, "retired": 0}, "components": [{"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}, {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null}, {"component": "maintenance", "at": null, "interval_ms": 30000, "state": "unknown", "code": null}], "counters": {}, "families": [{"name": "governance/approvals", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "governance/policies", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "governance/policy_current", "owner": "governance", "kind": "index", "records": 0, "read": "controller.status"}, {"name": "governance/programs", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "governance/projects", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "governance/roles", "owner": "governance", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "identity/credential_by_hash", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"}, {"name": "identity/credentials", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "identity/lockouts", "owner": "identity", "kind": "index", "records": 0, "read": "controller.status"}, {"name": "identity/registration_keys", "owner": "identity", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "manager/alerts", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "manager/commitments", "owner": "manager", "kind": "record", "records": 0, "read": "commitment.read"}, {"name": "manager/lead_absence", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "manager/operator_steps", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "membership/agents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"}, {"name": "membership/join_intents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "membership/seats", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "membership/session_by_conversation", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"}, {"name": "membership/sessions", "owner": "membership", "kind": "record", "records": 0, "read": "session.status"}, {"name": "messaging/capacity", "owner": "messaging", "kind": "record", "records": 0, "read": "capacity.read"}, {"name": "messaging/cursors", "owner": "messaging", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "messaging/deadlines", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"}, {"name": "messaging/deliveries", "owner": "messaging", "kind": "record", "records": 0, "read": "message.delivery"}, {"name": "messaging/inbox", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"}, {"name": "messaging/message_ids", "owner": "messaging", "kind": "index", "records": 0, "read": "controller.status"}, {"name": "messaging/messages", "owner": "messaging", "kind": "record", "records": 0, "read": "message.read"}, {"name": "messaging/obligations", "owner": "messaging", "kind": "record", "records": 0, "read": "work.read"}, {"name": "status/counters", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "status/observations", "owner": "status", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "storage/meta", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "storage/migrations", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"}, {"name": "storage/retry_keys", "owner": "storage", "kind": "record", "records": 0, "read": "controller.status"}], "retention": [{"rule": "superseded_observation", "age_seconds": 604800, "last_run": null, "deleted": 0}, {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0}, {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}], "stalled_pending": []}, "next_step": null, "warnings": [], "exclusions": [], "scope": {"origin": "https://bus.example.test:8443"}}, "ignore": ["/data/server", "/data/store/generation", "/data/store/file_bytes", "/data/store/last_reopen_ms", "/data/components", "/data/counters", "/data/families", "/data/retention", "/data/stalled_pending", "/data/migrations"]}}
       ]
     }
   ]
