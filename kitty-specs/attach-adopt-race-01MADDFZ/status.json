@@ -64,7 +64,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Implemented by claude-fable-5-2. Full suite rerun by the orchestrator: exit 0, 39 packages ok. Windows vetted, not run.",
-        "Round 1 findings fixed in 0bf0a34a by claude-fable-5-2. Orchestrator reran the full suite. Windows vetted, not run."
+        "Round 1 findings fixed in 0bf0a34a by claude-fable-5-2. Orchestrator reran the full suite. Windows vetted, not run.",
+        "Round 2 findings fixed in f07e2965 by claude-fable-5-2. Orchestrator reran the full suite: exit 0, 39 packages ok. Limited check allowed by the lead (reply to m-qr9v8fy5iv5sey6heznno9l6wc)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
