@@ -146,7 +146,8 @@
       "last_transition_at": "2026-12-22T05:29:08.579941+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "- 2026-12-22T05:29:02Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=4054061 – Implemented 96c48cc9 (55 paths). Slice 1: 347 passed / 51 marked failures (was 338/60); slice 5: 78/1 (ret-protected, WP09 command step). Orchestrator rulings: nine newly red vectors marked WP08 (join from away) or WP05 accepted, since a short lapse now gives away; log-rule-applied frozen edit accepted and recorded on D109; ret-protected traced to a vector defect (72 h jump aged the left worker's unstored receipt past the 24 h replay_receipt rule) and fixed narrowly (out-of-map WP02 vector). Interim: until WP08 a base-bearer join on an away holder's conversation returns 200. Caps: contract 1416, membership 5826, api 2222."
+        "- 2026-12-22T05:29:02Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=4054061 – Implemented 96c48cc9 (55 paths). Slice 1: 347 passed / 51 marked failures (was 338/60); slice 5: 78/1 (ret-protected, WP09 command step). Orchestrator rulings: nine newly red vectors marked WP08 (join from away) or WP05 accepted, since a short lapse now gives away; log-rule-applied frozen edit accepted and recorded on D109; ret-protected traced to a vector defect (72 h jump aged the left worker's unstored receipt past the 24 h replay_receipt rule) and fixed narrowly (out-of-map WP02 vector). Interim: until WP08 a base-bearer join on an away holder's conversation returns 200. Caps: contract 1416, membership 5826, api 2222.",
+        "Ready: 96c48cc9"
       ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
