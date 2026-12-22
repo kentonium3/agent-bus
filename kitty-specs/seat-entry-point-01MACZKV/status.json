@@ -66,6 +66,9 @@
       "last_event_id": "01MAE7MHMZSX22SEBG52NS1TP9",
       "last_transition_at": "2026-12-22T06:39:48.895283+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: 19067ef9 (Fable 5.2 build; checks and gates at baseline, entry-format-six green)"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 1626722,
