@@ -665,3 +665,7 @@ msg-program-notice-project-stale
 msg-program-stale-recipient
 st-migrate-format-4-acknowledgements
 st-migrate-format-4-corrupt-acknowledgement
+# attach-adopt-race (D113)
+wake-status-ack-needs-action
+wake-status-ack-record-corrupt
+wake-status-ack-saving

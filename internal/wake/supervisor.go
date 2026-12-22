@@ -40,6 +40,9 @@ type supervisor struct {
 	hinted         map[string]bool
 	dispatch       ProviderDispatch
 	fallbackLogged bool
+	// terminalStep, when set, takes the place of the catalogue next step in the
+	// terminal report: the replay command of an expired acknowledgement wait (D113).
+	terminalStep string
 
 	wakesForPrinted bool
 
@@ -409,14 +412,8 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				}
 				if pin == "" {
 					pin, state = current.Intent, current
-				} else if current.Intent != "" && current.Intent != pin && current.Project != "" && current.Role != "" {
-					adopted, err := s.local.AdoptJoinCandidate(s.conversation, current.Intent, "", pin)
-					if err != nil {
-						return cli.Reply{}, err
-					}
-					if adopted {
-						pin = current.Intent
-					}
+				} else if pin, err = s.adoptNewer(pin, current); err != nil {
+					return cli.Reply{}, err
 				}
 			}
 			if pin != "" {
@@ -463,9 +460,11 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			s.log.write("the join was cancelled. Run session join to start a new join.")
 			return sessionView{}, reply, nil, ""
 		case mintConflict(reply, joined):
-			current, err := s.waitForMint(ctx, s.second)
-			if err != nil {
-				return sessionView{}, cli.Reply{Code: codeOf(cli.Reply{}, err)}, nil, ""
+			// The session may be saved late: wait on this conversation's unfinished
+			// acknowledgement, if there is one (D113).
+			current, code := s.awaitMint(ctx, pin, joined, deadline, deadlineIntent)
+			if code != "" {
+				return sessionView{}, cli.Reply{Code: code}, nil, ""
 			}
 			if current != "" {
 				return sessionView{ID: current, adopted: true}, cli.Reply{}, policy, nonce
