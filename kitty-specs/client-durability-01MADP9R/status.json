@@ -31,7 +31,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Contract text, schema value, freeze row D115. All checks pass; no vector changed.",
-        "Round 1 findings fixed in 31b1037d (wording only). All checks pass."
+        "Round 1 findings fixed in 31b1037d (wording only). All checks pass.",
+        "Round 2: both clauses applied in 5ebb1e31, in Codex's words."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
