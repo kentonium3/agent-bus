@@ -127,3 +127,16 @@ Lead ruling of 2026-12-22 (`m-ij161lrf768wlrzw4nc8upil2b`): WP04 and WP05 are bu
   | A cancel removes the record before it is sent | passes | fails | passes |
   | The copy goes before its record | passes | fails | passes |
 - WP05 is approved at `674ad255`.
+
+## Consolidation and the merge of main
+
+- **Accepted and consolidated** on 2026-12-22 (`4bcc427a`). The code equals the tested state of WP05.
+- **main merged once**, at `c6042ea5` (`5fea2ffd`), by Claude Opus 5.6. Six files conflicted. The two scans of the attempt journal, #260's and this mission's, are one now.
+- **FR-014**: `TestAttachWaitsOnARecordThatARefusalKept`, by Claude Opus 5.6. It fails when a refused replay deletes the record.
+- **One test of #260 changed**: it ended the wait with a discard, which D117 now refuses. The test checks that refusal, and then marks the record itself.
+- **D117**: Codex's three wording notes from WP04, and the way out for agent-bus#305.
+- **Gates on the merged tree**: gofmt, vet (Windows too), `go test ./...`, the contract validators of slices 1, 4 and 4a, and hygiene pass on Linux.
+
+## Post-merge review of the whole change
+
+- **Reviewer**: Codex gpt-6.2-astra, high (the budget ruling above). Its brief starts with what Codex hadn't seen: WP02's last fixes, the merge with #260, and the fixes of WP05's tests.
