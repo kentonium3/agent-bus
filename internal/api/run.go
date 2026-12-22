@@ -87,7 +87,11 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	}
 	if err != nil {
 		var format *storage.FormatError
-		if errors.As(err, &format) {
+		var pending *storage.RestorePending
+		if errors.As(err, &pending) {
+			// An unfinished restore comes before the format and the settings.
+			err = adminsettings.RestorePending(pending.Record, cfg.Root)
+		} else if errors.As(err, &format) {
 			err = formatRefused(format.Version, cfg.Root)
 		}
 		return startRefused(logger, err)

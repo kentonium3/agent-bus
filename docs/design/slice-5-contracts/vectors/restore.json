@@ -1190,7 +1190,7 @@
           "harness": {"action": "write_file", "args": {"path": "/example/root/confirmation-input.fixture", "content": "[]"}},
           "subst": {
             "/harness/args/path": "template:{root}/confirmation-input.fixture",
-            "/harness/args/content": "template:[\"{snapshot.sha256}\",\"{live.sha256}\"]"
+            "/harness/args/content": "template:[\"{snapshot.sha256}\",\"{snapshot.settings_sha256}\",\"{live.sha256}\",\"{snapshot.settings_sha256}\"]"
           }
         },
         {

@@ -247,6 +247,11 @@ func launchController(ctx context.Context, m service.Manager, unit service.Unit,
 	var err error
 	deadline, _ := ctx.Deadline()
 	if !serviceRunning(state) {
+		// An unfinished restore comes before every check of the store or the
+		// settings: the controller would refuse to run on a mixed set.
+		if err := refusePendingRestore(unit.BusRoot, commandRoot(givenRoot, unit.BusRoot)); err != nil {
+			return result, err
+		}
 		if err := probeServiceStore(unit.BusRoot); err != nil {
 			return result, err
 		}

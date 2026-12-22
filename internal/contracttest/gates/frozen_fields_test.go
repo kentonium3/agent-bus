@@ -648,6 +648,35 @@ func applyFrozenSnapshotSettings(id string, old map[string]any) {
 	}
 }
 
+// D112 (admin-settings WP11): a restore replaces the settings with the store,
+// so its confirmation binds four values: the snapshot, the snapshot's
+// settings, the live store and the live settings file. Exactly the template of
+// the confirmation input in rs-confirmation changes. The live settings file of
+// that vector is the one the controller loaded, whose digest the snapshot
+// already captured, so no step is added.
+var frozenRestoreConfirmation = frozenVectorStep{"rs-confirmation", 8}
+
+const (
+	frozenRestoreConfirmationPath = "/subst/~1harness~1args~1content"
+	oldRestoreConfirmation        = `template:["{snapshot.sha256}","{live.sha256}"]`
+	newRestoreConfirmation        = `template:["{snapshot.sha256}","{snapshot.settings_sha256}","{live.sha256}","{snapshot.settings_sha256}"]`
+)
+
+func applyFrozenRestoreConfirmation(id string, old map[string]any) {
+	if id == frozenRestoreConfirmation.id {
+		replaceFrozenField(old, frozenRestoreConfirmation.index, frozenRestoreConfirmationPath, oldRestoreConfirmation, newRestoreConfirmation)
+	}
+}
+
+func TestFrozenRestoreConfirmationRejectsOtherChanges(t *testing.T) {
+	t.Run("the old two values", func(t *testing.T) {
+		checkFrozenSliceFiveSibling(t, frozenRestoreConfirmation, frozenRestoreConfirmationPath, newRestoreConfirmation, oldRestoreConfirmation)
+	})
+	t.Run("another step", func(t *testing.T) {
+		checkFrozenSliceFiveSibling(t, frozenVectorStep{frozenRestoreConfirmation.id, 9}, "/harness/args/into", "confirmation.input", "snapshot.sha256")
+	})
+}
+
 func TestFrozenSnapshotSettingsRejectsOtherChanges(t *testing.T) {
 	t.Run("another example size", func(t *testing.T) {
 		checkFrozenSliceFiveSibling(t, frozenVectorStep{"snap-ok", 4}, "/expect/body/data/manifest/admin_settings/size",
@@ -1039,6 +1068,7 @@ func compareFrozenSliceFiveVector(id string, old, current map[string]any, failur
 		}
 	}
 	applyFrozenSnapshotSettings(id, old)
+	applyFrozenRestoreConfirmation(id, old)
 	applyFrozenFamilyChanges(id, old)
 	applyFrozenSliceFiveExpiry(id, old)
 	for site, reference := range sliceFiveRestoreWorkspaceRefs {

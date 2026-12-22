@@ -2,7 +2,6 @@ package install
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
@@ -20,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/api"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -101,16 +101,45 @@ func (f restoreFixture) edited(t *testing.T, edit func(*migrate.Manifest)) resto
 
 func fileSHA(raw []byte) string { return fmt.Sprintf("%x", sha256.Sum256(raw)) }
 
+// expectedConfirmation is the digest a restore of f asks for while the live
+// store holds live (nil: no store) and the settings file is as it is now.
 func expectedConfirmation(f restoreFixture, live []byte) string {
-	return fileSHA(fmt.Appendf(nil, `["%s","%s"]`, f.manifest.SHA256, fileSHA(live)))
+	members := [4]*string{&f.manifest.SHA256}
+	if f.manifest.AdminSettings.SHA256 != "" {
+		members[1] = &f.manifest.AdminSettings.SHA256
+	}
+	if live != nil {
+		digest := fileSHA(live)
+		members[2] = &digest
+	}
+	if settings, err := os.ReadFile(adminsettings.Path(f.root)); err == nil {
+		digest := fileSHA(settings)
+		members[3] = &digest
+	}
+	raw, _ := json.Marshal(members)
+	return fileSHA(raw)
+}
+
+// restoreLeftovers lists the record, the stages and the temporary files that
+// a restore or a compaction leaves in root.
+func restoreLeftovers(t *testing.T, root string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(root)
+	maintenanceOK(t, err)
+	var found []string
+	for _, entry := range entries {
+		if name := entry.Name(); name == restoreRecordFile || strings.HasPrefix(name, restoreStagePrefix) ||
+			name == maintenanceDB+".next" || strings.HasPrefix(name, ".agent-bus-") {
+			found = append(found, name)
+		}
+	}
+	return found
 }
 
 func requireNoMaintenanceTemps(t *testing.T, root string) {
 	t.Helper()
-	for _, name := range []string{restoreCandidate, pendingBearer, maintenanceDB + ".next"} {
-		if _, err := os.Lstat(filepath.Join(root, name)); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("maintenance temporary file %s still exists or is inaccessible", name)
-		}
+	if found := restoreLeftovers(t, root); len(found) != 0 {
+		t.Errorf("a record, stage or temporary file is left in the root: %v", found)
 	}
 }
 
@@ -210,7 +239,20 @@ func TestRestoreRefusals(t *testing.T) {
 		{"generation", edit(func(m *migrate.Manifest) { m.Generation++ }), contract.CodeRecordCorrupt, mismatch("generation"), ""},
 		{"sequence", edit(func(m *migrate.Manifest) { m.LastSequence++ }), contract.CodeRecordCorrupt, mismatch("last_sequence"), ""},
 		// A manifest below the settings format is valid only without the settings member.
-		{"older format", edit(func(m *migrate.Manifest) { m.FormatVersion--; m.AdminSettings = migrate.SettingsMember{} }), contract.CodeMigrationRequired, map[string]any{"from_version": storage.CurrentFormat - 1}, ""},
+		// An older format is restored through the migration, so a manifest
+		// that claims one for a current store is a mismatch, found on the copy.
+		{"older format", edit(func(m *migrate.Manifest) { m.FormatVersion--; m.AdminSettings = migrate.SettingsMember{} }), contract.CodeRecordCorrupt, mismatch("format_version"), ""},
+		// Risk: a restore publishes a store with settings other than the ones
+		// it ran with. The settings member is verified with the database.
+		{"missing settings", func(t *testing.T, f restoreFixture) restoreFixture {
+			maintenanceOK(t, os.Remove(filepath.Join(f.dir, migrate.SettingsFile(f.manifest))))
+			return f
+		}, contract.CodeRecordCorrupt, mismatch("sha256"), ""},
+		{"changed settings", func(t *testing.T, f restoreFixture) restoreFixture {
+			path := filepath.Join(f.dir, migrate.SettingsFile(f.manifest))
+			maintenanceOK(t, platform.WriteAtomic(path, bytes.ToUpper(snapshot(t, path).data), 0600))
+			return f
+		}, contract.CodeRecordCorrupt, mismatch("sha256"), ""},
 		{"newer format", edit(func(m *migrate.Manifest) { m.FormatVersion++ }), contract.CodeMigrationRequired, map[string]any{"from_version": storage.CurrentFormat + 1}, ""},
 		{"manifest hat", foreign("hat", false), contract.CodeStateConflict, member("hat"), ""},
 		{"manifest origin", foreign("origin", false), contract.CodeStateConflict, member("origin"), ""},
@@ -777,7 +819,11 @@ func TestRestoreRefusesChangedPublicationBytes(t *testing.T) {
 				if step != checkpoint {
 					return nil
 				}
-				path := filepath.Join(f.root, restoreCandidate)
+				stages, err := filepath.Glob(filepath.Join(f.root, restoreStagePrefix+"*"))
+				if err != nil || len(stages) != 1 {
+					t.Fatalf("stages = %v", stages)
+				}
+				path := filepath.Join(stages[0], stageStore)
 				if step == 4 {
 					return platform.WriteAtomic(path, snapshot(t, f.db()).data, 0600)
 				}
@@ -794,75 +840,6 @@ func TestRestoreRefusesChangedPublicationBytes(t *testing.T) {
 			requireNoMaintenanceTemps(t, f.root)
 		})
 	}
-}
-
-func TestRestoreProcessInterruptions(t *testing.T) {
-	for step := 1; step <= 8; step++ {
-		t.Run(strconv.Itoa(step), func(t *testing.T) {
-			f := newRestoreFixture(t)
-			before := snapshot(t, f.live())
-			bearerPath := filepath.Join(f.root, operatorBearer)
-			beforeBearer := snapshot(t, bearerPath).data
-			wantConfirm := expectedConfirmation(f, before.data)
-			binary, err := os.Executable()
-			maintenanceOK(t, err)
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-			defer cancel()
-			cmd := exec.CommandContext(ctx, binary, "-test.run=^TestRestoreInterruptedChild$", "--",
-				f.root, f.name, wantConfirm, strconv.Itoa(step))
-			out, err := cmd.CombinedOutput()
-			var interrupted *exec.ExitError
-			if !errors.As(err, &interrupted) || interrupted.ExitCode() != 42 || len(out) != 0 {
-				t.Fatalf("restore child failed to stop silently at checkpoint: %v", err)
-			}
-			now := snapshot(t, f.live()).data
-			if bytes.Equal(now, before.data) != (step < 7) {
-				t.Fatal("database changed on the wrong side of replacement")
-			}
-			if bytes.Equal(snapshot(t, bearerPath).data, beforeBearer) != (step < 8) {
-				t.Fatal("bearer changed on the wrong side of replacement")
-			}
-			st, err := storage.Open(f.root, migrate.Families(), storage.Options{ReadOnly: true})
-			maintenanceOK(t, err)
-			maintenanceOK(t, st.Close())
-			run := ControllerRestore(migrate.Families(), resetFixtureOperator)
-			if step >= 7 {
-				_, err = run(t.Context(), f.opts(wantConfirm), nil)
-				newConfirm := expectedConfirmation(f, now)
-				requireRefusal(t, err, contract.CodeConfirmationRequired, map[string]string{"expected_digest": newConfirm})
-				if wantConfirm == newConfirm {
-					t.Fatal("store replacement did not change the confirmation digest")
-				}
-				wantConfirm = newConfirm
-			}
-			result, err := run(t.Context(), f.opts(wantConfirm), nil)
-			maintenanceOK(t, err)
-			requireNoMaintenanceTemps(t, f.root)
-			backup := result.Data.(map[string]any)["backup"].(string)
-			if !bytes.Equal(now, snapshot(t, filepath.Join(f.root, backup)).data) {
-				t.Fatal("rerun did not back up the exact live bytes")
-			}
-		})
-	}
-}
-
-func TestRestoreInterruptedChild(t *testing.T) {
-	i := slices.Index(os.Args, "--")
-	if i < 0 {
-		t.Skip("restore subprocess only")
-	}
-	args := os.Args[i+1:]
-	step, err := strconv.Atoi(args[3])
-	maintenanceOK(t, err)
-	restoreCheckpoint = func(current int) error {
-		if current == step {
-			os.Exit(42)
-		}
-		return nil
-	}
-	_, err = ControllerRestore(migrate.Families(), resetFixtureOperator)(t.Context(),
-		map[string]string{"root": args[0], "snapshot": args[1], "confirm": args[2]}, nil)
-	t.Fatalf("restore child missed checkpoint: %v", err)
 }
 
 func TestRestoreDepartedCredentials(t *testing.T) {

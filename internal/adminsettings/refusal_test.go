@@ -160,3 +160,38 @@ func TestSequenceJoinsCommandsForTheShell(t *testing.T) {
 		t.Errorf("PowerShell = %q", got)
 	}
 }
+
+// Risk: an admin whose restore was interrupted is told only that something
+// conflicts, or is given a command that restores another snapshot or does not
+// survive the shell (AD-7). The refusal of every blocked command names the one
+// restore to run again: its root and its snapshot, quoted for the shell, in the
+// next step or whole in data.command when the envelope cannot hold it.
+func TestRestorePendingNamesTheExactRestoreCommand(t *testing.T) {
+	const name = "store-f7-g12-0123456789ab.db"
+	digest := strings.Repeat("ab", 32)
+	record := []byte(`{"schema_version":1,"snapshot":{"name":"` + name + `","sha256":"` + digest + `","settings_sha256":null},` +
+		`"original":{"store":null,"settings":null},` +
+		`"stage":{"directory":"restore.stage-ABCDEFGHIJKLMNOPQRSTUVWXYZ","store_sha256":"` + digest + `","settings_sha256":"` + digest + `","bearer_sha256":"` + digest + `"},` +
+		`"result":{"credentials_revoked":1,"registration_keys_revoked":0,"sessions_retired":2,"work_stalled":0,"alerts":0,"identity_epoch_fallback":false}}`)
+
+	refusal, data := requireRefusal(t, RestorePending(record, "/srv/bus"), contract.CodeStateConflict)
+	if want := "agent-bus controller restore --root /srv/bus --snapshot " + name; refusal.Command != want ||
+		!reflect.DeepEqual(data, map[string]any{"pending": "restore"}) {
+		t.Fatalf("command = %q, data = %v, want %q and only pending", refusal.Command, data, want)
+	}
+	refusal, _ = requireRefusal(t, RestorePending(record, "/srv/my bus"), contract.CodeStateConflict)
+	if want := "agent-bus controller restore --root '/srv/my bus' --snapshot " + name; runtime.GOOS != "windows" && refusal.Command != want {
+		t.Fatalf("command = %q, want %q", refusal.Command, want)
+	}
+	long := "/srv/" + strings.Repeat("r", 300)
+	refusal, data = requireRefusal(t, RestorePending(record, long), contract.CodeStateConflict)
+	if want := "agent-bus controller restore --root " + long + " --snapshot " + name; refusal.Command != "" || data["command"] != want || data["pending"] != "restore" {
+		t.Fatalf("a long command must be whole in data.command, got %q and %v", refusal.Command, data)
+	}
+	// A record that is not exactly the closed shape names no command: nothing
+	// is guessed from it, and the command stays blocked.
+	for _, damaged := range [][]byte{nil, []byte("{"), []byte(strings.Replace(string(record), `"schema_version":1,`, `"schema_version":1,"extra":true,`, 1)),
+		[]byte(strings.Replace(string(record), name, "../"+name, 1))} {
+		requireRefusal(t, RestorePending(damaged, "/srv/bus"), contract.CodeInternalError)
+	}
+}

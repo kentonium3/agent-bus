@@ -116,3 +116,18 @@ func StoreFormat(format any, current int, requested string) error {
 	}
 	return WithCommand(refusal, CommandLine("agent-bus", "controller", "migrate", "--root", requested))
 }
+
+// RestorePending is the refusal of a command that an unfinished restore
+// blocks. record is the root's restore record and requested the root as the
+// admin named it. The command runs that same restore again.
+func RestorePending(record []byte, requested string) error {
+	value, refusal := contract.Decode(record, contract.RestorePendingShape)
+	if refusal != nil {
+		// Nothing is read from a record that is not exactly its shape.
+		return contract.Refuse(contract.CodeInternalError)
+	}
+	snapshot, _ := value.(*contract.Object).Get("snapshot")
+	name, _ := snapshot.(*contract.Object).Get("name")
+	return WithCommand(contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"pending": "restore"}),
+		CommandLine("agent-bus", "controller", "restore", "--root", requested, "--snapshot", name.(string)))
+}

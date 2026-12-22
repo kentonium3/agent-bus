@@ -48,6 +48,12 @@ func WithMigrationStore(root string, registrations any, shared bool, fn func(*Mi
 		return err
 	}
 	defer func() { err = errors.Join(err, m.closeEngine(), unlock()) }()
+	if !shared {
+		// Only an exclusive session can write. An unfinished restore owns the root.
+		if err := PendingRestore(dir.Name()); err != nil {
+			return err
+		}
+	}
 	if err := m.reopen(true); err != nil {
 		return err
 	}

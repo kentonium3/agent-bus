@@ -45,6 +45,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 )
 
 // Workers run the CLI, or explicit attempt recovery, with the hosted hook installed.
@@ -1254,7 +1255,16 @@ func hostedRestoreRows(t *testing.T, p hostedProvider) {
 			_, _, code := install.LoadT3Pairing(s.root, "", "", env.ID())
 			must(t, row.rejected == "" || code == row.rejected, "reject pairing leaf before restore")
 			beforeDB, beforeBearer := s.read(db), s.read(bearer)
-			hashes := hostedValue(json.Marshal([2]string{fmt.Sprintf("%x", sha256.Sum256(s.read(source))), fmt.Sprintf("%x", sha256.Sum256(beforeDB))}))(t)
+			// The confirmation binds the snapshot, its settings, the live store and the live settings; nil states absence.
+			digest := func(raw []byte) *string { hash := fmt.Sprintf("%x", sha256.Sum256(raw)); return &hash }
+			var snapshotSettings, liveSettings *string
+			if member := hostedValue(migrate.ReadManifest(filepath.Dir(source), name))(t).AdminSettings.SHA256; member != "" {
+				snapshotSettings = &member
+			}
+			if raw, err := os.ReadFile(filepath.Join(s.root, "admin-settings.json")); err == nil {
+				liveSettings = digest(raw)
+			}
+			hashes := hostedValue(json.Marshal([4]*string{digest(s.read(source)), snapshotSettings, digest(beforeDB), liveSettings}))(t)
 			interrupted, hook, stderr := errors.New("fixture restore interruption"), install.HostedRestoreCheckpoint, os.Stderr
 			previous := *hook
 			*hook = func(step int) error { return map[bool]error{true: interrupted}[step == row.checkpoint] }
