@@ -127,7 +127,8 @@
           "properties": {
             "source": {
               "enum": [
-                "operator"
+                "operator",
+                "away"
               ]
             },
             "reason": {

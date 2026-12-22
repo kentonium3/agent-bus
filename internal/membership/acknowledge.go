@@ -2,6 +2,7 @@ package membership
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -139,6 +140,9 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if r.Session != nil {
 		return s.acknowledgeContinuity(c, r, continuation, body.Digest)
 	}
+	if err := s.conversationFree(c.Tx, r.Principal.Agent, r.ConversationRef, r.Scope, c.Now); err != nil {
+		return contract.Result{}, err
+	}
 	if err := s.checkJoinHash(c.Tx, r.BearerSHA256); err != nil {
 		return contract.Result{}, err
 	}
@@ -180,6 +184,17 @@ func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) error {
 		r.Workspace.MappingID = nil
 	}
 	return s.saveIntent(tx, r)
+}
+
+// conversationFree refuses a fresh session in scope while the agent's
+// conversation is held (conversationHeld): only the holder's own bearer
+// brings it back.
+func (s *Service) conversationFree(tx *storage.Tx, agent, conversation string, scope *core.IntentScope, now time.Time) error {
+	held, err := s.conversationHeld(tx, agent, conversation, "", scope, now)
+	if err != nil || held == nil {
+		return err
+	}
+	return held
 }
 
 func (s *Service) mint(c *op.Call, r *intentRecord, approvalID string, seat seatRecord) (contract.Result, error) {
@@ -273,19 +288,25 @@ func acknowledgementWarnings(_ json.RawMessage, data any) []contract.Code {
 	return nil
 }
 
-// Continuity still requires the gone session's bearer on session.join. The
-// base bearer can accept the presented policy without rotating credentials.
+// Continuity still requires the session's own bearer on session.join. The
+// base bearer can accept the presented policy without rotating credentials,
+// for a session the join itself would take back: the resume decision judges
+// it, never a state test of its own.
 func (s *Service) acknowledgeContinuity(c *op.Call, intent intentRecord, session sessionRecord, digest string) (contract.Result, error) {
-	if session.State != "gone" || session.Agent != c.Principal.AgentID ||
+	if session.Agent != c.Principal.AgentID ||
 		session.ConversationRef != intent.ConversationRef || session.Project != intent.Scope.Project || session.Role != intent.Scope.Role {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	deadline, err := retirementDeadline(&session)
-	if err != nil {
+	if _, err := s.advance(c.Tx, &session, c.Now); err != nil {
 		return contract.Result{}, err
 	}
-	if !deadline.After(c.Now) {
+	if session.live() {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	if refusal, err := s.resumeDecision(c.Tx, session, c.Now); err != nil {
+		return contract.Result{}, err
+	} else if refusal != nil {
+		return contract.Result{}, refusal
 	}
 	if intent.Workspace != nil && intent.Workspace.Reference != "" {
 		if intent.Principal.Base != c.Principal.CredentialID {

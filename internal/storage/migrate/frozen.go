@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -26,8 +27,30 @@ var (
 			req("proposed_capacity", &contract.Shape{Kind: contract.Integer, HasMin: true, HasMax: true, Max: 64}),
 			req("reason", boundedText(1, 2000)), req("at", timestamp))}},
 		commitmentFamilies()...)...)
-	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4}
+	// Format 5 adds the away state (step5.go): the session's state and four
+	// members, the session_away alert and its embedded event, and the away
+	// commitment pause. A later format widens format5 in the same way.
+	format5        = widen(format4, format5Changes(format4))
+	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5}
 )
+
+func familyShape(families []storage.Family, name string) *contract.Shape {
+	for _, family := range families {
+		if family.Name == name {
+			return family.Shape
+		}
+	}
+	panic("missing frozen family " + name)
+}
+
+func memberShape(shape *contract.Shape, name string) *contract.Shape {
+	for _, m := range shape.Members {
+		if m.Name == name {
+			return m.Shape
+		}
+	}
+	panic("missing frozen member " + name)
+}
 
 func widen(source []storage.Family, changes map[string]*contract.Shape, additions ...storage.Family) []storage.Family {
 	result := slices.Concat(source, additions)
@@ -332,14 +355,7 @@ func lifecycleChanges(source []storage.Family) map[string]*contract.Shape {
 	for _, f := range source {
 		shapes[f.Name] = f.Shape
 	}
-	member := func(shape *contract.Shape, name string) *contract.Shape {
-		for _, m := range shape.Members {
-			if m.Name == name {
-				return m.Shape
-			}
-		}
-		panic("missing format-3 member " + name)
-	}
+	member := memberShape
 	rules := enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone")
 	msg := shapes["messaging/messages"]
 	relation := object(opt("request", message), opt("commitment", id("cm")))
@@ -361,6 +377,51 @@ func lifecycleChanges(source []storage.Family) map[string]*contract.Shape {
 		"governance/policies": change(policy, req("policy", change(export, req("expiry", change(member(export, "expiry"), opt("stall_inactive_seconds", longTimer),
 			opt("commitment_window_seconds", longTimer), opt("commitment_unresponsive_windows", number(1, 100)), opt("commitment_abandoned_seconds", longTimer),
 			opt("commitment_away_limit_seconds", longTimer), opt("lead_absent_seconds", longTimer)))))),
+	}
+}
+
+// format5Changes derives the format-5 shapes from the format-4 ones (D109).
+func format5Changes(source []storage.Family) map[string]*contract.Shape {
+	sessions, alerts := familyShape(source, "membership/sessions"), familyShape(source, "manager/alerts")
+	commitments, messages := familyShape(source, "manager/commitments"), familyShape(source, "messaging/messages")
+	// The session_away subject detail, captured at the lapse.
+	away := object(req("project", slug), req("role", slug), req("seat", nullable(slug)), req("since", timestamp), req("held_until", timestamp))
+	rule := func(shape *contract.Shape) contract.Member {
+		return req("rule", enum(append(slices.Clone(memberShape(shape, "rule").Enum), "session_away")...))
+	}
+	alert := change(alerts, rule(alerts), req("subject", pattern(`^[ds]-[0-9a-z]{26}$`)), opt("away", away))
+	// A session_away record names the session and carries away; every other rule names a delivery.
+	alert.Check = func(o *contract.Object) *contract.Refusal {
+		rule, _ := o.Get("rule")
+		subject, _ := o.Get("subject")
+		id, _ := subject.(string)
+		if sessionAway := rule == "session_away"; o.Has("away") != sessionAway || strings.HasPrefix(id, "s-") != sessionAway {
+			return invalid
+		}
+		return nil
+	}
+	event := memberShape(messages, "alert")
+	event = change(event, rule(event), opt("session", session), opt("away", away))
+	// The session_away branch of events/alert.schema.json: session and away with
+	// a null request and no other subject; no other rule carries either.
+	event.Check = func(o *contract.Object) *contract.Refusal {
+		rule, _ := o.Get("rule")
+		request, _ := o.Get("request")
+		other := o.Has("delivery") || o.Has("commitment") || o.Has("project") || o.Has("owner_unreachable")
+		if rule == "session_away" && o.Has("session") && o.Has("away") && request == nil && !other ||
+			rule != "session_away" && !o.Has("session") && !o.Has("away") {
+			return nil
+		}
+		return invalid
+	}
+	return map[string]*contract.Shape{
+		"membership/sessions": change(sessions, req("state", enum("idle", "working", "away", "gone", "left", "retired")),
+			req("away_since", nullable(timestamp)), req("away_episode", nonnegative),
+			req("retirement", nullable(object(req("cause", enum("rule", "deliberate")), req("at", timestamp)))),
+			req("returned_at", nullable(timestamp))),
+		"manager/alerts":      alert,
+		"manager/commitments": change(commitments, req("pause", change(memberShape(commitments, "pause"), req("source", enum("operator", "away"))))),
+		"messaging/messages":  change(messages, req("alert", event)),
 	}
 }
 

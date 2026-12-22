@@ -27,6 +27,7 @@ func sessionStore(t *testing.T, extraFamilies ...storage.Family) (*Service, *sto
 	t.Helper()
 	store := storagetest.TempStore(t, append(Families(), extraFamilies...), nil)
 	s := New(store.Owner("membership"), nil, Deps{
+		Credentials: &fakeCredentials{},
 		Policies: &fakePolicies{
 			CurrentFunc: func(*storage.Tx, string) (core.PolicyView, bool, error) { return core.PolicyView{}, false, nil },
 			ProjectFunc: func(_ *storage.Tx, project string) (bool, error) {
@@ -80,6 +81,10 @@ func seedSession(t *testing.T, s *Service, store *storage.Store, n int, state, r
 		retirement := contract.FormatTime(deadline.Add(7 * 24 * time.Hour))
 		r.RetireDeadline = &retirement
 	}
+	if state == "away" { // lapsed at deadline
+		since := contract.FormatTime(deadline)
+		r.AwaySince, r.AwayEpisode = &since, 1
+	}
 	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
 		if err := s.saveSession(tx, &r); err != nil {
 			return err
@@ -89,6 +94,10 @@ func seedSession(t *testing.T, s *Service, store *storage.Store, n int, state, r
 		}
 		if r.live() {
 			return s.replaceLeaseDeadline(tx, id, nil, deadline)
+		}
+		if r.State == "away" {
+			held := deadline.Add(AwayHold)
+			return s.replaceDeadline(tx, core.RuleAwayHold, id, nil, &held)
 		}
 		if r.RetireDeadline != nil {
 			retirement, err := retirementDeadline(&r)
@@ -161,57 +170,6 @@ func requireDecodeTypeError(t *testing.T, err error, field string) {
 	}
 }
 
-func TestAuthorizeExpiredLeaseCommits(t *testing.T) {
-	s, store := sessionStore(t)
-	deadline := exampleTime.Add(time.Minute)
-	id := seedSession(t, s, store, 1, "working", "worker", deadline)
-	after := deadline.Add(12 * time.Second)
-	var activeTx *storage.Tx
-	calls := 0
-	s.deps.Holds.(*fakeHolds).StallHeldByFunc = func(tx *storage.Tx, sessionID string, at time.Time) ([]contract.Effect, error) {
-		calls++
-		if tx != activeTx || sessionID != id || !at.Equal(deadline) {
-			t.Fatalf("stall did not run in authorization at deadline: %s, %s", sessionID, at)
-		}
-		if state := readSession(t, s, tx, id).State; state != "gone" {
-			t.Fatalf("stall saw %q session", state)
-		}
-		return []contract.Effect{{Kind: "work_claim", Target: exampleID('d', 1), Result: "applied"}}, nil
-	}
-	err := runUpdate(store, after, func(tx *storage.Tx) error {
-		activeTx = tx
-		_, err := s.Authorize(tx, id, after)
-		if tx.CurrentChange().Name != "example.command" {
-			t.Error("request change was not restored")
-		}
-		return err
-	})
-	r := requireRefusal(t, err, contract.CodeSessionExpired, true)
-	if calls != 1 || r.Command != "agent-bus session join" || r.Header.Get("WWW-Authenticate") != "Bearer" {
-		t.Fatalf("stall calls = %d, refusal = %#v", calls, r)
-	}
-	retirement := deadline.Add(7 * 24 * time.Hour)
-	mustView(t, store, func(tx *storage.Tx) error {
-		stored := readSession(t, s, tx, id)
-		if stored.State != "gone" || stored.RetireDeadline == nil || *stored.RetireDeadline != contract.FormatTime(retirement) ||
-			stored.LastChange != (storage.Change{By: "rule", Name: core.RuleSessionLease}) {
-			t.Fatalf("expired session = %#v", stored)
-		}
-		return checkDue(s, tx, retirement, core.Due{Deadline: retirement, Rule: core.RuleRetirement, Subject: id, Owner: "membership"})
-	})
-	requireRefusal(t, runUpdate(store, retirement, func(tx *storage.Tx) error {
-		_, err := s.Authorize(tx, id, retirement)
-		return err
-	}), contract.CodeNotMember, true)
-	mustView(t, store, func(tx *storage.Tx) error {
-		stored := readSession(t, s, tx, id)
-		if stored.State != "retired" || stored.LastChange.Name != core.RuleRetirement || calls != 1 {
-			t.Fatalf("retired session = %#v, stall calls = %d", stored, calls)
-		}
-		return checkDue(s, tx, retirement)
-	})
-}
-
 func TestSessionReadsAndCommands(t *testing.T) {
 	s, store := sessionStore(t)
 	id := seedSession(t, s, store, 2, "idle", "worker", exampleTime.Add(time.Minute))
@@ -219,15 +177,18 @@ func TestSessionReadsAndCommands(t *testing.T) {
 	left := seedSession(t, s, store, 1, "left", "worker", exampleTime)
 	g := generation(t, store)
 	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
-		_, err := s.Authorize(tx, id, exampleTime)
+		_, _, err := s.Authorize(tx, id, exampleTime, FirstAdmission)
 		return err
 	})
 	if generation(t, store) != g {
 		t.Fatal("live authorization wrote to store")
 	}
 	mustView(t, store, func(tx *storage.Tx) error {
-		requireRefusal(t, func() error { _, err := s.Authorize(tx, left, exampleTime); return err }(), contract.CodeNotMember, true)
-		requireRefusal(t, func() error { _, err := s.Authorize(tx, exampleID('s', 99), exampleTime); return err }(), contract.CodeNotMember, false)
+		requireRefusal(t, func() error { _, _, err := s.Authorize(tx, left, exampleTime, FirstAdmission); return err }(), contract.CodeNotMember, true)
+		requireRefusal(t, func() error {
+			_, _, err := s.Authorize(tx, exampleID('s', 99), exampleTime, FirstAdmission)
+			return err
+		}(), contract.CodeNotMember, false)
 		if state, ok, err := s.State(tx, id); err != nil || !ok || state != "idle" {
 			t.Fatalf("State = %q, %t, %v", state, ok, err)
 		}
@@ -321,7 +282,7 @@ func TestSessionReadsAndCommands(t *testing.T) {
 		if err := json.Unmarshal(raw, &index); err != nil || index.Target != left {
 			t.Fatalf("conversation index replacement = %s, %v", raw, err)
 		}
-		_, err = s.Authorize(tx, id, tx.Now())
+		_, _, err = s.Authorize(tx, id, tx.Now(), FirstAdmission)
 		requireRefusal(t, err, contract.CodeNotMember, true)
 		return checkDue(s, tx, exampleTime.Add(time.Hour))
 	})

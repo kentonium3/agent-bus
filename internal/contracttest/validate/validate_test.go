@@ -747,3 +747,25 @@ func requireStderrFinding(t *testing.T, findings []model.Finding, file, check, m
 	}
 	t.Fatalf("no %s check-%s finding containing %q in %v", file, check, message, findings)
 }
+
+// Risk (seat-lifecycle-resume WP08, lead ruling): fresh_conversation tells a
+// seat to abandon its conversation, so a refusal with another code or reason
+// must not be able to carry it. The envelope sees both the code and the data.
+func TestFreshConversationOnlyOnSessionRetired(t *testing.T) {
+	const retired = "\"reason\": \"session_retired\",\n                                \"fresh_conversation\": true"
+	for _, tc := range []struct{ name, file, old, replacement string }{
+		// The reason is right, so only the code constraint can refuse this one.
+		{"another code", "vectors/http-common.json", `"capability": "base"`, `"capability": "base", "reason": "session_retired", "fresh_conversation": true`},
+		{"another reason", "vectors/join.json", retired, `"reason": "unknown", "fresh_conversation": true`},
+		{"no reason", "vectors/join.json", retired, `"fresh_conversation": true`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := copyPackage(t, sliceDir(t, "slice-1-contracts"))
+			replaceIn(t, dir, tc.file, tc.old, tc.replacement)
+			errs := validateDir(dir, Options{}).Errors
+			if len(errs) == 0 || errs[0].File != tc.file || !strings.Contains(errs[0].Message, "schema validation failed") {
+				t.Fatalf("the misplaced fresh_conversation validated: %v", errs)
+			}
+		})
+	}
+}

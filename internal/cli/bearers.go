@@ -171,6 +171,18 @@ func (st *bearerStore) removeSessionIf(old sessionEntry) bool {
 	return false
 }
 
+// dropSession clears a saved session only while the store still has the same
+// provisioning tuple and holds exactly that entry. A different entry for the
+// same conversation is a newer binding and is kept.
+func (l *Local) dropSession(tuple ProvisioningTuple, entry sessionEntry) error {
+	if entry.Session == "" {
+		return nil
+	}
+	return l.mutateBearers(func(st *bearerStore) (bool, error) {
+		return st.tuple() == tuple && st.removeSessionIf(entry), nil
+	})
+}
+
 func (st *bearerStore) tuple() ProvisioningTuple {
 	return ProvisioningTuple{st.Origin, st.Hat, st.TrustRootSHA256}
 }

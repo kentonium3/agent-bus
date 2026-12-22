@@ -17,6 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/install"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
@@ -211,7 +212,8 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 
 	rotatedWorker := live.join(reg, "example-leaving", project, "worker", digests["worker"])
 	clock.at = clock.at.Add(7 * time.Second)
-	requireStageB(t, live.app.Sweeper.Sweep(clock.Now()))
+	// Sweep through the away hold as well, so the session is gone (D109).
+	requireStageB(t, live.app.Sweeper.Sweep(clock.Now().Add(membership.AwayHold)))
 	const rotated = "example-rotated-session"
 	rotation := restoreJoinBody(project, "worker", "example-leaving", rotated)
 	const rotationKey = "example-real-rotation"

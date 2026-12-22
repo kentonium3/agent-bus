@@ -152,14 +152,26 @@ func (s *Service) LiveLeadAt(tx *storage.Tx, project string, at time.Time) (stri
 	return "", false, nil
 }
 
+// RetireAgentSessions retires an agent's sessions deliberately (base
+// revocation). Every transition due by at applies first, at its own time. A
+// session the rule already retired becomes deliberate too.
 func (s *Service) RetireAgentSessions(tx *storage.Tx, agentID string, at time.Time) ([]contract.Effect, error) {
-	records, err := s.sessions(tx, func(r sessionRecord) bool { return r.Agent == agentID && !r.departed() })
+	ruleRetired := func(r sessionRecord) bool { return r.Retirement != nil && r.Retirement.Cause == "rule" }
+	records, err := s.sessions(tx, func(r sessionRecord) bool { return r.Agent == agentID && (!r.departed() || ruleRetired(r)) })
 	if err != nil {
 		return nil, err
 	}
 	effects := []contract.Effect{}
 	for _, r := range records {
-		departed, err := s.depart(tx, &r, "retired", at)
+		var departed []contract.Effect
+		if _, err := s.advance(tx, &r, at); err != nil {
+			return nil, err
+		}
+		if ruleRetired(r) {
+			departed, err = s.supersedeRule(tx, &r)
+		} else {
+			departed, err = s.depart(tx, &r, "retired", at)
+		}
 		if err != nil {
 			return nil, err
 		}

@@ -59,13 +59,17 @@ func TestHeldPollKeepsStartWhenResponsePrecedesTimerObservation(t *testing.T) {
 		t.Fatal(findings)
 	}
 	vector := integrationVector(t, pkg, "msg-held-read")
+	// The read under test is the one a scheduled action interrupts.
 	i := slices.IndexFunc(vector.Steps, func(step model.Step) bool {
-		return step.HTTP != nil && step.HTTP.Path == "/v1/message/read" && step.Expect != nil && step.Expect.ElapsedMinSeconds != nil
-	})
-	if i < 0 {
-		t.Fatal("missing read with a minimum elapsed time")
+		return step.Harness != nil && step.Harness.Action == "schedule"
+	}) + 1
+	if i < 1 || i >= len(vector.Steps) {
+		t.Fatal("missing scheduled action before the held read")
 	}
 	poll := vector.Steps[i]
+	if poll.HTTP == nil || poll.HTTP.Path != "/v1/message/read" || poll.Expect == nil || poll.Expect.ElapsedMinSeconds == nil {
+		t.Fatal("missing read with a minimum elapsed time after the scheduled action")
+	}
 	synctest.Test(t, func(t *testing.T) {
 		x := &executor{vectorID: vector.ID, schemas: newSchemaCheck(pkg)}
 		if err := x.clock.start(filepath.Join(t.TempDir(), "clock")); err != nil {
@@ -73,6 +77,7 @@ func TestHeldPollKeepsStartWhenResponsePrecedesTimerObservation(t *testing.T) {
 		}
 		x.vars.seed(map[string]match.Value{
 			"worker.session_bearer": {V: "synthetic-session", Secret: true},
+			"worker.session":        {V: "s-example0000000000000000023"}, // the placeholder the echoed body carries
 		})
 		x.scheduledPoll = &scheduledPollAction{delay: 8 * time.Second, run: func(context.Context) error { return nil }}
 		x.httpClient = &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
@@ -90,7 +95,7 @@ func TestHeldPollKeepsStartWhenResponsePrecedesTimerObservation(t *testing.T) {
 				return nil, err
 			}
 			// Let the runner block on the missing timer marker. Publish both
-			// markers and return the 401 before its next observation tick.
+			// markers and return the expected reply before its next observation tick.
 			synctest.Wait()
 			if err := wire.Mark(id+"-waiting", start.Add(time.Duration(wait)*time.Second)); err != nil {
 				return nil, err
@@ -99,8 +104,11 @@ func TestHeldPollKeepsStartWhenResponsePrecedesTimerObservation(t *testing.T) {
 				return nil, err
 			}
 			response := jsonResponse(string(poll.Expect.Body))
-			response.StatusCode = http.StatusUnauthorized
-			response.Header.Set("WWW-Authenticate", "Bearer")
+			// The vector's held read ended 401 before D109 and ends 200 (away) after it.
+			response.StatusCode = *poll.Expect.Status
+			if response.StatusCode == http.StatusUnauthorized {
+				response.Header.Set("WWW-Authenticate", "Bearer")
+			}
 			return response, nil
 		})}
 		if err := x.runSteps(t.Context(), []model.Step{poll}, nil, vector.Pointer); err != nil {

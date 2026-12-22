@@ -387,7 +387,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -403,7 +403,8 @@
       "cites": [
         "CS-RV2",
         "rule-a",
-        "SM-session"
+        "SM-session",
+        "D109"
       ],
       "steps": [
         {
@@ -525,6 +526,10 @@
                   "project": "example-project",
                   "role": "reviewer",
                   "state": "retired",
+                  "retirement": {
+                    "cause": "deliberate",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  },
                   "presence": "idle",
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
@@ -555,7 +560,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/session/lease_deadline"
+              "/data/session/lease_deadline",
+              "/data/session/retirement/at"
             ],
             "vars": {
               "/data/session/id": "reviewer.session",
@@ -604,6 +610,10 @@
                   "project": "example-project",
                   "role": "reviewer",
                   "state": "retired",
+                  "retirement": {
+                    "cause": "deliberate",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  },
                   "presence": "idle",
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
@@ -618,7 +628,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/session/lease_deadline"
+              "/data/session/lease_deadline",
+              "/data/session/retirement/at"
             ],
             "vars": {
               "/data/session/id": "reviewer.session",
@@ -647,15 +658,18 @@
               "status": "refused",
               "code": "not_member",
               "message": "The session is not a member of this conversation.",
-              "data": null,
+              "data": {
+                "reason": "session_retired"
+              },
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
-                "command": null
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
+                "command": "agent-bus enroll advance --conversation example-conv-reviewer --project example-project --role reviewer"
               },
               "warnings": [],
               "exclusions": []
             }
-          }
+          },
+          "note": "A deliberately retired session cannot resume: every call answers not_member with data.reason session_retired and the exact enrol command (D109)."
         },
         {
           "http": {
@@ -694,6 +708,10 @@
                     "project": "example-project",
                     "role": "reviewer",
                     "state": "retired",
+                    "retirement": {
+                      "cause": "deliberate",
+                      "at": "2000-01-01T00:00:00.000Z"
+                    },
                     "presence": "idle",
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
@@ -712,15 +730,707 @@
               }
             },
             "ignore": [
-              "/data/sessions/0/lease_deadline"
+              "/data/sessions/0/lease_deadline",
+              "/data/sessions/0/retirement/at"
             ],
             "vars": {
               "/data/sessions/0/id": "reviewer.session",
               "/data/sessions/0/agent": "reviewer.agent"
             }
-          }
+          },
+          "note": "Removal readback: an authorized reader sees retirement.cause deliberate (D109)."
         }
       ]
+    },
+    {
+      "id": "ses-remove-away",
+      "title": "An away session is removed at once: retired with cause deliberate, its leased claim stalled, and its own next request refused",
+      "cites": [
+        "D109",
+        "SM-session",
+        "D6",
+        "CS-RV2"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-ses-remove-away-1",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.r",
+              "/data/delivery/id": "d.r"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.r",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.r",
+              "/data/effects/0/target": "m.r",
+              "/data/effects/1/target": "d.r"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.r}/{worker.session}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/begin",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-ses-remove-away-2",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000055"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.begin.request:1",
+          "subst": {
+            "/http/body/delivery": "d.r"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.begin.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.begin",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "claim_epoch": 1,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "working",
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at",
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.r",
+              "/data/delivery/message": "m.r",
+              "/data/delivery/recipient": "worker.session",
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.away",
+              "offset_seconds": 8
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.away"
+          },
+          "note": "Eight seconds on: 2 to 3 s past the worker's 6 s lease. The zero wait runs the sweep."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "away",
+                    "away": {
+                      "since": "2000-01-01T00:00:00.000Z",
+                      "held_until": "2000-01-01T00:00:00.000Z"
+                    },
+                    "presence": "working",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline",
+              "/data/sessions/0/away/since",
+              "/data/sessions/0/away/held_until"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            }
+          },
+          "note": "Two seconds past the 6 s lease the holder is away, inside its 72 h hold, and its claim is still leased."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/remove",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000023",
+              "dry_run": true
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.remove.request:1",
+          "subst": {
+            "/http/body/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.remove.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.remove",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "away",
+                  "away": {
+                    "since": "2000-01-01T00:00:00.000Z",
+                    "held_until": "2000-01-01T00:00:00.000Z"
+                  },
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "effects": [
+                  {
+                    "kind": "session_record",
+                    "target": "s-example0000000000000000023",
+                    "result": "will_apply"
+                  },
+                  {
+                    "kind": "access",
+                    "target": "s-example0000000000000000023",
+                    "result": "will_apply"
+                  },
+                  {
+                    "kind": "addressed_mail",
+                    "target": "s-example0000000000000000023",
+                    "result": "will_keep"
+                  },
+                  {
+                    "kind": "work_claim",
+                    "target": "d-example0000000000000000055",
+                    "result": "will_apply"
+                  }
+                ],
+                "effects_sha256": "00000000000000000000000000000000000000000000000000000000000000e5"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline",
+              "/data/session/away/since",
+              "/data/session/away/held_until"
+            ],
+            "vars": {
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent",
+              "/data/effects/0/target": "worker.session",
+              "/data/effects/1/target": "worker.session",
+              "/data/effects/2/target": "worker.session",
+              "/data/effects/3/target": "d.r"
+            },
+            "bind": {
+              "/data/effects_sha256": "remove.digest"
+            }
+          },
+          "note": "An away session is previewed as a live one is: the same four effects, with its claim still held."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/remove",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-ses-remove-away-3",
+            "body": {
+              "schema_version": 1,
+              "session": "s-example0000000000000000023",
+              "dry_run": false,
+              "expected_effects_sha256": "00000000000000000000000000000000000000000000000000000000000000e5"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.remove.request:1",
+          "subst": {
+            "/http/body/session": "worker.session",
+            "/http/body/expected_effects_sha256": "remove.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.remove.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.remove",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "retired",
+                  "retirement": {
+                    "cause": "deliberate",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  },
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "effects": [
+                  {
+                    "kind": "session_record",
+                    "target": "s-example0000000000000000023",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "access",
+                    "target": "s-example0000000000000000023",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "addressed_mail",
+                    "target": "s-example0000000000000000023",
+                    "result": "kept"
+                  },
+                  {
+                    "kind": "work_claim",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline",
+              "/data/session/retirement/at"
+            ],
+            "vars": {
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent",
+              "/data/effects/0/target": "worker.session",
+              "/data/effects/1/target": "worker.session",
+              "/data/effects/2/target": "worker.session",
+              "/data/effects/3/target": "d.r"
+            }
+          },
+          "note": "The removal acts at once, without waiting for held_until: the session is retired with cause deliberate and its claim stalls in the same transaction."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/message/delivery",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "message": "m-example0000000000000000054"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.delivery.request:1",
+          "subst": {
+            "/http/query/message": "m.r"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.delivery.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.delivery",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "deliveries": [
+                  {
+                    "id": "d-example0000000000000000055",
+                    "message": "m-example0000000000000000054",
+                    "recipient": "s-example0000000000000000023",
+                    "consumption": "stalled",
+                    "handover": "not_handed",
+                    "claim_epoch": 1,
+                    "handover_epoch": 0,
+                    "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                    "evidence": [],
+                    "external_effect": null,
+                    "updated_at": "2000-01-01T00:00:00.000Z"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at",
+              "/data/deliveries/0/effect_key",
+              "/data/deliveries/0/updated_at"
+            ],
+            "vars": {
+              "/data/message/id": "m.r",
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/deliveries/0/id": "d.r",
+              "/data/deliveries/0/message": "m.r",
+              "/data/deliveries/0/recipient": "worker.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000026",
+              "include_departed": "true"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "retired",
+                    "retirement": {
+                      "cause": "deliberate",
+                      "at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "presence": "working",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline",
+              "/data/sessions/0/retirement/at"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            }
+          },
+          "note": "Removal readback shows the cause."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "refused",
+              "code": "not_member",
+              "message": "The session is not a member of this conversation.",
+              "data": {
+                "reason": "session_retired"
+              },
+              "next_step": {
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
+                "command": "agent-bus enroll advance --conversation example-conv-worker --project example-project --role worker"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "The removed session's own request is refused and does not return it: removal from away leaves nothing to resume."
+        }
+      ],
+      "note": "Risk: the lead cannot act on an away session until the hold ends (FR-010). The lapse is crossed on the logical clock; the lead's fixture heartbeat keeps running through the 8 s."
     },
     {
       "id": "ses-remove-preview-bound",

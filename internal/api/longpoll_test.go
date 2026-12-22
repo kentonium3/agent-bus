@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -182,9 +185,11 @@ func TestLongPollUnrelatedTrafficAndLeaseExpiry(t *testing.T) {
 			}
 			w := receive(t, done)
 			if expire {
-				assertRefusal(t, w, read.Name, refusal)
-				if renewals.Load() != 1 {
-					t.Fatal("expired session renewed")
+				// A caller that went away during the hold gets the held empty
+				// page, not a refusal and not the match: its next request
+				// returns it and reads the match (D109).
+				if w.Code != 200 || !strings.Contains(w.Body.String(), `"items":[]`) || renewals.Load() != 1 {
+					t.Fatalf("held read of an away caller: HTTP %d, renewals %d: %s", w.Code, renewals.Load(), w.Body)
 				}
 			} else if w.Code != 200 || renewals.Load() != 2 {
 				t.Fatalf("successful held read: HTTP %d, renewals %d", w.Code, renewals.Load())
@@ -193,6 +198,8 @@ func TestLongPollUnrelatedTrafficAndLeaseExpiry(t *testing.T) {
 	}
 }
 
+// Risk (round-3 fix 1): the quiet timeout's snapshot runs as a first admission
+// and returns an away caller, so a background poll masks an absence.
 func TestLongPollDeadlineWithEmptyResult(t *testing.T) {
 	op := pollOperation(2*time.Second, func() []string { return []string{} })
 	store, app := fixture(t, op)
@@ -200,6 +207,10 @@ func TestLongPollDeadlineWithEmptyResult(t *testing.T) {
 	w := receive(t, startPoll(t, testHandler(store, app)))
 	if elapsed := time.Since(started); w.Code != 200 || elapsed < 2*time.Second || elapsed > 3*time.Second {
 		t.Fatalf("empty poll: HTTP %d after %s", w.Code, elapsed)
+	}
+	want := []membership.Admission{membership.FirstAdmission, membership.Recheck}
+	if kinds := app.SessionGate.(*fakeSessionGate).Kinds; !slices.Equal(kinds, want) {
+		t.Fatalf("admission kinds of a quiet poll = %v, want first admission then recheck", kinds)
 	}
 }
 
@@ -272,10 +283,10 @@ func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		suppress bool
-		want     int
+		state    string
 	}{
-		{"renew", false, http.StatusOK},
-		{"suppress-final", true, http.StatusUnauthorized},
+		{"renew", false, "idle"},
+		{"suppress-final", true, "away"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
@@ -296,7 +307,7 @@ func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
 				f.ok(f.post("governance/publish", wiringOperator, "held-read-publish", body), 200, nil)
 				f.digest = plan.Roles[0].Digest
 				const bearer = "example-held-session"
-				f.mint(f.join(bearer, "example-held-workspace"), bearer)
+				session := f.mint(f.join(bearer, "example-held-workspace"), bearer)
 				members := f.h.app.Membership
 				pollClock := &leadPollClock{
 					adjustableClock: clock,
@@ -340,12 +351,14 @@ func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
 				f.ok(<-done, 200, nil)
 				f.h.app.SessionGate = members
 				clock.at = clock.at.Add(46 * time.Second)
-				next := respond(f.h, request("GET", "/v1/message/read?wait_seconds=0", "", bearer))
-				if tc.suppress {
-					assertRefusal(t, next, "message.read", contract.Refuse(contract.CodeSessionExpired).WithCommand("agent-bus session join"))
-				} else {
-					f.ok(next, tc.want, nil)
+				// Without the final renewal the session has lapsed by now: it is
+				// away (D109), and only the next read returns it.
+				if err := f.h.app.Sweeper.Sweep(clock.Now()); err != nil {
+					t.Fatal(err)
 				}
+				assertNoticeEpisodeSessionState(f, session, tc.state)
+				f.ok(respond(f.h, request("GET", "/v1/message/read?wait_seconds=0", "", bearer)), 200, nil)
+				assertNoticeEpisodeSessionState(f, session, "idle")
 			})
 		})
 	}

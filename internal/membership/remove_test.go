@@ -156,3 +156,177 @@ func TestRemovalValidationAndPolicy(t *testing.T) {
 		}
 	}
 }
+
+// Risk: the lead cannot end an away hold at once, a removal leaves the hold or
+// no retirement cause behind, or removing (or revoking) a rule-retired session
+// is a no-op, so a session someone removed on purpose could still resume.
+func TestRemovalEndsHoldAndSupersedesRuleRetirement(t *testing.T) {
+	for _, revoke := range []bool{false, true} {
+		s, store, rec := awayStore(t)
+		lease := exampleTime.Add(time.Minute)
+		now := lease.Add(time.Hour)
+		away := seedSession(t, s, store, 1, "away", "worker", lease)
+		ruled := seedSession(t, s, store, 2, "gone", "worker", lease.Add(-7*24*time.Hour))
+		mustUpdate(t, store, now, func(tx *storage.Tx) error {
+			return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleRetirement, Subject: ruled})
+		})
+		// Revocation reports one record for a rule-retired session; a removal
+		// reports the three ordinary removal effects (WP02 review, A3).
+		superseded := []contract.Effect{{Kind: "session_record", Target: ruled, Result: "applied"}}
+		removed := departureEffects(ruled, "applied", "kept")
+		mustUpdate(t, store, now, func(tx *storage.Tx) error {
+			if revoke {
+				effects, err := s.RetireAgentSessions(tx, exampleID('a', 1), now)
+				if want := append(departureEffects(away, "applied", "kept"), superseded...); err != nil || !slices.Equal(effects, want) {
+					t.Fatalf("revocation effects = %v, %v; want %v", effects, err, want)
+				}
+				return nil
+			}
+			for _, id := range []string{away, ruled} {
+				preview, err := s.remove(removeCall(tx, id, true, ""))
+				if err != nil {
+					return err
+				}
+				data := preview.Data.(map[string]any)
+				if id == ruled && !slices.Equal(data["effects"].([]contract.Effect), departureEffects(ruled, "will_apply", "will_keep")) {
+					t.Fatalf("preview of a rule-retired session = %#v", data)
+				}
+				for _, code := range []contract.Code{contract.CodeOK, contract.CodeUnchanged} {
+					result, err := s.remove(removeCall(tx, id, false, data["effects_sha256"].(string)))
+					if err != nil || result.Code != code {
+						t.Fatalf("removal of %s = %#v, %v; want %s", id, result, err, code)
+					}
+					got := result.Data.(map[string]any)
+					// The readback shows the cause to the authorized reader.
+					if view := got["session"].(core.SessionView); view.Retirement == nil || view.Retirement.Cause != "deliberate" || view.Away != nil ||
+						id == ruled && code == contract.CodeOK && !slices.Equal(got["effects"].([]contract.Effect), removed) {
+						t.Fatalf("removal readback of %s = %#v", id, got)
+					}
+				}
+			}
+			return nil
+		})
+		at := contract.FormatTime
+		wantCalls(t, rec, "stall "+away+" @"+at(now), "assignee_gone "+away+" @"+at(now), "session_back(retired) "+away+" @"+at(now))
+		mustView(t, store, func(tx *storage.Tx) error {
+			for id, retiredAt := range map[string]time.Time{away: now, ruled: lease} {
+				want := core.SessionRetirement{Cause: "deliberate", At: at(retiredAt)}
+				if r := readSession(t, s, tx, id); r.State != "retired" || r.AwaySince != nil || r.Retirement == nil || *r.Retirement != want {
+					t.Fatalf("revoke=%t: session %s = %#v, retirement %+v", revoke, id, r, r.Retirement)
+				}
+			}
+			return checkDue(s, tx, now.Add(AwayHold))
+		})
+	}
+}
+
+// Risk (WP07 review, Codex blocker 1): a removal or a base revocation judges
+// the stored row, so a session whose lease lapsed before the sweep is retired
+// without its lapse. The away hooks never run, and a commitment created paused
+// for that owner stays paused and can raise a false abandonment. Every
+// transition due by the request applies first, at its own time; the session
+// then leaves away through the ordinary exit, in the same transaction.
+func TestRemovalAndRevocationAdvanceFirst(t *testing.T) {
+	for _, revoke := range []bool{false, true} {
+		s, store, rec := awayStore(t)
+		lease := exampleTime.Add(time.Minute)
+		now := lease.Add(time.Hour)
+		id := seedSession(t, s, store, 1, "idle", "worker", lease)
+		mustUpdate(t, store, now, func(tx *storage.Tx) error {
+			want := departureEffects(id, "applied", "kept")
+			if revoke {
+				effects, err := s.RetireAgentSessions(tx, exampleID('a', 1), now)
+				if err != nil || !slices.Equal(effects, want) {
+					t.Fatalf("revocation effects = %v, %v", effects, err)
+				}
+				return nil
+			}
+			preview, err := s.remove(removeCall(tx, id, true, ""))
+			if err != nil {
+				return err
+			}
+			wantCalls(t, rec) // the preview judges the same state and writes nothing
+			result, err := s.remove(removeCall(tx, id, false, preview.Data.(map[string]any)["effects_sha256"].(string)))
+			if err != nil || result.Code != contract.CodeOK || !slices.Equal(result.Data.(map[string]any)["effects"].([]contract.Effect), want) {
+				t.Fatalf("removal = %#v, %v", result, err)
+			}
+			return nil
+		})
+		at := contract.FormatTime
+		wantCalls(t, rec, "hold_away "+id+" @"+at(lease), "session_away(away,1) "+id+" @"+at(lease),
+			"stall "+id+" @"+at(now), "assignee_gone "+id+" @"+at(now), "session_back(retired) "+id+" @"+at(now))
+		mustView(t, store, func(tx *storage.Tx) error {
+			want := core.SessionRetirement{Cause: "deliberate", At: at(now)}
+			if r := readSession(t, s, tx, id); r.State != "retired" || r.AwaySince != nil || r.AwayEpisode != 1 || r.Retirement == nil || *r.Retirement != want {
+				t.Fatalf("revoke=%t: session = %#v, retirement %+v", revoke, r, r.Retirement)
+			}
+			return checkDue(s, tx, now.Add(AwayHold))
+		})
+	}
+}
+
+// Risk (Codex r2 finding 8): at held_until, unswept, the preview lists a leased
+// claim that the confirmation's transition stalls first, so the two digests
+// differ at the same instant and the removal can never be confirmed. The
+// preview projects the claims left after the due transitions. A real change
+// between preview and confirmation is still approval_stale.
+func TestRemovalPreviewMatchesConfirmationAfterDueTransitions(t *testing.T) {
+	lease := exampleTime.Add(time.Minute)
+	held := lease.Add(AwayHold)
+	for _, c := range []struct {
+		name    string
+		preview time.Time
+		stale   bool
+	}{
+		{"preview and confirm at held_until", held, false},
+		{"hold ends between preview and confirm", held.Add(-time.Second), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, store, rec := awayStore(t)
+			id := seedSession(t, s, store, 1, "away", "worker", lease)
+			leased := true
+			rec.HeldClaimsFunc = func(*storage.Tx, string) ([]core.HeldClaim, error) {
+				if !leased {
+					return nil, nil
+				}
+				return []core.HeldClaim{{DeliveryID: exampleID('d', 1)}}, nil
+			}
+			rec.StallHeldByFunc = func(_ *storage.Tx, _ string, at time.Time) ([]contract.Effect, error) {
+				leased = false
+				return nil, rec.note("stall", id, at)
+			}
+			var digest string
+			mustUpdate(t, store, c.preview, func(tx *storage.Tx) error {
+				preview, err := s.remove(removeCall(tx, id, true, ""))
+				if err != nil {
+					return err
+				}
+				data := preview.Data.(map[string]any)
+				if claims := len(data["effects"].([]contract.Effect)) - 3; (claims == 1) != c.stale {
+					t.Fatalf("preview lists %d claims", claims)
+				}
+				digest = data["effects_sha256"].(string)
+				return nil
+			})
+			wantCalls(t, rec)
+			err := runUpdate(store, held, func(tx *storage.Tx) error {
+				result, err := s.remove(removeCall(tx, id, false, digest))
+				if err == nil && result.Code != contract.CodeOK {
+					t.Fatalf("removal = %#v", result)
+				}
+				return err
+			})
+			if c.stale {
+				requireRefusal(t, err, contract.CodeApprovalStale, false)
+			} else if err != nil {
+				t.Fatalf("confirmation at the preview's instant: %v", err)
+			}
+			mustView(t, store, func(tx *storage.Tx) error {
+				if r := readSession(t, s, tx, id); (r.State == "retired") == c.stale {
+					t.Fatalf("session = %#v", r)
+				}
+				return nil
+			})
+		})
+	}
+}

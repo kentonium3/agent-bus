@@ -861,7 +861,7 @@
             "type": "object",
             "properties": {
               "text": {
-                "const": "Ask the project lead to add this session, then send again."
+                "const": "Run next_step.command when one is given; otherwise stop and report it to the project lead."
               }
             }
           }
@@ -2283,6 +2283,41 @@
         "properties": {
           "code": {
             "const": "busy"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "fresh_conversation"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "not_member"
+          },
+          "data": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "const": "session_retired"
+              }
+            }
           }
         }
       }
