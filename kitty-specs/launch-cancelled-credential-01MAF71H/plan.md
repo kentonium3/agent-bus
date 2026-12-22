@@ -19,7 +19,7 @@ The client's drop rule is agent-bus#273's (D117) and isn't touched.
 **Project Type**: single Go module
 **Performance Goals**: no extra scan of the intents: the helper and the guard read the conversation's intents that both paths already load
 **Constraints**: built on a base that contains agent-bus#273; no secret in any output
-**Scale/Scope**: about 60 lines of product code in 4 files, plus tests and contract text; one work package
+**Scale/Scope**: about 60 lines of product code in 4 files, plus tests and contract text; two work packages. The second one (agent-bus#305) adds about 50 lines in the client
 
 ## Charter Check
 
@@ -93,6 +93,22 @@ flowchart TD
 
 The text in [contracts/launch-join-refusal.md](contracts/launch-join-refusal.md) goes into `docs/design/slice-1-contracts/surfaces.md`, with row D118 in `freeze.md` and its generated checks.
 
+### 6. A saved session that has ended (agent-bus#305, WP02)
+
+*(Amended 2026-12-22, lead ruling `m-mrayhjd9jkqoks6z9a7m5ivhpo`.)* All of it is in `internal/cli`. The text is in [contracts/ended-saved-session.md](contracts/ended-saved-session.md).
+
+**`enroll advance`.** `EnrollAdvance` already starts with the read `wake.status` of the saved session. That request names no project and no session, so the bus answers `not_member` only if this session has left or is retired. On that answer from the bus:
+
+1. Look for an unfinished acknowledgement of **another** first join: the filter that `enrollRecover` already uses, moved into one shared function, without the records whose own entry has the saved session's credential. If there is none, the run ends with the refusal, as today.
+2. In one store change, remove the saved entry if the whole entry and the store's bus, hat and trust root equal what was read **before** the request. Otherwise stop with `busy` and the same command.
+3. Go on exactly as if no session had been saved: `enrollRecover`, then a new read of the conversation, then the pending-join path.
+
+This applies to the first check of a run only. When the run itself has just saved a session, and the bus says that it has ended, the run ends with the refusal as today. So one run removes one session at most.
+
+**`session leave`.** Where `refusedCancel` already adds a command to a refused cancel, a bare `not_member` to `session.leave` gets `agent-bus enroll advance --conversation <C>` if the same function finds a record. Nothing is removed there.
+
+**Not changed**: `staleJoin`, `promote`, the discard rule and its test, and the server.
+
 ## Tests
 
 | Test | Where | Covers |
@@ -117,6 +133,18 @@ The text in [contracts/launch-join-refusal.md](contracts/launch-join-refusal.md)
 | Attach started through `wake.MainWithTiming` with exactly the refusal's arguments, with the handshake: the fresh join appears | `internal/api` | FR-006, SC-003 |
 
 The state in the open-join tests can't be made through the fixed server, so the tests write it to the store.
+
+**Tests for agent-bus#305** *(Amended 2026-12-22, lead ruling `m-mrayhjd9jkqoks6z9a7m5ivhpo`)*
+
+| Test | Where | For |
+|---|---|---|
+| The sequence of the issue, then one `enroll advance`: the newer session is saved, and no record or entry is left | `internal/api` | FR-011, SC-005 |
+| The same, with a run that stops right after the removal, and a second run | `internal/api` or `internal/cli` | FR-011 |
+| Saved session live, lapsed, or refused with `unauthenticated`, with a record: the entry stays | `internal/api`, `internal/cli` | FR-012, C-007 |
+| Saved session retired, with no record, or only its own: `not_member`, and nothing changes | `internal/cli` | FR-012 |
+| The entry changes between the read and the removal: it stays, and the run stops with `busy` | `internal/cli` | FR-012 |
+| `session leave`: the command with a record, no command without one, and the entry stays | `internal/api` | FR-013 |
+| No secret in any of the outputs | the same tests | NFR-001 |
 
 ## Review status
 
@@ -159,7 +187,7 @@ internal/buildgate/gates_test.go       # measured size row
 1. agent-bus#273 merges to `main`.
 2. Merge `main` into `fix/304-launch-cancelled-credential` and into the mission branch.
 3. Compare D117's final text and `dropCancelledJoin` with [research.md](research.md), R2. If the rule changed, plan again before building.
-4. Implement the one work package.
+4. Implement the two work packages. They can run in parallel: WP01 owns the contract files and writes the text for D118 and D119, and WP02 changes only client code. WP02's measured size row in `gates_test.go` is an edit outside its files, with a reason in the commit.
 
 Mission C (row D110) also edits `surfaces.md`, `freeze.md` and the measured size row. Whichever merges second takes both texts and measures again.
 
@@ -181,10 +209,18 @@ Mission C (row D110) also edits `surfaces.md`, `freeze.md` and the measured size
 - **Sequencing/depends-on**: IC-01
 - **Risks**: a loop, if the restart doesn't depend on the dropped credential.
 
+### IC-04 — A saved session that has ended
+
+- **Purpose**: `enroll advance` recovers a newer join past a saved session that can't come back.
+- **Relevant requirements**: FR-011, FR-012, FR-013
+- **Affected surfaces**: `internal/cli/enroll.go`, `internal/cli/enroll_recover.go`, `internal/cli/attempts.go`, `internal/cli/recovery.go`
+- **Sequencing/depends-on**: none
+- **Risks**: removing a session that could still resume.
+
 ### IC-03 — Contract text
 
 - **Purpose**: the contract states the rule, the command and the restart.
-- **Relevant requirements**: FR-010
+- **Relevant requirements**: FR-010, FR-014
 - **Affected surfaces**: `docs/design/slice-1-contracts/`, the gate files
 - **Sequencing/depends-on**: none
 - **Risks**: conflicts with mission C's edits to the same files.

@@ -13,6 +13,8 @@ This mission makes a launch follow the same rule as an ordinary join, protects j
 
 The client's rule for dropping a dead credential is already covered by agent-bus#273 (freeze row D117). This mission builds on it and doesn't change it.
 
+**Amended 2026-12-22, lead ruling `m-mrayhjd9jkqoks6z9a7m5ivhpo`:** agent-bus#305 joins this mission as a second work package. A session that has ended for good, but is still saved on the client, blocks the recovery of a newer join. User Story 5, FR-011 to FR-014, C-007 and SC-005 cover it, and C-004 now says two work packages. The [design note](https://github.com/kentonium3/agent-bus/issues/305#issuecomment-7958297067) has the evidence.
+
 ## Domain Language
 
 - **Launch join**: a join that belongs to a seat's launch. An **ordinary join** has no launch.
@@ -88,7 +90,27 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 3. **Given** a hosted seat's launch join, **When** it is refused for the same reason, **Then** the reply doesn't offer a command that can't work for that launch.
 4. **Given** a cancelled launch join, **When** it is acknowledged, also after its launch was released or replaced, **Then** the refusal's next command follows the same rule.
 
+### User Story 5 - An ended session doesn't block a newer join (Priority: P2)
+
+*(Amended 2026-12-22, lead ruling `m-mrayhjd9jkqoks6z9a7m5ivhpo`.)* The client recovers an old join late and saves its session, which the bus has already retired. A newer join of the same conversation has a live session, but its reply was lost. Today `enroll advance` answers `not_member` each time, and the client never saves the newer session.
+
+**Why this priority**: it's rare, but the command that should recover the seat can't, and the only way out today goes through a refusal that names the wrong next step.
+
+**Independent Test**: with the real client and the real bus, lose both acknowledgement replies, let the older session retire, save it by a replay, and run `enroll advance` once.
+
+**Acceptance Scenarios**:
+
+1. **Given** a saved session that is retired, and an unfinished acknowledgement of a newer join, **When** `enroll advance` runs once, **Then** the newer join's session is saved and reported.
+2. **Given** a saved session that is live or has only lapsed, **When** `enroll advance` runs, **Then** the saved session stays, whatever records exist.
+3. **Given** a retired saved session and no unfinished acknowledgement of another join, **When** `enroll advance` runs, **Then** it answers `not_member` and changes nothing, as today.
+4. **Given** the state of scenario 1, **When** `session leave` runs, **Then** it answers `not_member`, keeps the saved session, and names `enroll advance` as the next command.
+5. **Given** the state of scenario 1, **When** the saved session's entry changes while `enroll advance` waits for the bus, **Then** the changed entry stays.
+
 ### Edge Cases
+
+- **The run stops after it removed the ended session.** The record is still there, and the next run recovers the newer session.
+- **The only record belongs to the ended session itself.** Nothing is removed.
+- **The newer session has lapsed too.** It is saved and reported as lapsed, like any lapsed session.
 
 - **The cancelled join was opened by another base identity.** The bus must not name that join. This is the same rule as for an ordinary join.
 - **A resumed launch.** Its join is made with the session's own credential, and the same rule applies to the new credential it sends.
@@ -114,6 +136,10 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 | FR-007 | No dead-end command for a hosted launch | As the reader of a hosted launch's refusal, I want no command that can't work for that launch, so that I'm not sent in a circle. | Medium | Open | [build] | no |
 | FR-008 | One fresh join by attach | As a seat or agent, I want attach, when it has no saved session, to start one fresh join when its first join is refused because of a cancelled credential, with or without a saved join ID, for launch and ordinary joins, so that nobody has to restart attach. | High | Open | [build] | no |
 | FR-009 | Only one | As an operator, I want attach to end if the fresh join is cancelled too, so that it never joins in a loop. | High | Open | [ratchet] | yes: paired with FR-008 on the same fixture |
+| FR-011 | Recover past an ended session | As a seat, I want one `enroll advance` to remove a saved session that the bus says has ended, and to recover the newer join's session, so that the conversation isn't stuck. | High | Open | [build] | no |
+| FR-012 | Never remove a session that can come back | As a session, I want my saved entry kept unless the bus says that I ended, so that nobody loses a live or lapsed session. | High | Open | [ratchet] | yes: paired with FR-011 on the same fixture |
+| FR-013 | `session leave` names the way on | As the reader of the refusal of `session leave` for an ended session, I want `enroll advance` as the next command when an unfinished acknowledgement of another join exists, so that I can recover it. | Medium | Open | [build] | no |
+| FR-014 | Contract text for an ended session | As a contract reader, I want this rule in the enrolment and `session leave` text, recorded in freeze row D119, so that the text and the behaviour agree. | High | Open | [build] | no |
 | FR-010 | Contract text | As a contract reader, I want the rule for launch joins, the launch's next command and the open-join rule in the contract, recorded in freeze row D118, so that the text and the behaviour agree. | High | Open | [build] | no |
 
 ### Non-Functional Requirements
@@ -132,8 +158,9 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 | C-001 | Build order | Implementation starts only after agent-bus#273 has merged, on a base that contains it. | Technical | High | Open |
 | C-002 | The client's drop rule stays | The client's rule for dropping a dead credential belongs to agent-bus#273 (D117). This mission doesn't change it. | Technical | High | Open |
 | C-003 | The other missions' code stays | No change to seat start, launch or readiness code, which mission C owns. | Technical | High | Open |
-| C-004 | One work package | The mission is planned as one work package. | Technical | Medium | Open |
+| C-004 | Two work packages | The mission is planned as two work packages that can be built in parallel: agent-bus#304 and agent-bus#305. (Amended 2026-12-22, lead ruling `m-mrayhjd9jkqoks6z9a7m5ivhpo`; before that, one.) | Technical | Medium | Open |
 | C-005 | Ordinary joins keep their refusal | The code, data and next command of an ordinary join's refusal don't change, with two exceptions for joins that a launch opened before this fix: the open join is protected, and a poll gets back the join it named. | Technical | High | Open |
+| C-007 | What proves that a session has ended | Only the bus's `not_member` to a request that the saved session's own credential made, and that names no other project or session. `session_expired`, `unauthenticated`, a local clock or deadline, a saved reply and a refusal by the client itself don't prove it. | Security | High | Open |
 | C-006 | No stored format change | No change to what the bus or the client stores. | Technical | High | Open |
 
 ### Key Entities
@@ -155,4 +182,5 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 - **SC-001**: After a lost launch reply and a cancel, a seat without a saved session has a working session after exactly one refused join and one fresh join, with no manual step apart from the usual acknowledgement. — [build] · no-op passable: no
 - **SC-002**: In 100% of the tested states with an open join, that join can still be finished with its saved credential while its launch waits, and keeps its credential after the launch is released. — [ratchet] · no-op passable: yes, paired with SC-001 on the same fixture
 - **SC-003**: The next command in a terminal launch's refusal makes the seat join when its provider starts it exactly as written. — [build] · no-op passable: no
+- **SC-005**: With an ended session saved and a newer join's acknowledgement unfinished, exactly one `enroll advance` saves the newer session. — [build] · no-op passable: no
 - **SC-004**: All existing seat, launch, hosted, join and attach tests still pass; none is weakened to make room for the change. — [ratchet] · no-op passable: yes, paired with SC-001
