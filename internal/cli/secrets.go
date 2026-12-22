@@ -221,15 +221,13 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		// sweep can remove an unrecorded entry that has no server intent.
 		published("pending_unrecorded")
 		if a.Operation == "identity.register" && run.store.Base != nil {
-			proof := sha256Hex(jsonValue(run.store.Base))
-			if err := platform.WriteAtomic(l.predecessor(a.Ref), []byte(proof), 0600); err != nil {
-				return unsafeLocation("attempts")
+			if err := l.savePredecessor(a.Ref, sha256Hex(jsonValue(run.store.Base))); err != nil {
+				return err
 			}
 		}
 		if a.Operation == "identity.renew" {
-			proof := run.renewalPredecessor(run.store)
-			if err := platform.WriteAtomic(l.predecessor(a.Ref), []byte(proof), 0600); err != nil {
-				return unsafeLocation("attempts")
+			if err := l.savePredecessor(a.Ref, run.renewalPredecessor(run.store)); err != nil {
+				return err
 			}
 			run.renewalBearer = p.Bearer
 		}
@@ -240,6 +238,14 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		published("pending")
 	}
 	return err == nil, err
+}
+
+// savePredecessor durably saves the proof that a recovery of ref checks.
+func (l *Local) savePredecessor(ref, value string) error {
+	if err := platform.WriteAtomicStrict(l.predecessor(ref), []byte(value), 0600); err != nil {
+		return unsafeLocation("attempts")
+	}
+	return nil
 }
 
 // Keep an acknowledgement's candidate under its own attempt until settlement.
@@ -267,8 +273,8 @@ func (run *writeRun) retainAcknowledgement() error {
 				if found && sameString(p.ReplacesSession, &old.Session) &&
 					sameScope(p.Scope, &JoinScope{Project: old.Project, Role: old.Role}) {
 					// Settlement removes this attempt's proof along with its journal.
-					if err := platform.WriteAtomic(run.client.local.predecessor(a.Ref), []byte(old.Session), 0600); err != nil {
-						return false, unsafeLocation("attempts")
+					if err := run.client.local.savePredecessor(a.Ref, old.Session); err != nil {
+						return false, err
 					}
 				}
 				p.Attempt, p.Intent, p.ReplacesSession = a.Ref, nil, nil
@@ -358,7 +364,7 @@ func (run *writeRun) promote(reply Reply) error {
 		if err := checkProvisioningPath(path, "secret_out", false); err != nil {
 			return err
 		}
-		if err := platform.WriteAtomic(path, []byte(p.Bearer+"\n"), 0600); err != nil {
+		if err := platform.WriteAtomicStrict(path, []byte(p.Bearer+"\n"), 0600); err != nil {
 			return err
 		}
 		published("promoted")
