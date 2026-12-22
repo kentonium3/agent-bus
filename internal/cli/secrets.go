@@ -50,25 +50,26 @@ func (l *Local) AdoptJoinCandidate(conversation, intent, predecessor, superseded
 		}
 		size := len(st.Pending)
 		st.Pending = slices.DeleteFunc(st.Pending, func(p pendingEntry) bool {
-			if !p.matchesJoin(&conversation, &superseded, previous) {
-				return false
-			}
-			_, err := os.Lstat(l.attemptFile(p.Attempt))
-			return errors.Is(err, os.ErrNotExist)
+			return p.matchesJoin(&conversation, &superseded, previous) && l.attemptGone(p.Attempt)
 		})
 		return size != len(st.Pending), nil
 	})
 	return found && err == nil, err
 }
 
+// attemptGone reports whether ref's record can't come back: it is absent or
+// marked discarded, and the attempts folder is flushed. A record that can't
+// be read isn't gone.
+func (l *Local) attemptGone(ref string) bool {
+	a, err := l.readAttempt(ref)
+	return (errors.Is(err, os.ErrNotExist) || err == nil && a.State == "discarded") &&
+		syncAttemptDirectory(filepath.Dir(l.attemptFile(ref))) == nil
+}
+
 func (l *Local) sweepPending(st *bearerStore) bool {
 	size := len(st.Pending)
 	st.Pending = slices.DeleteFunc(st.Pending, func(p pendingEntry) bool {
-		if p.Intent != nil {
-			return false
-		}
-		_, err := os.Lstat(l.attemptFile(p.Attempt))
-		return errors.Is(err, os.ErrNotExist) && syncAttemptDirectory(filepath.Dir(l.attemptFile(p.Attempt))) == nil
+		return p.Intent == nil && l.attemptGone(p.Attempt)
 	})
 	return size != len(st.Pending)
 }
@@ -202,7 +203,7 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 					if !newScope {
 						position = i + 1
 						// An unresolved attempt still needs its own reference.
-						if _, err := os.Lstat(l.attemptFile(old.Attempt)); errors.Is(err, os.ErrNotExist) {
+						if l.attemptGone(old.Attempt) {
 							st.Pending = slices.Delete(st.Pending, i, i+1)
 							position = i
 						}
