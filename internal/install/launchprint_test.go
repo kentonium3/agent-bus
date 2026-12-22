@@ -408,7 +408,7 @@ func TestLaunchPrintWorkspaceSource(t *testing.T) {
 							"retire_deadline": nil, "incarnation": 1, "seat": seat, "last_notified_at": nil}}}}))
 				case r.URL.Path == "/v1/seat/status":
 					w.Write(contract.Envelope("seat.status", contract.Result{Code: contract.CodeOK, Scope: scope, Data: map[string]any{
-						"seat": map[string]any{"id": "desk", "state": "vacant", "hold_epoch": 0, "workspace": platform.ToContractPath(seatDir)}}}))
+						"seat": map[string]any{"id": "desk", "state": "vacant", "hold_epoch": 0, "workspace": seatDir}}})) // native, as seat.configure stored it
 				default:
 					w.WriteHeader(http.StatusInternalServerError)
 				}
@@ -650,5 +650,19 @@ func TestLaunchPrintSeatWorkspaceMismatch(t *testing.T) {
 	asked = 0
 	if got, _, err := chooseWorkspace(t.Context(), nil, wakePublication{fresh: true}, other); err != nil || got != other || asked != 0 {
 		t.Errorf("a new conversation has no seat to ask: got %q, %v after %d lookups", got, err, asked)
+	}
+}
+
+// Risk: on Windows a seat's native workspace (C:\\work) fails the legacy
+// contract-path decoding, the lookup reads as unknown, and launch print
+// accepts a different explicit workspace.
+func TestSeatWorkspaceNativeWindowsPath(t *testing.T) {
+	for _, native := range []string{`C:\work\desk`, `c:/work/desk`, `\\host\share\desk`} { // as an added seat stores it
+		if got, ok := seatWorkspacePath(native, true); got != native || !ok {
+			t.Errorf("%q on Windows: %q, %t; want it unchanged", native, got, ok)
+		}
+	}
+	if got, ok := seatWorkspacePath("/work/desk", false); got != "/work/desk" || !ok {
+		t.Errorf("POSIX path: %q, %t", got, ok)
 	}
 }

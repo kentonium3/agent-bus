@@ -20,16 +20,17 @@ func TestSeatAddCommandGrammar(t *testing.T) {
 		return contract.Result{Code: contract.CodeOK, Data: map[string]string{}}, nil
 	}}
 	var out bytes.Buffer
-	args := []string{"seat", "add", "--project", "sample", "--role", "worker", "--seat", "desk", "--repo", "owner/name", "--attended", "--json"}
+	args := []string{"seat", "add", "--project", "sample", "--role", "worker", "--seat", "desk", "--repo", "owner/name", "--json"}
 	if exit := MainWithHandlers(args, nil, &out, io.Discard, handlers); exit != 0 {
 		t.Fatalf("exit %d: %s", exit, &out)
 	}
-	want := map[string]string{"project": "sample", "role": "worker", "seat": "desk", "repo": "owner/name", "attended": "true", "json": "true"}
+	want := map[string]string{"project": "sample", "role": "worker", "seat": "desk", "repo": "owner/name", "json": "true"}
 	if !maps.Equal(got, want) {
 		t.Errorf("options %v, want %v", got, want)
 	}
 	for _, bad := range [][]string{
 		{"seat", "add", "--role", "worker"},                                        // the project is required
+		{"seat", "add", "--project", "sample", "--role", "worker", "--attended"},   // slice 1 adds terminal seats only
 		{"seat", "add", "--project", "sample"},                                     // the role is required
 		{"seat", "add", "--project", "sample", "--role", "worker", "--root", "/x"}, // a local command: no endpoint option
 		{"seat", "add", "--project", "sample", "--role", "worker", "--seats-root", "/x"},

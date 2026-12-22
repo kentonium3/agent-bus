@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
@@ -184,9 +185,19 @@ func busSeatWorkspace(ctx context.Context, local *cli.Local, conversation string
 	if data.Seat.Workspace == nil {
 		return "", true
 	}
-	native, err := platform.FromContractPath(*data.Seat.Workspace)
+	return seatWorkspacePath(*data.Seat.Workspace, runtime.GOOS == "windows")
+}
+
+func seatWorkspacePath(value string, windows bool) (string, bool) {
+	// A seat stores the native path; older records hold the contract spelling.
+	if windows && nativeWindowsPath.MatchString(value) {
+		return value, true
+	}
+	native, err := platform.FromContractPath(value)
 	return native, err == nil
 }
+
+var nativeWindowsPath = regexp.MustCompile(`^(?:[A-Za-z]:[\\/]|\\\\)`)
 
 // sessionSeat reads the caller's own seat from a session.status reply. Only an
 // ok reply that lists the session is an answer; a session without a seat is "".

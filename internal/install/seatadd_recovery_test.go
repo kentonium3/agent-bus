@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -76,10 +77,15 @@ func TestSeatAddInterruptedClone(t *testing.T) {
 	head := bus.git(filepath.Join(bus.remotes, "owner", "name.git"), "rev-parse", "HEAD")
 	remote := filepath.Join(bus.remotes, "owner", "name.git")
 	maintenanceOK(t, os.Rename(remote, remote+".away"))
-	reply := bus.add(contract.CodeRepoUnknown, seatDesk...)
+	reply := bus.add(contract.CodePrerequisiteMissing, seatDesk...) // in the frozen seat.add code list; exit 2
 	saved, _ := bus.checkpoint("desk")
 	if _, approved := bus.writes[0].body["workspace"]; len(bus.writes) != 1 || approved || saved.Step != "requested" || reply.Data["repo"] != "owner/name" {
 		t.Fatalf("a failed clone: %+v, step %s, data %v; want the requested seat with no workspace", bus.writes, saved.Step, reply.Data)
+	}
+	// Git's own account, and the same recipe to run again once access is back.
+	retry := cli.OperatorCommand(bus.local.OperatorProfile(), "agent-bus seat add --project sample --role worker --seat desk --repo owner/name")
+	if reason, _ := reply.Data["reason"].(string); !strings.Contains(reason, "fatal:") || reply.NextStep.Command == nil || *reply.NextStep.Command != retry {
+		t.Fatalf("a failed clone: data %v, next step %v, want git's diagnostic and %q", reply.Data, reply.NextStep.Command, retry)
 	}
 	requireMissing(t, bus.final("sample", "desk"))
 	// A clone that stopped part-way: leftovers inside this seat's marked staging parent.

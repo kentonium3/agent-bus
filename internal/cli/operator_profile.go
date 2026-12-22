@@ -31,3 +31,10 @@ func (l *Local) OperatorProfile() *OperatorProfile {
 
 // SeatDir holds a seat's local provisioning files on its machine.
 func (l *Local) SeatDir(seat string) string { return filepath.Join(l.stateDir, "seats", seat) }
+
+// HasBaseCredential reports whether this profile holds the base credential a
+// seat's first join presents.
+func (l *Local) HasBaseCredential() (bool, error) {
+	st, err := l.loadBearers()
+	return st.Base != nil, err
+}
