@@ -1,0 +1,145 @@
+schema_version: 1
+mission_id: 01MADDFZ9YS005PYKBECJJV55K
+mission_slug: attach-adopt-race-01MADDFZ
+mission_number: 29
+friendly_name: Attach survives a slow acknowledgement
+mission_type: software-dev
+target_branch: feat/attach-adopt-race
+created_at: '2026-12-22T12:22:34.085209+00:00'
+created_by:
+  kind: runtime
+  id: spec-kitty-generator
+  display: Spec Kitty Generator
+provenance:
+  kind: runtime_post_completion
+  invoked_at: '2026-12-22T12:22:34.085209+00:00'
+  policy_resolved_from:
+    enabled: <default>
+    timing: <default>
+    failure_policy: <default>
+    write_record: <default>
+    generate_proposals: <default>
+    apply_proposals: <default>
+    permissions.write_record: <default>
+    permissions.inspect_mission_artifacts: <default>
+    permissions.propose_glossary_changes: <default>
+    permissions.propose_drg_changes: <default>
+    permissions.propose_doctrine_changes: <default>
+    permissions.apply_low_risk_changes: <default>
+    permissions.apply_structural_changes: <default>
+    precedence: <default>
+    generator: <default>
+policy_source:
+  enabled: <default>
+  timing: <default>
+  failure_policy: <default>
+  write_record: <default>
+  generate_proposals: <default>
+  apply_proposals: <default>
+  permissions.write_record: <default>
+  permissions.inspect_mission_artifacts: <default>
+  permissions.propose_glossary_changes: <default>
+  permissions.propose_drg_changes: <default>
+  permissions.propose_doctrine_changes: <default>
+  permissions.apply_low_risk_changes: <default>
+  permissions.apply_structural_changes: <default>
+  precedence: <default>
+  generator: <default>
+findings_status: has_findings
+helped: []
+not_helpful:
+- id: n-006
+  category: doc
+  summary: analysis-report.md records 1 finding(s)
+  evidence_refs:
+  - e-016
+  details: The analysis-report.md artifact for this mission records 1 finding(s) in its structured frontmatter. Review
+    them to understand documented issues and decisions.
+- id: n-001
+  category: review_loop
+  summary: WP01 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-011
+  details: WP WP01 was sent back to an earlier lane with documented review feedback 2 time(s).
+- id: n-002
+  category: review_loop
+  summary: WP02 required 3 rejection cycle(s) before approval
+  evidence_refs:
+  - e-012
+  details: WP WP02 was sent back to an earlier lane with documented review feedback 3 time(s).
+- id: n-003
+  category: review_loop
+  summary: WP03 required 3 rejection cycle(s) before approval
+  evidence_refs:
+  - e-013
+  details: WP WP03 was sent back to an earlier lane with documented review feedback 3 time(s).
+- id: n-004
+  category: review_loop
+  summary: WP04 required 1 rejection cycle(s) before approval
+  evidence_refs:
+  - e-014
+  details: WP WP04 was sent back to an earlier lane with documented review feedback 1 time(s).
+- id: n-005
+  category: review_loop
+  summary: WP05 required 2 rejection cycle(s) before approval
+  evidence_refs:
+  - e-015
+  details: WP WP05 was sent back to an earlier lane with documented review feedback 2 time(s).
+gaps: []
+proposals: []
+evidence_refs:
+- id: e-001
+  kind: file
+  path: kitty-specs/attach-adopt-race-01MADDFZ/meta.json
+- id: e-002
+  kind: file
+  path: kitty-specs/attach-adopt-race-01MADDFZ/spec.md
+- id: e-003
+  kind: file
+  path: kitty-specs/attach-adopt-race-01MADDFZ/plan.md
+- id: e-004
+  kind: file
+  path: kitty-specs/attach-adopt-race-01MADDFZ/tasks.md
+- id: e-005
+  kind: file
+  path: kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP01-contract-wait-code.md
+- id: e-006
+  kind: file
+  path: kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP02-find-unfinished-acknowledgement.md
+- id: e-007
+  kind: file
+  path: kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP03-wait-file-and-status.md
+- id: e-008
+  kind: file
+  path: kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP04-attach-waits.md
+- id: e-009
+  kind: file
+  path: kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP05-acceptance.md
+- id: e-010
+  kind: file
+  path: kitty-specs/attach-adopt-race-01MADDFZ/status.events.jsonl
+- id: e-011
+  kind: event_range
+  path: kitty-specs/attach-adopt-race-01MADDFZ/status.events.jsonl
+  range: 01MADZ56C5BGZC9JMS3R4WJSS1..01MAE0Q293WN0KPA0A8BRX8MP4
+- id: e-012
+  kind: event_range
+  path: kitty-specs/attach-adopt-race-01MADDFZ/status.events.jsonl
+  range: 01MADXYH59C6H47PKCHJYQ10SX..01MAETXA0J8F3A4NR9652PXRQT
+- id: e-013
+  kind: event_range
+  path: kitty-specs/attach-adopt-race-01MADDFZ/status.events.jsonl
+  range: 01MAE395SANEX36EY02F2P838W..01MAE65D0XNNEY4ZY8DXT9NFB7
+- id: e-014
+  kind: event_range
+  path: kitty-specs/attach-adopt-race-01MADDFZ/status.events.jsonl
+  range: 01MAECM9P4EW29MHW582QZQ0A2
+- id: e-015
+  kind: event_range
+  path: kitty-specs/attach-adopt-race-01MADDFZ/status.events.jsonl
+  range: 01MAEKHJFTBDXMVXSQY0GB66KH..01MAEQTJ8SXH1B7QZQ3T4A9ZAA
+- id: e-016
+  kind: file
+  path: kitty-specs/attach-adopt-race-01MADDFZ/analysis-report.md
+generator_version: '1.0'
+provenance_history: []
