@@ -16,13 +16,13 @@
     },
     {
       "criterion_id": "FR-002",
-      "description": "Verify FR-002 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "Each away episode produces one informational lead note naming the session, seat, lapse time and hold deadline, retained for the next lead if necessary.",
+      "proof_type": "vector",
+      "evidence": "alert-session-away-note, alert-session-away-retained, alert-session-away-lead-own and alert-session-away-restart passed in run1/vectorgate-slice1.txt:312\u2013315. Implementation: internal/manager/alerts.go:151, internal/manager/publish.go:92, internal/manager/publish.go:160 and internal/messaging/messages.go:290.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:58:48.732200+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. The vectors distinguish successive episodes, verify the note survives the worker's return while no lead is present, and check that restarting the bus does not duplicate it."
     },
     {
       "criterion_id": "FR-003",
