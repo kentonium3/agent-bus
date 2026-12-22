@@ -57,7 +57,7 @@ func (run *writeRun) startChildInput(view seatView, mode string) launcher.ChildI
 // the session cannot take is settled in one place (refusedResume).
 func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 	reply, err := c.seatAttempt(ctx, w)
-	if err == nil && w.Options[decidedOption] != "" && w.Options["resume"] != "" && sessionRetired(reply) {
+	if _, decided := w.Options[decidedOption]; err == nil && decided && w.Options["resume"] != "" && sessionRetired(reply) {
 		return c.refusedResume(ctx, w, reply)
 	}
 	return reply, err
@@ -120,6 +120,7 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 	initial := errors.Is(err, os.ErrNotExist) && key != ""
 	if initial {
 		run.attempt = attemptRecord{Version: 1, Ref: ref, Operation: w.Request.Operation, Key: key, Created: contract.FormatTime(c.clock.Now()), Scope: attemptScope{Origin: cfg.Origin}}
+		run.attempt.Local.Decided = optionalString(w.Options[decidedOption])
 		if reply, err := run.prepareSeatWrite(ctx, w, child, mode, planned); err != nil || reply.Code != "" {
 			return reply, err
 		}
@@ -133,6 +134,13 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 			return Reply{}, contract.Refuse(contract.CodeInsecureEndpoint)
 		}
 		run.attempt = a
+		if _, decided := w.Options[decidedOption]; decided {
+			// A retry is settled against the identity it saved, never one read again.
+			w.Options[decidedOption] = ""
+			if a.Local.Decided != nil {
+				w.Options[decidedOption] = *a.Local.Decided
+			}
+		}
 	}
 	if w.Request.Operation == "session.stop" {
 		return run.sendStop(ctx, w.Request.Root, child)

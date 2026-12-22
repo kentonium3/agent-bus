@@ -614,3 +614,51 @@ func (interrupt interruptingClock) Now() time.Time {
 	interrupt()
 	return time.Now()
 }
+
+// Codex WP05 round 3 follow-up (lead ruling m-bukrjl1vv20fw94qvv3ldxq762): a
+// same-key retry replays the first conversation's session_retired refusal
+// after the seat has moved to a replacement. The retry is settled against the
+// identity saved with the attempt, never the one it has just read, so the
+// replacement is kept. An attempt that saved no identity refuses the same way.
+func TestSameKeyRetryKeepsReplacement(t *testing.T) {
+	retired, _ := joinRefusals(t)
+	for _, name := range []string{"saved-identity", "no-saved-identity"} {
+		t.Run(name, func(t *testing.T) {
+			bus := newSeatBus(t, "terminal")
+			bus.view["session_state"] = "retired"
+			bus.view["session_retirement"] = map[string]any{"cause": "rule", "at": contract.FormatTime(time.Now().UTC().Add(-time.Hour))}
+			bus.refuseStart = retired
+			detachedChild(t)
+			key := filepath.Join(t.TempDir(), "key")
+			if err := os.WriteFile(key, []byte("example-same-key-retry"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			args := []string{"start", "--seat", "desk", "--json", "--retry-key-file", key}
+			// Inside its window the first try relays B's refusal and replaces nothing.
+			_, stdout := bus.run(args...)
+			saved, _ := filepath.Glob(filepath.Join(bus.fixture.local.stateDir, "attempts", "*.json"))
+			if !strings.Contains(stdout, `"reason":"session_retired"`) || len(bus.configures) != 0 || len(saved) != 1 {
+				t.Fatalf("first try: configures %v, attempts %v, output %s", bus.configures, saved, stdout)
+			}
+			if name == "no-saved-identity" {
+				var record, local map[string]json.RawMessage
+				raw, _ := os.ReadFile(saved[0])
+				if json.Unmarshal(raw, &record) != nil || json.Unmarshal(record["local"], &local) != nil || local["decided_identity"] == nil {
+					t.Fatalf("the attempt saved no decided identity: %s", raw)
+				}
+				delete(local, "decided_identity")
+				record["local"] = jsonValue(local)
+				if err := os.WriteFile(saved[0], jsonValue(record), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// The seat moves to a replacement whose own retirement is past the window.
+			bus.view["conversation_ref"], bus.view["session_retirement"] = "replacement-conversation", map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
+			exit, stdout := bus.run(args...)
+			if exit != 2 || len(bus.configures) != 0 || bus.view["conversation_ref"] != "replacement-conversation" ||
+				!strings.Contains(stdout, `"code":"state_conflict"`) || !strings.Contains(stdout, `"command":"agent-bus start --seat desk"`) {
+				t.Fatalf("exit %d, starts %v, configures %v, conversation %v, output %s", exit, bus.starts, bus.configures, bus.view["conversation_ref"], stdout)
+			}
+		})
+	}
+}

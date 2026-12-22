@@ -334,7 +334,9 @@ func resumeStartsFresh(r retirementView, now time.Time) bool {
 // or whose retirement is no longer the one decided on, is read again.
 func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply) (Reply, error) {
 	var attempted retirementView
-	_ = json.Unmarshal([]byte(w.Options[decidedOption]), &attempted)
+	if json.Unmarshal([]byte(w.Options[decidedOption]), &attempted) != nil { // A recovered attempt saved no identity.
+		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + w.Options["seat"])
+	}
 	status, _, err := seatStatus(ctx, c, w.Request.Root, w.Options["seat"])
 	switch decided := seatRetirement(status); {
 	case err == nil && (decided.Conversation != attempted.Conversation || attempted.At != "" && decided != attempted):
