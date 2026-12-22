@@ -139,7 +139,7 @@ When the acknowledging process died before saving, nothing will finish the save 
 | C-002 | `attach` never acknowledges | `attach` neither sends nor replays an acknowledgement by itself. | Security | High | Open |
 | C-003 | Mechanical decisions | Every state and next step is computed by the client and returned as a code and an exact command (Directive 6). | Technical | High | Open |
 | C-004 | Private local record | Any new local file is owner-only and holds no secret. | Security | High | Open |
-| C-005 | One limit applies | D106 bounds only the provider handshake, at 60 seconds from when `attach` holds the conversation lock. This wait starts after the handshake completes, so D106 no longer applies and the intent expiry is the only limit. | Technical | High | Open |
+| C-005 | One limit applies | D106 bounds only the provider handshake, at 60 seconds from when `attach` holds the conversation lock. This wait starts after the handshake completes, so D106 no longer applies. The only limit is the wait's own deadline (FR-005). | Technical | High | Open |
 | C-006 | Based on attach-bounds | Implementation starts from `main` after attach-bounds (D106) merges. File references in the plan are rechecked then. | Process | High | Open |
 
 ### Key Entities
@@ -165,7 +165,7 @@ When the acknowledging process died before saving, nothing will finish the save 
 
 ## Limits
 
-- There is one wait file per conversation. If a newer join Y takes over while join X still has an unfinished acknowledgement, X's saved deadline is lost. If `attach` later goes back to X, it uses the first deadline source it can find. The wait still ends at most 30 minutes after X's acknowledgement was recorded, however often `attach` restarts. Accepted by the lead on 2026-12-22 (bus message `m-7u96yt24qv0ld2k20kr01h2x9a`): it is rare and bounded, and one file per join isn't worth its cost.
+- There is one wait file per conversation. If a newer join Y takes over while join X still has an unfinished acknowledgement, X's saved deadline is lost. If `attach` later goes back to X, the wait ends at X's real join expiry when `attach` knows it, otherwise 30 minutes after X's acknowledgement was recorded. Restarts can't extend it past that. Accepted by the lead on 2026-12-22 (bus messages `m-7u96yt24qv0ld2k20kr01h2x9a` and, for this corrected bound, `m-1g6kysqxytydodgr5ohc9f9ne0`): it is rare and bounded, and one file per join isn't worth its cost.
 - The wait is visible only on the same machine and client profile. Before it has a credential, `attach` cannot report to the server, so the lead and other sessions cannot see it. Follow-up: https://github.com/kentonium3/agent-bus/issues/269
 
 ## Open Items (not blocking)
