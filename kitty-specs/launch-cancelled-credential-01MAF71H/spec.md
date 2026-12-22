@@ -158,7 +158,7 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 | C-001 | Build order | Implementation starts only after agent-bus#273 has merged, on a base that contains it. | Technical | High | Open |
 | C-002 | The client's drop rule stays | The client's rule for dropping a dead credential belongs to agent-bus#273 (D117). This mission doesn't change it. | Technical | High | Open |
 | C-003 | The other missions' code stays | No change to seat start, launch or readiness code, which mission C owns. | Technical | High | Open |
-| C-004 | Two work packages | The mission is planned as two work packages that can be built in parallel: agent-bus#304 and agent-bus#305. (Amended 2026-12-22, lead ruling `m-mrayhjd9jkqoks6z9a7m5ivhpo`; before that, one.) | Technical | Medium | Open |
+| C-004 | Two work packages | The mission is planned as two independent work packages: agent-bus#304 and agent-bus#305. (Amended 2026-12-22, lead ruling `m-mrayhjd9jkqoks6z9a7m5ivhpo`; before that, one.) | Technical | Medium | Open |
 | C-005 | Ordinary joins keep their refusal | The code, data and next command of an ordinary join's refusal don't change, with two exceptions for joins that a launch opened before this fix: the open join is protected, and a poll gets back the join it named. | Technical | High | Open |
 | C-007 | What proves that a session has ended | Only the bus's `not_member` to a request that the saved session's own credential made, and that names no other project or session. `session_expired`, `unauthenticated`, a local clock or deadline, a saved reply and a refusal by the client itself don't prove it. | Security | High | Open |
 | C-006 | No stored format change | No change to what the bus or the client stores. | Technical | High | Open |

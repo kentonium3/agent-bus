@@ -101,6 +101,17 @@ From the code, `cancellationRestart` needs a saved join ID, although the contrac
 | 5 | After a refused replay, the run can open or replace a join | Accepted: the run ends |
 | 6 | `session leave` on a replay, and a local refusal | Accepted: first send only |
 | 7 | State the once-per-run limit; FR-014 has no check that fails first | Accepted: the text, and the row goes into the gate's list first |
-| 8 | The tasks don't have WP02 yet; both packages edit `gates_test.go` | The tasks follow this review. The two size rows are different lines, and I measure them again at the end |
+| 8 | The tasks don't have WP02 yet; both packages edit `gates_test.go` | The tasks follow this review. The packages are built one after the other, so each measures what is there |
 
 The first design removed the ended session and then recovered the newer one. It left a time without any saved session, and most of the findings came from that.
+
+## R12. Post-plan review of the addition for agent-bus#305, round 2 (Codex, GPT-6, high, 2026-12-22)
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | After a replay, the clean-up can delete another join's record | Declined after a check of the code. `dropFirstJoins` gets the join's ID there and removes only that join's records, which can return only the same session (`internal/cli/join_over.go`, at `2b41c3d8`). The proposed test is added |
+| 2 | If the saved entry goes while the replay is on its way, `promote` adds the session as if none was saved | Accepted: the comparison comes first |
+| 3 | The read after the replacement is still bound to the ended session | Accepted |
+| 4 | A bound first read loses the recovery of a lost rotation | Accepted: the first read stays, and a second, bound read decides |
+| 5 | `--project` or `--role` that fits only the newer join is refused before the read | Not changed. That refusal sends nothing and gives the command without the scope, which recovers the join |
+| 6 | Tests for a local refusal of `session leave`, and for a recovered session that has ended too | Accepted |

@@ -3,7 +3,7 @@
 **Inputs**: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/launch-join-refusal.md`, `quickstart.md`
 **Issue**: agent-bus#304
 
-There are two work packages (C-004), and they can run in parallel. WP01 owns all contract files and writes the text for both. WP02 (agent-bus#305) changes only client code. Both start only after agent-bus#273 has merged and this branch contains it (C-001).
+There are two work packages (C-004), which don't depend on each other. They share one branch and workspace, so WP01 is built first. WP01 owns all contract files and writes the text for both. WP02 (agent-bus#305) changes only client code. Both start only after agent-bus#273 has merged and this branch contains it (C-001).
 
 Every review starts with the security property and the three points under "Review status" in the plan.
 
@@ -18,10 +18,10 @@ Every review starts with the security property and the three points under "Revie
 | T005 | The next command, also for acknowledgements | WP01 | |
 | T006 | Attach: one fresh join, and the command in its final message | WP01 | |
 | T007 | Acceptance tests and the full checks | WP01 | |
-| T008 | The failing tests for an ended session | WP02 | [P] |
+| T008 | The failing tests for an ended session | WP02 | |
 | T009 | The bound read and the replay | WP02 | |
 | T010 | The replacement in promote | WP02 | |
-| T011 | The next command of session leave | WP02 | [P] |
+| T011 | The next command of session leave | WP02 | |
 | T012 | Races, secrets and the full checks | WP02 | |
 
 ## Work Package WP01: Refuse a cancelled credential at launch (Priority: P1)
