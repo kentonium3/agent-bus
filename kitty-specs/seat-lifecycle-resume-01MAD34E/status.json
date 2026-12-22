@@ -1,7 +1,7 @@
 {
-  "event_count": 72,
-  "last_event_id": "01MAEFJB8WTXJBHZZWTZ6SHDQG",
-  "materialized_at": "2026-12-22T08:58:25.436075+00:00",
+  "event_count": 73,
+  "last_event_id": "01MAEFKFS7GXH97YRPAD8Q9ZG7",
+  "materialized_at": "2026-12-22T08:59:02.823662+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-resume-01MAD34E",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 2,
+    "for_review": 1,
     "in_progress": 2,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 2
   },
   "work_packages": {
@@ -174,15 +174,15 @@
       }
     },
     "WP05": {
-      "actor": "claude",
+      "actor": "codex",
       "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "for_review",
-      "last_event_id": "01MAEFFMFPCK7RQDA962FGX1ZX",
-      "last_transition_at": "2026-12-22T08:56:56.566919+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAEFKFS7GXH97YRPAD8Q9ZG7",
+      "last_transition_at": "2026-12-22T08:59:02.823662+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T08:06:02Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2845854 – Implemented 3b906ff8 (31 paths). Slice 1: 350 passed / 48 marked (was 347/51); slice 4: 75/10 (9 baseline). Orchestrator ruling: work-force-cancel's step 7 now passes, step 8 (continuity join from away) re-marked WP08 (join from away). Deviation for review: HoldAway clears a pending not_begun stall without bumping the episode (work-assignee-gone needs episode 2); inactive stalls still bump. Out-of-map: contract/api.go HostedSeat.Away (missing from WP01); buildgate caps (contract +1, membership +11, messaging +85, roster +52); slice4b pins; slice-1 and slice-4 contract-tests.md markers; api/hosted_admission_test.go; membership/hosted_launch_test.go; cli/client_test.go; messaging and roster helpers_test.go fakes. ReturnedAt read in owned lead.go. Note sent to WP08: resume through join must call SessionBack/HoldReturn and set returned_at.",
@@ -199,7 +199,7 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
+      "role": "reviewer",
       "shell_pid": 1285313,
       "shell_pid_created_at": "1797927276.92",
       "subtasks": {
