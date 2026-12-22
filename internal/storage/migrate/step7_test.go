@@ -371,6 +371,41 @@ func TestFormat7RefusesACorruptRowBeforePublishing(t *testing.T) {
 	}
 }
 
+// Risk: a date no calendar has passes the row's pattern, so the conversion
+// finds it only after the admin's own file was moved aside.
+func TestFormat7RefusesAnImpossibleDateBeforePublishing(t *testing.T) {
+	root, _ := format6Store(t)
+	own := []byte("{\"schema_version\": 1, \"hat\": \"example\"}\n")
+	must(t, os.WriteFile(adminsettings.Path(root), own, 0600))
+	// The current policy of alpha, in the exception for the worker role.
+	key := []any{"alpha", uint64(2)}
+	policy := stoppedRow(t, root, "governance", "policies", key)
+	damaged := bytes.Replace(policy, []byte(`"valid_until":"2099-01-01T`), []byte(`"valid_until":"2099-02-30T`), 1)
+	if bytes.Equal(damaged, policy) {
+		t.Fatal("the fixture has no such exception")
+	}
+	db, err := stoppedstore.Open(root, stoppedstore.ReadWrite)
+	must(t, err)
+	must(t, db.Put("governance", "policies", key, damaged))
+	must(t, db.Close())
+	before := storeRows(t, root)
+
+	_, err = Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	if data := refusal(t, err, contract.CodeRecordCorrupt).Data; !reflect.DeepEqual(data, map[string]any{"bucket": "governance", "family": "policies"}) {
+		t.Errorf("data = %v", data)
+	}
+	assertFormat(t, root, 6)
+	if after := storeRows(t, root); !maps.EqualFunc(after, before, bytes.Equal) {
+		t.Error("the refused migration changed the store")
+	}
+	if got := read(t, adminsettings.Path(root)); !bytes.Equal(got, own) {
+		t.Errorf("the admin's file now holds %.60s", got)
+	}
+	if moved, err := SupersededSettings(root); err != nil || len(moved) != 0 {
+		t.Errorf("superseded = %v, %v; want none", moved, err)
+	}
+}
+
 // Risk: the live reader and the strict reopen disagree on a rule the member
 // list cannot show, or either still accepts a value that left the store.
 func TestFormat7ShapeAgreement(t *testing.T) {

@@ -2937,8 +2937,10 @@ into the settings file, complete, with the hat of the store.
   already in force.
 - Its row in `storage/migrations` records the digest of the published file in
   `admin_settings_sha256`. No other row has the member.
-- Every row of the format-6 store is checked first. One that does not decode is
-  refused `record_corrupt` before the file is written or moved. Each refusal the catalogue describes keeps its own code.
+- Every row of the format-6 store is checked first, and so is every date the
+  step reads. A row that does not decode, or that holds an impossible date the
+  step would read, is refused `record_corrupt` before the file is written or
+  moved. Each refusal the catalogue describes keeps its own code.
 
 ### Refusals
 

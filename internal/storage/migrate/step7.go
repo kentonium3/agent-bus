@@ -30,23 +30,17 @@ func applyFormat7(tx *storage.Tx) error {
 	if err != nil {
 		return err
 	}
-	membership, err := tx.MigrationBucket("membership")
-	if err != nil {
-		return err
-	}
-	restored, err := tx.LastRestoreGeneration()
-	if err != nil {
-		return err
-	}
 	// The acknowledgements come first: they are matched against the old records.
-	carry := acknowledgementCarrier{governance: governance, membership: membership, now: tx.Now(), restored: restored,
-		projects: map[[3]string]map[string]string{}}
+	carry, err := newCarrier(tx)
+	if err != nil {
+		return err
+	}
 	for _, conversion := range []struct {
 		bucket *storage.Bucket
 		family string
 		apply  func(*contract.Object) error
 	}{
-		{membership, "membership/acknowledgements", carry.convert},
+		{carry.membership, "membership/acknowledgements", carry.convert},
 		{governance, "governance/policies", convertPolicy},
 		{governance, "governance/roles", func(row *contract.Object) error {
 			role, _ := row.Get("role")
@@ -192,6 +186,31 @@ type acknowledgementCarrier struct {
 	now                    time.Time
 	restored               uint64
 	projects               map[[3]string]map[string]string // by project, role and base
+}
+
+func newCarrier(tx *storage.Tx) (*acknowledgementCarrier, error) {
+	governance, governanceErr := tx.MigrationBucket("governance")
+	membership, membershipErr := tx.MigrationBucket("membership")
+	restored, err := tx.LastRestoreGeneration()
+	return &acknowledgementCarrier{governance: governance, membership: membership, now: tx.Now(), restored: restored,
+		projects: map[[3]string]map[string]string{}}, errors.Join(governanceErr, membershipErr, err)
+}
+
+// checkAcknowledgements translates every acknowledgement without writing it.
+// The translation parses the dates of the exceptions, and a row's pattern lets
+// an impossible date through.
+func checkAcknowledgements(tx *storage.Tx) error {
+	carry, err := newCarrier(tx)
+	if err != nil {
+		return err
+	}
+	return carry.membership.Scan("acknowledgements", nil, func(_ []any, raw []byte) error {
+		value, refusal := contract.Decode(raw, familyShape(format6, "membership/acknowledgements"))
+		if refusal != nil {
+			return corruptRow("membership", "acknowledgements")
+		}
+		return carry.convert(value.(*contract.Object))
+	})
 }
 
 func (c *acknowledgementCarrier) convert(row *contract.Object) error {

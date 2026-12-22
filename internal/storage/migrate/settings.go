@@ -44,6 +44,9 @@ func ExtractSettings(store *storage.MigrationStore) (data []byte, err error) {
 		if err != nil {
 			return err
 		}
+		if err := checkAcknowledgements(tx); err != nil {
+			return err
+		}
 		bucket, err := tx.MigrationBucket("governance")
 		if err != nil {
 			return err
