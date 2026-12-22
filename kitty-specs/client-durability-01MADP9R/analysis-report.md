@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: client-durability-01MADP9R
 mission_id: 01MADP9RNCQAAWSBJGG1H0KFPD
-generated_at: '2026-12-22T02:09:27.622515+00:00'
+generated_at: '2026-12-22T03:57:50.479984+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -12,7 +12,7 @@ input_artifacts:
     sha256: f1d83d2b594224ab123918229d04057228f8dab56bbd9d347ebb85497f7d77d8
   plan.md:
     path: .worktrees/client-durability-01MADP9R-coord/kitty-specs/client-durability-01MADP9R/plan.md
-    sha256: 6d640ec773d0c576315e691be0b197d2b00c85c98080f766f02840e6f1c681ee
+    sha256: 3dd0b9f7a6229c45092d1f3a2db02e78d6103576d1351434e4b8bdb67a928ac6
   tasks.md:
     path: .worktrees/client-durability-01MADP9R-coord/kitty-specs/client-durability-01MADP9R/tasks.md
     sha256: 62e8524b67e58221f095863b8c13bc83d0cd8bcc3277019bba52099af2563d06
@@ -21,16 +21,12 @@ input_artifacts:
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
+  medium: 0
   critical: 0
-  medium: 1
   high: 0
   low: 3
   info: 0
 findings:
-- id: C1
-  severity: medium
-  category: coverage
-  summary: The issue matrix has no rows for the three issues this mission closes (277, 278 and 283).
 - id: C2
   severity: low
   category: coverage
@@ -39,22 +35,21 @@ findings:
   severity: low
   category: inconsistency
   summary: User story 2, scenario 2 says that recovery confirms the secret file. FR-005 now relies on the first confirmed save.
-- id: U1
+- id: I2
   severity: low
-  category: underspecification
-  summary: The two Windows tests in T006 can't be shown failing before the fix on the build machine.
+  category: inconsistency
+  summary: PR 286 already meets most of FR-016 on main. AD-12 and T020 are corrected to the part that is left.
 ---
 
 ## Specification Analysis Report
 
-Analysed by Claude Opus 5.6, which also wrote the artifacts, so this isn't an independent review.
+Analysed by Claude Opus 5.6, which also wrote the artifacts, so this isn't an independent review. Rerun on 2026-12-22 after PR #286 merged. Two findings of the first run are settled: C1 (the issue matrix now has rows for 277, 278 and 283) and U1 (the Windows tests failed in CI without the fix and passed with it).
 
 | ID | Category | Severity | Location | Summary | Recommendation |
 |----|----------|----------|----------|---------|----------------|
-| C1 | Coverage | MEDIUM | issue-matrix.json, spec.md | The matrix was built from bare issue numbers, so it lists 119, 273, 279 and 281, but not 277, 278 or 283 | Add the three rows, and verdicts for 119, 273 and 279, through the workflow before the packages are approved |
 | C2 | Coverage | LOW | WP04 T021, plan.md AD-10 | The help warning has a design decision and a test, but no requirement | None needed: the task names its test |
 | I1 | Inconsistency | LOW | spec.md, user story 2 | The scenario is stricter than the amended FR-005 | Follow FR-005 and AD-1. The outcome is the same: the client's copy is dropped only after a confirmed save |
-| U1 | Underspecification | LOW | WP02 T006 | Red-first evidence for Windows needs CI | Push the test commit before the fix, so that the Windows job shows the failure |
+| I2 | Inconsistency | LOW | plan.md AD-12, WP04 T020, spec.md FR-016 | PR #286 already meets most of FR-016 on `main`. AD-12 and T020 are corrected to the part that is left, a record marked `discarded` while enrolment waits | None needed: the mission's work is smaller, and D114 stands where it differs from the first text |
 
 **Coverage Summary**
 
@@ -82,4 +77,4 @@ Analysed by Claude Opus 5.6, which also wrote the artifacts, so this isn't an in
 
 ## Next Actions
 
-No finding blocks implementation. It starts after PR 281 is on `main`.
+No finding blocks implementation. WP01 and WP02 are approved. WP03 is next.
