@@ -32,6 +32,7 @@
   "purpose_context": "agent-bus attach can hang with no limit when a provider sends initialize but never initialized (agent-bus#241), so a revoked seat never learns it was cut off. And attach --channel-nonce always exits 0 silently, so a seat cannot tell a stale or unconsumed answer from a good one (agent-bus#234). Both change the frozen wake contract.",
   "purpose_tldr": "Stop attach waiting forever on a provider that never finishes the MCP handshake, and let a seat see whether its channel confirmation answer was taken.",
   "slug": "attach-bounds-01MAD1TY",
+  "status_phase": "1",
   "target_branch": "feat/attach-bounds",
   "topology": "lanes_with_coord",
   "topology_decision": {
