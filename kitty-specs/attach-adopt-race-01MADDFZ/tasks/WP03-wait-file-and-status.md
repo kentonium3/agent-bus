@@ -58,6 +58,13 @@ Read `plan.md` section 3 ("Wait file life") and section 4, `data-model.md` and `
 
 Today, `wake status --conversation C` refuses with `credential_missing` when the conversation has no saved session. That refusal is made locally, in the `callUnkeyed` path of `internal/cli/client.go`, before anything is sent.
 
+## Settled by WP01 and WP02 (added 2026-12-22)
+
+- The lookups are `(*cli.Local).UnfinishedAcknowledgement(conversation, origin, intent)` (newest match) and `(*cli.Local).UnfinishedAcknowledgementAttempt(ref, conversation, origin)` (one exact record; compare its `Intent` yourself). Both return `UnfinishedAck{Attempt, Intent, Created, LockHeld, Command}`, found, and an error. `LockHeld` false means the record was read as unfinished both before and after the probe.
+- The newest-match lookup can refuse with `busy` when records keep finishing under it. That means "look again", never "no record" and never the end of the wait.
+- A malformed wait file is `record_corrupt` with `data.role` `attach`; an unsafe one is `unsafe_location` with the same role.
+- The second between the two lock checks is real elapsed time. The contract harness runs with a logical clock that doesn't advance by itself, so don't measure it with the clock used for deadlines.
+
 ## Rules for this work package
 
 - `spec.md`, `plan.md`, `data-model.md` and `contracts/wake-wait.md` are ruled. Don't redesign. If one is wrong or can't be built, stop and report it.

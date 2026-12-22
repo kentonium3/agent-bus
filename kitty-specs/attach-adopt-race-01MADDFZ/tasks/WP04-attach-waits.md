@@ -76,6 +76,16 @@ In `internal/wake/supervisor.go`:
 
 D106 bounds only the handshake, which is over before `join` runs (C-005). Put the new code in `ack_wait.go` and keep the change to `join` small.
 
+## Settled by WP01 and WP02 (added 2026-12-22)
+
+- The lookups are `(*cli.Local).UnfinishedAcknowledgement(conversation, origin, intent)` (newest match) and `(*cli.Local).UnfinishedAcknowledgementAttempt(ref, conversation, origin)` (one exact record; compare its `Intent` yourself). Both return `UnfinishedAck{Attempt, Intent, Created, LockHeld, Command}`, found, and an error. `LockHeld` false means the record was read as unfinished both before and after the probe.
+- The newest-match lookup can refuse with `busy` when records keep finishing under it. That means "look again", never "no record" and never the end of the wait.
+- A malformed wait file is `record_corrupt` with `data.role` `attach`; an unsafe one is `unsafe_location` with the same role.
+- The second between the two lock checks is real elapsed time. The contract harness runs with a logical clock that doesn't advance by itself, so don't measure it with the clock used for deadlines.
+- WP01's vectors `wake-status-ack-needs-action` (slice 4a) and `wake-status-ack-saving` (slice 4) must pass once this package is in. Run them with the real harness and report the result.
+- A `state_conflict` that names the current intent as cancelled is handled before the wait, as today. Never wait on a cancelled intent.
+- At expiry the replay command takes the place of the catalogue next step, in the final notification's `next_step` and on stderr.
+
 ## Rules for this work package
 
 - `spec.md`, `plan.md`, `data-model.md` and `contracts/wake-wait.md` are ruled. Don't redesign. If one is wrong or can't be built, stop and report it.
