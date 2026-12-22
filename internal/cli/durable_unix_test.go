@@ -359,6 +359,8 @@ func TestFinishedCommandOffersNoDeletedAttempt(t *testing.T) {
 // expected record, pending entry and reply are the discard table's.
 func TestDiscardFailsSafeAtEachStep(t *testing.T) {
 	failure := errors.New("simulated failure")
+	// Set when the flush that confirms the deletion was tried and failed.
+	flushFailed := false
 	for _, tc := range []struct {
 		name string
 		// fail arms the failure of one step.
@@ -400,7 +402,16 @@ func TestDiscardFailsSafeAtEachStep(t *testing.T) {
 				return platform.WriteAtomicStrict(path, data, mode)
 			}
 		}, "discarded", false, false},
-		{"confirming the deletion", func(t *testing.T, _ *Local, _ string) { failAttemptSync(t) }, "", false, true},
+		// The flush fails only once the record is deleted, as failAttemptSync does.
+		{"confirming the deletion", func(t *testing.T, l *Local, attempts string) {
+			syncAttemptDirectory = func(path string) error {
+				if records, _ := filepath.Glob(filepath.Join(path, "*.json")); path != attempts || len(records) != 0 {
+					return syncDirectory(path)
+				}
+				flushFailed = true
+				return failure
+			}
+		}, "", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			requests := 0
@@ -455,6 +466,9 @@ func TestDiscardFailsSafeAtEachStep(t *testing.T) {
 					exit, ok, record, entry, requests-1, tc.ok, tc.record, tc.entry)
 			}
 			if tc.ok {
+				if !flushFailed {
+					t.Error("the deletion was reported without a flush that could fail")
+				}
 				return
 			}
 			exit, ok = discard()

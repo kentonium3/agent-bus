@@ -90,7 +90,7 @@ func TestEnrollRecoverKeepsEarlierSessionAttempt(t *testing.T) {
 		}
 		exit, raw, _ := wpMain(t, "", args...)
 		if exit != 3 {
-			t.Fatalf("acknowledgement was not left uncertain: exit %d, output %s", exit, raw)
+			t.Fatalf("acknowledgement was not left uncertain: exit %d", exit)
 		}
 		return wpAttempt(t, f.local, raw)
 	}
