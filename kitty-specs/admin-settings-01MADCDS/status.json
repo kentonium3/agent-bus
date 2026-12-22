@@ -326,19 +326,32 @@
         "- 2026-12-22T08:12:02Z – lab-worker-g – From WP03's hand-over (4d6dc4be), left for this package: store schemas for governance policies, roles and programs, the migration journal's settings digest, and the install apply row (migration refusal and superseded[]). A scope ruling for these contract files has been asked of the lead; wait for it.",
         "- 2026-12-22T08:13:34Z – lab-worker-g – Scope ruling granted by the lead (bus m-md287esfd4nc2sfpfev6d4eq7h). WP05 may edit the governance and program schemas, their fixtures and vectors under docs/design/slice-*-contracts, and the matching pins and frozen-field allowances, for its listed changes only. WP09 may do the same for the store schemas, the migration journal and the install apply row. Each lists every such file in its commit message and in row D112, and the reviewer checks the list. WP05 also trims the MCP tools/list size.",
         "- 2026-12-22T11:45:37Z – lab-worker-g – Must turn green here (red since WP05, 15efd8b9): TestFrozenCurrentFormatMatchesLiveFamilies, TestFormat6MigrateReopenRestore and TestFormat6ShapeAgreement in internal/storage/migrate, and the vectors st-migrate-slice1, st-migrate-format-5, st-migrate-format-5-rollback and st-migrate-format-4-acknowledgements. The last also failed before WP05 for a mission B reason: state that reason if it remains. Confirm the servers' own start error, which WP05 did not see. WP05 already changed schemas/store/governance-policies and governance-programs.",
-        "- 2026-12-22T12:29:23Z – lab-worker-g – From WP08 (09825d7e). Must turn green here: st-migrate-slice1, st-migrate-format-2, st-migrate-legacy-approval, st-migrate-scoped-approval, st-migrate-corrupt-identity-rollback, st-migrate-format-5, st-migrate-format-5-rollback and mig-journal-applied. All are red because controller run now refuses a root without a settings file, which this package's migration writes. Raising the store format to 7 also makes controller status show its six settings members: check the status vectors then. install apply stops the controller too, and does not validate the settings file first: decide it with the install apply row. WP05 and WP08 both changed size caps in internal/buildgate/gates_test.go and both have a shell quoting function (cli.ShellCommand, and one in adminsettings/refusal.go): measure the caps again after the merge."
+        "- 2026-12-22T12:29:23Z – lab-worker-g – From WP08 (09825d7e). Must turn green here: st-migrate-slice1, st-migrate-format-2, st-migrate-legacy-approval, st-migrate-scoped-approval, st-migrate-corrupt-identity-rollback, st-migrate-format-5, st-migrate-format-5-rollback and mig-journal-applied. All are red because controller run now refuses a root without a settings file, which this package's migration writes. Raising the store format to 7 also makes controller status show its six settings members: check the status vectors then. install apply stops the controller too, and does not validate the settings file first: decide it with the install apply row. WP05 and WP08 both changed size caps in internal/buildgate/gates_test.go and both have a shell quoting function (cli.ShellCommand, and one in adminsettings/refusal.go): measure the caps again after the merge.",
+        "- 2026-12-22T15:15:02Z – lab-worker-g – shell_pid=972540 – Known exceptions at 9ee666d3, for the reviewer. Red until WP10, because the snapshot manifest requires admin_settings from format 7: TestOnlineSnapshot in internal/api, and 21 slice 5 vectors (snap-ok, snap-repeat, and the rs-* vectors that take a snapshot first). Contract files beyond the literal grant, put to the lead: schemas/cli/controller.migrate.response.schema.json in slices 1 and 5 (two settings codes) and slice 6's schemas/local/update-journal.schema.json. Known gap: if the process dies between saving \"migrated\" and \"rolling_back\", the report loses a refusal after a partly committed migration. The install apply tests were written after the code; four mutations were each caught. Files outside owned_files are listed in the hand-back and in D112."
       ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 972540,
-      "shell_pid_created_at": "1797948149.47"
+      "shell_pid_created_at": "1797948149.47",
+      "subtasks": {
+        "T044": "done",
+        "T045": "done",
+        "T046": "done",
+        "T047": "done",
+        "T048": "done",
+        "T049": "done",
+        "T050": "done"
+      }
     },
     "WP10": {
       "actor": "finalize-tasks",
       "force_count": 0,
       "lane": "planned",
       "last_event_id": "01MADERT7GCXZ1D573JGEXRM1B",
-      "last_transition_at": "2026-12-21T23:25:14.352862+00:00"
+      "last_transition_at": "2026-12-21T23:25:14.352862+00:00",
+      "notes": [
+        "- 2026-12-22T15:15:03Z – lab-worker-g – Must turn green here (red since WP09, 9ee666d3): TestOnlineSnapshot in internal/api, and in slice 5 snap-ok, snap-repeat, rs-unsafe-mode, rs-manifest-missing, -invalid, -generation, -last-sequence, -hat, -origin and -format, rs-snapshot-hash, rs-confirmation, rs-operator-after-restore, rs-old-bearers, rs-revocation-kept, rs-open-work-stalled, rs-old-attempt, rs-retired-hash-after-restore, rs-epoch-monotonic, -fallback and -overflow. All stop at POST /v1/controller/snapshot, because the manifest schema requires admin_settings from format 7. If an rs-* vector then fails later in the restore, name WP11 as its owner."
+      ]
     },
     "WP11": {
       "actor": "finalize-tasks",
@@ -347,7 +360,8 @@
       "last_event_id": "01MADERTHEWZY4GQ9J456W7KEV",
       "last_transition_at": "2026-12-21T23:25:14.670443+00:00",
       "notes": [
-        "- 2026-12-22T09:37:47Z – lab-worker-g – From WP03's review: the schemas require only that a pending-restore refusal carries a repair command. This package's vectors pin the exact text: controller restore with --root and the snapshot name, shell-quoted, and the data.command fallback when it exceeds 300 characters. The restore success schema can't require backup when a live store existed, so a behaviour test covers that."
+        "- 2026-12-22T09:37:47Z – lab-worker-g – From WP03's review: the schemas require only that a pending-restore refusal carries a repair command. This package's vectors pin the exact text: controller restore with --root and the snapshot name, shell-quoted, and the data.command fallback when it exceeds 300 characters. The restore success schema can't require backup when a live store existed, so a behaviour test covers that.",
+        "- 2026-12-22T15:15:05Z – lab-worker-g – From WP09: ExtractSettings, PublishSettings, applyFormat7 (through Steps()), SupersededSettings and SettingsFormat can be called separately, for migrating a staged copy of a pre-cutover snapshot. Some rs-* vectors that WP10 unblocks may show later failures that belong here."
       ]
     },
     "WP12": {
@@ -371,7 +385,8 @@
         "- 2026-12-22T11:45:38Z – lab-worker-g – From WP05: T022 keeps mission C's project repo list in the approval digest only. This base has no repos in policyExport; mission C's later package adds them. Check it after main (with mission C) is merged: the repo list is in the approval digest and in no acknowledgement digest.",
         "- 2026-12-22T12:01:12Z – lab-worker-g – From WP06's review, a small test item: in internal/api/renew_test.go near line 274, the rotation test should assert that the replay returns exactly the first join's saved deadline, captured near line 263, and not only that the stored one didn't move.",
         "- 2026-12-22T13:27:57Z – lab-worker-g – Known limitations to state in the operator documentation, from WP08: (1) with a bus root path so long that a repair command exceeds 300 characters, the text still says \"Run next_step.command\" while the command is in data.command; a direct controller run leaves a long migrate command out. (2) controller status scans each project's commitments once per role. (3) The Windows permission repair command was not run on Windows.",
-        "- 2026-12-22T13:33:08Z – lab-worker-g – Known limitation from WP08, accepted by the lead (bus m-icjrh40gfxqau8uykpvvar8ggo): when controller configure fails on a new root, a settings file saved between its comparison and its delete is lost. State it with the other WP08 limitations."
+        "- 2026-12-22T13:33:08Z – lab-worker-g – Known limitation from WP08, accepted by the lead (bus m-icjrh40gfxqau8uykpvvar8ggo): when controller configure fails on a new root, a settings file saved between its comparison and its delete is lost. State it with the other WP08 limitations.",
+        "- 2026-12-22T14:03:32Z – lab-worker-g – Needed before the PR, granted by the lead (bus m-gl04ckgr43q5pvnqw903jbj9zm): add one line to .hygiene-allow, \"internal/install/controller_service_test.go api_token\", with a comment that names commit 9811472f (the constant \"credential\" with the invented value \"fixture-root-operator\") and commit 88ad8946 (the rename). The lead's grant covers only this path and detector. Mission C's own line for internal/storage/migrate/step6_test.go comes in with its merge."
       ]
     }
   }
