@@ -266,7 +266,7 @@
     },
     "WP08": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 3,
@@ -297,15 +297,15 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 664150,
-      "shell_pid_created_at": "1797947318.85",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T038": "done",
-        "T039": "done",
-        "T040": "done",
-        "T041": "done",
-        "T042": "done",
-        "T043": "done"
+        "T038": "planned",
+        "T039": "planned",
+        "T040": "planned",
+        "T041": "planned",
+        "T042": "planned",
+        "T043": "planned"
       }
     },
     "WP09": {
