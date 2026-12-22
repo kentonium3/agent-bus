@@ -401,6 +401,19 @@ func format5Changes(source []storage.Family) map[string]*contract.Shape {
 		return nil
 	}
 	event := memberShape(messages, "alert")
+	event = change(event, rule(event), opt("session", session), opt("away", away))
+	// The session_away branch of events/alert.schema.json: session and away with
+	// a null request and no other subject; no other rule carries either.
+	event.Check = func(o *contract.Object) *contract.Refusal {
+		rule, _ := o.Get("rule")
+		request, _ := o.Get("request")
+		other := o.Has("delivery") || o.Has("commitment") || o.Has("project") || o.Has("owner_unreachable")
+		if rule == "session_away" && o.Has("session") && o.Has("away") && request == nil && !other ||
+			rule != "session_away" && !o.Has("session") && !o.Has("away") {
+			return nil
+		}
+		return invalid
+	}
 	return map[string]*contract.Shape{
 		"membership/sessions": change(sessions, req("state", enum("idle", "working", "away", "gone", "left", "retired")),
 			req("away_since", nullable(timestamp)), req("away_episode", nonnegative),
@@ -408,7 +421,7 @@ func format5Changes(source []storage.Family) map[string]*contract.Shape {
 			req("returned_at", nullable(timestamp))),
 		"manager/alerts":      alert,
 		"manager/commitments": change(commitments, req("pause", change(memberShape(commitments, "pause"), req("source", enum("operator", "away"))))),
-		"messaging/messages":  change(messages, req("alert", change(event, rule(event), opt("session", session), opt("away", away)))),
+		"messaging/messages":  change(messages, req("alert", event)),
 	}
 }
 

@@ -242,3 +242,43 @@ func TestFormat5SessionShapeRefusesNullEpisodeAndUnknownCause(t *testing.T) {
 		}
 	}
 }
+
+// Risk: a stored session_away message passes strict reopen without naming the
+// session or its hold, or another rule carries them; the live and the frozen
+// format-5 event must both enforce the events/alert.schema.json branch.
+func TestFormat5AlertEventEnforcesSessionAwayBranch(t *testing.T) {
+	const away = `"session":"` + assignee + `","away":{"project":"example","role":"worker","seat":null,"since":"` + fixtureTime + `","held_until":"` + fixtureTime + `"}`
+	const base = `{"rule":"session_away","request":null,"episode":1,` + away + `}`
+	shapes := map[string]*contract.Shape{"frozen": memberShape(frozenShape(t, 5, "messaging/messages"), "alert")}
+	for _, family := range Families() {
+		if family.Name == "messaging/messages" {
+			shapes["live"] = memberShape(family.Shape, "alert")
+		}
+	}
+	for _, tc := range []struct {
+		name, raw string
+		valid     bool
+	}{
+		{"session_away", base, true},
+		{"no session", strings.Replace(base, `"session":"`+assignee+`",`, "", 1), false},
+		{"no away", `{"rule":"session_away","request":null,"episode":1,"session":"` + assignee + `"}`, false},
+		{"request set", strings.Replace(base, `"request":null`, `"request":"`+requestID+`"`, 1), false},
+		{"delivery", strings.Replace(base, `"episode":1`, `"episode":1,"delivery":"`+deliveryID+`"`, 1), false},
+		{"commitment", strings.Replace(base, `"episode":1`, `"episode":1,"commitment":"cm-00000000000000000000000001"`, 1), false},
+		{"project", strings.Replace(base, `"episode":1`, `"episode":1,"project":"example"`, 1), false},
+		{"owner_unreachable", strings.Replace(base, `"episode":1`, `"episode":1,"owner_unreachable":true`, 1), false},
+		{"delivery rule", `{"rule":"not_begun","delivery":"` + deliveryID + `","request":"` + requestID + `","episode":1}`, true},
+		{"delivery rule with session", `{"rule":"not_begun","delivery":"` + deliveryID + `","request":null,"episode":1,"session":"` + assignee + `"}`, false},
+		{"lead_absent with away", `{"rule":"lead_absent","project":"example","request":null,"episode":1,` + away[strings.Index(away, `"away"`):] + `}`, false},
+		{"lead_absent", `{"rule":"lead_absent","project":"example","request":null,"episode":1}`, true},
+	} {
+		for name, shape := range shapes {
+			if _, refused := contract.Decode([]byte(tc.raw), shape); (refused == nil) != tc.valid {
+				t.Errorf("%s, %s shape: refusal = %v, want valid = %t", tc.name, name, refused, tc.valid)
+			}
+		}
+	}
+	if len(shapes) != 2 {
+		t.Fatal("no live messaging/messages family")
+	}
+}
