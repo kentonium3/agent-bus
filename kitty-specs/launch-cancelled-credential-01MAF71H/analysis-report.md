@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: launch-cancelled-credential-01MAF71H
 mission_id: 01MAF71H3KYZFNK7FAMVKRG5PN
-generated_at: '2026-12-22T16:24:45.700407+00:00'
+generated_at: '2026-12-22T16:26:42.903645+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -12,7 +12,7 @@ input_artifacts:
     sha256: b73054a4c399624f6a1ec575595944fae61f4b7edf56d2d86f6aaba5e1c7b45e
   plan.md:
     path: kitty-specs/launch-cancelled-credential-01MAF71H/plan.md
-    sha256: 61a075431ce98d870a0032bbcdbc8009709ddc09a6ec3c5864d4effdd3b501f8
+    sha256: 68546f758bc4faa3a990240e18c67f6f9c5202a6fa7105b0e41f7ab118d55ea2
   tasks.md:
     path: kitty-specs/launch-cancelled-credential-01MAF71H/tasks.md
     sha256: e34fa6cbfa50a0879b520ac19a9649d173a03712b1594f6dad0275bbf284f73e
@@ -21,10 +21,10 @@ input_artifacts:
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
-  medium: 1
-  critical: 0
-  high: 0
   low: 1
+  critical: 0
+  medium: 1
+  high: 0
   info: 0
 findings:
 - id: U1
