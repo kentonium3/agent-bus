@@ -32,7 +32,8 @@ func (s *Service) inactiveDeadline(tx *storage.Tx, d deliveryRecord) (time.Time,
 }
 
 // armInactive replaces the delivery's inactive deadline. While a wait holds the
-// delivery it only deletes the old one: activity is recorded but cannot re-arm.
+// delivery, or its holder is away (D109), it only deletes the old one: activity
+// is recorded but cannot re-arm. The holder's return re-arms (HoldReturn).
 func (s *Service) armInactive(tx *storage.Tx, d deliveryRecord) error {
 	deadline, err := s.inactiveDeadline(tx, d)
 	if err != nil {
@@ -44,6 +45,9 @@ func (s *Service) armInactive(tx *storage.Tx, d deliveryRecord) error {
 	if held, err := s.held(tx, d); err != nil || held {
 		return err
 	}
+	if away, err := s.holderAway(tx, d); err != nil || away {
+		return err
+	}
 	return s.owned.In(tx).PutIndex("deadlines", deadlineKey(deadline, core.RuleInactive, d.ID), nil)
 }
 
@@ -53,6 +57,12 @@ func (s *Service) held(tx *storage.Tx, d deliveryRecord) (bool, error) {
 		return false, err
 	}
 	return s.deps.Waits.Held(tx, ref.Project, d.ID)
+}
+
+// holderAway judges the holder as observed, from its lapse to its return.
+func (s *Service) holderAway(tx *storage.Tx, d deliveryRecord) (bool, error) {
+	holder, found, err := s.observed(tx, d.Recipient)
+	return found && holder.State == "away", err
 }
 
 // Suspend deletes the delivery's inactive deadline when a wait is declared on it.
@@ -78,10 +88,13 @@ func (s *Service) Resume(tx *storage.Tx, delivery string, from time.Time, met bo
 // Raise records the inactive stall at at, in a new episode, so the alert is not
 // de-duplicated against an earlier one in this request, and tells the holder
 // too. It arms no deadline: applyInactive would re-check the last activity and
-// re-arm instead of alerting.
+// re-arm instead of alerting. Nothing blames an away holder (D109).
 func (s *Service) Raise(tx *storage.Tx, delivery string, at time.Time) error {
 	d, found, err := s.loadDelivery(tx, delivery)
 	if err != nil || !found || d.Consumption != "leased" {
+		return err
+	}
+	if away, err := s.holderAway(tx, d); err != nil || away {
 		return err
 	}
 	defer tx.Change(tx.CurrentChange())

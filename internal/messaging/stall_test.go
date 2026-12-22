@@ -483,6 +483,39 @@ func TestHoldAwayStopsClocksAndEndsOpenStalls(t *testing.T) {
 	}
 }
 
+// Risk: a request wait that ends while its holder is away blames the absent
+// holder with an inactive stall and alert, or re-arms the inactivity timer
+// inside the hold (D109). The end keeps its recorded progress and nothing
+// else; the return re-arms (TestHoldReturnRearmsFromTheReturn).
+func TestWaitEndWhileTheHolderIsAwayRaisesNoInactiveAlarm(t *testing.T) {
+	f := newWorkTest(t)
+	f.service.SetStallHook(&fakeStallHook{StalledFunc: func(*storage.Tx, core.DeliveryRef, string, time.Time) error {
+		t.Fatal("a wait's end stalled an away holder's claim")
+		return nil
+	}})
+	leased, _ := awayWork(f)
+	f.update(func(tx *storage.Tx) error { return f.service.HoldAway(tx, workerID, exampleTime.Add(time.Minute)) })
+	away := f.sessions[workerID]
+	away.State = "away"
+	f.sessions[workerID] = away
+	before, met := f.delivery(leased), exampleTime.Add(2*time.Hour)
+	f.update(func(tx *storage.Tx) error { // expired or failed, then cleared, then met
+		if err := f.service.Raise(tx, leased, exampleTime.Add(time.Hour)); err != nil {
+			return err
+		}
+		if err := f.service.Resume(tx, leased, exampleTime.Add(time.Hour), false); err != nil {
+			return err
+		}
+		return f.service.Resume(tx, leased, met, true)
+	})
+	if due := f.due(exampleTime.Add(1000 * time.Hour)); len(due) != 0 {
+		t.Fatalf("clocks armed for an away holder: %+v", due)
+	}
+	if d := f.delivery(leased); d.Stall != nil || d.Consumption != "leased" || d.LastActivityAt != contract.FormatTime(met) || d.episode() != before.episode()+1 {
+		t.Fatalf("delivery after the wait ends = %+v, was %+v, want only the met wait's progress", d, before)
+	}
+}
+
 // Risk: a claim stalls at once when its holder returns after sleeping longer
 // than the inactive window (D-2). The return re-arms both clocks from the
 // return time, in a new episode, and writes no work progress.
