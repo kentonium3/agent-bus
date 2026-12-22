@@ -1,7 +1,7 @@
 {
-  "event_count": 81,
-  "last_event_id": "01MAEJ5K2XARSEQSYQC9BE3DWA",
-  "materialized_at": "2026-12-22T09:43:53.181678+00:00",
+  "event_count": 82,
+  "last_event_id": "01MAEJDRM3RSTZ64DJPZ48WN4F",
+  "materialized_at": "2026-12-22T09:48:20.995710+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-resume-01MAD34E",
   "mission_type": "software-dev",
@@ -12,10 +12,10 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 1,
     "in_review": 0,
-    "planned": 2
+    "planned": 3
   },
   "work_packages": {
     "WP01": {
@@ -262,15 +262,15 @@
       }
     },
     "WP08": {
-      "actor": "claude",
+      "actor": "codex",
       "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 1,
+      "force_count": 2,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "for_review",
-      "last_event_id": "01MAEJ5K2XARSEQSYQC9BE3DWA",
-      "last_transition_at": "2026-12-22T09:43:53.181678+00:00",
+      "lane": "planned",
+      "last_event_id": "01MAEJDRM3RSTZ64DJPZ48WN4F",
+      "last_transition_at": "2026-12-22T09:48:20.995710+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T08:25:28Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2845854 – Implemented 67eefd12 (39 paths). Slice 1: 366 passed / 32 marked (was 347/51); no row names WP08. Lead rulings in: refusal_data if/then in envelope.schema.json (fresh_conversation requires not_member + session_retired) mirrored in wake/tools.go and tool-schema-bundles.json, negative test TestFreshConversationOnlyOnSessionRetired; D109 windows wording 'a constant ..., which agent-bus#296 makes an admin setting' (also surfaces.md, state-machines.md). Orchestrator rulings: attach-restart-expired expects incarnation 1; msg-delivery-nonparty-evidence jumps 72 h so the holder is gone; join-resume-after-removal is a product gap per WP02 A3, so membership/remove.go gives three removal effects for a rule-retired session (revocation keeps one); cli-replay-not-ok relay count 1 (WP09 marker kept). Out-of-map: membership sessions.go, api.go, remove.go(+test), identity/credentials.go BaseRevoked, wake tools.go and bundles, envelope/common schemas, slice-1 surfaces.md, state-machines.md, freeze.md, vectors cli-attach/messaging/cli.json, gate pins (freeze-rows, frozen-superseded-d109, slice4b), other owners' tests (api renew/wake_self_lease, membership sessions/helpers, install restore). Caps: membership 6048, cli 8132. MCP tools/list +5,720 bytes (961,818 of 1 MiB in this lane).",
@@ -283,8 +283,8 @@
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP08-resume-through-join/review-cycle-1.md",
-        "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP08-resume-through-join/review-cycle-1.md",
+        "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP08-resume-through-join/review-cycle-2.md",
+        "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP08-resume-through-join/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
