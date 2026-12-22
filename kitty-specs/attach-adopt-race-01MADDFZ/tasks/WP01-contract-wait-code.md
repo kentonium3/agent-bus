@@ -103,6 +103,7 @@ In `schemas/cli/wake.status.response.schema.json`:
 
 - add `acknowledgement_unsettled` and `record_corrupt` to the code enum;
 - add a branch for the new code: `data` has exactly `conversation_ref`, `state` (`saving` or `needs_action`) and `deadline`. `next_step.command` is null for `saving`, and the `--attempt` command for `needs_action`;
+  **Changed later (lead, 2026-12-22, reply to m-zq9trttjixg0ilcvc9cjw7j30q; built in WP03):** `saving` carries `agent-bus wake status --conversation <C>`, never null.
 - keep `refusal_data` for every other refusal.
 
 Update the "Wake status" section of the slice 4a `surfaces.md`: when the local answer is given, every condition in plan section 4, that nothing is sent to the bus, and that remote visibility is not covered.

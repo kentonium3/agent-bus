@@ -1,4 +1,21 @@
 {
+  "accept_commit": "8773081f6eba3da2be556444a0d464259ded6ed2",
+  "acceptance_history": [
+    {
+      "accept_commit": "8773081f6eba3da2be556444a0d464259ded6ed2",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-22T12:14:30.556686+00:00",
+      "accepted_by": "kgale",
+      "accepted_from_commit": "fc79c5300417e10cdbbf6a8858bb52efe04197e4",
+      "path_conventions_waived": {
+        "reason": "Go repository: code is in cmd/ and internal/ with colocated tests; there is no src/ or tests/"
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-22T12:14:30.556686+00:00",
+  "accepted_by": "kgale",
+  "accepted_from_commit": "fc79c5300417e10cdbbf6a8858bb52efe04197e4",
   "coordination_branch": "kitty/mission-attach-adopt-race-01MADDFZ",
   "create_return_branch": "feat/attach-adopt-race",
   "created_at": "2026-12-21T23:02:56.094112+00:00",
@@ -15,6 +32,7 @@
   "purpose_context": "When an agent acknowledges its instructions, the bus commits the join before the client has saved the new session. If saving takes more than about a second, attach treats this as a conflict and exits, so the session loses its wake channel. This mission makes attach wait for an acknowledgement that is still in progress, and still stop promptly on a real conflict (agent-bus#260).",
   "purpose_tldr": "A live wake channel no longer stops when saving a newly acknowledged session is slow.",
   "slug": "attach-adopt-race-01MADDFZ",
+  "status_phase": "1",
   "target_branch": "feat/attach-adopt-race",
   "topology": "lanes_with_coord",
   "topology_decision": {

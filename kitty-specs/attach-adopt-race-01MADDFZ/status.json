@@ -1,109 +1,199 @@
 {
-  "event_count": 26,
-  "last_event_id": "01MADZKBCDK51G2FGYXQGH77F1",
-  "materialized_at": "2026-12-22T04:19:21.101849+00:00",
+  "event_count": 83,
+  "last_event_id": "01MAETXDNJ89P2M975JDX6CCNE",
+  "materialized_at": "2026-12-22T12:16:42.597336+00:00",
   "mission_number": "",
   "mission_slug": "attach-adopt-race-01MADDFZ",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 0,
+    "approved": 4,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 1,
-    "in_review": 1,
-    "planned": 3
+    "in_review": 0,
+    "planned": 0
   },
   "work_packages": {
     "WP01": {
       "actor": "claude",
-      "agent": "claude",
-      "agent_profile": "implementer-ivan",
-      "agent_profile_version": "1.0",
-      "force_count": 1,
-      "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MADZ5A90GWCVA32HYE5M6QW2",
-      "last_transition_at": "2026-12-22T04:11:41.134495+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "Implemented by claude-fable-5-2 in d443ae65. Orchestrator reran the full suite (exit 0, 39 packages ok) and the three validators. Three new vectors fail until WP03/WP04 add the behaviour."
-      ],
-      "provider": "__resolved_provider_absent__",
-      "review": null,
-      "review_result": {
-        "feedback_path": "kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP01-contract-wait-code/review-cycle-1.md",
-        "reference": "review-cycle://attach-adopt-race-01MADDFZ/WP01-contract-wait-code/review-cycle-1.md",
-        "reviewer": "codex::reviewer-renata",
-        "verdict": "changes_requested"
-      },
-      "role": "implementer",
-      "shell_pid": 423461,
-      "shell_pid_created_at": "1797912693.76",
-      "subtasks": {
-        "T001": "planned",
-        "T002": "planned",
-        "T003": "planned",
-        "T004": "planned",
-        "T005": "planned"
-      }
-    },
-    "WP02": {
-      "actor": "codex",
-      "agent": "codex",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 2,
       "implementer_of_record": "claude",
-      "lane": "in_review",
-      "last_event_id": "01MADZKBCDK51G2FGYXQGH77F1",
-      "last_transition_at": "2026-12-22T04:19:21.101849+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAE174MR8WMK7ZY6GYH0RRKE",
+      "last_transition_at": "2026-12-22T04:47:38.136549+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Implemented by claude-fable-5-2. Full suite rerun by the orchestrator: exit 0, 39 packages ok. Windows vetted, not run.",
-        "Round 1 findings fixed in 0bf0a34a by claude-fable-5-2. Orchestrator reran the full suite. Windows vetted, not run.",
-        "Round 2 findings fixed in f07e2965 by claude-fable-5-2. Orchestrator reran the full suite: exit 0, 39 packages ok. Limited check allowed by the lead (reply to m-qr9v8fy5iv5sey6heznno9l6wc)."
+        "Implemented by claude-fable-5-2 in d443ae65. Orchestrator reran the full suite (exit 0, 39 packages ok) and the three validators. Three new vectors fail until WP03/WP04 add the behaviour.",
+        "Round 1 findings fixed in 7aef6532 by claude-fable-5-2 (finding 5 declined, wording only). Orchestrator reran the full suite and the validators.",
+        "Round 2 wording fix in acb50d29 by claude-fable-5-2. Orchestrator reran the full suite (exit 0, 39 packages ok) and the validators.",
+        "Approved at acb50d29. Implementer claude-fable-5-2. Codex gpt-6.2-astra reviewed two rounds (d443ae65, 7aef6532). The last fix, one sentence in the slice 1 surfaces.md plus a rewrapped line, was NOT reviewed by Codex: the orchestrator (claude-opus-5-6) checked it against supervisor.go and reran the tests, as the lead allowed (reply to m-37o5190kztbkoc0h4il1d2l9ua). The pre-merge review covers the whole diff."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP02-find-unfinished-acknowledgement/review-cycle-2.md",
-        "reference": "review-cycle://attach-adopt-race-01MADDFZ/WP02-find-unfinished-acknowledgement/review-cycle-2.md",
+        "feedback_path": "kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP01-contract-wait-code/review-cycle-3.md",
+        "reference": "review-cycle://attach-adopt-race-01MADDFZ/WP01-contract-wait-code/review-cycle-3.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1045783,
+      "shell_pid_created_at": "1797914842.52",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
+    },
+    "WP02": {
+      "actor": "claude",
+      "agent": "claude",
+      "agent_profile": "implementer-ivan",
+      "agent_profile_version": "1.0",
+      "force_count": 3,
+      "implementer_of_record": "claude",
+      "lane": "in_progress",
+      "last_event_id": "01MAETXDNJ89P2M975JDX6CCNE",
+      "last_transition_at": "2026-12-22T12:16:42.597336+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by claude-fable-5-2. Full suite rerun by the orchestrator: exit 0, 39 packages ok. Windows vetted, not run.",
+        "Round 1 findings fixed in 0bf0a34a by claude-fable-5-2. Orchestrator reran the full suite. Windows vetted, not run.",
+        "Round 2 findings fixed in f07e2965 by claude-fable-5-2. Orchestrator reran the full suite: exit 0, 39 packages ok. Limited check allowed by the lead (reply to m-qr9v8fy5iv5sey6heznno9l6wc).",
+        "Approved at f07e2965. Implementer claude-fable-5-2; reviewer Codex gpt-6.2-astra, two rounds plus a limited check allowed by the lead: both remaining findings closed, no notes. Windows code vetted, not run; CI runs it on the PR."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP02-find-unfinished-acknowledgement/review-cycle-4.md",
+        "reference": "review-cycle://attach-adopt-race-01MADDFZ/WP02-find-unfinished-acknowledgement/review-cycle-4.md",
         "reviewer": "codex::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": 580464,
-      "shell_pid_created_at": "1797913153.45",
+      "role": "implementer",
+      "shell_pid": 3121925,
+      "shell_pid_created_at": "1797941795.61",
       "subtasks": {
-        "T006": "done",
-        "T007": "done",
-        "T008": "done"
+        "T006": "planned",
+        "T007": "planned",
+        "T008": "planned"
       }
     },
     "WP03": {
-      "actor": "finalize-tasks",
-      "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MADV5BJKK3TK89VRDC1712VD",
-      "last_transition_at": "2026-12-22T03:01:48.243554+00:00"
+      "actor": "codex",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 3,
+      "implementer_of_record": "claude",
+      "lane": "approved",
+      "last_event_id": "01MAE7P8S0V5V9JXGHPYNN3J2H",
+      "last_transition_at": "2026-12-22T06:40:45.344766+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by claude-fable-5-2 in a2496b03. Orchestrator reran the full suite. wake-status-ack-record-corrupt passes; the other two wait vectors need WP04.",
+        "Round 1 findings fixed in af537f56 by claude-fable-5-2 (pending-join half of finding 3 declined). Orchestrator reran the full suite.",
+        "Round 2 fixes in f72e8e23 by claude-fable-5-2. Orchestrator ran the new tests against af537f56 (they fail: needs_action given too early) and against f72e8e23 (pass), and reran the full suite.",
+        "Clean-second-pass rule in d31e3728 and the lead's saving-command ruling in 160d2c5c, both by claude-fable-5-2. Orchestrator ran the new tests against f72e8e23 and reran the full suite and validators.",
+        "Approved at 160d2c5c. Implementer claude-fable-5-2; reviewer Codex gpt-6.2-astra, high effort, static read-only: two rounds (a2496b03, af537f56) and two limited checks allowed by the lead (f72e8e23, 160d2c5c). All findings closed; the pending-join half of round 1 finding 3 was declined. The orchestrator (claude-opus-5-6) reran the full suite (exit 0, 39 packages ok) and ran the new tests against the old code."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP03-wait-file-and-status/review-cycle-4.md",
+        "reference": "review-cycle://attach-adopt-race-01MADDFZ/WP03-wait-file-and-status/review-cycle-4.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3043784,
+      "shell_pid_created_at": "1797921307.12",
+      "subtasks": {
+        "T009": "done",
+        "T010": "done",
+        "T011": "done",
+        "T012": "done"
+      }
     },
     "WP04": {
-      "actor": "finalize-tasks",
-      "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MADV5BY0THK51CYZXE4CP860",
-      "last_transition_at": "2026-12-22T03:01:48.608115+00:00"
+      "actor": "codex",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "approved",
+      "last_event_id": "01MAEERR67PD9TPNJW550ZTZHB",
+      "last_transition_at": "2026-12-22T08:44:26.695084+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by claude-fable-5-2 at ac648f86. Orchestrator rerun: full suite exit 0 (39 ok), vet incl. windows clean, race x5 ok; vector gates rerunning.",
+        "Round 1 fixes by claude-fable-5-2 at 28c081ff; orchestrator rerun in progress.",
+        "Approved at 28c081ff. Implementer claude-fable-5-2; reviewer Codex gpt-6.2-astra (high), 2 rounds, round 2 APPROVE; all four lead points hold. Orchestrator claude-opus-5-6 rerun: full suite exit 0 (39 ok), vet incl. windows clean, slice 4a gate 36 passed, slice 4 gate 85 passed, 0 gaps. Declined round 1 items, agreed by the lead (m-o1uzx939w8wbntqgh4l9ufu5io): (1) endless busy lookups can outlast the deadline: needs acknowledgements finishing nonstop, busy means look again; goes in the PR known limits. (2) Pending-join probe takes the bearer-store lock: every join poll already does, and holders do no network work. (3) The acknowledge tool stays usable during the wait: a tool call is the agent acting, not attach sending. (4) A start-up file write stalled over a second past exit: rare local stall, not worth new machinery. (5) A notification can go stale within its 10-second limit, and a provider that stops reading stderr can block attach: replaying a stale command is refused or harmless, and attach already writes stderr synchronously everywhere."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP04-attach-waits/review-cycle-2.md",
+        "reference": "review-cycle://attach-adopt-race-01MADDFZ/WP04-attach-waits/review-cycle-2.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1867063,
+      "shell_pid_created_at": "1797928516.83",
+      "subtasks": {
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done"
+      }
     },
     "WP05": {
-      "actor": "finalize-tasks",
-      "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MADV5C9C3PRP43VCEDFB534Z",
-      "last_transition_at": "2026-12-22T03:01:48.972841+00:00"
+      "actor": "claude",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 2,
+      "implementer_of_record": "claude",
+      "lane": "approved",
+      "last_event_id": "01MAETQ5424KAQY546PEG6WDZH",
+      "last_transition_at": "2026-12-22T12:13:17.314146+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by claude-fable-5-2 at 9b3ed185; tests only. Orchestrator rerun in progress.",
+        "Round 1 fixes by claude-fable-5-2 at 9126f428; tests only. Orchestrator rerun in progress.",
+        "Last test-only fix by claude-fable-5-2 at 41dc8fad (lead ruling m-fbexej3c3qd5i8sdgn9k2754g8).",
+        "Approved at 41dc8fad. Implementer claude-fable-5-2; final check by the orchestrator, claude-opus-5-6 (a different model, same vendor). Codex gpt-6.2-astra (high) reviewed rounds 1 (9b3ed185) and 2 (9126f428), both changes requested, tests only, no product defect; the four lead points hold end to end. Lead ruling m-fbexej3c3qd5i8sdgn9k2754g8: one last five-item test fix, checked by the orchestrator, no third Codex round. CODEX DID NOT SEE THIS FINAL FIX (41dc8fad); the whole-diff review covers it. Orchestrator rerun on 41dc8fad: full suite exit 0 (39 ok), vet linux/windows/darwin clean, race x3 and two-CPU x5 pass, wait off: 13 of 13 slow-save cases fail, 21 guards pass. Left open by the ruling, each can only miss a product bug if the machine pauses at that moment, never fail wrongly: (1) the one-second pick-up check logs and does not fail when the measurement is undecidable; (2) the uncertain-replay test can miss a repeated notice if attach never saw the lock held; (3) a bus request in the last few milliseconds before the save is not counted, and WP04 checks zero requests in virtual time. Round 1 declines are in review-cycle-1."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP05-acceptance/review-cycle-3.md",
+        "reference": "review-cycle://attach-adopt-race-01MADDFZ/WP05-acceptance/review-cycle-3.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2999207,
+      "shell_pid_created_at": "1797941523.46",
+      "subtasks": {
+        "T019": "done",
+        "T020": "done",
+        "T021": "done",
+        "T022": "done"
+      }
     }
   }
 }

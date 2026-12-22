@@ -22,6 +22,9 @@ requirement_refs:
 planning_base_branch: feat/attach-adopt-race
 merge_target_branch: feat/attach-adopt-race
 branch_strategy: Planning artifacts for this mission were generated on feat/attach-adopt-race. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/attach-adopt-race unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-attach-adopt-race-01MADDFZ
+base_commit: 9d4af47de9e6f4d71a16f215197273e75a6e6c3f
+created_at: '2026-12-22T06:40:49.131679+00:00'
 subtasks:
 - T013
 - T014
@@ -75,6 +78,18 @@ In `internal/wake/supervisor.go`:
 - `promote` saves the session **before** `settle` removes the record. That is why reading the conversation again after the record disappears can't miss a session.
 
 D106 bounds only the handshake, which is over before `join` runs (C-005). Put the new code in `ack_wait.go` and keep the change to `join` small.
+
+## Settled by WP01 and WP02 (added 2026-12-22)
+
+- The lookups are `(*cli.Local).UnfinishedAcknowledgement(conversation, origin, intent)` (newest match) and `(*cli.Local).UnfinishedAcknowledgementAttempt(ref, conversation, origin)` (one exact record; compare its `Intent` yourself). Both return `UnfinishedAck{Attempt, Intent, Created, LockHeld, Command}`, found, and an error. `LockHeld` false means the record was read as unfinished both before and after the probe.
+- The newest-match lookup can refuse with `busy` when records keep finishing under it. That means "look again", never "no record" and never the end of the wait.
+- **Changed (lead, 2026-12-22, reply to m-zq9trttjixg0ilcvc9cjw7j30q):** a `saving` answer carries `agent-bus wake status --conversation <C>` as its next command, never null. This replaces every earlier line that says `saving` has no command. `needs_action` keeps the replay command. If the wait file changes at all during the second check of `wake status`, the answer is `saving`.
+- A malformed wait file is `record_corrupt` with `data.role` `attach`; an unsafe one is `unsafe_location` with the same role.
+- The second between the two lock checks is real elapsed time. The contract harness runs with a logical clock that doesn't advance by itself, so don't measure it with the clock used for deadlines.
+- WP01's vectors `wake-status-ack-needs-action` (slice 4a) and `wake-status-ack-saving` (slice 4) must pass once this package is in. Run them with the real harness and report the result.
+- `cli.AckWaitState` needs the whole unbroken run of free observations, long enough to span a second. Keeping only the last two quarter-second polls would leave the wait in `saving` for ever. Give it real times, not the deadline clock.
+- A `state_conflict` that names the current intent as cancelled is handled before the wait, as today. Never wait on a cancelled intent.
+- At expiry the replay command takes the place of the catalogue next step, in the final notification's `next_step` and on stderr.
 
 ## Rules for this work package
 
