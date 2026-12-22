@@ -489,10 +489,14 @@ func newTestPeer(t *testing.T, second time.Duration, f *fakeBus) *testPeer {
 		p.result <- code
 	}()
 	go func() {
-		scanner := bufio.NewScanner(output)
-		scanner.Buffer(make([]byte, 4096), maxLine)
+		scanner := newPeerScanner(output)
 		defer close(p.scanned)
 		defer close(p.messages)
+		defer func() {
+			if errors.Is(scanner.Err(), bufio.ErrTooLong) {
+				t.Errorf("an attach stdout line exceeded the test peer cap of %d bytes", peerMaxLine)
+			}
+		}()
 		for scanner.Scan() {
 			p.stdout.Write(scanner.Bytes())
 			p.stdout.WriteByte('\n')
@@ -512,6 +516,17 @@ func newTestPeer(t *testing.T, second time.Duration, f *fakeBus) *testPeer {
 		}
 	}()
 	return p
+}
+
+// peerMaxLine is the test peer's cap on one line of attach stdout. It is a test
+// limit, separate from maxLine, the production bound on lines read from the
+// client, and it stays above toolsListBudget (agent-bus#297).
+const peerMaxLine = 4 << 20
+
+func newPeerScanner(r io.Reader) *bufio.Scanner {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 4096), peerMaxLine)
+	return scanner
 }
 
 func (p *testPeer) send(line string) {
@@ -603,12 +618,25 @@ func (p *testPeer) finish(code int, buses ...*fakeBus) string {
 	return stderr
 }
 
-func runCandidate(t *testing.T, nonce string) {
+type expectedAnswer struct {
+	exit   int
+	stderr string
+}
+
+var (
+	accepted         = expectedAnswer{0, ""}
+	alreadyConfirmed = expectedAnswer{0, "agent-bus: this wake channel is already confirmed; nothing to do.\n"}
+	stale            = expectedAnswer{2, "agent-bus: channel_answer_stale: This answer does not match the listener's outstanding confirmation prompt. Next: If a different, newer confirm prompt is visible, answer that one; otherwise stop and report it.\n"}
+	notSaved         = expectedAnswer{2, "agent-bus: busy: Another operation holds this resource. Next: The answer was not saved. Run the same command once more; if it is still busy, stop and report it.\n"}
+	notConsumed      = expectedAnswer{2, "agent-bus: channel_answer_not_consumed: No listener reported on this answer within 2 seconds; it may still be processed. Next: agent-bus wake status --conversation " + conversation + "\n"}
+)
+
+func runCandidate(t *testing.T, nonce string, want expectedAnswer) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	if Main([]string{"attach", "--conversation", conversation, "--channel-nonce", nonce}, nil, &stdout, &stderr) != 0 ||
-		stdout.Len() != 0 || stderr.Len() != 0 {
-		t.Fatal("writing the candidate did not succeed silently")
+	exit := Main([]string{"attach", "--conversation", conversation, "--channel-nonce", nonce}, nil, &stdout, &stderr)
+	if exit != want.exit || stdout.Len() != 0 || stderr.String() != want.stderr {
+		t.Fatalf("candidate returned exit %d (want %d) or incorrect output", exit, want.exit)
 	}
 }
 

@@ -13,6 +13,9 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
+// The contract fixes the provider handshake bound; it is not a setting.
+const handshakeBoundSeconds = 60
+
 var (
 	conversationRef = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 	nonceForm       = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
@@ -43,6 +46,7 @@ func MainWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, ti
 }
 
 func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration, timing AttachTiming) int {
+	answerDeadline := time.Now().Add(2 * second)
 	log := diagnostic{out: stderr}
 	conversation, launch, candidate, ok := attachArgs(args)
 	if !ok {
@@ -55,11 +59,7 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		return 2
 	}
 	if candidate != "" {
-		if err := local.WriteNonce(conversation, candidate); err != nil {
-			log.write(string(codeOf(cli.Reply{}, err)))
-			return 2
-		}
-		return 0
+		return reportAnswer(local, conversation, candidate, answerDeadline, second, &log)
 	}
 	// One listener per conversation (D92): hold the lock before any MCP or bus
 	// traffic, and keep it until attach returns.
@@ -73,15 +73,18 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		return 2
 	}
 	defer func() { _ = release() }()
+	handshakeTimer := time.NewTimer(handshakeBoundSeconds * second)
+	defer handshakeTimer.Stop()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan int, 1)
 	var exitOnce sync.Once
+	finish := func(code int) {
+		cancel()
+		result <- code
+	}
 	exit := func(code int) {
-		exitOnce.Do(func() {
-			cancel()
-			result <- code
-		})
+		exitOnce.Do(func() { finish(code) })
 	}
 
 	client := cli.NewClient(local, nil)
@@ -107,14 +110,18 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	workers.Go(func() {
 		select {
 		case <-peer.ready:
-			if code := s.run(ctx); code != "" {
-				exitOnce.Do(func() {
-					reportTerminal(ctx, peer, &log, code, second)
-					cancel()
-					result <- 2
-				})
+		case <-handshakeTimer.C:
+			if peer.handshakeExpired(&exitOnce, &log, finish) {
+				return
 			}
 		case <-ctx.Done():
+			return
+		}
+		if code := s.run(ctx); code != "" {
+			exitOnce.Do(func() {
+				reportTerminal(ctx, peer, &log, code, second)
+				finish(2)
+			})
 		}
 	})
 
@@ -138,6 +145,20 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	case <-time.After(second):
 	}
 	return code
+}
+
+// handshakeExpired handles the timer arm when ready may also have fired.
+func (p mcpPeer) handshakeExpired(exitOnce *sync.Once, log *diagnostic, finish func(int)) bool {
+	select {
+	case <-p.ready:
+		return false
+	default:
+	}
+	exitOnce.Do(func() {
+		log.write(terminalText(contract.CodeHandshakeTimeout))
+		finish(2)
+	})
+	return true
 }
 
 func attachArgs(args []string) (conversation, launch, nonce string, valid bool) {
@@ -169,12 +190,15 @@ const terminalNoticeSeconds = 10
 // text on stderr. The supervisor runs only after the MCP handshake, so the
 // channel is ready here. A failed notification leaves the stderr line.
 func reportTerminal(ctx context.Context, peer mcpPeer, log *diagnostic, code contract.Code, second time.Duration) {
-	message, next := contract.Message(code), contract.NextStepText(code)
-	text := string(code) + ": " + message + " Next: " + next
+	text := terminalText(code)
 	ctx, cancel := context.WithTimeout(ctx, terminalNoticeSeconds*second)
 	defer cancel()
-	peer.notify(ctx, "agent-bus: "+text, map[string]string{"code": string(code), "message": message, "next_step": next})
+	peer.notify(ctx, "agent-bus: "+text, map[string]string{"code": string(code), "message": contract.Message(code), "next_step": contract.NextStepText(code)})
 	log.write(text)
+}
+
+func terminalText(code contract.Code) string {
+	return string(code) + ": " + contract.Message(code) + " Next: " + contract.NextStepText(code)
 }
 
 type diagnostic struct {

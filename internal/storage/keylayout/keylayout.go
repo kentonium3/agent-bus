@@ -72,6 +72,7 @@ var layouts = map[string]map[string][]PartKind{
 		"commitments":    {PartString, PartString},
 		"operator_steps": {PartString, PartString},
 		"lead_absence":   {PartString},
+		"waits":          {PartString, PartString},
 	},
 	"status": {
 		"observations": {PartString, PartString},

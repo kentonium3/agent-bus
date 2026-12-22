@@ -77,6 +77,11 @@ func (s *Service) reconcile(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, conflict
 	}
 	d.enterPending(c.Tx.Now())
+	if s.deps.Waits != nil {
+		if err := s.deps.Waits.Released(c.Tx, d.ID); err != nil {
+			return contract.Result{}, err
+		}
+	}
 	d.Evidence = append(d.Evidence, request.Evidence)
 	return s.saveDeliveryOK(c.Tx, d, party, data{})
 }

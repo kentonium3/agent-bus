@@ -74,16 +74,32 @@ func TestRemovePreviewWritesNothing(t *testing.T) {
 		}
 		return digest
 	}
+	// A session caller's preview command names its own conversation, not the
+	// target's; without one the preview would run with the operator's credential.
+	caller := sessionRecord{RecordMeta: storage.RecordMeta{ID: exampleID('s', 2)}, Agent: exampleID('a', 2), ConversationRef: "example-conv-caller",
+		Project: exampleProject, Role: "lead", State: "idle", Presence: "idle", Restriction: "none",
+		LeaseDeadline: contract.FormatTime(exampleTime.Add(time.Minute)), Incarnation: 1}
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSession(tx, &caller) })
 	before := generation(t, store)
 	stale := preview()
 	claims = append(claims, second)
-	err := runUpdate(store, exampleTime, func(tx *storage.Tx) error {
-		_, err := s.remove(removeCall(tx, id, false, stale))
-		return err
-	})
-	r := requireRefusal(t, err, contract.CodeApprovalStale, false)
-	if r.Command != "agent-bus session remove --session "+id+" --dry-run" || generation(t, store) != before {
-		t.Fatalf("stale refusal = %#v, generation = %d", r, generation(t, store))
+	for _, tc := range []struct {
+		principal op.Principal
+		command   string
+	}{
+		{op.Principal{Kind: op.Operator}, "agent-bus session remove --session " + id + " --dry-run"},
+		{op.Principal{Kind: op.Session, SessionID: caller.ID}, "agent-bus session remove --conversation example-conv-caller --session " + id + " --dry-run"},
+	} {
+		err := runUpdate(store, exampleTime, func(tx *storage.Tx) error {
+			call := removeCall(tx, id, false, stale)
+			call.Principal = tc.principal
+			_, err := s.remove(call)
+			return err
+		})
+		r := requireRefusal(t, err, contract.CodeApprovalStale, false)
+		if r.Command != tc.command || generation(t, store) != before {
+			t.Fatalf("stale refusal = %#v, want command %q, generation = %d", r, tc.command, generation(t, store))
+		}
 	}
 	current := preview()
 	for _, code := range []contract.Code{contract.CodeOK, contract.CodeUnchanged} {

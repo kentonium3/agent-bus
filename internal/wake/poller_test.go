@@ -24,7 +24,7 @@ import (
 func checkHint(t *testing.T, msg peerMessage, ids ...string) {
 	t.Helper()
 	if msg.ID != nil || msg.Method != "notifications/claude/channel" ||
-		msg.Params.Content != "agent-bus: new deliveries are pending; run agent-bus message read." ||
+		msg.Params.Content != "agent-bus: new deliveries are pending; run agent-bus message read --conversation "+conversation ||
 		!reflect.DeepEqual(msg.Params.Meta, object{"deliveries": strings.Join(ids, ",")}) {
 		t.Fatal("wake hint did not match the contract")
 	}
@@ -87,7 +87,7 @@ func TestStaleWakeReminder(t *testing.T) {
 	const message = "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows."
 	const project = "agent-bus governance inspect --conversation " + conversation
 	const program = project + " --scope program:example-program"
-	const hint = "agent-bus: new deliveries are pending; run agent-bus message read."
+	hint := "agent-bus: new deliveries are pending; run " + contract.ReadMessagesCommand(conversation)
 	for _, tc := range []struct {
 		name  string
 		stale bool

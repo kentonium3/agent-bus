@@ -91,6 +91,9 @@
         "operator_stopped",
         "channel_not_ready",
         "conversation_held",
+        "handshake_timeout",
+        "channel_answer_stale",
+        "channel_answer_not_consumed",
         "workspace_unknown",
         "workspace_missing",
         "internal_error"

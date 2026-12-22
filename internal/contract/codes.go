@@ -45,16 +45,21 @@ const (
 	CodeOperatorStopped         Code = "operator_stopped"
 	CodeChannelNotReady         Code = "channel_not_ready"
 	CodeConversationHeld        Code = "conversation_held"
-	CodeWorkspaceUnknown        Code = "workspace_unknown"
-	CodeWorkspaceMissing        Code = "workspace_missing"
-	CodeInternalError           Code = "internal_error"
-	WarnScopeNotFound           Code = "scope_not_found"
-	WarnKindSynonym             Code = "kind_synonym"
-	WarnWakeNotObserved         Code = "wake_not_observed"
-	WarnSeatStateChanged        Code = "seat_state_changed"
-	WarnNoEligibleCandidate     Code = "no_eligible_candidate"
-	WarnAcknowledgementStale    Code = "acknowledgement_stale"
-	WarnWorkspaceUnverified     Code = "workspace_unverified"
+
+	CodeHandshakeTimeout         Code = "handshake_timeout"
+	CodeChannelAnswerStale       Code = "channel_answer_stale"
+	CodeChannelAnswerNotConsumed Code = "channel_answer_not_consumed"
+
+	CodeWorkspaceUnknown     Code = "workspace_unknown"
+	CodeWorkspaceMissing     Code = "workspace_missing"
+	CodeInternalError        Code = "internal_error"
+	WarnScopeNotFound        Code = "scope_not_found"
+	WarnKindSynonym          Code = "kind_synonym"
+	WarnWakeNotObserved      Code = "wake_not_observed"
+	WarnSeatStateChanged     Code = "seat_state_changed"
+	WarnNoEligibleCandidate  Code = "no_eligible_candidate"
+	WarnAcknowledgementStale Code = "acknowledgement_stale"
+	WarnWorkspaceUnverified  Code = "workspace_unverified"
 )
 
 const (

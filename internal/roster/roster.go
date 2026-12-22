@@ -49,6 +49,7 @@ type candidate struct {
 	Readiness         *core.ReadinessView `json:"readiness"`
 	Seat              *candidateSeat      `json:"seat"`
 	Commitments       []string            `json:"commitments,omitempty"`
+	Waits             []string            `json:"waits,omitempty"`
 	Notes             []string            `json:"notes,omitempty"`
 }
 
@@ -60,6 +61,7 @@ type candidateSeat struct {
 type exclusion struct {
 	Session string   `json:"session"`
 	Reasons []string `json:"reasons"`
+	Waits   []string `json:"waits,omitempty"`
 }
 
 type waitingEntry struct {
@@ -110,8 +112,15 @@ func (s *Service) roster(c *op.Call) (contract.Result, error) {
 		if err != nil {
 			return contract.Result{}, err
 		}
+		// An excluded member's waits still show: a worker at capacity is the
+		// one most likely to be waiting (FR-011).
+		if s.deps.Commitments != nil {
+			if view.Waits, err = s.deps.Commitments.Waiting(c.Tx, project, session); err != nil {
+				return contract.Result{}, err
+			}
+		}
 		if len(reasons) != 0 {
-			excluded = append(excluded, exclusion{Session: session.ID, Reasons: reasons})
+			excluded = append(excluded, exclusion{Session: session.ID, Reasons: reasons, Waits: view.Waits})
 			continue
 		}
 		if session.State == "idle" {

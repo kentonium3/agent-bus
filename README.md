@@ -73,6 +73,14 @@ work step touches a tracked ref. Without it the commitment goes quiet, then
 unresponsive, then abandoned; the bus alerts and never reassigns
 ([collaboration](docs/collaboration.md#commitments-and-the-absence-ladder)).
 
+A *wait* records that a begun request or a commitment is blocked on something
+the bus cannot see: `wait declare (--request M|--commitment ID) --on KIND --ref R
+--reason T --deadline RFC3339|+DURATION`, `event report --ref R`, `wait renew`,
+`wait clear` and `wait list [--kind operator]`. While a wait is open the request
+raises no `inactive` alert and the commitment does not go quiet; the bus never
+polls an outside system and never changes work because of a wait
+([collaboration](docs/collaboration.md#declared-waits)).
+
 ### Known limitations
 
 These are maintainer notes on the current release, in the project's own shorthand.
@@ -91,6 +99,12 @@ These are maintainer notes on the current release, in the project's own shorthan
 - Controller downtime counts as commitment silence: a commitment stage that fell due while the controller was stopped is entered at the next start, and the next stage counts from then.
 - A commitment lead alert raised while no lead is live waits for the next lead to join or acknowledge, or for the next start; a lead that returns late gets only the current stage's alert, never a superseded one.
 - A lead already gone before this version starts has no lead-absence record, so its project is raised only after the next lead departure, or the next commitment create while no lead is live.
+- An `event report` made before any wait names its ref is not stored: a wait declared afterwards stays open until the event is reported again.
+- On a request with several assignees, the first assignee to close decides a wait that awaits that request (`--on obligation`): met if it completed, otherwise failed.
+- The operator cannot declare a wait on a request that several assignees have begun (`state_conflict`); each holder declares its own.
+- No wait holds a commitment past the away limit (`commitment_away_limit_seconds`), even one the operator extends: the limit spans the whole held spell, and abandonment wins when a deadline and the limit fall due together.
+- The wait deadline caps and the renewal limit are fixed code defaults until the admin configuration of [#252](../../issues/252) exists.
+- The copy of a wait-raised `inactive` alert sent to the holder is sent once and not retained; the lead's copy keeps its retention.
 
 ## Windows attended participation
 

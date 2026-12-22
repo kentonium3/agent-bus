@@ -898,10 +898,13 @@
               },
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
-                "command": "agent-bus work assign"
+                "command": "agent-bus work assign --conversation example-conv-lead --assignee s-example0000000000000000023 --subject '<subject>' --body-file -"
               },
               "warnings": [],
               "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus work assign --conversation example-conv-lead --assignee {worker.session} --subject '<subject>' --body-file -"
             }
           }
         }
@@ -960,7 +963,7 @@
               },
               "next_step": {
                 "text": "Correct the member named by data.pointer, then send again.",
-                "command": "agent-bus message reply"
+                "command": "agent-bus message reply --conversation example-conv-lead --reply-to '<message>' --body-file -"
               },
               "warnings": [],
               "exclusions": []
@@ -3457,10 +3460,13 @@
               "data": null,
               "next_step": {
                 "text": "Read the current state, decide, and send a new request.",
-                "command": "agent-bus work begin"
+                "command": "agent-bus work begin --conversation example-conv-worker --delivery d-example0000000000000000055"
               },
               "warnings": [],
               "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus work begin --conversation example-conv-worker --delivery {d.r}"
             }
           }
         }
@@ -4010,10 +4016,13 @@
               "data": null,
               "next_step": {
                 "text": "Read the conversation and reply to an open request.",
-                "command": "agent-bus work finish"
+                "command": "agent-bus work finish --conversation example-conv-worker --request m-example0000000000000000054 --outcome '<outcome>' --body-file -"
               },
               "warnings": [],
               "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus work finish --conversation example-conv-worker --request {m.r} --outcome '<outcome>' --body-file -"
             }
           }
         },

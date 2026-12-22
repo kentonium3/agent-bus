@@ -1034,13 +1034,13 @@
               "data": null,
               "next_step": {
                 "text": "Plan again and ask for a fresh approval.",
-                "command": "agent-bus session remove --session s-example0000000000000000023 --dry-run"
+                "command": "agent-bus session remove --conversation example-conv-lead --session s-example0000000000000000023 --dry-run"
               },
               "warnings": [],
               "exclusions": []
             },
             "templates": {
-              "/next_step/command": "agent-bus session remove --session {worker.session} --dry-run"
+              "/next_step/command": "agent-bus session remove --conversation example-conv-lead --session {worker.session} --dry-run"
             }
           },
           "subst": {

@@ -12,8 +12,8 @@ func TestTransportTable(t *testing.T) {
 	store := storagetest.TempStore(t, Families(), nil)
 	app := wire(store, store.Owner("membership"), platform.SystemClock{}, testOrigin, "example", nil, t.TempDir(), Config{})
 	table := routes(append(healthOps(), app.Ops...))
-	if len(table) != 60 {
-		t.Errorf("registered %d routes, want 60", len(table))
+	if len(table) != 65 {
+		t.Errorf("registered %d routes, want 65", len(table))
 	}
 	for _, row := range []struct {
 		name, method, path string
@@ -44,6 +44,11 @@ func TestTransportTable(t *testing.T) {
 		{"commitment.withdraw", "POST", "/v1/commitment/withdraw", 200},
 		{"commitment.pause", "POST", "/v1/commitment/pause", 200},
 		{"commitment.resume", "POST", "/v1/commitment/resume", 200},
+		{"wait.declare", "POST", "/v1/wait/declare", 201},
+		{"wait.renew", "POST", "/v1/wait/renew", 200},
+		{"wait.clear", "POST", "/v1/wait/clear", 200},
+		{"event.report", "POST", "/v1/event/report", 200},
+		{"wait.list", "GET", "/v1/wait/list", 200},
 		{"session.refresh", "POST", "/v1/session/refresh", 200},
 		{"session.leave", "POST", "/v1/session/leave", 200},
 		{"session.status", "GET", "/v1/session/status", 200},

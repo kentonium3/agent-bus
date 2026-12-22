@@ -163,15 +163,28 @@ func TestLaunchReadinessKeepsChallengePrivate(t *testing.T) {
 		}
 		// A wrong answer before expiry (the raw private challenge, which can never
 		// be echoed as a handle) is discarded and leaves the handle outstanding.
-		must(t, local.WriteNonce(conversation, firstChallenge))
+		// Inspect one listener receipt before its writer consumes it.
+		deadline := time.Now().Add(2 * s.second)
+		id, err := local.SubmitNonce(conversation, firstChallenge, deadline)
+		must(t, err)
+		settle(s.second / 2)
+		raw, err := platform.ReadOwnerFile(filepath.Join(state, "channel", conversation+"."+id+".receipt"))
+		if err != nil || string(raw) != "stale\n" {
+			t.Fatal("private challenge produced an incorrect receipt")
+		}
+		outcome, err := local.AnswerReceipt(conversation, id, deadline, false)
+		if err != nil || outcome != "stale" {
+			t.Fatal("could not consume stale receipt")
+		}
+		runCandidate(t, firstChallenge, stale)
 		settle(s.second / 2)
 		consumed("the wrong answer")
 		quiet("after a wrong answer before expiry")
 
-		echo := func(argv []string) {
+		echo := func(argv []string, want expectedAnswer) {
 			t.Helper()
 			var stdout, stderr bytes.Buffer
-			if Main(argv, nil, &stdout, &stderr) != 0 || stdout.Len() != 0 || stderr.Len() != 0 {
+			if attachWithTiming(argv, nil, &stdout, &stderr, s.second, AttachTiming{}) != want.exit || stdout.Len() != 0 || stderr.String() != want.stderr {
 				t.Fatal("the displayed confirmation command failed or wrote output")
 			}
 		}
@@ -179,7 +192,7 @@ func TestLaunchReadinessKeepsChallengePrivate(t *testing.T) {
 		// The outstanding handle confirms and authenticates the binding's
 		// challenge (launch deadlines are owned by
 		// TestLaunchDeadlinesAndRejoinsKeepOnePrompt, D102).
-		echo(argv)
+		echo(argv, accepted)
 		req := awaitEvent(t, ctx, observations, "confirmed channel readiness report")
 		digest := sha256.Sum256([]byte(proof))
 		expected, err := core.LaunchReadinessConfirmation(hex.EncodeToString(digest[:]), testLaunch, sessionID, firstChallenge, req.Body)
@@ -190,7 +203,7 @@ func TestLaunchReadinessKeepsChallengePrivate(t *testing.T) {
 
 		// Replaying the consumed handle neither re-prompts nor interrupts
 		// readiness, which keeps reporting under the same challenge (D93).
-		echo(argv)
+		echo(argv, alreadyConfirmed)
 		settle(s.second / 2)
 		consumed("the replayed handle")
 		quiet("right after a replayed handle")

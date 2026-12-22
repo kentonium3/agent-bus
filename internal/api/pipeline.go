@@ -102,6 +102,11 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 			}
 			queryShape = operation.Shape
 		} else if _, refusal := contract.Decode(input.body, operation.Shape); refusal != nil {
+			if operation.Explain != nil {
+				if err := operation.Explain(call, refusal); err != nil {
+					return err
+				}
+			}
 			return refusal
 		}
 		if get || queryShape != nil {

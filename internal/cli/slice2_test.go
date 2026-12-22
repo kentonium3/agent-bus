@@ -340,7 +340,9 @@ func TestLiveSessionAcknowledgesRepublishedGovernance(t *testing.T) {
 			if err != nil || !bytes.Equal(jsonValue(before), jsonValue(after)) {
 				t.Fatal("live acknowledgement changed stored bearers")
 			}
-			if _, found, err := f.local.TakeNonce(wpConversation); found || err != nil {
+			found := false
+			err = f.local.CompareNonce(wpConversation, func(string) string { found = true; return "stale" })
+			if found || err != nil {
 				t.Fatalf("live acknowledgement published a join nonce: found %v, error %v", found, err)
 			}
 		})

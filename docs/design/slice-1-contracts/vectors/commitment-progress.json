@@ -82,7 +82,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000026"
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -101,7 +103,8 @@
               "/data/commitment/updated_at": "cm.p.created_at"
             },
             "ignore": [
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ]
           }
         },
@@ -179,7 +182,10 @@
                     "id": "d-example0000000000000000053",
                     "recipient": "s-example0000000000000000020"
                   }
-                ]
+                ],
+                "progress_recorded_for": {
+                  "commitment": "cm-example0000000000000000001"
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -197,7 +203,8 @@
               "/data/message/sender/agent": "worker.agent",
               "/data/message/sender/session": "worker.session",
               "/data/deliveries/0/recipient": "lead.session",
-              "/data/message/relates_to/commitment": "cm.p"
+              "/data/message/relates_to/commitment": "cm.p",
+              "/data/progress_recorded_for/commitment": "cm.p"
             }
           }
         },
@@ -265,7 +272,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000026"
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -282,7 +300,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.p",
@@ -292,6 +311,9 @@
               "/data/commitments/0/ladder/clock_start": "t1",
               "/scope/session": "lead.session",
               "/data/commitments/0/last_progress_at": "t1"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.p}"
             }
           }
         },
@@ -499,7 +521,10 @@
                     "id": "d-example0000000000000000053",
                     "recipient": "s-example0000000000000000026"
                   }
-                ]
+                ],
+                "progress_recorded_for": {
+                  "commitment": "cm-example0000000000000000001"
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -518,7 +543,8 @@
               "/data/message/sender/session": "worker.session",
               "/data/message/to/0": "reviewer.session",
               "/data/deliveries/0/recipient": "reviewer.session",
-              "/data/message/relates_to/commitment": "cm.p"
+              "/data/message/relates_to/commitment": "cm.p",
+              "/data/progress_recorded_for/commitment": "cm.p"
             }
           }
         },
@@ -664,7 +690,10 @@
                     "commitment": "cm-example0000000000000000001"
                   }
                 },
-                "deliveries": []
+                "deliveries": [],
+                "progress_recorded_for": {
+                  "commitment": "cm-example0000000000000000001"
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -680,7 +709,8 @@
             "vars": {
               "/data/message/sender/agent": "lead.agent",
               "/data/message/sender/session": "lead.session",
-              "/data/message/relates_to/commitment": "cm.p"
+              "/data/message/relates_to/commitment": "cm.p",
+              "/data/progress_recorded_for/commitment": "cm.p"
             }
           }
         },
@@ -748,7 +778,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000026"
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -765,7 +806,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.p",
@@ -775,6 +817,9 @@
               "/data/commitments/0/ladder/clock_start": "t2",
               "/scope/session": "lead.session",
               "/data/commitments/0/last_progress_at": "t2"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.p}"
             }
           }
         },
@@ -931,7 +976,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000026"
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -948,7 +1004,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.p",
@@ -958,6 +1015,9 @@
               "/data/commitments/0/ladder/clock_start": "t2",
               "/scope/session": "lead.session",
               "/data/commitments/0/last_progress_at": "t2"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.p}"
             }
           }
         },
@@ -1150,7 +1210,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000026"
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -1167,7 +1238,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.p",
@@ -1177,6 +1249,9 @@
               "/data/commitments/0/ladder/clock_start": "w.a.at",
               "/scope/session": "lead.session",
               "/data/commitments/0/last_progress_at": "w.a.at"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.p}"
             }
           }
         },
@@ -1369,7 +1444,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000026"
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -1386,7 +1472,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.p",
@@ -1396,6 +1483,9 @@
               "/data/commitments/0/ladder/clock_start": "w.a.at",
               "/scope/session": "lead.session",
               "/data/commitments/0/last_progress_at": "w.a.at"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.p}"
             }
           }
         },
@@ -1549,7 +1639,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000026"
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -1566,7 +1667,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.p",
@@ -1576,6 +1678,9 @@
               "/data/commitments/0/ladder/clock_start": "w.a.begin",
               "/scope/session": "lead.session",
               "/data/commitments/0/last_progress_at": "w.a.begin"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.p}"
             }
           }
         },
@@ -1727,7 +1832,18 @@
                       "step": null
                     },
                     "end": null,
-                    "owner_session": "s-example0000000000000000026"
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "quiet",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
                   }
                 ]
               },
@@ -1744,7 +1860,8 @@
               "/data/commitments/0/revision",
               "/data/commitments/0/generation",
               "/data/commitments/0/updated_at",
-              "/data/commitments/0/last_change"
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at"
             ],
             "vars": {
               "/data/commitments/0/id": "cm.p",
@@ -1754,6 +1871,9 @@
               "/data/commitments/0/ladder/clock_start": "w.a.begin",
               "/scope/session": "lead.session",
               "/data/commitments/0/last_progress_at": "w.a.begin"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.p}"
             }
           }
         },
@@ -1833,7 +1953,10 @@
                     "id": "d-example0000000000000000053",
                     "recipient": "s-example0000000000000000020"
                   }
-                ]
+                ],
+                "progress_recorded_for": {
+                  "commitment": "cm-example0000000000000000001"
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -1849,7 +1972,8 @@
               "/data/message/sender/agent": "worker.agent",
               "/data/message/sender/session": "worker.session",
               "/data/deliveries/0/recipient": "lead.session",
-              "/data/message/relates_to/commitment": "cm.p"
+              "/data/message/relates_to/commitment": "cm.p",
+              "/data/progress_recorded_for/commitment": "cm.p"
             }
           }
         },

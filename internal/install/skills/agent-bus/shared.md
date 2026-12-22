@@ -7,6 +7,8 @@ Keep the hat configuration selected by the launch environment. Never change or e
 
 Replace placeholders with values from the current operation. Supply the intended message body on standard input when `--body-file` is `-`.
 
+A quoted placeholder such as `'<name>'` in a returned command is a value for you to choose: replace it with one quoted argument.
+
 | Placeholder | Value |
 | --- | --- |
 | `<C>` | Conversation reference from the launch command or attach channel |
@@ -102,7 +104,7 @@ agent-bus work read --conversation <C> --view requested
 agent-bus work begin --conversation <C> --delivery <DEL>
 ```
 
-Discuss the work with a `question`, `progress` or `blocker`. Address a role with `role:<R>` or use a session ID. Send progress on work assigned to you with `--relates-to <REQ>`, the request message ID, and no `--to`: the bus delivers it to the requester, and only this related progress restarts the assignment's inactivity timer. Use `message reply` for a correlated reply to a discussion message. To defer work, discuss the delay or arrange cancellation with the requester.
+Discuss the work with a `question`, `progress` or `blocker`. Address a role with `role:<R>` or use a session ID. Send progress on work assigned to you with `--relates-to <REQ>`, the request message ID, and no `--to`: the bus delivers it to the requester, and only this related progress restarts the assignment's inactivity timer. Use `message reply` for a correlated reply to a discussion message, never to answer a work request: `message reply` naming a request is refused by design with `reply_target_invalid` and the next step `agent-bus work finish`, so that a discussion reply can never close work by accident. To defer work, discuss the delay or arrange cancellation with the requester.
 
 ```sh
 agent-bus message send --conversation <C> --kind question --to role:<R> --subject <T> --body-file -
@@ -111,7 +113,7 @@ agent-bus message send --conversation <C> --kind blocker --to <S-ID> --subject <
 agent-bus message reply --conversation <C> --reply-to <M> --body-file -
 ```
 
-Only `work finish` completes work. Use the request message ID and report the outcome in the body. Discussion, reads, wake events and delivery acknowledgements leave work open. Use `work cancel` to withdraw an unstarted request you are authorized to cancel.
+Only `work finish` completes work, and it is also how you answer a work request: it publishes the reply threaded to the request. Use the request message ID and report the outcome in the body. Discussion, reads, wake events and delivery acknowledgements leave work open. Use `work cancel` to withdraw an unstarted request you are authorized to cancel.
 
 ```sh
 agent-bus work finish --conversation <C> --request <REQ> --outcome <O> --body-file -
@@ -140,6 +142,41 @@ agent-bus commitment keep --conversation <C> --commitment <CM> --evidence-ref <R
 agent-bus commitment withdraw --conversation <C> --commitment <CM> --reason <T>
 ```
 
+## Waits
+
+Declare a wait when you are blocked on something the bus cannot see: a CI run, a PR review, another commitment, another request or the operator's decision. While the wait is open, `work read`, `commitment read` and the roster show that you are waiting, and not a stall.
+
+Telling someone in a message that you are waiting on the operator is not a wait. Declare a wait with `--on operator`, so the decision you need appears in the operator's queue.
+
+Name the subject with `--request` (a request you have begun) or `--commitment`. `--on` says what you await: `external`, `operator`, `commitment` or `obligation`. `--ref` names it. For a commitment or an obligation, the ref is that commitment's or request's ID. For anything else, choose a ref such as `pr:<repo>#<n>`, `ci:<run-id>`, `run:<gate>-<id>` or `decision:<label>`. Give the deadline as a time, or as a duration such as `+2h`.
+
+```sh
+agent-bus wait declare --conversation <C> --request <REQ> --on external --ref ci:<REF> --reason <T> --deadline +2h
+agent-bus wait declare --conversation <C> --commitment <CM> --on operator --ref decision:<REF> --reason <T> --deadline +24h
+agent-bus wait list --conversation <C>
+agent-bus wait list --conversation <C> --kind operator
+agent-bus wait list --conversation <C> --state all
+```
+
+Always pass `--conversation` when you list waits. Without it the command is the operator's list of every project.
+
+When the outside event happens, report it with the ref you declared. The result's `met` lists the waits that the report met. If yours is not listed, or a wait has ended and you need to know how, list your waits with `--state all`. Renew a wait you still need, and clear one you no longer need.
+
+```sh
+agent-bus event report --conversation <C> --ref ci:<REF>
+agent-bus wait renew --conversation <C> --wait <WT> --deadline +2h
+agent-bus wait clear --conversation <C> --wait <WT> --reason <T>
+```
+
+If the bus refuses a wait command, run `next_step.command`. When `data.capability` is `operator`, the command is the operator's: pass it to the operator and don't run it yourself. When there is no command and the refusal carries `data.latest_deadline`, send your command again with that deadline.
+
+**Long sub-agent runs.** Before you launch a sub-agent run that may outlast your request's inactivity window, such as a vector gate or a Codex review, declare an external wait on your request (or commitment). Use a ref that names the run, and a deadline a little past the time you expect the run to take. When the run returns, report the ref, or clear the wait. Without the wait, the lead cannot tell the run from a stall.
+
+```sh
+agent-bus wait declare --conversation <C> --request <REQ> --on external --ref run:<REF> --reason <T> --deadline +90m
+agent-bus event report --conversation <C> --ref run:<REF>
+```
+
 ## Inbox and replies
 
 Read pending deliveries, including program deliveries addressed to you while you have access. Acknowledge a consumed message by delivery ID. Begin work requests with `work begin`.
@@ -154,7 +191,7 @@ agent-bus message read --conversation <C> --after <SEQ> --limit <N> --wait <S>
 agent-bus message ack --conversation <C> --delivery <DEL> --json
 ```
 
-Reply using the original message ID. The reply goes to its author. For program history, you may reply even if the message was addressed to others, provided you both remain eligible and you have the reply grant.
+For a discussion message, reply using the original message ID. The reply goes to its author. For program history, you may reply even if the message was addressed to others, provided you both remain eligible and you have the reply grant.
 
 ```sh
 agent-bus message reply --conversation <C> --reply-to <M> --body-file <F> --json
@@ -207,7 +244,7 @@ If a recipient permanently loses program access, their pending delivery remains 
 - `recipient_unknown`. Check the session ID or qualified role and use an eligible address.
 - `role_vacant`. Choose another address or wait for an eligible holder.
 - `request_invalid` with `qualified_role_required`. Use `<project>:lead` or `<project>:worker`.
-- `request_invalid` with `program_address`. Move the program ID into `--program`. Omit `--to` for a program-wide send.
+- `request_invalid` with `program_address`. Run the returned command. If there is none, don't send this message to the program.
 - `request_invalid` with `format`. Use session IDs or qualified roles, with at most 32 addresses. Use session IDs for projects named `role` or `program`.
 - `request_invalid` with `self_address`. Remove your own session ID.
 - `reply_target_invalid`. Use an accessible message from another eligible author. If your program acknowledgement went stale, inspect and acknowledge the program scope before retrying. This refusal can omit the inspection command.
@@ -225,7 +262,7 @@ agent-bus message delivery --conversation <C> --message <M> --json
 
 After a timeout, `outcome_unknown` or `interrupted`, never submit a fresh message to replace an uncertain one. Inspect delivery when you know the message ID.
 
-If attempt recovery returns `membership_changed`, preserve the attempt and stop for operator reconciliation. Do not run the offered `--discard`.
+If attempt recovery returns `membership_changed`, there is no command to run and `data.actor` is `operator`: stop and give the operator the attempt ID.
 
 If the CLI returns a replay command, use it to reuse the original intent and key. If you supplied a retry-key file on the original write, rerun the same command with that file and identical intent, including the body and addresses, only within the original session and, for a program write, the original program. You may reorder program `--to` entries and must keep every repeat (agent-bus#176). If you cannot establish the outcome or recover the attempt, stop and ask the operator.
 
