@@ -85,7 +85,7 @@ func TestStatusComparesTheLoadedSettingsWithTheStore(t *testing.T) {
 	pair := func(a, b, x, y string) map[string]any { return map[string]any{a: x, b: y} }
 	capacity := "/projects/" + wiringProject + "/role_capacity/"
 	want := map[string]any{
-		"admin_settings": map[string]any{"path": adminsettings.Path(root), "sha256": hex.EncodeToString(digest[:]), "schema_version": 1.0},
+		"admin_settings": map[string]any{"path": platform.ToContractPath(adminsettings.Path(root)), "sha256": hex.EncodeToString(digest[:]), "schema_version": 1.0},
 		"admin_settings_unmatched": []any{
 			pair("pointer", "kind", capacity+"lead", "role"), pair("pointer", "kind", capacity+"reviewer", "role"),
 			pair("pointer", "kind", capacity+"unused", "role"), pair("pointer", "kind", "/projects/gone-project", "project"),

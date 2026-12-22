@@ -18,6 +18,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/identity"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -142,9 +143,10 @@ func TestSettingsCheckWithoutTheStoreAndWithoutTheFile(t *testing.T) {
 func TestSettingsInitCreatesOnlyAnAbsentFile(t *testing.T) {
 	root := maintenanceRoot(t, identity.Families(), settingsHat, testOrigin)
 	path := adminsettings.Path(root)
+	shown := platform.ToContractPath(path) // An envelope states a path in the contract's spelling.
 	before := snapshot(t, path)
 	_, refusal := settingsReply(t, "controller.settings.init", nil, root)
-	if refusal == nil || refusal.Code != contract.CodeStateConflict || !reflect.DeepEqual(refusal.Data, map[string]string{"path": path}) {
+	if refusal == nil || refusal.Code != contract.CodeStateConflict || !reflect.DeepEqual(refusal.Data, map[string]string{"path": shown}) {
 		t.Fatalf("init over a file = %+v", refusal)
 	}
 	requireUnchanged(t, path, before)
@@ -173,7 +175,7 @@ func TestSettingsInitCreatesOnlyAnAbsentFile(t *testing.T) {
 	}
 	created := snapshot(t, path)
 	want := adminsettings.Encode(adminsettings.Default(settingsHat))
-	if !bytes.Equal(created.data, want) || !reflect.DeepEqual(result.Data, map[string]string{"path": path, "sha256": releaseDigest(want)}) {
+	if !bytes.Equal(created.data, want) || !reflect.DeepEqual(result.Data, map[string]string{"path": shown, "sha256": releaseDigest(want)}) {
 		t.Fatalf("init wrote %s and answered %v", created.data, result.Data)
 	}
 	requireOwners(t, path)
