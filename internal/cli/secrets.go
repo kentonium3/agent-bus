@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -50,25 +51,30 @@ func (l *Local) AdoptJoinCandidate(conversation, intent, predecessor, superseded
 		}
 		size := len(st.Pending)
 		st.Pending = slices.DeleteFunc(st.Pending, func(p pendingEntry) bool {
-			if !p.matchesJoin(&conversation, &superseded, previous) {
-				return false
-			}
-			_, err := os.Lstat(l.attemptFile(p.Attempt))
-			return errors.Is(err, os.ErrNotExist)
+			return p.matchesJoin(&conversation, &superseded, previous) && l.attemptGone(p.Attempt)
 		})
 		return size != len(st.Pending), nil
 	})
 	return found && err == nil, err
 }
 
+// attemptGone reports whether ref's record can't come back: it is absent or
+// marked discarded, and the attempts folder is flushed. A record that can't
+// be read isn't gone. Accepted limit: on Windows, if the state folder is on a
+// network share that drops out for the record read and is back for the folder
+// check, a record that still exists can count as gone.
+func (l *Local) attemptGone(ref string) bool {
+	a, err := l.readAttempt(ref)
+	// The folder must exist: on Windows the flush of a missing one succeeds.
+	_, statErr := os.Stat(filepath.Dir(l.attemptFile(ref)))
+	return (errors.Is(err, os.ErrNotExist) || err == nil && a.State == "discarded") && statErr == nil &&
+		syncAttemptDirectory(filepath.Dir(l.attemptFile(ref))) == nil
+}
+
 func (l *Local) sweepPending(st *bearerStore) bool {
 	size := len(st.Pending)
 	st.Pending = slices.DeleteFunc(st.Pending, func(p pendingEntry) bool {
-		if p.Intent != nil {
-			return false
-		}
-		_, err := os.Lstat(l.attemptFile(p.Attempt))
-		return errors.Is(err, os.ErrNotExist) && syncAttemptDirectory(filepath.Dir(l.attemptFile(p.Attempt))) == nil
+		return p.Intent == nil && l.attemptGone(p.Attempt)
 	})
 	return size != len(st.Pending)
 }
@@ -98,6 +104,78 @@ func (l *Local) InstallOperator(tuple ProvisioningTuple, bearer string) (bool, e
 	return changed && err == nil, err
 }
 
+// resolveExisting resolves the links in the deepest existing part of path and
+// keeps the missing rest.
+func resolveExisting(path string) (string, error) {
+	rest := ""
+	for {
+		real, err := filepath.EvalSymlinks(path)
+		if err == nil {
+			return filepath.Join(real, rest), nil
+		}
+		if !errors.Is(err, os.ErrNotExist) || path == filepath.Dir(path) {
+			return "", err
+		}
+		path, rest = filepath.Dir(path), filepath.Join(filepath.Base(path), rest)
+	}
+}
+
+// checkSecretOutput refuses a --secret-out file inside the client's config or
+// state folder, then applies the owner-only check. It compares folders by
+// identity, and by path for a part that doesn't exist yet, along two chains
+// of parents: the path as given, and the path with links resolved. A folder
+// above the output that can't be inspected causes a refusal. Not detected: a
+// Windows junction or a Linux bind mount that points to a subfolder of a
+// client folder. When a client folder doesn't exist yet, the first check also
+// misses an output folder that is a dangling link to it, or that names it in
+// another letter case. The check before the write still refuses, and the
+// client keeps the secret.
+func (l *Local) checkSecretOutput(path string, recovery bool) error {
+	bad := unsafeLocation("output_file")
+	path, err := filepath.Abs(path)
+	resolved, resolveErr := resolveExisting(path)
+	if err != nil || resolveErr != nil {
+		return bad
+	}
+	for _, client := range []string{l.configDir, l.stateDir} {
+		client, err := filepath.Abs(client)
+		real, resolveErr := resolveExisting(client)
+		folder, statErr := os.Stat(client)
+		if err != nil || resolveErr != nil || statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+			return bad
+		}
+		for _, dir := range []string{filepath.Dir(path), filepath.Dir(resolved)} {
+			for parent := ""; dir != parent; dir, parent = filepath.Dir(dir), dir {
+				info, err := os.Stat(dir)
+				if err != nil && !errors.Is(err, os.ErrNotExist) {
+					return bad
+				}
+				if dir == real || err == nil && folder != nil && os.SameFile(folder, info) {
+					return clientDirectory(path, recovery)
+				}
+			}
+		}
+	}
+	return checkProvisioningPath(path, "output_file", false)
+}
+
+func clientDirectory(path string, recovery bool) *contract.Refusal {
+	labels := []string{"Use a file outside the client's config and state folders, such as one in your home folder."}
+	if recovery {
+		labels = []string{"Repair the folder link, then run this attempt again.",
+			"Discard this attempt, then issue a new secret to a file outside the client's config and state folders."}
+	}
+	choices := make([]map[string]any, len(labels))
+	for i, label := range labels {
+		choices[i] = map[string]any{"number": i + 1, "label": label, "command": nil, "approver": "operator"}
+	}
+	data := map[string]any{"role": "output_file", "reason": "client_directory", "choices": choices}
+	if utf8.RuneCountInString(path) <= 4096 {
+		data["path"] = path
+	}
+	return contract.Refuse(contract.CodeUnsafeLocation).WithData(data)
+}
+
 func registrationCredential(path string, expected *string) (string, string, error) {
 	raw, err := platform.ReadOwnerFile(path)
 	digest := sha256Hex(raw)
@@ -117,9 +195,6 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		path, err := filepath.Abs(w.Options["secret-out"])
 		if err != nil || w.Options["secret-out"] == "" {
 			return false, usage(run.cmd)
-		}
-		if err := checkProvisioningPath(path, "secret_out", false); err != nil {
-			return false, err
 		}
 		a.Local.Output = &path
 	case "identity.register":
@@ -185,7 +260,13 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 				return false, contract.Refuse(contract.CodeNotMember)
 			}
 			fromIntent := optionalString(fieldString(body, "from_intent"))
+			installed, _ := st.sessionFor(w.Request.Conversation)
 			for i, old := range st.Pending {
+				// The bus refuses the hash of a credential that is already the
+				// conversation's session credential, so a candidate with it is skipped.
+				if old.Bearer == installed.Bearer {
+					continue
+				}
 				matchesJoin := old.Kind == p.Kind && sameString(old.ConversationRef, p.ConversationRef) &&
 					sameString(old.ReplacesSession, p.ReplacesSession) && sameScope(old.Scope, p.Scope)
 				if fromIntent != nil {
@@ -202,7 +283,7 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 					if !newScope {
 						position = i + 1
 						// An unresolved attempt still needs its own reference.
-						if _, err := os.Lstat(l.attemptFile(old.Attempt)); errors.Is(err, os.ErrNotExist) {
+						if l.attemptGone(old.Attempt) {
 							st.Pending = slices.Delete(st.Pending, i, i+1)
 							position = i
 						}
@@ -221,15 +302,13 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		// sweep can remove an unrecorded entry that has no server intent.
 		published("pending_unrecorded")
 		if a.Operation == "identity.register" && run.store.Base != nil {
-			proof := sha256Hex(jsonValue(run.store.Base))
-			if err := platform.WriteAtomic(l.predecessor(a.Ref), []byte(proof), 0600); err != nil {
-				return unsafeLocation("attempts")
+			if err := l.savePredecessor(a.Ref, sha256Hex(jsonValue(run.store.Base))); err != nil {
+				return err
 			}
 		}
 		if a.Operation == "identity.renew" {
-			proof := run.renewalPredecessor(run.store)
-			if err := platform.WriteAtomic(l.predecessor(a.Ref), []byte(proof), 0600); err != nil {
-				return unsafeLocation("attempts")
+			if err := l.savePredecessor(a.Ref, run.renewalPredecessor(run.store)); err != nil {
+				return err
 			}
 			run.renewalBearer = p.Bearer
 		}
@@ -240,6 +319,14 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		published("pending")
 	}
 	return err == nil, err
+}
+
+// savePredecessor durably saves the proof that a recovery of ref checks.
+func (l *Local) savePredecessor(ref, value string) error {
+	if err := platform.WriteAtomicStrict(l.predecessor(ref), []byte(value), 0600); err != nil {
+		return unsafeLocation("attempts")
+	}
+	return nil
 }
 
 // Keep an acknowledgement's candidate under its own attempt until settlement.
@@ -267,8 +354,8 @@ func (run *writeRun) retainAcknowledgement() error {
 				if found && sameString(p.ReplacesSession, &old.Session) &&
 					sameScope(p.Scope, &JoinScope{Project: old.Project, Role: old.Role}) {
 					// Settlement removes this attempt's proof along with its journal.
-					if err := platform.WriteAtomic(run.client.local.predecessor(a.Ref), []byte(old.Session), 0600); err != nil {
-						return false, unsafeLocation("attempts")
+					if err := run.client.local.savePredecessor(a.Ref, old.Session); err != nil {
+						return false, err
 					}
 				}
 				p.Attempt, p.Intent, p.ReplacesSession = a.Ref, nil, nil
@@ -355,10 +442,10 @@ func (run *writeRun) promote(reply Reply) error {
 		if !matches(p.Bearer) {
 			return invalid
 		}
-		if err := checkProvisioningPath(path, "secret_out", false); err != nil {
+		if err := l.checkSecretOutput(path, true); err != nil {
 			return err
 		}
-		if err := platform.WriteAtomic(path, []byte(p.Bearer+"\n"), 0600); err != nil {
+		if err := platform.WriteAtomicStrict(path, []byte(p.Bearer+"\n"), 0600); err != nil {
 			return err
 		}
 		published("promoted")
@@ -381,7 +468,10 @@ func (run *writeRun) promote(reply Reply) error {
 			replacing := st.Base != nil
 			st.Base = &baseEntry{result.Base.ID, result.Agent.ID, p.Bearer}
 			if replacing {
-				st.Pending = slices.DeleteFunc(st.Pending, func(entry pendingEntry) bool { return entry.Kind == "session" })
+				// Only join candidates go. A renewal's entry names no conversation.
+				st.Pending = slices.DeleteFunc(st.Pending, func(entry pendingEntry) bool {
+					return entry.Kind == "session" && entry.ConversationRef != nil
+				})
 			}
 			return st.dropPending(a.Ref), nil
 		})

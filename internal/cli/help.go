@@ -44,6 +44,11 @@ func printHelp(w io.Writer, c command) int {
 		if len(c.oneOf) > 0 {
 			fmt.Fprintf(&help, "\nChoose one of --%s\n", strings.Join(c.oneOf, ", --"))
 		}
+		switch c.operation {
+		// Each of these creates a credential, and a discard can give up its only copy.
+		case "identity.issue", "identity.register", "identity.renew", "session.join", "governance.acknowledge":
+			help.WriteString("\n--discard gives up the attempt named by --attempt and sends nothing. If the bus already accepted the request, this can delete the only copy of the new credential. To try to recover it, run --attempt without --discard first.\n")
+		}
 	}
 	return writeOutput(w, []byte(help.String()), 0)
 }

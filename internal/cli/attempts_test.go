@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -273,27 +274,50 @@ func TestConcurrentBearerSweepPreservesJoin(t *testing.T) {
 	}
 }
 
-func TestConcurrentJoinDiscardInterrupts(t *testing.T) {
+// Risk: a second process replays an attempt between the first command's save
+// of the record and its send, so the request goes out twice and the first
+// command can delete a record the second still needs (agent-bus#283).
+func TestConcurrentAttemptWaitsForFirstCommand(t *testing.T) {
+	var requests atomic.Int32
 	fixture := wpFake(t, func(*http.Request) (int, []byte) {
-		t.Fatal("discarded join sent a request")
-		return 0, nil
+		requests.Add(1)
+		return 200, wpOK("session.refresh", map[string]any{"session": wpSessionView(wpSession, "idle"), "expiry": wpExpiry})
 	})
-	wpSetBase(t, fixture.local, false)
 	second := NewLocal(fixture.local.configDir, fixture.local.stateDir)
+	done := make(chan struct{})
+	var secondErr error
+	probed, started := error(nil), false
 	crashPoint = func(point string) {
-		if point == "recorded" {
-			a := wpSingleAttempt(t, second)
-			cmd, _ := commandFor(a.Operation)
-			reply, err := NewClient(second, nil).replay(context.Background(), a.Ref, cmd, true, nil, sessionEntry{})
-			if err != nil || reply.Code != contract.CodeOK {
-				t.Fatal("concurrent discard failed")
-			}
+		if point != "recorded" || started {
+			return
 		}
+		started = true
+		a := wpSingleAttempt(t, second)
+		// The record is visible now, so the first command must already hold its lock.
+		var probe func() error
+		if probe, probed = platform.LockWithin(filepath.Join(second.stateDir, platform.AttemptLocksDir, a.Ref+platform.AttemptLockSuffix), false, 0); probed == nil {
+			_ = probe()
+		}
+		cmd, _ := commandFor(a.Operation)
+		// The second client runs in its own goroutine: in this one it would wait for itself.
+		go func() {
+			defer close(done)
+			_, secondErr = NewClient(second, nil).replay(context.Background(), a.Ref, cmd, false, nil, sessionEntry{})
+		}()
 	}
 	t.Cleanup(func() { crashPoint = nil })
-	exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation)
-	if exit != 2 || !bytes.Contains(raw, []byte(`"code":"interrupted"`)) {
-		t.Fatal("discarded join did not report interruption")
+	exit, _, _ := wpMain(t, "", "session", "refresh", "--conversation", wpConversation)
+	if !started {
+		t.Fatal("the command never published its record")
+	}
+	<-done
+	if exit != 0 || !errors.Is(probed, platform.ErrLockTimeout) {
+		t.Fatalf("the first command returned exit %d; its attempt lock at the visible record: %v", exit, probed)
+	}
+	// The first command settled its record, so the second finds none and sends nothing.
+	refusal, _ := errors.AsType[*contract.Refusal](secondErr)
+	if refusal == nil || refusal.Code != contract.CodeUsageInvalid || requests.Load() != 1 {
+		t.Fatalf("the second client did not run after the first ended: %d requests, error %v", requests.Load(), secondErr)
 	}
 }
 
