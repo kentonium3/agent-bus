@@ -9,6 +9,9 @@ requirement_refs:
 planning_base_branch: feat/admin-settings
 merge_target_branch: feat/admin-settings
 branch_strategy: Planning artifacts for this mission were generated on feat/admin-settings. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/admin-settings unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-admin-settings-01MADCDS
+base_commit: e94a854bb6f1082129d219dba72c43ad6d74f5e7
+created_at: '2026-12-22T10:47:48.695871+00:00'
 subtasks:
 - T027
 - T028
