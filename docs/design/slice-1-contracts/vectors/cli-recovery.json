@@ -223,7 +223,8 @@
       "title": "Restarted attach recovers a lost rotation and renews the same session",
       "cites": [
         "R-05",
-        "R-35"
+        "R-35",
+        "D109"
       ],
       "steps": [
         {
@@ -576,6 +577,15 @@
         },
         {
           "harness": {
+            "action": "wait",
+            "args": {
+              "seconds": 8
+            }
+          },
+          "note": "Let the attach reach its live heartbeat before the clock moves: an 8 s wait needs a successful refresh in every 2 s interval."
+        },
+        {
+          "harness": {
             "action": "relay",
             "args": {
               "mode": "drop_reply",
@@ -589,13 +599,59 @@
         },
         {
           "harness": {
-            "action": "attach_restart",
+            "action": "heartbeat_stop",
             "args": {
-              "actor": "worker3",
-              "down_seconds": 8
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.gone",
+              "offset_seconds": 259208
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                }
+              ]
             }
           },
-          "note": "The first restart crosses the lease deadline and its rejoin commits, but the reply is lost."
+          "subst": {
+            "/harness/args/at": "t.gone"
+          },
+          "note": "The attach stays up while the logical clock crosses the 72 h hold: 259208 s is 2 to 4 s past held_until and at least 8 s before the 12 s retirement. Its next heartbeat meets session_expired, so its continuity join commits, but the reply is lost. A short stop would only leave the session away, and its next request would return it with no join (D109). The fixture heartbeats are stopped first, so the crossing replays none."
         },
         {
           "harness": {
@@ -604,7 +660,7 @@
               "seconds": 2
             }
           },
-          "note": "The MCP handshake can finish before the first restart has rejoined. Allow its rotation and dropped reply to complete before restarting again."
+          "note": "Allow the running attach's rotation and dropped reply to complete before restarting."
         },
         {
           "harness": {
@@ -613,7 +669,8 @@
               "actor": "worker3",
               "down_seconds": 0
             }
-          }
+          },
+          "note": "The restarted attach recovers the lost rotation."
         },
         {
           "harness": {
@@ -626,11 +683,11 @@
         },
         {
           "http": {
-            "actor": "lead",
+            "actor": "operator",
             "method": "GET",
             "path": "/v1/session/status",
             "auth": {
-              "bearer": "lead.session_bearer"
+              "bearer": "operator.bearer"
             },
             "idempotency_key": null,
             "query": {
@@ -686,7 +743,8 @@
               "/data/sessions/0/agent": "worker3.agent",
               "/data/sessions/0/conversation_ref": "wake.conv"
             }
-          }
+          },
+          "note": "The operator reads the status: the fixture lead's own lease ended during the crossing."
         },
         {
           "harness": {

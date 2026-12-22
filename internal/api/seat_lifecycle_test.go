@@ -23,6 +23,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -686,10 +687,13 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	atExpiry := reserve("first", "resume", proof)
 	atExpiry["probe"] = map[string]any{"launch_id": resumed.ID, "hold_epoch": 4, "outcome": "alive", "observed_at": contract.FormatTime(clock.at)}
 	code("could_not_check", 503, "seat/start", wiringOperator, "probe-at-expiry", atExpiry)
+	// Past the away hold the session is gone (D109). The pure read is refused,
+	// and its admission commits the lapse and the hold's end in one write.
+	clock.at = clock.at.Add(membership.AwayHold)
 	beforeExpired := generation()
 	expired := respond(f.h, request(http.MethodGet, "/v1/seat/status?seat=first", "", "example-revived-session"))
 	f.ok(expired, 401, nil)
-	if !strings.Contains(expired.Body.String(), `"code":"session_expired"`) || generation() != beforeExpired {
+	if !strings.Contains(expired.Body.String(), `"code":"session_expired"`) || generation() != beforeExpired+1 {
 		t.Fatalf("expired pure read = %s", expired.Body)
 	}
 

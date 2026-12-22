@@ -269,7 +269,7 @@ func TestPinnedReadKeepsContinuityBoundaries(t *testing.T) {
 				t.Fatal(err)
 			}
 			mustUpdate(t, store, lease, func(tx *storage.Tx) error {
-				return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: session.ID})
+				return lapseToGone(tx, s, session.ID, lease)
 			})
 			changeJoinDigest(s)
 			gone := op.Principal{Kind: op.Session, AgentID: base.AgentID, SessionID: session.ID, CredentialID: exampleID('c', 10)}

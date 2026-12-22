@@ -78,7 +78,7 @@
               "into": "old",
               "binary": "primary",
               "version": "1.0.0",
-              "store_format": 4
+              "store_format": 5
             }
           }
         },
@@ -119,13 +119,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 5,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 5,
                   "steps": [
                     "stage",
                     "switch",
@@ -139,7 +139,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 5,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -231,7 +231,7 @@
               "into": "new",
               "binary": "primary",
               "version": "1.1.0",
-              "store_format": 4
+              "store_format": 5
             }
           }
         },
@@ -272,7 +272,7 @@
                   "release": {
                     "id": "1.1.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 5,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
@@ -281,7 +281,7 @@
                     "release_id": "1.0.0-000000000000",
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
-                  "target_format": 4,
+                  "target_format": 5,
                   "steps": [
                     "stage",
                     "switch",
@@ -295,7 +295,7 @@
                     "release": {
                       "id": "1.1.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 5,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -691,7 +691,7 @@
                 "current": {
                   "release_id": "1.0.0-000000000000",
                   "version": "1.0.0",
-                  "store_format": 4,
+                  "store_format": 5,
                   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                   "root": null,
                   "migration": null
@@ -930,7 +930,7 @@
               "into": "old",
               "binary": "primary",
               "version": "1.0.0",
-              "store_format": 4
+              "store_format": 5
             }
           }
         },
@@ -971,13 +971,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 5,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 5,
                   "steps": [
                     "stage",
                     "switch",
@@ -991,7 +991,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 5,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"

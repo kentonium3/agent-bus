@@ -127,10 +127,14 @@ func membershipFamilies() []storage.Family {
 			contract.RequiredMember("bound_session", nullable(sessionIDShape)), contract.RequiredMember("conversation_ref", nullable(conv)))},
 		{Name: "membership/sessions", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			contract.RequiredMember("agent", agent), contract.RequiredMember("conversation_ref", conv), contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape),
-			contract.RequiredMember("state", strEnum("idle", "working", "gone", "left", "retired")), contract.RequiredMember("presence", presenceShape),
+			contract.RequiredMember("state", strEnum("idle", "working", "away", "gone", "left", "retired")), contract.RequiredMember("presence", presenceShape),
 			contract.RequiredMember("restriction", strEnum("none")), contract.RequiredMember("lease_deadline", ts), contract.RequiredMember("retire_deadline", nullable(ts)),
 			contract.RequiredMember("incarnation", positive), contract.RequiredMember("seat", nullable(slugShape)),
-			contract.Member{Name: "wake", Shape: object(contract.RequiredMember("conduct", wakeConduct), contract.RequiredMember("wake", wakeMode), contract.RequiredMember("wake_group_progress", wakeGroupProgress))})},
+			contract.Member{Name: "wake", Shape: object(contract.RequiredMember("conduct", wakeConduct), contract.RequiredMember("wake", wakeMode), contract.RequiredMember("wake_group_progress", wakeGroupProgress))},
+			// Store format 5 (D109): away_episode is never null; retirement is set exactly while retired.
+			contract.RequiredMember("away_since", nullable(ts)), contract.RequiredMember("away_episode", &contract.Shape{Kind: contract.Integer, HasMin: true}),
+			contract.RequiredMember("retirement", nullable(object(contract.RequiredMember("cause", strEnum("rule", "deliberate")), contract.RequiredMember("at", ts)))),
+			contract.RequiredMember("returned_at", nullable(ts)))},
 		{Name: "membership/session_by_conversation", Kind: storage.Index, Shape: versioned(contract.RequiredMember("target", sessionIDShape))},
 		{Name: "membership/deadlines", Kind: storage.Index, Shape: versioned()},
 	}

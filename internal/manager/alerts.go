@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -15,16 +16,36 @@ import (
 const alertsFamily = "alerts"
 
 var (
-	alertTime  = contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
-	positive   = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}
-	alertShape = storage.RecordShape(nil,
-		contract.RequiredMember("rule", &contract.Shape{Kind: contract.String, Enum: []string{core.RuleDeliveryStalled, "handover_uncertain", core.RuleNotBegun, core.RuleInactive, core.RuleAssigneeGone}}),
-		contract.RequiredMember("subject", contract.PatternedString(`^d-[0-9a-z]{26}$`)),
+	alertTime = contract.PatternedString(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$`)
+	positive  = &contract.Shape{Kind: contract.Integer, HasMin: true, Min: 1}
+	// The session_away subject detail, captured at the lapse (D109).
+	awayNoteShape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
+		contract.RequiredMember("project", slug), contract.RequiredMember("role", slug),
+		contract.RequiredMember("seat", &contract.Shape{Kind: contract.String, Nullable: true, Pattern: slug.Pattern}),
+		contract.RequiredMember("since", alertTime), contract.RequiredMember("held_until", alertTime)}}
+	alertShape = sessionAwayChecked(storage.RecordShape(nil,
+		contract.RequiredMember("rule", &contract.Shape{Kind: contract.String, Enum: []string{core.RuleDeliveryStalled, "handover_uncertain", core.RuleNotBegun, core.RuleInactive, core.RuleAssigneeGone, "session_away"}}),
+		contract.RequiredMember("subject", contract.PatternedString(`^[ds]-[0-9a-z]{26}$`)),
 		contract.RequiredMember("episode", positive),
 		contract.RequiredMember("raised_at", alertTime),
 		contract.RequiredMember("message", &contract.Shape{Kind: contract.String, Nullable: true, Pattern: regexp.MustCompile(`^m-[0-9a-z]{26}$`)}),
-	)
+		contract.Member{Name: "away", Shape: awayNoteShape},
+	))
 )
+
+// A session_away record names the session and carries away; every other rule names a delivery.
+func sessionAwayChecked(shape *contract.Shape) *contract.Shape {
+	shape.Check = func(o *contract.Object) *contract.Refusal {
+		rule, _ := o.Get("rule")
+		subject, _ := o.Get("subject")
+		id, _ := subject.(string)
+		if sessionAway := rule == "session_away"; o.Has("away") != sessionAway || strings.HasPrefix(id, "s-") != sessionAway {
+			return contract.Refuse(contract.CodeRecordCorrupt)
+		}
+		return nil
+	}
+	return shape
+}
 
 func managerFamilies() []storage.Family {
 	return append([]storage.Family{{Name: "manager/" + alertsFamily, Kind: storage.Record, Shape: alertShape}}, commitmentFamilies()...)
