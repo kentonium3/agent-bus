@@ -349,8 +349,34 @@ func TestEnrollAdvanceBoundaries(t *testing.T) {
 
 }
 
+// newEnrollIsolationFixture writes no response_timeout_seconds, so the client
+// and every wait budget use the product default.
+func newEnrollIsolationFixture(t *testing.T) *attachAcceptance {
+	t.Helper()
+	return newAttachAcceptanceWithTimeout(t, 0, nil)
+}
+
+func TestEnrollIsolationUsesDefaultResponseTimeout(t *testing.T) {
+	f := newEnrollIsolationFixture(t)
+	raw, err := os.ReadFile(f.local.ConfigFile())
+	attachMust(t, err)
+	var written map[string]json.RawMessage
+	attachMust(t, json.Unmarshal(raw, &written))
+	if override, ok := written["response_timeout_seconds"]; ok {
+		t.Errorf("isolation fixture config sets response_timeout_seconds=%s", override)
+	}
+	cfg, err := f.local.ReadConfig()
+	attachMust(t, err)
+	// One budget each for dial/TLS, write and response read.
+	effective := time.Duration(cfg.ResponseTimeoutSeconds) * time.Second
+	if f.responseTimeoutSeconds != cfg.ResponseTimeoutSeconds || f.transportBudget() != 3*effective {
+		t.Errorf("isolation fixture budgets use %ds (transport budget %s), effective response timeout is %s",
+			f.responseTimeoutSeconds, f.transportBudget(), effective)
+	}
+}
+
 func testEnrollIsolation(t *testing.T) {
-	f := newAttachAcceptance(t)
+	f := newEnrollIsolationFixture(t)
 	publishEnrollRoles(t, f, true)
 	sessions := map[string]string{}
 	digests := map[string]string{}
@@ -561,10 +587,13 @@ func testEnrollWakeIsolation(t *testing.T, f *attachAcceptance, sessions map[str
 		}
 		body, err := json.Marshal(map[string]any{"schema_version": 1, "project": wiringProject, "session": sessions[sender], "kind": "question", "body": "Example isolated wake.", "to": []string{sessions[role]}})
 		attachMust(t, err)
-		reply, err := f.client.Call(t.Context(), cli.Request{Operation: "message.send", Conversation: "enroll-" + sender, Body: body})
+		const operation = "message.send"
+		started := time.Now()
+		reply, err := f.client.Call(t.Context(), cli.Request{Operation: operation, Conversation: "enroll-" + sender, Body: body})
 		attachMust(t, err)
 		if reply.Code != contract.CodeOK {
-			t.Fatalf("send returned %s", reply.Code)
+			t.Fatalf("send returned %s: operation=%s elapsed=%s response_timeout=%ds",
+				reply.Code, operation, time.Since(started), f.responseTimeoutSeconds)
 		}
 		var sent struct{ Deliveries []struct{ ID string } }
 		attachMust(t, json.Unmarshal(reply.Data, &sent))
