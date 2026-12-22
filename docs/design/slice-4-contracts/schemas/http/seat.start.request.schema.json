@@ -46,6 +46,12 @@
         "observed_at"
       ],
       "additionalProperties": false
+    },
+    "launch_id": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+    },
+    "hold_epoch": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/epoch"
     }
   },
   "required": [

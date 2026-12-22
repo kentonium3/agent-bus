@@ -23,7 +23,8 @@
             "unsupported",
             "workspace_unknown",
             "workspace_missing",
-            "internal_error"
+            "internal_error",
+            "workspace_mismatch"
           ]
         }
       }
@@ -317,6 +318,38 @@
                 }
               }
             ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "workspace_mismatch"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+              },
+              "seat_workspace": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+              }
+            },
+            "required": [
+              "path",
+              "seat_workspace"
+            ],
+            "additionalProperties": false
           }
         }
       }

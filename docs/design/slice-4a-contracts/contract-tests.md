@@ -1,7 +1,7 @@
 # Slice-4a contract tests
 
 Each row freezes one vector id. See [the harness rules](../slice-1-contracts/README.md#harness-and-matching-rules).
-All 36 vectors are active in CI (two declare Windows exclusions: `wake-cli-interrupted` and `wake-prefs-cli-unsafe`).
+There are 39 vectors: 36 are active in CI (two declare Windows exclusions: `wake-cli-interrupted` and `wake-prefs-cli-unsafe`), and three are parked until later work packages: `entry-attach-pointers`, `entry-channel-boundary` and `entry-wake-questions`.
 
 ## Wake preferences
 
@@ -80,3 +80,11 @@ Surface `cli`, default setup `wake-notify-channel`.
 | `wake-notify-no-cache` | A newly bound channel fails closed and later hints the same pending delivery. | `ok` | FR-005, R4 |
 | `wake-notify-cached-off` | A transient read failure preserves a mute until a successful read observes re-enable. | `ok` | FR-005, R4 |
 | `wake-program-event` | The exact program frames honor revocation and wake preferences, and a stale notice yields a generic hint. Uses `wake-program-channel`. | `ok` | FR-008, D86, NFR-001, NFR-002 |
+
+## Seat entry point (D110)
+
+| Vector | What the test asserts | Behaviour owner |
+|---|---|---|
+| `entry-attach-pointers` | Keep repo paths outside acknowledged text. | WP03 |
+| `entry-wake-questions` | Relay decisions without an agent answer path. | WP10 |
+| `entry-channel-boundary` | Select the boundary from the recorded provider. | WP12 |
