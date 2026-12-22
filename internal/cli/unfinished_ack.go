@@ -2,7 +2,6 @@ package cli
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -164,9 +163,7 @@ func unfinishedAck(a attemptRecord, conversation, origin string) (intent string,
 		origin != "" && a.Scope.Origin != origin || !sameString(a.Scope.Conversation, &conversation) {
 		return "", false
 	}
-	var body map[string]json.RawMessage
-	_ = json.Unmarshal(a.Intent.Body, &body)
-	return fieldString(body, "intent"), true
+	return ackIntent(a), true
 }
 
 func (l *Local) describeAck(a attemptRecord, conversation, origin string) (UnfinishedAck, bool, error) {

@@ -124,26 +124,32 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 	if state.Project != "" && (opts["project"] != "" && opts["project"] != state.Project || opts["role"] != "" && opts["role"] != state.Role) {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(rerun)
 	}
+	var reply Reply
+	followed, over := false, false
 	if state.Session == "" {
 		// Step 2 (retained acknowledgement replay). Its replies can change the
 		// store, so the conversation is read again.
-		if result, handled, err := c.enrollRecover(ctx, conversation, rerun); handled {
+		if result, handled, err := c.enrollRecover(ctx, conversation, rerun, &reply); handled {
 			return result, err
 		}
 		if state, err = c.local.ReadConversation(conversation); err != nil {
 			return contract.Result{}, err
 		}
+		// A replay showed that the run's join is over, and no entry is left: the
+		// run ends at that reply. A join that names none could replace another
+		// client's join (D117).
+		over = reply.Code != "" && !state.Pending
 	}
 	if state.Session != "" {
 		return c.enrollSession(ctx, conversation, state.Session, 0)
 	}
-	var reply Reply
-	followed := false
-	if state.Intent != "" {
+	switch {
+	case over:
+	case state.Intent != "":
 		if reply, err = c.enrollPinned(ctx, conversation, state.Intent, false, ""); err == nil {
 			reply, followed, err = c.enrollFollow(ctx, conversation, state.Intent, reply)
 		}
-	} else {
+	default:
 		var scope *JoinScope
 		if state.Pending && state.Project != "" {
 			scope = &JoinScope{Project: state.Project, Role: state.Role}

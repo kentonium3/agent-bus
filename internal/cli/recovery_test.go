@@ -928,8 +928,11 @@ func TestDiscardThatCanLoseASessionIsRefused(t *testing.T) {
 				}},
 			}
 			var got map[string]any
-			if err := json.Unmarshal(raw, &got); err != nil || !reflect.DeepEqual(got, want) {
-				t.Errorf("the refusal is %s (%v)", raw, err)
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if fields := differingFields(got, want); len(fields) != 0 {
+				t.Errorf("the refusal has code %v and differs in %v", got["code"], fields)
 			}
 			if err := overResponseSchema(t, "governance.acknowledge").Validate(got); err != nil {
 				t.Errorf("the refusal fails the frozen schema: %v", err)
@@ -1030,8 +1033,8 @@ func TestRefusedCancelNamesTheWayOn(t *testing.T) {
 			if tc.way {
 				sent["next_step"].(map[string]any)["command"] = "agent-bus enroll advance --conversation " + wpConversation
 			}
-			if !reflect.DeepEqual(got, sent) {
-				t.Errorf("the reply is %s, want the bus's reply with the way on: %t", raw, tc.way)
+			if fields := differingFields(got, sent); len(fields) != 0 {
+				t.Errorf("the reply has code %v and differs from the bus's reply in %v; the way on is wanted: %t", got["code"], fields, tc.way)
 			}
 			if err := overResponseSchema(t, "session.cancel").Validate(got); tc.way && err != nil {
 				t.Errorf("the reply fails the frozen schema: %v", err)
@@ -1087,4 +1090,22 @@ func TestDiscardIsNotAllowedByAnUnreadableStore(t *testing.T) {
 		t.Fatalf("the discard returned code %q (error: %t); record kept %t, copy kept %t, marked discarded %t",
 			got.code, got.err != nil, record, copy, kept.State == "discarded")
 	}
+}
+
+// differingFields names the top-level fields in which two envelopes differ.
+// A failure reports these names and never a value, which may be a secret.
+func differingFields(got, want map[string]any) []string {
+	var fields []string
+	for key, value := range want {
+		if !reflect.DeepEqual(got[key], value) {
+			fields = append(fields, key)
+		}
+	}
+	for key := range got {
+		if _, ok := want[key]; !ok {
+			fields = append(fields, key)
+		}
+	}
+	slices.Sort(fields)
+	return fields
 }

@@ -591,3 +591,41 @@ func TestEnrollAdvanceCleansUpWhenTheSessionIsLive(t *testing.T) {
 		})
 	}
 }
+
+// Risk (agent-bus#273, D117): the replay of a kept acknowledgement shows that
+// its join is over, and the same run then starts a join without naming one.
+// The bus replaces the join that another client opened in the meantime.
+func TestEnrollAdvanceRecoveryNeverReplacesAnotherClientsJoin(t *testing.T) {
+	x := newEnrollHold(t)
+	x.publishRoles(1, core.RoleEntry{Role: attachRole, Limit: 4, Capacity: 1, Instructions: "Text one.", Grants: []string{"send", "observe"}},
+		core.RoleEntry{Role: "lead", Limit: 2, Capacity: 1, Instructions: "Lead text.", Grants: []string{"send", "observe"}})
+	intent, _ := x.heldAcknowledgement()
+	// Another client of the agent cancels our join and opens its own, with its own credential.
+	x.ok(x.post("session/cancel", wiringBase, "enroll-other-cancel", map[string]any{"intent": intent}), 200, nil)
+	other := x.postJoin("enroll-other-join", "lead", "example-other-join")
+	before := requestCount(x.attachAcceptance)
+	got := runEnrollAdvance(t, x.attachAcceptance, attachConversation)
+	for _, r := range requestWindow(x.attachAcceptance, before) {
+		if r.path == "/v1/session/join" && r.body.Pin == "" {
+			t.Errorf("the run sent a join that names no join, which the bus answered with %s", r.code)
+		}
+	}
+	var state string
+	attachMust(t, x.store.View(func(tx *storage.Tx) error {
+		view, _, err := x.h.app.Membership.Intent(tx, wiringProject, other.ID)
+		state = view.State
+		return err
+	}))
+	if state != "awaiting_acknowledgement" {
+		t.Errorf("the other client's join is %s on the bus, want it open", state)
+	}
+	// The same end as the pinned read of a cancelled join.
+	next := "agent-bus enroll advance --conversation " + attachConversation + " --project " + wiringProject + " --role " + attachRole
+	if got.Code != contract.CodeOK || got.Data.Boundary != "restart" || got.Data.Intent == nil || got.Data.Intent.ID != intent ||
+		got.Data.Intent.State != "cancelled" || got.Data.Next == nil || *got.Data.Next != next {
+		t.Errorf("the run ended at %s/%s, want ok/restart for our cancelled join and the scoped command", got.Code, got.Data.Boundary)
+	}
+	if len(enrollRetained(t)) != 0 || enrollEntries(t, x.attachAcceptance) != 0 {
+		t.Error("the record or an entry of the cancelled join stayed")
+	}
+}

@@ -15,8 +15,9 @@ import (
 // client went on to a newer join, so an older join's record is never replayed
 // in the same run. Replay remains the replay writer, and no refusal settles a
 // record here: the server can still run the original request later, so only
-// the facts in a reply remove one (agent-bus#272).
-func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string) (contract.Result, bool, error) {
+// the facts in a reply remove one (agent-bus#272). over gets the reply that
+// named the join as over.
+func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string, over *Reply) (contract.Result, bool, error) {
 	var newest attemptRecord
 	tried := map[string]bool{}
 	for {
@@ -70,6 +71,9 @@ func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string) 
 			return result, true, err
 		case contract.CodeChoiceRequired, contract.CodeStateConflict:
 			// The record stays unless the reply showed that its join is over.
+			if ended, _ := joinFacts(reply); ended.ID == join {
+				*over = reply
+			}
 			continue
 		case contract.CodeBusy, contract.CodeInterrupted:
 			reply.Command = rerun

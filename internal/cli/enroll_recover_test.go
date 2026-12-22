@@ -105,7 +105,7 @@ func TestEnrollRecoverKeepsEarlierSessionAttempt(t *testing.T) {
 	recover := func(t *testing.T, f *fixture) {
 		t.Helper()
 		f.lose = false
-		if _, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, "rerun"); handled || err != nil {
+		if _, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, "rerun", new(Reply)); handled || err != nil {
 			t.Fatalf("enrolment recovery handled=%t: %v", handled, err)
 		}
 	}
@@ -368,7 +368,7 @@ func TestEnrollRecoverKeepsTheRecordOnEveryRefusal(t *testing.T) {
 				}
 				return contract.HTTPStatus(contract.Code(code), 0), wpRefused("governance.acknowledge", contract.Code(code))
 			})
-			_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+			_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun, new(Reply))
 			_, missing := f.local.readAttempt(a.Ref)
 			if *acks != 2 {
 				t.Fatalf("recovery sent %d acknowledgements, want the original and one replay", *acks)
@@ -425,7 +425,7 @@ func TestEnrollRecoverKeepsTheRecordOnEveryRefusal(t *testing.T) {
 				t.Errorf("the record was not marked: %v", err)
 			}
 		}
-		_, handled, err := c.enrollRecover(t.Context(), wpConversation, rerun)
+		_, handled, err := c.enrollRecover(t.Context(), wpConversation, rerun, new(Reply))
 		refusal, ok := errors.AsType[*contract.Refusal](err)
 		if !handled || !ok || refusal.Code != contract.CodeBusy || refusal.Command != rerun || requests != 1 || *acks != 1 {
 			t.Fatalf("enrolment did not stop with busy and the rerun command, or sent a request (%d requests): handled=%t: %v", requests, handled, err)
@@ -440,7 +440,7 @@ func TestEnrollRecoverKeepsTheRecordOnEveryRefusal(t *testing.T) {
 	t.Run("usage_error_keeps_the_record", func(t *testing.T) {
 		f, a, acks := start(t, func() (int, []byte) { return 500, nil })
 		ctx := context.WithValue(t.Context(), toolReplayBinding{}, toolReplayBinding{"message.send", wpConversation})
-		_, handled, err := NewClient(f.local, nil).enrollRecover(ctx, wpConversation, rerun)
+		_, handled, err := NewClient(f.local, nil).enrollRecover(ctx, wpConversation, rerun, new(Reply))
 		refusal, ok := errors.AsType[*contract.Refusal](err)
 		if _, missing := f.local.readAttempt(a.Ref); !handled || !ok || refusal.Code != contract.CodeUsageInvalid || missing != nil || *acks != 1 {
 			t.Fatalf("usage error was not returned with the record kept: handled=%t, %d sent, record %v: %v", handled, *acks, missing, err)
@@ -456,7 +456,7 @@ func TestEnrollRecoverKeepsTheRecordOnEveryRefusal(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+		_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun, new(Reply))
 		refusal, ok := errors.AsType[*contract.Refusal](err)
 		if _, missing := f.local.readAttempt(a.Ref); !handled || !ok || refusal.Code != contract.CodeCredentialMissing || refusal.Command != "" || missing != nil || *acks != 1 {
 			t.Fatalf("local refusal was not returned with the record kept: handled=%t, %d sent, record %v: %v", handled, *acks, missing, err)
@@ -474,7 +474,7 @@ func TestEnrollRecoverKeepsTheRecordOnEveryRefusal(t *testing.T) {
 			t.Fatal(err)
 		}
 		ctx := removeOnLookup{t.Context(), f.local.attemptFile(a.Ref)}
-		_, handled, err := NewClient(f.local, nil).enrollRecover(ctx, wpConversation, rerun)
+		_, handled, err := NewClient(f.local, nil).enrollRecover(ctx, wpConversation, rerun, new(Reply))
 		refusal, ok := errors.AsType[*contract.Refusal](err)
 		if _, missing := f.local.readAttempt(a.Ref); !os.IsNotExist(missing) || *acks != 1 {
 			t.Fatalf("the record was not removed during the replay, or a request was sent (%d): %v", *acks, missing)
@@ -495,7 +495,7 @@ func TestEnrollRecoverKeepsTheRecordOnEveryRefusal(t *testing.T) {
 				WithData(map[string]any{"intent": core.IntentView{ID: wpIntent, State: "cancelled"}}))
 		})
 		failAttemptSync(t)
-		_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+		_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun, new(Reply))
 		refusal, ok := errors.AsType[*contract.Refusal](err)
 		if _, missing := f.local.readAttempt(a.Ref); !os.IsNotExist(missing) || *acks != 2 {
 			t.Fatalf("the failed delete did not unlink the record after one replay (%d acknowledgements): %v", *acks, missing)
@@ -530,7 +530,7 @@ func TestEnrollRecoverKeepsTheRecordOnEveryRefusal(t *testing.T) {
 				err     error
 			}
 			recover := func(f tlsFixture) outcome {
-				_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+				_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun, new(Reply))
 				return outcome{handled, err}
 			}
 			var f tlsFixture
@@ -672,7 +672,7 @@ func TestEnrollRecoverStopsWhenANewerJoinAppears(t *testing.T) {
 		}
 		return 409, wpRefused("governance.acknowledge", contract.CodeStateConflict)
 	}
-	_, handled, err := c.enrollRecover(t.Context(), wpConversation, "rerun")
+	_, handled, err := c.enrollRecover(t.Context(), wpConversation, "rerun", new(Reply))
 	refusal, ok := errors.AsType[*contract.Refusal](err)
 	if !handled || !ok || refusal.Code != contract.CodeBusy || refusal.Command != "rerun" || sent != 1 {
 		t.Fatalf("the run did not stop with busy after one replay (%d sent): handled=%t: %v", sent, handled, err)

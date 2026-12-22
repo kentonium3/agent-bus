@@ -591,7 +591,7 @@ func TestKeptRecordIsWhatAttachWaitsOn(t *testing.T) {
 			}
 			attachMust(t, json.Unmarshal(stdout.Bytes(), &shown))
 			if want := "agent-bus governance acknowledge --attempt " + ref; shown.Code != contract.CodeChoiceRequired || shown.NextStep.Command != want {
-				t.Fatalf("the refused replay returned %s and showed %q, want %q", shown.Code, shown.NextStep.Command, want)
+				t.Fatalf("the refused replay returned %s; its command is the replay of the record: %t", shown.Code, shown.NextStep.Command == want)
 			}
 			// The approval comes, and the bus carries out the original request.
 			x.publishText(3, "Text one.", false)
@@ -628,7 +628,7 @@ func TestAttachWaitsOnARecordThatARefusalKept(t *testing.T) {
 		"conversation_ref": attachConversation, "from_intent": intent, "bearer_sha256": enrollJoinHash(t, x.attachAcceptance)})
 	// The original request arrives while a poll of attach is in flight.
 	polls := x.attachAcceptance.gate(true, attachRequest.read)
-	poll := x.heldBy(polls, requestCount(x.attachAcceptance), "a join poll of attach")
+	poll := x.heldBy(polls, 0, "a join poll of attach") // the gate is new: a poll may have reached it already
 	original := x.release(0)
 	if original.code != contract.CodeOK {
 		t.Fatalf("the original request returned %s", original.code)
