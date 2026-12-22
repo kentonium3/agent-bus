@@ -152,9 +152,11 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 	}
 	attendedTarget := proofErr == nil && proof.Target.attended()
 	attended := attendedTarget && run.attempt.Dispatch == nil
-	// A settled attended attempt only replays its receipt: it reserves and
-	// dispatches nothing, whether or not it kept its dispatch marker.
-	replayOnly := attendedTarget && run.attempt.State == "settled"
+	// An attended attempt that settled or dispatched only replays its receipt:
+	// it has launched once, so it reserves and dispatches nothing again. A
+	// settled attempt whose proof cannot be read may be one, so it does the same.
+	settled := run.attempt.State == "settled"
+	replayOnly := attendedTarget && (settled || run.attempt.Dispatch != nil) || !hosted && proofErr != nil && settled
 	if attended && !initial && !replayOnly {
 		// This retry can still reserve or dispatch, so it passes the first try's checks.
 		if err := attendedTerminal(w, "agent-bus "+cmd.path()+" --attempt "+ref); err != nil {
@@ -290,9 +292,12 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 		}
 		return Reply{}, c.record(&run.attempt, "pending_reconciliation")
 	}
-	if pin := w.Options["launch"]; pin != "" { // The server refuses a start whose pins have moved (C-4).
-		epoch, _ := strconv.Atoi(w.Options["epoch"])
-		body["launch_id"], body["hold_epoch"] = jsonValue(pin), jsonValue(epoch)
+	if pinned := w.Options["epoch"]; pinned != "" { // The server refuses a start whose pins have moved (C-4).
+		epoch, _ := strconv.Atoi(pinned)
+		body["hold_epoch"] = jsonValue(epoch)
+		if pin := w.Options["launch"]; pin != "" { // Absent once this command released that launch.
+			body["launch_id"] = jsonValue(pin)
+		}
 	}
 	if view.Backend == "hosted" {
 		body["mode"], body["launch_proof_sha256"] = jsonValue(mode), jsonValue(hostedStartDigest)
@@ -319,15 +324,15 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 			return Reply{}, contract.Refuse(contract.CodeUnsafeLocation).WithData(map[string]string{"role": "workspace", "path": view.Workspace})
 		}
 	} else if view.State == "vacant" && !view.Hold && view.Workspace != "" {
-		if bootID() == "" { // Refused here, before anything is reserved.
-			return Reply{}, noBootIdentity(seat)
-		}
 		target.Endpoint, err = checkStart(ctx, child, run.startChildInput(view, mode))
 		if err != nil {
 			return Reply{}, err
 		}
 		if target.Endpoint == "" {
 			return Reply{}, launcher.MissingProgram("launch_account", "")
+		}
+		if bootID() == "" { // Refused here, before anything is reserved.
+			return Reply{}, noBootIdentity(seat)
 		}
 	}
 	proof, err := GenerateSecret()

@@ -128,12 +128,12 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 		}
 		if released && w.Options["launch"] != "" {
 			// This command's own stop released the pinned launch. The restart
-			// goes on only onto the seat it left vacant, with no stale pin.
+			// goes on only onto the seat it left vacant, with no stale launch
+			// pin. The epoch pin stays, so the reservation is fenced as well.
 			if view.Launch != nil || strconv.Itoa(view.Epoch) != w.Options["epoch"] {
 				return nil, Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus seat status --seat " + seat)
 			}
 			delete(w.Options, "launch")
-			delete(w.Options, "epoch")
 		} else if err := pinMismatch(w, view); err != nil {
 			return nil, Reply{}, err
 		}
@@ -177,8 +177,9 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 		if explicit {
 			return &view, Reply{}, nil
 		}
-		// Hosted starts keep their mode default until their callers pass one.
-		if view.Session == "" && !view.hosted() {
+		// Only a vacant, unheld seat is asked: a held or occupied seat keeps its
+		// own answer. Hosted starts keep their mode default until WP05.
+		if view.Session == "" && !view.hosted() && view.State == "vacant" && !view.Hold {
 			return nil, Reply{}, historyUnknown(seat)
 		}
 		// A held seat or unknown detached evidence keeps the server's own answer.

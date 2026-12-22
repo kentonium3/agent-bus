@@ -79,6 +79,10 @@ func (bus *seatBus) serve(req *http.Request) (int, []byte) {
 			bus.dropStart = false
 			return 0, nil
 		}
+		if epoch, pinned := body["hold_epoch"]; pinned && body["launch_id"] == nil && epoch != float64(bus.view["hold_epoch"].(int)) {
+			// Stands in for the server's check of an expected epoch (WP05, T025).
+			return 409, wpRefused("seat.start", contract.CodeStateConflict)
+		}
 		if bus.busyOther {
 			other := map[string]any{"launch_id": "l-00000000000000000000000007", "conversation_ref": "another-conversation", "mode": "new",
 				"join_deadline": contract.FormatTime(time.Now().UTC().Add(time.Minute)), "dispatch": "outstanding"}
@@ -448,6 +452,63 @@ func TestProviderIdentitySurvivesLauncher(t *testing.T) {
 	})
 }
 
+// oldFormatBoot is the boot id a build before round 5 journalled on macOS: the
+// boot time in seconds, where the current id is the kernel's boot session id.
+const oldFormatBoot = "1766400000"
+
+// Risk guarded (round 6, blocker): after an upgrade, a journal from the older
+// build names the same boot in the old format. Read as another boot it would
+// call a live provider absent, release its launch with no signal and let a
+// resume start a second provider. It must instead leave everything in place.
+func TestOldFormatBootKeepsLiveProvider(t *testing.T) {
+	t.Run("attended", func(t *testing.T) {
+		bus := newSeatBus(t, "attended")
+		out := attendedProvider(t, bus, "terminal")
+		journal := survivingProvider(t, bus)
+		journal.BootID = oldFormatBoot
+		seedLaunchJournal(t, NewClient(bus.fixture.local, nil), journal)
+		bus.view["state"] = "uncertain"
+		bus.run("seat", "status", "--seat", "desk", "--json")
+		if len(bus.reports) != 1 || bus.reports[0]["process"] == "absent" || len(bus.stops) != 0 {
+			t.Errorf("status reported %v, stops %v", bus.reports, bus.stops)
+		}
+		bus.view["state"], bus.view["session_state"] = "ready", "working"
+		for _, args := range [][]string{{"start", "--seat", "desk", "--resume"}, {"start", "--seat", "desk"}} {
+			exit, stdout := bus.run(args...)
+			_, ran := os.Stat(filepath.Join(out, "args"))
+			if len(bus.stops) != 0 || len(bus.starts) != 0 || bus.view["reservation"] == nil || ran == nil {
+				t.Fatalf("%v: exit %d, stops %v, starts %v, second provider ran %v, output %s", args, exit, bus.stops, bus.starts, ran == nil, stdout)
+			}
+		}
+	})
+	t.Run("terminal", func(t *testing.T) {
+		bus := newSeatBus(t, "terminal")
+		detachedChild(t)
+		bus.run("start", "--seat", "desk", "--new", "--json")
+		client := NewClient(bus.fixture.local, nil)
+		journal, err := readDispatchJournal(filepath.Join(bus.fixture.local.stateDir, "launches", seatBusLaunch+".journal"), seatBusLaunch)
+		if err != nil || len(bus.starts) == 0 {
+			t.Fatalf("the first start left no journal: %v, starts %v", err, bus.starts)
+		}
+		journal.BootID = oldFormatBoot
+		seedLaunchJournal(t, client, journal)
+		bus.reserve("ready")
+		bus.view["session_state"] = "working"
+		probes, started, inner := 0, len(bus.starts), invokeSeatChild
+		invokeSeatChild = func(child launcher.Child, ctx context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+			if mode == "--probe" {
+				probes++
+			}
+			return inner(child, ctx, mode, input)
+		}
+		t.Cleanup(func() { invokeSeatChild = inner })
+		exit, stdout := bus.run("start", "--seat", "desk")
+		if probes == 0 || len(bus.stops) != 0 || len(bus.starts) != started || bus.view["reservation"] == nil {
+			t.Fatalf("exit %d, terminal probes %d, stops %v, starts %d (was %d), output %s", exit, probes, bus.stops, len(bus.starts), started, stdout)
+		}
+	})
+}
+
 // Risk guarded: the stderr route is for the terminal_required preflight alone.
 // Every other reply, refusals included, must stay on stdout where callers read it.
 func TestOnlyTerminalRequiredUsesStderr(t *testing.T) {
@@ -652,6 +713,37 @@ func TestSettledAttendedAttemptOnlyReplays(t *testing.T) {
 	if bus.checks != 1 { // The lost reply was dropped first; the other reached the check-only answer.
 		t.Fatalf("check-only starts = %d", bus.checks)
 	}
+	// Round 6: a proof that cannot be read says nothing about the target, and
+	// must not reopen the settled record when the reply is lost as well.
+	client := NewClient(bus.fixture.local, nil)
+	proofFile, err := bus.fixture.local.stateFile("start-proofs", ref, ".proof", false)
+	proof, readErr := os.ReadFile(proofFile)
+	if err != nil || readErr != nil || platform.WriteAtomic(proofFile, []byte("unreadable"), 0600) != nil {
+		t.Fatal(err, readErr)
+	}
+	bus.dropStart = true
+	bus.run("start", "--attempt", ref)
+	if after, err := bus.fixture.local.readAttempt(ref); err != nil || after.State != "settled" || bus.view["state"] != "vacant" {
+		t.Fatalf("lost reply with an unreadable proof: attempt state %q, seat %v, %v", after.State, bus.view["state"], err)
+	}
+	if err := platform.WriteAtomic(proofFile, proof, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Round 6: an attempt that dispatched but never settled (its witnessed stop
+	// failed, or its launcher died) has launched once. A retry must not reserve
+	// the seat again: nothing would be launched into that reservation.
+	bus.dropStart = false
+	if err := client.record(&settled, "sent"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		bus.run("start", "--attempt", ref)
+		after, err := bus.fixture.local.readAttempt(ref)
+		_, spawned := os.Stat(filepath.Join(out, "args"))
+		if err != nil || after.State != "sent" || spawned == nil || bus.view["state"] != "vacant" || bus.view["reservation"] != nil {
+			t.Fatalf("dispatched, never settled: attempt state %q, spawned %v, seat %v, starts %d, %v", after.State, spawned == nil, bus.view["state"], len(bus.starts), err)
+		}
+	}
 }
 
 // Risk guarded (R2-3): the completed journal is the only durable name for the
@@ -806,12 +898,37 @@ func TestSeatLaunchPins(t *testing.T) {
 				return
 			}
 			// The release is carried into the restart; the stale pin is not sent on.
-			if exit != 0 || len(bus.starts) != 1 || bus.starts[0]["mode"] != "resume" || bus.starts[0]["launch_id"] != nil || ran != nil ||
+			if exit != 0 || len(bus.starts) != 1 || bus.starts[0]["mode"] != "resume" || bus.starts[0]["launch_id"] != nil || bus.starts[0]["hold_epoch"] != float64(2) || ran != nil ||
 				len(bus.stops) != 2 || bus.stops[1]["launch_id"] != seatBusLaunch {
 				t.Fatalf("exit %d, starts %v, stops %v, provider ran %v, output %s", exit, bus.starts, bus.stops, ran == nil, stdout)
 			}
 		})
 	}
+	// Risk guarded (round 6): the restart after this command's own release must
+	// still be fenced once the seat has been reread. A concurrent release of a
+	// hold moves the epoch and leaves the seat vacant, and an unfenced
+	// reservation would then be accepted and never launched.
+	t.Run("released-then-epoch-moved", func(t *testing.T) {
+		bus := newSeatBus(t, "attended")
+		out := attendedProvider(t, bus, "terminal")
+		noDetachedChild(t)
+		bus.reserve("uncertain")
+		bus.view["session_state"] = "away"
+		bus.view["reservation"].(map[string]any)["launch_id"] = older
+		seedLaunchJournal(t, NewClient(bus.fixture.local, nil), launchJournal{Version: 1, ID: older, Attempt: evidenceAttempt, Epoch: 2,
+			Target: &launchTarget{Backend: "attended"}, End: &dispatchEnd{"completed", contract.FormatTime(time.Now().UTC())},
+			PID: 1, ProcessStart: "never", BootID: launcher.BootID()})
+		bus.refuseStart = func(map[string]any) []byte { // Between the reread and the reservation.
+			bus.view["hold_epoch"] = 3
+			return nil
+		}
+		exit, stdout := bus.run("start", "--seat", "desk", "--resume", "--launch", older, "--epoch", "2")
+		_, ran := os.Stat(filepath.Join(out, "args"))
+		if exit != 2 || len(bus.stops) != 1 || len(bus.starts) == 0 || bus.view["reservation"] != nil || bus.view["state"] != "vacant" || ran == nil ||
+			!strings.Contains(stdout, "state_conflict") {
+			t.Fatalf("exit %d, starts %v, stops %v, provider ran %v, seat %v, output %s", exit, bus.starts, bus.stops, ran == nil, bus.view, stdout)
+		}
+	})
 	t.Run("current", func(t *testing.T) {
 		bus := newSeatBus(t, "attended")
 		bus.reserve("ready")

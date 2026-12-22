@@ -157,6 +157,24 @@ func TestStartSeatModeDecision(t *testing.T) {
 			t.Fatalf("explicit resume: starts = %v", bus.starts)
 		}
 	})
+	// Risk guarded (round 6): the history question is for a vacant, unheld seat
+	// only. A held seat has a known answer, and neither mode would satisfy it:
+	// the operator must get operator_stopped and its release command.
+	t.Run("history-unknown-held", func(t *testing.T) {
+		bus := newSeatBus(t, "terminal")
+		delete(bus.view, "session_state")
+		bus.view["hold"] = true
+		bus.refuseStart = func(map[string]any) []byte {
+			return contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeOperatorStopped).WithData(map[string]string{"seat": "desk"}).
+				WithCommand("agent-bus seat pause --seat desk --release"))
+		}
+		dispatched := detachedChild(t)
+		exit, stdout := bus.run("start", "--seat", "desk", "--json")
+		if len(bus.starts) != 1 || len(*dispatched) != 0 || !strings.Contains(stdout, `"code":"operator_stopped"`) ||
+			!strings.Contains(stdout, `"command":"agent-bus seat pause --seat desk --release"`) || strings.Contains(stdout, "choice_required") {
+			t.Fatalf("exit %d, starts %v, output %s", exit, bus.starts, stdout)
+		}
+	})
 	// Risk guarded (round 5, F6): a vacant seat whose session is live was
 	// adopted from a provider that still runs elsewhere. Starting it would run a
 	// second provider on one identity, so it is refused with the frozen
@@ -260,10 +278,10 @@ func TestTerminalRecordedConversation(t *testing.T) {
 	if _, process := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Alive {
 		t.Fatalf("same-boot probe = %s", process)
 	}
-	if !launcher.Rebooted("another-boot") {
+	journal.BootID = "00000000-0000-0000-0000-000000000000"
+	if !launcher.Rebooted(journal.BootID) {
 		return // This system's boot id follows the wall clock, so the terminal still decides.
 	}
-	journal.BootID = "00000000-0000-0000-0000-000000000000"
 	seedLaunchJournal(t, client, journal)
 	previous := invokeSeatChild
 	invokeSeatChild = func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
@@ -289,5 +307,12 @@ func TestTerminalStartNeedsBootIdentity(t *testing.T) {
 	if exit == 0 || len(bus.starts) != 0 || len(*dispatched) != 0 || len(localEffects(bus.fixture.local)) != 0 ||
 		!strings.Contains(stdout, `"code":"could_not_check"`) || !strings.Contains(stdout, `"command":"agent-bus seat status --seat desk"`) {
 		t.Fatalf("exit %d, starts %v, dispatched %d, local %v, output %s", exit, bus.starts, len(*dispatched), localEffects(bus.fixture.local), stdout)
+	}
+	// Round 6: a failed launch check is the more useful answer, so it comes first.
+	invokeSeatChild = func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
+		return launcher.ChildResult{}
+	}
+	if _, stdout := bus.run("start", "--seat", "desk", "--new", "--json"); len(bus.starts) != 0 || strings.Contains(stdout, "could_not_check") {
+		t.Fatalf("a failed launch check was hidden by the boot refusal: starts %v, output %s", bus.starts, stdout)
 	}
 }
