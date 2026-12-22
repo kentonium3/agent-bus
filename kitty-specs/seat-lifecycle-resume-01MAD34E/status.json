@@ -237,7 +237,8 @@
       "last_transition_at": "2026-12-22T08:58:25.436075+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "- 2026-12-22T08:58:19Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Implemented 08844b8e. commitment-away passes on the full slice-1 gate including the 72-hour tie (348 passed / 50 marked). commitment-quiet now WP06 (note) only; commitment-restart WP06 and WP08. Deviations for review: hook writes stamped by rule (session_lease pause, away_hold clear), so an in-place return logs rule_applied away_hold; member OwnerAway(tx, project, role, seat, at) judging effective state; T032 since = creation time; fixed reason 'Owner session is away.'; defaultAwayLimitSeconds left untouched (agent-bus#252 owns the setting). Out-of-map: manager helpers_test.go fakes, manager/lifecycle_test.go and membership/owner_test.go (new), slice-1 contract-tests.md markers, buildgate caps (manager 1866, membership 5879, api 2226)."
+        "- 2026-12-22T08:58:19Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Implemented 08844b8e. commitment-away passes on the full slice-1 gate including the 72-hour tie (348 passed / 50 marked). commitment-quiet now WP06 (note) only; commitment-restart WP06 and WP08. Deviations for review: hook writes stamped by rule (session_lease pause, away_hold clear), so an in-place return logs rule_applied away_hold; member OwnerAway(tx, project, role, seat, at) judging effective state; T032 since = creation time; fixed reason 'Owner session is away.'; defaultAwayLimitSeconds left untouched (agent-bus#252 owns the setting). Out-of-map: manager helpers_test.go fakes, manager/lifecycle_test.go and membership/owner_test.go (new), slice-1 contract-tests.md markers, buildgate caps (manager 1866, membership 5879, api 2226).",
+        "Ready: 08844b8e"
       ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
