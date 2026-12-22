@@ -55,6 +55,7 @@ const (
 	restoreRecorded           = 11 // the record is durable, nothing is replaced
 	restoreSettingsPublished  = 12 // the live settings are the staged ones
 	restoreRecordCleared      = 13 // the record is removed, the stage is not
+	restoreSettingsAside      = 14 // no live settings file: the staged one is created next
 )
 
 var restoreCheckpoint = func(step int) error { return nil }
@@ -284,6 +285,9 @@ type restoreCandidate struct {
 	identity    os.FileInfo
 	store       *storage.Store
 	verify      func(*storage.Store) error
+	// settings is the digest of the settings this store runs with, from the
+	// verified snapshot or from the migration that derived them.
+	settings string
 }
 
 func (c *restoreCandidate) close() {
@@ -368,8 +372,9 @@ func (r *restoration) stage(src restoreSource) (c *restoreCandidate, err error) 
 		if err := platform.WriteAtomic(stagedSettings, src.settings, 0600); err != nil {
 			return nil, err
 		}
+		c.settings = src.manifest.AdminSettings.SHA256
 	} else {
-		err := migrateStaged(filepath.Join(r.root, stage), filepath.Join(dir, src.name), func(store *storage.MigrationStore, format int) error {
+		c.settings, err = migrateStaged(filepath.Join(r.root, stage), filepath.Join(dir, src.name), func(store *storage.MigrationStore, format int) error {
 			if format != src.manifest.FormatVersion {
 				return snapshotMismatch("format_version")
 			}
@@ -393,11 +398,11 @@ func (r *restoration) stage(src restoreSource) (c *restoreCandidate, err error) 
 // the format-6 view and published in dir, never in the root, and each journal
 // row names source, the file the copy was made from. verify runs first, on
 // the copy as it was written, with the definitions of its own format.
-func migrateStaged(dir, source string, verify func(*storage.MigrationStore, int) error) error {
+func migrateStaged(dir, source string, verify func(*storage.MigrationStore, int) error) (settings string, err error) {
 	if err := migrate.Validate(); err != nil {
-		return err
+		return "", err
 	}
-	return storage.WithMigrationStore(dir, migrate.Families(), false, func(store *storage.MigrationStore, format int) error {
+	return settings, storage.WithMigrationStore(dir, migrate.Families(), false, func(store *storage.MigrationStore, format int) error {
 		if err := verify(store, format); err != nil {
 			return err
 		}
@@ -426,7 +431,7 @@ func migrateStaged(dir, source string, verify func(*storage.MigrationStore, int)
 				if err != nil {
 					return err
 				}
-				options.AdminSettingsSHA256 = published.SHA256
+				options.AdminSettingsSHA256, settings = published.SHA256, published.SHA256
 			}
 			if _, err := store.Apply(step.From, step.To, source, step.Apply, options); err != nil {
 				return err
@@ -602,14 +607,15 @@ func (r *restoration) build(src restoreSource, candidate *restoreCandidate, orig
 	if err := restoreCheckpoint(restoreBearerStaged); err != nil {
 		return record, err
 	}
-	settings, err := platform.ReadOwnerFile(filepath.Join(stage, stageSettings))
-	if err != nil || ownerFileDigest(filepath.Join(stage, stageBearer)) != bytesDigest(bearer) {
+	// The staged settings are the verified source's, not whatever is there.
+	if candidate.settings == "" || ownerFileDigest(filepath.Join(stage, stageSettings)) != candidate.settings ||
+		ownerFileDigest(filepath.Join(stage, stageBearer)) != bytesDigest(bearer) {
 		return record, fault
 	}
 	return restoreRecord{
 		Snapshot: restoreSnapshot{Name: src.name, SHA256: src.manifest.SHA256, SettingsSHA256: src.settingsDigest()},
 		Original: original,
-		Stage:    restoreStage{Directory: candidate.stage, Store: resetHash, Settings: bytesDigest(settings), Bearer: bytesDigest(bearer)},
+		Stage:    restoreStage{Directory: candidate.stage, Store: resetHash, Settings: candidate.settings, Bearer: bytesDigest(bearer)},
 		Result: restoreOutcome{
 			Credentials: result.Credentials, RegistrationKeys: result.RegistrationKeys, Sessions: result.Sessions,
 			StalledWork: result.StalledWork, Alerts: result.Alerts, EpochFallback: input.LiveEpoch == 0,
@@ -620,10 +626,13 @@ func (r *restoration) build(src restoreSource, candidate *restoreCandidate, orig
 // previous opens the backup of the store that the restore replaces and reads
 // its identity epoch. A store at the current format is opened as it is. One
 // from before the current format is read with its own frozen format: a copy in
-// the stage is brought forward by the migration's steps and then opened. An
-// unreadable store gives no intents, and only the epoch its metadata still
-// shows, if any.
+// the stage is brought forward by the migration's steps and then opened. Only
+// bytes that are not a store (storage.UnreadableContent, or an empty file)
+// give no intents and the epoch the metadata still shows, if any. Every other
+// failure, such as a directory, a copy or a write that fails, aborts the
+// restore: a full disk must not drop the join intents or reuse an old epoch.
 func (r *restoration) previous(original restoreBackup, stage string) (*storage.Store, uint64, error) {
+	fault := contract.Refuse(contract.CodeInternalError)
 	path := filepath.Join(r.root, original.Backup)
 	state, err := inspectLiveMaintenanceDB(path, r.families)
 	if state.hash == "" {
@@ -632,7 +641,7 @@ func (r *restoration) previous(original restoreBackup, stage string) (*storage.S
 	}
 	if state.hash != original.SHA256 {
 		// The backup is not the store that was confirmed.
-		return nil, 0, contract.Refuse(contract.CodeInternalError)
+		return nil, 0, fault
 	}
 	if err == nil {
 		previous, hash, err := openMaintenanceDB(path, r.families, storage.Options{ReadOnly: true})
@@ -640,50 +649,59 @@ func (r *restoration) previous(original restoreBackup, stage string) (*storage.S
 			if previous != nil {
 				_ = previous.Close()
 			}
-			return nil, 0, contract.Refuse(contract.CodeInternalError)
+			return nil, 0, fault
 		}
 		return previous, state.identityEpoch, nil
 	}
-	if previous, epoch, ok := r.frozenPrevious(path, original.SHA256, filepath.Join(r.root, stage, "previous")); ok {
-		return previous, epoch, nil
+	if info, statErr := os.Lstat(path); statErr != nil {
+		return nil, 0, fault
+	} else if info.Size() == 0 {
+		return nil, 0, nil // An empty file holds no store.
 	}
-	return nil, state.identityEpoch, nil
+	if !storage.UnreadableContent(err) {
+		return nil, 0, fault
+	}
+	previous, epoch, err := r.frozenPrevious(path, original.SHA256, filepath.Join(r.root, stage, "previous"))
+	switch {
+	case err == nil:
+		return previous, epoch, nil
+	case storage.UnreadableContent(err):
+		return nil, state.identityEpoch, nil
+	}
+	return nil, 0, fault
 }
 
-// frozenPrevious migrates a private copy of an older store and opens it. Any
-// failure, a panic of the storage engine on damaged pages included, means the
-// store is unreadable.
-func (r *restoration) frozenPrevious(path, hash, dir string) (previous *storage.Store, epoch uint64, ok bool) {
-	defer func() {
-		if recover() != nil {
-			previous, epoch, ok = nil, 0, false
-		}
-	}()
+// frozenPrevious migrates a private copy of an older store and opens it. A
+// panic of the storage engine on damaged pages is reported as unreadable
+// content. Preparing the copy can only fail for reasons outside the store.
+func (r *restoration) frozenPrevious(path, hash, dir string) (previous *storage.Store, epoch uint64, err error) {
 	source, err := openMaintenanceSource(filepath.Dir(path), filepath.Base(path))
 	if err != nil {
-		return nil, 0, false
+		return nil, 0, err
 	}
 	defer source.Close()
-	if os.RemoveAll(dir) != nil || platform.CreateOwnerOnlyDir(dir) != nil {
-		return nil, 0, false
+	if err := errors.Join(os.RemoveAll(dir), platform.CreateOwnerOnlyDir(dir)); err != nil {
+		return nil, 0, err
 	}
 	copied := filepath.Join(dir, maintenanceDB)
 	if got, err := copyMaintenanceFile(source, copied); err != nil || got != hash {
-		return nil, 0, false
+		return nil, 0, errors.Join(err, os.ErrInvalid)
 	}
+	defer func() {
+		if recover() != nil {
+			previous, epoch, err = nil, 0, storage.ErrPinnedInspectionPanic
+		}
+	}()
 	keep := func(*storage.MigrationStore, int) error { return nil }
-	if migrateStaged(dir, path, keep) != nil {
-		return nil, 0, false
+	if _, err := migrateStaged(dir, path, keep); err != nil {
+		return nil, 0, err
 	}
 	state, err := inspectMaintenanceDB(copied, r.families, false)
 	if err != nil {
-		return nil, 0, false
+		return nil, 0, err
 	}
 	previous, _, err = openMaintenanceDB(copied, r.families, storage.Options{ReadOnly: true})
-	if err != nil {
-		return nil, 0, false
-	}
-	return previous, state.identityEpoch, true
+	return previous, state.identityEpoch, err
 }
 
 // stageDamaged reports whether a staged file that a replacement still needs
@@ -723,7 +741,9 @@ func (r *restoration) rebuild(old restoreRecord, confirm string) (restoreRecord,
 	if err != nil {
 		return old, err
 	}
-	if src.manifest.SHA256 != old.Snapshot.SHA256 {
+	if settings := src.settingsDigest(); src.manifest.SHA256 != old.Snapshot.SHA256 ||
+		(settings == nil) != (old.Snapshot.SettingsSHA256 == nil) || settings != nil && *settings != *old.Snapshot.SettingsSHA256 {
+		// Not the snapshot, or not the settings, that the record was confirmed with.
 		return old, snapshotMismatch("sha256")
 	}
 	candidate, err := r.stage(src)
@@ -737,21 +757,11 @@ func (r *restoration) rebuild(old restoreRecord, confirm string) (restoreRecord,
 			os.RemoveAll(filepath.Join(r.root, candidate.stage))
 		}
 	}()
-	var liveStore, liveSettings *string
-	if hash := liveStoreDigest(r.root); hash != "" {
-		liveStore = &hash
-	} else if _, err := os.Lstat(filepath.Join(r.root, maintenanceDB)); !errors.Is(err, fs.ErrNotExist) {
-		return old, contract.Refuse(contract.CodeInternalError)
-	}
-	settings, exists, err := readLiveSettings(r.root)
+	live, err := r.inspectLive()
 	if err != nil {
-		return old, contract.Refuse(contract.CodeInternalError)
+		return old, err
 	}
-	if exists {
-		digest := bytesDigest(settings)
-		liveSettings = &digest
-	}
-	expected := restoreConfirmation(src.manifest.SHA256, src.settingsDigest(), liveStore, liveSettings)
+	expected := restoreConfirmation(src.manifest.SHA256, src.settingsDigest(), live.storeDigest, live.settingsHash)
 	if confirm != expected {
 		return old, contract.Refuse(contract.CodeConfirmationRequired).
 			WithData(map[string]string{"expected_digest": expected})
@@ -831,6 +841,12 @@ func (r *restoration) finish(record restoreRecord) (contract.Result, error) {
 		if _, _, pending, readErr := readRestoreRecord(r.root); pending || readErr != nil {
 			return contract.Result{}, err
 		}
+		// Out of view is not durable: a record that came back after a power
+		// cut would stand beside a bus that has taken new writes. Sync again,
+		// and keep the stage for that record if this fails too.
+		if err := syncRestoreRoot(r.root); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	if err := restoreCheckpoint(restoreRecordCleared); err != nil {
 		return contract.Result{}, err
@@ -870,42 +886,40 @@ func (r *restoration) preserveStore(record restoreRecord, found string) error {
 			return nil
 		}
 	}
-	_, err := backupMaintenanceDB(r.root, maintenanceState{hash: found}, platform.SystemClock{}.Now())
+	// The backup's name states the generation of the store it holds, when
+	// the store can be read; an unreadable one is kept under generation 0.
+	state, _ := inspectLiveMaintenanceDB(filepath.Join(r.root, maintenanceDB), r.families)
+	if state.hash != found {
+		state = maintenanceState{hash: found}
+	}
+	_, err := backupMaintenanceDB(r.root, state, platform.SystemClock{}.Now())
 	return err
 }
 
 // replaceSettings makes the live settings the staged bytes without losing a
 // file an admin may have edited. An editor takes no lock, so the file can
-// change at any time before this step, days after the confirmation if the
-// restore was interrupted. The confirmed original, whose backup the record
-// names, is replaced in place. Any other file is first moved to a new name,
-// never over an existing one, and never deleted.
+// change at any moment. The live file is therefore never written over: it is
+// moved to a new name, whatever it holds at that moment, and the staged file
+// is created where no file is. A save that lands between the two is moved
+// aside in turn.
 func (r *restoration) replaceSettings(record restoreRecord) error {
 	fault := contract.Refuse(contract.CodeInternalError)
 	path := adminsettings.Path(r.root)
 	staged, err := platform.ReadOwnerFile(filepath.Join(r.root, record.Stage.Directory, stageSettings))
-	for range 3 {
+	for range 4 {
 		if ownerFileDigest(path) == record.Stage.Settings {
 			return nil
 		}
 		if err != nil || bytesDigest(staged) != record.Stage.Settings {
 			return fault
 		}
-		found, exists, err := readLiveSettings(r.root)
-		if err != nil {
-			return fault
+		if err := moveSettingsAside(r.root); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
 		}
-		if !exists {
-			if err := adminsettings.Create(r.root, staged); !errors.Is(err, fs.ErrExist) {
-				return err
-			}
-			continue
+		if err := restoreCheckpoint(restoreSettingsAside); err != nil {
+			return err
 		}
-		if original := record.Original.Settings; original != nil && original.SHA256 == bytesDigest(found) &&
-			ownerFileDigest(filepath.Join(r.root, original.Backup)) == original.SHA256 {
-			return adminsettings.Replace(r.root, staged)
-		}
-		if err := moveSettingsAside(r.root); err != nil {
+		if err := adminsettings.Create(r.root, staged); !errors.Is(err, fs.ErrExist) {
 			return err
 		}
 	}

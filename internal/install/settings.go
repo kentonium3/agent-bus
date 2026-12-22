@@ -138,7 +138,7 @@ func settingsInit(ctx context.Context, options map[string]string, _ io.Reader) (
 		return contract.Result{}, err
 	}
 	// An unfinished restore comes before the file and the store's format.
-	if err := refusePendingRestore(root, commandRoot(options["root"], root)); err != nil {
+	if err := refusePendingRestore(root, commandRoot(options["root"], root), true); err != nil {
 		return contract.Result{}, err
 	}
 	path := adminsettings.Path(root)

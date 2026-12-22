@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"go.etcd.io/bbolt"
 )
@@ -36,6 +37,17 @@ func OpenPinned(path string, families []Family, opts Options) (*Store, string, e
 
 // ErrPinnedInspectionPanic reports a panic while inspecting a damaged database.
 var ErrPinnedInspectionPanic = errors.New("live database inspection panicked")
+
+// UnreadableContent reports whether err says that a file's bytes are not a
+// store this build can read: the engine rejects or panics on them, a record
+// fails its shape, or the format is not the current one. Any other error,
+// such as a failed open, copy or write, says nothing about the content.
+func UnreadableContent(err error) bool {
+	var refusal *contract.Refusal
+	return errors.Is(err, ErrPinnedInspectionPanic) || errors.Is(err, bbolt.ErrInvalid) ||
+		errors.Is(err, bbolt.ErrVersionMismatch) || errors.Is(err, bbolt.ErrChecksum) ||
+		errors.As(err, &refusal) && (refusal.Code == contract.CodeRecordCorrupt || refusal.Code == contract.CodeMigrationRequired)
+}
 
 // InspectPinned reads the metadata and strictly validates the same pinned file.
 // The digest and validated metadata, when available, survive a later failure.

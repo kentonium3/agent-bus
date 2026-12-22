@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/service"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/migrate"
 	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
@@ -403,6 +405,24 @@ func TestRestoreDamagedStage(t *testing.T) {
 		})
 	}
 
+	// The digests decide whether a staged file is still needed. The live
+	// store already is the recorded one, so its staged copy is not needed: the
+	// rerun finishes the set without asking and without a second reset. The
+	// other side, a missing staged file whose live file does not match, is
+	// the rows above.
+	t.Run("store replaced, staged store gone", func(t *testing.T) {
+		f := recoveryFixture(t)
+		crashRestore(t, f, expectedConfirmation(f, readLive(t, f.root).store), restoreDatabasePublished)
+		maintenanceOK(t, os.Remove(stagePath(t, f, stageStore)))
+		crashed := readLive(t, f.root)
+		_, reset, err := runRestore(t, f, "")
+		maintenanceOK(t, err)
+		if reset.runs != 0 || !bytes.Equal(readLive(t, f.root).store, crashed.store) {
+			t.Fatal("finishing with the live store in place reset or replaced it")
+		}
+		requireRestored(t, f, 2)
+	})
+
 	// With all three live files in place the stage is no longer needed: a
 	// rerun only verifies and clears, and asks for nothing.
 	t.Run("all replaced, stage gone", func(t *testing.T) {
@@ -487,6 +507,25 @@ func TestRestoreRecordWriteAndClearFailures(t *testing.T) {
 			t.Fatal("clearing the record reset or replaced something")
 		}
 		requireRestored(t, f, 2)
+	})
+	// Risk: the record's name is gone from view but its removal is not
+	// durable. After a power cut the record could come back beside a bus that
+	// has taken new writes. The directory is synced again; if that fails too,
+	// the restore reports the error and keeps the stage.
+	t.Run("record cleared, removal not durable", func(t *testing.T) {
+		f := recoveryFixture(t)
+		sync := syncRestoreRoot
+		t.Cleanup(func() { syncRestoreRoot = sync })
+		clearRestoreRecord = func(root string) error { return errors.Join(clearRecord(root), failure) }
+		syncRestoreRoot = func(string) error { return failure }
+		_, _, err := runRestore(t, f, expectedConfirmation(f, readLive(t, f.root).store))
+		clearRestoreRecord, syncRestoreRoot = clearRecord, sync
+		if !errors.Is(err, failure) {
+			t.Fatalf("restore = %v, want the failure of the directory sync", err)
+		}
+		if left := restoreLeftovers(t, f.root); len(left) != 1 || !strings.HasPrefix(left[0], restoreStagePrefix) {
+			t.Fatalf("left in the root: %v, want only the stage", left)
+		}
 	})
 	// A crash after the record is removed and before the stage is discarded:
 	// nothing is pending, the bus starts, and the next restore removes the stage.
@@ -675,8 +714,9 @@ func TestRestoreKeepsASettingsFileEditedAfterTheConfirmation(t *testing.T) {
 		maintenanceOK(t, err)
 		var found [][]byte
 		for _, name := range names {
-			requireOwners(t, name)
-			found = append(found, snapshot(t, name).data)
+			raw, err := os.ReadFile(name) // A file that was moved aside keeps its mode.
+			maintenanceOK(t, err)
+			found = append(found, raw)
 		}
 		return found
 	}
@@ -696,7 +736,7 @@ func TestRestoreKeepsASettingsFileEditedAfterTheConfirmation(t *testing.T) {
 		requireRestored(t, f, 2)
 	})
 	// An editor that saves by replacing the file can leave a wider mode. The
-	// bytes are the confirmed ones, which the backup holds: replaced in place.
+	// file is read for the confirmation all the same, and moved aside as it is.
 	t.Run("wider mode", func(t *testing.T) {
 		if runtime.GOOS == "windows" {
 			t.Skip("POSIX mode")
@@ -706,8 +746,8 @@ func TestRestoreKeepsASettingsFileEditedAfterTheConfirmation(t *testing.T) {
 		maintenanceOK(t, os.Chmod(adminsettings.Path(f.root), 0644))
 		_, _, err := runRestore(t, f, expectedConfirmation(f, before.store))
 		maintenanceOK(t, err)
-		if found := backups(t, f.root); len(found) != 1 || !holds(found, before.settings) {
-			t.Fatalf("%d settings backups, want only the confirmed file", len(found))
+		if found := backups(t, f.root); len(found) != 2 || !bytes.Equal(found[0], before.settings) || !bytes.Equal(found[1], before.settings) {
+			t.Fatalf("%d settings backups, want the backup and the file that was moved aside", len(found))
 		}
 		requireRestored(t, f, 2)
 	})
@@ -853,4 +893,182 @@ func TestRestoreReadsAPreCutoverLiveStoreWithItsOwnFormat(t *testing.T) {
 		t.Fatalf("restore over a pre-cutover store answered %v", data)
 	}
 	requireRestored(t, f, liveEpoch+1)
+}
+
+// Risk (review round 1, item 1): an admin saves the settings file between the
+// restore's look at it and its replacement, and the save is overwritten with
+// no copy left. The live file is never replaced in place: it is moved to a new
+// name, whatever it holds at that moment, and the staged file is created. A
+// save that lands between the two is moved aside in turn.
+func TestRestoreNeverReplacesSettingsInPlace(t *testing.T) {
+	f := recoveryFixture(t)
+	before := readLive(t, f.root)
+	var edited []byte
+	restoreCheckpoint = func(step int) error {
+		if step == restoreSettingsAside && edited == nil {
+			edited = writeLiveSettings(t, f.root, 900)
+		}
+		return nil
+	}
+	t.Cleanup(func() { restoreCheckpoint = func(int) error { return nil } })
+	_, _, err := runRestore(t, f, expectedConfirmation(f, before.store))
+	maintenanceOK(t, err)
+	names, err := filepath.Glob(filepath.Join(f.root, settingsBackupPrefix+"*"))
+	maintenanceOK(t, err)
+	kept := func(want []byte) bool {
+		return slices.ContainsFunc(names, func(name string) bool { return bytes.Equal(snapshot(t, name).data, want) })
+	}
+	if edited == nil || !kept(edited) || !kept(before.settings) {
+		t.Fatalf("%d settings backups: the confirmed file or the save made during the replacement is lost", len(names))
+	}
+	requireRestored(t, f, 2)
+}
+
+// Risk (item 2): a rebuild stages settings other than the ones the record
+// was confirmed with. The snapshot's settings digest must equal the record's.
+func TestRestoreRebuildKeepsTheRecordedSettingsDigest(t *testing.T) {
+	f := recoveryFixture(t)
+	crashRestore(t, f, expectedConfirmation(f, readLive(t, f.root).store), restoreRecorded)
+	record, _, _, err := readRestoreRecord(f.root)
+	maintenanceOK(t, err)
+	maintenanceOK(t, os.RemoveAll(filepath.Join(f.root, record.Stage.Directory)))
+	// The manifest reader refuses a manifest whose settings do not fit the
+	// snapshot's name, so the two can only differ through the record.
+	other := strings.Repeat("cd", 32)
+	record.Snapshot.SettingsSHA256 = &other
+	maintenanceOK(t, publishRestoreRecord(f.root, record))
+	crashed := readLive(t, f.root)
+	_, reset, err := runRestore(t, f, expectedConfirmation(f, crashed.store))
+	requireRefusal(t, err, contract.CodeRecordCorrupt, map[string]string{"role": "snapshot", "member": "sha256"})
+	if reset.runs != 0 || !reflect.DeepEqual(readLive(t, f.root), crashed) {
+		t.Fatal("a refused rebuild reset a store or changed a live file")
+	}
+}
+
+// Risk (item 4): the original store cannot be prepared for reading, for
+// example on a full disk, and the restore treats it as unreadable. The reset
+// would then start from the snapshot's epoch and cancel no join intent, so an
+// old credential or join could be valid again. Only bytes that are not a store
+// count as unreadable. Anything else aborts and changes nothing.
+func TestRestoreAbortsWhenTheOriginalCannotBePrepared(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("fixture requires POSIX permission bits that bind the user")
+	}
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	old, stamp := format6Root(t)
+	root := maintenanceRoot(t, migrate.Families(), stamp.Hat, stamp.BusOrigin)
+	f := takeRestoreFixture(t, root, root)
+	raw := snapshot(t, filepath.Join(old, maintenanceDB)).data
+	maintenanceOK(t, platform.WriteAtomic(f.live(), raw, 0600))
+	maintenanceOK(t, os.Remove(adminsettings.Path(root)))
+	restoreCheckpoint = func(step int) error {
+		if step != restoreBackedUp {
+			return nil
+		}
+		// No directory for the private copy of the original can be created.
+		stages, err := filepath.Glob(filepath.Join(root, restoreStagePrefix+"*"))
+		if err != nil || len(stages) != 1 {
+			t.Fatalf("stages = %v", stages)
+		}
+		t.Cleanup(func() { _ = os.Chmod(stages[0], 0700) })
+		return os.Chmod(stages[0], 0500)
+	}
+	t.Cleanup(func() { restoreCheckpoint = func(int) error { return nil } })
+	bearer := snapshot(t, filepath.Join(root, operatorBearer))
+	_, reset, err := runRestore(t, f, expectedConfirmation(f, raw))
+	if err == nil || reset.runs != 0 {
+		t.Fatalf("restore = %v after %d resets, want an error before any reset", err, reset.runs)
+	}
+	if _, _, pending, _ := readRestoreRecord(root); pending || !bytes.Equal(snapshot(t, f.live()).data, raw) {
+		t.Fatal("an aborted restore published a record or changed the live store")
+	}
+	requireUnchanged(t, filepath.Join(root, operatorBearer), bearer)
+}
+
+// Risk (item 5): a command runs beside an unfinished restore because the root
+// lock is taken, by a controller that is starting and will refuse, or by a
+// service that keeps restarting. A held lock is not proof that no restore is
+// pending: the record is read without the lock, and the lock is not taken from
+// a starting controller.
+func TestPendingRestoreIsSeenWhenTheLockIsHeld(t *testing.T) {
+	t.Run("settings init", func(t *testing.T) {
+		root := maintenanceRoot(t, migrate.Families(), "example-hat", testOrigin)
+		name := plantRestoreRecord(t, root)
+		unlock, err := storage.LockRoot(root)
+		maintenanceOK(t, err)
+		defer func() { maintenanceOK(t, unlock()) }()
+		_, err = settingsInit(t.Context(), map[string]string{"root": root}, nil)
+		requireBlocked(t, root, name, err)
+	})
+	t.Run("start of a service that is activating", func(t *testing.T) {
+		f := newControllerFixture(t, true)
+		maintenanceOK(t, writeServiceRun(f.bus, servicePriorRun))
+		f.start = f.startRun(t, serviceNextRun)
+		_, err := controllerStart(t.Context(), f.opts, nil) // The service is registered and has run.
+		maintenanceOK(t, err)
+		name := plantRestoreRecord(t, f.bus)
+		f.state, f.enabled = service.Activating, true // The fixture's controller holds the root lock.
+		f.mutations = nil
+		_, err = controllerStart(t.Context(), f.opts, nil)
+		requireBlocked(t, f.bus, name, err)
+		if len(f.mutations) != 0 {
+			t.Fatalf("a refused start changed the service: %v", f.mutations)
+		}
+		// The lock still belongs to its holder: the check did not wait for it or take it.
+		if _, err := storage.LockRoot(f.bus); !errors.Is(err, storage.ErrServerRunning) {
+			t.Fatalf("lock = %v, want it still held", err)
+		}
+	})
+}
+
+// Risk (item 6): the cleanup of abandoned stages deletes a folder an admin
+// made, because its name starts like a stage. Only a real directory whose
+// name has the generated form is a stage.
+func TestRestoreLeavesFoldersThatAreNotItsStages(t *testing.T) {
+	f := recoveryFixture(t)
+	folder := filepath.Join(f.root, restoreStagePrefix+"backup")
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(folder))
+	maintenanceOK(t, platform.WriteAtomic(filepath.Join(folder, "kept"), []byte("kept"), 0600))
+	file := filepath.Join(f.root, restoreStagePrefix+strings.Repeat("A", 26))
+	maintenanceOK(t, platform.WriteAtomic(file, []byte("kept"), 0600))
+	abandoned := filepath.Join(f.root, restoreStagePrefix+strings.Repeat("B", 26))
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(abandoned))
+	_, _, err := runRestore(t, f, expectedConfirmation(f, readLive(t, f.root).store))
+	maintenanceOK(t, err)
+	if _, err := os.Lstat(filepath.Join(folder, "kept")); err != nil {
+		t.Fatalf("the restore removed a folder that is not a stage: %v", err)
+	}
+	if _, err := os.Lstat(file); err != nil {
+		t.Fatalf("the restore removed a file with a stage's name: %v", err)
+	}
+	if _, err := os.Lstat(abandoned); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("an abandoned stage was kept")
+	}
+}
+
+// Risk (item 9): a store the restore did not confirm, such as one that
+// install rollback put in place while the restore was unfinished, is backed
+// up under generation 0 and cannot be told from other backups. The backup
+// states the generation of the store it holds.
+func TestRestoreBacksUpAnUnconfirmedStoreUnderItsGeneration(t *testing.T) {
+	f := recoveryFixture(t)
+	crashRestore(t, f, expectedConfirmation(f, readLive(t, f.root).store), restoreRecorded)
+	// Another valid store, at a generation of its own.
+	const generation = 41
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	maintenanceOK(t, err)
+	scratch := filepath.Join(parent, "other")
+	maintenanceOK(t, platform.CreateOwnerOnlyDir(scratch))
+	maintenanceOK(t, platform.WriteAtomic(filepath.Join(scratch, maintenanceDB), snapshot(t, f.db()).data, 0600))
+	editApplyStoreMeta(t, scratch, func(meta *storage.Meta) { meta.Generation = generation })
+	other := snapshot(t, filepath.Join(scratch, maintenanceDB)).data
+	maintenanceOK(t, platform.WriteAtomic(f.live(), other, 0600))
+	_, _, err = runRestore(t, f, "")
+	maintenanceOK(t, err)
+	names, err := filepath.Glob(filepath.Join(f.root, fmt.Sprintf("%s.replaced-%d-*", maintenanceDB, generation)))
+	maintenanceOK(t, err)
+	if !slices.ContainsFunc(names, func(name string) bool { return bytes.Equal(snapshot(t, name).data, other) }) {
+		t.Fatalf("no backup of the unconfirmed store under generation %d", generation)
+	}
+	requireRestored(t, f, 2)
 }

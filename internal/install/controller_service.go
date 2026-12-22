@@ -246,12 +246,16 @@ func launchController(ctx context.Context, m service.Manager, unit service.Unit,
 	var result contract.Result
 	var err error
 	deadline, _ := ctx.Deadline()
-	if !serviceRunning(state) {
-		// An unfinished restore comes before every check of the store or the
-		// settings: the controller would refuse to run on a mixed set.
-		if err := refusePendingRestore(unit.BusRoot, commandRoot(givenRoot, unit.BusRoot)); err != nil {
+	// An unfinished restore comes before every check of the store or the
+	// settings: the controller would refuse to run on a mixed set. A service
+	// that is activating may be one that keeps failing on it; the root lock is
+	// left to that controller. An active controller has no unfinished restore.
+	if state != service.Active {
+		if err := refusePendingRestore(unit.BusRoot, commandRoot(givenRoot, unit.BusRoot), !serviceRunning(state)); err != nil {
 			return result, err
 		}
+	}
+	if !serviceRunning(state) {
 		if err := probeServiceStore(unit.BusRoot); err != nil {
 			return result, err
 		}

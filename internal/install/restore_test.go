@@ -809,7 +809,10 @@ func TestRestoreResetErrorSecrecy(t *testing.T) {
 }
 
 func TestRestoreRefusesChangedPublicationBytes(t *testing.T) {
-	for _, checkpoint := range []int{4, 5} {
+	// Risk: bytes that changed in the stage after they were verified are
+	// recorded as the restore's own and published. The store is tampered with
+	// at 4 and 5, the settings at 6: each digest comes from its verified source.
+	for _, checkpoint := range []int{4, 5, restoreBearerStaged} {
 		t.Run(strconv.Itoa(checkpoint), func(t *testing.T) {
 			f := newRestoreFixture(t)
 			before := snapshot(t, f.live())
@@ -824,6 +827,9 @@ func TestRestoreRefusesChangedPublicationBytes(t *testing.T) {
 					t.Fatalf("stages = %v", stages)
 				}
 				path := filepath.Join(stages[0], stageStore)
+				if step == restoreBearerStaged {
+					return platform.WriteAtomic(filepath.Join(stages[0], stageSettings), writeLiveSettings(t, t.TempDir(), 900), 0600)
+				}
 				if step == 4 {
 					return platform.WriteAtomic(path, snapshot(t, f.db()).data, 0600)
 				}

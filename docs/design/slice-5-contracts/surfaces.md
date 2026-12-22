@@ -332,9 +332,13 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
    From format 7 the `admin-settings-<sha256>.json` file its manifest names belongs to it too.
    Pick by generation and `taken_at` in the manifest.
    `agent-bus controller restore --root R --snapshot <name>`: the refusal `confirmation_required` returns the
-   `expected_digest`; re-run with `--confirm <digest>`. Any refusal leaves `store.db` unchanged. If the command
-   is interrupted, re-run the same restore; it completes (if `store.db` was already replaced, it asks for
-   a new `--confirm` digest).
+   `expected_digest`; re-run with `--confirm <digest>`. Any refusal leaves `store.db` unchanged. The restore
+   replaces `store.db`, `admin-settings.json` and `operator.bearer` as one set; the settings are the
+   snapshot's, and the file that was there is kept as `admin-settings.json.replaced-<time>`. If the command
+   is interrupted, re-run the same restore: it finishes the recorded restore and needs no new `--confirm`.
+   Until then `controller run`, `controller start`, `controller migrate`, `controller compact` and
+   `controller settings init` refuse and name that command. Only when a staged file that the restore still
+   needs is damaged does the re-run answer `confirmation_required` again; re-run with the new digest.
 3. Start the server (`agent-bus controller run --root R`).
 4. Re-provision the operator: re-run `agent-bus install configure` with the same `--origin`, `--hat`,
    `--machine` and `--trust-root-file` as the original install, plus `--operator-bearer-file R/operator.bearer`

@@ -9,7 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
+	"regexp"
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -144,23 +144,37 @@ var clearRestoreRecord = func(root string) error {
 	return dir.RemoveDurably(restoreRecordFile)
 }
 
+// syncRestoreRoot makes the root directory's entries durable.
+var syncRestoreRoot = func(root string) error {
+	dir, err := platform.OpenPublicationDir(root)
+	if err != nil {
+		return err
+	}
+	return errors.Join(dir.Sync(), dir.Close())
+}
+
 // newRestoreStage creates an empty owner-only stage directory in root.
 func newRestoreStage(root string) (string, error) {
 	name := restoreStagePrefix + rand.Text()
 	return name, platform.CreateOwnerOnlyDir(filepath.Join(root, name))
 }
 
+// restoreStageName is the generated form of a stage's name, as the record's
+// schema states it.
+var restoreStageName = regexp.MustCompile(`^restore\.stage-[A-Z2-7]{26,64}$`)
+
 // discardRestoreStages removes every stage directory of root but keep. A
 // stage that no record names was never in force: its restore did not get as
-// far as the record, or the record was replaced or cleared. Nothing else in
-// the root has this name, and no stage holds a file an admin edits.
+// far as the record, or the record was replaced or cleared. Only a real
+// directory whose name has the generated form is a stage; anything else with
+// a similar name is somebody's and stays.
 func discardRestoreStages(root, keep string) error {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return err
 	}
 	for _, entry := range entries {
-		if name := entry.Name(); strings.HasPrefix(name, restoreStagePrefix) && name != keep {
+		if name := entry.Name(); entry.Type().IsDir() && restoreStageName.MatchString(name) && name != keep {
 			if err := os.RemoveAll(filepath.Join(root, name)); err != nil {
 				return err
 			}
@@ -189,19 +203,19 @@ func pendingRestoreRefusal(err error, given string) error {
 }
 
 // refusePendingRestore refuses a command that an unfinished restore blocks
-// (AD-7). It looks under the root lock, and before the caller reads the
-// store's format, the store or the settings. A root whose lock a controller
-// holds has no restore pending: no controller starts while one is. A root
-// without a lock file never held a store or a restore, and none is created.
-func refusePendingRestore(root, given string) error {
-	if _, err := os.Lstat(filepath.Join(root, platform.StoreLockFile)); err != nil {
-		return nil
+// (AD-7), before the caller reads the store's format, the store or the
+// settings. It looks under the root lock when it can have it. A lock that is
+// held proves nothing: a controller that is starting, or a service that keeps
+// restarting, holds it for a moment beside an unfinished restore. The record
+// is then read without the lock; a running controller has none. With lock
+// false the lock is not asked for at all, so a starting controller never
+// finds it taken by this check. A root without a lock file gets none.
+func refusePendingRestore(root, given string, lock bool) error {
+	if _, err := os.Lstat(filepath.Join(root, platform.StoreLockFile)); err == nil && lock {
+		if unlock, err := storage.LockRoot(root); err == nil {
+			defer unlock()
+		}
 	}
-	unlock, err := storage.LockRoot(root)
-	if err != nil {
-		return nil
-	}
-	defer unlock()
 	return pendingRestoreRefusal(storage.PendingRestore(root), given)
 }
 
