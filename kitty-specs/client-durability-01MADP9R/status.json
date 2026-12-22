@@ -124,7 +124,7 @@
     },
     "WP04": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -137,6 +137,7 @@
         "T016 to T022 done, test first. go test ./... passes on Linux; Windows and macOS not run for this package yet."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/client-durability-01MADP9R/tasks/WP04-discard-and-enrolment/review-cycle-1.md",
         "reference": "review-cycle://client-durability-01MADP9R/WP04-discard-and-enrolment/review-cycle-1.md",
@@ -144,16 +145,16 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 979308,
-      "shell_pid_created_at": "1797914549.04",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done",
-        "T021": "done",
-        "T022": "done"
+        "T016": "planned",
+        "T017": "planned",
+        "T018": "planned",
+        "T019": "planned",
+        "T020": "planned",
+        "T021": "planned",
+        "T022": "planned"
       }
     }
   }
