@@ -1878,7 +1878,7 @@ func applyFrozenSettingsReports(id string, vector map[string]any) {
 		report(1, digest)
 	}
 	for _, site := range sliceFiveFamilySteps {
-		if site.id != id || id == "cmp-ok" || id == "snap-ok" {
+		if site.id != id {
 			continue
 		}
 		members := map[string]any{"admin_settings": file("schema_version", json.Number("1"))}

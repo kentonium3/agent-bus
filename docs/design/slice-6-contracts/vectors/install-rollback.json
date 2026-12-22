@@ -1021,10 +1021,10 @@
           }
         },
         {
-          "harness": {"action": "store_record_replace_member", "args": {"bucket": "storage", "family": "meta", "key": ["meta"], "member": "generation", "expect": 5, "value": 6}}
+          "harness": {"action": "store_record_replace_member", "args": {"bucket": "storage", "family": "meta", "key": ["meta"], "member": "generation", "expect": 6, "value": 7}}
         },
         {
-          "harness": {"action": "store_stamp", "args": {"root": "/example/path", "into": "written", "expect": {"format": 7, "generation": 6}}},
+          "harness": {"action": "store_stamp", "args": {"root": "/example/path", "into": "written", "expect": {"format": 7, "generation": 7}}},
           "subst": {"/harness/args/root": "root"}
         },
         {
