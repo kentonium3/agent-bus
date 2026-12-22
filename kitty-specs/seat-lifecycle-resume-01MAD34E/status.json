@@ -110,7 +110,8 @@
       "last_transition_at": "2026-12-22T03:11:27.350360+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "- 2026-12-22T03:11:21Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2467520 – Implemented c7d251f8 (63 paths). Step 4->5 adds away_since, away_episode 0, retirement, returned_at; every format-4 retired row becomes deliberate (A-5), updated_at/retire_deadline fill only 'at'. format5 = widen(format4, format5Changes). D-1/D-7 flips (const 5, four members and away counter required). Out-of-map: live alert/commitment/message shapes, retirement in session view, WP02 follow-ups 13-15 (slice-6: 412 pins 4->5, 6 future pins 5->6), gate pins, buildgate caps (contract +17, storage +122, membership +14, manager +21, status +1), hand-written fixtures. 14 WP03 markers removed. Known limitation: a gone session removed before its deadline gets retirement.at later than the removal."
+        "- 2026-12-22T03:11:21Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2467520 – Implemented c7d251f8 (63 paths). Step 4->5 adds away_since, away_episode 0, retirement, returned_at; every format-4 retired row becomes deliberate (A-5), updated_at/retire_deadline fill only 'at'. format5 = widen(format4, format5Changes). D-1/D-7 flips (const 5, four members and away counter required). Out-of-map: live alert/commitment/message shapes, retirement in session view, WP02 follow-ups 13-15 (slice-6: 412 pins 4->5, 6 future pins 5->6), gate pins, buildgate caps (contract +17, storage +122, membership +14, manager +21, status +1), hand-written fixtures. 14 WP03 markers removed. Known limitation: a gone session removed before its deadline gets retirement.at later than the removal.",
+        "Ready: c7d251f8"
       ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
