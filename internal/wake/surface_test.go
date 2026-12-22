@@ -2,8 +2,11 @@ package wake
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -118,8 +121,7 @@ func everydaySurfaces(t *testing.T) []surface {
 		t.Fatal("no MCP tool is advertised")
 	}
 	for _, tool := range advertisedTools {
-		surfaces = append(surfaces, surface{"mcp tool", "MCP tool " + tool.Name,
-			tool.Name + "\n" + tool.Operation + "\n" + tool.Description + "\n" + string(tool.InputSchema) + "\n" + string(tool.OutputSchema)})
+		surfaces = append(surfaces, toolSurface(t, tool))
 	}
 	for _, s := range surfaces {
 		if strings.TrimSpace(s.text) == "" {
@@ -127,6 +129,39 @@ func everydaySurfaces(t *testing.T) []surface {
 		}
 	}
 	return surfaces
+}
+
+// toolSurface is the text an MCP client gets for one tool: its name and
+// description, and every member name and string value of the two schemas it
+// advertises, decoded as the client decodes them and one to a line. Every
+// real tool and every planted one goes through it.
+func toolSurface(t *testing.T, tool toolDescriptor) surface {
+	t.Helper()
+	text := []string{tool.Name, tool.Operation, tool.Description}
+	var collect func(value any)
+	collect = func(value any) {
+		switch v := value.(type) {
+		case string:
+			text = append(text, v)
+		case []any:
+			for _, item := range v {
+				collect(item)
+			}
+		case map[string]any:
+			for _, key := range slices.Sorted(maps.Keys(v)) {
+				text = append(text, key)
+				collect(v[key])
+			}
+		}
+	}
+	for _, schema := range []json.RawMessage{tool.InputSchema, tool.OutputSchema} {
+		var decoded any
+		if err := json.Unmarshal(schema, &decoded); err != nil {
+			t.Fatalf("MCP tool %s: %v", tool.Name, err)
+		}
+		collect(decoded)
+	}
+	return surface{"mcp tool", "MCP tool " + tool.Name, strings.Join(text, "\n")}
 }
 
 // names reports whether text holds name as whole words in order. Words are
@@ -240,28 +275,56 @@ func TestEverydaySurfaceTestCatchesPlantedNames(t *testing.T) {
 	if got, want := surfaceViolations(forbidden, planted), []string{"hosted attach usage names retirement_seconds"}; !slices.Equal(got, want) {
 		t.Errorf("a setting planted in the hosted attach usage reported %q, want %q", got, want)
 	}
-	// A setting name inside a schema an MCP tool advertises fails as well: as
-	// a property, and in the envelope every tool's output bundles.
+	// A name inside what an MCP tool advertises fails as well. Each planted
+	// descriptor goes through the collector the real tools use, so the cases
+	// fail if that collector stops reading a description or either schema.
+	// The client decodes the schemas, so a command written with a tab between
+	// its words, which JSON carries as an escape, is two words to it.
 	for _, tool := range advertisedTools {
-		for _, plant := range []struct{ schema, from, to string }{
-			{"input", `"properties":{`, `"properties":{"lead_absent_seconds":{"type":"integer"},`},
-			{"output", `"Result envelope, version 1"`, `"Result envelope, version 1","floors":{"$ref":"#/$defs/program_floors"}`},
+		if base := surfaceViolations(forbidden, []surface{toolSurface(t, tool)}); len(base) != 0 {
+			t.Fatalf("MCP tool %s already reports %q", tool.Name, base)
+		}
+		var input, output map[string]any
+		if err := errors.Join(json.Unmarshal(tool.InputSchema, &input), json.Unmarshal(tool.OutputSchema, &output)); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(toolSurface(t, tool).text, "\nResult envelope, version 1\n") {
+			t.Errorf("MCP tool %s: the output schema does not bundle the envelope", tool.Name)
+		}
+		encode := func(schema map[string]any, plant func(map[string]any)) json.RawMessage {
+			changed := maps.Clone(schema)
+			plant(changed)
+			raw, err := json.Marshal(changed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		for _, tc := range []struct {
+			name, caught string
+			plant        func(*toolDescriptor)
+		}{
+			{"description", "controller migrate", func(d *toolDescriptor) { d.Description += " Then run controller migrate." }},
+			{"input schema property", "lead_absent_seconds", func(d *toolDescriptor) {
+				d.InputSchema = encode(input, func(s map[string]any) {
+					s["properties"] = map[string]any{"lead_absent_seconds": map[string]any{"type": "integer"}}
+				})
+			}},
+			{"input schema text with a tab", "controller migrate", func(d *toolDescriptor) {
+				d.InputSchema = encode(input, func(s map[string]any) { s["description"] = "Use controller\tmigrate." })
+			}},
+			{"output schema member", "program_floors", func(d *toolDescriptor) {
+				d.OutputSchema = encode(output, func(s map[string]any) { s["floors"] = map[string]any{"$ref": "#/$defs/program_floors"} })
+			}},
+			{"output schema text with a tab", "identity issue", func(d *toolDescriptor) {
+				d.OutputSchema = encode(output, func(s map[string]any) { s["$comment"] = "See identity\tissue." })
+			}},
 		} {
-			schema := string(tool.InputSchema)
-			if plant.schema == "output" {
-				schema = string(tool.OutputSchema)
-			}
-			changed := strings.Replace(schema, plant.from, plant.to, 1)
-			want := 1
-			if changed == schema {
-				// A tool with no input property has nowhere to plant one.
-				if plant.schema == "output" {
-					t.Errorf("MCP tool %s: the output schema does not bundle the envelope", tool.Name)
-				}
-				continue
-			}
-			if got := surfaceViolations(forbidden, []surface{{"mcp tool", "planted", changed}}); len(got) != want {
-				t.Errorf("MCP tool %s: a setting planted in the %s schema reported %q", tool.Name, plant.schema, got)
+			planted := tool
+			tc.plant(&planted)
+			want := []string{"MCP tool " + tool.Name + " names " + tc.caught}
+			if got := surfaceViolations(forbidden, []surface{toolSurface(t, planted)}); !slices.Equal(got, want) {
+				t.Errorf("MCP tool %s: a name planted in the %s reported %q, want %q", tool.Name, tc.name, got, want)
 			}
 		}
 	}
