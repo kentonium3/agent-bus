@@ -21,7 +21,6 @@ const (
 	menuJoinCommand    = readPolicyCommand + " --from-intent %s"
 	approveCommand     = "agent-bus project configure --project %s --approve-intent %s --role %s"
 	acknowledgeCommand = "agent-bus governance acknowledge --conversation %s --intent %s --digest %s"
-	leaveCommand       = "agent-bus session leave --conversation %s"
 	holdersCommand     = "agent-bus session status --project %s"
 	fullRoleMessage    = "All slots for %s in %s are held (%d of %d). The limit is an admin setting."
 )

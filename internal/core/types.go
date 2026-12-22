@@ -268,11 +268,32 @@ func InactiveSeconds(e Expiry, found bool) int {
 	return e.StallInactiveSeconds
 }
 
-// JoinCommand is the session_expired next step. A reference that starts with
-// "-" is attached with "=", so the CLI reads it as the value, not an option.
-func JoinCommand(conversation string) string {
+// conversationOption renders --conversation for a command the bus returns
+// (D109): the one rule every builder below shares. A reference that starts
+// with "-" is attached with "=", so the CLI reads it as the value, not an option.
+func conversationOption(conversation string) string {
 	if conversation != "" && conversation[0] == '-' {
-		return "agent-bus session join --conversation=" + conversation
+		return "--conversation=" + conversation
 	}
-	return "agent-bus session join --conversation " + conversation
+	return "--conversation " + conversation
+}
+
+// JoinCommand is the session_expired next step.
+func JoinCommand(conversation string) string {
+	return "agent-bus session join " + conversationOption(conversation)
+}
+
+// EnrolCommand is the session_retired next step: a fresh enrolment (A-6).
+func EnrolCommand(conversation, project, role string) string {
+	return "agent-bus enroll advance " + conversationOption(conversation) + " --project " + project + " --role " + role
+}
+
+// LeaveCommand is the next step when a live session holds the conversation.
+func LeaveCommand(conversation string) string {
+	return "agent-bus session leave " + conversationOption(conversation)
+}
+
+// AwayStatusCommand is the away note's last line, for the lead that reads it.
+func AwayStatusCommand(project, conversation, session string) string {
+	return "agent-bus session status --project " + project + " " + conversationOption(conversation) + " --session " + session + " --include-departed"
 }

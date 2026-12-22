@@ -528,7 +528,7 @@ func liveSessions(t *testing.T, s *Service, store *storage.Store) (n int) {
 // The rule judges every session of the agent on the conversation, so the join
 // and the mint guard both see the live successor.
 func TestHolderRuleSeesSessionDisplacedFromTheIndex(t *testing.T) {
-	leave := fmt.Sprintf(leaveCommand, exampleConversation)
+	leave := core.LeaveCommand(exampleConversation)
 	for _, c := range []struct {
 		name   string
 		redeem bool // the fresh intent exists before the successor rejoins

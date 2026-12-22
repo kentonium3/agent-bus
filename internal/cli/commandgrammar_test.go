@@ -2,12 +2,14 @@ package cli
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 )
 
 // parseBusCommand parses a command the bus returned with the CLI's own
@@ -41,20 +43,6 @@ func TestReturnedCommandsParse(t *testing.T) {
 		command, operation string
 		values             map[string]string
 	}{
-		// session_expired, from Authorize and from a program read: membership
-		// TestAuthorizeReturnsAwaySessionInPlace, messaging TestProgramReadExpiredNamesConversation.
-		{"agent-bus session join --conversation " + wpConversation, "session.join", map[string]string{"conversation": wpConversation}},
-		// An option-like reference is attached with "=": membership
-		// TestExpiredCommandOptionLikeConversation and the same messaging test.
-		{"agent-bus session join --conversation=--help", "session.join", map[string]string{"conversation": "--help"}},
-		// The live holder's refusal (WP08): membership TestResumeDecisionOrder, the leave command.
-		{"agent-bus session leave --conversation " + wpConversation, "session.leave", map[string]string{"conversation": wpConversation}},
-		// session_retired (A-6): membership requireSessionRetired, in TestResumeDecisionOrder.
-		{"agent-bus enroll advance --conversation " + wpConversation + " --project " + project + " --role worker", "enroll.advance",
-			map[string]string{"conversation": wpConversation, "project": project, "role": "worker"}},
-		// The away note (WP06, a sibling lane): the text is the one its prompt and vector give.
-		{"agent-bus session status --project " + project + " --conversation " + wpConversation + " --session " + session + " --include-departed",
-			"session.status", map[string]string{"project": project, "conversation": wpConversation, "session": session, "include-departed": "true"}},
 		// The acknowledgement and approval choices wake prints: membership TestChoiceCommandsVerbatim.
 		{"agent-bus governance acknowledge --conversation " + wpConversation + " --intent " + intent + " --digest " + digest, "governance.acknowledge",
 			map[string]string{"conversation": wpConversation, "intent": intent, "digest": digest}},
@@ -71,6 +59,42 @@ func TestReturnedCommandsParse(t *testing.T) {
 		for name, want := range tc.values {
 			if !slices.Equal(inv.values[name], []string{want}) {
 				t.Errorf("%q: --%s = %v, want %q", tc.command, name, inv.values[name], want)
+			}
+		}
+	}
+	// Risk (FR-006, FR-007, FR-013): a builder renders a conversation reference
+	// that starts with "--" as a separate argument, and the CLI reads it as an
+	// option: --help opens help, --seat leaves the conversation with no value.
+	// Every builder the mission returns is called with such references.
+	for _, conversation := range []string{wpConversation, "--help", "--seat", "-x"} {
+		for _, tc := range []struct {
+			command, operation string
+			values             map[string]string
+		}{
+			// session_expired, from Authorize and from a program read.
+			{core.JoinCommand(conversation), "session.join", nil},
+			// The live holder's refusal (D109).
+			{core.LeaveCommand(conversation), "session.leave", nil},
+			// session_retired (A-6): past the window, slot taken, or removed.
+			{core.EnrolCommand(conversation, project, "worker"), "enroll.advance", map[string]string{"project": project, "role": "worker"}},
+			// The away note's last line.
+			{core.AwayStatusCommand(project, conversation, session), "session.status",
+				map[string]string{"project": project, "session": session, "include-departed": "true"}},
+		} {
+			inv, refusal := parseBusCommand(tc.command)
+			if refusal != nil || inv.help || inv.operation != tc.operation || len(inv.values) != len(tc.values)+1 {
+				t.Errorf("%q: operation %q, help %v, values %v, refusal %v", tc.command, inv.operation, inv.help, inv.values, refusal)
+				continue
+			}
+			tc.values = maps.Clone(tc.values)
+			if tc.values == nil {
+				tc.values = map[string]string{}
+			}
+			tc.values["conversation"] = conversation
+			for name, want := range tc.values {
+				if !slices.Equal(inv.values[name], []string{want}) {
+					t.Errorf("%q: --%s = %v, want %q", tc.command, name, inv.values[name], want)
+				}
 			}
 		}
 	}

@@ -528,7 +528,7 @@ func TestMintRefusesConversationOfAwayHolder(t *testing.T) {
 		pending := result.Data.(joinData)
 		_, err = callMembership(t, store, p, lease.Add(2*time.Second), s.acknowledge, ackRequest(pending.Intent.ID))
 		refusal := requireRefusal(t, err, contract.CodeStateConflict, false)
-		if want := fmt.Sprintf(leaveCommand, exampleConversation); refusal.Command != want {
+		if want := core.LeaveCommand(exampleConversation); refusal.Command != want {
 			t.Fatalf("%s: command = %q, want %q", c.name, refusal.Command, want)
 		}
 		if got := conversations(); len(got) != 1 || got[0] != view.ID || sessionCount() != 1 {

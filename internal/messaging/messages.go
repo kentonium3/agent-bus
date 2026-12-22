@@ -295,8 +295,8 @@ func (s *Service) PublishAlert(tx *storage.Tx, project, to string, event core.Al
 			seat = *event.Away.Seat
 		}
 		subject = "Session away"
-		body = fmt.Sprintf("Session %s (%s, seat %s) went away at %s; its claims are held until %s.\nagent-bus session status --project %s --conversation %s --session %s --include-departed",
-			event.Session, event.Away.Role, seat, event.Away.Since, event.Away.HeldUntil, event.Away.Project, lead.ConversationRef, event.Session)
+		body = fmt.Sprintf("Session %s (%s, seat %s) went away at %s; its claims are held until %s.\n%s",
+			event.Session, event.Away.Role, seat, event.Away.Since, event.Away.HeldUntil, core.AwayStatusCommand(event.Away.Project, lead.ConversationRef, event.Session))
 	default:
 		return "", fmt.Errorf("unsupported alert rule %q", event.Rule)
 	}

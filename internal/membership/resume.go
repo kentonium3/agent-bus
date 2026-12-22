@@ -1,15 +1,12 @@
 package membership
 
 import (
-	"fmt"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
-
-const enrolCommand = "agent-bus enroll advance --conversation %s --project %s --role %s"
 
 // resumeDecision is the one answer to whether a session that is not live can
 // come back through session join (D109). The join (ordinary and seated), every
@@ -65,7 +62,7 @@ func (s *Service) resumeDecision(tx *storage.Tx, r sessionRecord, now time.Time)
 		data["fresh_conversation"] = true
 	}
 	return contract.Refuse(contract.CodeNotMember).WithData(data).
-		WithCommand(fmt.Sprintf(enrolCommand, r.ConversationRef, r.Project, r.Role)).Committing(), nil
+		WithCommand(core.EnrolCommand(r.ConversationRef, r.Project, r.Role)).Committing(), nil
 }
 
 // slotFree reports whether the role has room for one more session at now. A
@@ -101,7 +98,7 @@ func (s *Service) conversationHeld(tx *storage.Tx, agent, conversation, self str
 		}
 		switch {
 		case r.live():
-			held = contract.Refuse(contract.CodeStateConflict).WithCommand(fmt.Sprintf(leaveCommand, conversation))
+			held = contract.Refuse(contract.CodeStateConflict).WithCommand(core.LeaveCommand(conversation))
 		case held == nil && (r.State == "away" || r.State == "gone" && fresh != nil && r.Project == fresh.Project && r.Role == fresh.Role):
 			held = contract.Refuse(contract.CodeStateConflict)
 		}
