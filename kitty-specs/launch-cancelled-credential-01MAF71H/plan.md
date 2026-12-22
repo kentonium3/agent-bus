@@ -5,7 +5,7 @@
 
 ## Summary
 
-`joinLaunch` gets the check that the ordinary join already has: a credential whose join was cancelled is refused with `state_conflict` and the cancelled join in `data.intent`. Both paths share one helper, which doesn't refuse while an open join of the conversation holds the same credential. A terminal launch's refusal names `attach --launch-id`. Attach's existing single restart also works when no join ID was saved. The contract text goes into the join flow and freeze row D118.
+`joinLaunch` gets the check that the ordinary join already has: a credential whose join was cancelled is refused with `state_conflict` and the cancelled join in `data.intent`. Both paths share one helper, which lets an open join with the same credential go on, and a guard that never opens another join with it. A terminal launch's refusal names `attach --launch-id`. Without a saved session, attach's existing single restart also works when no join ID was saved. The contract text goes into the join flow and freeze row D118.
 
 The client's drop rule is agent-bus#273's (D117) and isn't touched.
 
@@ -17,15 +17,15 @@ The client's drop rule is agent-bus#273's (D117) and isn't touched.
 **Testing**: `go test`; unit tests in `internal/membership` and `internal/wake`, and acceptance tests in `internal/api` with the real client, the real attach and the real server code
 **Target Platform**: Linux, macOS and Windows; the hosted path is built on Linux and macOS only
 **Project Type**: single Go module
-**Performance Goals**: no extra store scan; the helper reads the conversation's intents that both paths already load
+**Performance Goals**: no extra scan of the intents: the helper and the guard read the conversation's intents that both paths already load
 **Constraints**: built on a base that contains agent-bus#273; no secret in any output
-**Scale/Scope**: about 40 lines of product code in 3 files, plus tests and contract text; one work package
+**Scale/Scope**: about 60 lines of product code in 4 files, plus tests and contract text; one work package
 
 ## Charter Check
 
 | Rule | Result |
 |---|---|
-| P1 and Directive 6, exact next command | Pass. A terminal launch gets a command that works. A hosted launch gets no command, because the next step is the operator's new launch. |
+| P1 and Directive 6, exact next command | Pass. A terminal launch gets a command that works. A hosted launch gets no command from the bus: the thread already has its `hosted attach` command, and it can be run again. |
 | P2, contracts first | Pass. The text is in [contracts/launch-join-refusal.md](contracts/launch-join-refusal.md) and goes into the contract before the code. No schema or vector changes, as with D116. |
 | P3, one writer | Pass. Membership still owns intents, and the client still owns its store. |
 | P5, retries | Pass. A replay of a saved request returns its saved reply, before this check. |
@@ -39,12 +39,14 @@ Checked again after the design: no change.
 
 ### 1. One rule for both joins (`internal/membership/join.go`)
 
-A helper takes the call, the conversation's intents and the credential hash, and returns the cancelled intent to name, if any:
+**The refusal.** A helper takes the call, the conversation's intents, the credential hash and `from_intent`, and returns the cancelled intent to name, if any:
 
-- If any **open** intent of the conversation has the hash, there is none. The normal path then continues that intent or refuses for its own reasons.
-- Otherwise it is an intent in state `cancelled` with the hash, when the caller is a session or the intent was opened with the caller's base. This is today's ordinary condition.
+- If any **open** intent of the conversation has the hash, there is none.
+- Otherwise it is an intent in state `cancelled` with the hash, when the caller is a session or the intent was opened with the caller's base. This is today's ordinary condition. If several match, the one that `from_intent` names comes first, so that a poll gets its own join back.
 
-`join` uses it in place of its own loop. The only change for an ordinary join is the open-join exception, which matters only for joins that a launch opened before this fix.
+`join` uses it in place of its own loop.
+
+**The guard.** The open-join exception only lets the open join go on. Every place that creates an intent (`newJoin` and `rejoin`) first checks the conversation's intents: if a cancelled one has the hash, the request gets a bare `state_conflict` and nothing is created or superseded. Without the guard, a request for another role would skip the open join, supersede it, and open a third join with the dead credential.
 
 ### 2. The check in the launch join (`internal/membership/seat_join.go`)
 
@@ -54,21 +56,28 @@ It goes after `checkJoinHash` and after the intents are loaded, and before the `
 - **Before the `from_intent` check**, so that a poll of a cancelled join names it. Today that poll gets a bare `state_conflict`.
 - **Before the resume check and the attach-handle redemption**, so that a hosted seat keeps its handle.
 
-The proof, the seat and the caller's identity are still checked first, so the refusal tells nothing to a caller who couldn't join.
+The bus names a cancelled join only to the identity that opened it, as in an ordinary join. That doesn't depend on the launch proof or the handle, and the credential is dead whatever they say. So a hosted caller with a dead credential and a bad or unarmed handle also gets this refusal.
 
 ### 3. The next command
 
-`cancelledJoin` keeps its command for ordinary joins and for acknowledgements. The launch path sets its own:
+One function gives the command of `cancelledJoin`, for joins and for acknowledgements. It reads the launch that waits for a join in the conversation now (`unboundLaunch`):
 
-- **Terminal seat**: `agent-bus attach --launch-id <L> --conversation <C>`. `<L>` is the launch the request named, not the cancelled join's: a resumed launch keeps the conversation and has a new launch ID.
-- **Hosted seat**: no command.
+- **None**: `agent-bus session join --conversation <C>`, as today.
+- **A terminal seat's**: `agent-bus attach --launch-id <L> --conversation <C>`, with that launch's ID. A resumed launch keeps the conversation and has a new launch ID, so the cancelled join's own launch ID can be old.
+- **A hosted seat's**: no command.
+
+The `attach` command is what the seat's provider runs as its agent-bus MCP server. It joins only after the provider's handshake, so the way to run it is to restart that connection. The contract says so.
 
 ### 4. Attach (`internal/wake/supervisor.go`)
 
+This is for attach without a saved session.
+
 - The restart is allowed once when the conversation has a pending entry at the start, with or without a saved join ID.
 - The branch for a cancelled join also takes a reply to a join that was sent without an ID (`pin == ""`).
-- It restarts only if the client has dropped the credential (no pending entry is left), as today. If the entry is still there, attach ends, so it can't loop on a dead credential.
-- When attach ends here, its final message uses the reply's command if there is one. For a launch, that replaces the text that tells the reader to run `session join`.
+- It restarts only if no pending entry is left, as today. If one is still there, attach ends, so it can't loop on a dead credential. D117 can keep an entry, for example while another process holds an acknowledgement's record.
+- When attach ends here, its final message gives the reply's command if there is one, and the log line no longer tells a launch to run `session join`.
+
+With a saved session, attach goes through its rejoin path, which this mission doesn't change: it ends on the refusal, and its next start joins with a new credential.
 
 ```mermaid
 flowchart TD
@@ -88,16 +97,21 @@ The text in [contracts/launch-join-refusal.md](contracts/launch-join-refusal.md)
 
 | Test | Where | Covers |
 |---|---|---|
-| A cancelled credential at launch: refused, named, and nothing opened; with and without `from_intent`; new and resumed | `internal/membership` | FR-001 |
-| An open join with the same credential continues, for launch and ordinary joins; once it is cancelled too, it is refused | `internal/membership` | FR-003 |
+| A cancelled credential at launch: `state_conflict`, named, nothing created; with and without `from_intent`; new and resumed launches | `internal/membership` | FR-001 |
+| Two cancelled joins with one credential: a poll gets back the join it named, in either scan order | `internal/membership` | FR-001 |
+| An open join with the credential goes on under its own launch; once it is cancelled too, the credential is refused | `internal/membership` | FR-003 |
+| After the launch is released, an ordinary join for another role with that credential: bare `state_conflict`; the stored IDs, states and hashes are unchanged | `internal/membership` | FR-003 |
 | A session's credential: refused, with no cancelled join named | `internal/membership` | FR-004 |
 | Another base's cancelled join isn't named | `internal/membership` | FR-001 |
-| A resumed hosted launch: refused, and the handle still works for the next join | `internal/membership` (Linux, macOS) | FR-005, FR-007 |
+| The command of a refused join and of a refused acknowledgement: terminal, hosted, released launch, ordinary | `internal/membership` | FR-006, FR-007 |
+| A resumed hosted launch whose earlier resume was cancelled while it waited for approval: refused, and the same handle then joins with a new credential | `internal/membership` (Linux, macOS; the fixture's build tag) | FR-005 |
 | Real client: lost reply, cancel, one refusal, new credential, session | `internal/api` | FR-002, SC-001 |
-| Real client: the state left by today's bus, then finish the open join | `internal/api` | FR-003, SC-002 |
+| Real client: the state left by today's bus, then the open join is acknowledged while its launch still waits | `internal/api` | FR-003, SC-002 |
+| Real client: the acknowledgement's reply is lost, a launch join with that credential is refused, and the saved acknowledgement still recovers the session | `internal/api` | FR-004 |
 | Real attach after a lost reply and a cancel, for a launch and an ordinary join: one refusal, one fresh join, session | `internal/api` | FR-008, NFR-002 |
-| Real attach: the fresh join is cancelled too, and attach ends with the right command | `internal/api` | FR-006, FR-009 |
-| The command from the refusal, parsed and run by attach's own argument check | `internal/api` | FR-006, SC-003 |
+| Real attach: the fresh join is cancelled too, and attach ends with the right command on stderr and in the final notification | `internal/api` | FR-006, FR-009 |
+| Real attach: a pending entry is still there after the refusal, and attach ends | `internal/wake` | FR-009 |
+| Attach started through `wake.MainWithTiming` with exactly the refusal's arguments, with the handshake: the fresh join appears | `internal/api` | FR-006, SC-003 |
 
 The state in the open-join tests can't be made through the fixed server, so the tests write it to the store.
 
@@ -118,8 +132,9 @@ kitty-specs/launch-cancelled-credential-01MAF71H/
 ### Source Code (repository root)
 
 ```
-internal/membership/join.go            # the shared helper; the ordinary join uses it
-internal/membership/seat_join.go       # the check and the command for a launch join
+internal/membership/join.go            # the shared helper, the guard and the command
+internal/membership/seat_join.go       # the check for a launch join
+internal/membership/acknowledge.go     # the command of a refused acknowledgement
 internal/wake/supervisor.go            # the single restart without a saved join ID
 internal/membership/*_test.go
 internal/wake/*_test.go
@@ -147,7 +162,7 @@ Mission C (row D110) also edits `surfaces.md`, `freeze.md` and the measured size
 
 - **Purpose**: a launch join refuses what an ordinary join refuses, never at the cost of an open join.
 - **Relevant requirements**: FR-001, FR-002, FR-003, FR-004, FR-005, FR-006, FR-007
-- **Affected surfaces**: `internal/membership/join.go`, `internal/membership/seat_join.go`
+- **Affected surfaces**: `internal/membership/join.go`, `internal/membership/seat_join.go`, `internal/membership/acknowledge.go`
 - **Sequencing/depends-on**: none
 - **Risks**: the order of the checks decides what the client deletes.
 

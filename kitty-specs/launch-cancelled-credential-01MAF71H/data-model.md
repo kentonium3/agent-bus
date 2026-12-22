@@ -10,12 +10,15 @@ The first row that matches decides.
 |---|---|---|
 | a session or another live credential | `state_conflict` | nothing |
 | a join that a restore cancelled | `state_conflict` | nothing |
-| an open join of the conversation | the join goes on, with the existing checks | that join, on `ok` |
-| a cancelled join of the conversation, opened with the caller's base, or any if the caller is a session | `state_conflict` | the cancelled join |
+| an open join of the conversation, and the request continues that join | the join goes on, with the existing checks | that join, on `ok` |
+| an open join and a cancelled join of the conversation, and the request would open another join | `state_conflict`; the open join is unchanged | nothing |
+| a cancelled join of the conversation, opened with the caller's base, or any if the caller is a session | `state_conflict` | the cancelled join; the one in `from_intent` first |
+| a cancelled join of the conversation, opened with another base | `state_conflict` | nothing |
 | anything else, including an expired join | the join goes on, with the existing checks | the new join, on `ok` |
 
 ## Invariants
 
 - A refusal that names a cancelled join means that no open join of the conversation has that credential.
 - A refusal that names a cancelled join is never sent for a session's credential.
-- A refused join opens nothing, and leaves a hosted seat's attach handle valid.
+- No join opens with the credential of a cancelled join of the same conversation and agent.
+- A refused join opens and changes nothing, and leaves a hosted seat's attach handle valid.

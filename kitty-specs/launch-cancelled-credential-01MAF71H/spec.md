@@ -53,6 +53,7 @@ Before this fix, a launch may already have opened a join with a cancelled creden
 2. **Given** the same state, **When** the open join is acknowledged, **Then** its session is created and the client saves it.
 3. **Given** the same state, **When** the open join is itself cancelled and the seat joins again, **Then** the credential is refused.
 4. **Given** a credential that belongs to a session, **When** a launch join sends it, **Then** the refusal doesn't name a cancelled join.
+5. **Given** the same state, **When** a join with that credential would open a different join, for example for another role, **Then** it is refused without naming a cancelled join, and the open join stays as it is.
 
 ---
 
@@ -78,22 +79,25 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 
 **Why this priority**: today's command, `session join --conversation <C>`, is itself refused while the seat's launch is waiting for its join.
 
-**Independent Test**: read the next command from the refusal, run it as written in the seat's own environment, and check that the seat joins.
+**Independent Test**: start attach with exactly the refusal's arguments in the seat's own environment, complete the provider's handshake, and check that the seat joins.
 
 **Acceptance Scenarios**:
 
 1. **Given** a terminal seat's launch join, **When** it is refused because of a cancelled credential, **Then** the next command is `agent-bus attach --launch-id <L> --conversation <C>` with the launch's own values.
 2. **Given** an ordinary join, **When** it is refused for the same reason, **Then** the next command is unchanged.
 3. **Given** a hosted seat's launch join, **When** it is refused for the same reason, **Then** the reply doesn't offer a command that can't work for that launch.
+4. **Given** a cancelled launch join, **When** it is acknowledged, **Then** the refusal's next command follows the same rule.
 
 ### Edge Cases
 
-- **The cancelled credential belongs to another base identity.** The bus must not name that join. This is the same rule as for an ordinary join.
+- **The cancelled join was opened by another base identity.** The bus must not name that join. This is the same rule as for an ordinary join.
 - **A resumed launch.** Its join is made with the session's own credential, and the same rule applies to the new credential it sends.
 - **A restore cancelled the join.** That refusal is already in place for both kinds of join and stays as it is.
 - **The join expired and wasn't cancelled.** The credential may be used again (freeze row D116).
 - **A cancel arrives while attach is already waiting on its join.** Attach ends, as it does today, and for a launch it names the launch's command.
-- **A hosted launch has already used its attach handle.** The same launch can't get another handle, so the way on is a new launch.
+- **A hosted launch.** The refusal doesn't use up the attach handle, so the same `hosted attach` command can be run again while the handle is valid. Once the handle is used or has expired, the way on is a new launch.
+- **Attach already has a saved session** (a rejoin or a resumed launch). The one fresh join is only for a first join. Attach ends, as it does today, and the next start of attach joins with a new credential.
+- **The credential in another conversation or under another identity.** This stays as it is for an ordinary join. The client makes a credential for one conversation only.
 
 ## Requirements *(mandatory)*
 
@@ -103,12 +107,12 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 |----|-------|------------|----------|--------|----------|-----------------|
 | FR-001 | Refuse a cancelled credential at launch | As a seat, I want a launch join that sends a cancelled join's credential refused with `state_conflict` and the cancelled join in `data.intent`, for new and resumed launches and with or without a saved join ID, so that no join opens with a dead credential. | High | Open | [build] | no |
 | FR-002 | Recover with a new credential | As a seat, I want the join after that refusal to open with a new credential and lead to a session, so that a lost reply and a cancel don't block the seat. | High | Open | [build] | no |
-| FR-003 | Keep open joins alive | As a seat, I want an open join to continue even if its credential also belongs to a cancelled join, so that the client is never told to delete the only credential of an open join. | High | Open | [ratchet] | yes: paired with FR-001 on the same fixture |
+| FR-003 | Keep open joins alive | As a seat, I want an open join to continue even if its credential also belongs to a cancelled join, and no other join to open with that credential, so that the client is never told to delete the only credential of an open join. | High | Open | [build] | no: today another join can open with that credential |
 | FR-004 | Don't name a cancelled join for a session's credential | As a session, I want a launch join that sends my credential refused without a cancelled join in the reply, so that the client keeps its recovery records (D117). | High | Open | [ratchet] | yes: paired with FR-001 on the same fixture |
 | FR-005 | Hosted seats | As a hosted seat, I want the same refusal before my attach handle is used, so that the refusal costs me nothing. | High | Open | [build] | no |
-| FR-006 | A next command that works for a launch | As the reader of a terminal launch's refusal or of attach's final message about it, I want `agent-bus attach --launch-id <L> --conversation <C>`, so that running it as written, in the seat's own environment, makes the seat join. | High | Open | [build] | no |
+| FR-006 | A next command that works for a launch | As the reader of a terminal launch's refusal or of attach's final message about it, I want `agent-bus attach --launch-id <L> --conversation <C>`, so that restarting the seat's agent-bus connection with it makes the seat join. The refusal of an acknowledgement follows the same rule. | High | Open | [build] | no |
 | FR-007 | No dead-end command for a hosted launch | As the reader of a hosted launch's refusal, I want no command that can't work for that launch, so that I'm not sent in a circle. | Medium | Open | [build] | no |
-| FR-008 | One fresh join by attach | As a seat or agent, I want attach to start one fresh join when its first join is refused because of a cancelled credential and no join ID was saved, for launch and ordinary joins, so that nobody has to restart attach. | High | Open | [build] | no |
+| FR-008 | One fresh join by attach | As a seat or agent, I want attach, when it has no saved session, to start one fresh join when its first join is refused because of a cancelled credential, with or without a saved join ID, for launch and ordinary joins, so that nobody has to restart attach. | High | Open | [build] | no |
 | FR-009 | Only one | As an operator, I want attach to end if the fresh join is cancelled too, so that it never joins in a loop. | High | Open | [ratchet] | yes: paired with FR-008 on the same fixture |
 | FR-010 | Contract text | As a contract reader, I want the rule for launch joins, the launch's next command and the open-join rule in the contract, recorded in freeze row D118, so that the text and the behaviour agree. | High | Open | [build] | no |
 
@@ -116,7 +120,7 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 
 | ID | Title | Requirement | Category | Priority | Status |
 |----|-------|-------------|----------|----------|--------|
-| NFR-001 | No secret in any output | 0 occurrences of a credential, launch proof or attach handle in any reply, log line, notification or stderr that this mission's tests capture. | Security | High | Open |
+| NFR-001 | No secret in any output | 0 occurrences of a credential, launch proof or attach handle in any refusal, log line, notification, stderr or stored receipt that this mission's tests capture. The launch proof in a successful hosted join's private reply is by design. | Security | High | Open |
 | NFR-002 | One extra request | After the refusal, attach sends exactly 1 fresh join. | Reliability | High | Open |
 | NFR-003 | Platforms | All CI checks pass on Linux, macOS and Windows. | Reliability | High | Open |
 | NFR-004 | Red first | Every [build] row has at least 1 test that fails on the merge base and passes after the change. | Quality | High | Open |
@@ -150,5 +154,5 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 
 - **SC-001**: After a lost launch reply and a cancel, a seat has a working session after exactly one refused join and one fresh join, with no manual step. — [build] · no-op passable: no
 - **SC-002**: In 100% of the tested states with an open join, that join can still be finished with its saved credential. — [ratchet] · no-op passable: yes, paired with SC-001 on the same fixture
-- **SC-003**: The next command in a terminal launch's refusal works when run exactly as written in the seat's own environment. — [build] · no-op passable: no
+- **SC-003**: The next command in a terminal launch's refusal makes the seat join when its provider starts it exactly as written. — [build] · no-op passable: no
 - **SC-004**: All existing seat, launch, hosted, join and attach tests still pass; none is weakened to make room for the change. — [ratchet] · no-op passable: yes, paired with SC-001

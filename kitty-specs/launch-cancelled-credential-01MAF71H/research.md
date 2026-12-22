@@ -19,7 +19,7 @@ The first join's reply is lost, the join is cancelled, and the client joins agai
 
 ## R2. What the client does with the refusal
 
-From lab-worker-e's answer (`m-3hg9b8z7yhykbcmqwomjmljwqc`) and the code at `2b41c3d8`: a refused `session.join` whose `data.intent` is `cancelled` and whose data has no `choices` makes the client drop every pending entry of the conversation with that credential, and every unfinished first-join acknowledgement whose copy holds it.
+From lab-worker-e's answer (`m-3hg9b8z7yhykbcmqwomjmljwqc`) and the code at `2b41c3d8`: a refused `session.join` whose `data.intent` is `cancelled` and whose data has no `choices` makes the client drop every pending entry of the conversation with that credential, and every unfinished first-join acknowledgement whose copy holds it. A record that another process has locked stays, together with its copy, so a pending entry can be left after the refusal. A refused replay of a saved attempt names its own `--attempt` command in place of the refusal's.
 
 - **Decision**: the server sends this refusal only when no open join holds the credential, and never for a session's credential.
 - **Rationale**: otherwise the client deletes the only way to finish an open join.
@@ -30,7 +30,7 @@ From lab-worker-e's answer (`m-3hg9b8z7yhykbcmqwomjmljwqc`) and the code at `2b4
 Before this fix, a launch opens a join with the cancelled credential. After an upgrade, that join can still be open until it expires. From the code, a joined join can't cause this: `checkJoinHash` refuses its hash first, without data.
 
 - **Decision**: one shared helper, so that an ordinary join also spares the open join.
-- **Rationale**: once the launch is released, an ordinary join of the same conversation could meet the same state.
+- **Rationale**: once the launch is released, an ordinary join of the same conversation could meet the same state. From the code, it could then also supersede the open join and open a third one with the dead credential, so the creation of an intent has its own guard.
 - **Alternatives considered**: an exception in the launch path only.
 
 ## R4. Where the check goes
@@ -39,7 +39,7 @@ With the check before the `from_intent` check, attach's poll of a cancelled join
 
 ## R5. An unpinned launch join that is repeated is refused
 
-This isn't a fault. After the first good reply the client saves the scope with the credential. A repeated launch join sends no scope and no join ID, so the entry doesn't match and the client makes a new credential. The bus refuses it, because the launch already has a pending join. Attach polls with the saved ID, so it doesn't meet this.
+This isn't a fault. For a first launch join: after the first good reply the client saves the scope with the credential. A repeated launch join sends no scope and no join ID, so the entry doesn't match and the client makes a new credential. The bus refuses it, because the launch already has a pending join. Attach polls with the saved ID, so it doesn't meet this.
 
 ## R6. The next command
 
@@ -47,8 +47,8 @@ This isn't a fault. After the first good reply the client saves the scope with t
 - `session join --launch-id <L>` is `unsupported` by contract.
 - `attach --launch-id <L> --conversation <C>` is what the seat's own configuration runs, and attach's argument check accepts exactly this order.
 - **Decision**: the third, for terminal seats.
-- **Limit**: it needs the seat's own environment, because the launch proof is saved there. The contract text says so.
-- **Hosted seats**: from the code, a launch that has used its handle can't get another, so no command of the seat's own can help. The operator starts a new launch.
+- **Limit**: it needs the seat's own environment, because the launch proof is saved there, and it joins only after the provider's handshake. Typed in a shell, it sends nothing. The contract text says to restart the connection.
+- **Hosted seats**: the refusal comes before the handle is used, so the thread can run the same `hosted attach` again. From the code, a launch that has used its handle can't get another; then the operator starts a new launch.
 
 ## R7. How a hosted seat can meet the refusal
 
@@ -61,3 +61,18 @@ From the code, `cancellationRestart` needs a saved join ID, although the contrac
 - **Decision**: allow it with any pending entry at the start. Keep the condition that no pending entry is left before the restart.
 - **Rationale**: it matches the contract, and it can't loop.
 - **Alternatives considered**: leave it out. The lead decided to include it (`m-16zes7dp05xfza8jyisw312mq3`).
+
+## R9. Post-plan review, round 1 (Codex, GPT-6, xhigh, 2026-12-22)
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | The open-join exception lets another join open with the dead credential | Accepted: the guard where an intent is created |
+| 2 | Another conversation or a new registration escapes the check | Declined. It is the same for an ordinary join, and the client makes a credential for one conversation only. A bare refusal there would never make the client drop the credential, so a client that registers again would be stuck. The invariant's wording is now limited to one conversation and agent |
+| 3 | The named refusal comes before the handle and the resumed session are checked | The order stays; the plan's wording was wrong and is fixed. The bus names the join only to the identity that opened it, as for an ordinary join, and the credential is dead in any case |
+| 4 | Attach with a saved session doesn't restart by itself | Out of scope: the contract's promise is for the first join. Stated as a limit in the spec and in D118 |
+| 5 | The command can't be used from a shell, and a refused acknowledgement still gives the ordinary command | Accepted: text, test through the real attach, and one function for both refusals |
+| 6 | A hosted seat keeps a valid handle, so a new launch isn't the only way on | Accepted in the contract text. No client change: the thread can run the same command again |
+| 7 | A poll can get another cancelled join back | Accepted |
+| 8 | D117 can keep a pending entry, and a replay replaces the command | Accepted: R2, the plan and a test |
+| 9 | Split the open-join test at the release of the launch | Accepted |
+| 10 | The hosted test's setup and the secrecy check | Accepted |
