@@ -424,11 +424,13 @@ reservation and remind the operator to confirm dev channels if prompted. Print
 one result line after exit.
 
 Write the outstanding journal under the launch lock. Release the lock before
-spawning. A completed dispatch identifies the provider by pid, process start
-and boot id. The attended target has no tmux endpoint. A different start stamp
+spawning. A completed attended dispatch identifies the provider by pid, process
+start and boot id. A completed terminal dispatch records the boot id only.
+The attended target has no tmux endpoint. A different start stamp
 or boot proves absence. A denied probe is unknown and cannot release the launch.
-Pre-upgrade journals lack `pid`, `process_start` and `boot_id`: until the seat
+Pre-upgrade attended journals lack `pid`, `process_start` and `boot_id`: until the seat
 restarts, treat their evidence as `unknown` and leave the reservation in place.
+Terminal journals keep the tmux probe.
 A known foreground exit uses pinned explicit stop with completed dispatch and
 absent process, even while the lease is current. Terminating just the launcher
 leaves the provider observable.

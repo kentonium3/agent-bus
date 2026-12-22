@@ -141,7 +141,7 @@ func TestSeatRecoveryAccountAndEndpointMismatchKeepLiveLaunch(t *testing.T) {
 				t.Fatal(err)
 			}
 			stop := writeCommand{Request: Request{Operation: "session.stop"}, Options: map[string]string{"seat": "seat"}}
-			if reply, err := run.prepareSeatWrite(ctx, stop, seatChild(cfg), ""); err != nil || reply.Code != "" {
+			if reply, err := run.prepareSeatWrite(ctx, stop, seatChild(cfg), "", nil); err != nil || reply.Code != "" {
 				t.Fatalf("pin stop = %s, %v", reply.Code, err)
 			}
 			stop.Options = map[string]string{"attempt": evidenceAttempt}
@@ -240,7 +240,12 @@ func testSeatDispatchJournal(t *testing.T, dispatch string) {
 			t.Fatal(err)
 		}
 		var fields map[string]json.RawMessage
-		if json.Unmarshal(raw, &fields) != nil || len(fields) != 6 || string(fields["schema_version"]) != "1" ||
+		// A completed terminal journal also records the boot it ran in.
+		want := 6
+		if complete {
+			want = 7
+		}
+		if json.Unmarshal(raw, &fields) != nil || len(fields) != want || complete != (fieldString(fields, "boot_id") != "") || string(fields["schema_version"]) != "1" ||
 			fieldString(fields, "launch_id") != evidenceLaunch || string(fields["hold_epoch"]) != "3" {
 			t.Fatalf("journal shape = %s", raw)
 		}
