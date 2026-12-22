@@ -522,7 +522,11 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 		reply.Status != "ok" || run.recoveredJoin || a.Operation == "governance.acknowledge" && a.Scope.Session == nil,
 		run.recoveredJoin,
 	); err != nil && reply.Status == "ok" {
-		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil
+		// The result is saved. If the record is gone, only clean-up failed: the
+		// reply names no attempt, and a later sweep drops the pending entry.
+		if _, gone := os.Lstat(run.client.local.attemptFile(a.Ref)); !errors.Is(gone, os.ErrNotExist) {
+			return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil
+		}
 	}
 	if reply.Status == "ok" && !run.recoveredJoin {
 		run.cachePolicy(reply)
