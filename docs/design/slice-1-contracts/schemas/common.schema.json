@@ -1579,7 +1579,8 @@
                 "qualified_role_required",
                 "unknown",
                 "role_not_unique",
-                "client_directory"
+                "client_directory",
+                "unfinished_join"
               ]
             },
             "actor": {

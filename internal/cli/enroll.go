@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -122,16 +124,25 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 	if state.Project != "" && (opts["project"] != "" && opts["project"] != state.Project || opts["role"] != "" && opts["role"] != state.Role) {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict).WithCommand(rerun)
 	}
+	if state.Session == "" {
+		// Step 2 (retained acknowledgement replay). Its replies can change the
+		// store, so the conversation is read again.
+		if result, handled, err := c.enrollRecover(ctx, conversation, rerun); handled {
+			return result, err
+		}
+		if state, err = c.local.ReadConversation(conversation); err != nil {
+			return contract.Result{}, err
+		}
+	}
 	if state.Session != "" {
 		return c.enrollSession(ctx, conversation, state.Session, 0)
 	}
-	// Step 2 (retained acknowledgement replay): WP04.
-	if result, handled, err := c.enrollRecover(ctx, conversation, rerun); handled {
-		return result, err
-	}
 	var reply Reply
+	followed := false
 	if state.Intent != "" {
-		reply, err = c.enrollPoll(ctx, conversation, state.Intent)
+		if reply, err = c.enrollPinned(ctx, conversation, state.Intent, false, ""); err == nil {
+			reply, followed, err = c.enrollFollow(ctx, conversation, state.Intent, reply)
+		}
 	} else {
 		var scope *JoinScope
 		if state.Pending && state.Project != "" {
@@ -144,7 +155,9 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 	waitCtx, cancelWait := context.WithTimeout(ctx, time.Duration(seconds)*time.Second)
 	defer cancelWait()
 	waited := 0
-	menuSent, workspaceSent, ackSent := false, false, false
+	// The check of a followed join takes the place of the workspace step, so
+	// that the run stays within 5 requests.
+	menuSent, workspaceSent, ackSent := false, followed, false
 	var waiting []byte
 	for {
 		if err != nil {
@@ -187,7 +200,7 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 			data.Boundary, data.Actor = "workspace", "operator"
 			if !workspaceSent && !changed && joined.Intent.Scope != nil {
 				workspaceSent = true
-				reply, err = c.EnrollJoin(ctx, conversation, joined.Intent.Scope, "")
+				reply, err = c.enrollPinned(ctx, conversation, joined.Intent.ID, true, "")
 				continue
 			}
 		case "awaiting_approval":
@@ -206,7 +219,7 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 				ackSent = true
 				reply, err = c.Acknowledge(ctx, conversation, joined.Intent.ID, policy.Digest, nil)
 				if err == nil && reply.Code == contract.CodeChoiceRequired {
-					reply, err = c.enrollPoll(ctx, conversation, joined.Intent.ID)
+					reply, err = c.enrollPinned(ctx, conversation, joined.Intent.ID, false, "")
 					// Re-present once; never acknowledge a replacement policy in this run.
 					if err == nil && contract.Status(reply.Code) == "ok" {
 						var current enrollJoin
@@ -249,11 +262,7 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 			}
 			// The wait deadline bounds sleep; an in-flight poll keeps its request budget.
 			waited = int(c.clock.Now().Sub(start) / time.Second)
-			if data.Boundary == "workspace" {
-				reply, err = c.EnrollJoin(ctx, conversation, joined.Intent.Scope, "")
-			} else {
-				reply, err = c.enrollPoll(ctx, conversation, joined.Intent.ID)
-			}
+			reply, err = c.enrollPinned(ctx, conversation, joined.Intent.ID, data.Boundary == "workspace", "")
 			continue
 		}
 		return contract.Result{Code: contract.CodeOK, Data: data}, nil
@@ -272,12 +281,67 @@ func enrollWaitingView(joined enrollJoin) []byte {
 	return raw
 }
 
-func (c *Client) enrollPoll(ctx context.Context, conversation, intent string) (Reply, error) {
-	request, err := AttachPollRequest(conversation, intent)
+// enrollPinned sends the request that reads or continues one join. It names
+// the join in from_intent, so it never starts a join or replaces another
+// client's (D117). In the workspace step it carries the choice of the mapped
+// clone. source is the attempt reference of the entry whose credential the
+// request takes; without it, that is the entry that names the join.
+func (c *Client) enrollPinned(ctx context.Context, conversation, intent string, workspace bool, source string) (Reply, error) {
+	request, err := joinRequest(conversation, nil, intent, "", "", true, map[bool]string{true: "use_approved_clone"}[workspace])
 	if err != nil {
 		return Reply{}, err
 	}
-	return c.Call(ctx, request)
+	reply, err := c.executeWrite(ctx, writeCommand{Request: request, Options: map[string]string{"join-entry": source}})
+	var view membershipView
+	_ = json.Unmarshal(reply.Data, &view)
+	if moved := view.Intent.State == "awaiting_approval" || view.Intent.State == "awaiting_acknowledgement"; workspace && err == nil &&
+		reply.Code == contract.CodeChoiceRequired && view.Intent.ID == intent && moved {
+		// The clone was approved, so the join left the workspace step: read it once without the choice.
+		return c.enrollPinned(ctx, conversation, intent, false, source)
+	}
+	return reply, err
+}
+
+// enrollFollow continues with the join that is current on the bus (D117,
+// agent-bus#298). refused is the reply to the read of the join that polled
+// names. If it names another open join, or the polled join in the workspace
+// step, one pinned request checks that this join is ours. Its credential
+// comes from the entry that names the join; or else from the newest
+// unanswered first session.join with the join's scope, which a lost reply
+// leaves; or else from the polled entry. If the bus answers the check with
+// choice_required or state_conflict, or the source is gone by then, the first
+// refusal stays. Any other reply is the run's.
+func (c *Client) enrollFollow(ctx context.Context, conversation, polled string, refused Reply) (Reply, bool, error) {
+	_, open := joinFacts(refused)
+	var view membershipView
+	_ = json.Unmarshal(refused.Data, &view)
+	workspace := view.Intent.State == "choosing_workspace"
+	if refused.Status == "ok" || open == "" || open == polled && !workspace {
+		return refused, false, nil
+	}
+	st, err := c.local.loadBearers()
+	if err != nil {
+		return refused, false, err
+	}
+	source, lost := "", ""
+	for _, p := range st.Pending {
+		a, err := c.local.readAttempt(p.Attempt)
+		if err == nil && a.Operation == "session.join" && a.Created >= lost && p.matchesJoin(&conversation, nil, nil) && sameScope(p.Scope, view.Intent.Scope) {
+			source, lost = p.Attempt, a.Created
+		} else if source == "" && p.matchesJoin(&conversation, &polled, nil) {
+			source = p.Attempt
+		}
+	}
+	if slices.ContainsFunc(st.Pending, func(p pendingEntry) bool { return p.matchesJoin(&conversation, &open, nil) }) {
+		source = ""
+	} else if source == "" {
+		return refused, false, nil
+	}
+	reply, err := c.enrollPinned(ctx, conversation, open, workspace, source)
+	if errors.Is(err, errAttemptGone) || err == nil && (reply.Code == contract.CodeChoiceRequired || reply.Code == contract.CodeStateConflict) {
+		return refused, false, nil
+	}
+	return reply, true, err
 }
 
 func enrollRefusal(reply Reply, rerun string) *contract.Refusal {
@@ -294,6 +358,10 @@ func enrollRefusal(reply Reply, rerun string) *contract.Refusal {
 }
 
 func (c *Client) enrollSession(ctx context.Context, conversation, session string, waited int) (contract.Result, error) {
+	before, err := c.local.loadBearers()
+	if err != nil {
+		return contract.Result{}, err
+	}
 	reply, err := c.Call(ctx, Request{Operation: "wake.status", Conversation: conversation})
 	if err != nil {
 		return contract.Result{}, err
@@ -316,7 +384,13 @@ func (c *Client) enrollSession(ctx context.Context, conversation, session string
 	}
 	data := enrollData{Conversation: conversation, Boundary: "channel", Actor: "agent", Session: &session, Choices: []enrollChoice{}, Waited: waited}
 	for _, s := range status.Sessions {
-		if s.Session == session && s.Readiness != nil && s.Readiness.Value != nil && *s.Readiness.Value == "ready" && s.Readiness.Fresh {
+		if s.Session != session {
+			continue
+		}
+		// The session is live, so what other first joins left can go (D117). A
+		// clean-up that fails doesn't change the result; the next run repeats it.
+		_ = c.dropFirstJoins(&before, conversation, session, "", "")
+		if s.Readiness != nil && s.Readiness.Value != nil && *s.Readiness.Value == "ready" && s.Readiness.Fresh {
 			data.Boundary, data.Actor = "ready", "none"
 		}
 	}

@@ -937,3 +937,71 @@ func TestEnrollAdvanceRestartsAfterLostChoiceExpires(t *testing.T) {
 		t.Fatalf("the restart did not start a new join with the kept credential: boundary %s after %d polls, credential reused %t", data.Boundary, polls, reused)
 	}
 }
+
+// Risk (agent-bus#273, D117): once the join's own pending entry is gone,
+// enrolment no longer recognizes the only record that recovers a first join's
+// session. A record with a mark of an earlier session stays the operator's (D111).
+func TestFirstJoinRecordIsRecognizedWithoutItsJoinEntry(t *testing.T) {
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	for _, tc := range []struct {
+		name   string
+		change func(*Local, attemptRecord) error
+		replay bool
+	}{
+		{"the join's entry is gone", func(l *Local, _ attemptRecord) error {
+			return l.mutateBearers(func(st *bearerStore) (bool, error) {
+				st.Pending = slices.DeleteFunc(st.Pending, func(p pendingEntry) bool { return p.Intent != nil })
+				return true, nil
+			})
+		}, true},
+		{"proof file of an earlier session", func(l *Local, a attemptRecord) error {
+			return l.savePredecessor(a.Ref, wpSession)
+		}, false},
+		{"entry that replaces a session", func(l *Local, _ attemptRecord) error {
+			return l.mutateBearers(func(st *bearerStore) (bool, error) {
+				for i := range st.Pending {
+					if st.Pending[i].Intent != nil {
+						st.Pending[i].ReplacesSession = &wpSession
+					}
+				}
+				return true, nil
+			})
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			acks := 0
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				switch r.URL.Path {
+				case "/v1/wake/status":
+					return 200, wpOK("wake.status", map[string]any{"sessions": []any{}})
+				case "/v1/governance/acknowledge":
+					if acks++; acks == 1 {
+						return 0, nil
+					}
+					return 200, wpOK("governance.acknowledge", wpAckResult(wpSessionView(wpSession, "idle")))
+				}
+				return 200, wpOK("session.join", wpJoinResult("awaiting_approval", scope, nil, nil))
+			})
+			previous := readDial
+			readDial = writeDial
+			t.Cleanup(func() { readDial = previous })
+			wpSetBase(t, f.local, false)
+			if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--project", "project", "--role", "worker"); exit != 0 {
+				t.Fatalf("join returned exit %d", exit)
+			}
+			exit, raw, _ := wpMain(t, "", "governance", "acknowledge", "--conversation", wpConversation, "--intent", wpIntent, "--digest", strings.Repeat("a", 64))
+			if exit != 3 {
+				t.Fatalf("the acknowledgement was not left uncertain: exit %d", exit)
+			}
+			if err := tc.change(f.local, wpAttempt(t, f.local, raw)); err != nil {
+				t.Fatal(err)
+			}
+			_, err := NewClient(f.local, nil).EnrollAdvance(t.Context(), map[string]string{"conversation": wpConversation}, nil)
+			state, readErr := f.local.ReadConversation(wpConversation)
+			if replayed := acks == 2; err != nil || readErr != nil || replayed != tc.replay || (state.Session == wpSession) != tc.replay {
+				t.Fatalf("enrolment replayed the record: %t, want %t; session saved: %t; errors %v, %v",
+					replayed, tc.replay, state.Session != "", err, readErr)
+			}
+		})
+	}
+}

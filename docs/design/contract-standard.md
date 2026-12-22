@@ -85,7 +85,7 @@ second result shape.
 | `checks` | array | no | Verified facts the result depends on: `{ "name": string, "result": "true" \| "false" \| "could_not_check", "code": string or null }`. |
 | `scope` | object | for reads | What was examined: the bus root or origin, the project, the conversation. A read always names its scope, so "nothing found" and "looked in the wrong place" differ. |
 | `replayed` | boolean | no | `true` when a verified duplicate retry returned the original result. |
-| `attempt` | string | when `uncertain` after a write, and on every replay of an unresolved attempt that does not return `ok` | A short local attempt reference. Never the retry key. |
+| `attempt` | string | when `uncertain` after a write, and on every replay of an unresolved attempt that does not return `ok`, except a refusal that settles the attempt (slice 1 D117) | A short local attempt reference. Never the retry key. |
 | `retry_after_seconds` | integer | with `busy` | When a retry can help. |
 
 Rules:
@@ -652,7 +652,8 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `internal_error`) does not settle the attempt either: the commit is
   unverified, so the CLI keeps the record, key and intent, and the envelope
   carries the same `attempt` with a next step to re-run with `--attempt`.
-- After a lost reply, only `ok` settles the attempt. Every other replay
+- After a lost reply, only `ok` settles the attempt, apart from the D117 rule
+  below. Every other replay
   result keeps it pending, because the original write may have committed: a
   refusal for access (`not_member`, `forbidden`, `unauthenticated`,
   `session_expired`), `busy`, `uncertain` with `internal_error`, or another
@@ -669,9 +670,18 @@ agent-bus <command> [<subcommand>] [options] [--] [operands]
   `replayed: true` and the seat's current state and readiness, with their
   observation times, in `data.current`, plus a warning when they differ from
   the original result.
-- A pending attempt ends without a replay only by `--attempt <attempt>
+- Apart from the D117 rule below, a pending attempt ends without a replay only by `--attempt <attempt>
   --discard`, a local operation the caller runs after reading the
   conversation. It changes nothing on the server.
+- One kind of record has its own rule ([slice 1 D117](slice-1-contracts/freeze.md)):
+  an unfinished acknowledgement of a first join is kept after a refused
+  replay unless the reply shows that its join is over, in which case it is
+  settled and the reply carries no `attempt`; it also ends without a replay
+  when a later reply shows that, when another acknowledgement of the join
+  saves the session, or when the conversation's session is live, which also
+  ends an unanswered `session.join` record of a first join; and it
+  can't be discarded while no session is saved. The slice 1
+  [join flow](slice-1-contracts/surfaces.md#join-flow) has the full rule.
 - Same key and a different intent: `retry_key_reused`.
 - Same key while the first attempt is still running: `busy` with a retry hint.
 - A lost reply is `outcome_unknown` with `attempt`. Re-running the same command

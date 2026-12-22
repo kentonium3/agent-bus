@@ -266,8 +266,10 @@ stateDiagram-v2
         sent --> settled : ok or refused envelope for the first send
         sent --> unknown : reply lost or unusable, or an uncertain envelope
         unknown --> settled : re-run with the attempt returns ok
-        unknown --> pending_reconciliation : re-run returns anything but ok
+        unknown --> pending_reconciliation : re-run returns anything but ok, unless D117 settled the record
         pending_reconciliation --> settled : re-run with the attempt returns ok
+        unknown --> settled : D117, the bus shows that the record's join is over
+        pending_reconciliation --> settled : D117, the bus shows that the record's join is over
         unknown --> discarded : discard after checking the conversation
         pending_reconciliation --> discarded : discard after checking the conversation
         recorded --> discarded : discard
@@ -289,16 +291,20 @@ stateDiagram-v2
 | Attempt | `sent` | Reply lost, redirect, oversized or malformed reply, or 4xx/5xx without an envelope | `unknown` | The command returns `uncertain`, `outcome_unknown`, exit 3, with `attempt` (contract standard, transport). |
 | Attempt | `sent` | A complete envelope with status `uncertain` for the first send (for example HTTP 500 `internal_error`) | `unknown` | Never settled: the commit is unverified. The record, key and full intent are kept, and the command returns the server's envelope with the same `attempt` and a next step to re-run with `--attempt`. |
 | Attempt | `unknown`, `pending_reconciliation` | Re-run with `--attempt` and the server returns `ok` | `settled` | The original result (`replayed: true`), or a first commit if the original never arrived. The CLI resends the retained intent, so no input is needed again. |
-| Attempt | `unknown` | Re-run with `--attempt` and the server returns anything but `ok`: a refusal for access (`not_member`, `forbidden`, `unauthenticated`, `session_expired`), `busy`, `uncertain` with `internal_error`, or another lost reply | `pending_reconciliation` | Rule (b): the original may have committed, and only `ok` verifies its outcome. The same `attempt` is returned, the next step is to re-run with `--attempt` (after restoring access where that is the cause), and the caller is never told to send again with a fresh key. |
-| Attempt | `pending_reconciliation` | Further re-runs that are not `ok` | `pending_reconciliation` | Unchanged; every result renders the same `--attempt` next step, except the local `membership_changed` refusal two rows below. |
-| Attempt | `unknown`, `pending_reconciliation` | `--attempt` with `--discard`, after the caller has read the conversation | `discarded` | A local operation: `ok`, with the discarded attempt in `data.effects`. Nothing on the server changes. |
+| Attempt | `unknown` | Re-run with `--attempt` and the server returns anything but `ok`: a refusal for access (`not_member`, `forbidden`, `unauthenticated`, `session_expired`), `busy`, `uncertain` with `internal_error`, or another lost reply | `pending_reconciliation` | Rule (b): the original may have committed, and only `ok` verifies its outcome. The same `attempt` is returned, the next step is to re-run with `--attempt` (after restoring access where that is the cause), and the caller is never told to send again with a fresh key. One exception (slice 1 D117): a refused replay of an unfinished acknowledgement of a first join whose reply shows that its join is over (it names that join as over, or it isn't marked as `replayed` and names another open join) removes the record with its credential copy (`settled`), and the reply has no `attempt`. No other refused replay removes a record, on `enroll advance` either. Such a record also goes without a replay once a later reply names its join as over, another record of the join saves the session, or the conversation's session is live. |
+| Attempt | `pending_reconciliation` | Further re-runs that are not `ok` | `pending_reconciliation` | Unchanged; every result renders the same `--attempt` next step, except the local `membership_changed` refusal two rows below and the D117 exception in the row above. |
+| Attempt | `unknown`, `pending_reconciliation` | `--attempt` with `--discard`, after the caller has read the conversation | `discarded` | A local operation: `ok`, with the discarded attempt in `data.effects`. Nothing on the server changes. One refusal (slice 1 D117): for an unfinished acknowledgement of a first join whose session isn't saved, the discard is `state_conflict` with reason `unfinished_join`, and the attempt keeps its state. |
 | Attempt | `pending_reconciliation` | Access restored to the same membership (a rejoin with continuity), re-run with `--attempt` returns `ok` | `settled` | Same key, same intent, same scope (the session, not a session credential), so the replay finds the original. A new membership of the conversation is refused locally (`not_member`, reason `membership_changed`) and nothing is sent (WP17 XV-01). That refusal has a null command and `data.actor` `operator`, and the attempt stays `pending_reconciliation` for the operator (slice 1 D111). |
-| Attempt | `recorded`, `sent` | `--attempt` with `--discard` | `discarded` | The same local operation. A record can be left in either state by a crash or a lost reply, so the request may have arrived. |
+| Attempt | `recorded`, `sent` | `--attempt` with `--discard` | `discarded` | The same local operation, with the same D117 refusal. A record can be left in either state by a crash or a lost reply, so the request may have arrived. |
 | Attempt | `discarded` | The discard continues, or `--attempt` names the record again | none | `discarded` is saved before the record is deleted. A record in this state is only cleaned up, never sent. |
 | Message | none | Send transaction commits (row E3) | `committed` | Messages are immutable. Nothing in the slice edits or deletes one; retention is a later, explicit rule. |
 
-Losing the local attempt record never blocks restart or rejoin, which need
-nothing local. While the record exists and isn't `discarded`, `--attempt` is
+Losing the local attempt record doesn't block restart or rejoin, which need
+nothing local, with one exception
+([slice 1 D117](slice-1-contracts/freeze.md)): if the acknowledgement of a
+first join created the session and its reply was lost, this client reaches
+that session only through the record and its credential copy, and the bus
+refuses a new join while the session is live. While the record exists and isn't `discarded`, `--attempt` is
 the reconciliation: its replay returns the committed result. Losing the record itself turns an unknown
 write into one the sender cannot look up by attempt; slice 1 has no sent-history
 read for that case (a recipient's inbox does not show the sender's message), so
@@ -788,7 +794,7 @@ machines before and after the fix; the trace is the cited row or case.
 | 2 Restart recovery stranded completed work or revived cancelled work | Fixed: from `stalled` the assignee resumes its own claim (D7) or finishes with recovered result and evidence (D8); requeue and new execution need an open obligation; a forced cancel withdraws the delivery for good (D10). Case C3. |
 | 3 Absent history was taken as evidence for retry | Fixed: the retry evidence rule (Delivery); case C2. |
 | 4 Seat recovery could launch a second agent; E12 ended a healthy session | Fixed: a reservation is released only on backend confirmation of both process absence and dispatch completion or abandonment; a gone session leaves the seat `uncertain` (Seat); a handover lease end leaves the session live (E13). Case E adds the late dispatch. |
-| 5 The attempt machine dropped unresolved writes | Fixed: after `unknown`, only `ok` settles an attempt; every other replay result keeps it pending with the same `--attempt` (the local `membership_changed` refusal keeps it pending with a null command); the full intent is retained; an explicit discard ends it (Message and send attempt; case A2). |
+| 5 The attempt machine dropped unresolved writes | Fixed: after `unknown`, only `ok` settles an attempt (one exception since slice 1 D117, in the attempt rows); every other replay result keeps it pending with the same `--attempt` (the local `membership_changed` refusal keeps it pending with a null command); the full intent is retained; an explicit discard ends it (Message and send attempt; case A2). |
 | 6 A headless start needed a conversation that did not exist yet | Fixed: the reservation is keyed in the launcher's scope; the child binds by launch id with the server-minted conversation reference and a child-private launch proof; resume needs authenticated continuity (Seat; Join flow, launch binding and continuity). |
 | 7 Mint without the lead approval | Fixed: mint guards for digest, intent-bound approvals and slot availability, for every kind of join (Join flow). |
 | 8 No program acknowledgement gate | Fixed: per-conversation program acknowledgements in `membership`, gating program history, send and wake, rechecked on held reads, with directive inspection kept open (Session). |
