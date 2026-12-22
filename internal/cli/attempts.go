@@ -424,6 +424,14 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	if err != nil {
 		return Reply{}, err
 	}
+	// Lock before the record is visible, so that no other process can replay
+	// or discard it before this command ends (agent-bus#283). The order is
+	// attempt lock, then store lock.
+	unlock, err := c.local.lockAttempt(a.Ref, true)
+	if err != nil {
+		return Reply{}, err
+	}
+	defer unlock()
 	pending, err := run.prepareSecret(w, cfg, body)
 	if err != nil {
 		return Reply{}, err
@@ -434,18 +442,6 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 		}
 	}
 	published("recorded")
-	unlock, err := c.local.lockAttempt(a.Ref, true)
-	if err != nil {
-		return Reply{}, err
-	}
-	defer unlock()
-	if retained, err := c.local.readAttempt(a.Ref); errors.Is(err, os.ErrNotExist) {
-		return Reply{}, contract.Refuse(contract.CodeInterrupted)
-	} else if err != nil {
-		return Reply{}, err
-	} else if retained.State != "recorded" {
-		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), cmd, a.Ref, false), nil
-	}
 	if a.Operation == "governance.acknowledge" {
 		if err := run.retainAcknowledgement(); err != nil {
 			return Reply{}, errors.Join(err, c.local.settle(a.Ref, false, false))
