@@ -154,36 +154,52 @@ type ackWaitData struct {
 // reportedWait checks every condition for reporting the conversation's wait
 // (D113): attach runs and says it waits, the deadline has not passed, the exact
 // record the file names is unfinished for this conversation, the file's intent
-// and this profile's bus origin, and this profile holds the pending join.
-// found is false when there is no wait to report. A read error is returned as itself.
+// and origin, and this profile holds the pending join. The result describes one
+// moment: once the record's lock was probed the file must still say the same,
+// and everything else is checked after that. found is false when there is no
+// wait to report. A read error is returned as itself.
 func (c *Client) reportedWait(conversation, origin string) (wait AttachWait, ack UnfinishedAck, found bool, err error) {
-	if wait, found, err = c.local.ReadAttachWait(conversation); err != nil || !found {
-		return wait, ack, false, err
-	}
-	lock, err := c.local.stateFile("attach", conversation, ".lock", false)
-	attached := false
-	if err == nil {
-		if attached, err = platform.LockHeld(lock); err != nil {
-			err = unsafeLocation("attach")
+	for range ackLooks {
+		if wait, found, err = c.local.ReadAttachWait(conversation); err != nil || !found {
+			return wait, ack, false, err
 		}
+		// The record the file names, never the newest match in its place.
+		ack, found, err = c.local.UnfinishedAcknowledgementAttempt(wait.Attempt, conversation, origin)
+		if err != nil {
+			return wait, ack, false, err
+		}
+		// attach may have moved to another record while this one was read and probed.
+		again, exists, err := c.local.ReadAttachWait(conversation)
+		if err != nil || !exists {
+			return wait, ack, false, err
+		}
+		if again != wait {
+			continue
+		}
+		lock, err := c.local.stateFile("attach", conversation, ".lock", false)
+		if err != nil {
+			return wait, ack, false, err
+		}
+		attached, err := platform.LockHeld(lock)
+		if err != nil {
+			return wait, ack, false, unsafeLocation("attach")
+		}
+		// A record that is gone or finished has no intent to match.
+		if ack.Intent != wait.Intent || !attached || !wait.Waiting || !c.clock.Now().Before(wait.Deadline) {
+			return wait, ack, false, nil
+		}
+		// Another profile can share the state directory; only this one's pending join counts.
+		st, err := c.local.loadBearers()
+		if err != nil {
+			return wait, ack, false, err
+		}
+		found = slices.ContainsFunc(st.Pending, func(p pendingEntry) bool {
+			return p.Kind == "session" && sameString(p.ConversationRef, &conversation) && sameString(p.Intent, &ack.Intent)
+		})
+		return wait, ack, found, nil
 	}
-	if err != nil || !attached || !wait.Waiting || !c.clock.Now().Before(wait.Deadline) {
-		return wait, ack, false, err
-	}
-	// The record the file names, never the newest match in its place.
-	ack, found, err = c.local.UnfinishedAcknowledgementAttempt(wait.Attempt, conversation, origin)
-	if err != nil || !found || ack.Intent != wait.Intent {
-		return wait, ack, false, err
-	}
-	// Another profile can share the state directory; only this one's pending join counts.
-	st, err := c.local.loadBearers()
-	if err != nil {
-		return wait, ack, false, err
-	}
-	found = slices.ContainsFunc(st.Pending, func(p pendingEntry) bool {
-		return p.Kind == "session" && sameString(p.ConversationRef, &conversation) && sameString(p.Intent, &ack.Intent)
-	})
-	return wait, ack, found, nil
+	// The file changed under every look: "look again", never "no wait".
+	return wait, ack, false, &contract.Refusal{Code: contract.CodeBusy, RetryAfter: 1}
 }
 
 // noSession reports whether err is the refusal wake status gives for a
@@ -194,10 +210,10 @@ func noSession(cfg Config, err error) bool {
 	return ok && refusal.Code == contract.CodeCredentialMissing && cfg.Origin != ""
 }
 
-// unsettledWait answers wake status for a conversation with no saved session,
-// from local state alone. With no wait to report it returns missing, the
-// refusal the command gives today. A session saved during the second between
-// the two lock checks gives the normal request's target instead.
+// unsettledWait answers the wake status command for a conversation with no
+// saved session, from local state alone. With no wait to report it returns
+// missing, the refusal the command gives today. target resolves the normal
+// request again after each look: a session saved meanwhile sends that request.
 func (c *Client) unsettledWait(
 	ctx context.Context,
 	conversation, origin string,
@@ -207,35 +223,38 @@ func (c *Client) unsettledWait(
 	if !conversationRef.Pattern.MatchString(conversation) {
 		return writeRun{}, missing
 	}
-	wait, ack, found, err := c.reportedWait(conversation, origin)
-	seen := []AckObservation{{ack.Attempt, ack.LockHeld, ackGap.now()}}
-	if err == nil && found && !ack.LockHeld {
-		select {
-		case <-ctx.Done():
-			return writeRun{}, contract.Refuse(contract.CodeInterrupted)
-		case <-ackGap.after(AckFreeGap):
-		}
+	var seen []AckObservation
+	for {
 		at := ackGap.now()
-		// Every condition again, on a fresh read of the file. The session is read
-		// after the record: it is saved before the record is removed, so a record
-		// that finished meanwhile can't hide it.
-		wait, ack, found, err = c.reportedWait(conversation, origin)
+		wait, ack, found, err := c.reportedWait(conversation, origin)
+		// The session is read after the record: it is saved before the record is
+		// removed, so a record that finished meanwhile can't hide it.
 		if run, cfg, refused := target(); !noSession(cfg, refused) {
 			return run, refused
+		} else if err == nil && (!found || cfg.Origin != origin) {
+			// No wait, or the profile now names another bus than the record was checked against.
+			err = missing
+		}
+		if err != nil {
+			return writeRun{}, err
 		}
 		seen = append(seen, AckObservation{ack.Attempt, ack.LockHeld, at})
+		// A free lock is checked a second time, AckFreeGap later, with every condition repeated.
+		if ack.LockHeld || len(seen) == 2 {
+			state := AckWaitState(seen...)
+			answer := contract.Refuse(contract.CodeAcknowledgementUnsettled).
+				WithData(ackWaitData{conversation, state, contract.FormatTime(wait.Deadline)})
+			if state == AckNeedsAction {
+				answer.Command = ack.Command
+			}
+			return writeRun{}, answer
+		}
+		select {
+		case <-ctx.Done():
+		case <-ackGap.after(AckFreeGap):
+		}
+		if ctx.Err() != nil {
+			return writeRun{}, contract.Refuse(contract.CodeInterrupted)
+		}
 	}
-	if err != nil {
-		return writeRun{}, err
-	}
-	if !found {
-		return writeRun{}, missing
-	}
-	state := AckWaitState(seen...)
-	answer := contract.Refuse(contract.CodeAcknowledgementUnsettled).
-		WithData(ackWaitData{conversation, state, contract.FormatTime(wait.Deadline)})
-	if state == AckNeedsAction {
-		answer.Command = ack.Command
-	}
-	return writeRun{}, answer
 }

@@ -61,7 +61,7 @@ func (c *Client) Call(ctx context.Context, input Request) (Reply, error) {
 	if cmd.keyed {
 		return c.executeWrite(ctx, writeCommand{Request: input})
 	}
-	return c.callUnkeyed(ctx, cmd, input, input.Root != "", input.Conversation != "")
+	return c.unkeyed(ctx, cmd, input, input.Root != "", input.Conversation != "", false)
 }
 
 // RecoverHandoverConfirms replays only the bound receiver's retained H2 intents.
@@ -101,11 +101,24 @@ func (c *Client) RecoverHandoverConfirms(ctx context.Context) error {
 	return nil
 }
 
+// callUnkeyed runs an unkeyed command as the person or agent typed it.
 func (c *Client) callUnkeyed(
 	ctx context.Context,
 	cmd command,
 	input Request,
 	useRoot, hasConversation bool,
+) (Reply, error) {
+	return c.unkeyed(ctx, cmd, input, useRoot, hasConversation, true)
+}
+
+// unkeyed sends an unkeyed request. Only a typed command reports attach's wait
+// on an unfinished acknowledgement (D113); callers inside the client keep
+// credential_missing.
+func (c *Client) unkeyed(
+	ctx context.Context,
+	cmd command,
+	input Request,
+	useRoot, hasConversation, typed bool,
 ) (Reply, error) {
 	var root *string
 	if useRoot {
@@ -119,8 +132,7 @@ func (c *Client) callUnkeyed(
 	}
 	target := func() (writeRun, Config, error) { return c.writeTarget(ctx, cmd, root, input.Conversation, nil) }
 	run, cfg, err := target()
-	if cmd.operation == "wake.status" && noSession(cfg, err) {
-		// No saved session: attach may be waiting on an unfinished acknowledgement (D113).
+	if typed && cmd.operation == "wake.status" && noSession(cfg, err) {
 		run, err = c.unsettledWait(ctx, input.Conversation, cfg.Origin, err, target)
 	}
 	if err != nil {

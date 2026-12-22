@@ -39,7 +39,9 @@ var (
 	waitNow      = time.Date(2026, 12, 21, 10, 10, 0, 0, time.UTC)
 	waitDeadline = waitNow.Add(20 * time.Minute)
 	waitSecrets  = []string{waitBearer, waitNonce, waitProof, waitRetry}
-	waitArgs     = []string{"wake", "status", "--conversation", wpConversation, "--json"}
+	// waitSecretKinds names each secret in a failure, which never prints the value.
+	waitSecretKinds = []string{"bearer", "nonce", "proof", "retry key"}
+	waitArgs        = []string{"wake", "status", "--conversation", wpConversation, "--json"}
 )
 
 type waitClock struct{ now time.Time }
@@ -485,9 +487,9 @@ func (f *waitLive) status(args ...string) waitAnswer {
 	}
 	var stdout, stderr bytes.Buffer
 	got := waitAnswer{exit: MainWithClock(args, strings.NewReader(""), &stdout, &stderr, nil, f.clock), stdout: stdout.Bytes()}
-	for _, secret := range waitSecrets {
+	for i, secret := range waitSecrets {
 		if bytes.Contains(got.stdout, []byte(secret)) || strings.Contains(stderr.String(), secret) {
-			f.t.Fatal("the command printed a planted secret")
+			f.t.Fatalf("the command printed the planted %s", waitSecretKinds[i])
 		}
 	}
 	if stderr.Len() != 0 {
@@ -737,6 +739,231 @@ func TestWakeStatusWaitRecordReplacedBetweenChecks(t *testing.T) {
 	}
 }
 
+// onCheck runs step each time the client checks the path of a state file, before it opens the file.
+func (f *waitLive) onCheck(path string, step func(n int)) {
+	f.t.Helper()
+	n := 0
+	ownerCheck = func(checked string) error {
+		if checked == path {
+			n++
+			step(n)
+		}
+		return platform.CheckOwnerOnly(checked)
+	}
+	f.t.Cleanup(func() { ownerCheck = platform.CheckOwnerOnly })
+}
+
+// onProbe runs step each time the lock of the record is about to be probed. The lock file must exist.
+func (f *waitLive) onProbe(ref string, step func(n int)) {
+	f.t.Helper()
+	f.lock(ref)()
+	f.onCheck(ackLockFile(f.local, ref), step)
+}
+
+// waitSwitch makes attach's move to another record for the same intent, with a nearer deadline.
+func (f *waitLive) waitSwitch() {
+	f.t.Helper()
+	next := waitRecord(waitOther)
+	next.Created = ackLater
+	ackPut(f.t, f.local, next)
+	wait := waitFile()
+	wait.Attempt, wait.Deadline = waitOther, waitDeadline.Add(-5*time.Minute)
+	f.write(wait)
+}
+
+// Risk: one observation mixes two moments. The file is read, attach moves to
+// record B, and the lock of record A is then seen free: A's command is given
+// although B is the wait.
+func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
+	const moved = `"data":{"conversation_ref":"` + wpConversation + `","state":"saving","deadline":"2026-12-21T10:25:00.000Z"},` +
+		`"next_step":{"text":"Run the command if one is given. Otherwise wait. attach continues by itself.","command":null}`
+	wantMoved := func(t *testing.T, f *waitLive, got waitAnswer) {
+		t.Helper()
+		if got.exit != 2 || got.Code != contract.CodeAcknowledgementUnsettled || !bytes.Contains(got.stdout, []byte(moved)) || f.requests != 0 {
+			t.Fatalf("exit %d, %d requests: %s\nwant saving, the new record's deadline and no command", got.exit, f.requests, got.stdout)
+		}
+	}
+	for name, pass := range map[string]int{"first check": 1, "second check": 2} {
+		t.Run("record switched during the "+name, func(t *testing.T) {
+			f := newWaitLive(t)
+			f.onProbe(waitRef, func(n int) {
+				if n == pass {
+					f.waitSwitch()
+				}
+			})
+			got := f.status()
+			if pass == 1 {
+				// The first check looked again and saw the new record free; the second saw it free a second later.
+				want := strings.Replace(strings.Replace(moved, "saving", AckNeedsAction, 1),
+					"null", `"agent-bus governance acknowledge --attempt `+waitOther+`"`, 1)
+				if got.exit != 2 || !bytes.Contains(got.stdout, []byte(want)) || f.requests != 0 {
+					t.Fatalf("exit %d, %d requests: %s\nwant needs_action for the new record", got.exit, f.requests, got.stdout)
+				}
+			} else {
+				wantMoved(t, f, got)
+			}
+			if len(f.gaps) != 1 {
+				t.Fatalf("pauses %v, want one", f.gaps)
+			}
+		})
+		t.Run("attach gone during the "+name, func(t *testing.T) {
+			f := newWaitLive(t)
+			f.onProbe(waitRef, func(n int) {
+				if n == pass {
+					f.unhold()
+				}
+			})
+			f.wantNoWait(f.status())
+		})
+		t.Run("deadline reached during the "+name, func(t *testing.T) {
+			f := newWaitLive(t)
+			f.onProbe(waitRef, func(n int) {
+				if n == pass {
+					f.clock.now = waitDeadline
+				}
+			})
+			f.wantNoWait(f.status())
+		})
+		t.Run("wait file removed during the "+name, func(t *testing.T) {
+			f := newWaitLive(t)
+			f.onProbe(waitRef, func(n int) {
+				if n == pass {
+					if err := f.local.DeleteAttachWait(wpConversation); err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
+			f.wantNoWait(f.status())
+		})
+		t.Run("waiting ended during the "+name, func(t *testing.T) {
+			f := newWaitLive(t)
+			f.onProbe(waitRef, func(n int) {
+				if n == pass {
+					wait := waitFile()
+					wait.Waiting = false
+					f.write(wait)
+				}
+			})
+			f.wantNoWait(f.status())
+		})
+	}
+	// attach moved on because the record it waited on finished. That is not the end of the wait.
+	t.Run("record finished and replaced during the second check", func(t *testing.T) {
+		f := newWaitLive(t)
+		f.onProbe(waitRef, func(n int) {
+			if n == 2 {
+				f.waitSwitch()
+				if err := os.Remove(f.local.attemptFile(waitRef)); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+		wantMoved(t, f, f.status())
+	})
+	// With the attempt lock held the first check alone answers.
+	t.Run("attach gone during the probe of a held lock", func(t *testing.T) {
+		f := newWaitLive(t)
+		defer f.lock(waitRef)()
+		probes := 0
+		f.onCheck(ackLockFile(f.local, waitRef), func(int) { probes++; f.unhold() })
+		f.wantNoWait(f.status())
+		if probes != 1 {
+			t.Fatalf("the lock was probed %d times, want once", probes)
+		}
+	})
+	// The file changes under every look: the answer is "look again", never a wait and never "no wait".
+	t.Run("file changed under every look", func(t *testing.T) {
+		f := newWaitLive(t)
+		looks := 0
+		step := func(int) {
+			looks++
+			wait := waitFile()
+			wait.Deadline = waitDeadline.Add(-time.Duration(looks) * time.Second)
+			f.write(wait)
+		}
+		f.onProbe(waitRef, step)
+		got := f.status()
+		var retry struct {
+			RetryAfter int `json:"retry_after_seconds"`
+		}
+		if err := json.Unmarshal(got.stdout, &retry); err != nil || got.Code != contract.CodeBusy || retry.RetryAfter != 1 ||
+			got.exit != contract.ExitCode(contract.CodeBusy) || looks != 4 || f.requests != 0 || len(f.gaps) != 0 {
+			t.Fatalf("exit %d after %d looks, %d requests, pauses %v: %s (%v)\nwant busy after 4 looks", got.exit, looks, f.requests, f.gaps, got.stdout, err)
+		}
+	})
+}
+
+// Risk: a session is saved while the first check runs. The check finds the
+// pending join or the record gone and answers credential_missing, or it answers
+// saving, although the normal request could be sent.
+func TestWakeStatusWaitSessionSavedDuringFirstCheck(t *testing.T) {
+	save := func(st *bearerStore) {
+		st.Sessions = []sessionEntry{{wpConversation, wpSession, "project", "worker", waitBearer + "-session", ""}}
+	}
+	cases := map[string]struct {
+		held  bool
+		saved func(f *waitLive)
+	}{
+		"promoted, record not yet removed": {false, func(f *waitLive) { f.bearers(func(st *bearerStore) { save(st); st.Pending = nil }) }},
+		"promoted and record removed": {false, func(f *waitLive) {
+			f.bearers(func(st *bearerStore) { save(st); st.Pending = nil })
+			if err := os.Remove(f.local.attemptFile(waitRef)); err != nil {
+				f.t.Fatal(err)
+			}
+		}},
+		"saved while the lock is held": {true, func(f *waitLive) { f.bearers(save) }},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newWaitLive(t)
+			if tc.held {
+				defer f.lock(waitRef)()
+			}
+			f.onCheck(waitPath(f.local), func(n int) {
+				if n == 1 {
+					tc.saved(f)
+				}
+			})
+			got := f.status()
+			if got.exit != 0 || got.Code != contract.CodeOK || f.requests != 1 || len(f.gaps) != 0 {
+				t.Fatalf("exit %d, %d requests, pauses %v: %s\nwant the normal request, once", got.exit, f.requests, f.gaps, got.stdout)
+			}
+		})
+	}
+}
+
+// Risk: the profile is pointed at another bus during the pause, and the old bus's record gives a command.
+func TestWakeStatusWaitOriginChangedBetweenChecks(t *testing.T) {
+	reconfigure := func(f *waitLive) {
+		raw, err := os.ReadFile(f.local.ConfigFile())
+		moved := bytes.Replace(raw, []byte(ackOrigin), []byte("https://other.example.test"), 1)
+		if err != nil || bytes.Equal(raw, moved) {
+			f.t.Fatalf("the configuration does not hold the origin: %v", err)
+		}
+		if err := platform.WriteAtomic(f.local.ConfigFile(), moved, 0600); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+	t.Run("between the checks", func(t *testing.T) {
+		f := newWaitLive(t)
+		f.between = func() { reconfigure(f) }
+		f.wantNoWait(f.status())
+		if len(f.gaps) != 1 {
+			t.Fatalf("pauses %v, want one", f.gaps)
+		}
+	})
+	t.Run("during the first check, lock held", func(t *testing.T) {
+		f := newWaitLive(t)
+		defer f.lock(waitRef)()
+		f.onCheck(waitPath(f.local), func(n int) {
+			if n == 1 {
+				reconfigure(f)
+			}
+		})
+		f.wantNoWait(f.status())
+	})
+}
+
 // Risk: the newest match stands in for the record the file names.
 func TestWakeStatusWaitReadsTheNamedRecord(t *testing.T) {
 	newer := waitRecord(waitOther)
@@ -903,6 +1130,13 @@ func TestWakeStatusWaitKeepsConfigurationRefusal(t *testing.T) {
 	})
 }
 
+// command runs wake status as the command does, with the caller's context.
+func (f *waitLive) command(ctx context.Context) error {
+	cmd, _ := commandFor("wake.status")
+	_, err := NewClient(f.local, f.clock).callUnkeyed(ctx, cmd, Request{Operation: "wake.status", Conversation: wpConversation}, false, true)
+	return err
+}
+
 // The pause ends at once when the caller is cancelled, and nothing is answered from one check.
 func TestWakeStatusWaitCancelledDuringGap(t *testing.T) {
 	f := newWaitLive(t)
@@ -915,10 +1149,7 @@ func TestWakeStatusWaitCancelledDuringGap(t *testing.T) {
 		return make(chan time.Time) // never fires
 	}
 	done := make(chan error, 1)
-	go func() {
-		_, err := NewClient(f.local, f.clock).Call(ctx, Request{Operation: "wake.status", Conversation: wpConversation})
-		done <- err
-	}()
+	go func() { done <- f.command(ctx) }()
 	select {
 	case err := <-done:
 		if refusalCode(err) != contract.CodeInterrupted || paused != 1 || f.requests != 0 {
@@ -929,15 +1160,47 @@ func TestWakeStatusWaitCancelledDuringGap(t *testing.T) {
 	}
 }
 
-// Client.Call gives the same answer as the command.
-func TestWakeStatusWaitThroughCall(t *testing.T) {
+// Risk: the pause ends and the caller is cancelled at the same moment, and the pause wins.
+func TestWakeStatusWaitCancelledAsGapEnds(t *testing.T) {
 	f := newWaitLive(t)
-	_, err := NewClient(f.local, f.clock).Call(t.Context(), Request{Operation: "wake.status", Conversation: wpConversation})
-	refusal, _ := errors.AsType[*contract.Refusal](err)
-	if refusal == nil || refusal.Code != contract.CodeAcknowledgementUnsettled ||
-		refusal.Command != "agent-bus governance acknowledge --attempt "+waitRef || f.requests != 0 {
-		t.Fatalf("got %v (%+v)", err, refusal)
+	for range 40 {
+		ctx, cancel := context.WithCancel(t.Context())
+		f.between = cancel
+		if err := f.command(ctx); refusalCode(err) != contract.CodeInterrupted || f.requests != 0 {
+			t.Fatalf("got %v with %d requests, want interrupted", err, f.requests)
+		}
 	}
+}
+
+// The local answer belongs to the command. Callers inside the client keep today's refusal.
+func TestWakeStatusWaitIsNotGivenToInternalCallers(t *testing.T) {
+	// The call attach's supervisor makes (readWakeStatus).
+	t.Run("Client.Call", func(t *testing.T) {
+		for name, change := range map[string]func(f *waitLive){
+			"live wait":         func(*waitLive) {},
+			"corrupt wait file": func(f *waitLive) { waitPlant(f.t, f.local, `{"schema_version":1`) },
+		} {
+			f := newWaitLive(t)
+			if err := f.command(t.Context()); refusalCode(err) != contract.CodeAcknowledgementUnsettled {
+				t.Fatalf("%s: the command gave %v on the live fixture", name, err)
+			}
+			change(f)
+			_, err := NewClient(f.local, f.clock).Call(t.Context(), Request{Operation: "wake.status", Conversation: wpConversation})
+			if wantRefusal(t, err, contract.CodeCredentialMissing, ""); f.requests != 0 || len(f.gaps) != 1 {
+				t.Fatalf("%s: %d requests, pauses %v", name, f.requests, f.gaps)
+			}
+		}
+	})
+	// enroll advance saw a saved session, which is gone when it reads the status.
+	// record_corrupt is not in its response schema.
+	t.Run("enroll advance", func(t *testing.T) {
+		f := newWaitLive(t)
+		waitPlant(t, f.local, `{"schema_version":1`)
+		_, err := NewClient(f.local, f.clock).enrollSession(t.Context(), wpConversation, wpSession, 0)
+		if wantRefusal(t, err, contract.CodeCredentialMissing, ""); f.requests != 0 || len(f.gaps) != 0 {
+			t.Fatalf("%d requests, pauses %v", f.requests, f.gaps)
+		}
+	})
 }
 
 // Point 2 of the review brief depends on the file keeping its deadline: no read path deletes or rewrites it.
@@ -975,18 +1238,23 @@ func TestAttachWaitHoldsNoSecret(t *testing.T) {
 	f := newWaitLive(t)
 	f.wantWait(f.status(), AckNeedsAction, waitRef)
 	f.status("wake", "status", "--conversation", wpConversation)
-	planted := 0
-	for _, path := range []string{f.local.attemptFile(waitRef), f.local.attemptFile("proof00001"), f.local.bearerFile()} {
-		raw, err := os.ReadFile(path)
+	// Each secret is planted where the client keeps one of its kind.
+	for _, planted := range []struct{ kind, path, secret string }{
+		{"bearer", f.local.bearerFile(), waitBearer},
+		{"nonce", f.local.attemptFile(waitRef), waitNonce},
+		{"retry key", f.local.attemptFile(waitRef), waitRetry},
+		{"proof", f.local.attemptFile("proof00001"), waitProof},
+	} {
+		raw, err := os.ReadFile(planted.path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, secret := range waitSecrets {
-			planted += bytes.Count(raw, []byte(secret))
+		if !bytes.Contains(raw, []byte(planted.secret)) {
+			t.Fatalf("the fixture holds no planted %s", planted.kind)
 		}
 	}
-	if planted < len(waitSecrets) {
-		t.Fatalf("the fixture planted %d secrets, want every one of %d", planted, len(waitSecrets))
+	if len(waitSecrets) != 4 {
+		t.Fatalf("%d secrets are searched for, want the 4 planted", len(waitSecrets))
 	}
 	entries, err := os.ReadDir(filepath.Dir(waitPath(f.local)))
 	if err != nil || len(entries) != 2 {
@@ -997,9 +1265,9 @@ func TestAttachWaitHoldsNoSecret(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, secret := range waitSecrets {
+		for i, secret := range waitSecrets {
 			if bytes.Contains(raw, []byte(secret)) {
-				t.Fatalf("%s holds a planted secret", entry.Name())
+				t.Fatalf("%s holds the planted %s", entry.Name(), waitSecretKinds[i])
 			}
 		}
 	}
