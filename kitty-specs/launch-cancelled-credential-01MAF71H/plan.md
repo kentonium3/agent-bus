@@ -164,6 +164,10 @@ The plan had two Codex rounds ([research.md](research.md), R9 and R10). No revie
 
 For section 6 (agent-bus#305), the plan had two Codex rounds as well (R11 at xhigh, R12 at high). No reviewer has seen the fixes after R12: the repeated bound read, the comparison at the start of the store change in `promote`, and the status read after the replacement. The review of WP02 must check these three points by name.
 
+One blocker of R12 was declined: that the clean-up after a replay can delete another join's recovery record. In `internal/cli/join_over.go` at `2b41c3d8`, `finish` calls `dropFirstJoins` with the ID of the replayed join. The function then removes only acknowledgement records that name this join (`named == intent`), and returns before the part that removes other joins' records (`if intent != ""`). That part runs only after the bus has shown the saved session as live. The proposed test is planned all the same.
+
+The lead accepted this plan, the new case in `promote`, the build in sequence and the declined finding on 2026-12-22 (`m-93mkllthgw1nw1pntsp8q8x071`).
+
 ## Project Structure
 
 ### Documentation (this mission)
