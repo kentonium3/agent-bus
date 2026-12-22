@@ -287,6 +287,21 @@ func (s *Service) PublishAlert(tx *storage.Tx, project, to string, event core.Al
 		subject, body = "Commitment abandoned", "A commitment has had no progress past its abandonment limit. Proposal: decide whether to reassign, withdraw or keep it. The bus will not reassign it."
 	case core.RuleLeadAbsent:
 		subject, body = "Lead absent", "The project had no live lead past the lead-absence limit while work was waiting. An operator step was recorded."
+	case "session_away":
+		// Past tense: the note can be read after the session has returned. The
+		// command is rendered for the lead that receives it and sits alone on
+		// the last line (D109).
+		lead, ok, err := s.deps.Members.Session(tx, to)
+		if err != nil || !ok || event.Away == nil {
+			return "", errors.Join(err, errors.New("away note lacks its subject or its recipient"))
+		}
+		seat := "none"
+		if event.Away.Seat != nil {
+			seat = *event.Away.Seat
+		}
+		subject = "Session away"
+		body = fmt.Sprintf("Session %s (%s, seat %s) went away at %s; its claims are held until %s.\nagent-bus session status --project %s --conversation %s --session %s --include-departed",
+			event.Session, event.Away.Role, seat, event.Away.Since, event.Away.HeldUntil, event.Away.Project, lead.ConversationRef, event.Session)
 	default:
 		return "", fmt.Errorf("unsupported alert rule %q", event.Rule)
 	}
@@ -683,14 +698,16 @@ func (s *Service) publishDiscussion(c *op.Call, operation string, m core.NewMess
 // sessionAwayChecked builds the alert event with the session_away branch of
 // events/alert.schema.json: that rule carries session and away with a null
 // request and no delivery, commitment, project or owner_unreachable; no other
-// rule carries session or away.
+// rule carries session or away, and the delivery rules require delivery.
+var deliveryRules = []any{core.RuleDeliveryStalled, core.RuleHandoverUncertain, core.RuleNotBegun, core.RuleInactive, core.RuleAssigneeGone}
+
 func sessionAwayChecked(members ...contract.Member) *contract.Shape {
 	return &contract.Shape{Kind: contract.ObjectKind, Members: members, Check: func(o *contract.Object) *contract.Refusal {
 		rule, _ := o.Get("rule")
 		request, _ := o.Get("request")
 		other := o.Has("delivery") || o.Has("commitment") || o.Has("project") || o.Has("owner_unreachable")
 		if rule == "session_away" && o.Has("session") && o.Has("away") && request == nil && !other ||
-			rule != "session_away" && !o.Has("session") && !o.Has("away") {
+			rule != "session_away" && !o.Has("session") && !o.Has("away") && (o.Has("delivery") || !slices.Contains(deliveryRules, rule)) {
 			return nil
 		}
 		return contract.Refuse(contract.CodeRequestInvalid)

@@ -427,3 +427,26 @@ func TestSeatReleaseAfterUnsweptTransitions(t *testing.T) {
 		})
 	}
 }
+
+// awayNoteHook adds the note seam to the lead hook (manager implements it).
+type awayNoteHook struct{ awayLeadHook }
+
+func (h awayNoteHook) OpenAwayNote(_ *storage.Tx, view core.SessionView, episode uint64, since, heldUntil time.Time) error {
+	return h.note(fmt.Sprintf("away_note(%s,%d,held %s)", view.Role, episode, contract.FormatTime(heldUntil)), view.ID, since)
+}
+
+// Risk: a lapse opens no away note, or dates it from the transaction clock
+// instead of the lease deadline, so a lazy lapse misreports "went away at".
+func TestLapseOpensTheAwayNoteAtTheLeaseDeadline(t *testing.T) {
+	s, store, rec := awayStore(t)
+	s.deps.LeadHook = awayNoteHook{awayLeadHook{rec}}
+	lease := exampleTime.Add(10 * time.Second)
+	id := seedSession(t, s, store, 1, "idle", "worker", lease)
+	late := lease.Add(time.Hour) // a lazy lapse: the sweep runs long after the deadline
+	mustUpdate(t, store, late, func(tx *storage.Tx) error {
+		return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: id})
+	})
+	at := contract.FormatTime
+	wantCalls(t, rec, "hold_away "+id+" @"+at(lease), "session_away(away,1) "+id+" @"+at(lease),
+		"away_note(worker,1,held "+at(lease.Add(AwayHold))+") "+id+" @"+at(lease))
+}

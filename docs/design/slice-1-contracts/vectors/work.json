@@ -2856,6 +2856,18 @@
         },
         {
           "harness": {
+            "action": "heartbeat",
+            "args": {
+              "actor": "reviewer",
+              "refresh": true,
+              "readiness": null,
+              "every_seconds": 80
+            }
+          },
+          "note": "The reviewer stays live on an 80 s heartbeat so that only the worker lapses: the lead holds one away note, the worker's."
+        },
+        {
+          "harness": {
             "action": "schedule",
             "args": {
               "inline": true,

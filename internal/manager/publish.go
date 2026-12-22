@@ -44,7 +44,9 @@ func (s *Service) publishQueued(tx *storage.Tx, queue *alertQueue, at *time.Time
 		}
 		// A membership expiry and a continuity return can occur in one call.
 		// Check the final episode before publishing its queued departure alert.
-		if _, tracksWork := s.deps.Publisher.(WorkPublisher); tracksWork {
+		// An away note has no work episode: it is published whatever the
+		// session's state is now.
+		if _, tracksWork := s.deps.Publisher.(WorkPublisher); tracksWork && record.Rule != ruleSessionAway {
 			state, err := s.deps.Publisher.DeliveryState(tx, record.Subject)
 			if err != nil {
 				return err
@@ -76,9 +78,11 @@ func (s *Service) publish(tx *storage.Tx, record alertRecord, project, lead stri
 	previous := tx.CurrentChange()
 	defer tx.Change(previous)
 	tx.Change(storage.Change{By: "rule", Name: record.Rule})
-	messageID, err := s.deps.Publisher.PublishAlert(tx, project, lead, core.AlertEvent{
-		Rule: record.Rule, Delivery: record.Subject, Request: request, Episode: record.Episode,
-	}, at)
+	event := core.AlertEvent{Rule: record.Rule, Delivery: record.Subject, Request: request, Episode: record.Episode}
+	if record.Rule == ruleSessionAway {
+		event = core.AlertEvent{Rule: record.Rule, Episode: record.Episode, Session: record.Subject, Away: record.Away}
+	}
+	messageID, err := s.deps.Publisher.PublishAlert(tx, project, lead, event, at)
 	if err != nil {
 		return err
 	}
@@ -117,6 +121,18 @@ func (s *Service) publishOpen(tx *storage.Tx, at time.Time, recipient func(proje
 		return err
 	}
 	for _, record := range undelivered {
+		// An away note carries its own subject and stays open until it is
+		// published, even after the session has returned (D109).
+		if record.Rule == ruleSessionAway {
+			lead, ok, err := recipient(record.Away.Project)
+			if err == nil && ok {
+				err = s.publish(tx, record, record.Away.Project, lead, nil, at)
+			}
+			if err != nil {
+				return err
+			}
+			continue
+		}
 		state, err := s.deps.Publisher.DeliveryState(tx, record.Subject)
 		if err != nil {
 			return err
