@@ -1,7 +1,7 @@
 {
-  "event_count": 40,
-  "last_event_id": "01MADVYRJ56Z97TBAS7CVM07G5",
-  "materialized_at": "2026-12-22T03:15:40.741208+00:00",
+  "event_count": 42,
+  "last_event_id": "01MADVYW8SH9DM9DYR69FYHV8F",
+  "materialized_at": "2026-12-22T03:15:44.451140+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-resume-01MAD34E",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 8
+    "planned": 7
   },
   "work_packages": {
     "WP01": {
@@ -99,15 +99,15 @@
       }
     },
     "WP03": {
-      "actor": "codex",
-      "agent": null,
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "planned",
-      "last_event_id": "01MADVYRJ56Z97TBAS7CVM07G5",
-      "last_transition_at": "2026-12-22T03:15:40.741208+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MADVYW8SH9DM9DYR69FYHV8F",
+      "last_transition_at": "2026-12-22T03:15:44.451140+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T03:11:21Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2467520 – Implemented c7d251f8 (63 paths). Step 4->5 adds away_since, away_episode 0, retirement, returned_at; every format-4 retired row becomes deliberate (A-5), updated_at/retire_deadline fill only 'at'. format5 = widen(format4, format5Changes). D-1/D-7 flips (const 5, four members and away counter required). Out-of-map: live alert/commitment/message shapes, retirement in session view, WP02 follow-ups 13-15 (slice-6: 412 pins 4->5, 6 future pins 5->6), gate pins, buildgate caps (contract +17, storage +122, membership +14, manager +21, status +1), hand-written fixtures. 14 WP03 markers removed. Known limitation: a gone session removed before its deadline gets retirement.at later than the removal.",
@@ -123,8 +123,8 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": null,
-      "shell_pid_created_at": null,
+      "shell_pid": 3596509,
+      "shell_pid_created_at": "1797909337.32",
       "subtasks": {
         "T012": "planned",
         "T013": "planned",
