@@ -343,13 +343,13 @@
       "shell_pid": 2175775,
       "shell_pid_created_at": "1797953559.51",
       "subtasks": {
-        "T044": "planned",
-        "T045": "planned",
-        "T046": "planned",
-        "T047": "planned",
-        "T048": "planned",
-        "T049": "planned",
-        "T050": "planned"
+        "T044": "done",
+        "T045": "done",
+        "T046": "done",
+        "T047": "done",
+        "T048": "done",
+        "T049": "done",
+        "T050": "done"
       }
     },
     "WP10": {
@@ -398,7 +398,8 @@
         "- 2026-12-22T14:03:32Z – lab-worker-g – Needed before the PR, granted by the lead (bus m-gl04ckgr43q5pvnqw903jbj9zm): add one line to .hygiene-allow, \"internal/install/controller_service_test.go api_token\", with a comment that names commit 9811472f (the constant \"credential\" with the invented value \"fixture-root-operator\") and commit 88ad8946 (the rename). The lead's grant covers only this path and detector. Mission C's own line for internal/storage/migrate/step6_test.go comes in with its merge.",
         "- 2026-12-22T15:16:30Z – lab-worker-g – Lead, 2026-12-22 (bus m-7ls73cqgj8r7kvwbcsvbla1ngy). (1) The three extra contract files of WP09 are confirmed: controller.migrate response in slices 1 and 5, and the slice 6 update-journal schema. (2) The PR body needs rollout notes with a dry migration on a copy of the live bus store, run by the lead and not by this mission: the exact commands on a copied root. Try those commands on a scratch root first, and say how to check the result (controller settings check, effective values and acknowledgement standing before and after).",
         "- 2026-12-22T15:20:24Z – lab-worker-g – From WP09's review, after main with mission C is merged: pass the migration's converted, repo-bearing policy fixture through SpecKittyExport.Compile and assert that the canonical policy and the approval digest equal what the 6 to 7 step wrote. Today the live compiler drops repos, and the test checks a handwritten expectation.",
-        "- 2026-12-22T15:31:45Z – lab-worker-g – From WP09's round 2, after main with mission C is merged: test that a seat configured by the merged format 6 writer passes the 6 to 7 step. On this mission's base the writer leaves out autostart, role_approval and operator_profile, and the frozen format 6 check then refuses record_corrupt. Mission C's WP05 (lane-e, row D110) writes all three."
+        "- 2026-12-22T15:31:45Z – lab-worker-g – From WP09's round 2, after main with mission C is merged: test that a seat configured by the merged format 6 writer passes the 6 to 7 step. On this mission's base the writer leaves out autostart, role_approval and operator_profile, and the frozen format 6 check then refuses record_corrupt. Mission C's WP05 (lane-e, row D110) writes all three.",
+        "- 2026-12-22T15:32:50Z – lab-worker-g – Rollout notes for the PR, from the lead (bus m-kgcnqz7ld309hkak8soutpzxeu): the merge order is fixed: mission B (format 5), then mission C (format 6), then this mission (format 7). This mission doesn't merge before C, and after main is merged it must pass on C's seat writer. State this order."
       ]
     }
   }
