@@ -117,7 +117,12 @@ func (c *Client) callUnkeyed(
 			cmd.bearer = sessionBearer
 		}
 	}
-	run, _, err := c.writeTarget(ctx, cmd, root, input.Conversation, nil)
+	target := func() (writeRun, Config, error) { return c.writeTarget(ctx, cmd, root, input.Conversation, nil) }
+	run, cfg, err := target()
+	if cmd.operation == "wake.status" && noSession(cfg, err) {
+		// No saved session: attach may be waiting on an unfinished acknowledgement (D113).
+		run, err = c.unsettledWait(ctx, input.Conversation, cfg.Origin, err, target)
+	}
 	if err != nil {
 		return Reply{}, err
 	}
