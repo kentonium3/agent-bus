@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "mission_slug": "launch-cancelled-credential-01MAF71H",
+  "mission_id": "01MAF71H3KYZFNK7FAMVKRG5PN",
+  "mission_branch": "kitty/mission-launch-cancelled-credential-01MAF71H",
+  "target_branch": "fix/304-launch-cancelled-credential",
+  "lanes": [
+    {
+      "lane_id": "lane-planning",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "internal/api/cancelled_credential_acceptance_test.go",
+        "internal/buildgate/gates_test.go",
+        "internal/contracttest/gates/testdata/freeze-rows.txt",
+        "internal/membership/acknowledge.go",
+        "internal/membership/cancelled_credential_test.go",
+        "internal/membership/hosted_attach_integration_test.go",
+        "internal/membership/join.go",
+        "internal/membership/seat_join.go",
+        "internal/wake/launch_attach_test.go",
+        "internal/wake/supervisor.go",
+        "internal/wake/supervisor_test.go"
+      ],
+      "predicted_surfaces": [],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    }
+  ],
+  "computed_at": "2026-12-22T16:06:47.775517+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "dc61badeea8909b9a5d9710a3bd77b9d4d2fd68e"
+}

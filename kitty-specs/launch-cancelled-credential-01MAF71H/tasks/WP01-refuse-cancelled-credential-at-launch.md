@@ -29,7 +29,7 @@ requirement_refs:
 - SC-004
 planning_base_branch: fix/304-launch-cancelled-credential
 merge_target_branch: fix/304-launch-cancelled-credential
-branch_strategy: Planning artifacts for this mission were generated for fix/304-launch-cancelled-credential. Completed changes must merge back into fix/304-launch-cancelled-credential unless the human explicitly redirects the landing branch.
+branch_strategy: Planning artifacts for this mission were generated on fix/304-launch-cancelled-credential. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into fix/304-launch-cancelled-credential unless the human explicitly redirects the landing branch.
 subtasks:
 - T001
 - T002
