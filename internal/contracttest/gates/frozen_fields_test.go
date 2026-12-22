@@ -1206,6 +1206,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		applyFrozenLeaseExpiryChanges(id, old)
 		applyFrozenLaunchProofChanges(id, old)
 		applyFrozenSeatLifecycle(id, old)
+		applyFrozenAwayResume(id, old)
 	}
 	applyFrozenApprovalChanges(label, old)
 	oldSteps := frozenArray(old["steps"])
@@ -1754,5 +1755,18 @@ func applyFrozenSeatLifecycle(id string, vector map[string]any) {
 	}
 	if cites := frozenArray(vector["cites"]); !slices.Contains(cites, any("D99")) {
 		vector["cites"] = append(cites, "D99")
+	}
+}
+
+// D109 rewords the not_member next step. Every other frozen field stays compared.
+func applyFrozenAwayResume(id string, vector map[string]any) {
+	const oldText = "Ask the project lead to add this session, then send again."
+	const newText = "Run next_step.command when one is given; otherwise stop and report it to the project lead."
+	for _, index := range map[string][]int{
+		"cli-replay-not-ok": {11, 17}, "dep-leave": {3}, "dep-revoke": {6}, "hc-bearer-kind-left": {2},
+		"lx-retired": {6}, "msg-not-member": {2}, "msg-send-membership-switch": {11, 12}, "ret-protected": {26},
+		"ses-remove": {3}, "ses-status-other": {1},
+	}[id] {
+		replaceFrozenField(vector, index, "/expect/body/next_step/text", oldText, newText)
 	}
 }

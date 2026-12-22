@@ -70,6 +70,7 @@
       "enum": [
         "idle",
         "working",
+        "away",
         "gone",
         "left",
         "retired"
@@ -88,6 +89,61 @@
       "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
     },
     "retire_deadline": {
+      "description": "When a lapse ends in gone at the end of the away hold, this is held_until plus retirement_seconds. held_until is away_since plus the away hold; it is derived and never stored. A confirmed stop keeps the earlier rule.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      ]
+    },
+    "away_since": {
+      "description": "Set at the lapse to the lease deadline that lapsed; null in every state but away. Cleared on any exit from away. Optional until store format 5; required from format 5 (WP03).",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      ]
+    },
+    "away_episode": {
+      "description": "Incremented at each lapse to away. It is the episode of the session_away alert. Optional until store format 5; required from format 5 (WP03).",
+      "type": "integer",
+      "minimum": 0
+    },
+    "retirement": {
+      "description": "Set in the transaction that retires the session and cleared by a resume. at is the effective retirement instant: for cause rule it is the stored retire_deadline, not the transaction clock. Optional until store format 5; required from format 5 (WP03).",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "cause": {
+              "enum": [
+                "rule",
+                "deliberate"
+              ]
+            },
+            "at": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+            }
+          },
+          "required": [
+            "cause",
+            "at"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "returned_at": {
+      "description": "Set on every in-place return from away. It is the baseline for leased-claim inactivity after a return. Optional until store format 5; required from format 5 (WP03).",
       "oneOf": [
         {
           "type": "null"
