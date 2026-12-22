@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
@@ -337,5 +338,69 @@ func TestHostedBaseRootIsHistorical(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(path); string(got) != string(derived) {
 		t.Error("the runner replaced the file the migration derived")
+	}
+}
+
+// Risk: a vector sets a timer the shared fixture does not present, such as
+// lead_absent_seconds in lead-absent. A controller that serves the file
+// presents it, and setup fails with an extra member before the test starts.
+func TestLeadAbsentSetupExpectsVectorTimers(t *testing.T) {
+	pkg, findings := load.Load("../../../docs/design/slice-1-contracts")
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	var vector *model.Vector
+	for _, suite := range pkg.Suites {
+		for i := range suite.Vectors {
+			if suite.Vectors[i].ID == "lead-absent" {
+				vector = &suite.Vectors[i]
+			}
+		}
+	}
+	chain, err := FixtureChain(pkg, "team")
+	if vector == nil || err != nil {
+		t.Fatal("cannot load lead-absent and its setup", err)
+	}
+	var layers []json.RawMessage
+	for _, fixture := range chain {
+		layers = append(layers, fixture.AdminSettings)
+	}
+	presented := 0
+	for _, fixture := range chain {
+		steps, err := setupForEffectiveSettings(fixture.Steps, layers, vector.AdminSettings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var find func(value any)
+		find = func(value any) {
+			switch node := value.(type) {
+			case []any:
+				for _, item := range node {
+					find(item)
+				}
+			case map[string]any:
+				expiry, ok := node["expiry"].(map[string]any)
+				if _, isRole := node["role"].(map[string]any); ok && isRole && node["project"] == "example-project" {
+					presented++
+					if expiry["lead_absent_seconds"] != 4.0 || expiry["retirement_seconds"] != 120.0 || expiry["stall_not_begun_seconds"] != 600.0 || expiry["session_lease_seconds"] != 6.0 {
+						t.Errorf("setup expects %v, want lead_absent_seconds 4, retirement_seconds 120, stall_not_begun_seconds 600", expiry)
+					}
+				}
+				for _, member := range node {
+					find(member)
+				}
+			}
+		}
+		for _, step := range steps {
+			var raw map[string]any
+			if err := json.Unmarshal(step.Raw, &raw); err != nil {
+				t.Fatal(err)
+			}
+			find(raw["expect"])
+			find(raw["harness"])
+		}
+	}
+	if presented == 0 {
+		t.Fatal("setup presents no example-project policy")
 	}
 }

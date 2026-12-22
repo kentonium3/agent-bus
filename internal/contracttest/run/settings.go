@@ -117,7 +117,8 @@ const candidateServesSettingsFile = false
 // policy expecting the values in force. A vector's own value is in the file
 // from the first start, so no restart interrupts a session; setup therefore
 // presents that value wherever the vector changes what the fixtures state.
-// Only expected bodies change, and only the members the vector's value moves.
+// Only expected bodies change, and only the members the vector's value moves
+// or adds.
 func setupForEffectiveSettings(steps []model.Step, fixtures []json.RawMessage, vector json.RawMessage) ([]model.Step, error) {
 	if len(vector) == 0 {
 		return steps, nil
@@ -165,9 +166,24 @@ func setupForEffectiveSettings(steps []model.Step, fixtures []json.RawMessage, v
 				set(role, "capacity", lookup(before, 0.0, "projects", project, "role_capacity", name), lookup(after, 0.0, "projects", project, "role_capacity", name))
 			}
 			if expiry, ok := node["expiry"].(map[string]any); ok && expected && project != "" {
+				effective := func(file map[string]any, name string) any {
+					return lookup(file, lookup(file, nil, "defaults", name), "projects", project, name)
+				}
 				for name := range expiry {
-					was := lookup(before, lookup(before, nil, "defaults", name), "projects", project, name)
-					set(expiry, name, was, lookup(after, lookup(after, nil, "defaults", name), "projects", project, name))
+					set(expiry, name, effective(before, name), effective(after, name))
+				}
+				// A timer the vector sets and the fixture does not present is
+				// presented once the file is served, so setup expects it too.
+				for _, group := range []any{lookup(after, nil, "defaults"), lookup(after, nil, "projects", project)} {
+					timers, _ := group.(map[string]any)
+					for name, value := range timers {
+						if _, isNumber := value.(float64); !isNumber {
+							continue
+						}
+						if _, present := expiry[name]; !present && effective(after, name) != effective(before, name) {
+							expiry[name], changed = effective(after, name), true
+						}
+					}
 				}
 			}
 			for name, member := range node {
