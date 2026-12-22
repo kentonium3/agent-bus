@@ -69,7 +69,7 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 		},
 		Migrations: (*storage.Tx).Migrations, Logger: logger, Root: root,
 		Snapshot: func(dest string) (status.Snapshot, error) {
-			manifest, err := migrate.SnapshotStore(store, dest)
+			manifest, err := migrate.SnapshotStore(store, dest, cfg.settings.Bytes())
 			return status.Snapshot{Manifest: manifest, FormatVersion: manifest.FormatVersion,
 				Generation: manifest.Generation, SHA256: manifest.SHA256}, err
 		},

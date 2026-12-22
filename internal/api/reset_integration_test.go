@@ -476,7 +476,7 @@ func restoreThroughInstall(t *testing.T, root string, snapshot snapshotData, sna
 		requireStageB(t, err)
 		return bucket.PutRecord("sessions", key, row)
 	}))
-	badManifest, err := migrate.SnapshotStore(broken, filepath.Join(root, "snapshots"))
+	badManifest, err := migrate.SnapshotStore(broken, filepath.Join(root, "snapshots"), restoreSettings(t).Bytes())
 	requireStageB(t, err)
 	requireStageB(t, broken.Close())
 	badName, _ := migrate.SnapshotFiles(badManifest)
@@ -741,7 +741,7 @@ func TestRestoreRefusesPreResetJoinCandidates(t *testing.T) {
 	before, err := cli.GenerateSecret()
 	requireStageB(t, err)
 	live.post("session/join", base, restoreJoinBody(project, "worker", "example-before", before), nil)
-	manifest, err := migrate.SnapshotStore(store, filepath.Join(root, "snapshots"))
+	manifest, err := migrate.SnapshotStore(store, filepath.Join(root, "snapshots"), restoreSettings(t).Bytes())
 	requireStageB(t, err)
 	name, _ := migrate.SnapshotFiles(manifest)
 

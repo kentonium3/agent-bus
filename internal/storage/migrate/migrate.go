@@ -120,7 +120,7 @@ func migrate(ctx context.Context, root string, target int, snapshotDest string, 
 			result.AdminSettings, err = servedSettings(store, root)
 			return err
 		}
-		manifest, path, err := snapshot(store, snapshotDest, hooks.afterDatabase)
+		manifest, path, err := snapshot(store, snapshotDest, fileSettings(root), hooks.afterDatabase)
 		if err != nil {
 			return err
 		}

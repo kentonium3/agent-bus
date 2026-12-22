@@ -1,15 +1,19 @@
 package migrate
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -19,7 +23,7 @@ import (
 func TestSnapshotStore(t *testing.T) {
 	st, owner, dest := openSnapshotFixture(t)
 	must(t, writeSnapshotCounter(st, owner))
-	manifest, err := SnapshotStore(st, dest)
+	manifest, err := SnapshotStore(st, dest, loadedSettings)
 	must(t, err)
 	if manifest.Generation != 2 {
 		t.Fatalf("snapshot generation = %d, want 2 after the first update", manifest.Generation)
@@ -92,7 +96,7 @@ func TestOfflineSnapshotAndMigrateRefuseCorruptMetadata(t *testing.T) {
 }
 
 func TestSnapshotDoesNotOverwriteHashedNames(t *testing.T) {
-	root := fixture(t, nil)
+	root := settledFixture(t, nil)
 	dest := filepath.Join(root, "snapshots")
 	original, err := Snapshot(root, dest)
 	must(t, err)
@@ -121,7 +125,7 @@ func TestSnapshotReuseRejectsInvalidManifest(t *testing.T) {
 	for field, value := range map[string]string{"unknown_field": "extra", "taken_at": "invalid"} {
 		t.Run(field, func(t *testing.T) {
 			st, _, dest := openSnapshotFixture(t)
-			original, err := SnapshotStore(st, dest)
+			original, err := SnapshotStore(st, dest, loadedSettings)
 			must(t, err)
 			db, manifest := SnapshotFiles(original)
 			path := filepath.Join(dest, manifest)
@@ -136,7 +140,7 @@ func TestSnapshotReuseRejectsInvalidManifest(t *testing.T) {
 			if _, err := ReadManifest(dest, db); !errors.Is(err, ErrManifestInvalid) {
 				t.Fatalf("restore manifest reader returned %v, want invalid manifest", err)
 			}
-			if _, err := SnapshotStore(st, dest); err == nil {
+			if _, err := SnapshotStore(st, dest, loadedSettings); err == nil {
 				t.Error("snapshot reuse accepted a manifest the restore reader rejects")
 			}
 			if string(read(t, path)) != string(raw) {
@@ -182,13 +186,106 @@ func TestSnapshotStoreConcurrentWrites(t *testing.T) {
 			t.Fatalf("writer exited: %v", writerErr)
 		}
 		snapshotDir := fmt.Sprintf("%s-%d", dest, i)
-		manifest, err := SnapshotStore(st, snapshotDir)
+		manifest, err := SnapshotStore(st, snapshotDir, loadedSettings)
 		must(t, err)
 		if manifest.Generation < 2 || manifest.Generation < previous {
 			t.Fatalf("snapshot generation = %d after generation %d", manifest.Generation, previous)
 		}
 		previous = manifest.Generation
 		checkSnapshotCounter(t, snapshotDir, manifest)
+	}
+}
+
+// loadedSettings stands for the bytes a controller loaded at start. The
+// snapshot writer treats them as opaque.
+var loadedSettings = []byte("{\"example\":\"loaded settings\"}\n")
+
+// settledFixture is a stopped store at the current format with its settings file.
+func settledFixture(t *testing.T, first func(*storage.Store, *storage.Tx) error) string {
+	t.Helper()
+	root := fixture(t, first)
+	settingstest.Write(t, root, adminsettings.Default("example"))
+	return root
+}
+
+// Risk: a running controller's snapshot takes an edited file the bus never
+// ran on, or publishes a manifest whose settings bytes are not there.
+func TestSnapshotStoreCarriesTheGivenSettings(t *testing.T) {
+	st, _, dest := openSnapshotFixture(t)
+	root := filepath.Dir(dest)
+	edited := settingstest.Write(t, root, adminsettings.Default("example"))
+	manifest, err := SnapshotStore(st, dest, loadedSettings)
+	must(t, err)
+	if manifest.AdminSettings != (SettingsMember{digestHex(loadedSettings), int64(len(loadedSettings))}) {
+		t.Fatalf("manifest binds %+v, want the given bytes", manifest.AdminSettings)
+	}
+	db, _ := SnapshotFiles(manifest)
+	got, stored, err := ReadSnapshot(dest, db)
+	must(t, err)
+	if got != manifest || !bytes.Equal(stored, loadedSettings) || bytes.Equal(stored, edited) {
+		t.Fatal("snapshot does not return the given settings bytes")
+	}
+	if _, err := SnapshotStore(st, filepath.Join(root, "other"), nil); !errors.Is(err, ErrSnapshotSettings) {
+		t.Fatalf("snapshot without settings = %v, want the settings error", err)
+	}
+	assertAbsent(t, filepath.Join(root, "other"))
+}
+
+// Risk: a second writer with other settings turns an existing snapshot into a
+// pair of a store and settings it never ran on, or replaces its files.
+func TestSnapshotRefusesOtherSettingsForTheSameStore(t *testing.T) {
+	st, owner, dest := openSnapshotFixture(t)
+	original, err := SnapshotStore(st, dest, loadedSettings)
+	must(t, err)
+	db, manifest := SnapshotFiles(original)
+	if _, err := SnapshotStore(st, dest, []byte("other settings")); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("snapshot of the same store with other settings = %v, want existence error", err)
+	}
+	got, stored, err := ReadSnapshot(dest, db)
+	must(t, err)
+	if got != original || !bytes.Equal(stored, loadedSettings) || manifestFor(t, filepath.Join(dest, db)) != original {
+		t.Fatalf("the first snapshot changed (manifest %s)", manifest)
+	}
+
+	// A member name that holds other bytes is never replaced.
+	other := []byte("more settings")
+	occupied := filepath.Join(dest, SettingsFile(Manifest{AdminSettings: SettingsMember{SHA256: digestHex(other)}}))
+	must(t, platform.WriteAtomic(occupied, []byte("foreign"), 0600))
+	must(t, writeSnapshotCounter(st, owner))
+	if _, err := SnapshotStore(st, dest, other); !errors.Is(err, fs.ErrExist) {
+		t.Fatalf("snapshot over a foreign settings member = %v, want existence error", err)
+	}
+	if string(read(t, occupied)) != "foreign" {
+		t.Fatal("a foreign settings member was replaced")
+	}
+	entries, err := os.ReadDir(dest)
+	must(t, err)
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".manifest.json") && entry.Name() != manifest {
+			t.Fatalf("a manifest was published without its settings: %s", entry.Name())
+		}
+	}
+}
+
+// Risk: an offline snapshot carries an invalid or absent file, which a
+// restore would then put back.
+func TestOfflineSnapshotCarriesTheValidatedFile(t *testing.T) {
+	root := fixture(t, nil)
+	dest := filepath.Join(root, "snapshots")
+	_, err := Snapshot(root, dest)
+	refusal(t, err, contract.CodeAdminSettingsMissing)
+	must(t, platform.WriteAtomic(adminsettings.Path(root), []byte("{"), 0600))
+	_, err = Snapshot(root, dest)
+	refusal(t, err, contract.CodeAdminSettingsInvalid)
+	assertAbsent(t, dest)
+
+	must(t, os.Remove(adminsettings.Path(root)))
+	file := settingstest.Write(t, root, adminsettings.Default("example"))
+	manifest, err := Snapshot(root, dest)
+	must(t, err)
+	db, _ := SnapshotFiles(manifest)
+	if _, stored, err := ReadSnapshot(dest, db); err != nil || !bytes.Equal(stored, file) {
+		t.Fatalf("offline snapshot does not carry the file (error %v)", err)
 	}
 }
 

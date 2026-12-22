@@ -209,7 +209,8 @@ func TestRestoreRefusals(t *testing.T) {
 		}, contract.CodeRecordCorrupt, mismatch("sha256"), ""},
 		{"generation", edit(func(m *migrate.Manifest) { m.Generation++ }), contract.CodeRecordCorrupt, mismatch("generation"), ""},
 		{"sequence", edit(func(m *migrate.Manifest) { m.LastSequence++ }), contract.CodeRecordCorrupt, mismatch("last_sequence"), ""},
-		{"older format", edit(func(m *migrate.Manifest) { m.FormatVersion-- }), contract.CodeMigrationRequired, map[string]any{"from_version": storage.CurrentFormat - 1}, ""},
+		// A manifest below the settings format is valid only without the settings member.
+		{"older format", edit(func(m *migrate.Manifest) { m.FormatVersion--; m.AdminSettings = migrate.SettingsMember{} }), contract.CodeMigrationRequired, map[string]any{"from_version": storage.CurrentFormat - 1}, ""},
 		{"newer format", edit(func(m *migrate.Manifest) { m.FormatVersion++ }), contract.CodeMigrationRequired, map[string]any{"from_version": storage.CurrentFormat + 1}, ""},
 		{"manifest hat", foreign("hat", false), contract.CodeStateConflict, member("hat"), ""},
 		{"manifest origin", foreign("origin", false), contract.CodeStateConflict, member("origin"), ""},

@@ -486,13 +486,14 @@ func TestRefusalsAndCurrentDoNotWrite(t *testing.T) {
 	refusal(t, err, contract.CodeMigrationRequired)
 	entries, err := os.ReadDir(filepath.Dir(snapshotPath))
 	must(t, err)
-	if len(entries) != 2 || !bytes.Equal(read(t, snapshotPath), before) {
+	// The database, its manifest and the settings member it carries.
+	if len(entries) != 3 || !bytes.Equal(read(t, snapshotPath), before) {
 		t.Fatal("refusal changed an existing snapshot destination")
 	}
 }
 
 func TestSnapshotsFromSeparateRootsReserveNames(t *testing.T) {
-	a, b := fixture(t, nil), fixture(t, seedPending)
+	a, b := settledFixture(t, nil), settledFixture(t, seedPending)
 	dest := filepath.Join(filepath.Dir(a), "snapshots")
 	start := make(chan struct{})
 	done := make(chan error, 2)
