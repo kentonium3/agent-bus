@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -99,8 +100,9 @@ func credentialStoreSave(t *testing.T) durableSave {
 	}
 }
 
-// issuedSecretSave saves through a real identity issue. The read reports
-// "before" only while the pending entry still holds the secret that was sent.
+// issuedSecretSave saves through a real identity issue. After a save, the
+// read reports "before" only if the bus received the request and the pending
+// entry still holds the secret that was sent.
 func issuedSecretSave(t *testing.T) durableSave {
 	t.Helper()
 	var hash string
@@ -112,18 +114,25 @@ func issuedSecretSave(t *testing.T) durableSave {
 	})
 	path := filepath.Join(t.TempDir(), "registration")
 	const old = "example-registration"
+	saving := false
 	if err := platform.WriteAtomic(path, []byte(old+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	return durableSave{
 		path: path, before: "before", after: "after",
 		save: func() error {
-			var stdout, stderr bytes.Buffer
-			args := []string{"identity", "issue", "--max-registrations", "1", "--expires-in-seconds", "60", "--secret-out", path, "--json"}
-			if exit := Main(args, strings.NewReader(""), &stdout, &stderr); exit != 0 {
-				return fmt.Errorf("identity issue returned exit %d", exit)
+			// Main would register a signal watcher inside a synctest bubble.
+			saving = true
+			inv, refusal := parseArgs([]string{"identity", "issue", "--max-registrations", "1", "--expires-in-seconds", "60", "--secret-out", path})
+			if refusal != nil {
+				return refusal
 			}
-			return nil
+			var stderr bytes.Buffer
+			reply, err := inv.call(context.Background(), strings.NewReader(""), &stderr, nil)
+			if err == nil && reply.Code != contract.CodeOK {
+				err = fmt.Errorf("identity issue returned %s", reply.Code)
+			}
+			return err
 		},
 		read: func() (string, error) {
 			raw, err := platform.ReadOwnerFile(path)
@@ -136,7 +145,7 @@ func issuedSecretSave(t *testing.T) durableSave {
 			switch {
 			case hash != "" && sha256Hex([]byte(secret)) == hash:
 				return "after", nil
-			case secret == old && (hash == "" || pending):
+			case secret == old && (!saving || hash != "" && pending):
 				return "before", nil
 			}
 			return "the issued secret is in neither the file nor the store", nil
@@ -172,15 +181,23 @@ func acknowledgementProofSave(t *testing.T) durableSave {
 		Intent: attemptIntent{Body: jsonValue(map[string]string{"intent": wpIntent})},
 	}}
 	return durableSave{
-		path: local.predecessor(ref), before: stale, after: wpSession,
+		path: local.predecessor(ref), before: "before", after: "after",
 		save: run.retainAcknowledgement,
+		// A failure prints this result, so it never carries the file's contents.
 		read: func() (string, error) {
 			raw, err := platform.ReadOwnerFile(local.predecessor(ref))
 			st, loadErr := local.loadBearers()
-			if err == nil && loadErr == nil && st.pending(candidate.Attempt) == nil {
+			switch {
+			case err != nil || loadErr != nil:
+				return "", errors.Join(err, loadErr)
+			case st.pending(candidate.Attempt) == nil:
 				return "the join candidate left the store", nil
+			case string(raw) == stale:
+				return "before", nil
+			case string(raw) == wpSession:
+				return "after", nil
 			}
-			return string(raw), errors.Join(err, loadErr)
+			return "the proof holds something else", nil
 		},
 	}
 }

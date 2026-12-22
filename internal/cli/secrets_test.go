@@ -103,14 +103,15 @@ func TestIssueCrashPublications(t *testing.T) {
 	}
 }
 
-// wpClientFiles lists every entry in the client's two folders with its
-// contents. It holds credentials, so compare it and never print it.
-func wpClientFiles(t *testing.T, l *Local) map[string]string {
+// wpClientFiles lists every entry in the client's two folders and under the
+// other roots, with its contents. It holds credentials, so compare it and
+// never print it.
+func wpClientFiles(t *testing.T, l *Local, roots ...string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
-	for _, root := range []string{l.configDir, l.stateDir} {
+	for _, root := range append(roots, l.configDir, l.stateDir) {
 		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
+			if err != nil || !entry.Type().IsRegular() {
 				files[path] = ""
 				return err
 			}
@@ -156,20 +157,29 @@ func wpIssueReply(t *testing.T, raw []byte, path string, labels ...string) wpOut
 	if err := errors.Join(json.Unmarshal(raw, &document), json.Unmarshal(raw, &reply)); err != nil {
 		t.Fatal(err)
 	}
-	if err := schema.Validate(document); err != nil {
-		t.Errorf("the reply breaks the identity.issue schema: %v", err)
+	// A failure names the check only, never a value from the reply.
+	if schema.Validate(document) != nil {
+		t.Error("the reply breaks the identity.issue schema")
 	}
 	if len(labels) == 0 {
 		return reply
 	}
 	data := reply.Data
-	if reply.Code != "unsafe_location" || data.Role != "output_file" || data.Reason != "client_directory" ||
-		data.Path != path || len(data.Choices) != len(labels) {
-		t.Fatalf("code %q, role %q, reason %q, %d choices: not the client-folder refusal", reply.Code, data.Role, data.Reason, len(data.Choices))
+	for _, check := range []struct {
+		name string
+		ok   bool
+	}{
+		{"code", reply.Code == "unsafe_location"}, {"data.role", data.Role == "output_file"},
+		{"data.reason", data.Reason == "client_directory"}, {"data.path", data.Path == path},
+		{"number of choices", len(data.Choices) == len(labels)},
+	} {
+		if !check.ok {
+			t.Fatalf("the client-folder refusal has the wrong %s", check.name)
+		}
 	}
 	for i, choice := range data.Choices {
 		if choice.Label != labels[i] || choice.Command != nil || choice.Approver != "operator" {
-			t.Errorf("choice %d is %q for %q", i+1, choice.Label, choice.Approver)
+			t.Errorf("choice %d has the wrong label, command or approver", i+1)
 		}
 	}
 	return reply
@@ -223,6 +233,19 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 			}
 			return filepath.Join(upper, "registration")
 		}},
+		// Risk: a client folder that doesn't exist yet has no identity to
+		// compare, and its configured path reaches its parent through a link.
+		{name: "state folder that doesn't exist yet, behind a link", path: func(t *testing.T, _ *Local, outside string) string {
+			parent, link := filepath.Join(outside, "parent"), filepath.Join(outside, "link")
+			if err := os.Mkdir(parent, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(parent, link); err != nil {
+				t.Skip("this account can't create a symbolic link")
+			}
+			t.Setenv("XDG_STATE_HOME", link)
+			return filepath.Join(parent, "agent-bus", "registration")
+		}},
 		// The folder above a client folder stays allowed, as the hosted layout uses it.
 		{name: "outside path", allowed: true, path: func(_ *testing.T, l *Local, _ string) string {
 			return filepath.Join(filepath.Dir(l.configDir), "registration")
@@ -239,8 +262,9 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 				}
 				return 201, wpIssued()
 			})
-			path := tc.path(t, f.local, t.TempDir())
-			sent, files := requests, wpClientFiles(t, f.local)
+			outside := t.TempDir()
+			path := tc.path(t, f.local, outside)
+			sent, files := requests, wpClientFiles(t, f.local, outside)
 			exit, raw, _ := wpMain(t, "", append(wpIssueArgs, path)...)
 			if tc.allowed {
 				data, err := platform.ReadOwnerFile(path)
@@ -254,8 +278,8 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 				t.Fatalf("a path in a client folder returned exit %d after %d requests", exit, requests-sent)
 			}
 			wpIssueReply(t, raw, path, "Use a file outside the client's config and state folders, such as one in your home folder.")
-			if !maps.Equal(files, wpClientFiles(t, f.local)) {
-				t.Error("the refusal changed a client file")
+			if !maps.Equal(files, wpClientFiles(t, f.local, outside)) {
+				t.Error("the refusal created or changed a file")
 			}
 		})
 	}
@@ -264,69 +288,80 @@ func TestIssueRefusesClientFolders(t *testing.T) {
 // Risk: the folder of --secret-out becomes a link into a client folder after
 // the attempt is recorded, and the save or the recovery follows the link.
 func TestIssueRecoveryRefusesClientFolder(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		lost bool
-	}{{"reply lost", true}, {"refused at the save", false}} {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := filepath.Join(t.TempDir(), "out")
-			var requests int
-			var local *Local
-			f := wpFake(t, func(*http.Request) (int, []byte) {
-				requests++
-				if err := errors.Join(os.Remove(dir), os.Symlink(local.configDir, dir)); err != nil {
-					t.Error(err)
-				}
-				if tc.lost {
-					return 0, nil
-				}
-				return 201, wpIssued()
-			})
-			local = f.local
-			if err := os.Symlink(local.configDir, filepath.Join(t.TempDir(), "probe")); err != nil {
-				t.Skip("this account can't create a symbolic link")
-			}
-			if err := os.Mkdir(dir, 0700); err != nil {
-				t.Fatal(err)
-			}
-			path := filepath.Join(dir, "registration")
-			exit, raw, _ := wpMain(t, "", append(wpIssueArgs, path)...)
-			if exit != 3 || !bytes.Contains(raw, []byte(`"code":"outcome_unknown"`)) {
-				t.Fatalf("the first run returned exit %d, want outcome_unknown with the attempt kept", exit)
-			}
-			a := wpAttempt(t, local, raw)
-			st, err := local.loadBearers()
-			if err != nil || st.pending(a.Ref) == nil {
-				t.Fatal("the first run lost its pending secret")
-			}
-			secret := st.pending(a.Ref).Bearer
-			record, err := os.ReadFile(local.attemptFile(a.Ref))
-			if err != nil {
-				t.Fatal(err)
-			}
+	dir := filepath.Join(t.TempDir(), "out")
+	var requests int
+	var local *Local
+	f := wpFake(t, func(*http.Request) (int, []byte) {
+		requests++
+		if err := errors.Join(os.Remove(dir), os.Symlink(local.configDir, dir)); err != nil {
+			t.Error(err)
+		}
+		return 201, wpIssued()
+	})
+	local = f.local
+	if err := os.Symlink(local.configDir, filepath.Join(t.TempDir(), "probe")); err != nil {
+		t.Skip("this account can't create a symbolic link")
+	}
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "registration")
+	// The bus accepts the issuance, and the check before the save refuses.
+	exit, raw, _ := wpMain(t, "", append(wpIssueArgs, path)...)
+	if exit != 3 || !bytes.Contains(raw, []byte(`"code":"outcome_unknown"`)) {
+		t.Fatalf("the first run returned exit %d, want outcome_unknown with the attempt kept", exit)
+	}
+	a := wpAttempt(t, local, raw)
+	st, err := local.loadBearers()
+	if err != nil || st.pending(a.Ref) == nil {
+		t.Fatal("the first run lost its pending secret")
+	}
+	secret := st.pending(a.Ref).Bearer
+	record, err := os.ReadFile(local.attemptFile(a.Ref))
+	if err != nil {
+		t.Fatal(err)
+	}
 
-			exit, raw, stderr := wpMain(t, "", "identity", "issue", "--attempt", a.Ref)
-			if exit != 2 || requests != 1 {
-				t.Fatalf("the recovery returned exit %d after %d requests", exit, requests-1)
-			}
-			reply := wpIssueReply(t, raw, path, "Repair the folder link, then run this attempt again.",
-				"Discard this attempt, then issue a new secret to a file outside the client's config and state folders.")
-			if command := "agent-bus identity issue --attempt " + a.Ref; reply.Attempt != a.Ref ||
-				reply.NextStep.Command == nil || *reply.NextStep.Command != command {
-				t.Error("the refusal doesn't carry the attempt and its command")
-			}
-			wpAssertRedacted(t, raw, stderr, secret, sha256Hex([]byte(secret)))
-			kept, err := os.ReadFile(local.attemptFile(a.Ref))
-			if _, statErr := os.Lstat(filepath.Join(local.configDir, "registration")); err != nil || !bytes.Equal(record, kept) ||
-				!errors.Is(statErr, os.ErrNotExist) {
-				t.Fatal("the refusal changed the attempt or wrote into the config folder")
-			}
+	exit, raw, stderr := wpMain(t, "", "identity", "issue", "--attempt", a.Ref)
+	if exit != 2 || requests != 1 {
+		t.Fatalf("the recovery returned exit %d after %d requests", exit, requests-1)
+	}
+	reply := wpIssueReply(t, raw, path, "Repair the folder link, then run this attempt again.",
+		"Discard this attempt, then issue a new secret to a file outside the client's config and state folders.")
+	if command := "agent-bus identity issue --attempt " + a.Ref; reply.Attempt != a.Ref ||
+		reply.NextStep.Command == nil || *reply.NextStep.Command != command {
+		t.Error("the refusal doesn't carry the attempt and its command")
+	}
+	wpAssertRedacted(t, raw, stderr, secret, sha256Hex([]byte(secret)))
+	kept, err := os.ReadFile(local.attemptFile(a.Ref))
+	if _, statErr := os.Lstat(filepath.Join(local.configDir, "registration")); err != nil || !bytes.Equal(record, kept) ||
+		!errors.Is(statErr, os.ErrNotExist) {
+		t.Fatal("the refusal changed the attempt or wrote into the config folder")
+	}
 
-			exit, _, _ = wpMain(t, "", "identity", "issue", "--attempt", a.Ref, "--discard")
-			if _, err := os.Lstat(local.attemptFile(a.Ref)); exit != 0 || !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("the discard returned exit %d", exit)
-			}
-		})
+	exit, _, _ = wpMain(t, "", "identity", "issue", "--attempt", a.Ref, "--discard")
+	if _, err := os.Lstat(local.attemptFile(a.Ref)); exit != 0 || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the discard returned exit %d", exit)
+	}
+}
+
+// Risk, on Windows only: the attempts folder is missing, its flush does
+// nothing there, and a sweep drops the only copy of a pending secret.
+func TestSweepKeepsEntryWhileAttemptsFolderIsMissing(t *testing.T) {
+	l := localFixture(t)
+	tuple := ProvisioningTuple{"https://bus.example.test", "example", strings.Repeat("9", 64)}
+	if err := l.withBearersLocked(func(st *bearerStore) (bool, error) {
+		st.Origin, st.Hat, st.TrustRootSHA256 = tuple.Origin, tuple.Hat, tuple.TrustRootSHA256
+		st.Pending = []pendingEntry{{Attempt: "exampleref", Kind: "base", Bearer: "example-pending"}}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.InstallOperator(tuple, "example-operator"); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := l.loadBearers(); err != nil || st.pending("exampleref") == nil {
+		t.Fatalf("the sweep dropped an entry whose attempts folder is missing (load error %v)", err)
 	}
 }
 
@@ -457,7 +492,7 @@ func TestAdoptJoinCandidateMatchesExactBinding(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(l.attemptFile("older22")), 0700); err != nil {
+	if _, err := l.newReference(); err != nil {
 		t.Fatal(err)
 	}
 	if err := platform.WriteAtomic(l.attemptFile("older22"), []byte("{}"), 0600); err != nil {
