@@ -31,18 +31,9 @@ var (
 	programID    = contract.PatternedString(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	bearerID     = contract.PatternedString(`^c-[0-9a-z]{26}$`)
 	workspaceRef = contract.PatternedString(`^[A-Za-z0-9_-]{1,64}$`)
-	shortTimer   = integer(1, 3600)
-	longTimer    = integer(1, 31536000)
-	expiryShape  = object(false, contract.RequiredMember("session_lease_seconds", longTimer), contract.RequiredMember("heartbeat_seconds", shortTimer),
-		contract.RequiredMember("retirement_seconds", longTimer), contract.RequiredMember("observation_interval_seconds", shortTimer),
-		contract.RequiredMember("handover_lease_seconds", longTimer), contract.RequiredMember("join_intent_seconds", longTimer),
-		contract.RequiredMember("launch_join_seconds", longTimer), contract.RequiredMember("stall_not_begun_seconds", longTimer), contract.Member{Name: "stall_inactive_seconds", Shape: longTimer},
-		contract.Member{Name: "commitment_window_seconds", Shape: longTimer}, contract.Member{Name: "commitment_unresponsive_windows", Shape: integer(1, 100)},
-		contract.Member{Name: "commitment_abandoned_seconds", Shape: longTimer}, contract.Member{Name: "commitment_away_limit_seconds", Shape: longTimer},
-		contract.Member{Name: "lead_absent_seconds", Shape: longTimer})
-	grant     = enumeration("send", "respond", "assign", "roster", "remove", "work", "observe", "wake", "reconcile")
-	roleShape = object(false, contract.RequiredMember("role", slug), contract.RequiredMember("limit", integer(1, 64)), contract.RequiredMember("capacity", integer(0, 64)),
-		contract.RequiredMember("needs_approval", boolean), contract.RequiredMember("instructions", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32768}),
+	grant        = enumeration("send", "respond", "assign", "roster", "remove", "work", "observe", "wake", "reconcile")
+	// A role states team rules only. Its limit and capacity are admin settings (D112).
+	roleShape = object(false, contract.RequiredMember("role", slug), contract.RequiredMember("needs_approval", boolean), contract.RequiredMember("instructions", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 32768}),
 		contract.RequiredMember("grants", &contract.Shape{Kind: contract.Array, Unique: true, Items: grant}))
 	exceptionScope  = contract.PatternedString(`^(project|role:[a-z][a-z0-9-]{0,47}|base:c-[0-9a-z]{26})$`)
 	exceptionRule   = object(false, contract.RequiredMember("grant", grant), contract.RequiredMember("effect", enumeration("allow", "deny")))
@@ -93,17 +84,12 @@ var roleFilterShape = &contract.Shape{Kind: contract.Array, Items: object(false,
 	contract.RequiredMember("project", slug),
 	contract.RequiredMember("roles", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}))}
 
-var floorsShape = object(false, contract.Member{Name: "commitment_unresponsive_windows", Shape: integer(1, 100)}, contract.Member{Name: "lead_absent_seconds", Shape: longTimer})
-
 var programConfigureShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Members: []contract.Member{
 	contract.RequiredMember("program", programID),
 	contract.RequiredMember("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
 	contract.RequiredMember("directives", directivesShape),
-	{Name: "role_filter", Shape: roleFilterShape}, {Name: "floors", Shape: floorsShape},
+	{Name: "role_filter", Shape: roleFilterShape},
 }, Check: func(obj *contract.Object) *contract.Refusal {
-	if floors, ok := obj.Get("floors"); ok && len(floors.(*contract.Object).Fields) == 0 {
-		return invalid(obj.Pointer("floors"), "format")
-	}
 	filter, _ := obj.Get("role_filter")
 	entries, _ := filter.([]any)
 	projects, _ := obj.Get("projects")
@@ -135,23 +121,18 @@ func newExportShape() *contract.Shape {
 		contract.RequiredMember("source", object(false, contract.RequiredMember("name", contract.PatternedString(`^[a-z][a-z0-9-]{0,63}$`)),
 			contract.RequiredMember("revision", contract.PatternedString(`^[A-Za-z0-9._-]{1,64}$`)))), contract.RequiredMember("project", slug),
 		contract.RequiredMember("roles", &contract.Shape{Kind: contract.Array, Items: roleShape, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 16}),
-		contract.RequiredMember("expiry", expiryShape),
 		contract.Member{Name: "exceptions", Shape: &contract.Shape{Kind: contract.Array, Items: object(false, exceptionFields...)}},
 		contract.Member{Name: "programs", Shape: &contract.Shape{Kind: contract.Array, Items: object(false,
 			contract.RequiredMember("program", programID), contract.RequiredMember("directives", directivesShape))}},
-		// Store format 6 (D110, C-8): a version-2 export may list the project's repos.
+		// Store format 6 (D110, C-8): an export may list the project's repos.
 		contract.Member{Name: "repos", Shape: &contract.Shape{Kind: contract.Array, Unique: true, Items: object(false,
 			contract.RequiredMember("repo", contract.PatternedString(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$`)),
 			contract.RequiredMember("agents_md", repoPath), contract.Member{Name: "charter", Shape: repoPath})}},
 	)
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
-		switch version, _ := obj.Get("schema_version"); version {
-		case json.Number("1"):
-			if obj.Has("exceptions") || obj.Has("programs") || obj.Has("repos") {
-				return invalid("", "unknown_member")
-			}
-		case json.Number("2"):
-		default:
+		// Version 3 is the only export version (D112). Older ones are refused
+		// before this shape runs, with their obsolete members (obsolete.go).
+		if version, _ := obj.Get("schema_version"); version != json.Number("3") {
 			return contract.Refuse(contract.CodeVersionUnsupported)
 		}
 		return nil
@@ -211,7 +192,64 @@ func governanceFamilies() []storage.Family {
 		{Name: "governance/approvals", Kind: storage.Record, Shape: approvalShape()},
 		{Name: "governance/programs", Kind: storage.Record, Shape: storage.RecordShape(programID,
 			contract.RequiredMember("projects", &contract.Shape{Kind: contract.Array, Items: slug, HasMinLen: true, MinLen: 1, Unique: true}),
-			contract.RequiredMember("directives", directivesShape), contract.RequiredMember("digest", hash), contract.Member{Name: "role_filter", Shape: roleFilterShape},
-			contract.Member{Name: "floors", Shape: floorsShape})},
+			contract.RequiredMember("directives", directivesShape), contract.RequiredMember("digest", hash), contract.Member{Name: "role_filter", Shape: roleFilterShape})},
 	}
+}
+
+// obsoleteExport lists every member of a request's export that is now an
+// admin setting, in one refusal (D112). It reads the parsed body before the
+// shape check, so an old export learns everything to remove at once instead
+// of failing on its first unknown member. An export of version 1 or 2 is
+// refused even when it carries none.
+func obsoleteExport(body any) *contract.Refusal {
+	request, _ := body.(*contract.Object)
+	if request == nil {
+		return nil
+	}
+	value, _ := request.Get("export")
+	members, old := ObsoleteExportMembers(value)
+	if len(members) == 0 && !old {
+		return nil
+	}
+	return contract.Refuse(contract.CodeAdminSettingInExport).WithData(map[string]any{"members": members, "required_version": exportVersion})
+}
+
+// exportVersion is the only export version plan and publish accept.
+const exportVersion = 3
+
+// ObsoleteExportMembers returns the pointer of each admin setting in a parsed
+// export: the timers first, then each role's limit and capacity in role
+// order. It also reports whether the export states version 1 or 2.
+func ObsoleteExportMembers(value any) (members []string, old bool) {
+	members = []string{}
+	export, _ := value.(*contract.Object)
+	if export == nil {
+		return members, false
+	}
+	if export.Has("expiry") {
+		members = append(members, export.Pointer("expiry"))
+	}
+	roles, _ := export.Get("roles")
+	list, _ := roles.([]any)
+	for _, item := range list {
+		role, _ := item.(*contract.Object)
+		if role == nil {
+			continue
+		}
+		for _, name := range []string{"limit", "capacity"} {
+			if role.Has(name) {
+				members = append(members, role.Pointer(name))
+			}
+		}
+	}
+	version, _ := export.Get("schema_version")
+	return members, version == json.Number("1") || version == json.Number("2")
+}
+
+// obsoleteProgram refuses program floors, which only the settings file sets.
+func obsoleteProgram(body any) *contract.Refusal {
+	if request, _ := body.(*contract.Object); request != nil && request.Has("floors") {
+		return contract.Refuse(contract.CodeAdminSettingInExport).WithData(map[string]any{"members": []string{request.Pointer("floors")}})
+	}
+	return nil
 }

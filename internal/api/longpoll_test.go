@@ -267,7 +267,7 @@ func (*leadPollClock) Finished(time.Time) error { return nil }
 
 // Exercises the 46 s poll and following 46 s wait of lx-lead-reads-renew
 // with the real authorization and renewal gate. Suppressing only the final
-// renewal must leave the next read beyond the 84 s lease.
+// renewal must leave the next read beyond the 60 s lease.
 func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -284,9 +284,6 @@ func TestHeldLeadPollRequiresFinalRenewal(t *testing.T) {
 				f.h.clock = clock
 				body, _ := f.publication(1)
 				export := body["export"].(map[string]any)
-				expiry := export["expiry"].(core.Expiry)
-				expiry.SessionLeaseSeconds = 84
-				export["expiry"] = expiry
 				var plan struct {
 					ProjectDigest string `json:"project_digest"`
 					Roles         []struct{ Digest string }

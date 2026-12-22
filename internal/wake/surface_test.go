@@ -24,7 +24,7 @@ import (
 type surface struct{ kind, name, text string }
 
 // The kinds of surface scanned. The planted cases must find one of each.
-var surfaceKinds = []string{"skill", "default help", "everyday help", "session help", "hosted attach"}
+var surfaceKinds = []string{"skill", "default help", "everyday help", "session help", "hosted attach", "mcp tool"}
 
 const skillRoot = "../install/skills"
 
@@ -67,8 +67,8 @@ func cliHelp(t *testing.T, args ...string) string {
 }
 
 // everydaySurfaces returns every skill file, the default help, the help of
-// every everyday command and of every other command a session can call, and
-// the texts of hosted attach. A command's help prints its description and its
+// every everyday command and of every other command a session can call, the
+// texts of hosted attach, and every advertised MCP tool with its schemas. A command's help prints its description and its
 // options.
 func everydaySurfaces(t *testing.T) []surface {
 	t.Helper()
@@ -111,10 +111,16 @@ func everydaySurfaces(t *testing.T) []surface {
 	if commands == 0 {
 		t.Fatal("the registry has no everyday command")
 	}
-	// WP05 ADDS THE MCP SURFACE HERE: the advertised tool list and every
-	// schema it bundles (advertisedTools and toolSchemaDefinitions in
-	// tools.go). It is left out until then because those schemas still carry
-	// the program floors, which WP05 removes.
+	// The MCP surface is what tools/list sends: each tool's name and
+	// description and the two schemas it advertises, with every definition
+	// they bundle. Schemas no tool bundles are not agent-facing.
+	if len(advertisedTools) == 0 {
+		t.Fatal("no MCP tool is advertised")
+	}
+	for _, tool := range advertisedTools {
+		surfaces = append(surfaces, surface{"mcp tool", "MCP tool " + tool.Name,
+			tool.Name + "\n" + tool.Operation + "\n" + tool.Description + "\n" + string(tool.InputSchema) + "\n" + string(tool.OutputSchema)})
+	}
 	for _, s := range surfaces {
 		if strings.TrimSpace(s.text) == "" {
 			t.Fatalf("%s is empty", s.name)
@@ -219,6 +225,43 @@ func TestEverydaySurfaceTestCatchesPlantedNames(t *testing.T) {
 			}
 			if !slices.Equal(got, want) {
 				t.Errorf("planting %q in %s reported %q, want %q", tc.planted, planted[at].name, got, want)
+			}
+		}
+	}
+	// The hosted attach usage text is one surface on its own, and the kind
+	// above plants only in the first hosted attach text, the instruction. A
+	// setting name planted in the usage text must fail too.
+	usage := slices.IndexFunc(surfaces, func(s surface) bool { return s.name == "hosted attach usage" })
+	if usage < 0 || surfaces[usage].text != cli.HostedAttachUsage {
+		t.Fatal("the hosted attach usage text is not scanned")
+	}
+	planted := slices.Clone(surfaces)
+	planted[usage].text += " [--retirement-seconds N]"
+	if got, want := surfaceViolations(forbidden, planted), []string{"hosted attach usage names retirement_seconds"}; !slices.Equal(got, want) {
+		t.Errorf("a setting planted in the hosted attach usage reported %q, want %q", got, want)
+	}
+	// A setting name inside a schema an MCP tool advertises fails as well: as
+	// a property, and in the envelope every tool's output bundles.
+	for _, tool := range advertisedTools {
+		for _, plant := range []struct{ schema, from, to string }{
+			{"input", `"properties":{`, `"properties":{"lead_absent_seconds":{"type":"integer"},`},
+			{"output", `"Result envelope, version 1"`, `"Result envelope, version 1","floors":{"$ref":"#/$defs/program_floors"}`},
+		} {
+			schema := string(tool.InputSchema)
+			if plant.schema == "output" {
+				schema = string(tool.OutputSchema)
+			}
+			changed := strings.Replace(schema, plant.from, plant.to, 1)
+			want := 1
+			if changed == schema {
+				// A tool with no input property has nowhere to plant one.
+				if plant.schema == "output" {
+					t.Errorf("MCP tool %s: the output schema does not bundle the envelope", tool.Name)
+				}
+				continue
+			}
+			if got := surfaceViolations(forbidden, []surface{{"mcp tool", "planted", changed}}); len(got) != want {
+				t.Errorf("MCP tool %s: a setting planted in the %s schema reported %q", tool.Name, plant.schema, got)
 			}
 		}
 	}

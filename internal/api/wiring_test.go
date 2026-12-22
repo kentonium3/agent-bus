@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -54,10 +55,9 @@ func newWiringFixtureOnStore(t *testing.T, store *storage.Store) wiringFixture {
 	})
 }
 
-// wiringSettings is the admin settings value of the shared test exports:
-// exports still state timers, limits and capacities, and the controller now
-// reads none of them. A test that needs other values passes its own file in
-// Config.settings, through settingsWith.
+// wiringSettings is the admin settings value the shared tests run on. A test
+// that needs other values passes its own file in Config.settings, through
+// settingsWith.
 func wiringSettings() adminsettings.File {
 	return adminsettings.File{
 		Defaults: adminsettings.Values{"session_lease_seconds": 60, "heartbeat_seconds": 10, "retirement_seconds": 120,
@@ -160,13 +160,11 @@ func (f wiringFixture) ok(w *httptest.ResponseRecorder, status int, data any) {
 func (f wiringFixture) publication(previous int) (map[string]any, string) {
 	f.t.Helper()
 	export := map[string]any{
-		"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)},
-		"project": wiringProject, "roles": []core.RoleEntry{{
-			Role: "worker", Limit: 4, Capacity: 2, Instructions: fmt.Sprintf("Instructions for revision %d.", previous+1),
+		"schema_version": 3, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)},
+		"project": wiringProject, "roles": []governance.PolicyRole{{
+			Role: "worker", Instructions: fmt.Sprintf("Instructions for revision %d.", previous+1),
 			Grants: []string{"send"},
 		}},
-		"expiry": core.Expiry{SessionLeaseSeconds: 60, HeartbeatSeconds: 10, RetirementSeconds: 120,
-			ObservationIntervalSeconds: 10, HandoverLeaseSeconds: 30, JoinIntentSeconds: 60, LaunchJoinSeconds: 30, StallNotBegunSeconds: 20},
 	}
 	var plan struct {
 		ProjectDigest string `json:"project_digest"`

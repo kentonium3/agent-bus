@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -346,8 +347,8 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	// Grant the enrolled worker its ordinary observation capability.
 	body, digest := f.publication(1)
 	export := body["export"].(map[string]any)
-	roles := export["roles"].([]core.RoleEntry)
-	roles[0].Grants, roles[0].Limit = []string{"observe"}, 1
+	roles := export["roles"].([]governance.PolicyRole)
+	roles[0].Grants = []string{"observe"}
 	var plan struct {
 		ProjectDigest string `json:"project_digest"`
 		Roles         []struct{ Digest string }
@@ -581,8 +582,8 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	if requireResumeApproval {
 		body, _ := f.publication(2)
 		export := body["export"].(map[string]any)
-		roles := export["roles"].([]core.RoleEntry)
-		roles[0].Grants, roles[0].NeedsApproval, roles[0].Limit = []string{"observe"}, true, 1
+		roles := export["roles"].([]governance.PolicyRole)
+		roles[0].Grants, roles[0].NeedsApproval = []string{"observe"}, true
 		f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
 		body["approved_digest"], digest = plan.ProjectDigest, plan.Roles[0].Digest
 		f.ok(f.post("governance/publish", wiringOperator, "require-approval", body), 200, nil)
@@ -844,7 +845,7 @@ func TestSeatFreshJoinUsesReservedWorkspaceAndCurrentApproval(t *testing.T) {
 
 	publication, _ := f.publication(1)
 	export := publication["export"].(map[string]any)
-	export["roles"].([]core.RoleEntry)[0].NeedsApproval = true
+	export["roles"].([]governance.PolicyRole)[0].NeedsApproval = true
 	var plan struct {
 		ProjectDigest string `json:"project_digest"`
 		Roles         []struct{ Digest string }
@@ -922,9 +923,9 @@ func TestSeatHoldBetweenRosterAndAssignment(t *testing.T) {
 	f.h.app.Logger.SetOperations(logOperations(f.h.app.Ops))
 	publication, _ := f.publication(1)
 	export := publication["export"].(map[string]any)
-	roles := export["roles"].([]core.RoleEntry)
+	roles := export["roles"].([]governance.PolicyRole)
 	roles[0].Grants = []string{"observe", "work", "reconcile"}
-	lead := core.RoleEntry{Role: "lead", Limit: 1, Capacity: 1, Instructions: "Assign the work.", Grants: []string{"roster", "assign"}}
+	lead := governance.PolicyRole{Role: "lead", Instructions: "Assign the work.", Grants: []string{"roster", "assign"}}
 	export["roles"] = append(roles, lead)
 	var plan struct {
 		Digest string `json:"project_digest"`

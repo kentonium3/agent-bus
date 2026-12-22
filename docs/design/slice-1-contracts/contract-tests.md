@@ -59,8 +59,8 @@ File `vectors/governance.json`, surface `http`, setup `project`.
 | `gov-plan-forbidden` | Plan needs the operator credential | `forbidden` | TD-governance |
 | `gov-forbidden-first` | Bearer kind is checked before the body is decoded | `forbidden` | TD-governance, CS-HTTP |
 | `gov-duplicate-role` | Two export entries for one role | `request_invalid` | TD-governance |
-| `gov-export-invalid` | Invalid export names the member | `request_invalid` | TD-governance |
-| `gov-admin-members-refused` | An export with `expiry`, a role `limit` or a role `capacity`, or of version 1 or 2, is planned or published. Both routes refuse before the shape check and name every member and the required version. Expected red until WP05. | `admin_setting_in_export` | D112, FR-009 |
+| `gov-export-invalid` | Invalid export names the member, here an unknown grant | `request_invalid` | TD-governance |
+| `gov-admin-members-refused` | An export with `expiry`, a role `limit` or a role `capacity`, or of version 1 or 2, is planned or published. Both routes refuse before the shape check and name every member and the required version. | `admin_setting_in_export` | D112, FR-009 |
 | `gov-publish-stale` | Publish with a digest that is not the recompiled one | `approval_stale` | TD-governance |
 | `gov-publish-revision` | Publish with a stale expected revision | `state_conflict` | TD-governance |
 | `gov-publish-unknown` | Publish for an unknown project | `not_found` | TD-governance |
@@ -262,7 +262,7 @@ File `vectors/work.json`, surface `http`, setup `team`.
 | `work-successor-lead` | A successor lead lists and force-cancels work orphaned by its requester and assignee, and receives the alert raised while no lead was live | `ok` | SM-obligation, lead, ARCH-09, XV-14 |
 | `work-lead-rejoin-alert` | A lead returning from a lapse by continuity rejoin receives the stall alert raised while it was away, then the note for its own lapse. Expected red until WP04 (lapse), WP05 (work and alarms) and WP06 (away note). | `ok` | SM-obligation, lead, FR-01, ARCH-09, D6-L-20, XV-33, D109 |
 | `work-requested-current-lead` | Removing and restoring lead changes the same session's requested view | `ok` | #50, FR-002, FR-005 |
-| `work-stalled-alert-lead-unpublished` | A stall alert is held through lead restoration until a new lead mints | `ok` | #50, FR-003, FR-006 |
+| `work-stalled-alert-lead-unpublished` | A stall alert is held through lead restoration until a new lead mints. The restored lead role has changed instructions, so the earlier lead stays stale; a second slot alone no longer changes the role digest. | `ok` | #50, FR-003, FR-006, D112 |
 | `work-cancel-pending` | A pending request nobody has begun is cancelled without force: withdrawn, no external effect | `ok`, `state_conflict` | K-18, OI-62, O6 |
 | `work-cancel-begun` | Begun cancellation notifies the assignee while the obligation stays open | `ok` | K-18, OI-62 |
 | `work-assign-override` | A poll-only worker is refused without the override and assigned with it | `ok`, `state_conflict` | F3, K-19, FR-007 |
@@ -500,8 +500,8 @@ File `vectors/governance-republish.json`, surface `http`, default setup `team`.
 |---|---|---|---|
 | `gov-republish` | Republication makes the acknowledgement stale without blocking writes: the stale send succeeds and the same key replays it while the caller is still stale, reads carry the reminder (HTTP and CLI), the session inspects and acknowledges, and writes are forbidden after its role is removed. HTTP and CLI acknowledge refuse departed and expired sessions; the expired case is a session gone after its away hold, and the refusal carries the join command for its own conversation. Expected red until WP04 (hold) and WP09 (command). | `ok`, `forbidden`, `not_member`, `session_expired` | D1, FR-007, R1-12, D97, D99, D109 |
 | `gov-republish-key-reuse` | Changed export cannot reuse a committed publish key, and approval_stale leaves a key free | `ok`, `approval_stale`, `retry_key_reused` | D2, R1-17 |
-| `gov-export-v1-digest` | Version 1 keeps the independently calculated canonical project digest; the role digests exclude the expiry object. | `ok` | D9, R1-6, D95 |
-| `gov-timer-only-republish` | A timer-only republication changes the approval digest but keeps every role digest and owes no notice; the heartbeat and the continuity rejoin carry the new timers; the rejoined session uses its replacement bearer; an instruction change in the same publication changes the approval and worker digests, makes the role stale and sends exactly one instruction_changed notice, read from the inbox. Expected red from WP04 until WP05 of the admin settings mission: the vector changes timers by republication alone, and from WP04 the timers come from the settings file. WP05 rewrites it to edit the file and restart, and keeps the acknowledgement and no-notice assertions. | `ok` | FR-001, FR-008, D95, D103, D112 |
+| `gov-export-v1-digest` | A version 3 export without exceptions or programs has the independently calculated canonical project and role digests. They state digest version 1 and hold no timer, limit or capacity. | `ok` | D9, R1-6, D95, D112 |
+| `gov-timer-only-republish` | A publication that changes no team rule keeps every role digest and owes no notice. The bus administrator then changes a timer in the settings file and restarts: no digest changes, nothing is stale, no notice is sent, and the continuity rejoin carries the new timer; the rejoined session uses its replacement bearer. An instruction change then changes the approval and worker digests, makes the role stale and sends exactly one instruction_changed notice, read from the inbox. | `ok` | FR-001, FR-008, D95, D103, D112 |
 | `gov-export-v2-exceptions` | Version 2 accepts a named scoped exception and program directives. Plan and publish refuse an invalid exception date at `/export/exceptions/0/valid_until`. | `ok`, `request_invalid` | D9, FR-013 |
 | `gov-scoped-reads-missing` | Inspect and status refuse an unknown project | `not_found` | FR-010 |
 | `gov-inspect-base` | Operator inspect matches the selected session's project digest and grants with a live base exception. The base-less operator view returns the unaffected peer's digest and exact grant list. Program scope retains its digest and directives alongside the base-effective grants. The affected worker's inspect after the exception publication carries the reminder (D99); the peer on the unaffected base acknowledged an unchanged effective digest and has no warning. | `ok` | D40, FR-006, D99 |
@@ -595,8 +595,8 @@ File `vectors/program.json`, surface `http`, default setup `team`.
 | `program-unknown` | Unknown program and unknown member project are refused | `not_found` | FR-011 |
 | `program-standing-gone` | An away worker keeps its program standing; past held_until a directive change makes the gone worker's program standing stale while its project standing stays current. Expected red until WP04 (lapse) and WP05 (program standing). | `ok` | FR-003, J2-2, D109 |
 | `program-standing-readd` | A removed and re-added project's sessions follow the program digest, including when the original digest returns | `ok` | FR-005, J-8 |
-| `program-floors` | Program floors are configured, read back by a member through `program.status`, and omitting them restores the floor-free digest | `ok`, `request_invalid` | D104 |
-| `program-floors-refused` | `program.configure` with `floors` configures the program. It is refused with pointer `/floors` and nothing is stored. Expected red until WP05. | `admin_setting_in_export` | D112, FR-009 |
+| `program-floors` | Floors are set only in the settings file. After the bus administrator sets two floors for the program and restarts, the member and operator views of `program.status` show the same digest and revision and no floor, and the same configuration is `unchanged`. An empty `floors` member is refused like any other. | `ok`, `unchanged`, `admin_setting_in_export` | D104, D112 |
+| `program-floors-refused` | `program.configure` with `floors` is refused with pointer `/floors` and nothing is stored. | `admin_setting_in_export` | D112, FR-009 |
 
 ### Roster selection, offers and cancellation
 
@@ -759,7 +759,7 @@ File `vectors/commitment-ladder.json`, surface `http`, setup `team`. It runs on 
 
 ### Lead absence (commitments WP06)
 
-File `vectors/lead-absent.json`, surface `http`, setup `team`. It runs on the contract clock (`--logical-time` with a `contractclock` candidate). The policy sets a 6 s lease and `lead_absent_seconds` 4; a program floor of 10 s makes T 10 s. The lead's lease expiry is the departure throughout. The vector ends with the server stopped, reading the stored absence record.
+File `vectors/lead-absent.json`, surface `http`, setup `team`. It runs on the contract clock (`--logical-time` with a `contractclock` candidate). The settings file sets a 6 s lease and `lead_absent_seconds` 4; its floor of 10 s for the program makes T 10 s. The lead's lease expiry is the departure throughout. The vector ends with the server stopped, reading the stored absence record.
 
 | Vector | Risk guarded | Results | Cites |
 |---|---|---|---|

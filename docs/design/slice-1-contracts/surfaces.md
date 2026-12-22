@@ -348,9 +348,9 @@ create no session and consume no approval. It writes no other domain changes.
 
 ## Expiry, rules and timing
 
-Expiry values come from the project's published policy (`expiry` in the
-governance export). An intent with no project scope, and anything before a
-policy exists, uses the production defaults of session lease 90 s, heartbeat
+Expiry values come from the settings file ([Admin settings](#admin-settings-d112)),
+never from a governance export. An intent with no project scope uses the
+file's defaults; where the file states no value, the production defaults are session lease 90 s, heartbeat
 30 s, retirement 7 days, join intent 1800 s and work not begun 900 s, with work inactivity 3600 s when its optional key is omitted. The
 handover lease (300 s) and launch join deadline (120 s) remain policy members
 for later slices. Freshness uses the reporter's stated interval. Deadlines are
@@ -532,26 +532,34 @@ then id. The response omits secrets, hashes and registration keys.
 
 ## Governance and project operations
 
-**Digests.** In the v1 canonical form, a role's **policy** is
+**Digests.** A governance export is version 3 (`schemas/inputs/governance-export-v3.schema.json`)
+and states team rules only: its role entries are `{role, needs_approval,
+instructions, grants}`, and it has no `expiry`, role `limit` or role
+`capacity`, which are admin settings (D112). An export that states one of
+them, or is of version 1 or 2, is refused `admin_setting_in_export` before the
+shape check; `agent-bus governance convert` converts it. The stored export
+version does not appear in a digest. The digest version is stated explicitly
+instead: 1 for an export with no exceptions and no programs, otherwise 2.
+In the version 1 form, a role's **policy** is
 `{"schema_version": 1, "project": <id>, "role": <role entry>}`.
 Its **digest** is the lowercase hex SHA-256 of that object's RFC 8785 form.
-The `expiry` object is not part of a role digest or an effective
-acknowledgement digest (D95). A publication that changes only timers changes
-the project digest, stales no acknowledgement and owes no notice. Live
-sessions receive timers on the operational path instead: every `ok`
+No timer, limit or capacity is part of any digest, so a change to the
+settings file stales no acknowledgement and owes no notice (D95, D112). Live
+sessions receive timers on the operational path: every `ok`
 `session.refresh` and every continuity `session.join` carries the project's
 current `expiry` (D103). The role policy presented for acknowledgement still
-shows `expiry` beside the role entry.
+shows `expiry` beside the role entry, and its role entry shows the effective
+`limit` and `capacity`; the digest beside it covers neither.
 The **project digest** is the SHA-256
 of the RFC 8785 form of `{"schema_version": 1, "project": <id>, "roles":
-<role entries sorted by role>, "expiry": <expiry>}`. Roles are listed by role
-name everywhere. Both export versions are accepted, and the unchanged v1
-canonical form keeps its digest. For a version 2 export, the hashed objects
+<role entries sorted by role>}`. Roles are listed by role
+name everywhere. In the version 2 form, the hashed objects
 for the project digest and each role digest use the same fields as their
-respective v1 forms, with `"schema_version": 2`. Each object also includes
+respective version 1 forms, with `"schema_version": 2`. Each object also includes
 `"exceptions": <exceptions as exported, including expired ones>` when that
 array is non-empty and `"programs": <programs as exported>` when that array
-is non-empty. Empty or absent arrays are omitted. An export's `programs`
+is non-empty. Empty or absent arrays are omitted. No digest equals one
+calculated before D112, because every role entry lost two members. An export's `programs`
 entries contribute only to the published project digest and each published role
 digest. Effective role policy excludes them, so they do not affect member standing or roster
 eligibility. `governance.publish` never writes a program record. Use
@@ -674,13 +682,14 @@ nonempty. Identical input returns
 acknowledgement records. The configured record is authoritative for
 `governance.inspect scope=program:<id>` and for program standing. An export's
 `programs` entry does not create, configure or change a program.
-The request also accepts an optional closed `floors` object
-`{commitment_unresponsive_windows? (1–100), lead_absent_seconds? (1–31536000)}`
-with at least one member; an empty `floors` is `request_invalid`. Floors bound
+The request has no `floors` member: a request that carries one, even an empty
+one, is refused `admin_setting_in_export` with `members: ["/floors"]` before
+the shape check (D112). Floors are set in the settings file. They bound
 the two operator-facing commitment thresholds from below: a project in several
-programs takes the highest floor of each kind. The digest includes `floors`
-when present, and a request without `floors` keeps the digest it had before
-floors existed. The program projection includes `floors` when present.
+programs takes the highest floor of each kind. No program digest, record or
+projection includes a floor, so setting one changes no revision and stales no
+acknowledgement. The program digest input carries the explicit tag
+`"format": 2`, so no program digest equals one calculated before D112.
 
 **`program.status`** (program member or operator read). Returns the
 program and the standing of its admitted sessions, ordered by project, role and
@@ -689,7 +698,7 @@ the acknowledged digest matches the current program digest, and `stale`
 when the digests differ. `scope` carries the origin. A session whose project
 was removed or whose role is filtered out gets `not_member` from
 `program.status` and from `governance.inspect` for that program. The returned
-program carries the configured `floors` when present.
+program shows no floor.
 
 **Session acknowledgements.** A session may acknowledge its own current
 digest without an intent, defaulting to `project` scope. Program
@@ -1879,8 +1888,8 @@ the return time (`returned_at`) with a new episode. `delivery_stalled` and
 `assignee_gone` follow at `held_until`. Lead absence opens once, at the
 lapse, and is not reopened at `held_until`.
 
-The policy `expiry` also accepts five optional commitment thresholds. Omitting
-any of them keeps every existing policy digest; the default applies at use.
+The settings file also accepts five optional commitment thresholds. The
+default applies where the file states none.
 
 | Member | Range | Default |
 |---|---|---|
@@ -1891,8 +1900,8 @@ any of them keeps every existing policy digest; the default applies at use.
 | `lead_absent_seconds` | 1–31536000 | 600 |
 
 The effective `commitment_unresponsive_windows` and `lead_absent_seconds` are
-the maximum of the policy value (or default) and the project's highest program
-`floors` value of the same name.
+the maximum of the project's value (or default) and the highest floor of the
+same name among the project's programs.
 
 **Commitment ladder.** Manager evaluates each `active` commitment's ladder at
 every sweep, from the record and the effective thresholds W (window), N
@@ -2972,6 +2981,6 @@ The base value is the base timer set (`session_lease_seconds` 6,
 for `example-project` the worker limit 3 and capacity 2. Every other role has
 limit 1 and capacity 0.
 
-Until governance exports and `program.configure` lose these members, the
-fixture exports still state them, and each `admin_settings` value repeats what
-the vector's last publication states.
+Fixture exports are version 3 and state none of these values. The one
+exception is the `format4-project` fixture, whose export is sent to the
+format-4 binary and is as that binary reads it.

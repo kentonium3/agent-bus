@@ -144,29 +144,31 @@ func setupHistoricalRehearsal(t *testing.T, bin, moduleRoot string, workers, cap
 func setupRehearsalRoot(t *testing.T, bin, moduleRoot string, workers, capacity int, historical bool) *rehearsal {
 	t.Helper()
 	export := fixtureExport(t, moduleRoot)
-	var policy struct {
-		Roles  []map[string]any
-		Expiry adminsettings.Values
-	}
+	var policy struct{ Roles []map[string]any }
 	raw := readRehearsalFile(t, export)
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil || json.Unmarshal(raw, &policy) != nil {
 		t.Fatal("could not read the rehearsal policy")
 	}
-	for _, role := range policy.Roles {
-		if role["role"] == "worker" {
-			role["limit"], role["capacity"] = workers, capacity
-		}
-	}
-	// Keep automatic stalling and lease expiration outside the rehearsal.
-	policy.Expiry["stall_not_begun_seconds"] = 3600
-	policy.Expiry["session_lease_seconds"], policy.Expiry["retirement_seconds"] = 3600, 7200
-	fields["roles"], fields["expiry"] = marshal(t, policy.Roles), marshal(t, policy.Expiry)
-	// The export still states these values, but the controller reads them from
-	// the admin settings file, so a current root gets the same ones there.
+	// The base timers of the contract fixtures, with automatic stalling and
+	// lease expiration kept outside the rehearsal.
+	timers := adminsettings.Values{"session_lease_seconds": 3600, "heartbeat_seconds": 2, "retirement_seconds": 7200,
+		"observation_interval_seconds": 2, "handover_lease_seconds": 4, "join_intent_seconds": 120,
+		"launch_join_seconds": 4, "stall_not_begun_seconds": 3600}
+	// A current root has these values in the admin settings file, and its
+	// export states none of them. A historical root has no file: its binary
+	// reads the export as it was then, which states them all.
 	var settings *adminsettings.File
-	if !historical {
-		settings = &adminsettings.File{Defaults: policy.Expiry, Projects: map[string]adminsettings.Project{
+	if historical {
+		for _, role := range policy.Roles {
+			role["limit"], role["capacity"] = 1, 0
+			if role["role"] == "worker" {
+				role["limit"], role["capacity"] = workers, capacity
+			}
+		}
+		fields["schema_version"], fields["roles"], fields["expiry"] = json.RawMessage("1"), marshal(t, policy.Roles), marshal(t, timers)
+	} else {
+		settings = &adminsettings.File{Defaults: timers, Projects: map[string]adminsettings.Project{
 			project: {RoleLimits: map[string]int{"worker": workers}, RoleCapacity: map[string]int{"worker": capacity}}}}
 	}
 	r := configureRehearsalWith(t, bin, hat, settings)

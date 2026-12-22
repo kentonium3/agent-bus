@@ -1,11 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:agent-bus:contract:input.governance-export:2",
-  "title": "Governance source export (input to governance.plan and governance.publish), version 2",
+  "$id": "urn:agent-bus:contract:input.governance-export:3",
+  "title": "Governance source export (input to governance.plan and governance.publish), version 3",
+  "description": "Team rules only. Timers, role limits and role capacities are admin settings (D112); an export that carries one, or that states version 1 or 2, is refused admin_setting_in_export.",
   "type": "object",
   "properties": {
     "schema_version": {
-      "const": 2
+      "const": 3
     },
     "source": {
       "type": "object",
@@ -35,9 +36,6 @@
       },
       "minItems": 1,
       "maxItems": 16
-    },
-    "expiry": {
-      "$ref": "urn:agent-bus:contract:common:1#/$defs/expiry"
     },
     "exceptions": {
       "type": "array",
@@ -114,8 +112,7 @@
     "schema_version",
     "source",
     "project",
-    "roles",
-    "expiry"
+    "roles"
   ],
   "additionalProperties": false
 }

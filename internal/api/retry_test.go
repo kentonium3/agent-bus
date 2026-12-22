@@ -251,8 +251,7 @@ func TestSavedSendReplayAfterAllowExceptionExpires(t *testing.T) {
 	expires := f.h.clock.Now().Add(10 * time.Second)
 	publication, _ := f.publication(1)
 	export := publication["export"].(map[string]any)
-	export["schema_version"] = 2
-	export["roles"].([]core.RoleEntry)[0].Grants = []string{}
+	export["roles"].([]governance.PolicyRole)[0].Grants = []string{}
 	export["exceptions"] = []map[string]any{{
 		"name": "example-send", "scope": "project", "valid_until": contract.FormatTime(expires),
 		"rule": map[string]string{"grant": "send", "effect": "allow"},

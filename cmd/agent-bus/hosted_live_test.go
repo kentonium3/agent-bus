@@ -26,7 +26,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/fixture"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
-	"github.com/kentonium3/agent-bus/internal/core"
 	t3 "github.com/kentonium3/agent-bus/internal/hostedtransport"
 	"github.com/kentonium3/agent-bus/internal/hostedtransport/t3double"
 	"github.com/kentonium3/agent-bus/internal/install"
@@ -170,19 +169,33 @@ func TestHostedLiveGuardJoinWindow(t *testing.T) {
 		{"offline", newHostedSuiteIn(t, t.Context(), hostedProviders[1], t.TempDir(), "", ""), 30, 120},
 	} {
 		t.Run(row.name, func(t *testing.T) {
-			var got core.Expiry
-			must(t, row.suite.hostedSeat().Provision(func(path, _ string, body map[string]any) []byte {
-				if path == "governance/publish" {
-					got = body["export"].(map[string]any)["expiry"].(core.Expiry)
+			// The timers are admin settings: the seat writes them into the
+			// root's settings file, and its export states none.
+			root := t.TempDir()
+			path := filepath.Join(root, "admin-settings.json")
+			const configured = `{"schema_version":1,"hat":"example","defaults":{"launch_join_seconds":30,"retirement_seconds":120},"projects":{},"program_floors":{}}`
+			must(t, os.WriteFile(path, []byte(configured), 0600) == nil, "write fixture settings")
+			seat := row.suite.hostedSeat()
+			must(t, seat.ApplyTimers(root) == nil, "apply hosted test timers")
+			var got struct {
+				Defaults struct {
+					LaunchJoinSeconds int `json:"launch_join_seconds"`
+					RetirementSeconds int `json:"retirement_seconds"`
+				}
+			}
+			must(t, json.Unmarshal(hostedValue(os.ReadFile(path))(t), &got) == nil, "read fixture settings")
+			if got.Defaults.LaunchJoinSeconds != row.wantJoin {
+				t.Errorf("launch_join_seconds = %d, want %d", got.Defaults.LaunchJoinSeconds, row.wantJoin)
+			}
+			if got.Defaults.RetirementSeconds != row.wantRetirement {
+				t.Errorf("retirement_seconds = %d, want %d", got.Defaults.RetirementSeconds, row.wantRetirement)
+			}
+			must(t, seat.Provision(func(path, _ string, body map[string]any) []byte {
+				if export, ok := body["export"].(map[string]any); ok && export["expiry"] != nil {
+					t.Error("the hosted test export states timers")
 				}
 				return []byte(`{"data":{"project_digest":"fixture"}}`)
 			}) == nil, "build hosted test policy")
-			if got.LaunchJoinSeconds != row.wantJoin {
-				t.Errorf("launch_join_seconds = %d, want %d", got.LaunchJoinSeconds, row.wantJoin)
-			}
-			if got.RetirementSeconds != row.wantRetirement {
-				t.Errorf("retirement_seconds = %d, want %d", got.RetirementSeconds, row.wantRetirement)
-			}
 		})
 	}
 }

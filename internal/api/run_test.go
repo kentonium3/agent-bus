@@ -398,11 +398,8 @@ func TestRunPublishesMissedAlertAfterRestartFloor(t *testing.T) {
 		const project = "example-project"
 		source := governance.SpecKittyExport{}
 		export := json.RawMessage(`{
-			"schema_version":1,"source":{"name":"spec-kitty","revision":"1"},"project":"example-project",
-			"roles":[{"role":"lead","limit":1,"capacity":1,"needs_approval":false,"instructions":"Lead the project.","grants":["send"]}],
-			"expiry":{"session_lease_seconds":60,"heartbeat_seconds":10,"retirement_seconds":120,
-				"observation_interval_seconds":10,"handover_lease_seconds":30,"join_intent_seconds":60,
-				"launch_join_seconds":30,"stall_not_begun_seconds":20}
+			"schema_version":3,"source":{"name":"spec-kitty","revision":"1"},"project":"example-project",
+			"roles":[{"role":"lead","needs_approval":false,"instructions":"Lead the project.","grants":["send"]}]
 		}`)
 		compiled, err := source.Compile(export)
 		if err != nil {

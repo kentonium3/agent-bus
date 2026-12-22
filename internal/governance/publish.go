@@ -10,7 +10,6 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -39,10 +38,10 @@ func (s *Service) governanceOps() []op.Op {
 		return op.Policy{Header: op.HeaderForbidden, Key: op.KeyNone, Renew: op.RenewNever}
 	}
 	return []op.Op{
-		{Name: "governance.plan", Method: http.MethodPost, Bearers: op.Operator, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: planShape, Handle: s.plan},
-		{Name: "governance.publish", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: publishShape, Handle: s.publish},
+		{Name: "governance.plan", Method: http.MethodPost, Bearers: op.Operator, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: planShape, Obsolete: obsoleteExport, Handle: s.plan},
+		{Name: "governance.publish", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: publishShape, Obsolete: obsoleteExport, Handle: s.publish},
 		{Name: "project.configure", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: configureShape, Handle: s.configure},
-		{Name: "program.configure", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: programConfigureShape, Handle: s.configureProgram},
+		{Name: "program.configure", Method: http.MethodPost, Bearers: op.Operator, Policy: keyed, Owner: "governance", OK: http.StatusOK, Shape: programConfigureShape, Obsolete: obsoleteProgram, Handle: s.configureProgram},
 		{Name: "governance.inspect", Method: http.MethodGet, Bearers: op.Operator | op.Session, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: inspectShape, Handle: s.inspect},
 		{Name: "governance.status", Method: http.MethodGet, Bearers: op.Operator | op.Session, Policy: unkeyed, Owner: "governance", OK: http.StatusOK, Shape: statusShape, Handle: s.status},
 	}
@@ -172,7 +171,7 @@ func (s *Service) notifyRepublication(c *op.Call, record policyRecord) error {
 		digest, cached := byScope[key]
 		if !cached {
 			digest = roleRemovedDigest
-			if i := slices.IndexFunc(policy.Roles, func(entry core.RoleEntry) bool { return entry.Role == role }); i >= 0 {
+			if i := slices.IndexFunc(policy.Roles, func(entry PolicyRole) bool { return entry.Role == role }); i >= 0 {
 				view, err := effective(policy, policy.Roles[i], base, c.Now, record.Generation, restoreGeneration)
 				if err != nil {
 					return "", err

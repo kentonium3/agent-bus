@@ -10,7 +10,6 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance/admission"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -20,13 +19,12 @@ const projectScope = "project"
 func programScope(id string) string { return "program:" + id }
 
 type ProgramView struct {
-	ID         string              `json:"id"`
-	Projects   []string            `json:"projects"`
-	Directives []string            `json:"directives"`
-	Digest     string              `json:"digest"`
-	Revision   int                 `json:"revision"`
-	RoleFilter []RoleFilterEntry   `json:"role_filter,omitempty"`
-	Floors     *core.ProgramFloors `json:"floors,omitempty"`
+	ID         string            `json:"id"`
+	Projects   []string          `json:"projects"`
+	Directives []string          `json:"directives"`
+	Digest     string            `json:"digest"`
+	Revision   int               `json:"revision"`
+	RoleFilter []RoleFilterEntry `json:"role_filter,omitempty"`
 }
 
 type RoleFilterEntry = admission.Entry

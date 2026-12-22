@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"io"
 	"net"
 	"net/http"
@@ -328,17 +329,12 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(result.Body.Bytes())
 }
 
-func (f *attachAcceptance) publishRole(previous, limit int, approval bool) string {
-	f.t.Helper()
-	return f.publishRoleWithExpiry(previous, limit, approval, attachExpiry)
-}
-
-func (f *attachAcceptance) publishRoleWithExpiry(previous, limit int, approval bool, expiry core.Expiry) string {
+func (f *attachAcceptance) publishRole(previous int, approval bool) string {
 	f.t.Helper()
 	export := map[string]any{
-		"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)},
-		"project": wiringProject, "expiry": expiry,
-		"roles": []core.RoleEntry{{Role: attachRole, Limit: limit, Capacity: 1, NeedsApproval: approval,
+		"schema_version": 3, "source": map[string]string{"name": "spec-kitty", "revision": fmt.Sprint(previous + 1)},
+		"project": wiringProject,
+		"roles": []governance.PolicyRole{{Role: attachRole, NeedsApproval: approval,
 			Instructions: fmt.Sprintf("Attach instructions for revision %d.", previous+1), Grants: []string{"send", "observe"}}},
 	}
 	var plan struct {
@@ -910,12 +906,12 @@ func TestRunningAttachAcceptance(t *testing.T) {
 	t.Run("approval_after_demotion", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		f.mapWorkspace()
-		before := f.publishRole(1, 4, false)
+		before := f.publishRole(1, false)
 		intent := f.agentJoin("seed", "", "")
 		p := f.start()
 		p.instructions(intent.ID, before)
 
-		after := f.publishRole(2, 4, true)
+		after := f.publishRole(2, true)
 		read := p.joinRead(p.joinState(2, intent.ID, "awaiting_approval"))
 		if read.code != contract.CodeOK || read.data.Policy != nil {
 			t.Fatalf("pinned attach read did not expose demotion without policy, got %s", read.code)
@@ -929,7 +925,7 @@ func TestRunningAttachAcceptance(t *testing.T) {
 	t.Run("requirement_drop", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		f.mapWorkspace()
-		f.publishRole(1, 4, true)
+		f.publishRole(1, true)
 		intent := f.agentJoin("seed", "", "")
 		p := f.start()
 		keys := map[string]bool{}
@@ -950,7 +946,7 @@ func TestRunningAttachAcceptance(t *testing.T) {
 			}
 		}
 
-		digest := f.publishRole(2, 4, false)
+		digest := f.publishRole(2, false)
 		firstCurrent := p.joinState(3, intent.ID, "awaiting_acknowledgement")
 		for n := 1; n <= firstCurrent+1; n++ {
 			read := p.joinRead(n)
@@ -968,7 +964,7 @@ func TestRunningAttachAcceptance(t *testing.T) {
 	t.Run("slot_loss_and_same_scope_offer", func(t *testing.T) {
 		f := newAttachAcceptanceWithLimit(t, 4, nil, 1)
 		f.mapWorkspace()
-		digest := f.publishRole(1, 1, true)
+		digest := f.publishRole(1, true)
 		intent := f.agentJoin("seed", "", "")
 		grantID := f.approve(intent.ID)
 		p := f.start()
@@ -1069,7 +1065,7 @@ func TestRunningAttachAcceptance(t *testing.T) {
 	t.Run("role_selection_hands_off_pin", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		f.mapWorkspace()
-		digest := f.publishRole(1, 4, false)
+		digest := f.publishRole(1, false)
 		p := f.start()
 		first := p.joinRead(1)
 		a := first.data.Intent.ID
@@ -1121,7 +1117,7 @@ func TestRunningAttachAcceptance(t *testing.T) {
 	t.Run("restart_pins_despite_stale_scope", func(t *testing.T) {
 		f := newAttachAcceptance(t)
 		f.mapWorkspace()
-		digest := f.publishRole(1, 4, true)
+		digest := f.publishRole(1, true)
 		candidate, err := cli.GenerateSecret()
 		attachMust(t, err)
 		var seeded attachResult

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -101,12 +102,12 @@ func TestPipelineRepublicationRemovesRoles(t *testing.T) {
 	f := newWiringFixture(t)
 	publication, _ := f.publication(1)
 	export := publication["export"].(map[string]any)
-	roles := export["roles"].([]core.RoleEntry)
+	roles := export["roles"].([]governance.PolicyRole)
 	roles = append(roles,
-		core.RoleEntry{Role: "reviewer", Limit: 1, Capacity: 1, Instructions: "Review.", Grants: []string{"send"}},
-		core.RoleEntry{Role: "unused", Limit: 1, Capacity: 1, Instructions: "Wait.", Grants: []string{}},
+		governance.PolicyRole{Role: "reviewer", Instructions: "Review.", Grants: []string{"send"}},
+		governance.PolicyRole{Role: "unused", Instructions: "Wait.", Grants: []string{}},
 	)
-	publish := func(previous int, entries []core.RoleEntry) {
+	publish := func(previous int, entries []governance.PolicyRole) {
 		t.Helper()
 		export["roles"] = entries
 		var plan struct {
@@ -176,6 +177,69 @@ func TestPipelineRepublicationRemovesRoles(t *testing.T) {
 	// Fresh writes check effective grants before acknowledgement, and the removed role has no grants.
 	assertRefusal(t, send(workerBearer, worker, reviewer, "after-removal"), "message.send",
 		contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": "send"}))
+}
+
+// Risk: an obsolete member is hidden behind another fault, reaches the
+// handler, or is reported before authorization (FR-023, FR-024). And a publish
+// that committed before the cutover and is retried after it must be refused,
+// not replayed: its saved result would tell the operator that a policy with
+// timers in it is in force.
+func TestObsoleteMembersRefusedBeforeShapeAndReplay(t *testing.T) {
+	obsolete := contract.Refuse(contract.CodeAdminSettingInExport).WithData(map[string]any{"members": []string{"/old"}})
+	handled := 0
+	before := testOp("governance.publish", "POST", op.Operator)
+	before.Policy = keyedPolicy(op.RenewNever)
+	before.Shape = &contract.Shape{Kind: contract.Any}
+	before.Handle = func(*op.Call) (contract.Result, error) {
+		handled++
+		return contract.Result{Code: contract.CodeOK}, nil
+	}
+	after := before
+	after.Shape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{{Name: "new", Shape: &contract.Shape{Kind: contract.String}}}}
+	after.Obsolete = func(body any) *contract.Refusal {
+		if request, _ := body.(*contract.Object); request != nil && request.Has("old") {
+			return obsolete
+		}
+		return nil
+	}
+	store, app := fixture(t, before)
+	post := func(operation op.Op, body, bearer, key string) *httptest.ResponseRecorder {
+		app.Ops = []op.Op{operation}
+		req := request("POST", "/v1/governance/publish", body, bearer)
+		if key != "" {
+			req.Header.Set("Idempotency-Key", key)
+		}
+		return respond(testHandler(store, app), req)
+	}
+	const committed = `{"old":1}`
+	if w := post(before, committed, "example-operator", exampleKey); w.Code != http.StatusOK || handled != 1 {
+		t.Fatalf("publish before the cutover: HTTP %d, handled %d: %s", w.Code, handled, w.Body)
+	}
+	if w := post(before, committed, "example-operator", exampleKey); w.Code != http.StatusOK || handled != 1 {
+		t.Fatalf("control, the same build replays its own result: HTTP %d, handled %d: %s", w.Code, handled, w.Body)
+	}
+	for _, tt := range []struct {
+		name, body, bearer, key string
+		want                    *contract.Refusal
+	}{
+		{"committed publish retried after the cutover", committed, "example-operator", exampleKey, obsolete},
+		{"obsolete before the shape's own fault", `{"old":1,"unknown":2,"new":3}`, "example-operator", "example-retry-key-2", obsolete},
+		{"obsolete before the missing key", `{"old":1}`, "example-operator", "", obsolete},
+		{"authorization before obsolete", `{"old":1}`, "example-session", exampleKey, forbidden("operator")},
+		{"syntax before obsolete", `{"old":1`, "example-operator", exampleKey, invalid("pointer", "", "not_json")},
+		{"duplicate member before obsolete", `{"old":1,"old":1}`, "example-operator", exampleKey, invalid("pointer", "", "duplicate_member")},
+		{"shape still checked without obsolete members", `{"unknown":2}`, "example-operator", exampleKey, invalid("pointer", "", "unknown_member")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assertRefusal(t, post(after, tt.body, tt.bearer, tt.key), after.Name, tt.want)
+		})
+	}
+	if handled != 1 {
+		t.Fatalf("the handler ran %d times, want only the publish before the cutover", handled)
+	}
+	if w := post(after, `{"new":"value"}`, "example-operator", "example-retry-key-3"); w.Code != http.StatusOK || handled != 2 {
+		t.Fatalf("a request without obsolete members: HTTP %d, handled %d: %s", w.Code, handled, w.Body)
+	}
 }
 
 const testOrigin = "https://bus.example.test"
@@ -450,9 +514,8 @@ func TestPipelineAuthorizesEffectiveBaseGrants(t *testing.T) {
 			expires := f.h.clock.Now().Add(10 * time.Second)
 			publication, _ := f.publication(1)
 			export := publication["export"].(map[string]any)
-			export["schema_version"] = 2
 			if effect == "allow" {
-				export["roles"].([]core.RoleEntry)[0].Grants = []string{}
+				export["roles"].([]governance.PolicyRole)[0].Grants = []string{}
 			}
 			export["exceptions"] = []map[string]any{{
 				"name": "example-send", "scope": "base:" + base.CredentialID,

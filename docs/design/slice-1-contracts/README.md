@@ -41,7 +41,7 @@ requires reading them.
 | `schemas/http/error.schema.json` | Any non-2xx body. |
 | `schemas/cli/<operation>.response.schema.json` | What the CLI writes to stdout under `--json` for each CLI command: the server operation's envelope plus the client-side codes and the local `--discard` result; and the local operations `controller.configure`, `controller.run`, `controller.migrate`, `install.configure`, `cli.unresolved`. Operations with no CLI command have no CLI schema. |
 | `schemas/events/alert.schema.json` | The alert event, carried as the `alert` member of a message of kind `alert`. |
-| `schemas/inputs/governance-export.schema.json`, `schemas/inputs/governance-export-v2.schema.json` | Versions 1 and 2 of the source export accepted by `governance plan` and `governance publish`. |
+| `schemas/inputs/governance-export-v3.schema.json` | Version 3 of the source export, the only one `governance plan` and `governance publish` accept. It states team rules only (D112); `governance convert` turns a version 1 or 2 export into it. |
 | `schemas/store/<bucket>-<family>.schema.json` | Every stored record family through slice 2 (30 families). |
 | `schemas/local/*.schema.json` | Machine files: client configuration, bearer store, attempt record, the bus root's endpoint file, the per-conversation wake configuration. |
 | `schemas/vector.schema.json` | The format of every file under `vectors/`. |
@@ -274,7 +274,7 @@ vector. `join_background` waits for a background group to finish.
 
 ## Timing
 
-The `project` fixture publishes short expiry values: session lease 6 s,
+The base settings value of the fixtures has short timers: session lease 6 s,
 heartbeat 2 s, retirement 12 s after `gone`, observation interval 2 s,
 handover lease 4 s, join intent 120 s, launch join deadline 4 s, work not
 begun 8 s. Production defaults are in surfaces.md. The server applies every

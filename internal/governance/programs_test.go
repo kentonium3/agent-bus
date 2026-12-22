@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -46,10 +47,16 @@ func TestConfigureProgram(t *testing.T) {
 	}
 
 	first := run(contract.CodeOK, true).Data.(map[string]any)["program"].(ProgramView)
-	// Preserve acknowledgements against the digest from before role filters.
+	// Risk: a program digest equals one from before D112, so an acknowledgement
+	// that was stale then is current now. The input carries a format tag that
+	// no earlier input had; legacyDigest is this same program hashed before it.
 	const legacyDigest = "8ccc2d028df0d1a17f1dabad0081bc4aca195d90fa4a107a6d681c11af5fb7be"
-	if first.Revision != 1 || first.Digest != legacyDigest || !reflect.DeepEqual(first.Projects, []string{"example-other", project}) {
+	const tagged = `{"directives":["Example directive."],"format":2,"program":"project","projects":["example-other","example-project"]}`
+	if first.Revision != 1 || first.Digest == legacyDigest || first.Digest != sha(tagged) || !reflect.DeepEqual(first.Projects, []string{"example-other", project}) {
 		t.Fatalf("first program = %+v", first)
+	}
+	if untagged := strings.Replace(tagged, `"format":2,`, "", 1); sha(untagged) != legacyDigest {
+		t.Fatalf("the untagged input hashes to %s, not the digest from before the cutover", sha(untagged))
 	}
 	body["projects"] = []string{project, "example-other"}
 	unchanged := run(contract.CodeUnchanged, false).Data.(map[string]any)["program"].(ProgramView)

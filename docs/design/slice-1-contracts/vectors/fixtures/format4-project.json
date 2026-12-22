@@ -346,7 +346,6 @@
           }
         }
       },
-      "request_schema": "urn:agent-bus:contract:op.governance.plan.request:1",
       "expect": {
         "status": 200,
         "schema": "urn:agent-bus:contract:op.governance.plan.response:1",
@@ -385,7 +384,8 @@
           "/data/roles/1/digest": "reviewer.digest",
           "/data/roles/2/digest": "worker.digest"
         }
-      }
+      },
+      "note": "Sent to the format-4 binary, which reads the export as it was before D112: it states its timers, limits and capacities. No current request schema describes it."
     },
     {
       "http": {
@@ -461,7 +461,6 @@
           "expected_revision": 0
         }
       },
-      "request_schema": "urn:agent-bus:contract:op.governance.publish.request:1",
       "subst": {
         "/http/body/approved_digest": "project_digest"
       },
@@ -503,7 +502,8 @@
           "/data/roles/1/digest": "reviewer.digest",
           "/data/roles/2/digest": "worker.digest"
         }
-      }
+      },
+      "note": "Sent to the format-4 binary, which reads the export as it was before D112: it states its timers, limits and capacities. No current request schema describes it."
     }
   ]
 }

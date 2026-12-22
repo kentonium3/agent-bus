@@ -4,36 +4,35 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/core"
 )
 
+const (
+	canonicalLead     = `{"grants":["send","respond","assign","roster","remove","reconcile","observe"],"instructions":"Example lead instructions.","needs_approval":true,"role":"lead"}`
+	canonicalReviewer = `{"grants":[],"instructions":"Example reviewer instructions.","needs_approval":false,"role":"reviewer"}`
+	canonicalWorker   = `{"grants":["send","respond","work","observe","wake","reconcile"],"instructions":"Example worker instructions.","needs_approval":false,"role":"worker"}`
+)
+
+func sha(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
+
+// Risk: a digest covers something other than the team rules, so an admin
+// value or the export version changes an approval or an acknowledgement.
 func TestCanonicalPolicyDigests(t *testing.T) {
-	const expiry = `{"handover_lease_seconds":4,"heartbeat_seconds":2,"join_intent_seconds":120,"launch_join_seconds":4,"observation_interval_seconds":2,"retirement_seconds":12,"session_lease_seconds":6,"stall_not_begun_seconds":8}`
-	const lead = `{"capacity":0,"grants":["send","respond","assign","roster","remove","reconcile","observe"],"instructions":"Example lead instructions.","limit":1,"needs_approval":true,"role":"lead"}`
-	const reviewer = `{"capacity":0,"grants":[],"instructions":"Example reviewer instructions.","limit":1,"needs_approval":false,"role":"reviewer"}`
-	const worker = `{"capacity":2,"grants":["send","respond","work","observe","wake","reconcile"],"instructions":"Example worker instructions.","limit":3,"needs_approval":false,"role":"worker"}`
-	// D95: a role digest excludes the expiry object; the project digest keeps it.
-	const rolePolicy = `{"project":"example-project","role":` + lead + `,"schema_version":1}`
-	const projectPolicy = `{"expiry":` + expiry + `,"project":"example-project","roles":[` + lead + `,` + reviewer + `,` + worker + `],"schema_version":1}`
+	// A version 3 export without exceptions or programs states digest version 1.
+	const rolePolicy = `{"project":"example-project","role":` + canonicalLead + `,"schema_version":1}`
+	const projectPolicy = `{"project":"example-project","roles":[` + canonicalLead + `,` + canonicalReviewer + `,` + canonicalWorker + `],"schema_version":1}`
 
 	raw := fixtureExport(t)
 	compiled := compile(t, raw)
-	// Captured from the unchanged slice-1 implementation before republication.
-	const pinned = "896d9777a96a606b6a7c08fe342bc4dc3bf1e4e3c82c1f455154451363b7b9e2"
-	if compiled.ProjectDigest != pinned {
-		t.Fatalf("slice-1 digest = %s, want %s", compiled.ProjectDigest, pinned)
-	}
-	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(rolePolicy))); compiled.RoleDigests[0] != (RoleDigest{Role: "lead", Digest: want}) || !strings.HasPrefix(want, "5fada2aa") {
+	if want := sha(rolePolicy); compiled.RoleDigests[0] != (RoleDigest{Role: "lead", Digest: want}) {
 		t.Fatalf("lead digest = %+v, want %s", compiled.RoleDigests[0], want)
 	}
-	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(projectPolicy))); compiled.ProjectDigest != want {
+	if want := sha(projectPolicy); compiled.ProjectDigest != want {
 		t.Fatalf("project digest = %s, want %s", compiled.ProjectDigest, want)
 	}
 	var policy policyExport
@@ -45,51 +44,6 @@ func TestCanonicalPolicyDigests(t *testing.T) {
 	reordered := compile(t, marshal(t, policy))
 	if reordered.ProjectDigest != compiled.ProjectDigest || !slices.Equal(reordered.RoleDigests, compiled.RoleDigests) {
 		t.Fatal("role order or source affected digests")
-	}
-	// An omitted inactivity member must preserve existing digests.
-	for _, tc := range []struct {
-		name    string
-		seconds int
-	}{
-		{"omitted member keeps the digest", 0},
-		{"explicit threshold", 90},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			candidate := policy
-			candidate.Expiry.StallInactiveSeconds = tc.seconds
-			got := compile(t, marshal(t, candidate))
-			if (got.ProjectDigest == compiled.ProjectDigest) != (tc.seconds == 0) {
-				t.Fatal("inactivity member changed digest incorrectly")
-			}
-		})
-	}
-	// Commitment thresholds (commitments WP01) are optional expiry members.
-	for _, tc := range []struct {
-		name  string
-		set   func(*core.Expiry)
-		valid bool
-	}{
-		// Risk: a missing omitempty changes every digest and notifies every holder.
-		{"omitted commitment members keep the digest", func(*core.Expiry) {}, true},
-		// Risk: the shape rejects a member the contract publishes.
-		{"all commitment members accepted", func(e *core.Expiry) {
-			e.CommitmentWindowSeconds, e.CommitmentUnresponsiveWindows, e.CommitmentAbandonedSeconds = 3600, 100, 86400
-			e.CommitmentAwayLimitSeconds, e.LeadAbsentSeconds = 259200, 600
-		}, true},
-		// Risk: an out-of-range threshold is stored.
-		{"unresponsive windows above 100 refused", func(e *core.Expiry) { e.CommitmentUnresponsiveWindows = 101 }, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			candidate := policy
-			tc.set(&candidate.Expiry)
-			got, err := (SpecKittyExport{}).Compile(marshal(t, candidate))
-			if (err == nil) != tc.valid {
-				t.Fatalf("compile error = %v, want valid %v", err, tc.valid)
-			}
-			if tc.valid && (got.ProjectDigest == compiled.ProjectDigest) != (candidate.Expiry == policy.Expiry) {
-				t.Fatal("commitment members changed digest incorrectly")
-			}
-		})
 	}
 	changedRole := policy.Roles[0].Role
 	policy.Roles[0].Instructions += " Example change."
@@ -104,46 +58,78 @@ func TestCanonicalPolicyDigests(t *testing.T) {
 	}
 }
 
-// Risk: a timer setting invalidates instruction acknowledgement (FR-001, D95),
-// or dropping timers from acknowledgement also drops them from the approval binding.
-func TestTimerOnlyChangeKeepsAcknowledgementDigests(t *testing.T) {
+// Risk: version 3 falls outside the version 2 rule, so exceptions and program
+// directives leave every digest and a changed exception stales nobody (AD-8).
+func TestVersion3DigestsKeepExceptionsAndPrograms(t *testing.T) {
 	var policy policyExport
 	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
 		t.Fatal(err)
 	}
-	policy.Version = 2
-	policy.Exceptions = []policyException{{
-		Name: "example-exception", Scope: "role:worker", Rule: exceptionRuleData{Grant: "assign", Effect: "allow"},
-		ValidUntil: contract.FormatTime(sampleTime.Add(time.Hour)),
-	}}
-	digests := func(policy policyExport) (Compiled, string) {
+	until := contract.FormatTime(sampleTime.Add(time.Hour))
+	policy.Exceptions = []policyException{{Name: "example-exception", Scope: "role:worker", Rule: exceptionRuleData{Grant: "assign", Effect: "allow"}, ValidUntil: until}}
+	policy.Programs = []exportProgram{{Program: "example-program", Directives: []string{"Example directive."}}}
+	const exception = `{"name":"example-exception","rule":{"effect":"allow","grant":"assign"},"scope":"role:worker","valid_until":"`
+	const program = `"programs":[{"directives":["Example directive."],"program":"example-program"}]`
+	published := `{"exceptions":[` + exception + until + `"}],` + program + `,"project":"example-project","role":` + canonicalWorker + `,"schema_version":2}`
+	compiled := compile(t, marshal(t, policy))
+	if got := compiled.RoleDigests[2]; got != (RoleDigest{Role: "worker", Digest: sha(published)}) {
+		t.Fatalf("published worker digest = %+v, want the version 2 form with exceptions and programs", got)
+	}
+	effectiveDigest := func(policy policyExport, at time.Time) string {
 		t.Helper()
-		compiled := compile(t, marshal(t, policy))
-		i := slices.IndexFunc(policy.Roles, func(role core.RoleEntry) bool { return role.Role == "worker" })
-		view, err := effective(policy, policy.Roles[i], "c-"+strings.Repeat("1", 26), sampleTime, 1, 0)
+		i := slices.IndexFunc(policy.Roles, func(role PolicyRole) bool { return role.Role == "worker" })
+		view, err := effective(policy, policy.Roles[i], "c-"+strings.Repeat("1", 26), at, 1, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return compiled, view.Digest
+		return view.Digest
 	}
-	before, beforeEffective := digests(policy)
-	fields := reflect.TypeFor[core.Expiry]()
-	for i := range fields.NumField() {
-		t.Run(fields.Field(i).Name, func(t *testing.T) {
-			changed := policy
-			reflect.ValueOf(&changed.Expiry).Elem().Field(i).SetInt(int64(reflect.ValueOf(policy.Expiry).Field(i).Int() + 7))
-			got, gotEffective := digests(changed)
-			if !slices.Equal(got.RoleDigests, before.RoleDigests) || gotEffective != beforeEffective {
-				t.Fatal("a timer-only change altered an acknowledgement digest")
-			}
-			if got.ProjectDigest == before.ProjectDigest {
-				t.Fatal("the project (approval) digest no longer covers the timer")
-			}
-		})
+	// The effective digest covers the live exception with its grant applied,
+	// and not the program directives, which have their own standing.
+	withGrant := strings.Replace(canonicalWorker, `"reconcile"]`, `"reconcile","assign"]`, 1)
+	live := `{"exceptions":[` + exception + until + `"}],"project":"example-project","role":` + withGrant + `,"schema_version":2}`
+	if got := effectiveDigest(policy, sampleTime); got != sha(live) {
+		t.Fatalf("effective digest = %s, want the version 2 form with the live exception", got)
 	}
-	// Control: a live exception change still changes the effective digest.
-	policy.Exceptions[0].Rule.Grant = "remove"
-	if _, got := digests(policy); got == beforeEffective {
+	// Once it expires the role is back on its version 1 digest.
+	expired := `{"project":"example-project","role":` + canonicalWorker + `,"schema_version":1}`
+	if got := effectiveDigest(policy, sampleTime.Add(2*time.Hour)); got != sha(expired) {
+		t.Fatalf("effective digest after expiry = %s, want the version 1 form", got)
+	}
+	changed := policy
+	changed.Exceptions = []policyException{policy.Exceptions[0]}
+	changed.Exceptions[0].Rule.Grant = "remove"
+	if effectiveDigest(changed, sampleTime) == effectiveDigest(policy, sampleTime) {
 		t.Fatal("an exception change left the effective digest unchanged")
+	}
+}
+
+// Risk: a digest made after the cutover equals one made before it, so an
+// approval or an acknowledgement of the old policy passes for the new one
+// (review question 2). The old forms always covered a role's limit and
+// capacity, and the project digest also covered the timers.
+func TestNoDigestEqualsOneFromBeforeTheCutover(t *testing.T) {
+	compiled := compile(t, fixtureExport(t))
+	oldLead := strings.Replace(canonicalLead, `{"grants"`, `{"capacity":0,"grants"`, 1)
+	oldLead = strings.Replace(oldLead, `"needs_approval"`, `"limit":1,"needs_approval"`, 1)
+	// Captured from the build before D112; the fixture then stated these values.
+	const pinnedOldLead = "5fada2aa2187d05ec776e483f7604eb59d1039f901169ab65f47637359442a33"
+	if got := sha(`{"project":"example-project","role":` + oldLead + `,"schema_version":1}`); got != pinnedOldLead {
+		t.Fatalf("the old lead form hashes to %s, want the pinned %s", got, pinnedOldLead)
+	}
+	const pinnedOldProject = "896d9777a96a606b6a7c08fe342bc4dc3bf1e4e3c82c1f455154451363b7b9e2"
+	for _, digest := range append([]RoleDigest{{Role: "project", Digest: compiled.ProjectDigest}}, compiled.RoleDigests...) {
+		if digest.Digest == pinnedOldLead || digest.Digest == pinnedOldProject {
+			t.Errorf("%s digest equals one from before the cutover", digest.Role)
+		}
+	}
+	// The same holds for every policy, not just the fixture: the role form has
+	// no limit member to hash, so no value of it can be reproduced.
+	raw := marshal(t, PolicyRole{Role: "lead", Grants: []string{}})
+	if strings.Contains(string(raw), "limit") || strings.Contains(string(raw), "capacity") {
+		t.Fatalf("the hashed role form carries an admin value: %s", raw)
+	}
+	if raw := marshal(t, policyExport{}); strings.Contains(string(raw), "expiry") {
+		t.Fatalf("the hashed policy form carries the timers: %s", raw)
 	}
 }

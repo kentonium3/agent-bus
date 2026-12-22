@@ -23,7 +23,7 @@ func (s *Service) EffectivePolicy(tx *storage.Tx, project, role, base string, no
 				return core.PolicyView{}, false, err
 			}
 			view, err := effective(policy, entry, base, now, record.Generation, restoreGeneration)
-			// The digest is fixed by now, so the admin's values cannot stale it.
+			// The digest covers team rules only, so the admin's values cannot stale it.
 			view.Role, view.Expiry = s.withAdminValues(project, view.Role), s.presented(project)
 			return view, err == nil, err
 		}
@@ -31,7 +31,7 @@ func (s *Service) EffectivePolicy(tx *storage.Tx, project, role, base string, no
 	return core.PolicyView{}, false, nil
 }
 
-func effective(policy policyExport, role core.RoleEntry, base string, now time.Time, policyGeneration, restoreGeneration uint64) (core.PolicyView, error) {
+func effective(policy policyExport, role PolicyRole, base string, now time.Time, policyGeneration, restoreGeneration uint64) (core.PolicyView, error) {
 	var live []policyException
 	var denied []string
 	role.Grants = slices.Clone(role.Grants)
@@ -71,5 +71,5 @@ func effective(policy policyExport, role core.RoleEntry, base string, now time.T
 	fields := acknowledgementFields(policy)
 	fields["role"] = role
 	digest, err := digestOf(fields)
-	return core.PolicyView{Digest: digest, Role: role}, err
+	return core.PolicyView{Digest: digest, Role: role.entry()}, err
 }

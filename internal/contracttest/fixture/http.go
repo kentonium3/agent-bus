@@ -2,7 +2,6 @@ package fixture
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"crypto/tls"
@@ -21,7 +20,6 @@ import (
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
-	"github.com/kentonium3/agent-bus/internal/core"
 )
 
 const MaxHTTPBody = 16 << 20
@@ -224,13 +222,52 @@ type HostedSeat struct {
 	RetirementSeconds                                             int
 }
 
+// ApplyTimers writes the seat's two timer overrides into the settings file of
+// root, which configure has created. Timers are admin settings, so the export
+// Provision publishes cannot state them. A seat without overrides leaves the
+// file as it is. The controller reads the file at its next start.
+func (s HostedSeat) ApplyTimers(root string) error {
+	if s.LaunchJoinSeconds == 0 && s.RetirementSeconds == 0 {
+		return nil
+	}
+	path := filepath.Join(root, "admin-settings.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var file map[string]any
+	if err := json.Unmarshal(raw, &file); err != nil {
+		return err
+	}
+	defaults, ok := file["defaults"].(map[string]any)
+	if !ok {
+		return errors.New("fixture settings file has no defaults")
+	}
+	if s.LaunchJoinSeconds != 0 {
+		defaults["launch_join_seconds"] = s.LaunchJoinSeconds
+	}
+	if s.RetirementSeconds != 0 {
+		defaults["retirement_seconds"] = s.RetirementSeconds
+	}
+	if raw, err = json.MarshalIndent(file, "", "  "); err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(raw, '\n'), 0o600)
+}
+
+// ExportRole is a role as a version 3 governance export states it.
+type ExportRole struct {
+	Role          string   `json:"role"`
+	NeedsApproval bool     `json:"needs_approval"`
+	Instructions  string   `json:"instructions"`
+	Grants        []string `json:"grants"`
+}
+
 func (s HostedSeat) Provision(post func(path, key string, body map[string]any) []byte) error {
 	post("project/configure", "project", map[string]any{"action": "create", "project": s.Project})
 	export := map[string]any{
-		"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": "1"}, "project": s.Project,
-		"roles": []core.RoleEntry{{Role: s.Role, Limit: 4, Capacity: 2, Instructions: s.Instructions, Grants: []string{"send"}}},
-		"expiry": core.Expiry{SessionLeaseSeconds: 60, HeartbeatSeconds: 10, RetirementSeconds: cmp.Or(s.RetirementSeconds, 120), ObservationIntervalSeconds: 10,
-			HandoverLeaseSeconds: 30, JoinIntentSeconds: 60, LaunchJoinSeconds: cmp.Or(s.LaunchJoinSeconds, 30), StallNotBegunSeconds: 20},
+		"schema_version": 3, "source": map[string]string{"name": "spec-kitty", "revision": "1"}, "project": s.Project,
+		"roles": []ExportRole{{Role: s.Role, Instructions: s.Instructions, Grants: []string{"send"}}},
 	}
 	var plan struct {
 		Data struct {

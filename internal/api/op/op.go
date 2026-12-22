@@ -108,7 +108,10 @@ type Op struct {
 	OK         int
 	Shape      *contract.Shape
 	WriteQuery *contract.Shape
-	Handle     func(c *Call) (contract.Result, error)
+	// Obsolete reads the parsed body before Shape and refuses members that
+	// have left the request, all in one refusal.
+	Obsolete func(body any) *contract.Refusal
+	Handle   func(c *Call) (contract.Result, error)
 	// Outside runs after the authorizing read closes. Call.Tx is nil.
 	Outside func(c *Call) (contract.Result, error)
 	Replay  func(c *Call, saved contract.Result) (contract.Result, error)

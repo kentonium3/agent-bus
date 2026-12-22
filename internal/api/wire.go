@@ -200,7 +200,7 @@ func (a programViews) Program(tx *storage.Tx, id string) (membership.ProgramView
 		filter = append(filter, membership.RoleFilterEntry(entry))
 	}
 	return membership.ProgramView{ID: view.ID, Projects: view.Projects, Directives: view.Directives,
-		Digest: view.Digest, Revision: int(view.Revision), RoleFilter: filter, Floors: view.Floors}, found, err
+		Digest: view.Digest, Revision: int(view.Revision), RoleFilter: filter}, found, err
 }
 func (a messagePrograms) Program(tx *storage.Tx, id string) (messaging.ProgramPolicy, bool, error) {
 	view, found, err := a.governance.Program(tx, id)

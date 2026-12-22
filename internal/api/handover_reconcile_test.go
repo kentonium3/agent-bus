@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"net/http/httptest"
 	"reflect"
 	"strings"
@@ -15,12 +16,12 @@ import (
 func reconcilePolicy(f handoverFixture, revision int, workerGrant bool) {
 	body, _ := f.publication(revision)
 	export := body["export"].(map[string]any)
-	roles := export["roles"].([]core.RoleEntry)
+	roles := export["roles"].([]governance.PolicyRole)
 	roles[0].Grants = []string{"send", "wake", "work"}
 	if workerGrant {
 		roles[0].Grants = append(roles[0].Grants, "reconcile")
 	}
-	lead := core.RoleEntry{Role: "lead", Limit: 1, Capacity: 1, Instructions: "Assign work.", Grants: []string{"send", "assign", "reconcile", "roster"}}
+	lead := governance.PolicyRole{Role: "lead", Instructions: "Assign work.", Grants: []string{"send", "assign", "reconcile", "roster"}}
 	formerLead := lead
 	formerLead.Role = "former-lead"
 	export["roles"] = append(roles, lead, formerLead)

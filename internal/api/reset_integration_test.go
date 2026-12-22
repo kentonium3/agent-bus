@@ -128,8 +128,6 @@ func (f *restoreHTTP) publish(project string) map[string]string {
 		f.t.Fatal("project fixture has no policy export")
 	}
 	policy["project"] = project
-	expiry := policy["expiry"].(map[string]any)
-	expiry["stall_not_begun_seconds"] = 60
 	f.post("project/configure", f.operator, restoreFields{"action": "create", "project": project}, nil)
 	var plan struct {
 		Digest   string `json:"project_digest"`

@@ -565,11 +565,12 @@ func (s *hostedSuite) provision(host string, err error) *hostedSuite {
 	must(t, fixture.InstallOperator(cli.NewLocal(s.state, s.state), s.origin, managedHat, managedMachine, trustPath, strict, s.bearer, trust) == nil, "operator install")
 	s.client = hostedValue(fixture.HostedClient(trust))(t)
 	t.Cleanup(s.client.CloseIdleConnections)
+	must(t, s.hostedSeat().ApplyTimers(s.root) == nil, "hosted test timers")
 	s.start(s.candidate)
 	must(t, s.hostedSeat().Provision(func(path, key string, body map[string]any) []byte {
 		if export, ok := body["export"].(map[string]any); s.live && ok {
 			// Hosted attach reports readiness. Plan and publish share this export.
-			if roles := export["roles"].([]core.RoleEntry); !slices.Contains(roles[0].Grants, "observe") {
+			if roles := export["roles"].([]fixture.ExportRole); !slices.Contains(roles[0].Grants, "observe") {
 				roles[0].Grants = append(roles[0].Grants, "observe")
 			}
 		}
