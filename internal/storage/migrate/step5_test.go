@@ -114,7 +114,7 @@ func TestFormat5CutoverAddsSessionFieldsAndRollsBack(t *testing.T) {
 	before := storeRows(t, root)
 	sourceGeneration := migrationMeta(t, root).Generation
 
-	result, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	result, err := Migrate(root, 5, filepath.Join(root, "snapshots"))
 	must(t, err)
 	if result.FromVersion != 4 || result.ToVersion != 5 || len(result.Steps) != 1 || result.Steps[0].Name != "format-5" {
 		t.Fatalf("migration = %+v", result)
@@ -163,14 +163,13 @@ func TestFormat5CutoverAddsSessionFieldsAndRollsBack(t *testing.T) {
 		t.Fatalf("the rule-retired fixture row = %+v", ruleRow)
 	}
 
-	// 2. The upgraded store reopens strictly through the live reader.
-	store, err := storage.Open(root, Families(), storage.Options{ReadOnly: true})
-	must(t, err)
-	must(t, store.Close())
+	// 2. The upgraded store reopens strictly through the format-5 reader (the
+	// frozen format-5 registry since format 6).
+	must(t, strictFormat5Reader(root))
 
 	// 3. Rerunning is a no-op.
 	upgraded := read(t, storePath)
-	rerun, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	rerun, err := Migrate(root, 5, filepath.Join(root, "snapshots"))
 	must(t, err)
 	if rerun.FromVersion != 5 || len(rerun.Steps) != 0 || rerun.Snapshot != nil || !bytes.Equal(read(t, storePath), upgraded) {
 		t.Fatalf("rerun = %+v", rerun)

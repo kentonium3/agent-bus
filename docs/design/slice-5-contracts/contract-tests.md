@@ -144,9 +144,9 @@ rows above.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `mig-plan-current` | Planning from the current format yields empty pending steps without a write. | `unchanged` | FR-015 |
-| `mig-plan-format-1` | List the four pending steps from format 1, ending with format-5, without writing. | `ok` | CR-S5-7, FR-015 |
-| `mig-plan-format-2` | List the three pending steps from format 2, ending with format-5, without writing. | `ok` | CR-S5-7, FR-015 |
-| `mig-journal-applied` | Require current format for the journal and compare its applied rows, through the 4 to 5 step, with the status projection. | `migration_required`, `ok` | CR-S5-7, FR-015 |
+| `mig-plan-format-1` | List the five pending steps from format 1, ending with format-6, without writing. | `ok` | CR-S5-7, FR-015 |
+| `mig-plan-format-2` | List the four pending steps from format 2, ending with format-6, without writing. | `ok` | CR-S5-7, FR-015 |
+| `mig-journal-applied` | Require current format for the journal and compare its applied rows, through the 5 to 6 step, with the status projection. | `migration_required`, `ok` | CR-S5-7, FR-015 |
 | `mig-journal-empty` | With no applied migration, the journal projection has empty rows. | `ok` | FR-015 |
 | `mig-report-busy` | Reporting refuses a root held by the running server. | `busy` | FR-015, CR-S5-1 |
 | `mig-root-missing` | Reporting refuses a missing bus root. | `root_not_found` | FR-015 |
