@@ -16,13 +16,13 @@
     },
     {
       "criterion_id": "FR-002",
-      "description": "Verify FR-002 is satisfied",
+      "description": "Bound expiry exits 2 with one handshake_timeout stderr line, no bus request and no further stdout",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "internal/wake TestHandshakeBoundStall and TestHandshakeBoundNoBusRequest; vector attach-handshake-timeout passed. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:43.794819+00:00",
+      "notes": ""
     },
     {
       "criterion_id": "FR-003",
