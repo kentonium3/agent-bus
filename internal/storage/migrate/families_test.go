@@ -164,7 +164,8 @@ func TestFrozenFamilyNamesKindsAndKeyLayouts(t *testing.T) {
 	v2 := slices.Concat(v1, []definition{{"identity/lockouts", "s", index}, {"governance/programs", "s", record}})
 	v4 := slices.Concat(v2, []definition{{"messaging/capacity", "sss", record},
 		{"manager/commitments", "ss", record}, {"manager/operator_steps", "ss", record}, {"manager/lead_absence", "s", record}})
-	for format, want := range map[int][]definition{1: v1, 2: v2, 3: v2, 4: v4} {
+	// Format 5 changes shapes only: no family, kind or key layout.
+	for format, want := range map[int][]definition{1: v1, 2: v2, 3: v2, 4: v4, 5: v4} {
 		got := frozenFamilies[format]
 		if len(got) != len(want) {
 			t.Fatalf("format %d has %d families, want %d", format, len(got), len(want))

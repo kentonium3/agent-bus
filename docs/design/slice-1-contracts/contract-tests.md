@@ -29,7 +29,7 @@ File `vectors/http-common.json`, surface `http`, setup `team`.
 | `hc-no-bearer` | Missing Authorization is 401 unauthenticated | `unauthenticated` | CS-HTTP |
 | `hc-get-params` | GET query rules: an unknown parameter and a repeated one | `request_invalid` | CS-DEC |
 | `hc-bearer-kind` | A valid bearer of the wrong kind is 403 forbidden naming the kind needed | `forbidden`, `unauthenticated` | CS-HTTP |
-| `hc-bearer-kind-gone` | A gone session's bearer is forbidden on an operator route and session_expired on a session route | `forbidden`, `session_expired` | CS-HTTP, OI-27 |
+| `hc-bearer-kind-gone` | Past the away hold, a gone session's bearer is forbidden on an operator route and session_expired on a session route, with the join command naming its conversation. Expected red until WP04 (hold) and WP09 (command). | `forbidden`, `session_expired` | CS-HTTP, OI-27, D109 |
 | `hc-bearer-kind-left` | A left session's bearer is forbidden on session.join and not_member on a session route | `ok`, `forbidden`, `not_member` | CS-HTTP, OI-27 |
 | `hc-unknown-kind` | A kind outside the schema's list is a format error with no kind list | `request_invalid` | CS-DEC, kinds |
 | `hc-health` | Health reads need no credential | `ok` | TD-API |
@@ -122,7 +122,16 @@ File `vectors/join.json`, surface `http`, setup `project`.
 | `join-pinned-read-slot-loss` | After slot loss a pinned read returns the original menu and the roster still has one waiting entry | `ok`, `choice_required` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-006 |
 | `join-pinned-read-other-base` | Another base sharing the conversation text gets not_found even with the target hash | `ok`, `not_found` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
 | `join-pinned-read-older-id` | An older pin returns only the newest intent choices while a newest pin returns policy | `ok`, `choice_required` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
-| `join-pinned-read-continuity` | A pinned read returns choices without policy during initial enrolment, and a continuity rejoin with only a stale acknowledgement resumes without a waiting intent. | `ok`, `session_expired` | D38, D97, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
+| `join-pinned-read-continuity` | A pinned read returns choices without policy during initial enrolment, and a continuity rejoin with only a stale acknowledgement resumes without a waiting intent. The held read that crosses the lapse ends empty and leaves the session away. Expected red until WP04 (held read) and WP08 (join from away). | `ok` | D38, D97, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
+| `join-resume-away` | A continuity join from an away session rotates the credential and increments the incarnation; the away holder keeps its conversation against a base-bearer join in a free, different role, and the refusal changes nothing; the bearer from before the rotation is refused. Expected red until WP08. | `ok`, `state_conflict`, `unauthenticated` | D109, SM-session, D103, continuity |
+| `join-resume-gone-cli` | A gone session's CLI call prints the exact join command, and that command run as given from an ordinary saved profile in another directory resumes the same session and stores the rotated bearer. Expected red until WP08 (resume) and WP09 (command). | `session_expired`, `ok` | D109, SM-session, CS-RK, continuity |
+| `join-resume-retired-window` | Inside the 7-day window an eligible call from a rule-retired session gets the join command; the join resumes the same session with a rotated credential; its stalled claim and pending assignment survive and the claim continues through work begin with evidence. Expected red until WP08 (resume) and WP09 (command). | `ok`, `session_expired` | D109, SM-session, D6, D103, continuity |
+| `join-resume-retired-past-window` | Past the window a heartbeat-first session refresh from the stale saved profile and a direct join both answer not_member with session_retired and the enrol command naming the project; nothing is sent again with the base bearer; the CLI clears only the matching binding, a newer binding survives a delayed reply, and the printed command enrols fresh. The delayed reply uses the relay's held request. Expected red until WP08. | `not_member`, `ok` | D109, SM-session, CS-RK |
+| `join-resume-slot-taken` | Inside the window a rule-retired session whose role slot was taken gets the tagged not_member on a call and on its join, and stays retired by rule. Expected red until WP08. | `ok`, `not_member` | D109, SM-session |
+| `join-resume-conversation-taken` | With its old role free, a rule-retired session whose conversation is held by the same agent in another role gets session_retired with fresh_conversation and the project in the command, on a call and on its join. Expected red until WP08. | `ok`, `not_member` | D109, SM-session |
+| `join-resume-wrong-session` | A continuity-eligible session's bearer that names another session's conversation is refused without rotation, once from an away caller and once from a rule-retired caller whose own resume would succeed; neither session rotates; the rightful holder's own bearer still resumes it, and so does the caller's for its own conversation. Expected red until WP04 (away), WP08 (resume) and WP09 (command). | `state_conflict`, `ok`, `session_expired` | D109, SM-session, CS-SEC |
+| `join-resume-revoked-base` | After real base revocation the rule-retired session's still-resolvable bearer fails authentication on a call and on the join, and the cause reads back deliberate. Expected red until WP08. | `ok`, `unauthenticated` | D109, SM-session, CS-SEC |
+| `join-resume-after-removal` | Removing a rule-retired session is an effect; the cause reads back rule then deliberate; afterwards a call and the join are refused with session_retired. Expected red until WP08. | `ok`, `not_member` | D109, SM-session, CS-SEC |
 
 ## Join from the command line
 
@@ -143,7 +152,8 @@ File `vectors/session.json`, surface `http`, setup `team`.
 | `ses-status` | Status lists the project's live sessions in id order | `ok` | SEM-7, TD-membership |
 | `ses-status-unknown` | Status of an unknown project | `not_found` | CS-STATUS4 |
 | `ses-status-other` | Status of a project the caller is not a member of | `ok`, `not_member` | TD-membership |
-| `ses-remove` | A real removal and the already-retired retry use the digest returned by the dry run | `ok`, `unchanged`, `not_member` | CS-RV2, rule-a, SM-session |
+| `ses-remove` | A real removal and the already-retired retry use the digest returned by the dry run; the result and the readback show retirement.cause deliberate, and the removed session's own request gets not_member with session_retired and the enrol command. Expected red until WP04 (cause and readback) and WP08 (refusal). | `ok`, `unchanged`, `not_member` | CS-RV2, rule-a, SM-session, D109 |
+| `ses-remove-away` | An away session is removed at once, before its hold ends: it is retired with cause deliberate, its leased claim stalls in the same transaction, the readback shows the cause, and its own next request is refused instead of returning it. Expected red until WP04 (away) and WP08 (tagged refusal). | `ok`, `not_member` | D109, SM-session, D6, CS-RV2 |
 | `ses-remove-preview-bound` | A confirmed removal is bound to its preview: a changed effect set is approval_stale and nothing changes | `ok`, `approval_stale` | CS-RV2, TD-membership, XV-18 |
 | `ses-remove-forbidden` | A digest does not waive the remove grant check | `forbidden` | TD-membership |
 | `ses-remove-unknown` | A digest does not waive the target lookup | `not_found` | TD-membership |
@@ -155,15 +165,21 @@ File `vectors/lease-expiry.json`, surface `http`, setup `team`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `lx-gone` | A session whose lease is not renewed goes gone by rule | `ok`, `session_expired` | SEM-1, SM-session, E12 |
+| `lx-gone` | A session whose lease is not renewed goes away, and gone by rule at the end of the hold. Expected red until WP04 (lapse and hold) and WP09 (command). | `ok`, `session_expired` | SEM-1, SM-session, E12, D109 |
 | `lx-rejoin` | Rejoin from gone with continuity returns the same session, next incarnation | `state_conflict`, `ok`, `unauthenticated` | SM-session, continuity |
-| `lx-retired` | Stale-session expiry: gone longer than the retirement window gives retired; history kept | `ok`, `not_member` | SEM-7, SM-session |
+| `lx-retired` | Stale-session expiry: away is listed, gone follows the hold, and retirement follows gone by the retirement window; history kept. Expected red until WP04 (lapse and hold), WP08 (resume answer) and WP09 (command). | `ok`, `session_expired` | SEM-7, SM-session, D109 |
 | `lx-wake-stale` | Presence without fresh wake readiness is not eligible | `ok` | SEM-5, wake-health |
 | `lx-begin-before-expiry` | A begin just before lease expiry renews the lease (V-g) | `ok` | V-g, E9 |
-| `lx-expired-before-sweep` | A session whose lease deadline has passed is gone at authorization even before the expiry rule is applied; it cannot renew itself | `session_expired` | SM-session, session_lease, XV-15 |
+| `lx-expired-before-sweep` | With the sweep held, a passed lease is away at authorization and a passed hold is gone; the gone session cannot renew itself. Rehearsal, not CI; when run: expected red until WP04 and WP09 | `ok`, `session_expired` | SM-session, session_lease, XV-15, D109 |
 | `lx-lead-reads-renew` | A lead that only reads stays live: a read and a held long poll renew its lease (no heartbeat, no write) | `ok` | SM-session, session_lease, FR-01 |
-| `lx-restart-floor` | Restart defers lease expiry and its stall alert; a refreshed lead stays live | `ok`, `session_expired` | K-17, FR-005, session_lease, SM-session |
-| `lx-restart-floor-live` | Restart floors a lease that still has time left; the worker can refresh after its old deadline | `ok` | K-17, FR-005, session_lease |
+| `lx-restart-floor` | Restart defers the lease lapse; the floored lapse gives away with no stall alert, the stall follows at the end of the hold, and a refreshed lead stays live. Expected red until WP04 (lapse and hold), WP06 (away note) and WP09 (command). | `ok`, `session_expired` | K-17, FR-005, session_lease, SM-session, D109 |
+| `lx-restart-floor-live` | Restart floors a lease that still has time left; the worker can refresh after its old deadline, and a session past the floor is away, then gone at the end of its hold. Expected red until WP04. | `ok` | K-17, FR-005, session_lease, D109 |
+| `lx-away` | A lapsed lease gives away, visible in session status and the roster with since and held_until (risk: the lapse is not away, or not visible). Expected red until WP04 (lapse) and WP05 (roster). | `ok` | SM-session, SEM-1, D109 |
+| `lx-away-return-read` | An away session's read returns it in place: same session, incarnation and credential, presence idle (risk: a read does not resume). Expected red until WP04. | `ok` | SM-session, D109 |
+| `lx-away-return-write` | An away session's write returns it in place and takes the presence the call supplies (risk: a write does not resume). Expected red until WP04. | `ok` | SM-session, D109 |
+| `lx-away-hold-boundary` | A call at exactly held_until takes the gone path (risk: the hold's end is judged inconsistently). Expected red until WP04 (hold) and WP09 (command). | `ok`, `session_expired` | SM-session, D109 |
+| `lx-away-restart` | Downtime that crosses the hold and the retirement window applies both at catch-up, dated from the stored lapse, with no second away note (risk: a restart shortens or extends the hold, or repeats the note). Expected red until WP04 (restart) and WP06 (away note). | `ok` | SM-session, K-17, D109 |
+| `lx-away-business-refusal` | A refused operation still returns the away session, and the refused write commits nothing (risk: a business refusal drops the return). Expected red until WP04. | `ok`, `recipient_unknown` | SM-session, D109 |
 
 Timing for `lx-restart-floor` (R is the startup transaction time).
 
@@ -192,10 +208,10 @@ File `vectors/messaging.json`, surface `http`, setup `team`.
 | `msg-kind-program` | A program kind in a project conversation | `request_invalid` | SEM-6, kinds |
 | `msg-recipient-unknown` | Unknown recipient session or role; a refused send writes nothing | `recipient_unknown` | TD-messaging, E2 |
 | `msg-self` | Addressing oneself | `request_invalid` | TD-messaging |
-| `msg-role` | Role addressing reaches live sessions. After a preview-bound removal, the role is vacant. | `ok`, `role_vacant` | TD-messaging |
+| `msg-role` | Role addressing reaches live sessions. After a preview-bound removal, the role is vacant. The removal view names its cause, retirement deliberate. Expected red until WP04. | `ok`, `role_vacant` | TD-messaging |
 | `msg-forbidden` | Sending needs the send grant | `forbidden` | TD-messaging |
-| `msg-not-member` | A preview-bound removal leaves the removed bearer unable to send. | `ok`, `not_member` | SM-session, TD-identity |
-| `msg-expired` | A gone session's bearer is session_expired | `session_expired` | SM-session |
+| `msg-not-member` | A preview-bound removal leaves the removed bearer unable to send. The removal view names its cause, retirement deliberate. The removed session's call is refused with session_retired and the enrol command. Expected red until WP04 (cause readback) and WP08 (refusal). | `ok`, `not_member` | SM-session, TD-identity |
+| `msg-expired` | A gone session's bearer is session_expired, with the join command for its own conversation. Expected red until WP04 (hold) and WP09 (command). | `ok`, `session_expired` | SM-session, D109 |
 | `msg-replay` | Same key and intent replays the original (A1, V-a1 on the wire) | `ok` | A1, V-a1, R1, R4 |
 | `msg-key-changed` | Same key, changed content: retry_key_reused, no effect (case D, V-d) | `ok`, `retry_key_reused` | D, V-d, R4 |
 | `msg-key-other-op` | A send key reused for session refresh (V-e) | `ok`, `retry_key_reused` | V-e, R4 |
@@ -210,7 +226,7 @@ File `vectors/messaging.json`, surface `http`, setup `team`.
 | `msg-reply-no-respond` | Replying needs the respond grant | `ok`, `forbidden` | TD-messaging, kinds |
 | `msg-reorder` | Recipient order is not part of the intent: a reordered retry replays | `ok` | CS-RK, R4, V-d |
 | `msg-delivery-other-project` | A roster grant in another project shows nothing here | `ok`, `not_found` | TD-messaging |
-| `msg-held-read` | A held read is reauthorized before it releases anything | `ok`, `session_expired` | SEM-2, TD-api |
+| `msg-held-read` | A held read is reauthorized before it releases anything, and its recheck never returns an away caller: it ends empty after a quiet timeout and after a notification. Expected red until WP04. | `ok` | SEM-2, TD-api, D109 |
 | `msg-plan` | message plan names the one kind and command per intent | `forbidden`, `ok`, `request_invalid` | SEM-6, kinds, D6-L-06 |
 | `msg-plan-assign-denied` | A live exception denying assign removes the lead's work assign offer and names the missing grant | `ok`, `forbidden` | FR-008, #45 |
 | `msg-delivery-hidden` | Delivery records are visible only to parties | `ok`, `not_found` | TD-messaging |
@@ -234,22 +250,22 @@ File `vectors/work.json`, surface `http`, setup `team`.
 | `work-assign-not-ready` | Revalidation at publish: negative wake readiness | `state_conflict`, `ok` | SEM-5, O1, wake-health |
 | `work-capacity` | Capacity: open obligations against the role's capacity | `ok`, `state_conflict` | SEM-5 |
 | `work-not-begun-alert` | Stall detection: work not begun raises one alert per episode | `ok` | SEM-4, stall-detection |
-| `work-stalled-resume` | Holder gone during begun work: stalled, alert, resume by the same conversation (C3) | `ok`, `state_conflict` | C3, D6, D7, E12, SEM-4, SEM-1, ARCH-07 |
-| `work-stalled-finish` | Finish from stalled needs the recovered result's evidence (D8) | `ok`, `state_conflict` | C3, D8, XV-16 |
-| `work-remove-holder` | Removing a session that holds a claim moves the claim to stalled in the same transaction (round 3 rule 5) | `ok`, `not_found` | rule-5, D6, CS-RV2 |
+| `work-stalled-resume` | Holder gone past the away hold during begun work: leased while away, then stalled, alert, resume by the same conversation (C3). Expected red until WP04 (lapse), WP05 (work and alarms) and WP06 (away note). | `ok`, `state_conflict` | C3, D6, D7, E12, SEM-4, SEM-1, ARCH-07, D109 |
+| `work-stalled-finish` | Finish from stalled needs the recovered result's evidence (D8); the claim is leased while its holder is away and stalls at held_until. Expected red until WP04 (lapse) and WP05 (work and alarms). | `ok`, `state_conflict` | C3, D8, XV-16, D109 |
+| `work-remove-holder` | Removing a session that holds a claim moves the claim to stalled in the same transaction (round 3 rule 5) The removal view names its cause, retirement deliberate. Expected red until WP04. | `ok`, `not_found` | rule-5, D6, CS-RV2 |
 | `work-force-cancel` | A forced cancel withdraws a stalled claim for good and records the effect as unknown (C3, D10, O6) | `ok`, `state_conflict`, `forbidden`, `not_found` | C3, D10, O6, rule-5 |
-| `work-reconcile-destination` | A destination retry needs the delivery's own effect key, and the destination applies the effect once | `ok`, `state_conflict` | D9, R4, XV-16 |
-| `work-reconcile` | Requeue a stalled claim only with evidence from the holder (D9) | `ok`, `state_conflict`, `forbidden`, `not_found` | D9, E14, R4 |
+| `work-reconcile-destination` | A destination retry needs the delivery's own effect key, and the destination applies the effect once; the claim is leased while its holder is away and stalls at held_until. Expected red until WP04 (lapse) and WP05 (work and alarms). | `ok`, `state_conflict` | D9, R4, XV-16, D109 |
+| `work-reconcile` | Requeue a stalled claim only with evidence from the holder (D9); the claim is leased while its holder is away and stalls at held_until. Expected red until WP04 (lapse) and WP05 (work and alarms). | `ok`, `state_conflict`, `forbidden`, `not_found` | D9, E14, R4, D109 |
 | `work-assign-lead-only` | Only the project's lead assigns, never to itself; an assign grant alone is forbidden | `ok`, `forbidden`, `request_invalid` | TD-messaging, lead, ARCH-08, XV-06 |
 | `work-successor-lead` | A successor lead lists and force-cancels work orphaned by its requester and assignee, and receives the alert raised while no lead was live | `ok` | SM-obligation, lead, ARCH-09, XV-14 |
-| `work-lead-rejoin-alert` | A lead returning from a lapse by continuity rejoin receives the stall alert raised while it was gone | `ok` | SM-obligation, lead, FR-01, ARCH-09, D6-L-20, XV-33 |
+| `work-lead-rejoin-alert` | A lead returning from a lapse by continuity rejoin receives the stall alert raised while it was away, then the note for its own lapse. Expected red until WP04 (lapse), WP05 (work and alarms) and WP06 (away note). | `ok` | SM-obligation, lead, FR-01, ARCH-09, D6-L-20, XV-33, D109 |
 | `work-requested-current-lead` | Removing and restoring lead changes the same session's requested view | `ok` | #50, FR-002, FR-005 |
 | `work-stalled-alert-lead-unpublished` | A stall alert is held through lead restoration until a new lead mints | `ok` | #50, FR-003, FR-006 |
 | `work-cancel-pending` | A pending request nobody has begun is cancelled without force: withdrawn, no external effect | `ok`, `state_conflict` | K-18, OI-62, O6 |
 | `work-cancel-begun` | Begun cancellation notifies the assignee while the obligation stays open | `ok` | K-18, OI-62 |
 | `work-assign-override` | A poll-only worker is refused without the override and assigned with it | `ok`, `state_conflict` | F3, K-19, FR-007 |
 | `work-assign-override-ineligible` | The override waives readiness only: lead, grant, target and capacity still refuse | `ok`, `forbidden`, `recipient_unknown`, `state_conflict` | A12, OI-53, SEM-5 |
-| `work-destination-no-dedup` | A destination that does not deduplicate: accepted once, finished as failed from its failure receipt, executed once | `ok`, `state_conflict` | R-06, R-11, XV-16 |
+| `work-destination-no-dedup` | A destination that does not deduplicate: accepted once, finished as failed from its failure receipt, executed once; the claim is leased while its holder is away and stalls at held_until. Expected red until WP04 (lapse) and WP05 (work and alarms). | `ok`, `state_conflict` | R-06, R-11, XV-16, D109 |
 
 ## The lead roster and the assignment eligibility rule
 
@@ -264,6 +280,7 @@ File `vectors/roster.json`, surface `http`, setup `team`.
 | `roster-operator-waiting` | The operator gets exactly the waiting selection data with a waiting agent and an observed worker in the project | `ok` | D40, FR-001 |
 | `roster-operator-empty` | The operator roster has empty waiting, warning and exclusion arrays | `ok` | D40, FR-001 |
 | `roster-project-guards` | A live roster-granted session supplying its own project and an operator omitting the project receive the specified project refusals | `request_invalid` | D40, FR-002 |
+| `roster-away` | An away session is assignable or hidden: an overdue, unswept worker is refused as a direct assignee and excluded with `lease_expired` first and its away detail; the operator CLI sees only the away projection beside a live peer. The seated candidate is `roster-away-seated` in the slice-4 package, where the seated fixture lives. Expected red until WP05. | `state_conflict`, `ok` | D109, D40, SM-session |
 
 ## Wake readiness observations keyed by observation id
 
@@ -282,7 +299,7 @@ File `vectors/departures.json`, surface `http`, setup `team`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `dep-leave` | session leave: left, access revoked, mail kept, held claim stalled (round 3 rule 5) | `ok`, `not_member` | rule-5, D6, SM-session |
-| `dep-revoke` | identity revoke: every session of the agent retires and its claims stall | `ok`, `forbidden`, `unchanged`, `not_found`, `not_member`, `unauthenticated` | rule-5, D6, TD-identity |
+| `dep-revoke` | identity revoke: every session of the agent retires and its claims stall; the retired session's bearer then fails authentication with the Bearer challenge and the credential-recovery next step, never not_member. Expected red until WP08. | `ok`, `forbidden`, `unchanged`, `not_found`, `unauthenticated` | rule-5, D6, TD-identity |
 
 ## The command line: grammar, streams, attempts, transport and pass-through
 
@@ -295,7 +312,7 @@ File `vectors/cli.json`, surface `cli`, setup `team_cli`.
 | `cli-option-first` | No option is accepted before the command | `usage_invalid` | CS-FLAGS |
 | `cli-send-any-order` | Options in any order after the command; one envelope on stdout | `ok` | CS-FLAGS, CS-STREAMS |
 | `cli-lost-reply` | A lost send reply is recovered once and the original send and replay keep the retry key out of stderr | `outcome_unknown`, `ok` | A1, CS-RV4, rule-b, E4, XV-21, R-32 |
-| `cli-replay-not-ok` | An uncertain replay keeps its attempt; the CLI confirms departure before rejoining after remote removal; the new membership cannot replay the old attempt | `outcome_unknown`, `forbidden`, `busy`, `could_not_check`, `ok`, `not_member` | CS-RV1, A2, rule-b, V-a2, XV-01, ARCH-02 |
+| `cli-replay-not-ok` | An uncertain replay keeps its attempt; the CLI confirms departure before rejoining after remote removal; the new membership cannot replay the old attempt The removal names its cause, and the refused replay keeps the bus's enrol command. Expected red until WP04 (cause readback), WP08 (replay) and WP09 (keeping the supplied command). | `outcome_unknown`, `forbidden`, `busy`, `could_not_check`, `ok`, `not_member` | CS-RV1, A2, rule-b, V-a2, XV-01, ARCH-02 |
 | `cli-lost-finish` | Lost reply to work finish: the replay returns the one reply (A3) | `ok`, `outcome_unknown` | A3, SEM-3, R3 |
 | `cli-first-uncertain` | A first response that is uncertain keeps the attempt (round 3 rule 2) | `internal_error`, `ok` | rule-2, rule-b |
 | `cli-discard` | An unknown attempt ends only by an explicit local discard | `outcome_unknown`, `usage_invalid`, `ok` | rule-b, attempt |
@@ -306,13 +323,13 @@ File `vectors/cli.json`, surface `cli`, setup `team_cli`.
 | `cli-insecure-endpoint` | An origin that fails the pinned trust root gets no credential | `insecure_endpoint` | CS-SEC, bearer-transport |
 | `cli-credential-missing` | No credential for the command | `credential_missing` | CS-CAT |
 | `cli-root-not-found` | An unkeyed read with a missing root keeps the supplied path out of stderr | `root_not_found` | CS-STATUS4, CS-contradiction-5, XV-21, R-32 |
-| `cli-remove-confirm` | Destructive removal needs --confirm without a terminal (required vector 2 on the CLI) | `confirmation_required`, `ok` | CS-RV2, CS-STREAMS |
-| `cli-remove-unknown-effect` | Uncertain removal repeats every preview entry, reporting the one it cannot verify as unknown (required vector 5, rule a) | `outcome_unknown`, `ok` | CS-RV5, rule-a |
+| `cli-remove-confirm` | Destructive removal needs --confirm without a terminal (required vector 2 on the CLI); the confirmed result shows retirement.cause deliberate. Expected red until WP04 (cause) and WP08 (CLI). | `confirmation_required`, `ok` | CS-RV2, CS-STREAMS, D109 |
+| `cli-remove-unknown-effect` | Uncertain removal repeats every preview entry, reporting the one it cannot verify as unknown (required vector 5, rule a); the removal counts as verified only when the readback shows retirement.cause deliberate. Expected red until WP04 (cause) and WP08 (CLI reconciliation). | `outcome_unknown`, `ok` | CS-RV5, rule-a, D109 |
 | `cli-register-wrong` | Wrong registration secret is unauthenticated end to end (required vector 7, rule d) | `unauthenticated` | CS-RV7, rule-d |
 | `cli-interrupted` | Interrupted before any request is sent | `interrupted` | CS-EXIT |
 | `cli-restart-in-flight` | A send held across a server restart never committed; the retry commits once (C1) | `outcome_unknown`, `ok` | C1, V-c1, R1 |
 | `cli-kill-after-send` | A crash can leave either recorded or sent; replay returns the committed result | `ok` | V-j, E1, durable-publication, OI-20 |
-| `cli-lost-begin` | A lost begin reply, then expiry: the replay returns the historical grant and the current claim; the rejoin and the replay run through the CLI | `ok`, `outcome_unknown`, `session_expired` | rule-b, D6, start-replay, D6-L-04, XV-08, XV-01 |
+| `cli-lost-begin` | A lost begin reply, then the away hold ends: the refused replay keeps the bus's join command with the handle in attempt; that command, run as given, rejoins through the CLI, and the replay then returns the historical grant and the current claim. Expected red until WP04 (hold), WP08 (scopeless join) and WP09 (command). | `ok`, `outcome_unknown`, `session_expired` | rule-b, D6, start-replay, D6-L-04, XV-08, XV-01, D109 |
 | `cli-root-read` | --root reads the endpoint file and reaches the restarted server when the default connection is unusable | `ok` | TD-store-1, endpoint |
 | `cli-stdout-closed` | No envelope can be written: exit 1 | none | CS-EXIT |
 | `cli-two-stdin` | Two options cannot both read stdin | `usage_invalid` | CS-FLAGS |
@@ -331,7 +348,7 @@ File `vectors/cli-recovery.json`, surface `cli`, setup `team_cli`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `rec-rejoin-rotation-lost` | A repeated join recovers the rotation receipt for the same session and can read with the promoted bearer | `outcome_unknown`, `ok` | R-05, R-35, rule-b |
-| `rec-attach-rotation-lost` | A second attach restart from the same workspace recovers a lost rotation and renews the same session | `ok` | R-05, R-35 |
+| `rec-attach-rotation-lost` | A running attach meets session_expired past the away hold and its continuity join's reply is lost; an attach restart from the same workspace recovers the lost rotation and renews the same session. Expected red until WP04. | `ok` | R-05, R-35, D109 |
 | `rec-ack-nonce-lost` | An acknowledgement replay uses the retained attempt; both invocations exclude the nonce and retry key from stderr | `ok`, `outcome_unknown` | R-10, R-20 |
 | `rec-issue-lost` | Issuance replay writes the committed secret to the original output path, and registration succeeds with that file | `outcome_unknown`, `ok` | R-26 |
 | `rec-register-lost` | Registration replay returns the saved result and the promoted bearer joins as that agent | `ok`, `outcome_unknown` | R-26 |
@@ -389,13 +406,13 @@ File `vectors/store.json`, surface `store`, setup `team`.
 |---|---|---|---|
 | `st-a1` | V-a1: one message, one delivery, one reservation after a replay | `ok` | V-a1, A1, E3, R1 |
 | `st-b` | V-b: the filtered read changed no message, delivery or cursor and replaced the exact lease deadline key before acknowledgement; the acknowledgement moved the cursor and the earlier delivery stayed pending | `ok` | V-b, B, R2, FR-01 |
-| `st-a2` | V-a2: a refused replay changes no record; the replay after restored access counts once | `ok`, `session_expired` | V-a2, A2, rule-b |
+| `st-a2` | V-a2: a refused replay changes no record; the replay after restored access counts once. Expected red until WP04 (hold) and WP09 (command). | `ok`, `session_expired` | V-a2, A2, rule-b, D109 |
 | `st-e` | V-e: a refused refresh under a send key leaves the lease and its deadline entry as they were | `ok`, `retry_key_reused` | V-e, R4 |
 | `st-c1` | V-c1: restart floors every live lease at ready plus one lease; nothing goes gone or stalls before it (K-17) | `ok` | V-c1, C1, C2, D6, K-17, FR-005 |
 | `st-d` | V-d: the changed-content retry wrote nothing | `ok`, `retry_key_reused` | V-d, D |
 | `st-f` | V-f: the newer observation is kept; the older one is only a reservation | `ok` | V-f, E5 |
 | `st-g` | V-g: begin replaced the lease deadline entry | `ok` | V-g, E9 |
-| `st-request-expiry` | Request-time expiry stores the whole lease transition in the request's transaction: session gone, held claim stalled (rehearsal, not CI) | `ok`, `session_expired` | R-38, XV-15, session_lease, D6 |
+| `st-request-expiry` | Request-time expiry applies every due transition in the request's transaction: away at the lease deadline, then gone at held_until with the held claim stalled. Rehearsal, not CI; when run: expected red until WP04 and WP09 | `ok`, `session_expired` | R-38, XV-15, session_lease, away_hold, D6, D109 |
 
 ## Strict reopen of the store at server start
 
@@ -477,7 +494,7 @@ File `vectors/governance-republish.json`, surface `http`, default setup `team`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `gov-republish` | Republication makes the acknowledgement stale without blocking writes: the stale send succeeds and the same key replays it while the caller is still stale, reads carry the reminder (HTTP and CLI), the session inspects and acknowledges, and writes are forbidden after its role is removed. HTTP and CLI acknowledge refuse departed and expired sessions. | `ok`, `forbidden`, `not_member`, `session_expired` | D1, FR-007, R1-12, D97, D99 |
+| `gov-republish` | Republication makes the acknowledgement stale without blocking writes: the stale send succeeds and the same key replays it while the caller is still stale, reads carry the reminder (HTTP and CLI), the session inspects and acknowledges, and writes are forbidden after its role is removed. HTTP and CLI acknowledge refuse departed and expired sessions; the expired case is a session gone after its away hold, and the refusal carries the join command for its own conversation. Expected red until WP04 (hold) and WP09 (command). | `ok`, `forbidden`, `not_member`, `session_expired` | D1, FR-007, R1-12, D97, D99, D109 |
 | `gov-republish-key-reuse` | Changed export cannot reuse a committed publish key, and approval_stale leaves a key free | `ok`, `approval_stale`, `retry_key_reused` | D2, R1-17 |
 | `gov-export-v1-digest` | Version 1 keeps the independently calculated canonical project digest; the role digests exclude the expiry object. | `ok` | D9, R1-6, D95 |
 | `gov-timer-only-republish` | A timer-only republication changes the approval digest but keeps every role digest and owes no notice; the heartbeat and the continuity rejoin carry the new timers; the rejoined session uses its replacement bearer; an instruction change in the same publication changes the approval and worker digests, makes the role stale and sends exactly one instruction_changed notice, read from the inbox. | `ok` | FR-001, FR-008, D95, D103 |
@@ -572,7 +589,7 @@ File `vectors/program.json`, surface `http`, default setup `team`.
 | `program-standing` | Program project uses a distinct scope, starts at none and becomes stale on change | `ok` | FR-011, FR-012, R1-15 |
 | `program-configure-unchanged` | Identical program configuration keeps the digest and revision | `ok`, `unchanged` | FR-011 |
 | `program-unknown` | Unknown program and unknown member project are refused | `not_found` | FR-011 |
-| `program-standing-gone` | A directive change makes a gone worker's program standing stale while its project standing stays current | `ok` | FR-003, J2-2 |
+| `program-standing-gone` | An away worker keeps its program standing; past held_until a directive change makes the gone worker's program standing stale while its project standing stays current. Expected red until WP04 (lapse) and WP05 (program standing). | `ok` | FR-003, J2-2, D109 |
 | `program-standing-readd` | A removed and re-added project's sessions follow the program digest, including when the original digest returns | `ok` | FR-005, J-8 |
 | `program-floors` | Program floors are configured, read back by a member through `program.status`, and omitting them restores the floor-free digest | `ok`, `request_invalid` | D104 |
 
@@ -610,8 +627,9 @@ File `vectors/store-reopen.json`, surface `store`, default setup `project`.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `st-format-2-unknown-member` | Strict reopen refuses a current-format record with only an unknown member (historical ID) | `record_corrupt` | D3, R1-19 |
-| `st-newer-format-3` | Server start and controller migrate refuse a format-5 store (historical ID) | `migration_required` | D3, R1-19 |
-| `st-format-2-binary-refuses-format-3` | The pinned format-2 binary refuses a valid format-3 store before changing its bytes. | `migration_required` | CR-S5-7 |
+| `st-newer-format-3` | Server start and controller migrate refuse a format-6 store, one step past the format the contract names (historical ID) | `migration_required` | D3, R1-19 |
+| `st-format-2-binary-refuses-format-3` | The pinned format-2 binary refuses a valid store restamped to format 3 before changing its bytes; the restamp reads the current format, so the vector holds across format changes. | `migration_required` | CR-S5-7 |
+| `st-format-4-binary-refuses-format-5` | Risk: an older binary opens the upgraded store. The pinned format-4 binary (218db550) refuses a format-5 store with migration_required and leaves its bytes unchanged; the candidate then reopens it strictly. | `migration_required` | D109, NFR-004, CS-VER |
 
 ### Persisted-record vectors (server stopped before every store assertion)
 
@@ -629,14 +647,16 @@ File `vectors/store-migrate.json`, surface `store`, default setup `root`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `st-migrate-slice1` | Migrate the checksummed slice-1 store offline through formats 1 to 4, with all three journal rows referencing the format-1 snapshot. After strict reopen, the pending delivery and open obligation are unchanged at their original keys. | `ok` | FR-021, R1-3, N2-5 |
-| `st-migrate-format-2` | Migrate a genuine format-2 store and verify epoch 1, the snapshot, journal and strict reopen. | `ok` | CR-S5-7 |
+| `st-migrate-slice1` | Migrate the checksummed slice-1 store offline through formats 1 to 5, with all four journal rows referencing the format-1 snapshot. After strict reopen, the pending delivery and open obligation are unchanged at their original keys. | `ok` | FR-021, R1-3, N2-5 |
+| `st-migrate-format-2` | Migrate a genuine format-2 store through 3, 4 and 5 and verify epoch 1, the snapshot, journal and strict reopen. | `ok` | CR-S5-7 |
 | `st-migrate-format-3-unchanged` | A current store needs no migration and leaves bytes and snapshots unchanged. | `unchanged` | CR-S5-7 |
-| `st-migrate-corrupt-identity-rollback` | A corrupt credential rolls back an earlier valid rewrite and preserves the original store, generation, journal and snapshot. After repair the retry starts at format 2. | `record_corrupt`, `ok` | CR-S5-7 |
-| `st-migrate-legacy-approval` | A legacy intent approval survives migration byte-for-byte. | `ok` | CR-S5-7 |
-| `st-migrate-scoped-approval` | Migration refuses a half-scoped intent approval. After repair, the legacy and scoped rows survive 2 to 3 byte-for-byte, with their revisions and generations intact, and the store strictly reopens. | `record_corrupt`, `ok` | CR-S5-7, D36, D37 |
-| `st-migrate-format-4-acknowledgements` | From a format-3 store whose project acknowledgements hold old-formula digests and with an outstanding delivery: migrate 3 to 4, keep each digest and mark it stale, keep the delivery record byte-for-byte, stamp format 4, reopen strictly; the roster keeps the stale worker eligible with the note, status names the stale project scope, inspect serves the current digest and one acknowledgement clears the staleness. | `ok` | FR-001, NFR-002, D95, D96 |
-| `st-migrate-format-4-corrupt-acknowledgement` | A corrupt project acknowledgement stops the 3 to 4 step with record_corrupt naming membership/acknowledgements; the store file bytes, format 3 and the empty journal are unchanged. | `record_corrupt` | FR-001, D96 |
+| `st-migrate-corrupt-identity-rollback` | A corrupt credential rolls back an earlier valid rewrite and preserves the original store, generation, journal and snapshot. After repair the retry starts at format 2 and ends at format 5. | `record_corrupt`, `ok` | CR-S5-7 |
+| `st-migrate-legacy-approval` | A legacy intent approval survives migration from format 2 to 5 byte-for-byte. | `ok` | CR-S5-7 |
+| `st-migrate-scoped-approval` | Migration refuses a half-scoped intent approval. After repair, the legacy and scoped rows survive 2 to 5 byte-for-byte, with their revisions and generations intact, and the store strictly reopens. | `record_corrupt`, `ok` | CR-S5-7, D36, D37 |
+| `st-migrate-format-4-acknowledgements` | From a store written by the pinned format-4 binary and stamped back to format 3, whose project acknowledgements hold old-formula digests and with an outstanding delivery: migrate 3 to 4 to 5, keep each digest and mark it stale, keep the delivery record byte-for-byte, stamp the current format, reopen strictly; the roster keeps the stale worker eligible with the note, status names the stale project scope, inspect serves the current digest and one acknowledgement clears the staleness. | `ok` | FR-001, NFR-002, D95, D96 |
+| `st-migrate-format-4-corrupt-acknowledgement` | On a store written by the pinned format-4 binary and stamped back to format 3, a corrupt project acknowledgement stops the 3 to 4 step with record_corrupt naming membership/acknowledgements; the store file bytes, format 3 and the empty journal are unchanged. | `record_corrupt` | FR-001, D96 |
+| `st-migrate-format-5` | Risk: the 4 to 5 migration loses data or lets a format-4 retired session resume. From a store written by the pinned format-4 binary (a worker retired by rule with a valid deadline and a pending assignment, a gone reviewer, a live lead): migrate 4 to 5 with a format-4 snapshot holding the source records; every session row gains away_episode 0, away_since null and returned_at null; the retired row gains retirement with cause deliberate at its retirement deadline (A-5); the gone row keeps the retirement deadline captured from the format-4 server; the delivery and obligation are byte-for-byte unchanged; strict reopen, then the roster, the status readback of the cause and the open obligation. | `ok` | D109, NFR-004, A-5, CS-VER |
+| `st-migrate-format-5-rollback` | Risk: the upgrade cannot be rolled back. Rollback rehearsal: after the 4 to 5 migration and a candidate reopen, migration_snapshot_restore puts the pre-upgrade snapshot back; the delivery, obligation and session records are byte-for-byte the pre-upgrade ones, and the pinned format-4 reader (server_start with secondary_executable format_4) reopens strictly and serves the outstanding assignment. Harness choice: a snapshot put-back action plus a format-4 server, not the restore command. | `ok` | D109, NFR-004, CS-VER |
 
 **Format-4 sequence executed by WP03 (D96).** The two vectors above are the
 executable part of K-2. The harness cannot yet assert an absent member, inspect
@@ -665,7 +685,7 @@ File `vectors/work-related.json`, surface `http`, setup `team`.
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `msg-work-related` | Related discussion excludes third parties, preserves open work, replays once and reaches a successor lead. | `ok`, `not_found`, `request_invalid` | M5, SC-004, O1 |
+| `msg-work-related` | Related discussion excludes third parties, preserves open work, replays once and reaches a successor lead. Expected red until WP04 (lapse) and WP05 (work and alarms). | `ok`, `not_found`, `request_invalid` | M5, SC-004, O1, D109 |
 
 ## Cooperative cancellation (slice 3)
 
@@ -673,7 +693,8 @@ File `vectors/work-cancel.json`, surface `http`, setup `team` (includes a CLI re
 
 | Vector | Risk guarded | Codes | Cites |
 |---|---|---|---|
-| `work-cancel-cooperative-finish` | Lost outcomes, duplicate notices, delegated authority and gone-assignee notice delivery | `ok`, `unchanged`, `forbidden`, `state_conflict` | O3, O5, FR-002, FR-003 |
+| `work-cancel-cooperative-finish` | Lost outcomes, duplicate notices, delegated authority and away-assignee notice delivery. Expected red until WP04 (lapse) and WP05 (work and alarms). | `ok`, `unchanged`, `forbidden`, `state_conflict` | O3, O5, FR-002, FR-003, D109 |
+| `work-force-cancel-away` | A lead cannot act on an away session at once: a forced cancel withdraws a delivery still leased by an overdue, unswept assignee, as for a gone holder, and the assignee's stored session and lease are unchanged. Expected red until WP05. | `ok` | D10, O6, D109, SM-delivery |
 
 ### Holder defer (slice 3, WP05)
 
@@ -724,10 +745,11 @@ File `vectors/commitment-ladder.json`, surface `http`, setup `team`. It runs on 
 
 | Vector | Risk guarded | Results | Cites |
 |---|---|---|---|
-| `commitment-quiet` | Untagged activity prevents quiet; the owner is not prompted, or the lead is told twice; a lead-owned commitment alerts the lead twice; the stage is entered late or its alert ids are not recorded; tagged progress does not end the episode; a prompt is held for an owner with no live session, or the lead is not told the owner is unreachable. | `ok` | FR-004, FR-005, SC-001, SC-003, NFR-002, NFR-007, D104 |
+| `commitment-quiet` | Untagged activity prevents quiet; the owner is not prompted, or the lead is told twice; a lead-owned commitment alerts the lead twice; the stage is entered late or its alert ids are not recorded; tagged progress does not end the episode; an owner that is only away is treated as gone (the commitment is not paused with source `away`, or the lead gets a second quiet instead of the away note); after the 72-hour hold a prompt is held for the gone owner, or the unreachable owner is not recorded. Expected red until WP06 (note) and WP07 (pause). | `ok` | FR-004, FR-005, SC-001, SC-003, NFR-002, NFR-007, D104 |
 | `commitment-ladder` | A shortened window is not picked up, or erases the response window (unresponsive anchored to `due_at`); unresponsive is late or records no operator step; the lead is not told at unresponsive; abandoned is late, repeats, changes the commitment, or acts on open work; the proposal is missing; progress at abandoned does not start a new episode. | `ok` | FR-005, FR-006, FR-007, SC-002, C-002, NFR-002, NFR-007, D104 |
 | `commitment-pause` | A pause does not hold quiet or unresponsive; the away limit never fires; resume keeps the old clock. | `ok` | FR-007, FR-008, NFR-007, D104 |
-| `commitment-restart` | A restart re-enters a stage or repeats a prompt; an alert for an absent lead is lost, is not delivered to the next lead, or is delivered again at the next start; an unresponsive step's retained alert is lost or repeated; a delayed quiet entry prompts an owner, or tells a lead, whose lease expired after the deadline but before the entry. | `ok` | FR-005, FR-006, NFR-002, SC-004, D104 |
+| `commitment-restart` | A restart re-enters a stage or repeats a prompt; an alert for an absent lead is lost, is not delivered to the next lead, or is delivered again at the next start; an unresponsive step's retained alert is lost or repeated; the lead's own away notes are missing or repeated on its returns (counted, order not asserted); a delayed sweep leaves the commitment of an owner that lapsed before it unpaused. Expected red until WP06 (note) and WP07 (pause). | `ok` | FR-005, FR-006, NFR-002, SC-004, D104 |
+| `commitment-away` | A lapse leaves the owner's commitment running; the owner's return leaves the away pause or keeps the old clock; a commitment created while its owner is away starts its clock; an operator pause on an away-paused commitment answers `unchanged`, or is cleared by the return; at the 72-hour instant `commitment_abandoned` runs before `away_hold` (asserted: stage none, the episode unchanged, clock_start equal to held_until, and no stored `commitment_abandoned` message for the commitment); after the hold the ladder does not proceed as for a gone owner. Runs on setup `lease-expiry-team` with default thresholds. Expected red until WP07. | `ok` | D109, FR-012, FR-007, FR-008, SM-session |
 
 ### Lead absence (commitments WP06)
 
@@ -735,7 +757,18 @@ File `vectors/lead-absent.json`, surface `http`, setup `team`. It runs on the co
 
 | Vector | Risk guarded | Results | Cites |
 |---|---|---|---|
-| `lead-absent` | A project that owes nothing is raised; a lead that returns before T is raised, or the floor is ignored; no alert reaches the next lead; a second create during a raised absence opens a second step and alert; a restart delivers the alert again; an open obligation alone does not raise; an operator create with no live lead opens an absence whose record loses the `lead_absent` rule attribution or carries an actor. | `ok` | FR-010, FR-011, NFR-002, C-002, D104 |
+| `lead-absent` | A project that owes nothing is raised; a lead that is away and returns before T is raised; the lead's own away notes are missing or repeated on its returns, or the floor is ignored; no alert reaches the next lead; a second create during a raised absence opens a second step and alert; a restart delivers the alert again; an open obligation alone does not raise; an operator create with no live lead opens an absence whose record loses the `lead_absent` rule attribution or carries an actor. Expected red until WP06. | `ok` | FR-010, FR-011, NFR-002, C-002, D104 |
+
+### The away note (seat-lifecycle-resume, D109)
+
+File `vectors/session-away.json`, surface `http`, setup `lease-expiry-team` (84 s session lease). It runs on the contract clock (`--logical-time` with a `contractclock` candidate): each lapse is an inline logical schedule followed by a sweep, with no wall-clock wait. The note's inspection command is asserted exactly on the alert body's last line and then run with the same tokens plus `--json`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `alert-session-away-note` | A lapse to away sends no note, or more than one after a later sweep; the note is worded as an alarm, loses its session subject or `away` detail, or its last line is not the inspection command for the receiving lead; that command does not run from a lead-only profile; a second lapse sends no note or reuses the first episode. Expected red until WP06. | `ok` | D109, FR-002, FR-013, SM-session |
+| `alert-session-away-retained` | A note raised with no live lead is dropped, closed by the session's return, or rendered with another conversation: it is published once to the next lead after the worker already returned. Expected red until WP06. | `ok` | D109, FR-002, SM-session |
+| `alert-session-away-lead-own` | A lead's own lapse leaves no note: it is published when the lead returns in place. Expected red until WP06. | `ok` | D109, FR-002, SM-session |
+| `alert-session-away-restart` | A restart publishes the away note again, or loses the away row's `since` and `held_until`. Expected red until WP06. | `ok` | D109, FR-002, NFR-005, SM-session |
 
 ## Slice 3 advisory stall episodes
 
@@ -743,9 +776,10 @@ File `vectors/work-stall.json`, surface `http`, setup `team`. It runs on the con
 
 | Vector | Risk guarded | Result codes | Cites |
 |---|---|---|---|
-| `work-inactive` | Heartbeats and reads cannot hide inactivity; related progress resets its clock under a configured 10 s threshold (the accessor table covers the 3600 s default); a retained current episode publishes once after restart, preserving open work. | `ok` | stall-detection, SEM-4 |
-| `work-assignee-gone` | Gone pending work alerts without reassignment; return starts a new episode; retirement cannot duplicate it; held work uses only delivery_stalled and stale not_begun is suppressed after restart. | `ok` | stall-detection, SM-obligation |
-| `work-not-begun-return` | A not_begun alert retained without a lead is not published to a lead arriving after the assignee's return and before the restarted deadline; the restarted deadline then delivers exactly one not_begun alert (#182, slice 3 follow-up WP04). | `ok` | stall-detection, FR-008 |
+| `work-inactive` | Heartbeats and reads cannot hide inactivity; related progress resets its clock under a configured 10 s threshold (the accessor table covers the 3600 s default); a retained current episode publishes once after restart, preserving open work. Expected red until WP04 (lapse), WP05 (work and alarms) and WP06 (away note). | `ok` | stall-detection, SEM-4, D109 |
+| `work-assignee-gone` | While the assignee is away its leased claim and pending work raise no alarm; past held_until pending work alerts without reassignment and held work uses only delivery_stalled; a return re-arms not_begun and a second departure raises one new assignee_gone episode; retirement cannot duplicate it. The alerts raised together at held_until are asserted as one stored alert per rule and target, in either order. Expected red until WP04 (lapse), WP05 (work and alarms) and WP06 (away note). | `ok` | stall-detection, SM-obligation, D109 |
+| `work-not-begun-return` | A not_begun alert retained without a lead closes when its assignee goes away and is not published to a lead arriving after the return; after an in-place return the not_begun and inactive clocks restart from the return time with a new episode, each delivering exactly one alert (agent-bus#182, D109). Expected red until WP04 (lapse), WP05 (work and alarms) and WP06 (away note). | `ok` | stall-detection, FR-008, D109 |
+| `work-away-no-alarm` | A lapse stalls work or raises a work alarm: with one leased and one pending item, the lead holds only the away note until held_until; delivery_stalled and assignee_gone follow it, one stored alert per rule and target, in either order. Expected red until WP04 (lapse), WP05 (work and alarms) and WP06 (away note). | `ok` | D109, stall-detection, D6, SM-session |
 
 ### Work-read facts (slice 3 follow-up, WP03)
 
@@ -753,4 +787,4 @@ File `vectors/work-read-facts.json`, surface `http`, setup `team`. It uses the s
 
 | Vector | Risk guarded | Result codes | Cites |
 |---|---|---|---|
-| `work-read-facts` | Work reads omit or misstate the cancellation request, the last defer or the live stall rule; a stall survives progress or an assignee return; `since` is estimated instead of the alert's time; a successor lead sees less; a read changes state. | `ok` | FR-005, stall-detection |
+| `work-read-facts` | Work reads omit or misstate the cancellation request, the last defer or the live stall rule; a stall survives progress or an assignee return; `since` is estimated instead of the alert's time; a successor lead sees less; a read changes state. Expected red until WP04 (lapse) and WP05 (work and alarms). | `ok` | FR-005, stall-detection, D109 |

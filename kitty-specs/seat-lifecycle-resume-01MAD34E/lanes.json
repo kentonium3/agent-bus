@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "mission_slug": "seat-lifecycle-resume-01MAD34E",
+  "mission_id": "01MAD34E7H562JDEADZWFKCZ7N",
+  "mission_branch": "kitty/mission-seat-lifecycle-resume-01MAD34E",
+  "target_branch": "feat/seat-lifecycle-resume",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/contract-standard.md",
+        "docs/design/slice-1-contracts/catalogue.json",
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/schemas/**",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-4a-contracts/schemas/**",
+        "docs/design/slice-5-contracts/schemas/**",
+        "docs/design/state-machines.md",
+        "internal/contract/**",
+        "internal/contracttest/gates/testdata/**",
+        "internal/wake/testdata/tool-schema-bundles.json",
+        "internal/wake/tools.go",
+        "internal/wake/tools_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        ".github/workflows/ci.yml",
+        "docs/design/slice-1-contracts/vectors/**",
+        "docs/design/slice-4-contracts/contract-tests.md",
+        "docs/design/slice-4-contracts/vectors/**",
+        "docs/design/slice-4a-contracts/contract-tests.md",
+        "docs/design/slice-4a-contracts/vectors/**",
+        "docs/design/slice-5-contracts/contract-tests.md",
+        "docs/design/slice-5-contracts/vectors/**",
+        "internal/buildgate/vectorgate/**",
+        "internal/contracttest/run/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "tracker-integration",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/cli/client.go",
+        "internal/core/types.go",
+        "internal/membership/api.go",
+        "internal/membership/shapes.go",
+        "internal/membership/summary.go",
+        "internal/status/page.go",
+        "internal/status/types.go",
+        "internal/status/wake.go",
+        "internal/storage/format.go",
+        "internal/storage/migrate/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/api/api.go",
+        "internal/api/longpoll.go",
+        "internal/api/observe.go",
+        "internal/api/pipeline.go",
+        "internal/api/renew.go",
+        "internal/core/due.go",
+        "internal/manager/catchup.go",
+        "internal/membership/choices.go",
+        "internal/membership/expiry.go",
+        "internal/membership/floor.go",
+        "internal/membership/presence.go",
+        "internal/membership/remove.go",
+        "internal/membership/reset.go",
+        "internal/membership/rules.go",
+        "internal/membership/seat_evidence.go",
+        "internal/membership/sessions.go",
+        "internal/membership/windows.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-c"
+      ],
+      "parallel_group": 3
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "internal/cli/shapes.go",
+        "internal/install/hosted_feature.go",
+        "internal/membership/lead.go",
+        "internal/membership/seats.go",
+        "internal/membership/standing.go",
+        "internal/messaging/api.go",
+        "internal/messaging/cancel.go",
+        "internal/messaging/inactive.go",
+        "internal/messaging/obligations.go",
+        "internal/messaging/pending.go",
+        "internal/messaging/program_access.go",
+        "internal/messaging/related.go",
+        "internal/messaging/stall.go",
+        "internal/messaging/work.go",
+        "internal/roster/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-d"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "internal/manager/absence.go",
+        "internal/manager/alerts.go",
+        "internal/manager/publish.go",
+        "internal/messaging/messages.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-d"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-g",
+      "wp_ids": [
+        "WP07"
+      ],
+      "write_scope": [
+        "internal/api/wire.go",
+        "internal/manager/api.go",
+        "internal/manager/commitments.go",
+        "internal/manager/ladder.go",
+        "internal/manager/lifecycle.go",
+        "internal/membership/owner.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-d"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-h",
+      "wp_ids": [
+        "WP08"
+      ],
+      "write_scope": [
+        "internal/cli/bearers.go",
+        "internal/cli/enroll.go",
+        "internal/cli/grammar.go",
+        "internal/cli/join.go",
+        "internal/cli/remove.go",
+        "internal/membership/acknowledge.go",
+        "internal/membership/join.go",
+        "internal/membership/resume.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-d"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-i",
+      "wp_ids": [
+        "WP09"
+      ],
+      "write_scope": [
+        "internal/cli/attempts.go",
+        "internal/cli/commandgrammar_test.go",
+        "internal/messaging/program_read.go",
+        "internal/wake/attach.go",
+        "internal/wake/notify.go",
+        "internal/wake/poller.go",
+        "internal/wake/supervisor.go",
+        "internal/wake/timers.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-h"
+      ],
+      "parallel_group": 5
+    },
+    {
+      "lane_id": "lane-j",
+      "wp_ids": [
+        "WP10"
+      ],
+      "write_scope": [
+        "README.md",
+        "docs/concepts.md",
+        "docs/diagrams/e-a-sessions-life.svg",
+        "internal/install/skills/agent-bus/**"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-b",
+        "lane-e",
+        "lane-f",
+        "lane-g",
+        "lane-i"
+      ],
+      "parallel_group": 6
+    }
+  ],
+  "computed_at": "2026-12-21T22:55:27.536232+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "218db5506eb0c79b94e8ec4179a0628713f6fe15"
+}

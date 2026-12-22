@@ -219,9 +219,10 @@ func TestExclusiveThroughSnapshotAndReopen(t *testing.T) {
 
 func TestRegistryValidation(t *testing.T) {
 	must(t, Validate())
-	if steps := Steps(); len(steps) != 3 || steps[0].From != 1 || steps[0].To != 2 || steps[0].Name != "format-2" ||
+	if steps := Steps(); len(steps) != 4 || steps[0].From != 1 || steps[0].To != 2 || steps[0].Name != "format-2" ||
 		steps[1].From != 2 || steps[1].To != 3 || steps[1].Name != "format-3" ||
-		steps[2].From != 3 || steps[2].To != 4 || steps[2].Name != "format-4" {
+		steps[2].From != 3 || steps[2].To != 4 || steps[2].Name != "format-4" ||
+		steps[3].From != 4 || steps[3].To != 5 || steps[3].Name != "format-5" {
 		t.Fatalf("unexpected production registry: %+v", steps)
 	}
 	requireRegistry := func(err error) {

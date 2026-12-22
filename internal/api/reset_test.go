@@ -195,7 +195,7 @@ func seedRestoreCandidate(t *testing.T, store *storage.Store, tx *storage.Tx, cl
 		requireStageB(t, bucket.PutRecord("sessions", []any{id}, map[string]any{
 			"id": id, "agent": agent, "conversation_ref": "example-" + role, "project": "example-project",
 			"role": role, "state": "idle", "presence": "idle", "restriction": "none", "incarnation": 1,
-			"lease_deadline": contract.FormatTime(deadline), "retire_deadline": nil, "seat": nil,
+			"lease_deadline": contract.FormatTime(deadline), "away_since": nil, "away_episode": 0, "retirement": nil, "returned_at": nil, "retire_deadline": nil, "seat": nil,
 		}))
 		requireStageB(t, bucket.PutIndex("deadlines", []any{uint64(deadline.UnixMilli()), core.RuleSessionLease, id}, nil))
 		_, err = ident.CreateSession(tx, restoreHash("example-"+role), agent, id)

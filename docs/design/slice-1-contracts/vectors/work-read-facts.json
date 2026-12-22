@@ -10,7 +10,8 @@
       "title": "Nonconsuming work reads show cancellation, last defer and the live stall rule with its alert time, to the assignee and a successor lead",
       "cites": [
         "FR-005",
-        "stall-detection"
+        "stall-detection",
+        "D109"
       ],
       "note": "The harness has no time arithmetic, so stall.since is compared with the inactive alert record's raised_at (the fired deadline, last_activity_at plus stall_inactive_seconds) rather than computed.",
       "steps": [
@@ -2152,12 +2153,183 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "set_time",
             "args": {
-              "seconds": 9
+              "into": "t.rf.pre",
+              "offset_seconds": 9
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.rf.gone",
+              "offset_seconds": 259209
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat",
+            "args": {
+              "actor": "lead2",
+              "refresh": false,
+              "readiness": null,
+              "read": true,
+              "every_seconds": 1
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "lead2",
+                    "method": "GET",
+                    "path": "/v1/work/read",
+                    "auth": {
+                      "bearer": "lead2.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "view": "requested"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.work.read.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.work.read.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "work.read",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "obligations": [
+                          {
+                            "request": "m-example0000000000000000054",
+                            "assignee": "s-example0000000000000000023",
+                            "requester": "s-example0000000000000000020",
+                            "state": "cancelled",
+                            "reply": "m-example0000000000000000058",
+                            "delivery": {
+                              "id": "d-example0000000000000000055",
+                              "consumption": "acknowledged",
+                              "handover": "not_handed"
+                            },
+                            "cancellation": {
+                              "requested_by": "s-example0000000000000000020",
+                              "requested_at": "2000-01-01T00:00:00.000Z",
+                              "reason": "The work is no longer needed."
+                            }
+                          },
+                          {
+                            "request": "m-example0000000000000000056",
+                            "assignee": "s-example0000000000000000023",
+                            "requester": "s-example0000000000000000020",
+                            "state": "open",
+                            "reply": null,
+                            "delivery": {
+                              "id": "d-example0000000000000000057",
+                              "consumption": "pending",
+                              "handover": "not_handed"
+                            },
+                            "last_defer": {
+                              "at": "2000-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ]
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project",
+                        "session": "s-example0000000000000000020"
+                      }
+                    },
+                    "vars": {
+                      "/data/obligations/0/request": "m.a",
+                      "/data/obligations/0/assignee": "worker.session",
+                      "/data/obligations/0/requester": "lead.session",
+                      "/data/obligations/0/delivery/id": "d.a",
+                      "/data/obligations/0/reply": "m.a-reply",
+                      "/data/obligations/1/request": "m.b",
+                      "/data/obligations/1/assignee": "worker.session",
+                      "/data/obligations/1/requester": "lead.session",
+                      "/data/obligations/1/delivery/id": "d.b",
+                      "/data/obligations/0/cancellation/requested_by": "lead.session",
+                      "/scope/session": "lead2.session"
+                    },
+                    "ignore": [
+                      "/data/obligations/0/cancellation/requested_at",
+                      "/data/obligations/1/last_defer/at"
+                    ]
+                  },
+                  "note": "Pre-hold check: pending work of an away assignee shows no stall."
+                }
+              ]
             }
           },
-          "note": "The team lease is 6 seconds: the assignee is gone with pending work before its retirement grace ends."
+          "subst": {
+            "/harness/args/at": "t.rf.pre"
+          },
+          "note": "The team lease is 6 seconds: the assignee is away."
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead2"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.rf.gone"
+          },
+          "note": "Three seconds past the assignee's held_until (its lease deadline plus the 72 h away hold) it is gone, before its retirement grace ends. No heartbeat runs across the hold."
         },
         {
           "http": {
@@ -2250,7 +2422,7 @@
               "/data/obligations/1/stall/since"
             ]
           },
-          "note": "Risk: departed-assignee work shows nothing. Pending work of a gone assignee shows assignee_gone."
+          "note": "Risk: departed-assignee work shows nothing. Past held_until the assignee is gone and its pending work shows assignee_gone. The lead's own lease lapsed 9 s after the assignee's, so it is still away and this read returns it in place."
         },
         {
           "http": {
