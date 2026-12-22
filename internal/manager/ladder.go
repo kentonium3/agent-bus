@@ -20,7 +20,7 @@ type thresholds struct{ window, unresponsive, abandoned, awayLimit, leadAbsent t
 // thresholds returns the effective W, N×W, A, L and T for project. Policy
 // serves them from the admin settings, program floors already applied.
 func (s *Service) thresholds(tx *storage.Tx, project string) (thresholds, error) {
-	expiry, _, err := s.deps.Policy.Expiry(tx, project)
+	expiry, err := s.deps.Policy.FlooredExpiry(tx, project)
 	seconds := func(value int) time.Duration { return time.Duration(value) * time.Second }
 	window := seconds(expiry.CommitmentWindowSeconds)
 	return thresholds{window: window, unresponsive: time.Duration(expiry.CommitmentUnresponsiveWindows) * window,

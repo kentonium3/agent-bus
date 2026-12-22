@@ -136,7 +136,7 @@ func timers(t *testing.T, expiry core.Expiry) map[string]int {
 
 // Risk: a controller-side reader gets a timer from the export, or a project
 // without an entry gets nothing (FR-009). Expiry resolves on each lookup:
-// project entry, else defaults, else built-in, then the program floors.
+// project entry, else defaults, else built-in. FlooredExpiry adds the floors.
 func TestExpiryResolvesFromSettingsOnEachLookup(t *testing.T) {
 	store := storagetest.TempStore(t, Families(), nil)
 	service, _ := publishedWith(t, store, settingstest.Of(t, changedSettings()))
@@ -165,16 +165,99 @@ func TestExpiryResolvesFromSettingsOnEachLookup(t *testing.T) {
 	if got := read("example-later"); got != later {
 		t.Errorf("later project expiry = %+v, want %+v", got, later)
 	}
-	// Joining a program applies its floors at the next lookup, with no restart.
+	// Joining a program applies its floors at the next threshold lookup, with
+	// no restart. Only that lookup reads programs: the timer read that message
+	// work makes stays unfloored, and works whatever the program records hold.
 	invoke(t, store, "program.configure", service.configureProgram, map[string]any{"schema_version": 1, "program": "estate",
 		"projects": []string{settingsProject}, "directives": []string{"Example directive."}}, contract.CodeOK, true)
-	want.LeadAbsentSeconds, want.CommitmentUnresponsiveWindows = 900, 6
+	floored := func(project string) (got core.Expiry, err error) {
+		t.Helper()
+		if viewErr := store.View(func(tx *storage.Tx) error {
+			got, err = service.FlooredExpiry(tx, project)
+			return nil
+		}); viewErr != nil {
+			t.Fatal(viewErr)
+		}
+		return got, err
+	}
 	if got := read(settingsProject); got != want {
-		t.Errorf("floored expiry = %+v, want %+v", got, want)
+		t.Errorf("the timer read took a program floor: %+v, want %+v", got, want)
 	}
-	if got := read("example-later"); got != later {
-		t.Errorf("a project outside the program took its floors: %+v", got)
+	raised := want
+	raised.LeadAbsentSeconds, raised.CommitmentUnresponsiveWindows = 900, 6
+	if got, err := floored(settingsProject); err != nil || got != raised {
+		t.Errorf("floored expiry = %+v, %v; want %+v", got, err, raised)
 	}
+	if got, err := floored("example-later"); err != nil || got != later {
+		t.Errorf("a project outside the program took its floors: %+v, %v", got, err)
+	}
+	if err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(sampleTime)
+		tx.Change(storage.Change{By: "command", Name: "test.seed"})
+		return service.owned.In(tx).Put("programs", []any{"unreadable"}, []byte(`{"projects":"not a list"}`))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(settingsProject); got != want {
+		t.Errorf("the timer read depends on the program records: %+v", got)
+	}
+	if _, err := floored(settingsProject); err == nil {
+		t.Error("the threshold read did not read the program records")
+	}
+}
+
+// Risk: one reader keeps a built-in for a timer the others take from the file
+// (FR-009). Every one of the 14 timers gets its own non-default value here, so
+// a read that returns a built-in or a neighbour's value fails.
+func TestEveryTimerIsServedFromTheFile(t *testing.T) {
+	want := core.Expiry{SessionLeaseSeconds: 101, HeartbeatSeconds: 102, ObservationIntervalSeconds: 103, HandoverLeaseSeconds: 104,
+		JoinIntentSeconds: 105, LaunchJoinSeconds: 106, RetirementSeconds: 107, StallNotBegunSeconds: 108, StallInactiveSeconds: 109,
+		CommitmentWindowSeconds: 110, CommitmentUnresponsiveWindows: 11, CommitmentAbandonedSeconds: 112,
+		CommitmentAwayLimitSeconds: 113, LeadAbsentSeconds: 114}
+	values := adminsettings.Values{}
+	for _, value := range (*adminsettings.Settings)(nil).Effective("", nil).Values {
+		values[value.Name] = 0
+	}
+	if err := json.Unmarshal(marshal(t, want), &values); err != nil || len(values) != 14 {
+		t.Fatalf("fixture names %d timers, %v", len(values), err)
+	}
+	for name, value := range values {
+		if value == 0 {
+			t.Fatalf("the fixture leaves %s unset", name)
+		}
+	}
+	// Half through the project entry and half through the defaults.
+	defaults, entry := adminsettings.Values{}, adminsettings.Values{}
+	for i, value := range (*adminsettings.Settings)(nil).Effective("", nil).Values {
+		if value.Value == values[value.Name] {
+			t.Fatalf("%s keeps its built-in value", value.Name)
+		}
+		if i%2 == 0 {
+			defaults[value.Name] = values[value.Name]
+		} else {
+			entry[value.Name] = values[value.Name]
+		}
+	}
+	store := storagetest.TempStore(t, Families(), nil)
+	service, _ := publishedWith(t, store, settingstest.Of(t, adminsettings.File{Defaults: defaults,
+		Projects: map[string]adminsettings.Project{settingsProject: {Timers: entry}}}))
+	view(t, store, func(tx *storage.Tx) error {
+		if got, found, err := service.Expiry(tx, settingsProject); err != nil || !found || got != want {
+			t.Errorf("Expiry = %+v, %v, %v; want %+v", got, found, err, want)
+		}
+		if got, err := service.FlooredExpiry(tx, settingsProject); err != nil || got != want {
+			t.Errorf("FlooredExpiry = %+v, %v; want %+v", got, err, want)
+		}
+		current, _, err := service.Current(tx, settingsProject)
+		if err != nil || current.Expiry != want {
+			t.Errorf("Current presents %+v, %v; want %+v", current.Expiry, err, want)
+		}
+		effective, _, err := service.EffectivePolicy(tx, settingsProject, "worker", "example-base", sampleTime)
+		if err != nil || effective.Expiry != want {
+			t.Errorf("EffectivePolicy presents %+v, %v; want %+v", effective.Expiry, err, want)
+		}
+		return nil
+	})
 }
 
 // Risk: presented timers change shape and break client caches (FR-010), or

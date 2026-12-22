@@ -39,10 +39,10 @@ func TestOperatorChannelStep(t *testing.T) {
 			return "", false, true, nil
 		}},
 		// Governance serves the thresholds with the program floor of 4 applied.
-		Policy: &fakePolicy{ExpiryFunc: func(*storage.Tx, string) (core.Expiry, bool, error) {
+		Policy: &fakePolicy{FlooredExpiryFunc: func(*storage.Tx, string) (core.Expiry, error) {
 			expiry := settingstest.BuiltIn()
 			expiry.CommitmentUnresponsiveWindows = 4
-			return expiry, true, nil
+			return expiry, nil
 		}},
 		Operator: channel,
 	})

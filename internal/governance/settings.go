@@ -15,10 +15,17 @@ import (
 // lookup resolves afresh, so a project or program membership created after
 // start needs no restart.
 
-// Expiry returns every timer in force for project, program floors applied. It
-// is the controller's own read and is always found: a project the file does
-// not name gets the defaults.
-func (s *Service) Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error) {
+// Expiry returns every timer set for project, from the settings value alone:
+// it reads nothing from the store. It is always found: a project the file
+// does not name gets the defaults.
+func (s *Service) Expiry(_ *storage.Tx, project string) (core.Expiry, bool, error) {
+	return s.deps.Settings.Effective(project, nil).Expiry, true, nil
+}
+
+// FlooredExpiry is Expiry with the floors of the programs that contain project
+// applied. Only the commitment thresholds have floors, so only their reader
+// pays for the program scan.
+func (s *Service) FlooredExpiry(tx *storage.Tx, project string) (core.Expiry, error) {
 	var programs []string
 	err := s.owned.In(tx).Scan("programs", nil, func(_ []any, raw []byte) error {
 		var view ProgramView
@@ -30,7 +37,7 @@ func (s *Service) Expiry(tx *storage.Tx, project string) (core.Expiry, bool, err
 		}
 		return nil
 	})
-	return s.deps.Settings.Effective(project, programs).Expiry, err == nil, err
+	return s.deps.Settings.Effective(project, programs).Expiry, err
 }
 
 // requiredTimers are the members core.Expiry always encodes.

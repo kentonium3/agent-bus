@@ -77,7 +77,7 @@ type Members interface {
 type Policy interface {
 	Role(tx *storage.Tx, project, role string) (core.RoleEntry, bool, error)
 	Project(tx *storage.Tx, project string) (bool, error)
-	Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error)
+	FlooredExpiry(tx *storage.Tx, project string) (core.Expiry, error)
 }
 
 // Work is messaging's narrow read for lead absence: an open obligation in the project.
