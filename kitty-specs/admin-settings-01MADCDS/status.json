@@ -1,20 +1,20 @@
 {
-  "event_count": 84,
-  "last_event_id": "01MAESEQ078N5W5P4MY4VK0XCG",
-  "materialized_at": "2026-12-22T11:51:12.039328+00:00",
+  "event_count": 89,
+  "last_event_id": "01MAETEVT0GF0SRPGS2YZCC6QF",
+  "materialized_at": "2026-12-22T12:08:45.632196+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 4,
+    "approved": 5,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 3,
-    "in_review": 0,
+    "in_progress": 1,
+    "in_review": 1,
     "planned": 6
   },
   "work_packages": {
@@ -172,15 +172,15 @@
       }
     },
     "WP05": {
-      "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MAESEQ078N5W5P4MY4VK0XCG",
-      "last_transition_at": "2026-12-22T11:51:12.039328+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAETEVT0GF0SRPGS2YZCC6QF",
+      "last_transition_at": "2026-12-22T12:08:45.632196+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T00:21:27Z – unknown – From the WP02 review: when extending internal/wake/surface_test.go, plant a name in the hosted attach usage as its own case. The planted test takes only the first surface of each kind, so today it exercises the instruction only.",
@@ -189,7 +189,8 @@
         "- 2026-12-22T08:18:27Z – lab-worker-g – From WP03's review: removing floors alone can't make the MCP surface scan pass. All 22 tool schemas embed the shared envelope, whose clauses name `hosted pair`, `install.apply` and `install.rollback` (envelope.schema.json near lines 1242, 1722 and 2198). Leave operation-specific admin and operator clauses out of what the MCP tools advertise. The envelope is 63% of the list, so this is also the size trim (structural issue: agent-bus#297). Also: rewrite gov-timer-only-republish (red from WP04 until here), keeping its acknowledgement and no-notice assertions, and give the old successful program-floors vector an explicit outcome.",
         "- 2026-12-22T08:27:31Z – lab-worker-g – Lead's update (bus m-rvwbhgfqsqbxlv3qt8x99idx8u) replaces the earlier size instruction: don't trim the MCP tool list to fit the 1 MiB cap. That cap is only the test peer's; a small PR to main raises it with a 2 MiB budget test, and agent-bus#297 does the structural fix after this mission. Still required here for C-001 and FR-027: the MCP tools name no admin command or setting, so the floors and the shared envelope's admin clauses (hosted pair, install.apply, install.rollback) must not be advertised to agents.",
         "- 2026-12-22T11:45:35Z – lab-worker-g – shell_pid=657369 – Known exception, for the reviewer and WP09: at 15efd8b9 three tests in internal/storage/migrate are red (TestFrozenCurrentFormatMatchesLiveFamilies, TestFormat6MigrateReopenRestore, TestFormat6ShapeAgreement), and so are the st-migrate vectors slice1, format-5, format-5-rollback and format-4-acknowledgements. The live stored shapes changed here, and freezing format 6 with the 6-to-7 step is WP09. They must be green when WP09 is handed over. Files changed outside owned_files are listed in the implementer's commits and in D112.",
-        "Implemented by Claude Fable 5.2 at 15efd8b9. gofmt, vet, build and contract validate pass. go test: all packages pass except three tests in internal/storage/migrate, which need WP09's format step."
+        "Implemented by Claude Fable 5.2 at 15efd8b9. gofmt, vet, build and contract validate pass. go test: all packages pass except three tests in internal/storage/migrate, which need WP09's format step.",
+        "Round 1 fixes by Claude Fable 5.2 at 048973dc (dbf03a80, 91a6eb94, b44f0bb4, 32685786, 048973dc). gofmt, vet, build and contract validate pass; go test passes except the three internal/storage/migrate tests accepted until WP09."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -199,50 +200,52 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 2404562,
-      "shell_pid_created_at": "1797940264.05",
+      "role": "reviewer",
+      "shell_pid": 2937471,
+      "shell_pid_created_at": "1797941315.82",
       "subtasks": {
-        "T022": "planned",
-        "T023": "planned",
-        "T024": "planned",
-        "T025": "planned",
-        "T026": "planned"
+        "T022": "done",
+        "T023": "done",
+        "T024": "done",
+        "T025": "done",
+        "T026": "done"
       }
     },
     "WP06": {
-      "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MAES73B7X330TBC3NVAV3QRA",
-      "last_transition_at": "2026-12-22T11:47:02.553685+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAET0Z4RZJG0V20PBPKM469S",
+      "last_transition_at": "2026-12-22T12:01:10.296597+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T10:24:34Z – lab-worker-g – From WP04's hand-over (157dd7e2): three defaults at the point of use remain in membership and belong here: sessions.go:178 (90 s and 7 days when the project has no policy), hosted_renew.go:57 (90 and 30), and intents.go:131 (1800 for a join intent with no scope; no package owned this file, so it is added to this one). Read them from the settings; the defaults for no project come from Effective(\"\").",
         "- 2026-12-22T11:43:31Z – lab-worker-g – shell_pid=657369 – Files changed outside owned_files: internal/membership/api.go (one method on Policies), intents.go and its test (assigned default), helpers_test.go (the fake's Expiry), internal/core/types.go (ExpirySeconds removed), internal/buildgate/gates_test.go (two measured budgets). Orchestrator's decision: the 90-second floor stays, as AD-4 says; WP13 retimes the affected vectors.",
-        "Implemented by Claude Fable 5.2 at 0b0acc1b. gofmt, vet, build, go test ./... and contract validate for five slices pass; no vector turned from green to red."
+        "Implemented by Claude Fable 5.2 at 0b0acc1b. gofmt, vet, build, go test ./... and contract validate for five slices pass; no vector turned from green to red.",
+        "Round 1 fixes by Claude Fable 5.2 at 1405b880 (b39dde88, e255d88b, 1405b880). gofmt, vet, build, go test and contract validate pass. Also changed outside owned_files: internal/identity/credentials.go (SessionBearer lookup).",
+        "Codex gpt-6.2-astra (high) APPROVE in round 2 at 1405b880, 2026-12-22. Orchestrator re-ran vet and go test ./...: 40 packages ok. Implementer: Claude Fable 5.2."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP06-lease-guard-and-replays/review-cycle-1.md",
-        "reference": "review-cycle://admin-settings-01MADCDS/WP06-lease-guard-and-replays/review-cycle-1.md",
+        "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP06-lease-guard-and-replays/review-cycle-2.md",
+        "reference": "review-cycle://admin-settings-01MADCDS/WP06-lease-guard-and-replays/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
-        "verdict": "changes_requested"
+        "verdict": "approved"
       },
-      "role": "implementer",
-      "shell_pid": 2258146,
-      "shell_pid_created_at": "1797940015.43",
+      "role": "reviewer",
+      "shell_pid": 2711966,
+      "shell_pid_created_at": "1797940728.77",
       "subtasks": {
-        "T027": "planned",
-        "T028": "planned",
-        "T029": "planned",
-        "T030": "planned",
-        "T031": "planned"
+        "T027": "done",
+        "T028": "done",
+        "T029": "done",
+        "T030": "done",
+        "T031": "done"
       }
     },
     "WP07": {
@@ -330,7 +333,8 @@
         "- 2026-12-22T08:11:55Z – lab-worker-g – Lead's instruction (bus m-1ydeomokt572wgqna984tqzekv): correct docs/design/admin-settings.md in this PR. In the settings table, the \"owning change\" of the away hold and resume window row (line 40) and of the #114 wait caps row becomes agent-bus#296, and the \"Groups\" sentence near line 92 changes to match. This mission does not add those windows as settings; #296 does, after this mission merges. The file is on main; edit it after main is merged in.\nAlso: slice-1 README suite and vector counts are stale (says 261); run the full vector gate for every changed slice.",
         "- 2026-12-22T10:38:31Z – lab-worker-g – Lead's instruction (bus m-m81urmx17kfakwoouuipn5aeba): main is merged once, into feat/admin-settings, after consolidate and before the whole-diff review; then every gate is rerun. docs/design/admin-settings.md exists only on main, so its agent-bus#296 corrections are made after that merge, not in this package. Main now includes the declared-wait caps (#302, row D108): they stay constants, which #296 moves later.",
         "- 2026-12-22T11:43:29Z – lab-worker-g – From WP06 (0b0acc1b): the restart floor is now the larger of the effective lease and 90 seconds (AD-4), so vectors that restart the controller and then expect a lapse on a short fixture lease need new times once mission B is on this base. Known: lx-restart-floor, lx-restart-floor-live (R + 84 becomes R + 90) and msg-work-related. Examine too: alert-session-away-restart, commitment-restart, join-lowered-limit, lead-absent, lx-away-restart, prj-approve-replaces-scope, work-inactive, work-read-facts, ret-away-kept, ret-protected, rs-away-retired, in6c-remove-foreign. Change times only, never an assertion.",
-        "- 2026-12-22T11:45:38Z – lab-worker-g – From WP05: T022 keeps mission C's project repo list in the approval digest only. This base has no repos in policyExport; mission C's later package adds them. Check it after main (with mission C) is merged: the repo list is in the approval digest and in no acknowledgement digest."
+        "- 2026-12-22T11:45:38Z – lab-worker-g – From WP05: T022 keeps mission C's project repo list in the approval digest only. This base has no repos in policyExport; mission C's later package adds them. Check it after main (with mission C) is merged: the repo list is in the approval digest and in no acknowledgement digest.",
+        "- 2026-12-22T12:01:12Z – lab-worker-g – From WP06's review, a small test item: in internal/api/renew_test.go near line 274, the rotation test should assert that the replay returns exactly the first join's saved deadline, captured near line 263, and not only that the stored one didn't move."
       ]
     }
   }
