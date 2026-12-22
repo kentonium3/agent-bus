@@ -147,5 +147,5 @@ ed8a0d06f9a0fd5ae6582899b84111702141849ba9e25a050a352d0fb317d9d8  docs/design/sl
 a148595c217e4b6868f7df35e9de15dfc5c446dce0bb01d4087bc1d0f837fc0d  docs/design/slice-4-contracts/vectors/store.json#st-c2
 26129e6d59ac0ec915895d19e6bdc9608cee10d41f5d8553aad402b5f095314d  docs/design/slice-4-contracts/vectors/store.json#st-i
 c6ca81ac65d7178a66d40c9884fcdc77036ab4a4af2c88220f5e3ada3a61357a  docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
-30caf4aeedac43c2cc2b9115742f39b0db761ac6afd9ba63168953d86fede360  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
+796d4b19a6bb9952a230f37728be42dfab7db28a2a65f52b4648d21a3e7d0b0e  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
 24dc25802e64acf0cc49544c74ccc35c21790bd07e1c2e83d57b281025bcd177  docs/design/slice-5-contracts/schemas/local/log-line.schema.json

@@ -2070,7 +2070,11 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null
+                  "seat": null,
+                  "away_since": null,
+                  "away_episode": 0,
+                  "retirement": null,
+                  "returned_at": null
                 },
                 "ignore": [
                   "/revision",
@@ -2611,7 +2615,11 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
                   "incarnation": 1,
-                  "seat": null
+                  "seat": null,
+                  "away_since": null,
+                  "away_episode": 0,
+                  "retirement": null,
+                  "returned_at": null
                 },
                 "ignore": [
                   "/revision",
@@ -3961,16 +3969,16 @@
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": "2000-01-01T00:00:00.000Z",
                   "incarnation": 1,
-                  "seat": null
+                  "seat": null,
+                  "away_since": null,
+                  "away_episode": 1,
+                  "retirement": null,
+                  "returned_at": null
                 },
                 "ignore": [
                   "/revision",
                   "/created_at",
-                  "/updated_at",
-                  "/away_since",
-                  "/away_episode",
-                  "/retirement",
-                  "/returned_at"
+                  "/updated_at"
                 ],
                 "vars": {
                   "/id": "worker.session",
@@ -3987,7 +3995,7 @@
           "subst": {
             "/store/where/~1id": "worker.session"
           },
-          "note": "The stored session is gone by rule away_hold, after one away episode; away_since is cleared on the exit from away. D-7: the four format-5 members (away_since, away_episode 1, retirement null, returned_at null) are ignored here until WP03 adds them to the stored shape; WP03 turns the ignores into assertions."
+          "note": "The stored session is gone by rule away_hold, after one away episode; away_since is cleared on the exit from away. The four format-5 members are asserted: away_since null, away_episode 1, retirement null, returned_at null."
         },
         {
           "store": {

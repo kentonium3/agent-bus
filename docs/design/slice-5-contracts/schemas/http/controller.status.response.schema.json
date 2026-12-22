@@ -132,12 +132,12 @@
       "properties": {
         "idle": {"type": "integer", "minimum": 0},
         "working": {"type": "integer", "minimum": 0},
-        "away": {"type": "integer", "minimum": 0, "description": "Sessions in state away. Optional until store format 5; required from format 5 (WP03)."},
+        "away": {"type": "integer", "minimum": 0, "description": "Sessions in state away."},
         "gone": {"type": "integer", "minimum": 0},
         "left": {"type": "integer", "minimum": 0},
         "retired": {"type": "integer", "minimum": 0}
       },
-      "required": ["idle", "working", "gone", "left", "retired"],
+      "required": ["idle", "working", "away", "gone", "left", "retired"],
       "additionalProperties": false
     },
     "components": {

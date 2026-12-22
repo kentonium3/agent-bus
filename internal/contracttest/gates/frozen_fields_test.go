@@ -1772,4 +1772,34 @@ func applyFrozenAwayResume(id string, vector map[string]any) {
 	}[id] {
 		replaceFrozenField(vector, index, "/expect/body/next_step/text", oldText, newText)
 	}
+	// Store format 5 adds four members to every stored session.
+	for _, index := range map[string][]int{"st-e": {7}, "st-c1": {10}}[id] {
+		for member, value := range map[string]any{"away_since": nil, "away_episode": json.Number("0"), "retirement": nil, "returned_at": nil} {
+			addFrozenField(vector, index, "/store/records/0/body/"+member, value)
+		}
+	}
+	applyFrozenAwayCounter(vector)
+}
+
+// D109 (K-12) adds the away count to every session counter object. The count
+// must be present, and stays compared like any other field.
+func applyFrozenAwayCounter(value any) {
+	switch node := value.(type) {
+	case map[string]any:
+		counter := len(node) == 5
+		for _, state := range []string{"idle", "working", "gone", "left", "retired"} {
+			_, present := node[state]
+			counter = counter && present
+		}
+		if counter {
+			node["away"] = json.Number("0")
+		}
+		for _, child := range node {
+			applyFrozenAwayCounter(child)
+		}
+	case []any:
+		for _, child := range node {
+			applyFrozenAwayCounter(child)
+		}
+	}
 }

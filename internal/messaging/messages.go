@@ -53,9 +53,12 @@ var (
 	}}
 	commitmentIDShape = contract.PatternedString(`^cm-[0-9a-z]{26}$`)
 	alertShape        = object(contract.RequiredMember("rule", enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone",
-		core.RuleCommitmentQuiet, core.RuleCommitmentUnresponsive, core.RuleCommitmentAbandoned, core.RuleLeadAbsent)),
+		core.RuleCommitmentQuiet, core.RuleCommitmentUnresponsive, core.RuleCommitmentAbandoned, core.RuleLeadAbsent, "session_away")),
 		optional("delivery", deliveryIDShape), contract.RequiredMember("request", nullable(messageIDShape)), contract.RequiredMember("episode", sequenceShape),
-		optional("commitment", commitmentIDShape), optional("project", slugShape), optional("owner_unreachable", boolShape))
+		optional("commitment", commitmentIDShape), optional("project", slugShape), optional("owner_unreachable", boolShape),
+		// session_away (D109): the session and its detail as captured at the lapse.
+		optional("session", sessionIDShape), optional("away", object(contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape),
+			contract.RequiredMember("seat", nullable(slugShape)), contract.RequiredMember("since", timeShape), contract.RequiredMember("held_until", timeShape))))
 	relationShape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
 		optional("request", messageIDShape), optional("commitment", commitmentIDShape)}, Check: checkRelation}
 	messageStoreShape = record(contract.RequiredMember("sequence", sequenceShape), contract.RequiredMember("conversation", messageConversationShape),

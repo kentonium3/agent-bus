@@ -35,7 +35,7 @@ Owner WP is WP02.
 | `stat-pending-young` | A delivery pending for 299 s is absent. | `ok` | FR-017 |
 | `stat-counters` | After a successful request and a refused request, the corresponding status and code counters increase. | `ok`, `forbidden` | FR-006 |
 | `stat-counter-carry` | Graceful stop publishes the owner-only carry file. Restart and the next write apply the batch once and consume the file. | `ok` | FR-006 |
-| `stat-sessions-away` | Risk: the operator cannot tell a held seat from a lost one. A session whose lease has ended is counted under `away`, not `gone`, while its hold runs. Expected red until WP03 (counter) and WP04 (away state). | `ok` | D109, FR-002 |
+| `stat-sessions-away` | Risk: the operator cannot tell a held seat from a lost one. A session whose lease has ended is counted under `away`, not `gone`, while its hold runs. Expected red until WP04 (away state). | `ok` | D109, FR-002 |
 | `stat-cli-usage` | Invalid status flags fail in the CLI. | `usage_invalid` | CS-FLAGS |
 | `stat-cli-invalid-response` | A malformed status response from the relay is refused by the CLI. | `response_invalid` | CS-HTTP |
 | `stat-cli-internal-error` | The CLI renders the server's internal-error envelope and exits with the catalogue's uncertain exit code (`ci: false`). | `internal_error` | CS-HTTP, FR-007 |
@@ -110,7 +110,7 @@ interrupted publication and the once-only effect at a counting destination.
 | `rs-epoch-monotonic` | Two restores of the same snapshot advance the epoch twice. Old bearers are refused and the fresh operator authenticates. | `confirmation_required`, `ok`, `unauthenticated` | CR-S5-7, FR-010 |
 | `rs-epoch-fallback` | Unreadable live metadata is reported and restore uses the snapshot epoch plus one. | `confirmation_required`, `ok` | CR-S5-7, FR-010 |
 | `rs-epoch-overflow` | An epoch at the maximum refuses restore and preserves the live bytes. | `confirmation_required`, `internal_error` | CR-S5-7, FR-010 |
-| `rs-away-retired` | Risk: a restored store keeps a held seat no bearer can resume. A snapshot taken while a session is away restores with that session retired by rule `restore`, its away mark cleared, and no session counted as away. Expected red until WP03 (counter) and WP04 (away state). | `confirmation_required`, `ok` | D109, FR-010 |
+| `rs-away-retired` | Risk: a restored store keeps a held seat no bearer can resume. A snapshot taken while a session is away restores with that session retired by rule `restore`, its away mark cleared, and no session counted as away. Expected red until WP04 (away state). | `confirmation_required`, `ok` | D109, FR-010 |
 | `rs-retired-hash-after-restore` | A store with a real renewal restores successfully. Six operator-route presentations of the predecessor receive 401, the new operator can act, and attempting to reissue the predecessor hash fails. | `confirmation_required`, `ok`, `unauthenticated`, `state_conflict` | lockout-key-01M8PPBS#FR-004, FR-005, FR-012, D32 (slice 1) |
 | `rs-revocation-kept` | A credential revoked after the snapshot still fails after restoring that snapshot. | `ok`, `unauthenticated` | FR-010 |
 | `rs-open-work-stalled` | The same delivery, effect key and single obligation survive. The delivery is stalled by rule `restore`, is absent from a new worker's offers, and generates an alert for the next lead. | `ok` | FR-010, FR-014, CR-S5-4 |
@@ -144,9 +144,9 @@ rows above.
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `mig-plan-current` | Planning from the current format yields empty pending steps without a write. | `unchanged` | FR-015 |
-| `mig-plan-format-1` | List the four pending steps from format 1, ending with format-5, without writing. Expected red until WP03. | `ok` | CR-S5-7, FR-015 |
-| `mig-plan-format-2` | List the three pending steps from format 2, ending with format-5, without writing. Expected red until WP03. | `ok` | CR-S5-7, FR-015 |
-| `mig-journal-applied` | Require current format for the journal and compare its applied rows, through the 4 to 5 step, with the status projection. Expected red until WP03. | `migration_required`, `ok` | CR-S5-7, FR-015 |
+| `mig-plan-format-1` | List the four pending steps from format 1, ending with format-5, without writing. | `ok` | CR-S5-7, FR-015 |
+| `mig-plan-format-2` | List the three pending steps from format 2, ending with format-5, without writing. | `ok` | CR-S5-7, FR-015 |
+| `mig-journal-applied` | Require current format for the journal and compare its applied rows, through the 4 to 5 step, with the status projection. | `migration_required`, `ok` | CR-S5-7, FR-015 |
 | `mig-journal-empty` | With no applied migration, the journal projection has empty rows. | `ok` | FR-015 |
 | `mig-report-busy` | Reporting refuses a root held by the running server. | `busy` | FR-015, CR-S5-1 |
 | `mig-root-missing` | Reporting refuses a missing bus root. | `root_not_found` | FR-015 |

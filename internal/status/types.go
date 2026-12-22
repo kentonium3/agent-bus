@@ -10,6 +10,7 @@ import (
 type SessionCounts struct {
 	Idle    int `json:"idle"`
 	Working int `json:"working"`
+	Away    int `json:"away"`
 	Gone    int `json:"gone"`
 	Left    int `json:"left"`
 	Retired int `json:"retired"`
