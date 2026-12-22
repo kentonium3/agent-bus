@@ -771,7 +771,9 @@ func TestCancelClearsOnlyTheCancelledCandidate(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The kept acknowledgement's attempt is unresolved, so no sweep removes it.
-	if err := os.MkdirAll(filepath.Dir(l.attemptFile("ackkept")), 0700); err != nil {
+	// Made owner-only as the client makes it: on Windows an os.MkdirAll
+	// directory inherits its parent's access list and is refused as unsafe.
+	if err := createDirectories(filepath.Dir(l.attemptFile("ackkept"))); err != nil {
 		t.Fatal(err)
 	}
 	if err := platform.WriteAtomic(l.attemptFile("ackkept"), []byte("{}"), 0600); err != nil {

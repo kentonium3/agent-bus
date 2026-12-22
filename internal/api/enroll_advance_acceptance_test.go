@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -1255,16 +1256,28 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		if len(files) != 1 {
 			t.Fatalf("want one remembered request, got %v", files)
 		}
+		// Block the removal. A read-only directory does it on Unix. Windows
+		// ignores that mode on directories, but refuses to delete a file
+		// another handle holds open: Go opens files without delete sharing.
 		dir := filepath.Dir(files[0])
-		attachMust(t, os.Chmod(dir, 0500))
-		t.Cleanup(func() { _ = os.Chmod(dir, 0700) })
+		unblock := func() { attachMust(t, os.Chmod(dir, 0700)) }
+		if runtime.GOOS == "windows" {
+			held, err := os.Open(files[0])
+			attachMust(t, err)
+			release := sync.OnceFunc(func() { _ = held.Close() })
+			t.Cleanup(release)
+			unblock = release
+		} else {
+			attachMust(t, os.Chmod(dir, 0500))
+			t.Cleanup(func() { _ = os.Chmod(dir, 0700) })
+		}
 		requireBusOK(t, f, "agent-bus governance acknowledge --conversation "+attachConversation+" --intent "+shown.Data.Intent.ID+" --digest "+shown.Data.Instructions.Digest)
 		requireEnrollBoundary(t, runEnrollAdvance(t, f, attachConversation), "channel")
 		if len(rememberedScopeFiles(t)) != 1 {
 			t.Fatal("fixture did not block the removal")
 		}
 		// The next run with a session retries the removal.
-		attachMust(t, os.Chmod(dir, 0700))
+		unblock()
 		requireEnrollBoundary(t, runEnrollAdvance(t, f, attachConversation), "channel")
 		if left := rememberedScopeFiles(t); len(left) != 0 {
 			t.Fatalf("the removal was not retried: %v", left)
