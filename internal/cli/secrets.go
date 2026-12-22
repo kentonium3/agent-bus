@@ -60,7 +60,9 @@ func (l *Local) AdoptJoinCandidate(conversation, intent, predecessor, superseded
 
 // attemptGone reports whether ref's record can't come back: it is absent or
 // marked discarded, and the attempts folder is flushed. A record that can't
-// be read isn't gone.
+// be read isn't gone. Accepted limit: on Windows, if the state folder is on a
+// network share that drops out for the record read and is back for the folder
+// check, a record that still exists can count as gone.
 func (l *Local) attemptGone(ref string) bool {
 	a, err := l.readAttempt(ref)
 	// The folder must exist: on Windows the flush of a missing one succeeds.
@@ -124,7 +126,10 @@ func resolveExisting(path string) (string, error) {
 // of parents: the path as given, and the path with links resolved. A folder
 // above the output that can't be inspected causes a refusal. Not detected: a
 // Windows junction or a Linux bind mount that points to a subfolder of a
-// client folder.
+// client folder. When a client folder doesn't exist yet, the first check also
+// misses an output folder that is a dangling link to it, or that names it in
+// another letter case. The check before the write still refuses, and the
+// client keeps the secret.
 func (l *Local) checkSecretOutput(path string, recovery bool) error {
 	bad := unsafeLocation("output_file")
 	path, err := filepath.Abs(path)

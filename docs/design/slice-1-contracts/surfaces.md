@@ -2031,7 +2031,10 @@ A reply offers an attempt only while its record exists and isn't
 and only clean-up failed, the command returns its own result with no attempt.
 A later save drops a pending entry that is due for clean-up, once the
 attempts folder confirms either the deletion of its record or its `discarded`
-marker. An entry that a waiting join needs stays.
+marker. An entry that a waiting join needs stays. A client state folder on an
+unreliable network share isn't supported: on Windows, if the share drops out
+while the record is read and is back for the folder check, a record that
+still exists can count as deleted.
 
 `<command> --attempt A` resends the retained intent with the retained key; it
 takes no other option except `--json` and `--discard` (another option, or an
@@ -2132,10 +2135,17 @@ with owner-only access. `install configure` defaults `provider_program` to
 **The `--secret-out` file.** `identity issue --secret-out F` refuses an `F`
 inside the client's config or state folder. It checks both the path as given
 and the path with links resolved, and it compares folders by identity, so
-letter case doesn't matter. Two limits are accepted: a Windows junction or a
-Linux bind mount that points to a subfolder of a client folder isn't
-detected, and a path that starts inside a client folder is refused even if a
-link there leads outside. The refusal is `unsafe_location` (exit 2) with
+letter case doesn't matter for a client folder that exists. A folder above
+`F` that can't be inspected also causes a refusal. Three limits are accepted.
+A Windows junction or a Linux bind mount that points to a subfolder of a
+client folder isn't detected. A path that starts inside a client folder is
+refused even if a link there leads outside. When a client folder doesn't
+exist yet, it is compared by path, so the check before the first send misses
+an `F` whose folder is a dangling link to it or names it in another letter
+case. The check before the write then refuses. The bus may already have
+accepted the issuance, so the result is `outcome_unknown` with the attempt
+kept, the client keeps the secret, and no client file is overwritten. The
+refusal is `unsafe_location` (exit 2) with
 `data` `{"role": "output_file", "path": F, "reason": "client_directory",
 "choices": [...]}`. Before the first send, the choice is to use a file outside
 the client's config and state folders. On `--attempt` the choices are to
