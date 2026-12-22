@@ -64,6 +64,13 @@ All code changes are in the client (`internal/cli`). *Revised 2026-12-22 after t
 - **AD-11, lock first (agent-bus#283).** `executeWriteMode` takes the attempt lock right after it picks the reference, before `prepareSecret` or `recordIntent` makes the record visible. The re-read that followed the old lock is removed, because nothing can change the record any more. The order is attempt lock, then store lock, which `replay` and `seatWrite` already use. Nothing takes an attempt lock while holding the store lock. The seat and hosted paths keep their own locking, including the points where they release the lock.
 - **AD-12, enrolment.** `enrollRecover` takes the attempt lock, reads the record again, checks the owner, recovers, checks the owner again and settles, all under that lock. If the record is gone by then, it goes on as if there were none. `replay` is split so that its body can run under a lock its caller holds.
 
+## Known limits
+
+Accepted by the lead on 2026-12-22 (m-f32z3c1kw6vox5qsvbnahsq3gc).
+
+- **A client folder whose creation was never confirmed.** If a crash or disk error hits just as the folder is first created, and power is lost before the disk writes it out, everything saved in that new folder is lost: its recovery records, or its credential store.
+- **Two seat starts with the same reused retry key.** If a third process recovers the old reference at the same moment, both can run. One start's saved record and proof can then replace the other's, so that start can't be recovered. This exists today, in the seat code.
+
 ## Charter Check
 
 *Checked before research and again after design. No violations.*

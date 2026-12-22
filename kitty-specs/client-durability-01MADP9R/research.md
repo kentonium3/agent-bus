@@ -63,7 +63,7 @@ Plan at a30a19f4, written by Claude Opus 5.6. Reviewers: Codex gpt-6.2-astra (xh
 | A discard reports `ok`, and the record can be sent again | Codex 3, debbie 4, paula 2 | Fixed: the marker in AD-10 |
 | A recovered join leaves an entry that no sweep collects | Codex 6, debbie 3, paula 1 | Fixed: AD-10 is shared |
 | Clearing the intent first loses a recovery check | Codex 2 | Fixed: AD-10 replaced |
-| A folder whose creation wasn't confirmed is trusted | Codex 4 | Proposed as a known limit, see R-10 |
+| A folder whose creation wasn't confirmed is trusted | Codex 4 | Accepted as a known limit, see R-10 |
 | `seatWrite` sends an unconfirmed record | Codex 5 | Fixed: AD-3 |
 | Enrolment settles outside the lock | Codex 7 | Fixed: AD-12 |
 | A link to a subfolder with a missing part passes the check | Codex 8 | Fixed: AD-6 |
@@ -80,14 +80,14 @@ Plan at a30a19f4, written by Claude Opus 5.6. Reviewers: Codex gpt-6.2-astra (xh
 
 ## R-10: Second review round, 2026-12-22
 
-Revision 3995bfb3. Reviewer: Codex gpt-6.2-astra (xhigh), REJECT. This was the last round the charter allows, so the lead decides on what follows. The changes made after this round haven't been reviewed.
+Revision 3995bfb3. Reviewer: Codex gpt-6.2-astra (xhigh), REJECT. This was the last round the charter allows, so the lead decided on what follows (m-f32z3c1kw6vox5qsvbnahsq3gc): accept findings 4 and 6, and run one more pass on AD-10 only.
 
 | Finding | Disposition |
 |---|---|
 | 1. Marking the record before an unconfirmed store is confirmed can lose a renewed credential | Fixed: step 1 of AD-10 |
 | 2. Discarding a poll can block a waiting join | Fixed: AD-10 keeps an entry that has an intent |
 | 3. A recovered join can leave an entry that the next join reuses | Fixed: the sweep rule in AD-10 |
-| 4. Removing a folder isn't enough to recover from an unconfirmed creation | **Proposed: accept.** The earlier fix is removed. It takes a crash or disk error in the moment a client folder is first created, and then a power loss before the disk writes that folder out |
+| 4. Removing a folder isn't enough to recover from an unconfirmed creation | **Accepted by the lead**, see the known limits in plan.md. The earlier fix is removed. It takes a crash or disk error in the moment a client folder is first created, and then a power loss before the disk writes that folder out |
 | 5. Holding the lock until the command ends would block the seat paths | Fixed: AD-11 and the contract text cover ordinary writes and enrolment only |
-| 6. Removing a lock file can let two seat starts with the same key overlap | **Proposed: accept.** It exists today. It takes a reused retry key after a choice refusal, a recovery of that old reference, and a second start, all at once. Two equal random references are too unlikely to handle |
+| 6. Removing a lock file can let two seat starts with the same key overlap | **Accepted by the lead**, see the known limits in plan.md. It exists today. It takes a reused retry key after a choice refusal, a recovery of that old reference, and a second start, all at once. Two equal random references are too unlikely to handle |
 | Notes: passive readers, reading again under the lock, an early folder check, tests at the real failure points | Folded in |
