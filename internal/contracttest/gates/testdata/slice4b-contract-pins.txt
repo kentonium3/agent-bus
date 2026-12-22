@@ -174,7 +174,7 @@ a148595c217e4b6868f7df35e9de15dfc5c446dce0bb01d4087bc1d0f837fc0d  docs/design/sl
 0e0c1b580ba7a612874c801c228017f28f7f464eca313c5961aa003a722727cc  docs/design/slice-4a-contracts/vectors/seat-entry.json
 c6ca81ac65d7178a66d40c9884fcdc77036ab4a4af2c88220f5e3ada3a61357a  docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json
 c380e153ecf2d152e84506dbbf75038ad6d826daf6e6d2fbffd28c7b63cb440c  docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json
-f8e0d1cd8f32d7676c9a74df71fd00ab3b6ddf9fb031d1c9cc53ce2c979dff9a  docs/design/slice-5-contracts/schemas/local/log-line.schema.json
+2df31e188e1ac9d2dba665b273b3078f9eb542a2e7fea95610138af063b10c39  docs/design/slice-5-contracts/schemas/local/log-line.schema.json
 daaf6dc466f51fefbc37e7d0896267070c95eec5f50324269da126b098158d0a  docs/design/slice-6-contracts/schemas/cli/autostart.disable.response.schema.json
 5118fd2d767a4910737fa65f6fd1e3b208d2e3798a2b4893b33106879f7d2692  docs/design/slice-6-contracts/schemas/cli/autostart.enable.response.schema.json
 65fcbf2eb4d79d97222ab0ea14b27181bf4e17389d7141d394fbd6ab8efa0ff2  docs/design/slice-6-contracts/schemas/cli/autostart.run.response.schema.json

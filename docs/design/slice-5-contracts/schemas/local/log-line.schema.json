@@ -143,7 +143,9 @@
         "internal_error",
         "unregistered",
         "operator_stopped",
-        "channel_not_ready"
+        "channel_not_ready",
+        "admin_settings_missing",
+        "admin_settings_invalid"
       ]
     },
     "rule": {

@@ -86,11 +86,9 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return rootNotFound(cfg.Root)
 	}
 	if err != nil {
-		// One decision for every start path: the migrate command is named
-		// for a format that command accepts, and for no other.
 		var format *storage.FormatError
 		if errors.As(err, &format) {
-			err = adminsettings.StoreFormat(format.Version, storage.CurrentFormat, cfg.Root)
+			err = formatRefused(format.Version, cfg.Root)
 		}
 		return startRefused(logger, err)
 	}

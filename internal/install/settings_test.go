@@ -2,12 +2,14 @@ package install
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
@@ -212,4 +214,68 @@ func TestSettingsInitBesideARunningController(t *testing.T) {
 		t.Fatalf("init beside a current running store = %+v", refusal)
 	}
 	requireOwners(t, path)
+}
+
+// Risk: with a long root the repair command leaves next_step.command, and
+// the envelope then loses it or fails its schema. Each local command that
+// can print one is rendered with a root that pushes the command past 300
+// characters: the command is whole in data.command and the envelope matches
+// the command's schema. The envelope schema fixes the next-step text per
+// code, so the text is the catalogue's.
+func TestLongRepairCommandsPointAtDataCommand(t *testing.T) {
+	root := maintenanceRoot(t, identity.Families(), settingsHat, testOrigin)
+	long := filepath.Join(filepath.Dir(root), strings.Repeat("a", 300))
+	refusalOf := func(err error) *contract.Refusal {
+		t.Helper()
+		var refusal *contract.Refusal
+		if !errors.As(err, &refusal) {
+			t.Fatalf("no refusal: %v", err)
+		}
+		return refusal
+	}
+	migration := func() *contract.Refusal {
+		return refusalOf(adminsettings.StoreFormat(storage.CurrentFormat-1, storage.CurrentFormat, long))
+	}
+	required := func() *contract.Refusal {
+		_, err := adminsettings.Require(root, settingsHat, long)
+		return refusalOf(err)
+	}
+	maintenanceOK(t, os.Remove(adminsettings.Path(root)))
+	missing := required
+	type rendered struct {
+		pkg, operation string
+		refusal        *contract.Refusal
+	}
+	cases := []rendered{
+		// A run leaves a long migrate command out: its schema has no member for it.
+		{"slice-1", "controller.run", missing()},
+		{"slice-6", "controller.start", migration()}, {"slice-6", "controller.start", missing()},
+		{"slice-5", "controller.settings.init", migration()},
+	}
+	maintenanceOK(t, adminsettings.Create(root, []byte(`{"schema_version":1,"hat":"example-hat","defaults":{"session_lease_seconds":0}}`)))
+	cases = append(cases, rendered{"slice-1", "controller.run", required()}, rendered{"slice-6", "controller.start", required()},
+		rendered{"slice-5", "controller.settings.check", required()})
+	for _, tc := range cases {
+		raw := contract.RefusalEnvelope(tc.operation, tc.refusal)
+		var envelope struct {
+			NextStep struct{ Command *string } `json:"next_step"`
+			Data     struct{ Command string }
+		}
+		maintenanceOK(t, json.Unmarshal(raw, &envelope))
+		name := tc.operation + " " + string(tc.refusal.Code)
+		if envelope.NextStep.Command != nil || utf8.RuneCountInString(envelope.Data.Command) <= 300 || !strings.HasSuffix(envelope.Data.Command, long) {
+			t.Errorf("%s: command %v, data.command %q", name, envelope.NextStep.Command, envelope.Data.Command)
+		}
+		pkg, findings := load.Load("../../docs/design/" + tc.pkg + "-contracts")
+		if len(findings) != 0 {
+			t.Fatalf("could not load the %s schemas", tc.pkg)
+		}
+		schema, err := load.NewCompiler(pkg).Compile("urn:agent-bus:contract:cli." + tc.operation + ".response:1")
+		maintenanceOK(t, err)
+		doc, err := match.Decode(raw)
+		maintenanceOK(t, err)
+		if err := schema.Validate(doc); err != nil {
+			t.Errorf("%s does not match its schema: %v", name, err)
+		}
+	}
 }

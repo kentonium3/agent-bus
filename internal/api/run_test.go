@@ -615,14 +615,13 @@ func TestRunRequiresAValidSettingsFile(t *testing.T) {
 	refused(contract.CodeMigrationRequired, "", "migration_required")
 	setFormat(t, root, storage.CurrentFormat)
 
-	// The log line's code list does not name the two settings codes yet.
-	refusal := refused(contract.CodeAdminSettingsMissing, "agent-bus controller settings init --root "+root, "unregistered")
+	refusal := refused(contract.CodeAdminSettingsMissing, "agent-bus controller settings init --root "+root, "admin_settings_missing")
 	if !reflect.DeepEqual(refusal.Data, map[string]any{"path": adminsettings.Path(root)}) {
 		t.Errorf("missing data = %v", refusal.Data)
 	}
 
 	writeSettings(t, root, `{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0,"heartbeat_seconds":0},"projects":{},"program_floors":{}}`)
-	refusal = refused(contract.CodeAdminSettingsInvalid, "agent-bus controller settings check --root "+root, "unregistered")
+	refusal = refused(contract.CodeAdminSettingsInvalid, "agent-bus controller settings check --root "+root, "admin_settings_invalid")
 	data, _ := refusal.Data.(map[string]any)
 	failures, _ := data["failures"].([]adminsettings.Failure)
 	if len(failures) != 2 || failures[0].Pointer != "/defaults/session_lease_seconds" || failures[1].Reason != adminsettings.ReasonOutOfBounds {
@@ -633,6 +632,17 @@ func TestRunRequiresAValidSettingsFile(t *testing.T) {
 	refusal, lines := runRefused(t, root)
 	if refusal != nil || len(lines) != 2 || lines[0]["event"] != "start" || lines[0]["status"] != nil || lines[1]["event"] != "shutdown" {
 		t.Fatalf("run on a valid file: %v, log %v", refusal, lines)
+	}
+}
+
+// Risk: a long root puts a member the run's response schema does not have
+// into its migration refusal. The long command is left out whole.
+func TestRunLeavesOutAMigrateCommandItCannotCarry(t *testing.T) {
+	long := filepath.Join("/srv", strings.Repeat("a", 300))
+	var refusal *contract.Refusal
+	if !errors.As(formatRefused(storage.CurrentFormat-1, long), &refusal) || refusal.Command != "" ||
+		!reflect.DeepEqual(refusal.Data, map[string]any{"from_version": storage.CurrentFormat - 1}) {
+		t.Fatalf("run over an old store at a long root = %+v", refusal)
 	}
 }
 

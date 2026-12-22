@@ -31,6 +31,20 @@ func startRefused(logger *platform.Logger, err error) error {
 	return err
 }
 
+// formatRefused is the run's refusal of a store at another format. Every
+// start path decides in one place: the migrate command is named for a format
+// that command accepts, and for no other. The run's response has no member
+// for a command past 300 characters, so that one is left out and
+// from_version remains.
+func formatRefused(version any, requested string) error {
+	err := adminsettings.StoreFormat(version, storage.CurrentFormat, requested)
+	var refusal *contract.Refusal
+	if errors.As(err, &refusal) && refusal.Command == "" {
+		delete(refusal.Data.(map[string]any), "command")
+	}
+	return err
+}
+
 // settingsFacts reads from the store what a settings file is compared with:
 // every project with the roles of its policy, every program with its
 // projects, and the active commitments each role owns.
