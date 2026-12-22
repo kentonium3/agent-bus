@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "mission_slug": "declared-waits-01MACX25",
+  "mission_id": "01MACX25PDD1WGFED6XGV5ZJH9",
+  "mission_branch": "kitty/mission-declared-waits-01MACX25",
+  "target_branch": "feat/waits",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        ".github/workflows/ci.yml",
+        "docs/design/slice-1-contracts/contract-tests.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/schemas/common.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wait.declare.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wait.declare.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wait.list.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wait.list.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/store/manager-waits.schema.json",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/waits.json",
+        "docs/design/slice-5-contracts/schemas/cli/controller.status.response.schema.json",
+        "docs/design/slice-5-contracts/schemas/http/controller.status.response.schema.json",
+        "docs/design/slice-5-contracts/schemas/local/log-line.schema.json",
+        "docs/design/slice-5-contracts/surfaces.md",
+        "docs/design/slice-5-contracts/vectors/compact.json",
+        "docs/design/slice-5-contracts/vectors/logs.json",
+        "docs/design/slice-5-contracts/vectors/migrate-report.json",
+        "docs/design/slice-5-contracts/vectors/retention.json",
+        "docs/design/slice-5-contracts/vectors/snapshot.json",
+        "docs/design/slice-5-contracts/vectors/status.json",
+        "internal/api/logops_test.go",
+        "internal/api/routes_test.go",
+        "internal/api/wire.go",
+        "internal/buildgate/gates_test.go",
+        "internal/contracttest/gates/frozen_fields_test.go",
+        "internal/contracttest/gates/testdata/freeze-rows.txt",
+        "internal/contracttest/gates/testdata/frozen-vector-ids.txt",
+        "internal/contracttest/validate/validate_test.go",
+        "internal/core/types.go",
+        "internal/manager/alerts.go",
+        "internal/manager/api.go",
+        "internal/manager/waits.go",
+        "internal/messaging/api.go",
+        "internal/status/controller.go",
+        "internal/status/types_test.go",
+        "internal/storage/keylayout/keylayout.go",
+        "internal/storage/migrate/frozen.go",
+        "internal/wake/testdata/tool-schema-bundles.json",
+        "internal/wake/tools_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "app-shell",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/schemas/cli/event.report.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/wait.clear.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/wait.declare.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/wait.list.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/wait.renew.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/event.report.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/event.report.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wait.clear.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wait.clear.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wait.renew.request.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/wait.renew.response.schema.json",
+        "docs/design/slice-1-contracts/vectors/cli.json",
+        "docs/design/slice-1-contracts/vectors/wait-end.json",
+        "internal/cli/commands.go",
+        "internal/cli/commands_test.go",
+        "internal/cli/grammar.go",
+        "internal/cli/help.go",
+        "internal/cli/shapes.go",
+        "internal/manager/lifecycle.go",
+        "internal/messaging/work.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/vectors/commitment-wait.json",
+        "internal/api/observe.go",
+        "internal/core/due.go",
+        "internal/manager/commitments.go",
+        "internal/manager/ladder.go",
+        "internal/manager/progress.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/schemas/cli/work.read.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/work.read.response.schema.json",
+        "docs/design/slice-1-contracts/vectors/work-wait.json",
+        "internal/messaging/defer.go",
+        "internal/messaging/inactive.go",
+        "internal/messaging/obligations.go",
+        "internal/messaging/reconcile.go",
+        "internal/messaging/related.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-c"
+      ],
+      "parallel_group": 3
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/schemas/cli/capacity.read.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/cli/capacity.request.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/capacity.read.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/capacity.request.response.schema.json",
+        "docs/design/slice-1-contracts/vectors/capacity.json",
+        "internal/messaging/capacity.go",
+        "internal/messaging/gate.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-d"
+      ],
+      "parallel_group": 4
+    },
+    {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "README.md",
+        "docs/collaboration.md",
+        "docs/design/slice-1-contracts/schemas/cli/project.roster.response.schema.json",
+        "docs/design/slice-1-contracts/schemas/http/project.roster.response.schema.json",
+        "docs/design/slice-1-contracts/vectors/commitment-end.json",
+        "docs/design/slice-1-contracts/vectors/commitments.json",
+        "docs/design/slice-1-contracts/vectors/roster.json",
+        "docs/design/slice-4-contracts/contract-tests.md",
+        "docs/design/slice-4-contracts/vectors/commitments-seat.json",
+        "internal/cli/agent_instructions_test.go",
+        "internal/cli/shapes_test.go",
+        "internal/contract/exactlyone.go",
+        "internal/install/skills/agent-bus/shared.md",
+        "internal/manager/owned.go",
+        "internal/messaging/messages.go",
+        "internal/roster/api.go",
+        "internal/roster/roster.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-e"
+      ],
+      "parallel_group": 5
+    }
+  ],
+  "computed_at": "2026-12-21T20:02:03.412985+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "218db5506eb0c79b94e8ec4179a0628713f6fe15"
+}

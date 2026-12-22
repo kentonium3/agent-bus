@@ -244,6 +244,7 @@
                   {"name": "manager/commitments", "owner": "manager", "kind": "record", "records": 0, "read": "commitment.read"},
                   {"name": "manager/lead_absence", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "manager/operator_steps", "owner": "manager", "kind": "record", "records": 0, "read": "controller.status"},
+                  {"name": "manager/waits", "owner": "manager", "kind": "record", "records": 0, "read": "wait.list"},
                   {"name": "membership/acknowledgements", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/agents", "owner": "membership", "kind": "record", "records": 0, "read": "controller.status"},
                   {"name": "membership/deadlines", "owner": "membership", "kind": "index", "records": 0, "read": "controller.status"},

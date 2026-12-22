@@ -63,6 +63,7 @@ commitment-pause
 commitment-progress
 commitment-quiet
 commitment-restart
+commitment-wait
 controller-cli-credential-missing
 controller-cli-unreachable
 dep-leave
@@ -287,6 +288,7 @@ roster-operator-empty
 roster-operator-waiting
 roster-project-guards
 roster-requirement
+roster-waits
 ses-refresh
 ses-remove
 ses-remove-dry-key
@@ -332,6 +334,9 @@ st-newer-format-3
 st-older-format
 st-program-record
 st-request-expiry
+wait-cli
+wait-end
+waits
 work-assign-guards
 work-assign-lead-only
 work-assign-not-ready
@@ -362,6 +367,7 @@ work-stalled-finish
 work-stalled-resume
 work-successor-lead
 work-two-open
+work-wait
 # slice 5
 # D-C (agent-bus#26): snap-busy-rehearsal retired and replaced by snap-busy-lockout.
 cmp-busy

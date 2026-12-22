@@ -49,6 +49,7 @@ type candidate struct {
 	Readiness         *core.ReadinessView `json:"readiness"`
 	Seat              *candidateSeat      `json:"seat"`
 	Commitments       []string            `json:"commitments,omitempty"`
+	Waits             []string            `json:"waits,omitempty"`
 	Notes             []string            `json:"notes,omitempty"`
 }
 
@@ -126,6 +127,9 @@ func (s *Service) roster(c *op.Call) (contract.Result, error) {
 		}
 		if s.deps.Commitments != nil {
 			if view.Commitments, err = s.deps.Commitments.Owned(c.Tx, project, session); err != nil {
+				return contract.Result{}, err
+			}
+			if view.Waits, err = s.deps.Commitments.Waiting(c.Tx, project, session); err != nil {
 				return contract.Result{}, err
 			}
 		}

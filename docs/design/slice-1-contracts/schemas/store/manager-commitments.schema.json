@@ -232,6 +232,12 @@
                       "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
                     }
                   ]
+                },
+                "cause": {
+                  "enum": [
+                    "no_progress",
+                    "away_limit"
+                  ]
                 }
               },
               "required": [

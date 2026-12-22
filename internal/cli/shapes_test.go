@@ -173,6 +173,29 @@ func TestShapesVectors(t *testing.T) {
 	if len(findings) != 0 {
 		t.Fatal(findings)
 	}
+	// Risk (agent-bus#244): a member with alternative forms is checked for
+	// presence only, so a malformed bus reply reaches the caller as a valid
+	// result. Each row replaces one member of a valid vector result.
+	malformed := []struct {
+		operation, view, member string
+		value                   any
+		seen                    bool
+	}{
+		{"commitment.create", "commitment", "owner", map[string]any{}, false},
+		{"commitment.create", "commitment", "created_by", 7, false},
+		{"commitment.keep", "commitment", "end", map[string]any{"by": "operator"}, false},
+		{"wait.declare", "wait", "subject", map[string]any{"request": "m-example"}, false},
+		// A value that fits no single alternative: members of two competing forms.
+		{"commitment.create", "commitment", "owner", map[string]any{"role": "example-role", "seat": "example-seat"}, false},
+		{"commitment.keep", "commitment", "end", map[string]any{"by": "operator", "at": "2000-01-01T00:00:00.000Z", "evidence_ref": "x", "reason": "x"}, false},
+		{"wait.declare", "wait", "subject", map[string]any{"commitment": "cm-example", "request": "m-example", "delivery": "d-example"}, false},
+		// declared_by is the string "operator" or an object with a role and an optional seat.
+		{"wait.declare", "wait", "declared_by", 7, false},
+		{"wait.declare", "wait", "declared_by", "example-role", false},
+		{"wait.declare", "wait", "declared_by", nil, false},
+		{"wait.declare", "wait", "declared_by", map[string]any{"seat": "example-seat"}, false},
+		{"wait.declare", "wait", "declared_by", map[string]any{"role": "example-role", "seat": 7}, false},
+	}
 	for _, suite := range pkg.Suites {
 		if !strings.HasPrefix(suite.File, "vectors/cli") {
 			continue
@@ -186,10 +209,28 @@ func TestShapesVectors(t *testing.T) {
 				if err := json.Unmarshal(step.Expect.Body, &reply); err != nil {
 					t.Fatalf("%s/%s: %v", vector.ID, step.Label, err)
 				}
-				if reply.Status == "ok" && !validVectorResult(reply, step.CLI.Argv) {
+				if reply.Status != "ok" {
+					continue
+				}
+				if !validVectorResult(reply, step.CLI.Argv) {
 					t.Errorf("%s/%s: invalid %s result", vector.ID, step.Label, reply.Operation)
 				}
+				for i, row := range malformed {
+					var data map[string]map[string]any
+					if row.operation != reply.Operation || json.Unmarshal(reply.Data, &data) != nil || data[row.view] == nil {
+						continue
+					}
+					data[row.view][row.member] = row.value
+					if malformed[i].seen = true; validResult(reply.Operation, jsonValue(data)) {
+						t.Errorf("%s/%s: %s result with a malformed %s is valid", vector.ID, step.Label, reply.Operation, row.member)
+					}
+				}
 			}
+		}
+	}
+	for _, row := range malformed {
+		if !row.seen {
+			t.Errorf("no CLI vector result exercised the malformed %s %s row", row.operation, row.member)
 		}
 	}
 }

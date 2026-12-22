@@ -38,7 +38,7 @@ func (r capacityRecord) view() data {
 func (s *Service) capacityOps() []op.Op {
 	return []op.Op{
 		{Name: "capacity.request", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "send", OK: 200,
-			Shape: capacityRequestShape, Handle: s.requestCapacity, Replay: s.replayCapacity},
+			Shape: capacityRequestShape, Handle: s.requestCapacity, Project: s.staleWarning},
 		{Name: "capacity.read", Method: "GET", Bearers: op.Session, Owner: "messaging", Policy: readPolicy, OK: 200,
 			Shape: capacityReadShape, Handle: s.readCapacity},
 	}
@@ -55,9 +55,6 @@ func (s *Service) requestCapacity(c *op.Call) (contract.Result, error) {
 	}
 	caller, err := s.caller(c)
 	if err != nil {
-		return contract.Result{}, err
-	}
-	if err := s.requireStanding(c); err != nil {
 		return contract.Result{}, err
 	}
 	if _, found, err := s.deps.Policy.Role(c.Tx, caller.Project, request.Role); err != nil || !found {
@@ -81,20 +78,20 @@ func (s *Service) requestCapacity(c *op.Call) (contract.Result, error) {
 	return contract.Result{Code: contract.CodeOK, Data: data{"proposal": r.view()}}, nil
 }
 
-// A saved proposal still requires current instructions on replay.
-func (s *Service) replayCapacity(c *op.Call, saved contract.Result) (contract.Result, error) {
-	if err := s.requireStanding(c); err != nil {
-		return contract.Result{}, err
+// staleWarning adds the D99 reminder to a successful capacity.request, fresh or
+// replayed. Capacity follows D97 (agent-bus#250): a stale acknowledgement
+// warns and never refuses. The pipeline adds the same warning to capacity.read.
+func (s *Service) staleWarning(c *op.Call, result contract.Result) (contract.Result, error) {
+	stale, err := s.deps.AcknowledgementStale(c.Tx, c.Principal.SessionID)
+	if stale {
+		result.Warnings = append(result.Warnings, contract.WarnAcknowledgementStale)
 	}
-	return saved, nil
+	return result, err
 }
 
 func (s *Service) readCapacity(c *op.Call) (contract.Result, error) {
 	caller, err := s.caller(c)
 	if err != nil {
-		return contract.Result{}, err
-	}
-	if err := s.requireStanding(c); err != nil {
 		return contract.Result{}, err
 	}
 	var records []capacityRecord

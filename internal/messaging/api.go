@@ -51,6 +51,14 @@ type Commitments interface {
 	Tagged(tx *storage.Tx, project, commitment string, at time.Time) error
 }
 
+// Waits is manager's side of a request-subject wait.
+type Waits interface {
+	Held(tx *storage.Tx, project, delivery string) (bool, error)
+	OpenWaits(tx *storage.Tx, project, delivery string) ([]core.WaitSummary, error)
+	Closed(tx *storage.Tx, request, delivery, outcome string) error
+	Released(tx *storage.Tx, delivery string) error
+}
+
 // ProviderProof checks a trusted, local record. Epoch is nonzero for a conclusive
 // rejection, and zero for a receipt or provider-enforced key deduplication.
 // Return false when verification is unavailable or inconclusive.
@@ -64,9 +72,10 @@ type Deps struct {
 	Programs      Programs
 	StallHook     StallHook
 	Commitments   Commitments
+	Waits         Waits
 	Notifier      *Notifier
-	// CapacityStanding gates capacity proposals only (gate.go).
-	CapacityStanding CapacityStanding
+	// AcknowledgementStale reports a stale acknowledgement (D99 warning on capacity.request).
+	AcknowledgementStale func(tx *storage.Tx, session string) (bool, error)
 }
 
 type Service struct {
@@ -94,6 +103,89 @@ func (s *Service) SetEligibility(eligibility Eligibility) { s.deps.Eligibility =
 func (s *Service) SetPrograms(programs Programs)          { s.deps.Programs = programs }
 func (s *Service) SetStallHook(hook StallHook)            { s.deps.StallHook = hook }
 func (s *Service) SetCommitments(c Commitments)           { s.deps.Commitments = c }
+func (s *Service) SetWaits(w Waits)                       { s.deps.Waits = w }
+
+// RequestInProject checks the subject or awaited request before returning any holder facts.
+func (s *Service) RequestInProject(tx *storage.Tx, project, request string) (bool, error) {
+	if !messageIDShape.Pattern.MatchString(request) {
+		return false, nil
+	}
+	m, found, err := s.loadMessageByID(tx, request)
+	return found && m.Kind == "request" && m.Conversation == project, err
+}
+
+// Holder resolves a session's obligation or, for an operator, the single leased open obligation.
+func (s *Service) Holder(tx *storage.Tx, request, session string) (delivery, seat string, leasedOpen bool, err error) {
+	m, found, err := s.loadMessageByID(tx, request)
+	if err != nil {
+		return "", "", false, err
+	}
+	if !found || m.Kind != "request" {
+		return "", "", false, contract.Refuse(contract.CodeNotFound)
+	}
+	if session == "" {
+		err := s.scanObligations(tx, []any{request}, func(o obligationRecord) error {
+			if o.State != "open" {
+				return nil
+			}
+			d, err := s.obligationDelivery(tx, o)
+			if err != nil || d.Consumption != "leased" || !heldBy(d, o.Assignee) {
+				return err
+			}
+			if delivery != "" {
+				return contract.Refuse(contract.CodeStateConflict)
+			}
+			delivery, session = o.Delivery, o.Assignee
+			return nil
+		})
+		if err != nil {
+			return "", "", false, err
+		}
+		if delivery == "" {
+			return "", "", false, contract.Refuse(contract.CodeStateConflict)
+		}
+	}
+	member, found, err := s.deps.Members.Session(tx, session)
+	if err != nil {
+		return "", "", false, err
+	}
+	if !found || m.Conversation != member.Project {
+		return "", "", false, contract.Refuse(contract.CodeNotFound)
+	}
+	if delivery != "" {
+		return delivery, waitSeat(member), true, nil
+	}
+	o, found, err := s.loadObligation(tx, request, session)
+	if err != nil {
+		return "", "", false, err
+	}
+	if !found {
+		return "", "", false, contract.Refuse(contract.CodeForbidden).WithData(data{"capability": "owner"})
+	}
+	d, err := s.obligationDelivery(tx, o)
+	return o.Delivery, waitSeat(member), o.State == "open" && d.Consumption == "leased" && heldBy(d, session), err
+}
+
+func waitSeat(member core.SessionView) string {
+	if member.Seat != nil {
+		return *member.Seat
+	}
+	return ""
+}
+
+// Leased reports the current holder's seat and role for callbacks without a caller session.
+func (s *Service) Leased(tx *storage.Tx, delivery string) (seat, role string, leasedOpen bool, err error) {
+	d, found, err := s.loadDelivery(tx, delivery)
+	if err != nil || !found || d.Consumption != "leased" || !heldBy(d, d.Recipient) {
+		return "", "", false, err
+	}
+	o, found, err := s.loadObligation(tx, d.Message.ID, d.Recipient)
+	if err != nil || !found || o.State != "open" || o.Delivery != delivery {
+		return "", "", false, err
+	}
+	member, found, err := s.deps.Members.Session(tx, d.Recipient)
+	return waitSeat(member), member.Role, found, err
+}
 
 // Notifier is zero-value ready. Subscribe captures the current generation and
 // its wake channel. The API broadcasts after a committed change, including

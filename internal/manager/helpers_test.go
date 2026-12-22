@@ -107,6 +107,14 @@ func (f *fakeMembers) OwnerSession(tx *storage.Tx, project, role, seat string, a
 	return f.Members.OwnerSession(tx, project, role, seat, at)
 }
 
+// A ladder alert reads its recipient's conversation for the read command.
+func (f *fakeMembers) Session(tx *storage.Tx, id string) (core.SessionView, bool, error) {
+	if f.Members == nil {
+		return core.SessionView{}, false, nil
+	}
+	return f.Members.Session(tx, id)
+}
+
 type fakePolicy struct {
 	Policy
 	ExpiryFunc        func(tx *storage.Tx, project string) (core.Expiry, bool, error)

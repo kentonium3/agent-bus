@@ -24,7 +24,6 @@
             "unauthenticated",
             "internal_error",
             "retry_key_reused",
-            "acknowledgement_required",
             "not_found",
             "state_conflict",
             "busy"
@@ -56,6 +55,15 @@
               "commitment"
             ],
             "additionalProperties": false
+          },
+          "warnings": {
+            "items": {
+              "properties": {
+                "code": {
+                  "const": "acknowledgement_stale"
+                }
+              }
+            }
           }
         }
       },

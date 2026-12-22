@@ -392,5 +392,10 @@ func (s *Service) closeWork(tx *storage.Tx, o *obligationRecord, d *deliveryReco
 	if err := s.saveDeliveryAndStamp(tx, d); err != nil {
 		return err
 	}
+	if s.deps.Waits != nil {
+		if err := s.deps.Waits.Closed(tx, o.Request, d.ID, o.State); err != nil {
+			return err
+		}
+	}
 	return s.deleteInbox(tx, d)
 }

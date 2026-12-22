@@ -45,19 +45,6 @@ func refuseMember(pointer, reason string) *contract.Refusal {
 	return contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]any{"pointer": pointer, "reason": reason})
 }
 
-// exactlyOne refuses an object holding both or neither of two members.
-func exactlyOne(first, second string) func(*contract.Object) *contract.Refusal {
-	return func(obj *contract.Object) *contract.Refusal {
-		switch {
-		case obj.Has(first) && obj.Has(second):
-			return refuseMember(obj.Pointer(second), "not_allowed")
-		case !obj.Has(first) && !obj.Has(second):
-			return refuseMember(obj.Pointer(first), "missing")
-		}
-		return nil
-	}
-}
-
 var (
 	slug         = contract.PatternedString(`^[a-z][a-z0-9-]{0,47}$`)
 	commitmentID = contract.PatternedString(`^cm-[0-9a-z]{26}$`)
@@ -68,8 +55,8 @@ var (
 	tracksShape  = &contract.Shape{Kind: contract.Array, Items: text(1, 200), Unique: true, HasMaxLen: true, MaxLen: 32}
 	zeroOrMore   = &contract.Shape{Kind: contract.Integer, HasMin: true}
 	ownerShape   = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{optional("role", slug), optional("seat", slug)},
-		Check: exactlyOne("role", "seat")}
-	endShape = &contract.Shape{Kind: contract.ObjectKind, Nullable: true, Check: exactlyOne("evidence_ref", "reason"), Members: []contract.Member{
+		Check: contract.ExactlyOne("role", "seat")}
+	endShape = &contract.Shape{Kind: contract.ObjectKind, Nullable: true, Check: contract.ExactlyOne("evidence_ref", "reason"), Members: []contract.Member{
 		contract.RequiredMember("by", byShape), contract.RequiredMember("at", alertTime),
 		optional("evidence_ref", text(1, 200)), optional("reason", statement)}}
 	ladderShape = object(
@@ -82,7 +69,7 @@ var (
 		contract.RequiredMember("owner_unreachable", &contract.Shape{Kind: contract.Boolean}),
 		contract.RequiredMember("lead_alert", nullable(object(
 			contract.RequiredMember("rule", enum("commitment_quiet", "commitment_abandoned")),
-			contract.RequiredMember("message", nullable(messageID))))),
+			contract.RequiredMember("message", nullable(messageID)), optional("cause", enum("no_progress", "away_limit"))))),
 		contract.RequiredMember("step", nullable(stepID)),
 	)
 	commitmentShape = storage.RecordShape(commitmentID,
@@ -113,7 +100,7 @@ var (
 		contract.RequiredMember("outcome", &contract.Shape{Kind: contract.String, Nullable: true, Enum: []string{"raised", "ended"}}),
 		contract.RequiredMember("step", nullable(stepID)),
 	)
-	createShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Check: exactlyOne("owner_role", "owner_seat"), Members: []contract.Member{
+	createShape = &contract.Shape{Kind: contract.ObjectKind, Version: true, Check: contract.ExactlyOne("owner_role", "owner_seat"), Members: []contract.Member{
 		optional("owner_role", slug), optional("owner_seat", slug),
 		contract.RequiredMember("statement", statement), optional("tracks", tracksShape), optional("project", slug)}}
 	readShape = object(optional("commitment", commitmentID), optional("project", slug))
@@ -138,9 +125,11 @@ type commitmentPause struct {
 	Since  string `json:"since"`
 }
 
+// Cause is kept for the abandoned alert, so a lead who arrives later is told why.
 type leadAlert struct {
 	Rule    string  `json:"rule"`
 	Message *string `json:"message"`
+	Cause   string  `json:"cause,omitempty"`
 }
 
 type commitmentLadder struct {
@@ -191,6 +180,11 @@ type commitmentView struct {
 	LastChange storage.Change `json:"last_change"`
 	commitmentFields
 	OwnerSession *string `json:"owner_session"`
+	// Omitted when empty, so receipts saved before these members still validate.
+	Waits     []string           `json:"waits,omitempty"`       // Open waits holding the commitment.
+	NextStage string             `json:"next_stage,omitempty"`  // From nextStage, never a second computation.
+	NextDueAt string             `json:"next_due_at,omitempty"` // That stage's deadline.
+	Actions   []commitmentAction `json:"actions,omitempty"`     // commitment.read only.
 }
 
 type createRequest struct {
@@ -212,25 +206,19 @@ func readPolicy(json.RawMessage, op.Principal) op.Policy {
 func (s *Service) commitmentOps() []op.Op {
 	return []op.Op{
 		{Name: "commitment.create", Method: "POST", Bearers: op.Session | op.Operator, Owner: "manager", Policy: writePolicy, OK: 201,
-			Shape: createShape, Handle: s.createCommitment, Replay: s.replayCreate},
+			Shape: createShape, Handle: s.createCommitment, Replay: s.replayCreate, Project: s.staleWarning},
 		{Name: "commitment.read", Method: "GET", Bearers: op.Session | op.Operator, Owner: "manager", Policy: readPolicy, OK: 200,
 			Shape: readShape, Handle: s.readCommitments},
 	}
 }
 
-// member resolves a session caller's project after the standing check
-// (acknowledgement_required); the pipeline has already refused a departed session.
+// member resolves a session caller's project; the pipeline has already refused
+// a departed session. A stale acknowledgement never refuses (D97): the op's
+// Project hook, or the pipeline for a read, adds the D99 warning.
 func (s *Service) member(c *op.Call) (project, role string, seat *string, err error) {
 	caller, found, err := s.deps.Members.Session(c.Tx, c.Principal.SessionID)
 	if err == nil && !found {
 		err = errors.New("authorized manager session missing")
-	}
-	if err != nil {
-		return "", "", nil, err
-	}
-	current, _, err := s.deps.Members.EffectiveStanding(c.Tx, caller.ID)
-	if err == nil && !current {
-		err = contract.Refuse(contract.CodeAcknowledgementRequired)
 	}
 	return caller.Project, caller.Role, caller.Seat, err
 }
@@ -248,8 +236,8 @@ func (s *Service) operatorProject(c *op.Call, project string) (string, error) {
 	return project, err
 }
 
-// authorizeCreate runs membership, standing and authority for both Handle and
-// Replay (research F-04), and returns the project and the creator.
+// authorizeCreate runs membership and authority for both Handle and Replay
+// (research F-04), and returns the project and the creator.
 func (s *Service) authorizeCreate(c *op.Call, request createRequest) (project, createdBy string, err error) {
 	if c.Principal.Kind == op.Operator {
 		project, err = s.operatorProject(c, request.Project)
@@ -318,7 +306,7 @@ func (s *Service) createCommitment(c *op.Call) (contract.Result, error) {
 	return s.save(c, r)
 }
 
-// A saved create still requires current membership, standing and authority.
+// A saved create still requires current membership and authority.
 func (s *Service) replayCreate(c *op.Call, saved contract.Result) (contract.Result, error) {
 	var request createRequest
 	if err := json.Unmarshal(c.Body, &request); err != nil {
@@ -349,6 +337,24 @@ func (s *Service) commitmentView(c *op.Call, r commitmentRecord) (commitmentView
 	if live {
 		view.OwnerSession = &session
 	}
+	var open []waitRecord
+	if err == nil && r.State == "active" { // An ended commitment's waits end in the same transaction.
+		open, err = s.holds(c.Tx, r.Project, r.ID)
+	}
+	for _, w := range open {
+		view.Waits = append(view.Waits, w.ID)
+	}
+	var th thresholds
+	if err == nil {
+		th, err = s.thresholds(c.Tx, r.Project)
+	}
+	if err != nil {
+		return view, err
+	}
+	rule, deadline, ok, err := nextStage(r, th, open)
+	if ok {
+		view.NextStage, view.NextDueAt = ladderSteps[rule], contract.FormatTime(deadline)
+	}
 	return view, err
 }
 
@@ -369,25 +375,14 @@ func (s *Service) readCommitments(c *op.Call) (contract.Result, error) {
 	}
 	scope.Project = project
 	var records []commitmentRecord
-	collect := func(_ []any, raw []byte) error {
+	if bucket := s.owned.In(c.Tx); named != "" {
 		var r commitmentRecord
-		err := json.Unmarshal(raw, &r)
-		records = append(records, r)
-		return err
+		r, err = loadCommitment(bucket, project, named)
+		records = []commitmentRecord{r}
+	} else {
+		records, err = scanCommitments(bucket, []any{project}, func(commitmentRecord) bool { return true })
 	}
-	bucket := s.owned.In(c.Tx)
-	if named != "" {
-		raw, found, err := bucket.Get(commitmentsFamily, []any{project, named})
-		if err == nil && !found {
-			err = contract.Refuse(contract.CodeNotFound)
-		}
-		if err == nil {
-			err = collect(nil, raw)
-		}
-		if err != nil {
-			return contract.Result{}, err
-		}
-	} else if err := bucket.Scan(commitmentsFamily, []any{project}, collect); err != nil {
+	if err != nil {
 		return contract.Result{}, err
 	}
 	slices.SortFunc(records, func(a, b commitmentRecord) int {
@@ -396,6 +391,9 @@ func (s *Service) readCommitments(c *op.Call) (contract.Result, error) {
 	views := make([]commitmentView, 0, len(records))
 	for _, r := range records {
 		view, err := s.commitmentView(c, r)
+		if err == nil {
+			view.Actions, err = s.actions(c, r)
+		}
 		if err != nil {
 			return contract.Result{}, err
 		}

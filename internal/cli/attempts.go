@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -406,12 +407,24 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 			return reply, err
 		}
 	}
-	a.Version, a.Operation, a.Created = 1, cmd.operation, contract.FormatTime(c.clock.Now())
+	now := c.clock.Now()
+	a.Version, a.Operation, a.Created = 1, cmd.operation, contract.FormatTime(now)
+	if (cmd.operation == "wait.declare" || cmd.operation == "wait.renew") && strings.HasPrefix(w.Options["deadline"], "+") {
+		duration, err := time.ParseDuration(w.Options["deadline"])
+		if err != nil {
+			return Reply{}, usage(cmd)
+		}
+		body["deadline"] = jsonValue(contract.FormatTime(now.Add(duration)))
+	}
 	a.Scope.Origin, a.Scope.Conversation = cfg.Origin, optionalString(req.Conversation)
 	if bound := run.session; bound.Session != "" {
 		a.Scope.Project, a.Scope.Session = &bound.Project, &bound.Session
 		if cmd.operation == "message.send" {
 			body["project"], body["session"] = jsonValue(run.session.Project), jsonValue(run.session.Session)
+		}
+		switch cmd.operation {
+		case "wait.declare", "wait.renew", "wait.clear", "event.report":
+			body["project"] = jsonValue(bound.Project)
 		}
 	}
 	a.Ref, err = c.local.newReference()

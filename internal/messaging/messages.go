@@ -55,9 +55,10 @@ var (
 	alertShape        = object(contract.RequiredMember("rule", enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone",
 		core.RuleCommitmentQuiet, core.RuleCommitmentUnresponsive, core.RuleCommitmentAbandoned, core.RuleLeadAbsent)),
 		optional("delivery", deliveryIDShape), contract.RequiredMember("request", nullable(messageIDShape)), contract.RequiredMember("episode", sequenceShape),
-		optional("commitment", commitmentIDShape), optional("project", slugShape), optional("owner_unreachable", boolShape))
+		optional("commitment", commitmentIDShape), optional("project", slugShape), optional("owner_unreachable", boolShape),
+		optional("recipient_role", enum("owner", "lead")), optional("command", boundedText(1, 300)), optional("cause", enum("no_progress", "away_limit")))
 	relationShape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
-		optional("request", messageIDShape), optional("commitment", commitmentIDShape)}, Check: checkRelation}
+		optional("request", messageIDShape), optional("commitment", commitmentIDShape)}, Check: contract.ExactlyOne("request", "commitment")}
 	messageStoreShape = record(contract.RequiredMember("sequence", sequenceShape), contract.RequiredMember("conversation", messageConversationShape),
 		contract.RequiredMember("kind", kindShape), contract.RequiredMember("sender", senderShape), contract.RequiredMember("to", array(messageToEntryShape)),
 		contract.RequiredMember("recipients", array(sessionIDShape)), contract.RequiredMember("subject", nullable(subjectShape)), contract.RequiredMember("body", bodyShape),
@@ -77,17 +78,6 @@ var (
 	}, Check: checkSendAddresses}
 	replyShape = versioned(contract.RequiredMember("reply_to", messageIDShape), contract.RequiredMember("body", bodyShape))
 )
-
-// checkRelation requires exactly one of request or commitment.
-func checkRelation(obj *contract.Object) *contract.Refusal {
-	switch request := obj.Has("request"); {
-	case request && obj.Has("commitment"):
-		return contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": obj.Pointer("commitment"), "reason": "not_allowed"})
-	case !request && !obj.Has("commitment"):
-		return contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": obj.Pointer("request"), "reason": "missing"})
-	}
-	return nil
-}
 
 func checkSendAddresses(obj *contract.Object) *contract.Refusal {
 	program := obj.Has("program")
@@ -280,8 +270,14 @@ func (s *Service) PublishAlert(tx *storage.Tx, project, to string, event core.Al
 		subject, body = "Commitment quiet", "A commitment has had no progress within its window. Its owner should send progress, a question or a blocker tagged to it."
 	case core.RuleCommitmentUnresponsive:
 		subject, body = "Commitment unresponsive", "A commitment has had no progress since its owner and lead were told it was quiet. An operator step was recorded."
+		if event.OwnerUnreachable { // Fixed texts per recorded fact; never prose built from state.
+			body = "A commitment has had no progress since its lead was told it was quiet; its owner had no live session to tell. An operator step was recorded."
+		}
 	case core.RuleCommitmentAbandoned:
-		subject, body = "Commitment abandoned", "A commitment has had no progress past its abandonment limit. Proposal: decide whether to reassign, withdraw or keep it. The bus will not reassign it."
+		subject, body = "Commitment abandoned", "A commitment has had no progress past its abandonment limit. Proposal: decide whether to reassign or withdraw it; only its owner can keep it. The bus will not reassign it."
+		if event.Cause == "away_limit" {
+			body = "A commitment has been held by a pause or by waits past its away limit. Proposal: decide whether to reassign or withdraw it; only its owner can keep it. The bus will not reassign it."
+		}
 	case core.RuleLeadAbsent:
 		subject, body = "Lead absent", "The project had no live lead past the lead-absence limit while work was waiting. An operator step was recorded."
 	default:
@@ -400,6 +396,9 @@ func (s *Service) send(c *op.Call) (contract.Result, error) {
 	}, request.RelatesTo)
 	if err == nil {
 		result.Warnings = sendWarnings(c.Body, nil)
+		if request.RelatesTo != nil { // Only a commitment tag reaches here, and tagCommitment recorded its progress.
+			result.Data.(data)["progress_recorded_for"] = data{"commitment": request.RelatesTo.Commitment}
+		}
 	}
 	return result, err
 }

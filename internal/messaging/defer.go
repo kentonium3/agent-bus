@@ -62,6 +62,11 @@ func (s *Service) deferWork(c *op.Call) (contract.Result, error) {
 	if err := s.deleteInactive(c.Tx, d.ID); err != nil {
 		return contract.Result{}, err
 	}
+	if s.deps.Waits != nil { // The holder gave the delivery back: its waits end with no alert.
+		if err := s.deps.Waits.Released(c.Tx, d.ID); err != nil {
+			return contract.Result{}, err
+		}
+	}
 	if err := s.addNotBegun(c.Tx, d.ID, deadline); err != nil {
 		return contract.Result{}, err
 	}

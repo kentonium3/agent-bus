@@ -119,6 +119,11 @@ Every CLI result under `--json` and every HTTP response body uses
 | `commitment.withdraw` | `POST /v1/commitment/withdraw` | session or operator | yes | 200 |
 | `commitment.pause` | `POST /v1/commitment/pause` | operator | yes | 200 |
 | `commitment.resume` | `POST /v1/commitment/resume` | operator | yes | 200 |
+| `wait.declare` | `POST /v1/wait/declare` | session or operator | yes | 201 |
+| `wait.renew` | `POST /v1/wait/renew` | session or operator | yes | 200 |
+| `wait.clear` | `POST /v1/wait/clear` | session or operator | yes | 200 |
+| `event.report` | `POST /v1/event/report` | session | yes | 200 |
+| `wait.list` | `GET /v1/wait/list` | session or operator |  | 200 |
 | `project.roster` | `GET /v1/project/roster` | session (grant `roster`) or operator (requires `project`) | | 200 |
 | `identity.renew` | `POST /v1/identity/renew` | base or session (own credential) | yes | 200 |
 | `identity.list` | `GET /v1/identity/list` | operator |  | 200 |
@@ -690,8 +695,12 @@ alike; the stale party is named only in `data.stale` (K-5 ruling,
 
 **Reminder (D99).** Every successful session-authenticated read by a session
 with a stale project or program acknowledgement carries the warning
-`acknowledgement_stale` with its fixed catalogue text. Writes carry no such
-warning; the reminder arrives on the next read. `session.status` names each
+`acknowledgement_stale` with its fixed catalogue text. A successful write
+carries it only where its operation's contract says so: `capacity.request`,
+the wait writes (`wait.declare`, `wait.renew`, `wait.clear`, `event.report`)
+and the commitment writes (`commitment.create`, `commitment.keep`,
+`commitment.withdraw`), fresh or replayed. After any other write the reminder
+arrives on the next read. `session.status` names each
 stale scope in `data.stale_acknowledgements`, each with the exact
 `next_step` inspect command for the caller's conversation:
 `agent-bus governance inspect --conversation <C>` for the project, and
@@ -1168,6 +1177,11 @@ One transaction commits the message (next store-wide sequence) and one
 role expansions by session id and duplicates removed. `data`: the message
 (`to` as sent, kind canonical, `subject` null when absent, `reply_to`,
 `outcome`, `work_ref`, `alert` null) and `deliveries` (`id`, `recipient`).
+A send that recorded progress also carries `progress_recorded_for`:
+`{request: <message id>}` when related progress from the assignee counted as
+work activity on its begun request, or `{commitment: <cm- id>}` when a tagged
+message was recorded as commitment progress. It is omitted otherwise, never
+null; a replay returns the saved receipt.
 Slice 1 provides no sent-history read. A sender that loses its local record
 asks the recipient, which holds the delivery. Sent-history read is deferred
 to a later slice (OI-55).
@@ -1540,18 +1554,20 @@ session idle when it holds no other claim. Result: `ok` with
 effect. Work can then be begun again.
 
 **Inspection.** These work-read inspection facts are descoped from slice 3 to a follow-up (#182); not implemented. The existing nonconsuming `work.read` projections add optional
-`cancellation {requested_by, requested_at, reason?}`, `last_defer {at}` and
-`stall {rule, since}`. Stall is computed from messaging facts and membership
+`cancellation {requested_by, requested_at, reason?}`, `last_defer {at}`,
+`stall {rule, since}` and, on an open obligation, the open `waits` on its
+delivery (see **Request hold**). Stall is computed from messaging facts and membership
 status, without reading manager alerts. Assignees and authorized leads,
 including successor leads, use the existing work-read then message-read flow.
 
 **Capacity proposals.** The keyed `POST /v1/capacity/request` (HTTP 200),
 `capacity.request`, takes `{schema_version, role, proposed_capacity, reason}`
-from a project member holding the `send` grant with current standing. The role
+from a project member holding the `send` grant. The role
 must exist in the caller's project policy (otherwise `request_invalid` at
 `/role`), `proposed_capacity` is an integer 0–64 and `reason` has 1–2000
-characters. A missing grant is `forbidden`, a departed session `not_member` and
-stale standing `acknowledgement_required`, on replay too. The keyed write
+characters. A missing grant is `forbidden` and a departed session `not_member`.
+A stale acknowledgement never refuses (D97): the request, its replay and the
+read return `ok` with the `acknowledgement_stale` warning. The keyed write
 returns `ok` with `data.proposal` containing `id` (`cp-` plus 26 lowercase
 alphanumeric characters), `role`, `proposer` (session id), `proposed_capacity`,
 `reason` and server time `at`. One live proposal is kept per (project, role,
@@ -1559,7 +1575,7 @@ proposer); a new proposal replaces it with a new ID. `capacity.read`
 (`GET /v1/capacity/read`, HTTP 200) takes no query parameters and returns
 `data {proposals, effective: [{role, capacity}]}` for the caller's project
 only, proposals ordered by role then `at` and `effective` in policy order. Any
-project member with current standing may read, including the current lead; a
+project member may read, including the current lead; a
 proposal for a role no longer in the policy still reads, without an
 `effective` entry. Neither operation takes a project: another project's
 proposals cannot be named. Proposals are advisory only: neither operation
@@ -1572,8 +1588,10 @@ statement, tracks?, project?}`: exactly one owner (`request_invalid` at
 `/owner_seat` `not_allowed` for both, at `/owner_role` `missing` for neither),
 `statement` of 1–2000 characters and up to 32 unique `tracks` of 1–200
 characters, compared for equality only. Checks run in this order, on replay
-too: a departed session is `not_member`, stale standing
-`acknowledgement_required`, then authority. The project's current lead may
+too: a departed session is `not_member`, then authority. A stale
+acknowledgement never refuses (D97, amended 2026-12-21, agent-bus#250): create,
+keep, withdraw and read, fresh or replayed, return `ok` with the
+`acknowledgement_stale` warning. The project's current lead may
 name any owner; any other member only its own seat or its own role, otherwise
 `forbidden` with `capability: lead`, without saying whether the seat exists.
 The operator must name `project` (`/project` `missing`; an unknown project is
@@ -1590,16 +1608,36 @@ record metadata (`revision`, `generation`, `created_at`, `updated_at`,
 `commitment.read` (`GET /v1/commitment/read`, HTTP 200) takes optional
 `commitment` and, for the operator only (required, refused for a session),
 `project`, and returns `data.commitments`: the project's commitments ordered by
-creation time then id, or the one named. Any member with current standing may
+creation time then id, or the one named. Any member may
 read; an id of another project is `not_found`. No record, view or log carries
 bearer material: operator writes record `"operator"` in `created_by`, `end.by`,
 `pause.source` and in the record's `last_change.actor`.
+
+Every `commitment_view` of an active commitment also carries three derived
+members, none of them stored (D108, declared-waits WP03). `waits` lists the ids
+of the open waits that hold the commitment, in declaration order then id, and
+is omitted when there are none. `next_stage` (`quiet`, `unresponsive` or
+`abandoned`) and `next_due_at` give the one stage the ladder will enter next
+and its deadline, computed by the same function the sweep uses from the
+thresholds in force at the read; both are omitted when no stage is due (an
+ended commitment, or `abandoned` with no hold). `ladder.due_at` is different:
+it is the deadline that triggered the *current* stage. `commitment.read` adds
+`actions` to each active commitment: the lifecycle operations the bus would
+accept from the caller now, each as `{operation, command}` plus `needs` when
+the caller must supply a value. `command` is an `agent-bus` command line
+(1–300 characters) that leaves out each flag named in `needs` (`--evidence-ref`
+for keep, `--reason` for withdraw and pause): run unchanged it fails the CLI's
+required-flag check and sends nothing, so no placeholder can end a commitment.
+An action without `needs` (resume) is complete as given. Keep is listed for the
+owner, withdraw for the current lead or the operator, and pause or resume
+(whichever applies) for the operator; the list is decided by the authorizers
+the operations themselves run, and is omitted when it would be empty.
 
 The four lifecycle writes are keyed, answer HTTP 200 with
 `data.commitment` (a `commitment_view`) and take `commitment`, a `cm-` id. A
 session finds only its own project's commitments (another project's id is
 `not_found`); the operator names the commitment by its globally unique id and
-takes no `project`. A replay re-runs membership, standing and authority before
+takes no `project`. A replay re-runs membership and authority before
 returning the saved result. `commitment.keep` (session) takes
 `evidence_ref` (1–200 characters, required, compared for equality only): only
 the owner may keep, the session holding the owner role or sitting in the owner
@@ -1612,12 +1650,112 @@ Both end an `active` commitment from any stage, paused or not: `state` becomes
 evaluated again. A commitment that is not `active` is `state_conflict`.
 `commitment.pause` (operator only; `reason`, 1–2000 characters) holds the
 clock: `pause` becomes `{source: "operator", reason, since}`; a paused
-commitment answers `unchanged`. `commitment.resume` (operator only) clears
+commitment answers `unchanged`. `since` is the pause time, or the start of the
+held spell when an open wait already holds the commitment, so a pause never
+moves the away limit. `commitment.resume` (operator only) clears
 `pause`, sets `ladder.clock_start` to the resume time and returns the ladder to
 `stage: none` with every stage member cleared and `episode` kept; a commitment
-that is not paused answers `unchanged`. A session bearer on pause or resume is
+that is not paused answers `unchanged`. While an open wait still holds the
+commitment, resume clears `pause` and leaves the ladder as it is: resume never
+ends a wait's hold. A session bearer on pause or resume is
 `forbidden` with `capability: operator`. No commitment operation assigns,
 reassigns, pauses or changes work, claims, seats or sessions.
+
+**Waits.** `wait.declare` creates an open wait on an active commitment for
+its owner, the project's current lead, or the operator. On a request, only
+the holder of the begun delivery or the operator may declare. The subject
+names the commitment or request. For a request, the bus resolves the holder’s
+delivery and checks any supplied delivery against it. An operator declaration on
+a request requires exactly one leased, open obligation. A subject or awaited
+record in another project, or a project outside the caller's membership,
+returns `not_found`. A retry rechecks the same authority.
+
+When a subject or awaited commitment cannot be found or used, the refusal
+points to `agent-bus commitment read --conversation C` for a member or
+`agent-bus commitment read --project P` for the operator. For a request,
+a member can inspect its assigned deliveries with
+`agent-bus work read --conversation C --view assigned`. These commands use
+the caller's authorized scope.
+
+The deadline must be in the future. A member may declare up to 86400 seconds
+ahead, or 259200 for an awaited operator decision. The operator may extend
+past either cap. A deadline outside the permitted range returns
+`request_invalid` at `/deadline` with reason `deadline_too_far` and
+`data.latest_deadline`, the latest allowed RFC 3339 timestamp.
+`waitMaxSeconds`, `waitOperatorMaxSeconds` and `waitRenewals` (one renewal)
+are admin settings held as code defaults pending the agent-bus#252 config file.
+The reason and awaited ref each occupy 1–512 bytes. External and operator
+refs are opaque and compared exactly.
+
+`wait.renew` and `wait.clear` accept the declarer’s seat, the commitment
+owner or current lead, the delivery holder, or the operator. The wait must
+be open. One session renewal is available across all waits for the same
+project, subject and awaited event, including ended waits. After that,
+`forbidden` with reason `renewal_limit` and `capability: operator` gives the
+operator’s renewal command.
+Operator extensions do not consume the budget. Clearing records the actor
+and optional reason. An operator can meet an operator-decision wait by
+supplying `decision_ref`.
+
+A member’s `event.report` meets each open external wait with the exact ref
+in that member’s project. It returns the ref and the matching wait ids in
+declaration order, breaking ties by id. An unmatched report returns an empty
+`met` array. Keeping an awaited commitment or completing an awaited request
+meets its waits. Withdrawing the commitment or failing or cancelling the
+request fails its waits. Ending a subject clears its own waits.
+
+**Commitment hold.** A commitment is held while it is paused or any open wait
+names it as subject; the hold is derived at each check and nothing is stored
+for it. The held spell starts at the earliest of `pause.since` and the open
+waits' `spell_start`. An open wait whose deadline has passed is ended by the
+sweep as `expired` with `end.by: "rule"` (internal rule `wait_expired`; it
+writes no alert of its own, and at one instant it is applied after the
+commitment rules, so an away-limit abandonment wins a tie). The same
+transaction that ends a commitment's wait applies the end to the commitment:
+
+| Wait ends as | Another hold remains | Last hold, stage `none` | Last hold, stage `quiet` or `unresponsive` |
+|---|---|---|---|
+| `met` | progress: clock restarted, episode closed, also under a pause (`pause` and its `since` stay, so the away limit does not move) | the same | the same |
+| `cleared` | nothing | `clock_start` = the end time | `entered_at` = the end time |
+| `expired`, `failed` | nothing | enters `quiet` at once: one owner prompt, one lead alert (`due_at` is the wait's deadline for `expired`, the end time for `failed`) | `entered_at` = the end time |
+
+Nothing changes at stage `abandoned`.
+
+**Request hold.** A begun request is held while any open wait names its
+delivery; the hold is derived, as for a commitment. Declaring the wait removes
+the delivery's `inactive` deadline in the same transaction, and while held no
+activity arms it: related progress from the holder is still recorded, and its
+receipt still carries `progress_recorded_for`. `work.read` lists the open
+waits on each open obligation as `waits` (`id`, `awaited`, `deadline`,
+`renewals`), in declaration order then id, omitted when there is none.
+
+A wait on a request becomes terminal at once when it ends. The delivery's
+`inactive` rule changes only if the request is still open and leased to the
+wait's declarer (its seat, or its role when the wait recorded no seat; an
+operator's wait needs only the lease):
+
+| Wait ends as | Another wait still holds the delivery | Last hold |
+|---|---|---|
+| `met` | progress, as related progress from the holder: the end time becomes the last activity, any recorded stall is cleared and a new episode opens; no deadline is armed | the same, and the inactive window restarts at the end time |
+| `cleared` | nothing | the inactive window restarts at the end time in the same episode; nothing is raised then. If that episode's stall was already raised, the window's end raises no second alert and `stall.since` keeps its original value |
+| `expired`, `failed` | nothing | the `inactive` stall and alert are raised at once in a new episode (`since` and the alert time are the wait's deadline for `expired`, the end time for `failed`). The holder is sent its own copy of the alert, once, as well as the lead; a holder that is the live lead gets one. No new deadline is armed until the holder's next activity |
+
+Ordinary `inactive` alerts, raised by the window with no wait involved, still
+go to the lead only.
+
+When the holder gives the delivery back to `pending` (`work.defer`, or
+reconciliation's `safe_to_retry`), the same transaction clears its open waits
+with `end.by: "rule"` and raises nothing; beginning again arms `inactive` as
+usual. Closing the request clears its waits the same way. A hold never
+changes a claim, a consumption state or an obligation.
+
+`wait.list` returns `data.items` ordered by declaration time, then id.
+It defaults to open waits and accepts `state=all` and an awaited `kind`
+filter. A member sees its project. An operator may omit `project` to list
+across projects. Successful calls by a member with a stale acknowledgement
+carry the `acknowledgement_stale` warning. Records and views contain no
+bearer material. The declarer is a role with an optional seat or the literal
+`"operator"`. Operator writes stamp `last_change.actor` as `"operator"`.
 
 **Only `work finish` discharges**, apart from a cancel. A discussion reply,
 a read, an acknowledgement, an external-effect submission or a finish of
@@ -1671,6 +1809,14 @@ An eligible candidate carries `commitments`, the ids of the project's active
 commitments (see **Commitments** under Work) its seat or role owns (by `created_at`, then id),
 present only when non-empty. It is a fact: it never excludes a candidate,
 changes its order or raises an alert.
+An eligible candidate also carries `waits` (D108, declared-waits WP06), the ids
+of the project's open waits (see **Declared waits** under Work) held for it or
+declared by it, by declaration time, then id: a wait whose subject is a
+commitment its seat or role owns, a wait whose subject is a request delivery
+it holds the lease on, and a wait its seat declared. The member is omitted
+when there are none, never null. It is a fact in the same sense as
+`commitments`: no exclusion, no ordering, no alert, and never another
+project's wait.
 
 The operator supplies `project`. Omitting it returns 400 `request_invalid`
 at `/project` with reason `missing`. The operator response data contains
@@ -1735,11 +1881,12 @@ the maximum of the policy value (or default) and the project's highest program
 **Commitment ladder.** Manager evaluates each `active` commitment's ladder at
 every sweep, from the record and the effective thresholds W (window), N
 (unresponsive windows), A (abandoned) and L (away limit) read at that check:
-`quiet` at `clock_start + W` when not paused; `unresponsive` at the quiet
+`quiet` at `clock_start + W` when not held; `unresponsive` at the quiet
 `entered_at + N×W`; `abandoned` at the unresponsive `entered_at + A`; and,
-while paused, `abandoned` at `pause.since + L`. `due_at` is the computed
+while held (paused, or the subject of an open wait; see *Commitment hold*),
+only `abandoned` at the spell start `+ L`. `due_at` is the computed
 deadline and `entered_at` the time the stage was applied; later stages count
-from `entered_at`. Entering quiet (or abandoned from a pause at stage `none`)
+from `entered_at`. Entering quiet (or abandoned from a hold at stage `none`)
 increments `episode`. Each stage is entered once per episode, and its alert ids
 are written with it, so no alert repeats after a restart. At quiet the owner's
 live session gets one prompt and the live lead one alert, or one alert in all
@@ -1751,13 +1898,21 @@ nothing else changes. With no live lead, the lead alert is retained (`message`
 null in `ladder.lead_alert`, or the step's `lead_message`) and published at the
 next lead acknowledgement or controller start while its stage still holds; a
 superseded stage's alert is never sent. Alerts carry `request: null`, the
-commitment id and its episode.
+commitment id and its episode. Each commitment alert also says who its copy is
+for (`recipient_role`: `owner` or `lead`) and gives `command`, the recipient's
+own read command (`agent-bus commitment read --conversation C --commitment ID`,
+omitted when the bus has no single command to give). An abandonment carries
+`cause`: `no_progress`, or `away_limit` when a hold outlasted L; the cause is
+kept in `ladder.lead_alert.cause` so a retained alert reports it. The
+unresponsive alert carries `owner_unreachable: true`, and the second text
+below, when the owner was not told at quiet. These members are optional and
+never null, so alerts stored before D108 stay valid.
 
 | Rule | Condition | Subject and body |
 |---|---|---|
 | `commitment_quiet` | an active, unpaused commitment with no progress for W | `Commitment quiet` / `A commitment has had no progress within its window. Its owner should send progress, a question or a blocker tagged to it.` |
-| `commitment_unresponsive` | still quiet N×W after the quiet stage was entered | `Commitment unresponsive` / `A commitment has had no progress since its owner and lead were told it was quiet. An operator step was recorded.` |
-| `commitment_abandoned` | still unresponsive A after that stage was entered, or paused for L | `Commitment abandoned` / `A commitment has had no progress past its abandonment limit. Proposal: decide whether to reassign, withdraw or keep it. The bus will not reassign it.` |
+| `commitment_unresponsive` | still quiet N×W after the quiet stage was entered | `Commitment unresponsive` / `A commitment has had no progress since its owner and lead were told it was quiet. An operator step was recorded.`; with `owner_unreachable`: `A commitment has had no progress since its lead was told it was quiet; its owner had no live session to tell. An operator step was recorded.` |
+| `commitment_abandoned` | still unresponsive A after that stage was entered (`cause: no_progress`), or held for L (`cause: away_limit`) | `Commitment abandoned` / `A commitment has had no progress past its abandonment limit. Proposal: decide whether to reassign or withdraw it; only its owner can keep it. The bus will not reassign it.`; for `away_limit`: `A commitment has been held by a pause or by waits past its away limit. Proposal: decide whether to reassign or withdraw it; only its owner can keep it. The bus will not reassign it.` |
 | `lead_absent` | the project had no live lead for the effective `lead_absent_seconds` while work was waiting | `Lead absent` / `The project had no live lead past the lead-absence limit while work was waiting. An operator step was recorded.` |
 
 Lead absence: a project whose last live lead departed (leave, removal,
@@ -1858,9 +2013,16 @@ any JSON, with or without `--json` (OI-47 retired, F12).
 | `agent-bus commitment withdraw` | `commitment.withdraw` | `[--conversation C] --commitment ID --reason T`; without `--conversation` the operator withdraws |
 | `agent-bus commitment pause` | `commitment.pause` | `--commitment ID --reason T` (operator) |
 | `agent-bus commitment resume` | `commitment.resume` | `--commitment ID` (operator) |
+| `agent-bus wait declare` | `wait.declare` | `(--conversation C\|--project P) (--commitment ID\|--request ID) --on KIND --ref R --reason T --deadline RFC3339\|+DURATION` |
+| `agent-bus wait renew` | `wait.renew` | `(--conversation C\|--project P) --wait ID --deadline RFC3339\|+DURATION` |
+| `agent-bus wait clear` | `wait.clear` | `(--conversation C\|--project P) --wait ID [--reason T]`, with `[--decision-ref D]` for the operator |
+| `agent-bus wait list` | `wait.list` | `[--conversation C\|--project P] [--state open\|all] [--kind KIND]` |
+| `agent-bus event report` | `event.report` | `--conversation C --ref R` |
 | `agent-bus work read` | `work.read` | `--conversation C --view requested\|assigned` |
 | `agent-bus project roster` | `project.roster` | `--role R [--machine M] [--provider P] [--capability C]` and one of `--conversation C`, `--project P` |
 | `agent-bus statusline` | `status.line` | No options. Reads the provider's status-line JSON on stdin and prints one line; see the [slice-4a wake self read](../slice-4a-contracts/surfaces.md#wake-self-read-and-the-status-line). |
+
+The bus never polls an outside system. A wait never changes work.
 
 The `project roster` filters `--machine`, `--provider`, and `--capability` apply
 only to session candidates. With `--project`, the operator receives every waiting
@@ -1874,7 +2036,8 @@ Every keyed command also takes the write controls `--retry-key-file F|-`,
 `--attempt A` and `--discard`; every command takes `--json`. Each option maps
 to the request member of the same name with hyphens as underscores (`--to`
 repeated builds `to`, `--body-file` supplies `body`, `--delivery` repeated
-builds `deliveries`, `--tracks` repeated builds `tracks`, `--wait` is `wait_seconds`, `--include-departed` is
+builds `deliveries`, `--tracks` repeated builds `tracks`, `--wait` maps to `id` on wait renew and clear and to
+`wait_seconds` on message and program reads, `--include-departed` is
 `include_departed=true`, `--effect-key`, `--reference` and `--note-file` fill `evidence`).
 `--channel-nonce` stays local and is never sent; `governance acknowledge`
 keeps it in the attempt record (R-10).
@@ -2531,8 +2694,8 @@ openers coordinate through the stable owner-only `<root>/store.lock` file.
 one nested bucket per family, named as in the schema file
 `schemas/store/<bucket>-<family>.schema.json`.
 Only explicitly additive families outside the frozen format-3 list (currently
-`messaging/capacity`, `manager/commitments`, `manager/operator_steps` and
-`manager/lead_absence`) may be absent and read as empty until their first write.
+`messaging/capacity`, `manager/commitments`, `manager/operator_steps`,
+`manager/lead_absence` and `manager/waits`) may be absent and read as empty until their first write.
 A missing non-additive family bucket is `record_corrupt` with its owner and family.
 
 **Values** are RFC 8785 canonical JSON objects. Records carry `schema_version`
@@ -2588,6 +2751,7 @@ assert the exact key part with `unix_ms:` (OI-5).
 | `manager/commitments` | project, commitment id | commitment id (`cm-`) |
 | `manager/operator_steps` | project, step id | step id (`os-`) |
 | `manager/lead_absence` | project | project |
+| `manager/waits` | project, wait id | wait id (`wt-`) |
 | `status/observations` | source, subject | `<source>/<subject>`; source is a session id (`wake_readiness`, `wake_notification`) or `seat:<seat id>` (`seat_report`) |
 | `status/counters` | name | same; reserved for slice 5, slice 1 writes none |
 

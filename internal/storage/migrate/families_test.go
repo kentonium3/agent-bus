@@ -163,7 +163,8 @@ func TestFrozenFamilyNamesKindsAndKeyLayouts(t *testing.T) {
 	}
 	v2 := slices.Concat(v1, []definition{{"identity/lockouts", "s", index}, {"governance/programs", "s", record}})
 	v4 := slices.Concat(v2, []definition{{"messaging/capacity", "sss", record},
-		{"manager/commitments", "ss", record}, {"manager/operator_steps", "ss", record}, {"manager/lead_absence", "s", record}})
+		{"manager/commitments", "ss", record}, {"manager/operator_steps", "ss", record}, {"manager/lead_absence", "s", record},
+		{"manager/waits", "ss", record}})
 	for format, want := range map[int][]definition{1: v1, 2: v2, 3: v2, 4: v4} {
 		got := frozenFamilies[format]
 		if len(got) != len(want) {

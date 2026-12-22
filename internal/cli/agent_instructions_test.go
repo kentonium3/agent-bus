@@ -15,7 +15,7 @@ func TestAgentInstructionCommandsParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	minimum := map[string]int{"shared.md": 43, "claude.md": 1, "codex.md": 3}
+	minimum := map[string]int{"shared.md": 52, "claude.md": 1, "codex.md": 3}
 	for _, path := range paths {
 		name := filepath.Base(path)
 		want := max(1, minimum[name])
@@ -96,6 +96,7 @@ func checkInstructionCommands(t testing.TB, name string, doc []byte) (count int)
 		"<S>", "30",
 		"<WAKE>", "wake.json", "<DIR>", "/work",
 		"<CM>", "cm-"+strings.Repeat("a", 26),
+		"<WT>", "wt-"+strings.Repeat("a", 26),
 		"<SEAT>", "example-seat",
 		"<REF>", "example-ref",
 	)

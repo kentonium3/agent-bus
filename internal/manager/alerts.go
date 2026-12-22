@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -27,7 +28,7 @@ var (
 )
 
 func managerFamilies() []storage.Family {
-	return append([]storage.Family{{Name: "manager/" + alertsFamily, Kind: storage.Record, Shape: alertShape}}, commitmentFamilies()...)
+	return slices.Concat([]storage.Family{{Name: "manager/" + alertsFamily, Kind: storage.Record, Shape: alertShape}}, commitmentFamilies(), waitFamilies())
 }
 
 type alertRecord struct {

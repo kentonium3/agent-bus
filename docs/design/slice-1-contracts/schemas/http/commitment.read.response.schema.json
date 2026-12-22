@@ -22,7 +22,6 @@
             "unauthenticated",
             "internal_error",
             "forbidden",
-            "acknowledgement_required",
             "not_found",
             "busy"
           ]
@@ -56,6 +55,15 @@
               "commitments"
             ],
             "additionalProperties": false
+          },
+          "warnings": {
+            "items": {
+              "properties": {
+                "code": {
+                  "const": "acknowledgement_stale"
+                }
+              }
+            }
           }
         },
         "required": [

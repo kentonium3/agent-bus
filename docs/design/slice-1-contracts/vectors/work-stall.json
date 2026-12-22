@@ -888,7 +888,10 @@
                     "id": "d-example0000000000000000053",
                     "recipient": "s-example0000000000000000020"
                   }
-                ]
+                ],
+                "progress_recorded_for": {
+                  "request": "m-example0000000000000000054"
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -907,7 +910,8 @@
               "/data/message/sender/session": "worker.session",
               "/data/message/to/0": "lead.session",
               "/data/deliveries/0/recipient": "lead.session",
-              "/data/message/relates_to/request": "m.r"
+              "/data/message/relates_to/request": "m.r",
+              "/data/progress_recorded_for/request": "m.r"
             }
           }
         },
@@ -1068,7 +1072,10 @@
                     "id": "d-example0000000000000000053",
                     "recipient": "s-example0000000000000000020"
                   }
-                ]
+                ],
+                "progress_recorded_for": {
+                  "request": "m-example0000000000000000054"
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -1087,7 +1094,8 @@
               "/data/message/sender/session": "worker.session",
               "/data/message/to/0": "lead.session",
               "/data/deliveries/0/recipient": "lead.session",
-              "/data/message/relates_to/request": "m.r"
+              "/data/message/relates_to/request": "m.r",
+              "/data/progress_recorded_for/request": "m.r"
             }
           },
           "note": "Related progress restarts inactivity and advances the episode; an alert for the superseded episode must never be published."

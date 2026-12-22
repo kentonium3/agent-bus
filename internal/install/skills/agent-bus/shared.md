@@ -124,6 +124,38 @@ agent-bus commitment keep --conversation <C> --commitment <CM> --evidence-ref <R
 agent-bus commitment withdraw --conversation <C> --commitment <CM> --reason <T>
 ```
 
+## Waits
+
+Declare a wait when you are blocked on something the bus cannot see: a CI run, a PR review, another commitment, another request or the operator's decision. A wait holds the clock on your begun request or on a commitment, so `work read`, `commitment read` and the roster show that you are waiting, and not a stall. A wait never changes work: nothing is assigned, reassigned or cancelled because of one.
+
+Telling someone in a message that you are waiting on the operator is not a wait. Declare a wait with `--on operator`, so the decision you need appears in the operator's queue, `wait list --kind operator`.
+
+Name the subject with `--request` (a request you have begun) or `--commitment`. `--on` says what you await: `external`, `operator`, `commitment` or `obligation`. `--ref` names it. For a commitment or an obligation, the ref is that commitment's or request's ID. For anything else, choose a ref such as `pr:<repo>#<n>`, `ci:<run-id>`, `run:<gate>-<id>` or `decision:<label>`. For an external wait, the bus never reads the ref or looks anything up. A report meets a wait only when its ref is exactly the same text: `pr:x#1` does not meet `pr:x#10` or `pr:x`. Give the deadline as a time, or as a duration such as `+2h`.
+
+```sh
+agent-bus wait declare --conversation <C> --request <REQ> --on external --ref ci:<REF> --reason <T> --deadline +2h
+agent-bus wait declare --conversation <C> --commitment <CM> --on operator --ref decision:<REF> --reason <T> --deadline +24h
+agent-bus wait list --conversation <C>
+agent-bus wait list --conversation <C> --kind operator
+```
+
+A wait on a commitment or a request ends by itself when that commitment or request ends. An external wait ends when its event is reported: when the outside event happens, report it with the same ref you gave in the declaration. Any member of the project can make the report. The result's `met` lists the waits that the report met. If yours is not listed, look at `wait list`, or at the subject with `work read` or `commitment read`, to see its state. Renew a wait you still need, and clear one you no longer need. If the bus refuses a declare or a renew and the refusal carries `data.latest_deadline`, send the command again with that deadline. Follow `next_step.text`. If it asks for the operator, pass the supplied command to the operator.
+
+```sh
+agent-bus event report --conversation <C> --ref ci:<REF>
+agent-bus wait renew --conversation <C> --wait <WT> --deadline +2h
+agent-bus wait clear --conversation <C> --wait <WT> --reason <T>
+```
+
+A wait that reaches its deadline expires and no longer holds its subject. Read the subject to see where it stands.
+
+**Long sub-agent runs.** Before you launch a sub-agent run that may outlast your request's inactivity window, such as a vector gate or a Codex review, declare an external wait on your request (or commitment). Use a ref that names the run, and a deadline a little past the time you expect the run to take. When the run returns, report the ref, or clear the wait. Without the wait, the lead cannot tell the run from a stall.
+
+```sh
+agent-bus wait declare --conversation <C> --request <REQ> --on external --ref run:<REF> --reason <T> --deadline +90m
+agent-bus event report --conversation <C> --ref run:<REF>
+```
+
 ## Inbox and replies
 
 Read pending deliveries, including program deliveries addressed to you while you have access. Acknowledge a consumed message by delivery ID. Begin work requests with `work begin`.

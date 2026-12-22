@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:op.wait.declare.request:1",
+  "title": "wait.declare request body, version 1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "project": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "subject": {
+      "oneOf": [
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_subject"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "request": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/message_id"
+            }
+          },
+          "required": [
+            "request"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "awaited": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_awaited"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "deadline": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "schema_version",
+    "project",
+    "subject",
+    "awaited",
+    "reason",
+    "deadline"
+  ],
+  "additionalProperties": false
+}
