@@ -92,13 +92,13 @@
     },
     {
       "criterion_id": "FR-009",
-      "description": "Verify FR-009 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "Session status, the session view and the roster expose the away state with its since and held-until timestamps to the lead or operator.",
+      "proof_type": "vector",
+      "evidence": "lx-away and roster-away passed in run1/vectorgate-slice1.txt:227,311. roster-away-seated passed in run1/vectorgate-slice4.txt:73. Implementation: internal/membership/sessions.go:170,426, internal/membership/presence.go:100 and internal/roster/roster.go:121,165,185.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:59:03.992735+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. The vectors check both timestamps on the recorded away session and on lead and operator roster entries, including a seated worker beside a live peer. Before the lapse is recorded, peer session status can still show the stored live state while the roster already shows away."
     },
     {
       "criterion_id": "FR-010",
