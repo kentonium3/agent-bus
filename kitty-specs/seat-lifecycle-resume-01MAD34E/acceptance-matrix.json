@@ -112,13 +112,15 @@
     },
     {
       "criterion_id": "FR-011",
-      "description": "Verify FR-011 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "Wake continues after an away return without another prompt and uses same-session continuity from gone or resumable retirement.",
+      "proof_type": "code_review",
+      "evidence": "TestAwayReturnHeartbeatSendsNoJoin, TestAttendedRejoinsKeepOnePrompt and TestLaunchRestartRetriesOrdinaryContinuityAfterExpiredLease belong to the cached passing wake package at run1/go-test-full.txt:48. The restart test supplies the reconnect hint at internal/wake/launch_attach_test.go:454. Implementation: internal/cli/launch_child.go:115, internal/wake/supervisor.go:131\u2013149,161, internal/membership/seat_join.go:82,181 and internal/membership/expiry.go:277.",
+      "pass_fail": "deferred",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:59:08.146672+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. The heartbeat tests cover the running wake process. If only wake restarts on an existing bound launch after an eligible rule retirement, it retries with the original launch ID; the server supplies the required reconnect hint only for gone sessions, so wake exits with state_conflict.",
+      "deferral_reason": "Wake-only restart on a bound launch after an eligible rule retirement retries the original launch id with no reconnect hint and exits state_conflict (static finding; confirm red first). Fixed in the post-merge fix pass before the PR; the post-merge xhigh review re-verifies this FR.",
+      "deferral_follow_up": "lead ruling m-cxi9m3pa8gvpsj6izrggy80gnk: fixed in the post-merge fix pass before the PR"
     },
     {
       "criterion_id": "FR-012",
