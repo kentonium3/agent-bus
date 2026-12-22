@@ -49,7 +49,7 @@ stateDiagram-v2
 ## Invariants
 
 - A saved session always wins over the record.
-- The deadline for a join intent only moves earlier once it is saved, including when the wait moves from one record to another.
+- The deadline for a join intent only moves earlier once it is saved, including when the wait moves from one record to another. Exception: a wait for a different intent replaces the file (spec, Limits).
 - The wait file exists until no unfinished acknowledgement remains for its intent; `attach` sets `waiting` to false right after taking the conversation lock.
 - `attach` never writes to the journal and never sends an acknowledgement.
 - At most one notification per record in one `attach` process.

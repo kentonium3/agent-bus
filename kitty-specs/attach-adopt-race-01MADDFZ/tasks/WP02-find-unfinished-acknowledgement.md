@@ -9,6 +9,9 @@ requirement_refs:
 planning_base_branch: feat/attach-adopt-race
 merge_target_branch: feat/attach-adopt-race
 branch_strategy: Planning artifacts for this mission were generated on feat/attach-adopt-race. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/attach-adopt-race unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-attach-adopt-race-01MADDFZ
+base_commit: 6095bd0d785eb636237d54fc31a8a04775c2b267
+created_at: '2026-12-22T03:28:54.074772+00:00'
 subtasks:
 - T006
 - T007
@@ -137,7 +140,7 @@ go vet ./... && GOOS=windows go vet ./internal/platform/ ./internal/cli/ && gofm
 The lead requires these four points first in every review (plan, "Review brief"):
 
 1. A reply that names a different, already joined intent: `attach` waits on that intent only when this machine holds both its pending join and its unfinished acknowledgement.
-2. The saved deadline is kept until no unfinished acknowledgement remains for its join intent, so a restart after an expiry expires at once and never starts a second wait.
+2. The saved deadline is kept until no unfinished acknowledgement remains for its join intent, unless a wait for a different intent replaces the file (spec, Limits). So a restart after an expiry expires at once and never starts a second wait.
 3. A saved deadline only moves earlier, even when a restart learns a later real one.
 4. The wait belongs to the join intent. If record B replaces A and then finishes without a session, A keeps the deadline already saved.
 
