@@ -2,7 +2,12 @@ package storage
 
 import (
 	"bytes"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"go/types"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,12 +52,12 @@ func TestDisableSyncForTestsAffectsLaterOpens(t *testing.T) {
 		t.Fatal("Open after the hook: NoSync = false, want true")
 	}
 	mustOK(t, opened.Close())
-	pinned, err := openBolt(filepath.Join(root, storeFile), openTimeout, os.OpenFile, true)
+	readOnly, err := openBolt(filepath.Join(root, storeFile), openTimeout, os.OpenFile, true)
 	mustOK(t, err)
-	if !pinned.db.NoSync {
+	if !readOnly.db.NoSync {
 		t.Fatal("openBolt after the hook: NoSync = false, want true")
 	}
-	mustOK(t, pinned.Close())
+	mustOK(t, readOnly.Close())
 
 	syncDisabled.Store(false)
 	again, err := Open(root, nil, Options{})
@@ -64,7 +69,9 @@ func TestDisableSyncForTestsAffectsLaterOpens(t *testing.T) {
 }
 
 // TestSyncHookCallers is a regression check, not a proof: it pins every file
-// in the module that names the hook or its flag (agent-bus#245).
+// in the module that names the hook or its flag, every use of the flag in
+// bolt.go, and the single Windows-guarded call in the internal/api TestMain
+// (agent-bus#245).
 func TestSyncHookCallers(t *testing.T) {
 	allowed := map[string]bool{
 		"internal/storage/bolt.go":             true,
@@ -108,14 +115,65 @@ func TestSyncHookCallers(t *testing.T) {
 	})
 	mustOK(t, err)
 	if !seen["internal/api/main_test.go"] {
-		t.Error("internal/api/main_test.go no longer calls the hook; update the allowlist")
+		t.Error("internal/api/main_test.go no longer names the hook; update the allowlist")
 	}
-	src, err := os.ReadFile("bolt.go")
+	flagUses := map[string]int{}
+	walkInFuncs(t, "bolt.go", func(fn string, n ast.Node) {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			if x, ok := n.X.(*ast.Ident); ok && x.Name == "syncDisabled" {
+				flagUses[fn+": "+n.Sel.Name]++
+			}
+		case *ast.Ident:
+			if n.Name == "syncDisabled" {
+				flagUses["ident"]++
+			}
+		}
+	})
+	want := map[string]int{"DisableSyncForTests: Store": 1, "openBolt: Load": 1, "ident": 3}
+	if !maps.Equal(flagUses, want) {
+		t.Errorf("bolt.go uses of syncDisabled = %v, want %v (declaration, the hook's Store, openBolt's Load)", flagUses, want)
+	}
+	calls := 0
+	walkInFuncs(t, filepath.Join("..", "api", "main_test.go"), func(fn string, n ast.Node) {
+		ifStmt, ok := n.(*ast.IfStmt)
+		if !ok || fn != "TestMain" || types.ExprString(ifStmt.Cond) != `runtime.GOOS == "windows"` {
+			return
+		}
+		ast.Inspect(ifStmt.Body, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok && types.ExprString(call.Fun) == "storage.DisableSyncForTests" {
+				calls++
+			}
+			return true
+		})
+	})
+	var total int
+	walkInFuncs(t, filepath.Join("..", "api", "main_test.go"), func(_ string, n ast.Node) {
+		if call, ok := n.(*ast.CallExpr); ok && strings.HasSuffix(types.ExprString(call.Fun), "DisableSyncForTests") {
+			total++
+		}
+	})
+	if calls != 1 || total != 1 {
+		t.Errorf("internal/api/main_test.go calls the hook %d times, %d of them in TestMain under runtime.GOOS == \"windows\"; want exactly one, guarded", total, calls)
+	}
+}
+
+// walkInFuncs visits every node of a Go file with the name of the enclosing
+// top-level function, or "" outside one.
+func walkInFuncs(t *testing.T, path string, visit func(fn string, n ast.Node)) {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
 	mustOK(t, err)
-	if n := bytes.Count(src, []byte("syncDisabled.Store(")); n != 1 {
-		t.Errorf("bolt.go sets syncDisabled %d times, want 1 (inside the hook)", n)
-	}
-	if n := bytes.Count(src, []byte("DisableSyncForTests(")); n != 1 {
-		t.Errorf("bolt.go names DisableSyncForTests( %d times, want 1 (its declaration)", n)
+	for _, decl := range file.Decls {
+		fn := ""
+		if f, ok := decl.(*ast.FuncDecl); ok {
+			fn = f.Name.Name
+		}
+		ast.Inspect(decl, func(n ast.Node) bool {
+			if n != nil {
+				visit(fn, n)
+			}
+			return true
+		})
 	}
 }
