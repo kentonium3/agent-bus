@@ -297,7 +297,8 @@
         "Round 1: Codex gpt-6.2-astra (high) REJECT (1 blocker: seated launch path rotates beside another role's away holder; 5 should-fix; 1 note); reviewer-renata on Claude Opus 5.5 APPROVE (1 should-fix, 6 notes). Orchestrator takes the blocker and the should-fixes and sets the holder rule.",
         "- 2026-12-22T09:43:47Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1839833 – Round 2 (b37fa998): one holder rule conversationHeld (resume.go:90) used by resumeDecision, fresh join and conversationFree; boundJoinBody runs the decision before the launch dispatch, covering the seated path with seat_join.go/seat_start.go untouched; occupiedSlotsAt by effective state (choices.go); enroll returns the original fresh_conversation refusal; stale-join fallback restores the workspace and journals the body; contract prose (surfaces.md :814 holder rule, :937, cli.json:1150, contract-tests.md:315, state-machines.md:113); validate_test isolates the code check; join.go:601 comment plus re-put assertion; remove and RetireAgentSessions advance first (WP07 blocker 1). Out-of-map: choices.go, presence.go, surfaces.md, state-machines.md, freeze.md D109, cli.json, contract-tests.md, freeze-rows and frozen-superseded pins, buildgate caps (membership 6049, cli 8158). Away departure gives no HoldReturn, as WP04's approved test expects.",
         "Round 2 ready: b37fa998",
-        "Round 2 confirmation: Codex gpt-6.2-astra (high) REJECT on 2 items (gone-holder scope divergence; removal preview vs confirm at held_until). Lead (m-044sicuyqzr5vi2w98iblismof): one narrow pass on items 1, 2 and surfaces.md:1041, then a Codex confirmation of those only."
+        "Round 2 confirmation: Codex gpt-6.2-astra (high) REJECT on 2 items (gone-holder scope divergence; removal preview vs confirm at held_until). Lead (m-044sicuyqzr5vi2w98iblismof): one narrow pass on items 1, 2 and surfaces.md:1041, then a Codex confirmation of those only.",
+        "- 2026-12-22T10:21:07Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3602783 – Narrow pass (fba30dae, lead ruling m-044sicuyqzr5vi2w98iblismof): continuity join passes no scope, fresh join and the mint guard pass the destination scope (join.go:226, acknowledge.go:192); removal preview lists no claims when the judge projects gone (remove.go:80-95); surfaces.md:1041 holder rule. Membership cap 6056. Implementer reported a suspected, unreproduced wrong-holder sequence (index keyed per scope, re-put replaced by a resume beside a gone same-scope successor, limit >= 2); sent to the lead."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -311,11 +312,11 @@
       "shell_pid": 3602783,
       "shell_pid_created_at": "1797932894.85",
       "subtasks": {
-        "T033": "planned",
-        "T034": "planned",
-        "T035": "planned",
-        "T036": "planned",
-        "T037": "planned"
+        "T033": "done",
+        "T034": "done",
+        "T035": "done",
+        "T036": "done",
+        "T037": "done"
       }
     },
     "WP09": {
