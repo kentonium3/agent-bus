@@ -183,14 +183,14 @@ func (l *Local) predecessor(ref string) string {
 	return filepath.Join(l.stateDir, platform.AttemptLocksDir, ref+".base")
 }
 
-func (l *Local) settle(ref string, dropPending, discard bool) error {
+func (l *Local) settle(ref string, dropPending bool) error {
 	if err := unlinkAttempt(l.attemptFile(ref)); err != nil {
 		return unsafeLocation("attempts")
 	}
 	if dropPending {
 		if err := l.mutateBearers(func(st *bearerStore) (bool, error) {
 			p := st.pending(ref)
-			return p != nil && (discard || p.Intent == nil) && st.dropPending(ref), nil
+			return p != nil && p.Intent == nil && st.dropPending(ref), nil
 		}); err != nil {
 			return err
 		}
@@ -453,7 +453,7 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 	published("recorded")
 	if a.Operation == "governance.acknowledge" {
 		if err := run.retainAcknowledgement(); err != nil {
-			return Reply{}, errors.Join(err, c.local.settle(a.Ref, false, false))
+			return Reply{}, errors.Join(err, c.local.settle(a.Ref, false))
 		}
 	}
 	reply, used := run.dispatch(ctx, false)
@@ -520,7 +520,6 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 	if err := run.client.local.settle(
 		a.Ref,
 		reply.Status != "ok" || run.recoveredJoin || a.Operation == "governance.acknowledge" && a.Scope.Session == nil,
-		run.recoveredJoin,
 	); err != nil && reply.Status == "ok" {
 		// The result is saved. If the record is gone, only clean-up failed: the
 		// reply names no attempt, and a later sweep drops the pending entry.

@@ -89,10 +89,12 @@ func (c *Client) replayThen(
 		return Reply{}, err
 	}
 	if discard {
-		err := c.local.settle(ref, true, true)
+		if _, err := c.discardAttempt(&a); err != nil {
+			return Reply{}, err
+		}
 		return resultReply(a.Operation, contract.Result{Code: contract.CodeOK, Data: map[string]any{
 			"attempt": ref, "effects": []map[string]string{{"kind": "attempt", "target": ref, "result": "applied"}},
-		}}), err
+		}}), nil
 	}
 
 	// A hosted seat replay uses the same receipt and launch fences as start.
@@ -192,6 +194,38 @@ func (c *Client) replayThen(
 		err = then(reply)
 	}
 	return reply, err
+}
+
+// discardAttempt gives up an attempt in the fixed order of AD-10. The caller
+// holds the attempt lock. A failure before the record is deleted returns an
+// error, and the same call can be made again. It reports whether the record
+// was marked: a marked record is never sent.
+func (c *Client) discardAttempt(a *attemptRecord) (marked bool, err error) {
+	l := c.local
+	// 1. Confirm the store, so that a credential it already holds isn't lost
+	// once the record no longer recovers it.
+	if err := l.withBearersLocked(func(*bearerStore) (bool, error) { return false, nil }); err != nil {
+		return false, err
+	}
+	// 2. Mark the record.
+	if err := c.writeRecord(a, "discarded"); err != nil {
+		return false, err
+	}
+	// 3. Drop the pending entry.
+	if err := l.mutateBearers(func(st *bearerStore) (bool, error) { return st.dropPending(a.Ref), nil }); err != nil {
+		return true, err
+	}
+	// 4. Delete the record. If only the confirmation fails, a record that
+	// reappears is already marked.
+	path := l.attemptFile(a.Ref)
+	if unlinkAttempt(path) != nil {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+			return true, unsafeLocation("attempts")
+		}
+	}
+	_ = os.Remove(l.predecessor(a.Ref))
+	published("settled")
+	return true, nil
 }
 
 func (run *writeRun) verifyAttachIntent(ctx context.Context, reply Reply) Reply {

@@ -162,7 +162,7 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 					return Reply{}, err
 				}
 			}
-			if err := c.local.settle(ref, false, false); err != nil {
+			if err := c.local.settle(ref, false); err != nil {
 				return Reply{}, err
 			}
 			if proofFile != "" && unlinkAttempt(proofFile) != nil {

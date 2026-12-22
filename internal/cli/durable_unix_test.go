@@ -190,7 +190,7 @@ func TestAttemptUnlinkSyncsBeforeDroppingSecret(t *testing.T) {
 		return syncDirectory(dir)
 	}
 	t.Cleanup(func() { syncAttemptDirectory = syncDirectory })
-	if err := f.local.settle(a.Ref, true, false); err == nil {
+	if err := f.local.settle(a.Ref, true); err == nil {
 		t.Error("settlement succeeded without a durable unlink")
 	}
 	if err := f.local.mutateBearers(func(*bearerStore) (bool, error) { return true, nil }); err != nil {
@@ -201,7 +201,7 @@ func TestAttemptUnlinkSyncsBeforeDroppingSecret(t *testing.T) {
 		t.Fatal("secret was dropped before the unlink was durable")
 	}
 	syncAttemptDirectory = syncDirectory
-	if err := f.local.settle(a.Ref, true, false); err != nil {
+	if err := f.local.settle(a.Ref, true); err != nil {
 		t.Fatal(err)
 	}
 	st, err = f.local.loadBearers()

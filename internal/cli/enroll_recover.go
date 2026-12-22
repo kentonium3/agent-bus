@@ -72,7 +72,7 @@ func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string) 
 		if earlier, _ := c.acknowledgementOwner(newest); earlier {
 			return nil
 		}
-		return c.local.settle(newest.Ref, false, false)
+		return c.local.settle(newest.Ref, false)
 	})
 	if err == errAttemptGone {
 		// Another caller settled the attempt while this one waited for its lock, so
