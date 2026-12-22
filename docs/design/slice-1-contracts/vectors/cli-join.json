@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite": "cli-join",
-  "title": "Join from the command line: verbatim menu commands and the launch-id seam",
+  "title": "Join from the command line: verbatim menu commands, the launch-id seam and enrolment that keeps the requested role",
   "surface": "cli",
   "setup": "team_cli",
   "vectors": [
@@ -128,6 +128,26 @@
                     "label": "Wait to be assigned",
                     "command": null,
                     "approver": "agent"
+                  }
+                ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for reviewer in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
                   }
                 ],
                 "policy": null,
@@ -291,6 +311,424 @@
             }
           },
           "note": "The CLI sends `launch_id` without `launch_proof`, so the server's `unsupported` refusal reaches the caller unchanged (exit 2), as required by the CLI contract in surfaces.md (R2-5)."
+        }
+      ]
+    },
+    {
+      "id": "cli-enroll-keeps-requested-role",
+      "title": "Enrolment for a full role stays at the role choice and its next command keeps the role",
+      "cites": [
+        "SM-join",
+        "d6-foundations-01MAD2JM FR-006",
+        "d6-foundations-01MAD2JM FR-009"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0307",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker3",
+              "conversation": null,
+              "include": [
+                "base"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "example-conv-worker-enroll",
+              "--role",
+              "lead",
+              "--json"
+            ]
+          },
+          "label": "asked",
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "conversation_ref": "example-conv-worker-enroll",
+                "boundary": "role",
+                "actor": "agent",
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null
+                },
+                "session": null,
+                "choices": [
+                  {
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
+                "waited_seconds": 0,
+                "next_command": "agent-bus enroll advance --conversation example-conv-worker-enroll --role lead"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/intent/id": "asked.intent"
+            }
+          },
+          "note": "Lead is full, so nothing is joined. The full role is limited to the requested role, no choice starts a join in another role, the waiting choice is kept, and next_command repeats the requested role (AD-8, AD-9)."
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "example-conv-worker-enroll",
+              "--role",
+              "lead",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "conversation_ref": "example-conv-worker-enroll",
+                "boundary": "role",
+                "actor": "agent",
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null
+                },
+                "session": null,
+                "choices": [
+                  {
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
+                "waited_seconds": 0,
+                "next_command": "agent-bus enroll advance --conversation example-conv-worker-enroll --role lead"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/intent/id": "asked.intent"
+            }
+          },
+          "note": "The argv is the next_command pinned by the step before. It still asks for lead: the same menu intent, no worker join."
+        }
+      ]
+    },
+    {
+      "id": "cli-enroll-scope-conflict",
+      "title": "Asking for another role while a join is pending refuses with two choices and no command",
+      "cites": [
+        "SM-join",
+        "d6-foundations-01MAD2JM FR-009"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker3",
+            "method": "POST",
+            "path": "/v1/identity/register",
+            "auth": {
+              "bearer": "reg.bearer"
+            },
+            "idempotency_key": "example-key-auto-0307",
+            "body": {
+              "schema_version": 1,
+              "bearer_sha256": "000000000000000000000000000000000000000000000000000000000000002a",
+              "machine": "example-machine-worker3",
+              "provider": "claude_code",
+              "model": "example-model",
+              "capabilities_declared": []
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.identity.register.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker3.base_bearer"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.identity.register.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "identity.register",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "agent": {
+                  "id": "a-example0000000000000000043",
+                  "machine": "example-machine-worker3",
+                  "provider": "claude_code",
+                  "model": "example-model",
+                  "capabilities_declared": [],
+                  "registered_at": "2000-01-01T00:00:00.000Z"
+                },
+                "base": {
+                  "id": "c-example0000000000000000044",
+                  "audience": {
+                    "origin": "https://bus.example.test:8443",
+                    "hat": "example-hat"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/agent/registered_at"
+            ],
+            "bind": {
+              "/data/agent/id": "worker3.agent",
+              "/data/base/id": "worker3.base"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "worker3",
+              "conversation": null,
+              "include": [
+                "base"
+              ]
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "example-conv-worker-conflict",
+              "--role",
+              "worker",
+              "--json"
+            ]
+          },
+          "label": "pending",
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "conversation_ref": "example-conv-worker-conflict",
+                "boundary": "acknowledgement",
+                "actor": "agent",
+                "intent": {
+                  "id": "j-example0000000000000000086",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "worker"
+                  }
+                },
+                "session": null,
+                "choices": [
+                  {
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus enroll advance --conversation example-conv-worker-conflict --role worker --digest 0000000000000000000000000000000000000000000000000000000000000010",
+                    "approver": "agent"
+                  }
+                ],
+                "instructions": {
+                  "project": "example-project",
+                  "role": "worker",
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000010",
+                  "quoted": "agent-bus: your instructions as worker in example-project are quoted below, one \"> \" prefix per line.\n> Example worker instructions.\n\n(end of instructions)"
+                },
+                "waited_seconds": 0,
+                "next_command": "agent-bus enroll advance --conversation example-conv-worker-conflict --role worker --digest 0000000000000000000000000000000000000000000000000000000000000010"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/intent/id": "pending.intent"
+            },
+            "vars": {
+              "/data/instructions/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus enroll advance --conversation example-conv-worker-conflict --role worker --digest {worker.digest}",
+              "/data/next_command": "agent-bus enroll advance --conversation example-conv-worker-conflict --role worker --digest {worker.digest}"
+            }
+          },
+          "note": "The acknowledgement command repeats the requested role beside --digest, as every command handed for a join does."
+        },
+        {
+          "cli": {
+            "actor": "worker3",
+            "argv": [
+              "agent-bus",
+              "enroll",
+              "advance",
+              "--conversation",
+              "example-conv-worker-conflict",
+              "--role",
+              "lead",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.enroll.advance.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "enroll.advance",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": {
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Continue the pending join of example-project as worker",
+                    "command": "agent-bus enroll advance --conversation example-conv-worker-conflict --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Cancel the pending join of example-project as worker",
+                    "command": "agent-bus session cancel --intent j-example0000000000000000086",
+                    "approver": "agent"
+                  }
+                ]
+              },
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/data/choices/1/command": "agent-bus session cancel --intent {pending.intent}"
+            }
+          },
+          "note": "Asking for lead while a worker join is pending sends nothing and gives no single command: continue the named join, or cancel it (R2-3)."
         }
       ]
     }

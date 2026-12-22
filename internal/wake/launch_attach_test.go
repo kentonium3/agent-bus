@@ -380,6 +380,7 @@ func TestOrdinaryAttachReadsHoldAfterAdoptingSeatedSession(t *testing.T) {
 			t.Error("attach did not stop")
 		}
 	}()
+	close(awaitEvent(t, ctx, s.peer.out, "approval state").written)
 	line := awaitEvent(t, ctx, s.peer.out, "adopted attach channel challenge")
 	close(line.written)
 	awaitEvent(t, ctx, holdChecks, "initial seat binding read")

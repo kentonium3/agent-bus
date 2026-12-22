@@ -1,0 +1,207 @@
+{
+  "event_count": 85,
+  "last_event_id": "01MAES605SKA2MS517VXM89CXW",
+  "materialized_at": "2026-12-22T11:46:26.617975+00:00",
+  "mission_number": "27",
+  "mission_slug": "d6-foundations-01MAD2JM",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 5,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01MAES5X06WRDWZ9A3HY3JX59B",
+      "last_transition_at": "2026-12-22T11:46:23.366811+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-21T20:53:11Z – codex – shell_pid=1223752 – Out-of-map edits: signature follow-ons in internal/membership (acknowledge, join, wiring), internal/governance/publish.go and existing tests in api, cli, membership, messaging, roster; measured size limits in internal/buildgate/gates_test.go (+6, +3, +11); wake reminder text in surfaces.md, docs/collaboration.md and docs/concepts.md, which described the removed session.status read.",
+        "39 packages pass outside the sandbox; vet, hygiene and 5 contract validations pass",
+        "F1 fixed; vector gates slice 1 371/371 and slice 4a 34/34",
+        "Review round 2 passed (Claude Fable 5.2 reviewed Codex gpt-6.2-astra's work): F1 fixed; F2 and F4 go to WP05 T024, F3 to the lean audit, F5 rare"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/d6-foundations-01MAD2JM/tasks/WP01-warnings-with-commands/review-cycle-2.md",
+        "reference": "review-cycle://d6-foundations-01MAD2JM/WP01-warnings-with-commands/review-cycle-2.md",
+        "reviewer": "claude::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2784606,
+      "shell_pid_created_at": "1797892155.34",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done",
+        "T007": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 1,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAES5XSZASZKAQ8XDNP5PY44",
+      "last_transition_at": "2026-12-22T11:46:24.191912+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-21T23:59:39Z – claude – shell_pid=2805857 – Out-of-map edits: contract-tests.md index rows; cli-join.json (WP03's) one menu gains full_roles; frozen_fields_test.go exceptions and frozen-vector-ids.txt; slice4b pins regenerated; wake tools.go mirror, golden file and definition count; membership size budget +52 measured; cli slice2_test.go and grammar_test.go; new internal/api/join_menu_acceptance_test.go.",
+        "39 packages pass; vector gates 374/374 and 34/34",
+        "- 2026-12-22T00:47:11Z – claude – shell_pid=491948 – Round 1 fix out-of-map edits: frozen_fields_test.go exception for scoped accepts, golden bundle, membership budget +8 measured, attach_acceptance_test.go and cli join_test.go send scoped offer answers.",
+        "Round 1 findings fixed; gates 374/374 and 34/34",
+        "Review round 2 passed (Codex gpt-6.2-astra, high, read-only, reviewed Claude Fable 5.2's work): WP02-1 to WP02-3 fixed; WP02-4 rare, recorded (a pre-upgrade keyed retry of a scoped decline may omit scope_not_found)"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/d6-foundations-01MAD2JM/tasks/WP02-server-join-menu/review-cycle-2.md",
+        "reference": "review-cycle://d6-foundations-01MAD2JM/WP02-server-join-menu/review-cycle-2.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1429889,
+      "shell_pid_created_at": "1797900428.01",
+      "subtasks": {
+        "T008": "done",
+        "T009": "done",
+        "T010": "done",
+        "T011": "done",
+        "T012": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 6,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAES5YJ6WGY41R6W0C7JYCS8",
+      "last_transition_at": "2026-12-22T11:46:24.966578+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-22T02:15:56Z – claude – shell_pid=1498491 – WP03 implemented in f36f4ef6 by Claude Fable 5.2 (orchestrator Claude Opus 5.5 committed and verified).\n\nOut-of-map files: internal/contract/refusal.go and envelope.go (contract.Warning gains optional Message so a relayed warning keeps its received text); internal/buildgate/gates_test.go (contract budget 1400->1405, cli 8065->8290); docs/design/slice-1-contracts/contract-tests.md (index rows for two new vectors); internal/contracttest/gates/testdata/frozen-vector-ids.txt (two new IDs). enroll_recover.go and attempts.go unchanged; bearers.json shape unchanged.\n\nOrchestrator checks after the last edit: go vet ok; go test 39 packages ok (with default temp dir; a group-writable GOTMPDIR makes cmd/agent-bus and internal/install refuse paths, which is correct behaviour); hygiene 0; contract-test validate slices 1,4,4a,5,6 0 errors; vector gates on a binary built after the last source edit: slice 1 376/376, slice 4a 34/34, 0 gaps.\n\nImplementer's open points for review: cancel drops the cancelled candidate's intent entries (the cancelled intent plus the menu it answered), slightly more than R2-4's wording; some unit tests written with the code and checked by revert; the enrol vector uses a literal argv equal to the pinned next_command since the harness expands only session join and project configure; unsafe_location role enroll-request is outside refusal_data's role enum (same pre-existing gap as policy and channel).",
+        "- 2026-12-22T03:19:34Z – claude – shell_pid=2869124 – WP03 review round 1 fixes in 54b61da2 (Claude Fable 5.2). Codex findings 1-5 fixed, 6, 8, 9, 10, 11 folded, 7 declined as a known limitation (\"A rewrite of the remembered request file by its owning account is not detected; that account already controls bearers.json\").\n\nOut-of-map files: docs/design/slice-1-contracts/schemas/common.schema.json (enroll-request in refusal_data role enum); internal/wake/testdata/tool-schema-bundles.json (mechanical, 13 MCP tool output schemas bundle refusal_data); internal/cli/attempts.go (mark the remembered request before session.cancel); internal/buildgate/gates_test.go (cli budget 8290->8421).\n\nOrchestrator checks after the last edit: go vet ok; go test 39 packages ok; hygiene 0; validations slices 1,4,4a,5,6 0 errors; vector gates on a binary built 21:43:06 after the last edit 21:40:34: slice 1 376/376, slice 4a 34/34, 0 gaps. enroll_recover.go unchanged.\n\nKnown limitations recorded by the implementer (rare, no defence): a crash between recording a cancel attempt and marking the request leaves the file after a later verified replay; a failed unlink after a verified cancel leaves a marked file a later bare enrolment still reads; a first enrol run naming a role while the intent is already at an offer does not record that role; session leave still fails its outcome on a removal error. Finding 9 has a code fix and no test (rare, needs a concurrent scope change).",
+        "- 2026-12-22T04:10:34Z – claude – shell_pid=3775756 – WP03 round 3 (lead decision m-48rq5tck3slt1s8eai48u1epvf after the two-round cap) in the commit after 54b61da2, by Claude Fable 5.2. Fixed 3a, 5a, 5b, each with a test seen failing first (5b via a temporary unlocked shim). Folded notes 1, 3b, 4 (no tests for 1 and 4). Known limitation 10: \"If the removal after a verified cancel fails, the scope stays readable and a later bare enrolment can select it.\"\n\nImplementer decisions for review: (1) the scope-matched removal also runs where a reply shows the join cancelled, since the cancel replay carries no conversation; (2) 3b fixed in the enroll.go local check, not by dropping the offer cache, which join_test pins; (3) \"scope equals\" read as \"does not conflict\".\n\nOut-of-map: internal/cli/attempts.go back to pre-WP03; internal/api/attach_acceptance_test.go one line (interceptor sees /v1/session/cancel); buildgate cli budget 8421->8419.\n\nOrchestrator checks after the last edit: go vet ok; go test 39 ok; hygiene 0; validations 0 errors; vector gates on a binary built 22:34:12 after the last edit 22:31:50: 376/376 and 34/34, 0 gaps. enroll_recover.go unchanged.",
+        "- 2026-12-22T05:01:47Z – claude – shell_pid=586561 – WP03 final round (lead decision m-fz97oeubtaseadmoygdtk8sk0m) by Claude Fable 5.2. Points 1-4 applied, each open path with a test seen failing first ending in \"never joined as worker\" (stale-save test stops before a final bare call; see note 2). Known limitations R3-3, R3-4, 10 and the fallback rule are in the enroll.advance.response and enroll-request schema descriptions; WP05 carries them into surfaces.md and the skill text.\n\nImplementer notes for review: (1) test h now allows one pinned read before the continue/cancel refusal; (2) after a verified cancel no intent is known locally, so a bare call is a first call and keeps the worker default; (3) when the named role conflicts with an ordinary pending join, it is saved only once the read shows an offer; (4) \"known intent\" means an intent ID saved locally; (5) at an attach-created intent the first bare enrol now asks for the role.\n\nOut-of-map: contract-tests.md (cli-enroll-scope-conflict row wording), buildgate cli budget 8419->8446.\n\nOrchestrator checks after the last edit: vet ok; go test 39 ok; hygiene 0; validations 0 errors; vector gates on a binary built 23:25:28 after the last edit 23:23:06: 376/376, 34/34, 0 gaps; enroll_recover.go unchanged.",
+        "- 2026-12-22T05:48:30Z – claude – shell_pid=1417276 – WP03 final round, fixes after review 1 (Codex REJECT, renata APPROVE), by Claude Fable 5.2. R4-1+N1: a cleared named request leaves an owner-only marker file (project and role null) that counts as a started join, so later role-less calls ask; removed on completed join and leave. R4-2: a conflicting requested scope reads the intent before recovery can replay a saved acknowledgement (enroll.go; enroll_recover.go untouched). R4-4 one line. Tests for R4-1 (returned retry and typed bare call) and R4-2 seen failing first.\n\nNotes: on cancel the scope is removed but the file stays as a scope-less marker (lead's \"removed on cancel\" condition now reads \"its scope removed\"); any well-formed request file counts as known; a marker keeps a project-only request from being saved; a failed marker write leaves the cancelled scope readable (limitation, replaces 10).\n\nOut-of-map: internal/api/attach_acceptance_test.go (unreceived hook), buildgate cli budget 8446->8466.\n\nOrchestrator checks after the last edit: vet ok; go test 39 ok; hygiene 0; validations 0 errors; vector gates on a binary built 00:12:18 after the last edit 00:09:54: 376/376, 34/34, 0 gaps; enroll_recover.go unchanged.",
+        "- 2026-12-22T06:40:44Z – claude – shell_pid=2422228 – WP03 option A round (lead ruling m-42g98yyumnst35syip40586fsl; #186 default kept, removal is a separate question for Kent; recorded for D107), by Claude Fable 5.2. Defaulted first call saves {project, worker} and every handed command carries --role worker; acknowledgement command now carries the requested scope for every join and enrollOptions accepts --digest with --project/--role. R5-1: scoped cancel writes the marker with no prior file. R5-2: acknowledgement-only entries no longer scope a join (enroll.go). Tests for R5-1 and R5-2 seen failing first, each ending in runNamingWorker.\n\nChanged vectors: cli-enroll-scope-conflict (cli-join.json, ack command now scoped), cl-enroll-boundary (cli-local.json, defaulted step pins --role worker). Out-of-map: cli-local.json, buildgate cli budget 8466->8480. WP05 doc carry: README:125, shared.md:55, fresh-start.md:103 show --digest alone.\n\nOrchestrator checks after the last edit: vet ok; go test 39 ok; hygiene 0; validations 0 errors; vector gates on a binary built 01:04:18 after the last edit 01:01:20: 376/376, 34/34, 0 gaps; enroll_recover.go unchanged.",
+        "- 2026-12-22T08:04:47Z – claude – shell_pid=3288940 – WP03 final guard (lead ruling m-o0r0prfx47e0d6ihvu2y8nwh4m: one central invariant, one review, then approved with remaining findings as known limitations; no further rounds), by Claude Fable 5.2. named_role field in the request file, recorded by enroll advance --role even at a conflict and kept in the cancel marker. Enforced before recovery in enroll.go, where join acknowledgements are prepared in secrets.go (covers attach's printed command and acknowledge tool; confirm.go only prints and is unchanged), and at attach's first join in internal/wake/supervisor.go (7 lines, WP04 area, granted by the lead). A-1, A-2, A-3 tests seen failing first; attach first-join test checked by disabling the guard.\n\nLimitations: A-3 lost-file variant (file lost after lead named); accepting an offer via session join --choice accept_offer does not update named_role (one extra refusal); session join --role does not record named_role; renata N1 only covered when another role was last named.\n\nOut-of-map: buildgate cli budget 8480->8554; internal/wake/supervisor.go (+7, wake cap unchanged).\n\nOrchestrator checks after the last edit: vet ok; go test 39 ok; hygiene 0; validations 0 errors; on a binary rebuilt by the orchestrator at 02:31 after the last edit 01:54: slice 1 376/376, slice 4a 34/34 twice, 0 gaps. Implementer's first 4a run had one \"server exited before readiness\" on wake-status-worker; not reproduced in three later runs. enroll_recover.go and confirm.go unchanged.",
+        "Approved under the lead's final ruling (m-o0r0prfx47e0d6ihvu2y8nwh4m, 2026-12-22): one final review, then approved with remaining findings as known limitations. Codex gpt-6.2-astra high REJECT (G-1..G-3) and reviewer-renata on Claude Opus 5.5 APPROVE (G-1..G-4), reviewing Claude Fable 5.2's 979d5eaa. G-1 (--attempt replay skips the guard) proposed for the post-merge fix pass. Full record: orchestrator scratchpad wp03-final-review-record.md."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/d6-foundations-01MAD2JM/tasks/WP03-enrol-keeps-requested-role/review-cycle-7.md",
+        "reference": "review-cycle://d6-foundations-01MAD2JM/WP03-enrol-keeps-requested-role/review-cycle-7.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1075474,
+      "shell_pid_created_at": "1797926684.3",
+      "subtasks": {
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done"
+      }
+    },
+    "WP04": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 0,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAES5ZBP3VPF373K0HBNMGYX",
+      "last_transition_at": "2026-12-22T11:46:25.782100+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-22T08:59:36Z – claude – shell_pid=1191420 – WP04 implemented in the commit above by Claude Fable 5.2 (orchestrator Claude Opus 5.5 committed and verified).\nOut-of-map: internal/wake/pin_test.go (old offer text; approval notification now precedes instructions), internal/wake/launch_attach_test.go (one line consuming the approval notification). No budget change (wake 2594 of 2596). enroll_recover.go untouched; WP03's NamedRoleConflict guard not in the diff.\nOrchestrator checks after the last edit: vet ok; go test 39 ok; hygiene 0; validations 0 errors; vector gates on a binary built 03:22:59 after the last edit 03:20:38: 376/376, 34/34, 0 gaps.\nOpen points for review: approval and offer titles are the implementer's wording; a provider that never reads now stalls approval polling (as menus already did); continuity-rejoin approval path unchanged; surfaces.md text updated in WP05.",
+        "Approved. Codex gpt-6.2-astra high, read-only, 2026-12-22, reviewing Claude Fable 5.2's 6ddeb52f: APPROVE with notes. W04-2 (all-full title says 'choose a role') and W04-3 (parity fixtures should use the server's choice_required refusal for pinned offer/workspace polls; old offer fixture unscoped) fold into the post-merge fix pass. W04-1 (a provider that never reads stalls approval polling and can hold the lock past the intent deadline) and W04-4 (rare fixture ordering in launch_attach_test) are known limitations. Codex's sandbox could not run Go; the passing suite and gates are the orchestrator's."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/d6-foundations-01MAD2JM/tasks/WP04-complete-wake-menu/review-cycle-1.md",
+        "reference": "review-cycle://d6-foundations-01MAD2JM/WP04-complete-wake-menu/review-cycle-1.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2640817,
+      "shell_pid_created_at": "1797929973.75",
+      "subtasks": {
+        "T020": "done",
+        "T021": "done",
+        "T022": "done",
+        "T023": "done"
+      }
+    },
+    "WP05": {
+      "actor": "merge",
+      "agent": "codex::reviewer-renata",
+      "agent_profile": "reviewer-renata",
+      "agent_profile_version": "1.0",
+      "force_count": 2,
+      "implementer_of_record": "claude",
+      "lane": "done",
+      "last_event_id": "01MAES605SKA2MS517VXM89CXW",
+      "last_transition_at": "2026-12-22T11:46:26.617975+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-22T10:10:14Z – claude – shell_pid=2709954 – WP05 implemented by Claude Fable 5.2 (orchestrator Claude Opus 5.5 committed and verified). D107 appended last in \"Phase-5 contract changes (slice-2)\" after D104; the row gate accepted the order; only the D107 pin added.\nOut-of-map: README.md (scoped --digest and attach-first wording; line ~144 no longer says to pass a new scope), docs/design/fresh-start.md (step 8 scoped --digest), docs/design/state-machines.md (~128 one warning per stale scope with command; WP01 F4).\nQuickstart record: orchestrator scratchpad wp05-quickstart.md, 39/39 on a throwaway root, Linux x86_64, no step skipped.\nOrchestrator checks after the last edit: vet ok; go test 39 ok; hygiene 0; validations 0 errors; vector gates on a binary built 04:32:52 after the last edit 04:23:50: 376/376, 34/34, 0 gaps.\nOpen points: limit 0 is refused by governance plan, so left out of the contract; G-1 and W04-2 text to be updated in the post-merge fix pass.",
+        "- 2026-12-22T10:55:16Z – claude – shell_pid=90225 – WP05 round 2 text fixes (items 1-10 of the round-1 feedback) by Claude Fable 5.2; no Go change. D107 pin regenerated (one line). Orchestrator checks after the last edit: vet ok; go test 39 ok; hygiene 0; validations 0 errors; gates 376/376 and 34/34 on a binary built after the last edit. Quickstart not rerun (text only).",
+        "- 2026-12-22T11:41:47Z – claude – shell_pid=919187 – WP05 round 3 text fixes (R1-1, R2-1 and six notes from review round 2; lead ruling m-d5kypu9nzqoeaxiv9nkirwezgq) by Claude Fable 5.2; no Go change. Filed agent-bus#303 for the pre-existing only-open-project selection; the skill cites it. D107 pin regenerated (one line). Orchestrator checks after the last edit: vet ok; go test 39 ok; hygiene 0; validations 0 errors; gates 376/376 and 34/34.",
+        "Approved on final re-review by Codex gpt-6.2-astra (high, read-only) at 7516c992, per lead ruling m-d5kypu9nzqoeaxiv9nkirwezgq. Rounds: 5499a1f9 REJECT, 8db0d985 REJECT (cap; lead allowed one text round), 7516c992 APPROVE. Implementer Claude Fable 5.2. Four NOTEs (R2-2 save-timing summary, R3-1 To cell/state_conflict row, R3-2 skill unscoped-menu condition, R3-3 rollout count) carried to the post-merge fix pass. #303 filed for pre-existing project auto-selection."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/d6-foundations-01MAD2JM/tasks/WP05-contract-text-skill-acceptance/review-cycle-3.md",
+        "reference": "review-cycle://d6-foundations-01MAD2JM/WP05-contract-text-skill-acceptance/review-cycle-3.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 2122708,
+      "shell_pid_created_at": "1797939704.02",
+      "subtasks": {
+        "T024": "done",
+        "T025": "done",
+        "T026": "done",
+        "T027": "done",
+        "T028": "done"
+      }
+    }
+  }
+}

@@ -232,6 +232,9 @@ func TestAttachPinsThroughApprovalChanges(t *testing.T) {
 			mu.Lock()
 			approved = true
 			mu.Unlock()
+			if waitingShown := p.next(); !strings.Contains(waitingShown.Params.Content, "--approve-intent "+intentID) {
+				t.Fatal("attach did not show the approval state first")
+			}
 			shown := p.next()
 			nonce, _ := shown.Params.Meta["channel_nonce"].(string)
 			if shown.Params.Meta["intent"] != intentID || shown.Params.Meta["digest"] != digest || nonce == "" {
@@ -268,7 +271,7 @@ func TestAttachNotifiesReofferAfterAcceptance(t *testing.T) {
 	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
 	const accept = choiceCommand + " --choice accept_offer"
-	const menu = "agent-bus: accept or decline the offer.\n" + accept
+	const menu = "agent-bus: accept or decline the offer of worker in example.\n1. Accept the offer (agent)\n" + accept
 	offer := []object{{"number": 1, "label": "Accept the offer", "command": accept, "approver": "agent"}}
 	policy := object{"digest": digest, "policy": object{"project": "example", "expiry": policyFixture(1, 2),
 		"role": object{"role": "worker", "instructions": instructionsText}}}

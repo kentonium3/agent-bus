@@ -1127,6 +1127,17 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "intent": {
                   "id": "j-example0000000000000000022",
                   "state": "available",
@@ -1270,13 +1281,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -1292,8 +1303,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent} --choice decline_offer"
             }
           }
         },
@@ -1312,7 +1323,9 @@
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "workspace_ref": "example-workspace-worker",
               "choice": "accept_offer",
-              "from_intent": "j-example0000000000000000022"
+              "from_intent": "j-example0000000000000000022",
+              "project": "example-project",
+              "role": "reviewer"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -2494,6 +2507,17 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "intent": {
                   "id": "j-example0000000000000000022",
                   "state": "available",
@@ -2637,13 +2661,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -2659,8 +2683,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent} --choice decline_offer"
             }
           }
         },
@@ -2679,7 +2703,9 @@
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "workspace_ref": "example-workspace-worker",
               "choice": "accept_offer",
-              "from_intent": "j-example0000000000000000022"
+              "from_intent": "j-example0000000000000000022",
+              "project": "example-project",
+              "role": "reviewer"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -3696,6 +3722,17 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "intent": {
                   "id": "j-example0000000000000000022",
                   "state": "available",
@@ -3839,13 +3876,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -3861,8 +3898,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent} --choice decline_offer"
             }
           }
         },
@@ -3881,7 +3918,9 @@
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "workspace_ref": "example-workspace-worker",
               "choice": "accept_offer",
-              "from_intent": "j-example0000000000000000022"
+              "from_intent": "j-example0000000000000000022",
+              "project": "example-project",
+              "role": "reviewer"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -4608,6 +4647,26 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for reviewer in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "intent": {
                   "id": "j-example0000000000000000022",
                   "state": "available",
@@ -4823,13 +4882,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -4845,8 +4904,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent {worker.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent {worker.intent} --choice decline_offer"
             }
           }
         },
@@ -4865,7 +4924,9 @@
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "workspace_ref": "example-workspace-worker",
               "choice": "accept_offer",
-              "from_intent": "j-example0000000000000000022"
+              "from_intent": "j-example0000000000000000022",
+              "project": "example-project",
+              "role": "lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",

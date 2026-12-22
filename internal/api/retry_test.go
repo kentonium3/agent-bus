@@ -34,7 +34,7 @@ func TestRetryInOneTransaction(t *testing.T) {
 	operation.Handle = func(*op.Call) (contract.Result, error) {
 		handled++
 		data := struct{ Z, A string }{Z: "example", A: "<example>"}
-		return contract.Result{Code: contract.CodeOK, Data: data, Warnings: []contract.Code{contract.WarnKindSynonym}}, nil
+		return contract.Result{Code: contract.CodeOK, Data: data, Warnings: []contract.Warning{{Code: contract.WarnKindSynonym}}}, nil
 	}
 	operation.Replay = func(call *op.Call, saved contract.Result) (contract.Result, error) {
 		replayed++
@@ -44,7 +44,9 @@ func TestRetryInOneTransaction(t *testing.T) {
 		}
 		return saved, nil
 	}
-	operation.Warnings = func(json.RawMessage, any) []contract.Code { return []contract.Code{contract.WarnKindSynonym} }
+	operation.Warnings = func(json.RawMessage, any) []contract.Warning {
+		return []contract.Warning{{Code: contract.WarnKindSynonym}}
+	}
 	other := operation
 	other.Name = "example.reply"
 	store, app := fixture(t, operation, other)

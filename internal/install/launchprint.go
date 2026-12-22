@@ -123,16 +123,16 @@ func launchPrint(ctx context.Context, opts map[string]string, _ io.Reader) (cont
 }
 
 // chooseWorkspace applies the D101 source order. The current directory is never a source.
-func chooseWorkspace(ctx context.Context, local *cli.Local, p wakePublication, explicit string) (string, []contract.Code, error) {
+func chooseWorkspace(ctx context.Context, local *cli.Local, p wakePublication, explicit string) (string, []contract.Warning, error) {
 	workspace, recorded := explicit, p.cfg.Workspace
-	var warnings []contract.Code
+	var warnings []contract.Warning
 	if workspace == "" && !p.fresh {
 		seat, known := busSeatWorkspace(ctx, local, p.ref)
 		switch {
 		case seat != "":
 			workspace = seat
 		case !known && recorded != "":
-			workspace, warnings = recorded, []contract.Code{contract.WarnWorkspaceUnverified}
+			workspace, warnings = recorded, []contract.Warning{{Code: contract.WarnWorkspaceUnverified}}
 		default:
 			workspace = recorded
 		}

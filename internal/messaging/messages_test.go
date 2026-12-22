@@ -363,7 +363,7 @@ func TestSendRoleSynonymAndIntent(t *testing.T) {
 	result := f.ok("message.send", principal(leadID, "send"), body, nil)
 	message := result.Data.(data)["message"].(messageProjection)
 	deliveries := result.Data.(data)["deliveries"].([]map[string]string)
-	warnings := []contract.Code{contract.WarnKindSynonym}
+	warnings := []contract.Warning{{Code: contract.WarnKindSynonym}}
 	if message.Kind != "blocker" || !slices.Equal(message.To, []string{"role:worker", workerID}) ||
 		len(deliveries) != 2 || deliveries[0]["recipient"] != workerID || deliveries[1]["recipient"] != otherID ||
 		!slices.Equal(result.Warnings, warnings) {

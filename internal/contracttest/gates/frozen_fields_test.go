@@ -168,12 +168,90 @@ func checkFrozenPinnedReadTwins(root string) []string {
 				parent[key] = field.old
 			}
 		}
+		if twin.site.id == "prj-approve-stale-role-http" {
+			revertFrozenTwinMenu(vector, &failures)
+		}
 		canonical, err := json.Marshal(vector)
 		if err != nil || fmt.Sprintf("%x", sha256.Sum256(canonical)) != twin.baseline {
 			failures = append(failures, fmt.Sprintf("frozen vector %s: content differs from S2 outside the D38 response changes", twin.site.id))
 		}
 	}
 	return failures
+}
+
+// D6 foundations (contract deltas K-6 to K-8 and K-16): each frozen join menu
+// gains exactly this full_roles list. Every role named here has limit 1.
+var frozenFullRoleSteps = map[frozenVectorStep][]string{
+	{"attach-wake-hint", 6}: {"lead", "reviewer"}, {"cli-join-menu-verbatim", 0}: {"lead", "reviewer"},
+	{"id-hash-taken", 2}: {}, {"id-hash-taken", 3}: {}, {"join-approval-kept-on-slot-failure", 6}: {"lead"},
+	{"join-bad-params", 0}: {}, {"join-hash-taken", 1}: {}, {"join-menu", 0}: {}, {"join-slot-full", 4}: {"reviewer"},
+	{"join-stale-awaiting-ack", 0}: {}, {"join-stale-choice", 0}: {},
+	{"roster-available", 1}: {"lead", "reviewer"}, {"roster-available", 11}: {"lead", "reviewer"},
+}
+
+const frozenFullRolesPath = "/expect/body/data/full_roles"
+
+func frozenFullRoles(roles []string) []any {
+	list := []any{}
+	for _, role := range roles {
+		list = append(list, map[string]any{
+			"project": "example-project", "role": role, "limit": json.Number("1"), "holders": json.Number("1"),
+			"message":  "All slots for " + role + " in example-project are held (1 of 1). The limit is an admin setting.",
+			"command":  "agent-bus session status --project example-project",
+			"approver": "operator",
+		})
+	}
+	return list
+}
+
+func applyFrozenFullRoles(id string, vector map[string]any) {
+	for site, roles := range frozenFullRoleSteps {
+		if site.id == id {
+			addFrozenField(vector, site.index, frozenFullRolesPath, frozenFullRoles(roles))
+		}
+	}
+}
+
+// revertFrozenTwinMenu removes the D6 foundations changes from the stale-role
+// twin so its whole-vector pin still holds: two full_roles lists, and the
+// offered project and role in the answers of its two offers and in the
+// requests that accept them (K-16).
+func revertFrozenTwinMenu(vector map[string]any, failures *[]string) {
+	const label = "frozen vector prj-approve-stale-role-http step %d %s: missing D6 foundations value"
+	for _, menu := range []struct {
+		index int
+		roles []string
+	}{{8, []string{"lead"}}, {19, []string{"lead", "reviewer"}}} {
+		data, key := frozenStepField(vector, menu.index, frozenFullRolesPath)
+		if data == nil || !reflect.DeepEqual(data[key], frozenFullRoles(menu.roles)) {
+			*failures = append(*failures, fmt.Sprintf(label, menu.index, frozenFullRolesPath))
+			continue
+		}
+		delete(data, key)
+	}
+	for index, role := range map[int]string{10: "reviewer", 22: "lead"} {
+		scope := " --project example-project --role " + role
+		for _, path := range []string{
+			"/expect/body/data/choices/0/command", "/expect/body/data/choices/1/command",
+			"/expect/templates/~1data~1choices~10~1command", "/expect/templates/~1data~1choices~11~1command",
+		} {
+			fields, key := frozenStepField(vector, index, path)
+			command, _ := fields[key].(string)
+			if !strings.Contains(command, scope+" --from-intent ") {
+				*failures = append(*failures, fmt.Sprintf(label, index, path))
+				continue
+			}
+			fields[key] = strings.Replace(command, scope, "", 1)
+		}
+		// The accept that follows each offer names the same scope.
+		body, _ := frozenStepField(vector, index+1, "/http/body/role")
+		if body["project"] != "example-project" || body["role"] != role {
+			*failures = append(*failures, fmt.Sprintf(label, index+1, "/http/body/role"))
+			continue
+		}
+		delete(body, "project")
+		delete(body, "role")
+	}
 }
 
 func TestFrozenMigrateCurrentRejectsOtherChanges(t *testing.T) {
@@ -1206,6 +1284,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		applyFrozenLeaseExpiryChanges(id, old)
 		applyFrozenLaunchProofChanges(id, old)
 		applyFrozenSeatLifecycle(id, old)
+		applyFrozenFullRoles(id, old)
 	}
 	applyFrozenApprovalChanges(label, old)
 	oldSteps := frozenArray(old["steps"])
@@ -1749,7 +1828,8 @@ func applyFrozenSeatLifecycle(id string, vector map[string]any) {
 		warnings, key := frozenStepField(vector, index, "/expect/body/warnings")
 		if warnings != nil && reflect.DeepEqual(warnings[key], []any{}) {
 			warnings[key] = []any{map[string]any{"code": "acknowledgement_stale",
-				"message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."}}
+				"message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+				"command": "agent-bus governance inspect --conversation example-conv-worker"}}
 		}
 	}
 	if cites := frozenArray(vector["cites"]); !slices.Contains(cites, any("D99")) {

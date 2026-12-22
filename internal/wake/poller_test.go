@@ -80,72 +80,78 @@ func TestHintOnce(t *testing.T) {
 	}
 }
 
-// Risk guarded (FR-004, D99): a session whose acknowledgement went stale is
-// never refused, so the wake notification is the only place the agent sees
-// that it must inspect and acknowledge. Each stale scope needs its exact
-// inspect command from session status; a current session gets no reminder,
-// and a failed status read must not withhold the wake.
+// A stale poll must show the commands on its last inbox page, even when
+// standing changed since the first page. Looking up standing again costs a
+// request and can show different instructions from the warning.
 func TestStaleWakeReminder(t *testing.T) {
-	inspect := "agent-bus governance inspect --conversation " + conversation
-	project := object{"scope": "project", "next_step": inspect}
-	program := object{"scope": "program:example-program", "next_step": inspect + " --scope program:example-program"}
-	// The reminder lines are the exact contract text (surfaces.md wake step 5, D99),
-	// written out literally so a wording change fails here.
-	projectLine := "agent-bus: instructions for project changed; inspect them with " + inspect + ", then acknowledge."
-	programLine := "agent-bus: instructions for program:example-program changed; inspect them with " + inspect +
-		" --scope program:example-program, then acknowledge."
+	const message = "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows."
+	const project = "agent-bus governance inspect --conversation " + conversation
+	const program = project + " --scope program:example-program"
+	const hint = "agent-bus: new deliveries are pending; run agent-bus message read."
 	for _, tc := range []struct {
-		name   string
-		stale  []object // nil: the read carries no warning
-		status contract.Code
-		lines  []string
+		name  string
+		stale bool
+		want  string
 	}{
-		{"current", nil, contract.CodeOK, nil},
-		{"project", []object{project}, contract.CodeOK, []string{projectLine}},
-		{"program", []object{program}, contract.CodeOK, []string{programLine}},
-		{"both", []object{project, program}, contract.CodeOK, []string{projectLine, programLine}},
-		{"status refused", []object{project}, contract.CodeInternalError, nil},
+		{"two stale scopes", true, hint + "\n" + message + "\n" + project + "\n" + message + "\n" + program},
+		{"current on last page", false, hint},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := startBus(t, true)
-			f.policy(2, 4)
-			f.setHandler(func(w http.ResponseWriter, r *http.Request, req busRequest) {
+			ctx, cancel := testContext(t, t.Context())
+			defer cancel()
+			local, _, _ := startLocal(t)
+			firstPage, err := json.Marshal(object{"more": true, "items": []object{itemFixture(deliveryID, "pending", 1)}})
+			must(t, err)
+			reads, statusReads := 0, 0
+			client := wakeTestClient{call: func(ctx context.Context, req cli.Request) (cli.Reply, error) {
 				switch req.Operation {
 				case "message.read":
-					result := contract.Result{Code: contract.CodeOK, Data: object{"cursor": 0, "more": false,
-						"items": []object{itemFixture(deliveryID, "pending", 1)}}}
-					if tc.stale != nil {
-						result.Warnings = []contract.Code{contract.WarnAcknowledgementStale}
+					reads++
+					switch reads {
+					case 1:
+						return cli.Reply{Code: contract.CodeOK, Data: firstPage,
+							Warnings: []cli.Warning{{Code: contract.WarnAcknowledgementStale, Message: message, Command: project}}}, nil
+					case 2:
+						reply := cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(`{"more":false,"items":[]}`)}
+						if tc.stale {
+							reply.Warnings = []cli.Warning{
+								{Code: contract.WarnAcknowledgementStale, Message: message, Command: project},
+								{Code: contract.WarnScopeNotFound, Message: contract.Message(contract.WarnScopeNotFound)},
+								{Code: contract.WarnAcknowledgementStale, Message: message, Command: program},
+							}
+						}
+						return reply, nil
+					default:
+						<-ctx.Done()
+						return cli.Reply{}, ctx.Err()
 					}
-					f.receipt(w, req, result)
+				case "wake.status":
+					return cli.Reply{Code: contract.CodeOK, Data: json.RawMessage(
+						`{"sessions":[{"session":"` + sessionID + `","preferences":{"wake":"on"}}]}`)}, nil
 				case "session.status":
-					if req.Query.Get("project") != "example" || req.Query.Get("session") != sessionID || req.Bearer != sessionBearer {
-						t.Error("status read did not name this session")
-					}
-					if tc.status != contract.CodeOK {
-						f.reply(w, req, tc.status, nil)
-						return
-					}
-					data := object{"sessions": []object{sessionFixture()}, "stale_acknowledgements": tc.stale}
-					f.receipt(w, req, contract.Result{Code: contract.CodeOK, Data: data,
-						Scope: &contract.Scope{Origin: "https://bus.example.test", Project: "example", Session: sessionID}})
-				default:
-					f.normal(w, r, req)
+					statusReads++
+					return cli.Reply{Code: contract.CodeInternalError}, nil
+				case "observation.report":
+					return cli.Reply{Code: contract.CodeOK}, nil
 				}
+				t.Errorf("unexpected poll operation %s", req.Operation)
+				return cli.Reply{Code: contract.CodeInternalError}, nil
+			}}
+			s := supervisor{local: local, client: client, conversation: conversation, hinted: make(map[string]bool),
+				peer: mcpPeer{out: make(chan outputLine)}, log: &diagnostic{out: io.Discard}}
+			w := startWorker(ctx, func(ctx context.Context) {
+				s.poll(ctx, sessionView{ID: sessionID}, intervals{heartbeat: time.Millisecond}, nil, &preferenceCache{})
 			})
-			p := f.startPeer(t, 80*time.Millisecond)
-			p.handshake()
-			confirmation(t, p.next())
-			hint := p.next()
-			want := strings.Join(append([]string{"agent-bus: new deliveries are pending; run agent-bus message read."}, tc.lines...), "\n")
-			if hint.Params.Content != want || !reflect.DeepEqual(hint.Params.Meta, object{"deliveries": deliveryID}) {
-				t.Fatalf("wake notification %q, want %q", hint.Params.Content, want)
+			defer w.stop()
+			line := awaitEvent(t, ctx, s.peer.out, "wake notification")
+			close(line.written)
+			params := line.message.Params.(map[string]any)
+			if got := params["content"]; got != tc.want {
+				t.Errorf("wake notification = %q, want %q", got, tc.want)
 			}
-			if tc.stale == nil && len(f.requestsFor("session.status", "")) != 0 {
-				t.Fatal("a current session read session status")
+			if statusReads != 0 {
+				t.Errorf("poll made %d session.status request(s), want 0", statusReads)
 			}
-			p.input.Close()
-			p.finish(0, f)
 		})
 	}
 }
@@ -302,7 +308,7 @@ func TestProgramWakeSkipsDeliveryWithoutPendingRecheck(t *testing.T) {
 				t.Fatalf("inbox returned %d candidates with code %s", len(candidates), code)
 			}
 			w := startWorker(ctx, func(ctx context.Context) {
-				if notified, code, complete := s.notifyPending(ctx, sessionID, candidates, nil, presented, ""); notified || code != contract.CodeOK || !complete {
+				if notified, code, complete := s.notifyPending(ctx, sessionID, candidates, nil, presented, nil); notified || code != contract.CodeOK || !complete {
 					t.Errorf("recheck yielded notified=%t, code=%s, complete=%t", notified, code, complete)
 				}
 			})

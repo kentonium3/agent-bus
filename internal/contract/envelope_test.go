@@ -55,13 +55,13 @@ func TestEnvelopeWarnings(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		name     string
-		warnings []Code
+		warnings []Warning
 		replayed bool
 		want     string
 	}{
 		{name: "empty", want: "[]"},
-		{name: "original", warnings: []Code{WarnWakeNotObserved, WarnSeatStateChanged}, want: string(wantWarnings)},
-		{name: "replayed", warnings: []Code{WarnWakeNotObserved, WarnSeatStateChanged}, replayed: true, want: string(wantWarnings)},
+		{name: "original", warnings: []Warning{{Code: WarnWakeNotObserved}, {Code: WarnSeatStateChanged}}, want: string(wantWarnings)},
+		{name: "replayed", warnings: []Warning{{Code: WarnWakeNotObserved}, {Code: WarnSeatStateChanged}}, replayed: true, want: string(wantWarnings)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			raw := Envelope("session.join", Result{Code: CodeOK, Warnings: tt.warnings, Replayed: tt.replayed})

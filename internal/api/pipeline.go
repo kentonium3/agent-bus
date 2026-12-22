@@ -137,13 +137,13 @@ func (h *handler) snapshot(ctx context.Context, operation op.Op, input requestIn
 			}
 		}
 		if get && call.Principal.Kind == op.Session && h.app.Membership != nil {
-			// D99: a successful read by a stale session carries the fixed reminder.
+			// StaleAcknowledgements orders the project before the admitted programs.
 			stale, err := h.app.Membership.StaleAcknowledgements(call.Tx, call.Principal.SessionID)
 			if err != nil {
 				return err
 			}
-			if len(stale) > 0 {
-				result.Warnings = append(result.Warnings, contract.WarnAcknowledgementStale)
+			for _, scope := range stale {
+				result.Warnings = append(result.Warnings, contract.Warning{Code: contract.WarnAcknowledgementStale, Command: scope.NextStep})
 			}
 		}
 		if wait > 0 {

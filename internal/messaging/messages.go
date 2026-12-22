@@ -323,10 +323,10 @@ type sendRequest struct {
 	Subject                               *string
 }
 
-func sendWarnings(body json.RawMessage, _ any) []contract.Code {
+func sendWarnings(body json.RawMessage, _ any) []contract.Warning {
 	var request sendRequest
 	if json.Unmarshal(body, &request) == nil && (request.Kind == "blocked" || request.Program != "" && request.Kind == "progress") {
-		return []contract.Code{contract.WarnKindSynonym}
+		return []contract.Warning{{Code: contract.WarnKindSynonym}}
 	}
 	return nil
 }

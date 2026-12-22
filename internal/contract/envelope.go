@@ -13,6 +13,7 @@ type nextStep struct {
 type warning struct {
 	Code    Code   `json:"code"`
 	Message string `json:"message"`
+	Command string `json:"command,omitempty"`
 }
 type envelope struct {
 	SchemaVersion int       `json:"schema_version"`
@@ -38,8 +39,12 @@ func RefusalEnvelope(operation string, r *Refusal, attempt ...any) []byte {
 }
 func encodeEnvelope(operation string, r Result, command string, retryAfter int, attempt []any) []byte {
 	warnings := make([]warning, 0, len(r.Warnings))
-	for _, code := range r.Warnings {
-		warnings = append(warnings, warning{Code: code, Message: Message(code)})
+	for _, w := range r.Warnings {
+		message := w.Message
+		if message == "" {
+			message = Message(w.Code)
+		}
+		warnings = append(warnings, warning{Code: w.Code, Message: message, Command: w.Command})
 	}
 	e := envelope{SchemaVersion: 1, Operation: operation, Status: Status(r.Code), Code: r.Code, Message: Message(r.Code),
 		Data: r.Data, Warnings: warnings, Exclusions: []any{}, Scope: r.Scope, Replayed: r.Replayed}

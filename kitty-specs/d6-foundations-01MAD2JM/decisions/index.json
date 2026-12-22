@@ -1,0 +1,78 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-21T19:53:04.142832Z",
+      "decision_id": "01MAD2MACE23MFJ9FQ0T5907E7",
+      "final_answer": "Confirmed with changes (lead, m-9e8bznkkby6aqdy5q66jxzytrv, 2026-12-21): warning carries governance inspect; inspect reply carries the finished acknowledge command; one warning per stale scope. A role limit is an admin setting (agent-bus#252): state limit and occupancy, give the exact command to see who holds the slots, offer no command that changes the limit. Optional command string, max 300, omitted when none. event.alert belongs to waits. No compatibility work.",
+      "input_key": "intent_summary_confirmed",
+      "mission_id": "01MAD2JMC8SQH7WJ4H2ER7GRS3",
+      "mission_slug": "d6-foundations-01MAD2JM",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed as proposed",
+        "Confirmed with changes",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": true,
+      "question": "Does the lead confirm the D6 foundations intent summary, including the stale-warning command and the operator command for a full role?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T19:54:22.652895Z",
+      "resolved_by": null,
+      "slot_key": "specify.intent.confirm-summary",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T19:56:43.516296Z",
+      "decision_id": "01MAD2V0KWV9CDJ9FZ653SEYD3",
+      "final_answer": "Confirmed as proposed",
+      "input_key": "engineering_alignment",
+      "mission_id": "01MAD2JMC8SQH7WJ4H2ER7GRS3",
+      "mission_slug": "d6-foundations-01MAD2JM",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed as proposed",
+        "Confirmed with changes",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "Does the lead confirm the Engineering Alignment, including the final acknowledgement_stale wording relative to the #248 text fix?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T19:59:02.057517Z",
+      "resolved_by": null,
+      "slot_key": "plan.alignment.confirm",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T20:18:00.620283Z",
+      "decision_id": "01MAD41ZSC007KEJE3XMX2A80Q",
+      "final_answer": "Yes, show all full roles",
+      "input_key": "full_role_visibility",
+      "mission_id": "01MAD2JMC8SQH7WJ4H2ER7GRS3",
+      "mission_slug": "d6-foundations-01MAD2JM",
+      "opened_by": "cli",
+      "options": [
+        "Yes, show all full roles",
+        "Only in projects that also have an open role",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": false,
+      "question": "May any registered agent that has not joined see every full role (project, role, limit, holder count), including in projects where every role is full?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T20:19:29.912921Z",
+      "resolved_by": null,
+      "slot_key": "plan.review.full-role-visibility",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAD2JMC8SQH7WJ4H2ER7GRS3",
+  "version": 1
+}

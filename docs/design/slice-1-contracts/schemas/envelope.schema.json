@@ -153,6 +153,11 @@
           "message": {
             "type": "string",
             "maxLength": 300
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
           }
         },
         "required": [
@@ -237,22 +242,6 @@
               "properties": {
                 "message": {
                   "const": "No candidate is eligible; refresh the roster, recruit, or defer the work."
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "code": {
-                  "const": "acknowledgement_stale"
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "message": {
-                  "const": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
                 }
               }
             }

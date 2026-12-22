@@ -126,7 +126,7 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 **What the channel shows.** The wake channel long-polls `message read` with a 30-second wait (`internal/wake`):
 - For project deliveries it pushes one generic notice: "agent-bus: new deliveries are pending; run agent-bus message read."
 - For program deliveries it pushes the message text, marked as data and not an instruction, with a `decision_id` that the `reply_to_bus` tool can answer.
-- If the session's acknowledgement is stale in any scope, the read carries `acknowledgement_stale`. The channel then reads `session status` and adds one line per stale scope to its first notification: "agent-bus: instructions for `<scope>` changed; inspect them with `<command>`, then acknowledge." The wake still goes ahead as normal.
+- The first notification from a poll includes each `acknowledgement_stale` warning from the last inbox page. It prints the warning message followed by its inspect command. Running that command shows the instructions and the command to acknowledge their digest.
 
 **The handshake.** A new channel must prove it reaches the conversation:
 1. The channel pushes "Confirm this wake channel by running: agent-bus attach --conversation C --channel-nonce N".

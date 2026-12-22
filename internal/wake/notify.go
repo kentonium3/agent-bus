@@ -22,7 +22,17 @@ type deliveryCandidate struct {
 }
 
 // A false complete result means the peer write failed.
-func (s *supervisor) notifyPending(ctx context.Context, session string, programs []deliveryCandidate, ids []string, presented map[string]bool, reminder string) (notified bool, code contract.Code, complete bool) {
+func (s *supervisor) notifyPending(ctx context.Context, session string, programs []deliveryCandidate, ids []string, presented map[string]bool, warnings []cli.Warning) (notified bool, code contract.Code, complete bool) {
+	var lines []string
+	for _, warning := range warnings {
+		if warning.Code == contract.WarnAcknowledgementStale {
+			lines = append(lines, warning.Message)
+			if warning.Command != "" {
+				lines = append(lines, warning.Command)
+			}
+		}
+	}
+	reminder := strings.Join(lines, "\n")
 	// A project hint follows any program events from the same poll.
 	for _, candidate := range programs {
 		// Program access can change after the inbox scan.

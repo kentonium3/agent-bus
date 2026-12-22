@@ -140,3 +140,22 @@ func TestControllerMigrateRendering(t *testing.T) {
 		})
 	}
 }
+
+// The operator pastes launch print's stdout directly into a shell. Warning
+// commands must follow their message on stderr without altering that output.
+func TestTextOutputKeepsWarningCommandOnStderr(t *testing.T) {
+	const launch = "example-provider --resume example"
+	const inspect = "agent-bus governance inspect --conversation example"
+	handlers := Handlers{
+		"launch.print": func(context.Context, map[string]string, io.Reader) (contract.Result, error) {
+			return contract.Result{Code: contract.CodeOK, Data: statusLineData{Line: launch},
+				Warnings: []contract.Warning{{Code: contract.WarnAcknowledgementStale, Command: inspect}}}, nil
+		},
+	}
+	var stdout, stderr bytes.Buffer
+	exit := MainWithHandlers([]string{"launch", "print", "--wake-config", "example"}, nil, &stdout, &stderr, handlers)
+	want := "agent-bus: acknowledgement_stale: " + contract.Message(contract.WarnAcknowledgementStale) + "\n" + inspect + "\n"
+	if exit != 0 || stdout.String() != launch+"\n" || stderr.String() != want {
+		t.Fatalf("exit %d, stdout %q, stderr %q", exit, stdout.String(), stderr.String())
+	}
+}

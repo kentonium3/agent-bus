@@ -3556,7 +3556,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv --scope program:example-program"
                 }
               ],
               "exclusions": [],
@@ -3577,7 +3578,8 @@
               "/scope/session": "worker3.session"
             },
             "templates": {
-              "/data/items/0/message/body": "The instructions for program:example-program changed (digest {p.v4}). Run \"agent-bus governance inspect --conversation {w3.conv} --scope program:example-program\" to read them, then acknowledge with \"agent-bus governance acknowledge --conversation {w3.conv} --scope program:example-program --digest {p.v4}\"."
+              "/data/items/0/message/body": "The instructions for program:example-program changed (digest {p.v4}). Run \"agent-bus governance inspect --conversation {w3.conv} --scope program:example-program\" to read them, then acknowledge with \"agent-bus governance acknowledge --conversation {w3.conv} --scope program:example-program --digest {p.v4}\".",
+              "/warnings/0/command": "agent-bus governance inspect --conversation {w3.conv} --scope program:example-program"
             },
             "exit": 0
           }

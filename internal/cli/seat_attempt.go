@@ -415,7 +415,7 @@ func settledStartReply(reply Reply, showCurrent bool) Reply {
 	_ = json.Unmarshal(reply.Data, &fields)
 	_ = json.Unmarshal(fields["current"], &currentFields)
 	fields["seat"], fields["launch"] = fields["current"], currentFields["reservation"]
-	reply.Warnings = slices.DeleteFunc(reply.Warnings, func(code contract.Code) bool { return code == contract.WarnSeatStateChanged })
+	reply.Warnings = slices.DeleteFunc(reply.Warnings, func(w Warning) bool { return w.Code == contract.WarnSeatStateChanged })
 	fields["current"] = jsonValue(nil)
 	reply.Data, reply.Raw, reply.Replayed = jsonValue(fields), nil, false
 	return reply

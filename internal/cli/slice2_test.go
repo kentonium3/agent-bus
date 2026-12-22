@@ -202,9 +202,9 @@ func TestDisplayedMembershipCommands(t *testing.T) {
 	for _, tc := range []struct {
 		args, operation, bearer, member, value string
 	}{
-		{"agent-bus session join --conversation " + wpConversation + " --from-intent " + wpIntent + " --choice accept_offer",
+		{"agent-bus session join --conversation " + wpConversation + " --project project --role worker --from-intent " + wpIntent + " --choice accept_offer",
 			"session.join", "example-base", "choice", "accept_offer"},
-		{"agent-bus session join --conversation " + wpConversation + " --from-intent " + wpIntent + " --choice decline_offer",
+		{"agent-bus session join --conversation " + wpConversation + " --project project --role worker --from-intent " + wpIntent + " --choice decline_offer",
 			"session.join", "example-base", "choice", "decline_offer"},
 		{"agent-bus project configure --project project --approve-workspace " + wpIntent,
 			"project.configure", "example-operator", "action", "approve_workspace"},
@@ -220,8 +220,8 @@ func TestDisplayedMembershipCommands(t *testing.T) {
 				}
 				if tc.operation == "session.join" {
 					if fieldString(body, "from_intent") != wpIntent || fieldString(body, "conversation_ref") != wpConversation ||
-						fieldString(body, "workspace_ref") == "" {
-						t.Error("offer answer lost its intent, conversation or workspace")
+						fieldString(body, "workspace_ref") == "" || fieldString(body, "project") != "project" || fieldString(body, "role") != "worker" {
+						t.Error("offer answer lost its intent, conversation, workspace or offered scope")
 					}
 				} else if fieldString(body, "intent") != wpIntent || fieldString(body, "project") != "project" {
 					t.Error("workspace approval lost its intent or project")

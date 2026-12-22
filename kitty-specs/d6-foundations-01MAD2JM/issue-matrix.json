@@ -1,0 +1,113 @@
+{
+  "rows": {
+    "#114": {
+      "evidence_ref": "Cited for scope only: alert commands belong to the waits mission (spec C-003).",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Waits mission",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#248": {
+      "evidence_ref": "WP01 cf082d77 (catalogue text, AD-3)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Stale-warning text",
+      "verdict": "in-mission",
+      "wp": "WP01"
+    },
+    "#252": {
+      "evidence_ref": "Cited for wording only: a role limit is an admin setting; no admin credential is added (spec C-002).",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Admin credential and role",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#255": {
+      "evidence_ref": "Source review PR, cited for context.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Directive 6 review (PR)",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#256": {
+      "evidence_ref": "WP02 to WP04",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Full role states its reason; menu recomputed; requested role kept; complete wake menu",
+      "verdict": "in-mission",
+      "wp": "WP02"
+    },
+    "#257": {
+      "evidence_ref": "WP01 cf082d77",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Command field on envelope warnings",
+      "verdict": "in-mission",
+      "wp": "WP01"
+    },
+    "#258": {
+      "evidence_ref": "Out of scope (spec C-003); owned by the #258 mission.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Complete next-step commands",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#259": {
+      "evidence_ref": "Out of scope (spec C-003).",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Paging",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#292": {
+      "evidence_ref": "Cited for a decision only: Kent decided #292 to keep the first-call worker default (relayed by the lead m-lbbbot1bwscfukh8yvil9tzs2k); this mission keeps it and names it.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": null,
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

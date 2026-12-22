@@ -99,7 +99,7 @@ func TestSeatStartReceiptCrashWindows(t *testing.T) {
 					confirmed["dispatch"], confirmed["process"] = "completed", "alive"
 					view["state"], view["reservation"] = "ready", confirmed
 					return 200, contract.Envelope("seat.start", contract.Result{Code: contract.CodeOK, Replayed: true,
-						Warnings: []contract.Code{contract.WarnSeatStateChanged},
+						Warnings: []contract.Warning{{Code: contract.WarnSeatStateChanged}},
 						Data:     map[string]any{"seat": historical, "launch": launch, "current": view}})
 				default:
 					t.Fatalf("unexpected path %s", req.URL.Path)
@@ -134,7 +134,7 @@ func TestSeatStartReceiptCrashWindows(t *testing.T) {
 					Data: map[string]any{"seat": view, "launch": confirmed, "current": nil}}
 				if replayed {
 					wantResult.Data = map[string]any{"seat": historical, "launch": launch, "current": view}
-					wantResult.Warnings = []contract.Code{contract.WarnSeatStateChanged}
+					wantResult.Warnings = []contract.Warning{{Code: contract.WarnSeatStateChanged}}
 				}
 				want := contract.Envelope("seat.start", wantResult)
 				var envelope, expected map[string]json.RawMessage
@@ -398,7 +398,7 @@ func TestSeatStartWaiterRendersConfirmedLaunch(t *testing.T) {
 				confirmed["launch_id"] = "l-00000000000000000000000002"
 			}
 			current := map[string]any{"id": "seat", "state": "ready", "reservation": confirmed, "readiness": map[string]bool{"fresh": true}}
-			reply := Reply{Code: contract.CodeOK, Replayed: tc.replay, Warnings: []contract.Code{contract.WarnSeatStateChanged},
+			reply := Reply{Code: contract.CodeOK, Replayed: tc.replay, Warnings: []Warning{{Code: contract.WarnSeatStateChanged}},
 				Data: jsonValue(map[string]any{"seat": seat, "launch": original, "current": current})}
 			got := settledStartReply(reply, tc.showCurrent)
 			if tc.historical != "starting" || !tc.replay {
@@ -415,7 +415,7 @@ func TestSeatStartWaiterRendersConfirmedLaunch(t *testing.T) {
 				if !bytes.Equal(got.Data, want) || got.Replayed || len(got.Warnings) != 0 {
 					t.Fatalf("waiter didn't render the confirmed launch: %s", got.Data)
 				}
-			} else if !bytes.Equal(got.Data, reply.Data) || !got.Replayed || !slices.Contains(got.Warnings, contract.WarnSeatStateChanged) {
+			} else if !bytes.Equal(got.Data, reply.Data) || !got.Replayed || !slices.ContainsFunc(got.Warnings, func(w Warning) bool { return w.Code == contract.WarnSeatStateChanged }) {
 				t.Fatalf("historical receipt changed: %s", got.Data)
 			}
 		})
@@ -498,7 +498,7 @@ func TestSeatStartWaiterTracksReleasedOriginal(t *testing.T) {
 							return seatStartPending(first)
 						}
 						return 409, contract.Envelope("seat.start", contract.Result{Code: contract.CodeStateConflict, Replayed: true,
-							Warnings: []contract.Code{contract.WarnSeatStateChanged},
+							Warnings: []contract.Warning{{Code: contract.WarnSeatStateChanged}},
 							Data:     map[string]any{"seat": "seat", "launch": first, "current": view}})
 					case key == originalKey:
 						originalBody = string(body)
@@ -607,7 +607,7 @@ func TestSeatStartWaiterTracksReleasedOriginal(t *testing.T) {
 				}
 				if got.err != nil || got.reply.Code != contract.CodeStateConflict || !got.reply.Replayed ||
 					render(io.Discard, "seat.start", got.reply, got.err, true) != 2 ||
-					!slices.Contains(got.reply.Warnings, contract.WarnSeatStateChanged) ||
+					!slices.ContainsFunc(got.reply.Warnings, func(w Warning) bool { return w.Code == contract.WarnSeatStateChanged }) ||
 					json.Unmarshal(got.reply.Data, &data) != nil || data.Launch.ID != first["launch_id"] ||
 					data.Current.State != "ready" || data.Current.Launch == nil || data.Current.Launch.ID != second["launch_id"] {
 					t.Fatalf("historical receipt = %s, %v", got.reply.Raw, got.err)

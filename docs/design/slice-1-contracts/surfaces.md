@@ -47,7 +47,11 @@ Every CLI result under `--json` and every HTTP response body uses
 - `data` holds the operation's result on `ok` and `unchanged`. On a refusal or
   an uncertain result it is null unless this file names members.
 - `warnings` carries warning codes from `catalogue.json` with their fixed
-  messages. A warning never changes the status.
+  messages. A warning never changes the status. A warning may also carry
+  `command` (D107): one complete `agent-bus` command line of at most 300
+  characters with no placeholder. It is present only when exactly one next
+  command exists, and is never null or empty. Only `acknowledgement_stale`
+  carries one. The same code may repeat in one reply, once per subject.
 - `exclusions` is always empty in slice 1.
 - `scope` is present on **every `ok` or `unchanged` result of a GET**,
   including the health reads: `origin` always; `project` and `session` as
@@ -623,6 +627,16 @@ base subject. For `scope=program:<id>`, the result carries the program digest
 and directives alongside the base-effective role grants. The CLI accepts
 `--base` for the operator read.
 
+For a session caller, `data.acknowledge_command` (D107) is the finished
+acknowledgement of what the reply just showed:
+`agent-bus governance acknowledge --conversation <C> --scope <scope> --digest <digest>`,
+at most 400 characters. `<scope>` is always written, `project` included, and
+is the scope that was read. `<digest>` equals `data.digest`. The member is
+present for every session caller, whether its standing is current or stale,
+and absent from the operator's reply. The command grants nothing:
+acknowledgement still refuses a digest that is no longer current and then
+records nothing.
+
 **`governance.status`** (project member or operator read). Returns the
 published revision, the project digest and each session's project
 acknowledgement standing. Sessions are ordered by role, then session id.
@@ -688,16 +702,24 @@ The message is fixed catalogue text and holds for send, reply and history
 alike; the stale party is named only in `data.stale` (K-5 ruling,
 2026-12-20).
 
-**Reminder (D99).** Every successful session-authenticated read by a session
-with a stale project or program acknowledgement carries the warning
-`acknowledgement_stale` with its fixed catalogue text. Writes carry no such
-warning; the reminder arrives on the next read. `session.status` names each
-stale scope in `data.stale_acknowledgements`, each with the exact
-`next_step` inspect command for the caller's conversation:
-`agent-bus governance inspect --conversation <C>` for the project, and
+**Reminder (D99, amended by D107).** Every successful session-authenticated
+read by a session with a stale project or program acknowledgement carries one
+`acknowledgement_stale` warning per stale scope: the project first, then
+programs by ID. Each has the fixed catalogue text
+
+> Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.
+
+and a `command`, the exact inspect command for that scope and the caller's
+conversation: `agent-bus governance inspect --conversation <C>` for the
+project, and
 `agent-bus governance inspect --conversation <C> --scope program:<P>` for a
-program. The member is omitted when nothing is stale. A program scope the
-session never acknowledged has standing `none` and is not listed.
+program. No warning carries an acknowledge command. The inspect reply
+supplies it (`governance.inspect`, above), so instructions are read before
+they are acknowledged. Writes carry no such warning; the reminder arrives on
+the next read. `session.status` still names each stale scope in
+`data.stale_acknowledgements`, each with the same command as its `next_step`.
+The member is omitted when nothing is stale. A program scope the session never
+acknowledged has standing `none`; it is not listed and gets no warning.
 Reads, governance inspection and acknowledgement of the new digest remain
 available. Assignment does not exclude a stale assignee: the roster lists it
 as eligible with the informational note `acknowledgement_not_current`,
@@ -723,10 +745,44 @@ left to the caller (WP17 D6-L-01).
 
 | Situation | Choices |
 |---|---|
-| Menu | One per open slot, projects by id then roles by name: label `Join <project> as <role>`, command `agent-bus session join --conversation <C> --project <project> --role <role> --from-intent <intent id>`, approver `agent`; then label `Wait to be assigned`, command null, approver `agent`. |
+| Menu | One choice per role with a free slot, projects by id then roles by name: label `Join <project> as <role>`, command `agent-bus session join --conversation <C> --project <project> --role <role> --from-intent <intent id>`, approver `agent`; then label `Wait to be assigned`, command null, approver `agent`. |
 | Awaiting approval | 1: label `Operator approves this join`, command `agent-bus project configure --project <project> --approve-intent <intent id> --role <role>`, approver `operator`; 2: label `Wait for approval`, command null, approver `agent`. |
 | Awaiting acknowledgement | 1: label `Acknowledge the presented instructions`, command `agent-bus governance acknowledge --conversation <C> --intent <intent id> --digest <role digest>`, approver `agent`. |
 | Stale answer, newest awaiting acknowledgement | 1: label `Read the presented instructions`, command `agent-bus session join --conversation <C> --project <project> --role <role>`, approver `agent`; 2: label `Acknowledge the presented instructions`, command `agent-bus governance acknowledge --conversation <C> --intent <intent id> --digest <role digest>`, approver `agent`. |
+| Offered | 1: label `Accept the offer`, command `agent-bus session join --conversation <C> --project <project> --role <role> --from-intent <intent id> --choice accept_offer`, approver `agent`; 2: label `Decline the offer`, the same command with `--choice decline_offer`, approver `agent`. Both name the offered project and role (D107). |
+
+**The menu is computed on every return (D107).** Whenever a result or a
+refusal returns a menu (the choices of an intent in state `available`), the
+server works it out again in that transaction. A refusal that carries only
+`data.intent`, such as the bearer-mismatch refusal in step 5, returns no
+menu. The menu is computed on a new join, the pinned read (step 2), a refused
+or outdated answer, a declined offer and a slot lost at acknowledgement (mint
+guard 6). The choices saved on the intent are never shown. A slot that opens
+appears on the next read of the same waiting intent, so the conversation can
+take it without starting over, and a slot that closes is gone from the next
+reply. The one exception is an identical keyed retry, which replays its
+recorded reply as every write does. The next read uses a fresh key and is
+current.
+
+**Full roles (D107).** Beside every menu, `data.full_roles` lists each
+published role whose holders (its `idle`, `working` or `gone` sessions) are
+at or above its limit, ordered like the menu. Each entry is
+`{project, role, limit, holders, message, command, approver}`:
+
+- `message` is the fixed sentence
+  `All slots for <role> in <project> are held (<holders> of <limit>). The limit is an admin setting.`
+- `command` is `agent-bus session status --project <project>` and `approver`
+  is `operator`. It lists every session of the project that has not left or
+  retired, with its role. The holders are the entries with that role.
+- No command that changes a limit is offered.
+
+Every published role appears exactly once, as a choice or as a full role.
+The list is present, possibly empty, on
+every menu, in results and in refusal data alike, and absent in every other
+state. It is optional on the wire: a client reads a missing list as empty, so
+a new client accepts an older server's menu. Any registered agent sees every
+full role, including in a project with no open role: names, limits and holder
+counts only, and no session, message or instruction (lead ruling, 2026-12-21).
 
 **`session.join`.** Checks and results, in order:
 
@@ -753,7 +809,9 @@ left to the caller (WP17 D6-L-01).
    reference to an older intent returns `choice_required` with
    `data` `{"choices": <the newest intent's choices>, "intent": <its view>}`,
    and nothing is created or superseded, so an old menu never displaces a
-   newer choice. An unknown intent, another conversation's intent, or another
+   newer choice. The choices are the newest intent's as they are now. When it
+   is a menu they come with `full_roles`, and when it is an offer they are
+   built from its current project and role (D107). An unknown intent, another conversation's intent, or another
    base's intent read with a base bearer returns `not_found` with null data.
    When the newest intent is `awaiting_acknowledgement`, `data.choices` lists
    first the read choice: label `Read the presented instructions`, command
@@ -858,8 +916,9 @@ The mint guards, in order:
    changing the intent or the existing mapping.
 6. The role still has an open slot. Otherwise no session is minted, the
    intent returns to `available` with scope null, the result is
-   `choice_required` with `data` `{"choices": <menu>, "intent": <intent>}`,
-   and the approval stays `approved`.
+   `choice_required` with `data`
+   `{"choices": <menu>, "intent": <intent>, "full_roles": <full roles>}`
+   as they are now (D107), and the approval stays `approved`.
 
 On success the session is minted: `state` and `presence` `idle`, incarnation
 1, `lease_deadline` now plus the lease, `retire_deadline` null, `seat` null,
@@ -924,13 +983,17 @@ target project's roster. A selection handle authorizes nothing by itself;
 project or the operator.
 The intent becomes `offered` and the
 waiting agent's join displays choice 1 accept and choice 2 decline with
-their commands. The CLI uses the pending bearer for the specified
+their commands. Each command names the offered project and role (the
+`Offered` row under [Choices](#join-flow), D107), so a command kept from an
+earlier offer cannot answer an offer for a different project or role: the server refuses an answer
+whose project and role differ from the offer's. The CLI uses the pending bearer for the specified
 conversation and intent when running either command. Acceptance continues
 the join and reuses the intent's recorded workspace reference when the
 request omits it. The recipient can accept an already-issued offer after its
 issuer loses the lead role, provided the target role still exists and has an
 open slot. Acceptance does not reauthorize the issuer. Declining returns the
-same intent to `available` and keeps the workspace reference for resolution
+same intent to `available`, with the menu and `full_roles` as they are now,
+and keeps the workspace reference for resolution
 against the next offered project. Offering or declining a different scope
 keeps the earlier approval. A same-scope re-offer can use that approval
 when the full approval match still holds. A lead of another project or any
@@ -947,6 +1010,13 @@ The CLI drops the matching pending bearer and tells the agent to run the
 join again. The next join starts a fresh intent. If attach hits this
 conflict on its first join and drops the pending bearer, it starts a fresh
 join once.
+After a verified `session cancel` (D107), the CLI also clears the cancelled
+intent's local pending entries, which are that intent and the menu entry it
+answered, under the bearer-store lock. Newer entries, another candidate's
+entries and an acknowledgement kept under its own attempt are left alone. The
+next enrolment is therefore not blocked by the cancelled scope. The
+remembered enrolment request is handled as
+[Requested scope](#requested-scope-d107) states.
 
 ## Enrollment: agent-bus enroll advance
 
@@ -959,23 +1029,45 @@ agent-bus enroll advance --conversation C [--project P] [--role R] [--digest D] 
 - Operation id `enroll.advance`. Local orchestration over existing operations: `session.join` (through `Client.EnrollJoin`, the shared first-join writer), the pinned read, `governance.acknowledge` and `wake.status`. Its retry keys are internal and fresh per write. `--retry-key-file` and `--attempt` are not offered; resumption comes from the pending-join entry.
 - `--wait S`: integer 0–30, default 0. Any other value → `usage_invalid`.
 - `--role lead` is the only way to take the lead role (FR-011).
+- `--digest` may be combined with `--project` and `--role` (D107): the acknowledgement command the bus hands back carries the requested project and role beside the digest.
+
+### Requested scope (D107)
+
+- **Requested scope.** Each of project and role is taken from its flag, else from the **remembered request** for `C`.
+- **Remembered request.** One owner-only file per conversation, `$XDG_STATE_HOME/agent-bus/enroll-request/<C>.json` (`urn:agent-bus:contract:local.enroll-request:1`), holds the project and role the caller last named, or the worker default a first call chose. It holds no credential and is not part of `bearers.json`. It is read, written and removed under the bearer-store lock, and a named scope is written before the run's first request (a request that would replace a remembered one while an intent is known waits for the read; see step 0), so it survives a lost slot, a killed run, an expiry and a new process. Naming a different scope while no join is pending replaces it. Looking at an offer, or at a join in another scope, never replaces it. It is removed once a session exists for `C`, and on `session leave`.
+- **Named default.** Only a first call for `C`, with no pending intent known and no remembered-request file, defaults a missing role to `worker` (agent-bus#186; kept by Kent's decision on agent-bus#292, relayed by the lead on 2026-12-22). The first join on the wire stays unscoped. The default is saved as the remembered request before the scoped menu answer that selects an open worker slot, so every command handed back for that join says `--role worker`. When no worker slot is open no worker default is saved: a project the caller named is still saved, the result's `next_command` repeats only what the caller named (the bare command when it named nothing), and a later call falls under the fallback below and asks for the role.
+- **Fallback.** Once a join has started for `C` (an intent is known, as after attach's first join, or the file exists) and on any `--digest` run, a missing role is never defaulted. At an unscoped menu the run stops at `role` (or at `project` when no project was named and none or several are open) with `data.next_command` null, and the caller picks the `data.choices` entry for its authorized project, then the one for its authorized role. If no entry matches, the caller stops and asks the operator. A lost request costs one question.
+- **Every enrol command handed back keeps the requested scope:** `next_command`, the `project` and `role` choices, the acknowledgement command (the requested or remembered scope, then the digest: `agent-bus enroll advance --conversation C --project P --role R --digest D` after a selected first-call default, which saves both fields; otherwise only what the caller requested or the file remembered, so a project the run worked out as the only open one is not added to a role-only request), `restart` (which keeps `--wait` and drops the used digest) and the `outcome_unknown` rerun. At `project` and `role`, only choices for the requested project and role are listed; another role's command is never offered in place of the request.
+- **Last named role.** The file also records `named_role`, the role last given with `--role`, also when that call was refused for a pending join in another role. The cancel marker keeps it. While it is set, the three paths below neither send nor complete a join in another role unless the command run names that role; the paths the guard does not cover are listed under [Known limitations](#known-limitations-d107). The guard runs in three places: in `enroll advance` without `--role`, before any kept acknowledgement is replayed; where every acknowledgement of a pending join is prepared (`governance acknowledge --intent`, whichever surface printed the command, including attach's instructions notification and its acknowledge tool); and at attach's first join in a saved scope. The refusal is `state_conflict` with `next_step.command` null and two `data.choices`, both with approver `agent`:
+  1. label `Enrol as <named role>, the role last named`, command `agent-bus enroll advance --conversation C --role <named role>`;
+  2. label `Continue as <pending role>, the pending role`, command `agent-bus enroll advance --conversation C --project <P> --role <pending role>`.
+
+  Attach writes the two commands to stderr and its join is refused with `state_conflict`. A caller runs a choice only when both its project and its role are the ones it was authorized for, and otherwise asks the operator.
+- **Cancel.** When a join that had a project and role is cancelled, by a verified `session cancel` or as seen in a reply, and the remembered request names no other project or role, a **marker** takes the request's place, also when no file existed: the same file with `project` and `role` null and `named_role` kept. A cancelled menu has no scope and changes nothing. The marker stays until a role is named, so the next call that names no role asks for one. To restart after a cancel, name the same `--role`.
 
 ### Algorithm (one run)
 
 Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, fromIntent)`, preserving attach's launch binding.
 
-0. **Scope check (F-05).** Read `ReadConversation(C)`. If `--project` or `--role` is given and differs from the session's scope or from a pending entry's scope (a scoped intent), refuse with `state_conflict`. `next_step.command` is `agent-bus enroll advance --conversation C` without the scope flags. Nothing is sent. A pending unscoped (menu) entry matches any requested scope.
+0. **Scope check (F-05, changed by D107).** Read `ReadConversation(C)` and work out the requested scope. No refusal below names a single command, and none sends or completes a join in another scope. The live-session check, the check against the locally recorded pending scope and the last-named-role guard are local: they run before the pinned read and before any join. The scope check is then repeated on the reply.
+   - **A live session in another scope:** `state_conflict` with `next_step.command` null and null `data`. No command changes a live session's role for the caller.
+   - **A pending join in another scope** than the requested one: `state_conflict` with `next_step.command` null and `data.choices`, both with approver `agent`: 1, label `Continue the pending join of <P> as <R>`, command `agent-bus enroll advance --conversation C --project <P> --role <R>`; 2, only when the intent ID is known, label `Cancel the pending join of <P> as <R>`, command `agent-bus session cancel --intent <J>`. Neither is done for the caller.
+   - The same check runs on the scope of every non-terminal intent a reply returns, before that reply is passed on, so no success or refusal for a join in another scope reaches the caller. A `cancelled`, `expired` or `superseded` intent is not scope-checked: it reaches `restart`.
+   - **Saving the request.** The requested scope is saved before the first request when no intent is known, or when nothing was remembered and the request does not conflict with the recorded scope. A request that would replace a remembered one while an intent is known is saved only after the pinned read, and only when the reply is not an offer, a scope conflict or a refusal that is passed on.
+   - **An offer** (`offered`) is never accepted or declined for the caller, and never replaces the remembered request. The run refuses with `state_conflict` when the offered scope differs from the requested one, which takes precedence over the server's code; otherwise with the server's own code when its reply was a refusal; otherwise with `choice_required`. In each case it carries `next_step.command` null, and `data` `{"intent": <the intent as received>, "choices": [...]}`: 1, label `Accept the offer of <P> as <R>`; 2, label `Decline the offer of <P> as <R>`; each with the `session join … --choice` command built from the offered project and role. A first request is saved before this refusal, so declining keeps it.
+   - A pending unscoped (menu) entry matches any requested scope.
+   - The last-named-role guard ([Requested scope](#requested-scope-d107)) runs before the read, after the local pending-scope check. It compares the named role with the recorded pending scope, or with the requested scope when none is recorded or the recorded one may be an offer.
 1. **Session present:** no join write. Read `wake.status --conversation C` and return `channel` or `ready`.
-2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. If one exists, replay it with `ReplayAttempt` before sending any join or new acknowledgement. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, go to step 1. A definite refusal settles the attempt, and the run continues at step 3.
+2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. If one exists, replay it with `ReplayAttempt` before sending any join or new acknowledgement. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, go to step 1. A definite refusal settles the attempt, and the run continues at step 3. The replay runs after step 0, so an acknowledgement kept for a join in another role than the last named one is not replayed by a call without `--role` (D107). When the pending join's scope conflicts with the request, step 0 refuses first and the attempt stays for the "continue" choice.
 3. **No pending entry:** send the **unscoped** first join `EnrollJoin(C, nil, "")`. This is the same request attach's first join sends. It is never scoped, even when `--project` and `--role` are both given (F-04). Under the bearer-store lock, `prepareSecret` reuses an existing unscoped entry's prospective bearer for `C`. So whichever of attach and `enroll advance` prepares second carries the same bearer hash, and the server returns the existing pending menu intent for that hash.
 4. **Pending entry and its intent:** send the pinned read. **Pending entry with no intent** (lost reply): re-send `EnrollJoin` with the entry's scope, which reuses its bearer.
 5. Loop while the boundary is automatic (at most 5 requests per run):
-   - **Menu (`available`):** choose the project: `--project`, else the only project offering an open role, else stop at `project`. Choose the role: `--role`, else `worker` if offered, else stop at `role`. Then answer the menu with `EnrollJoin(C, {P, R}, menuIntent)`. That answer reuses the menu entry's bearer through `from_intent`, and attach adopts the scoped candidate through its existing pinned-resume path.
+   - **Menu (`available`):** choose the project: the requested project, else the only project offering an open role, else stop at `project`. Choose the role: the requested role, else `worker` on a first call only ([Requested scope](#requested-scope-d107)), else stop at `role` with `next_command` null. If that project and role is an open choice, answer the menu with `EnrollJoin(C, {P, R}, menuIntent)`. That answer reuses the menu entry's bearer through `from_intent`, and attach adopts the scoped candidate through its existing pinned-resume path. If it is not open, stop at `role` (or `project`) with the server's `full_roles`: no other role is joined. `next_command` repeats the requested scope; when a role was requested, running it again continues the join in the same conversation once a slot opens (D107). After a first call that named no role and found no open worker slot, a retry asks for the role. When the server sent `full_roles` and a named project or role is neither an open choice nor a full role, the result carries the warning `scope_not_found`.
    - **`choosing_workspace`:** send one scoped re-send with the current `workspace_ref`. If the state is unchanged, stop at `workspace`.
    - **`awaiting_acknowledgement` with `--digest D`:**
      - if D equals the presented digest, acknowledge (`intent`, `digest`; no nonce). On `ok`, go to step 1 (session).
-     - if D differs, refuse with `acknowledgement_required` and show the current instructions. Nothing is sent.
-     - **if the server refuses the acknowledgement with its committing `choice_required` (the policy changed after this run's read; F-06):** send one pinned reread and return `acknowledgement_required` with the new instructions and digest. Do not acknowledge again in this run.
+     - if D never matched the digest this run's read presented, refuse with `acknowledgement_required` and show the current instructions. Nothing is sent.
+     - **if the server refuses the acknowledgement with its committing `choice_required` (D matched the presentation, but the policy changed or the slot was lost after this run's read; F-06):** send one pinned reread. If it presents replacement instructions, return `acknowledgement_required` with the new instructions and digest, and do not acknowledge again in this run. If an unreserved join lost its slot, the reread returns the current menu and `full_roles`, and the run continues at the menu rule above. If the workspace is no longer mapped the reread returns `choosing_workspace`, and if approval is now required it returns `awaiting_approval`; the run continues from that state. A launch-bound join whose reserved seat has no slot is refused with `state_conflict` directly, with no reread, and that refusal is passed on.
 6. If `--wait S` is above 0 and the boundary is `approval` or `workspace`: poll the request in R-01 at least 1 s apart until the deadline. Stop at the first change, refusal or `outcome_unknown`.
 
 **Convergence rule (D1, F-04).** Attach and `enroll advance` converge because the first join is always the same unscoped request, prepared under one lock with one reused bearer. Scope is chosen only by answering that one menu intent. Two scoped and unscoped first joins can therefore never mint different secrets. Both processes derive `workspace_ref` the same way from the workspace. A different workspace is the existing `choice_conflict`, not a second intent.
@@ -987,9 +1079,10 @@ Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, f
 | Code | When |
 |---|---|
 | `ok` | any boundary reached, including `ready` |
-| `usage_invalid` | bad `C`, slug or digest form; `--wait` outside 0–30; `--digest` together with `--project` or `--role` |
-| `acknowledgement_required` | `--digest` differs from the presented digest, or the server refused the acknowledgement because the policy changed after the read (one pinned reread follows). `data` carries the new boundary, nothing is acknowledged |
-| `state_conflict` | `--project`/`--role` differ from the conversation's session or pending scope (local, step 0, with the unscoped rerun command); or the server refuses for a live session in another scope (passed through with its command) |
+| `usage_invalid` | bad `C`, slug or digest form; `--wait` outside 0–30 |
+| `acknowledgement_required` | `--digest` never matched the presented digest (local, nothing sent); or it matched, and the server refused the acknowledgement with `choice_required` because the policy changed after the read, and the one pinned reread presented replacement instructions. `data` carries the new boundary, nothing is acknowledged. A slot lost at acknowledgement is not this code. For an unreserved join the reread returns the current menu and `full_roles`, and the run follows the menu rule, normally `ok` at `role`; a workspace no longer mapped normally gives `ok` at `workspace`; a launch-bound join whose reserved seat has no slot gets the server's `state_conflict`, passed on |
+| `state_conflict` | the requested scope differs from the conversation's session (no command and null `data`) or from its pending join (`data.choices`: continue, and cancel when the intent ID is known; no single command); the pending join is in another role than the last named one (`data.choices`: the two enrol commands; no single command); an offer for another scope than the requested one (`data.choices`: accept or decline). All are step 0 (D107). Or the server refuses for a live session in another scope (passed through with its command) |
+| `choice_required` | the newest intent is an offer: `data` `{intent, choices}` with the accept and decline commands and no single command (step 0) |
 | `outcome_unknown` | an inner write's outcome is unknown. `next_step.command` is the same `enroll advance` command (a rerun converges by I-1) |
 | other bus or local refusals | passed through unchanged (`credential_missing`, `bus_unreachable`, `insecure_endpoint`, …) |
 
@@ -1003,6 +1096,7 @@ Success `data`:
   "intent": {"id": "j-…", "state": "…", "scope": {"project": "…", "role": "…"} },
   "session": "<session id> | null",
   "choices": [{"label": "…", "command": "<exact command or null>", "approver": "agent | operator"}],
+  "full_roles": [{"project": "…", "role": "…", "limit": 0, "holders": 0, "message": "…", "command": "…", "approver": "operator"}],
   "instructions": {"project": "…", "role": "…", "digest": "<64 hex>", "quoted": "<instructions.Quote text>"},
   "next_command": "<exact next enroll advance command or null>",
   "waited_seconds": 0
@@ -1010,11 +1104,29 @@ Success `data`:
 ```
 
 - `instructions` appears only at `acknowledgement`. `quoted` uses `internal/wake/instructions.Quote`, the same rendering attach uses.
-- At `project` and `role`, `choices[].command` holds `enroll advance` commands. Lead appears only as an explicit `--role lead` command.
+- At `project` and `role`, `choices[].command` holds `enroll advance` commands for the requested scope. Lead appears only as an explicit `--role lead` command. The server's `Wait to be assigned` choice follows them, with a null command (D107).
+- `full_roles` appears only at `project` and `role` (D107): the server's [full roles](#join-flow), limited to the requested project and role when they were given, and possibly empty. It is absent at every other boundary.
+- `warnings` may carry `scope_not_found` at a menu, and at `channel` or `ready` the `acknowledgement_stale` warnings of the session's own status read, each passed on as received with its `command` (D107).
 - At `approval` and `workspace`, `choices` repeats the server's operator commands verbatim, with `approver` `operator`.
 - At `channel`, `choices` names the confirmation command the attach channel prompt carries (`agent-bus attach --conversation C --channel-nonce <from the prompt>`); the nonce itself is never in the output.
 - For `ok`, `next_step` is null and `data.next_command` is the agent's next `enroll advance` command, or null when none exists. Refusals, `outcome_unknown` and other envelope-allowed boundary codes retain `next_step.command`.
-- Human output: one status line, the quoted instructions when present, and the next command.
+- Human output: one status line; each warning as `agent-bus: <code>: <message>` with its command, when present, on the next line; the quoted instructions when present; each choice as `<label> (<approver>)`, followed by `: <command>` when it has one; each full role as `<message> (<approver>): <command>`; and the next command.
+
+### Known limitations (D107)
+
+Recorded under the lean rule after the WP03 and WP04 reviews (freeze row D107).
+
+- **G-1.** An acknowledgement journaled but never sent, then retried by its own `--attempt` command after the agent named another role, skips the last-named-role guard. The lead scheduled the fix for this mission's post-merge fix pass (2026-12-22).
+- **G-2.** A remembered-request file that is malformed, or written for another conversation, is refused by `enroll advance` but read as "no named role" by attach's first-join check and by the acknowledgement check.
+- **G-2r.** After a cancel marker, `session join --role` for another role is not recorded; an interrupted acknowledgement of that join is replayed by a later `enroll advance` without `--role`.
+- **G-3.** Attach prints the two guard commands unnumbered. Choice 1's label reads as one step, but while a join in the other role is pending its command first returns the continue-or-cancel choices.
+- **G-4.** The guard compares the last named role with the locally recorded pending scope, not with the server's.
+- **Lost file (A-3).** The guard reads the remembered-request file, so it does not act when the file is lost after the role was named.
+- **`session join`.** `session join --role` neither checks nor records the last named role. Accepting an offer through `session join --choice accept_offer` does not update it, which costs one extra refusal, cleared by the continue command.
+- **R3-3.** A cancel the agent did not run, once seen in a reply, clears a matching remembered request. **R3-4.** A request that names only a role is cleared by a cancelled join in that role in another project. In both, the marker is left and the next call that names no role asks.
+- **Same-owner rewrite.** A rewrite of the file by its owning OS account is not detected; that account already controls the bearer store.
+- **Failed marker write.** If writing the marker after a cancel fails, the cancelled scope stays readable and a later bare enrolment can select it.
+- **Wake menu (W04-1).** A provider that stops reading stalls approval polling, as it already stalled menus: an approval can be missed before the intent expires.
 
 ### Secrets (FR-005, I-7)
 
@@ -1938,7 +2050,15 @@ envelope is the server's, unchanged, including a 401 or 403 envelope (never
 rewrapped), except the `attempt` rules below. The CLI accepts a reply as an
 envelope when it validates against `urn:agent-bus:contract:envelope:1` and
 names the operation sent; the per-operation code lists bind the server, not
-the CLI's acceptance. **A success settles only when it is usable** (WP17
+the CLI's acceptance. Warning text binds the server in the same way (D107):
+the CLI checks each warning's `code` against the known list and accepts an
+optional `command` (a non-empty string of at most 300 characters), but does
+not compare a warning's `message` with its own catalogue. It prints and
+passes on the message it received, so a new client accepts an older server's
+wording and clients can be updated first. The envelope schema no longer fixes
+the `acknowledgement_stale` text; the catalogue and the vectors still pin
+what the server sends. In text output a warning is
+`agent-bus: <code>: <message>`, with its command on the next line. **A success settles only when it is usable** (WP17
 XV-17): an `ok` or `unchanged` reply must also carry the HTTP status the
 route table states and every member the operation's result schema requires,
 with the stated types (members it does not know are allowed, so a later
@@ -2048,6 +2168,11 @@ response deadline is `bus_unreachable` (3).
 rule (`attempts`). `install configure` creates a missing wake-config parent
 with owner-only access. `install configure` defaults `provider_program` to
 `claude`. A bare program name is looked up on `PATH` when used.
+The remembered enrolment request (D107,
+`$XDG_STATE_HOME/agent-bus/enroll-request/<C>.json`,
+`urn:agent-bus:contract:local.enroll-request:1`) is an owner-only state file
+that holds no credential
+([Requested scope](#requested-scope-d107)).
 
 Every CLI or attach process on the OS account takes an exclusive OS file
 lock on the stable sibling file `bearers.json.lock` for every read-modify-write
@@ -2224,19 +2349,47 @@ machine and one client profile; it does not stop other CLI commands for `C`
      while that candidate is unavailable. Join step 2 returns the
      re-evaluated waiting result for an eligible pin. Attach sends the
      instructions when the intent awaits acknowledgement, shows menu
-     changes, and polls at the heartbeat interval while waiting for approval
-     or acknowledgement. The pending entry remains subject to the CLI's
+     changes and the approval state (the wake menu, below), and polls at
+     the heartbeat interval while waiting for approval or acknowledgement. The pending entry remains subject to the CLI's
      settlement rules. At startup only, after a pinned read confirms
      cancellation and the CLI removes the candidate, attach may start one
      fresh join.
    - **First join:** With neither entry, attach sends `session.join` for `C`
      with the base bearer and no scope, storing the prospective session
      secret in the pending entry. It sends the menu result in one
-     `notifications/claude/channel` notification listing the choice commands
-     verbatim, with `params.meta` equal to `{"intent": <intent id>}`. Attach
-     then uses the resume path. If the conversation runs a choice command
+     `notifications/claude/channel` notification in the wake menu format
+     below, with `params.meta` equal to `{"intent": <intent id>}`. Attach
+     then uses the resume path. With a saved scope, the first join passes
+     the last-named-role guard first
+     ([Requested scope](#requested-scope-d107)). If the conversation runs a choice command
      that creates a new intent, the CLI records the candidate for that
      intent and attach follows it through the pinned resume path.
+
+   **Wake menu (D107).** For an intent in `available`, `offered`,
+   `choosing_workspace` or `awaiting_approval`, the notification's content
+   shows everything the command line shows. Its lines, joined with LF, are:
+
+   - a title: `agent-bus: choose a role by running one of these commands.`
+     (`available`),
+     `agent-bus: accept or decline the offer of <role> in <project>.`
+     (`offered`), `agent-bus: choose a workspace.` (`choosing_workspace`) or
+     `agent-bus: this join is waiting for operator approval.`
+     (`awaiting_approval`);
+   - for each choice, `<number>. <label> (<approver>)`, then its command
+     verbatim on the next line when it has one. A choice without a command
+     (`Wait to be assigned`, `Wait for approval`) keeps its line;
+   - for each full role beside a menu, `<message> (<approver>)`, then its
+     command on the next line.
+
+   Attach sends the notification again only when the intent ID, its state,
+   its project and role, or the ordered choice lines change. A changed
+   holder count alone sends nothing. Another session's activity wakes a
+   waiting seat only when it changes the ordered choices, as when a holder
+   leaves and a role becomes selectable. The approval state is
+   thus shown once each time the join enters it, with the operator's
+   approval command and the choice to wait. It keeps the heartbeat polling
+   interval, which is separate from this resend rule. The acknowledgement
+   state keeps its own instructions notification (step 3).
 3. **Instructions and confirmation.** The menu notification carries only
    the intent in `params.meta`. The separate instructions notification
    carries the acknowledgement command, digest and nonce. For an intent
@@ -2323,11 +2476,10 @@ machine and one client profile; it does not stop other CLI commands for `C`
    `received_at` (OI-1, OI-38). A hint changes no delivery state. A restarted
    process may hint the delivery again. When a read returns only deliveries
    already hinted, the next read waits `heartbeat_seconds` first.
-   When an inbox read carries `acknowledgement_stale`, attach reads
-   `session status` and appends one reminder line per stale scope, naming
-   its `next_step`, to the wake notification it emits (D99). Each line
-   follows a newline and reads exactly
-   `agent-bus: instructions for <scope> changed; inspect them with <next_step>, then acknowledge.`
+   Attach uses the last inbox page read in the poll for its acknowledgement
+   reminder. On the first notification it sends, attach appends each
+   `acknowledgement_stale` warning's message on a new line, followed by the
+   warning's command on the next line when present.
 6. **Exit.** Attach exits 0 when stdin closes and 2 after a refused join or
    an ended session (D100). Before exit 2 it completes the MCP handshake if
    it has not yet done so, waiting at most the provider handshake bound,

@@ -140,7 +140,7 @@ func (s *Service) roster(c *op.Call) (contract.Result, error) {
 	data := result.Data.(map[string]any)
 	data["eligible"], data["excluded"] = eligible, excluded
 	if len(eligible) == 0 {
-		result.Warnings = []contract.Code{contract.WarnNoEligibleCandidate}
+		result.Warnings = []contract.Warning{{Code: contract.WarnNoEligibleCandidate}}
 	}
 	return result, nil
 }

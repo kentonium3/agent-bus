@@ -193,6 +193,7 @@ var envelopeShape = versioned(object(
 			},
 		}),
 		contract.RequiredMember("message", envelopeText),
+		optional("command", &contract.Shape{Kind: contract.String, HasMinLen: true, MinLen: 1, HasMaxLen: true, MaxLen: 300}),
 	))),
 	contract.RequiredMember("exclusions", &contract.Shape{Kind: contract.Array, HasMaxLen: true}),
 	optional("checks", array(object(
@@ -223,11 +224,8 @@ type decodedReply struct {
 	Scope      *contract.Scope `json:"scope"`
 	Replayed   *bool           `json:"replayed"`
 	RetryAfter *int            `json:"retry_after_seconds"`
-	Warnings   []struct {
-		Code    contract.Code `json:"code"`
-		Message string        `json:"message"`
-	} `json:"warnings"`
-	NextStep *struct {
+	Warnings   []Warning       `json:"warnings"`
+	NextStep   *struct {
 		Text    string `json:"text"`
 		Command string `json:"command"`
 	} `json:"next_step"`
@@ -235,15 +233,12 @@ type decodedReply struct {
 
 func (decoded decodedReply) reply(raw []byte) Reply {
 	r := Reply{Raw: raw, Operation: decoded.Operation, Status: decoded.Status, Code: decoded.Code,
-		Data: decoded.Data, Attempt: decoded.Attempt, Scope: decoded.Scope, Replayed: decoded.Replayed != nil}
+		Data: decoded.Data, Attempt: decoded.Attempt, Scope: decoded.Scope, Warnings: decoded.Warnings, Replayed: decoded.Replayed != nil}
 	if decoded.RetryAfter != nil {
 		r.RetryAfter = *decoded.RetryAfter
 	}
 	if decoded.NextStep != nil {
 		r.Command = decoded.NextStep.Command
-	}
-	for _, w := range decoded.Warnings {
-		r.Warnings = append(r.Warnings, w.Code)
 	}
 	return r
 }
@@ -258,11 +253,6 @@ func acceptReply(cmd command, raw transportReply) (Reply, error) {
 		decoded.Replayed != nil && !*decoded.Replayed ||
 		decoded.Status != contract.Status(decoded.Code) || decoded.Message != contract.Message(decoded.Code) {
 		return Reply{}, failure
-	}
-	for _, warning := range decoded.Warnings {
-		if warning.Message != contract.Message(warning.Code) {
-			return Reply{}, failure
-		}
 	}
 	if (decoded.Code == contract.CodeBusy) != (decoded.RetryAfter != nil) ||
 		decoded.RetryAfter != nil && *decoded.RetryAfter < 1 {

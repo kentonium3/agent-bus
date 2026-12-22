@@ -333,3 +333,47 @@ func seedWaitingContinuity(t *testing.T, s *Service, store *storage.Store, gone 
 	})
 	return pending
 }
+
+// Risk guarded: a waiting agent is shown the menu saved when its intent was
+// created, so a freed slot stays unusable until it starts a new conversation
+// (FR-008, AD-7). Capacity changes between reads of one intent; each read is
+// current, and no read saves what it computed.
+func TestMenuIsComputedOnEveryReadOfOneIntent(t *testing.T) {
+	s, store, base := joinStore(t)
+	holder := seedSession(t, s, store, 1, "idle", "worker", exampleTime.Add(time.Hour))
+	first, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
+	id := first.Intent.ID
+	open := []string{"Join example-project as lead", "Join example-project as reviewer", "Wait to be assigned"}
+	if first.Intent.State != intentAvailable || !reflect.DeepEqual(choiceLabels(first.Choices), open) ||
+		!reflect.DeepEqual(first.FullRoles, []fullRole{wantFullRole("worker", 1, 1)}) {
+		t.Fatalf("menu while worker is held = %v, %#v", choiceLabels(first.Choices), first.FullRoles)
+	}
+	var saved []intentChoice
+	mustView(t, store, func(tx *storage.Tx) error { saved = readIntent(t, s, tx, id).Choices; return nil })
+
+	mustUpdate(t, store, exampleTime.Add(2*time.Second), func(tx *storage.Tx) error {
+		_, err := s.leave(&op.Call{Tx: tx, Now: tx.Now(), Principal: op.Principal{Kind: op.Session, SessionID: holder}})
+		return err
+	})
+	before := generation(t, store)
+	for n, read := range []map[string]any{joinRequest(""), pinnedJoinRequest(id)} {
+		got, _ := mustJoin(t, s, store, base, 3+n, read)
+		if got.Intent.ID != id || got.FullRoles == nil || len(got.FullRoles) != 0 ||
+			!reflect.DeepEqual(choiceLabels(got.Choices), append([]string{open[0], open[1], "Join example-project as worker"}, open[2])) {
+			t.Fatalf("read %d after the slot opened = %+v, %v, %#v", n, got.Intent, choiceLabels(got.Choices), got.FullRoles)
+		}
+	}
+	seedSession(t, s, store, 2, "idle", "lead", exampleTime.Add(time.Hour))
+	before++ // the seeded session
+	got, _ := mustJoin(t, s, store, base, 6, pinnedJoinRequest(id))
+	if !reflect.DeepEqual(choiceLabels(got.Choices), []string{open[1], "Join example-project as worker", open[2]}) ||
+		!reflect.DeepEqual(got.FullRoles, []fullRole{wantFullRole("lead", 1, 1)}) {
+		t.Fatalf("read after lead filled = %v, %#v", choiceLabels(got.Choices), got.FullRoles)
+	}
+	mustView(t, store, func(tx *storage.Tx) error {
+		if stored := readIntent(t, s, tx, id); !reflect.DeepEqual(stored.Choices, saved) || generation(t, store) != before {
+			t.Fatalf("a read saved its computed menu: %v", choiceLabels(stored.Choices))
+		}
+		return nil
+	})
+}

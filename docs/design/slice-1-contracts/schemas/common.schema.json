@@ -306,6 +306,48 @@
       ],
       "additionalProperties": false
     },
+    "full_role": {
+      "type": "object",
+      "description": "A published role whose slot holders (idle, working or gone sessions) are at or above its limit. Returned beside a join menu so a missing choice has a reason.",
+      "properties": {
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "holders": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "command": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Lists every session in the project that has not left or retired. The holders are the entries with this role."
+        },
+        "approver": {
+          "const": "operator"
+        }
+      },
+      "required": [
+        "project",
+        "role",
+        "limit",
+        "holders",
+        "message",
+        "command",
+        "approver"
+      ],
+      "additionalProperties": false
+    },
     "agent_view": {
       "type": "object",
       "properties": {
@@ -1600,6 +1642,13 @@
             "intent": {
               "$ref": "urn:agent-bus:contract:common:1#/$defs/intent_view"
             },
+            "full_roles": {
+              "type": "array",
+              "items": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/full_role"
+              },
+              "description": "Only beside an intent in state available: one entry per full role, possibly none."
+            },
             "reasons": {
               "type": "array",
               "items": {
@@ -1666,7 +1715,8 @@
                 "bearer_store",
                 "output_file",
                 "launch_account",
-                "workspace"
+                "workspace",
+                "enroll-request"
               ]
             },
             "seat": {
@@ -1729,7 +1779,26 @@
             }
           },
           "required": [],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "if": {
+            "required": [
+              "full_roles"
+            ]
+          },
+          "then": {
+            "required": [
+              "intent"
+            ],
+            "properties": {
+              "intent": {
+                "properties": {
+                  "state": {
+                    "const": "available"
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     },

@@ -125,8 +125,9 @@ a saved receipt; a missing grant is `forbidden`, but a stale acknowledgement
 is not a refusal (D97). A stale session stays an eligible assignee, marked
 `acknowledgement_not_current` in the roster. Instead of a gate, every
 successful session-authenticated read by a session with a stale project or
-program acknowledgement carries the warning `acknowledgement_stale`, and
-`session status` lists each stale scope with its inspect command (D99).
+program acknowledgement carries one `acknowledgement_stale` warning per stale
+scope, each with its exact inspect command, and `session status` lists the
+same scopes (D99, D107).
 
 **Program acknowledgement.** Project membership and program directives are two
 gates. For each program its project takes part in, `membership` keeps one
@@ -533,15 +534,15 @@ diagram for legibility: the intent deadline passing gives `expired`, and a newer
 | none | `session join` from a conversation, authenticated by the machine's base credential, with no parameters | `available` | 1..n: projects with open roster slots, with their roles; last: wait to be assigned. The agent is visible to leads and the operator as an available agent with its machine, provider, model and declared capabilities, on no project yet. |
 | none | `session join` (or `agent-bus start`) with valid `--project` and `--role` | `choosing_workspace`, `awaiting_approval` or `awaiting_acknowledgement` | Parameters skip the menus. Bad or ambiguous parameters return `available` with the menu, never a bare refusal. |
 | none | `session join` carrying a launch id, from the conversation that `agent-bus start` launched | `choosing_workspace`, `awaiting_approval` or `awaiting_acknowledgement` | Project, role and workspace come from the seat reservation; see launch binding below. |
-| `available` | Choice: wait to be assigned | `available` | None until an offer arrives. |
+| `available` | Choice: wait to be assigned | `available` | None until an offer arrives or the ordered choices change. A role becoming selectable or full changes the menu and can wake a waiting seat; a changed holder count alone is silent (D107). |
 | `available` | `session offer` by a live lead of the target project or the operator | `offered` | 1: accept (agent); 2: decline (agent). The lead selects the waiting intent from its own `project.roster` read. The agent can see the choices through `attach`. |
 | `offered` | Choice: decline the offer | `available` | The current join menu. |
 | `available`, `offered` | Choice of project and role, or accepting the offer | `choosing_workspace` | 1: map this clone (operator approves); 2: use the approved clone at its path (agent); 3: cancel (agent). Skipped when the workspace is already approved and unambiguous. |
-| `choosing_workspace` | A choice that needs operator approval: mapping a new clone, or a role whose policy requires approval per conversation (the lead role by default) | `awaiting_approval` | For the operator: the exact approval command, bound to this intent. For the agent: wait, or cancel. |
+| `choosing_workspace` | A choice that needs operator approval: mapping a new clone, or a role whose policy requires approval per conversation (the lead role by default) | `awaiting_approval` | For the operator: the exact approval command, bound to this intent. For the agent: wait. |
 | `awaiting_approval` | Operator approval recorded by `governance`, bound to this intent | `awaiting_acknowledgement` | The scoped policy for the role and project, with its digest. |
 | `awaiting_acknowledgement` | `governance acknowledge` with the presented digest, and every mint guard holds | `joined` | None. The session is minted; a seat whose launch id the intent carries becomes `ready` once wake readiness is fresh. |
-| `awaiting_acknowledgement` | `governance acknowledge`, and a mint guard fails | `available` or `awaiting_approval` | `refused`, *requested* `choice_required`, with the current choices; nothing is minted. |
-| `awaiting_acknowledgement` | The effective policy changed after it was presented | `awaiting_acknowledgement` | The new policy and digest. An acknowledgement of the old digest is refused with `state_conflict`. |
+| `awaiting_acknowledgement` | `governance acknowledge`, and a mint guard fails | `available`, `choosing_workspace` or `awaiting_approval` | `refused`, *requested* `choice_required`, with the current choices; nothing is minted. A lost slot returns an unreserved join to `available` with the menu. A workspace that is no longer mapped gives `choosing_workspace`. A launch-bound join whose reserved seat has no slot is refused with `state_conflict` and stays `awaiting_acknowledgement`. |
+| `awaiting_acknowledgement` | The effective policy changed after it was presented | `awaiting_acknowledgement` | The new policy and digest. An acknowledgement whose digest does not match the presented one is refused with `state_conflict`. One that matches the presentation after the effective policy changed is refused with `choice_required` and a choice to read the replacement; `enroll advance` rereads once and returns `acknowledgement_required` with the new instructions. |
 | any non-terminal | `session cancel` | `cancelled` | None. Nothing was minted; no membership ends. |
 | any non-terminal | Rule: intent deadline passed | `expired` | None. A new `session join` starts again. |
 | any non-terminal | Newer `session join` from the same conversation, different scope | `superseded` | Choices for the new intent. |

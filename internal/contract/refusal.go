@@ -32,11 +32,17 @@ func (r *Refusal) WithCommand(command string) *Refusal { r.Command = command; re
 func (r *Refusal) WithScope(scope *Scope) *Refusal     { r.Scope = scope; return r }
 func (r *Refusal) Committing() *Refusal                { r.Commit = true; return r }
 
+type Warning struct {
+	Code    Code
+	Command string
+	Message string // A relayed warning's received text; empty means the catalogue text.
+}
+
 type Result struct {
 	Code         Code
 	Data         any
 	Scope        *Scope
-	Warnings     []Code
+	Warnings     []Warning
 	Replayed     bool
 	HumanCommand string `json:"-"` // Rendered by the CLI in text output only.
 }

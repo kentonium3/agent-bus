@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agent-bus:contract:cli.enroll.advance.response:1",
   "title": "enroll.advance result envelope, version 1",
+  "description": "The role is taken from --role, else from the remembered request (local.enroll-request). Only a first call for a conversation, with no pending intent known and no remembered-request file, defaults a missing role to worker. The default is saved as the remembered request before the join is sent, and every command returned for a join names the requested project and role, the acknowledgement command beside --digest included. Once a join has started, or on a --digest run, a missing role is never defaulted: the result stops at the role choice with data.next_command null and the caller picks one of data.choices, so a lost request costs one question. A cancelled join that had a project and role leaves a marker in place of a matching remembered request, or of none, so this also holds after the pending intent is gone. The last role named with --role is recorded (local.enroll-request named_role), also when the request is refused for a pending join in another role. A call without --role then neither sends nor completes a join in another role and replays no acknowledgement for it: it is refused with state_conflict and two numbered choices, the command naming the last named role and the command naming the pending project and role, and no single command. Known limitations: this guard does not act when the remembered-request file is lost after the role was named; a cancel the agent did not run, once seen, clears a matching remembered request; a remembered request that names only a role is cleared by a cancelled join in that role in another project. In both cases the next call that names no role asks.",
   "allOf": [
     {
       "$ref": "urn:agent-bus:contract:envelope:1"
@@ -172,6 +173,13 @@
                   "additionalProperties": false
                 }
               },
+              "full_roles": {
+                "type": "array",
+                "items": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/full_role"
+                },
+                "description": "Only at the project and role boundaries: the server's full roles, limited to the requested project and role when they were given. Possibly empty."
+              },
               "instructions": {
                 "type": "object",
                 "properties": {
@@ -305,6 +313,25 @@
                   "not": {
                     "required": [
                       "instructions"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "boundary": {
+                      "enum": [
+                        "project",
+                        "role"
+                      ]
+                    }
+                  }
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "full_roles"
                     ]
                   }
                 }

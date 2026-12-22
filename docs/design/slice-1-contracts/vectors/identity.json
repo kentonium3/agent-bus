@@ -995,6 +995,7 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [],
                 "policy": null,
                 "session": null
               },
@@ -1077,6 +1078,7 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [],
                 "policy": null,
                 "session": null
               },

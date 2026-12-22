@@ -71,6 +71,13 @@
                       "$ref": "urn:agent-bus:contract:common:1#/$defs/choice"
                     }
                   },
+                  "full_roles": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/full_role"
+                    },
+                    "description": "Sent on every menu (an intent in state available), possibly empty, and in no other state. A reader treats a missing list as empty."
+                  },
                   "policy": {
                     "oneOf": [
                       {
@@ -135,6 +142,46 @@
         "properties": {
           "data": {
             "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "available"
+                  }
+                },
+                "required": [
+                  "state"
+                ]
+              }
+            },
+            "required": [
+              "intent"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "not": {
+              "type": "object",
+              "required": [
+                "full_roles"
+              ]
+            }
           }
         }
       }

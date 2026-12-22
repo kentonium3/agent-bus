@@ -119,22 +119,42 @@ line or attach channel supplies the conversation reference `<C>`.
 
 Inside Claude, run the following, reading the instructions before acknowledging
 the displayed digest. Take the confirmation nonce only from the channel prompt.
+After the first call, run the commands the bus returns unchanged; they carry
+the scope you asked for or the bus remembered: both project and role after a
+selected first-call worker default, and no project added to a role-only
+request. Always pass `--project` when the operator gave you one
+(agent-bus#303): without it, enrolment can pick the only open project when
+yours is full.
 
 ```text
-agent-bus enroll advance --conversation <C>
-agent-bus enroll advance --conversation <C> --digest <digest shown>
+agent-bus enroll advance --conversation <C> --project <project> --role <role>
+agent-bus enroll advance --conversation <C> --project <project> --role <role> --digest <digest shown>
 agent-bus attach --conversation <C> --channel-nonce <nonce from the channel prompt>
 ```
 
-At `project` or `role`, rerun with the chosen `--project` or `--role`; lead
-requires explicit `--role lead`. At `approval` or `workspace`, the operator runs
+Lead requires explicit `--role lead`. A first call without `--role` defaults to
+worker, but once the wake channel has started the join, a call at the unscoped
+menu asks instead: for the project when none was named and none or several
+are open, else for the role. At `project`, run the returned choice for the
+project you were given; at `role`, the one for your role. At a role choice and
+before acknowledging, check the shown project and role against your
+assignment, and stop on a mismatch. Continue a pending join or accept an offer only when
+both its project and role are yours; if no choice matches, stop and ask the
+operator. A full role is listed with its reason and a command for the
+operator. `enroll advance`, the acknowledgement commands and the wake channel's
+first join do not join a role other than the last one named with `--role`;
+`session join` and an acknowledgement retried by `--attempt` are not checked
+(see the contract's known limitations). At `approval` or `workspace`, the operator runs
 the returned command; the agent can rerun with `--wait 30` (0–30 seconds).
-At `acknowledgement`, read and acknowledge the shown instructions;
+At `acknowledgement`, read the shown instructions and run the returned
+acknowledgement command;
 `acknowledgement_required` means read the current instructions and use their
 digest. At `channel`, confirm from the channel prompt; `ready` completes enrollment.
 At `restart`, follow the returned enrollment command, subject to the limitation
-below. To re-show the menu after choosing a scope, cancel the pending intent or
-pass the new scope explicitly; an unscoped rerun returns the pending choice.
+below. To re-show the menu after choosing a scope, cancel the pending intent
+and rerun with your `--role`, and `--project` when you were given one. Asking
+for another scope while a join is pending returns the choice to continue, and
+to cancel when the intent ID is known, and does neither for you.
 
 For a restart, type `/exit`, run
 `agent-bus launch print --wake-config 'C:\<private dir>\worker.json' --workspace '<repo>' --resume`,

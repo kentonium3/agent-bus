@@ -154,7 +154,7 @@ type (
 	}
 )
 
-func (a membershipViews) SessionScope(tx *storage.Tx, id string) (string, string, string, bool, error) {
+func (a membershipViews) SessionScope(tx *storage.Tx, id string) (string, string, string, string, bool, error) {
 	return a.members.GovernanceScope(tx, id)
 }
 func (a membershipViews) Standing(tx *storage.Tx, project string) ([]governance.SessionStanding, error) {

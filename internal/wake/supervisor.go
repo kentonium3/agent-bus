@@ -58,11 +58,15 @@ type joinResult struct {
 		Scope     *cli.JoinScope
 	}
 	Choices []struct {
+		Number   int
+		Label    string
 		Command  *string
 		Approver string
 	}
-	Session *sessionView
-	Policy  *struct {
+	// FullRoles is absent from an older server and outside a menu: read as empty.
+	FullRoles []struct{ Message, Command, Approver string } `json:"full_roles"`
+	Session   *sessionView
+	Policy    *struct {
 		Digest string
 		Policy struct {
 			Project string
@@ -385,7 +389,7 @@ func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contra
 
 func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionView, cli.Reply, *expiry, string) {
 	var policy *expiry
-	var nonce, lastMenu, lastMenuIntent string
+	var nonce, lastMenu string
 	var currentPresentation [2]string
 	defer s.peer.tools.clearPresentation()
 	pin := state.Intent
@@ -429,6 +433,13 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			var scope *cli.JoinScope
 			if state.Project != "" && state.Role != "" {
 				scope = &cli.JoinScope{Project: state.Project, Role: state.Role}
+				// The last named role guards attach's first join too (D107).
+				if commands, err := s.local.NamedRoleConflict(s.conversation, *scope); err != nil {
+					if len(commands) == 2 {
+						s.log.write("the saved join is as " + state.Role + ", not the role last named. Run one of:\n" + commands[0] + "\n" + commands[1])
+					}
+					return cli.Reply{}, err
+				}
 			}
 			return s.client.AttachJoin(ctx, s.conversation, scope)
 		}))
@@ -445,8 +456,8 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		decoded := json.Unmarshal(reply.Data, &joined) == nil
 		id := joined.Intent.ID
 		if decoded && id != "" {
-			if !isJoinMenu(joined.Intent.State) {
-				lastMenu, lastMenuIntent = "", ""
+			if !isJoinMenu(joined.Intent.State) && joined.Intent.State != "awaiting_approval" {
+				lastMenu = ""
 			}
 			if currentPresentation[0] != "" && (joined.Intent.State != "awaiting_acknowledgement" || currentPresentation[0] != id) {
 				s.peer.tools.clearPresentation()
@@ -501,12 +512,14 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				return sessionView{}, reply, policy, nonce
 			case "cancelled":
 				return sessionView{}, cli.Reply{}, nil, ""
-			case "available", "offered", "choosing_workspace":
-				menu := joinMenu(joined)
-				if menu != lastMenu || id != lastMenuIntent {
+			case "available", "offered", "choosing_workspace", "awaiting_approval":
+				// Approval is shown like a menu but keeps the heartbeat
+				// interval: menuCadence above decides polling, not this (R2-9).
+				menu, shown := joinMenu(joined)
+				if shown != lastMenu {
 					s.peer.notify(ctx, menu, map[string]string{"intent": id})
 				}
-				lastMenu, lastMenuIntent = menu, id
+				lastMenu = shown
 			case "awaiting_acknowledgement":
 				if joined.Policy == nil {
 					if reply.Code == contract.CodeChoiceRequired {
@@ -520,7 +533,6 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 					currentPresentation = key
 					nonce = s.instructions(ctx, joined)
 				}
-			case "awaiting_approval":
 			default:
 				return sessionView{}, cli.Reply{Code: contract.CodeStateConflict}, nil, ""
 			}
@@ -574,21 +586,38 @@ func isJoinMenu(state string) bool {
 	return state == "available" || state == "offered" || state == "choosing_workspace"
 }
 
-func joinMenu(joined joinResult) string {
+// joinMenu renders the notification, and what decides whether to send it
+// again: the intent, its state and scope, and the ordered choices. A full
+// role's holder count is left out, so it alone never wakes a seat (FR-011).
+func joinMenu(joined joinResult) (menu, shown string) {
+	var scope cli.JoinScope // An offer always has one.
+	if joined.Intent.Scope != nil {
+		scope = *joined.Intent.Scope
+	}
 	title := "agent-bus: choose a role by running one of these commands."
 	switch joined.Intent.State {
 	case "offered":
-		title = "agent-bus: accept or decline the offer."
+		title = "agent-bus: accept or decline the offer of " + scope.Role + " in " + scope.Project + "."
 	case "choosing_workspace":
 		title = "agent-bus: choose a workspace."
+	case "awaiting_approval":
+		title = "agent-bus: this join is waiting for operator approval."
 	}
 	lines := []string{title}
 	for _, choice := range joined.Choices {
+		lines = append(lines, fmt.Sprintf("%d. %s (%s)", choice.Number, choice.Label, choice.Approver))
 		if choice.Command != nil {
 			lines = append(lines, *choice.Command)
 		}
 	}
-	return strings.Join(lines, "\n")
+	shown = strings.Join(append([]string{joined.Intent.ID, joined.Intent.State, scope.Project, scope.Role}, lines[1:]...), "\n")
+	for _, role := range joined.FullRoles {
+		lines = append(lines, role.Message+" ("+role.Approver+")")
+		if role.Command != "" {
+			lines = append(lines, role.Command)
+		}
+	}
+	return strings.Join(lines, "\n"), shown
 }
 
 func mintConflict(reply cli.Reply, joined joinResult) bool {

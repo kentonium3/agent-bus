@@ -9,25 +9,25 @@ import (
 	"github.com/kentonium3/agent-bus/internal/governance/admission"
 )
 
-func (s *Service) readScope(c *op.Call) (project, role, base string, err error) {
+func (s *Service) readScope(c *op.Call) (project, role, base, conversation string, err error) {
 	project, role = c.Query["project"], c.Query["role"]
 	if c.Principal.Kind == op.Operator {
 		if project == "" {
 			err = invalid("/project", "missing")
 		}
-		return project, role, "", err
+		return project, role, "", "", err
 	}
 	if s.deps.Sessions == nil {
-		return "", "", "", errors.New("governance session owner is not wired")
+		return "", "", "", "", errors.New("governance session owner is not wired")
 	}
-	ownProject, ownRole, base, exists, err := s.deps.Sessions.SessionScope(c.Tx, c.Principal.SessionID)
+	ownProject, ownRole, base, conversation, exists, err := s.deps.Sessions.SessionScope(c.Tx, c.Principal.SessionID)
 	if err != nil {
-		return "", "", "", err
+		return "", "", "", "", err
 	}
 	if !exists || project != "" && project != ownProject || role != "" && role != ownRole {
-		return "", "", "", contract.Refuse(contract.CodeNotMember)
+		return "", "", "", "", contract.Refuse(contract.CodeNotMember)
 	}
-	return ownProject, ownRole, base, nil
+	return ownProject, ownRole, base, conversation, nil
 }
 
 func (s *Service) inspect(c *op.Call) (contract.Result, error) {
@@ -35,7 +35,7 @@ func (s *Service) inspect(c *op.Call) (contract.Result, error) {
 	if hasBase && c.Principal.Kind != op.Operator {
 		return contract.Result{}, invalid("/base", "not_allowed")
 	}
-	project, role, base, err := s.readScope(c)
+	project, role, base, conversation, err := s.readScope(c)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -76,14 +76,18 @@ func (s *Service) inspect(c *op.Call) (contract.Result, error) {
 		}
 		scope, digest, directives = c.Query["scope"], program.Digest, program.Directives
 	}
-	return contract.Result{Code: contract.CodeOK, Scope: &contract.Scope{Project: project, Session: c.Principal.SessionID}, Data: map[string]any{
+	data := map[string]any{
 		"project": project, "role": role, "scope": scope, "digest": digest,
 		"directives": directives, "grants": append([]string{}, view.Role.Grants...),
-	}}, nil
+	}
+	if c.Principal.Kind == op.Session {
+		data["acknowledge_command"] = "agent-bus governance acknowledge --conversation " + conversation + " --scope " + scope + " --digest " + digest
+	}
+	return contract.Result{Code: contract.CodeOK, Scope: &contract.Scope{Project: project, Session: c.Principal.SessionID}, Data: data}, nil
 }
 
 func (s *Service) status(c *op.Call) (contract.Result, error) {
-	project, _, _, err := s.readScope(c)
+	project, _, _, _, err := s.readScope(c)
 	if err != nil {
 		return contract.Result{}, err
 	}

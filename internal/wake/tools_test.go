@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -99,6 +100,43 @@ func TestToolSchemaBundles(t *testing.T) {
 	}
 }
 
+// A client with the new tool schema can receive an inspect reply from either
+// server during rollout. Both warning wordings must validate.
+func TestInspectToolAcceptsOldAndNewStaleReplies(t *testing.T) {
+	index := slices.IndexFunc(advertisedTools, func(tool toolDescriptor) bool { return tool.Name == "governance_inspect" })
+	if index < 0 {
+		t.Fatal("governance_inspect tool missing")
+	}
+	schema := compileStandaloneToolSchema(t, advertisedTools[index].OutputSchema)
+	const oldMessage = "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+	const newMessage = "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows."
+	for _, tc := range []struct {
+		name, message string
+		commands      bool
+	}{
+		{"old server", oldMessage, false},
+		{"new server", newMessage, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := map[string]any{"project": "example", "role": "worker", "scope": "project", "digest": digest,
+				"directives": []string{"Example."}, "grants": []string{}}
+			warning := map[string]any{"code": "acknowledgement_stale", "message": tc.message}
+			if tc.commands {
+				warning["command"] = "agent-bus governance inspect --conversation " + conversation
+				data["acknowledge_command"] = "agent-bus governance acknowledge --conversation " + conversation + " --scope project --digest " + digest
+			}
+			reply := map[string]any{"schema_version": 1, "operation": "governance.inspect", "status": "ok",
+				"code": "ok", "message": contract.Message(contract.CodeOK), "data": data, "scope": map[string]any{"project": "example", "session": sessionID},
+				"next_step": nil, "exclusions": []any{}, "warnings": []any{warning}}
+			raw, err := json.Marshal(reply)
+			must(t, err)
+			instance, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+			must(t, err)
+			must(t, schema.Validate(instance))
+		})
+	}
+}
+
 func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 	type sourceSchema struct {
 		path string
@@ -135,8 +173,8 @@ func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 
 	common := sources[strings.TrimSuffix(commonToolRef, "#/$defs/")]
 	frozenDefs, _ := common.doc["$defs"].(map[string]any)
-	if len(frozenDefs) != 74 || len(commonToolDefinitions) != len(frozenDefs) {
-		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 74 each",
+	if len(frozenDefs) != 75 || len(commonToolDefinitions) != len(frozenDefs) {
+		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 75 each",
 			len(commonToolDefinitions), len(frozenDefs))
 	}
 	keys := make([]string, 0, len(frozenDefs)+len(toolSchemaDefinitions))

@@ -22,6 +22,8 @@ cli-acknowledgement-required
 cli-bearer-bound
 cli-credential-missing
 cli-discard
+cli-enroll-keeps-requested-role
+cli-enroll-scope-conflict
 cli-first-uncertain
 cli-insecure-endpoint
 cli-interrupted
@@ -662,3 +664,7 @@ msg-program-notice-project-stale
 msg-program-stale-recipient
 st-migrate-format-4-acknowledgements
 st-migrate-format-4-corrupt-acknowledgement
+# d6-foundations (D107)
+join-full-role-reason
+join-outdated-answer-current-menu
+join-slot-opens-same-intent

@@ -98,7 +98,7 @@ func joinRequest(role string) map[string]any {
 	return body
 }
 
-func mustJoin(t *testing.T, s *Service, store *storage.Store, p op.Principal, n int, body map[string]any) (joinData, []contract.Code) {
+func mustJoin(t *testing.T, s *Service, store *storage.Store, p op.Principal, n int, body map[string]any) (joinData, []contract.Warning) {
 	t.Helper()
 	result, err := callMembership(t, store, p, exampleTime.Add(time.Duration(n)*time.Second), s.join, body)
 	if err != nil || result.Code != contract.CodeOK {
@@ -407,7 +407,7 @@ func TestJoinBadParams(t *testing.T) {
 	body := joinRequest("unknown")
 	body["from_intent"] = menu.Intent.ID
 	got, warnings := mustJoin(t, s, store, p, 2, body)
-	if got.Intent.State != intentAvailable || got.Intent.Scope != nil || !slices.Equal(warnings, []contract.Code{contract.WarnScopeNotFound}) {
+	if got.Intent.State != intentAvailable || got.Intent.Scope != nil || !slices.Equal(warnings, []contract.Warning{{Code: contract.WarnScopeNotFound}}) {
 		t.Fatalf("unknown role: %#v, %v", got, warnings)
 	}
 	raw, err := json.Marshal(body)

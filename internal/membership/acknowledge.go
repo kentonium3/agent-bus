@@ -163,23 +163,25 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 }
 
 func (s *Service) returnToMenu(tx *storage.Tx, r *intentRecord) error {
-	if err := s.resetToMenu(tx, r); err != nil {
-		return err
-	}
-	return choiceRequired(*r, r.Choices).Committing()
-}
-
-func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) error {
-	choices, err := s.menuChoices(tx, *r)
+	full, err := s.resetToMenu(tx, r)
 	if err != nil {
 		return err
+	}
+	return contract.Refuse(contract.CodeChoiceRequired).Committing().
+		WithData(map[string]any{"choices": r.Choices, "intent": r.view(), "full_roles": full})
+}
+
+func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) ([]fullRole, error) {
+	choices, full, err := s.joinMenu(tx, *r)
+	if err != nil {
+		return nil, err
 	}
 	r.State, r.Scope, r.PresentedDigest, r.Choices = intentAvailable, nil, nil, choices
 	r.Offer = nil
 	if r.Workspace != nil {
 		r.Workspace.MappingID = nil
 	}
-	return s.saveIntent(tx, r)
+	return full, s.saveIntent(tx, r)
 }
 
 func (s *Service) mint(c *op.Call, r *intentRecord, approvalID string, seat seatRecord) (contract.Result, error) {
@@ -256,18 +258,18 @@ func (s *Service) arrived(c *op.Call, r *sessionRecord) (core.SessionView, error
 	return s.sessionView(c.Tx, r)
 }
 
-func acknowledgementWarnings(_ json.RawMessage, data any) []contract.Code {
+func acknowledgementWarnings(_ json.RawMessage, data any) []contract.Warning {
 	// Seated launches expose readiness through their seat state. Preserve the
 	// ordinary join warning on both the initial mint and receipt replay.
 	switch result := data.(type) {
 	case map[string]any:
 		if session, ok := result["session"].(core.SessionView); ok && session.Seat == nil {
-			return []contract.Code{contract.WarnWakeNotObserved}
+			return []contract.Warning{{Code: contract.WarnWakeNotObserved}}
 		}
 	case json.RawMessage:
 		var saved struct{ Session *core.SessionView }
 		if json.Unmarshal(result, &saved) == nil && saved.Session != nil && saved.Session.Seat == nil {
-			return []contract.Code{contract.WarnWakeNotObserved}
+			return []contract.Warning{{Code: contract.WarnWakeNotObserved}}
 		}
 	}
 	return nil

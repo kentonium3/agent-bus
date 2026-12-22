@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.enroll-request:1",
+  "title": "Remembered enrolment request <state>/enroll-request/<conversation>.json (owner-only), version 1",
+  "description": "The project and role a caller last named to enroll advance for one conversation, or the worker default a first call chose for it. It holds no credential. It is read, written and removed while holding the bearer-store lock. When a join that had a project and role is cancelled (verified by session cancel or seen in a reply) and the request names no other project or role, a marker takes its place, also when no file existed: this file with project and role both null. A cancelled menu has no scope and changes nothing. The marker stays until a role is named. The file, marker or request, is removed when a session exists for the conversation and on session leave. Fallback: once a join has started for the conversation (a pending intent is known, or this file exists), enroll advance never defaults a missing role to worker; it stops at the role choice with next_command null, so a lost request costs one question. Only a first call, with no intent known and no file, defaults to worker. Guard of the last named role: while named_role is set, a join in another role is not sent or completed by enroll advance without --role, by an acknowledgement command for a pending join, by an acknowledgement kept for replay, or by attach's first join in a saved scope; each is refused with state_conflict and two choices, the command naming the last named role and the command naming the pending project and role, and no single command. Known limitations: the guard reads this file, so it does not act when the file is lost after the role was named; a cancel the agent did not run, once seen, clears a matching request, and a request that names only a role is cleared by a cancelled join in that role in another project; in both cases the marker is left and the next call that names no role asks. A rewrite of this file by its owning account is not detected, since that account already controls the bearer store. If writing the marker after a cancel fails, the cancelled scope stays readable and a later bare enrolment can select it.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "conversation_ref": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref",
+      "description": "Must equal the conversation being enrolled; a file for another conversation is refused."
+    },
+    "project": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        }
+      ]
+    },
+    "role": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        }
+      ]
+    },
+    "named_role": {
+      "description": "The role the caller last named with --role, recorded even when that request was refused for a pending join in another role. It is kept apart from project and role, and is kept in the marker. Absent or null when no role was named.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "conversation_ref",
+    "project",
+    "role"
+  ],
+  "additionalProperties": false
+}
