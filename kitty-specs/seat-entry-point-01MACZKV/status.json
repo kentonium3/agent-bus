@@ -1,7 +1,7 @@
 {
-  "event_count": 136,
-  "last_event_id": "01MAFZSWPC5FD0CB3ZHGNKE08S",
-  "materialized_at": "2026-12-22T23:01:24.300927+00:00",
+  "event_count": 137,
+  "last_event_id": "01MAFZT0BYV9EY62WPXVST8CY9",
+  "materialized_at": "2026-12-22T23:01:28.062230+00:00",
   "mission_number": "",
   "mission_slug": "seat-entry-point-01MACZKV",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 4,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 1
   },
   "work_packages": {
@@ -211,23 +211,23 @@
       }
     },
     "WP06": {
-      "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "for_review",
-      "last_event_id": "01MAFZSWPC5FD0CB3ZHGNKE08S",
-      "last_transition_at": "2026-12-22T23:01:24.300927+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAFZT0BYV9EY62WPXVST8CY9",
+      "last_transition_at": "2026-12-22T23:01:28.062230+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "d4437a47 (Fable 5.2), slice-1 cut; grants m-fcgvgnb88rfkay1mje9o59vgmo, m-m3br9y6gz8wz476di5i4ptf4v6"
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 2021345,
-      "shell_pid_created_at": "1797974108.73",
+      "role": "reviewer",
+      "shell_pid": 2741839,
+      "shell_pid_created_at": "1797980467.39",
       "subtasks": {
         "T026": "done",
         "T027": "done",
