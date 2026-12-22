@@ -240,7 +240,7 @@ Phase-5 contract changes (slice-2)	1	D106	598be337e1c91cbd21041750ec3460eb28d041
 Phase-5 contract changes (slice-2)	1	D111	304688acd4c963e40850625bfc6d083fdc37adfaa258baf360cd87dcea6a2d0c
 Phase-5 contract changes (slice-2)	1	D114	c3cd8048910cc21d59480179ff22da326130fcf899bf9480263d3c5929be23b2
 Phase-5 contract changes (slice-2)	1	D115	3e911e2d8ad71283e1ccc2d198475fef3e58a1b7a9dd048fce6103a0882bd6e3
-Phase-5 contract changes (slice-2)	1	D116	afbbfcb5498301fd3777654036ed177e4112c1dc4f5c20cf8fef8c7b5fdfaee8
+Phase-5 contract changes (slice-2)	1	D116	22d4c9f06e722ed6d381111c1770250f9b4d8de7f954f1e83ca9e2c8e0ccb64d
 Slice 5b (store format 3)	1	header	2b629de7966426e01bd5e0f42023cdbb1b6410f0d3ccf86ef7a9ad4e788094a9
 Slice 5b (store format 3)	1	`id-register-other-bearer`	0d07294506940ff6c0ab3e9f4434a87af0d223d7bd310ae09d39189e6997cfce
 Slice 5b (store format 3)	1	`identity-lockout-known-expired`	0c1ef8e3b29e8e0369130a9fb7be9edb94260d607745ae2a02b9a2d563470469

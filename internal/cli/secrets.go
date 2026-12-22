@@ -401,11 +401,11 @@ func (run *writeRun) dropCancelledJoin(reply Reply) error {
 			// Cancelled ends the credential; expired ends only the intents. The
 			// bus names an expired intent only when it is the conversation's
 			// newest, so an intent stored before this request was sent is over.
+			// An intent stored later belongs to another command and stays.
 			dropped = st.dropPending(a.Ref)
 			for i, old := range st.Pending {
 				before := run.store.pending(old.Attempt)
-				if sameCandidate(old) && old.Intent != nil &&
-					(*old.Intent == result.Intent.ID || before != nil && sameString(before.Intent, old.Intent)) {
+				if sameCandidate(old) && old.Intent != nil && before != nil && sameString(before.Intent, old.Intent) {
 					st.Pending[i].Intent = nil
 				}
 			}
