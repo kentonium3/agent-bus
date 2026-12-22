@@ -94,6 +94,31 @@
                   "string",
                   "null"
                 ]
+              },
+              "admin_settings": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                  },
+                  "sha256": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                  },
+                  "superseded": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                    },
+                    "description": "Every settings file this or an earlier run moved aside. None is ever deleted."
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "superseded"
+                ],
+                "additionalProperties": false,
+                "description": "Required on every run or rerun whose to_version is 7 or later, absent below it: the settings file the migration published or adopted."
               }
             },
             "required": [
@@ -103,7 +128,27 @@
               "steps",
               "snapshot"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "to_version": {
+                  "minimum": 7
+                }
+              },
+              "required": [
+                "to_version"
+              ]
+            },
+            "then": {
+              "required": [
+                "admin_settings"
+              ]
+            },
+            "else": {
+              "properties": {
+                "admin_settings": false
+              }
+            }
           }
         }
       },
@@ -121,27 +166,48 @@
         "then": {
           "properties": {
             "data": {
-              "type": "object",
-              "properties": {
-                "from_version": {
-                  "type": "integer",
-                  "minimum": 1
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "from_version": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "to_version": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "step": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "from_version",
+                    "to_version",
+                    "step"
+                  ],
+                  "additionalProperties": false
                 },
-                "to_version": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "step": {
-                  "type": "string",
-                  "minLength": 1
+                {
+                  "type": "object",
+                  "properties": {
+                    "pending": {
+                      "const": "restore"
+                    },
+                    "command": {
+                      "type": "string",
+                      "minLength": 301,
+                      "maxLength": 10000
+                    }
+                  },
+                  "required": [
+                    "pending"
+                  ],
+                  "additionalProperties": false
                 }
-              },
-              "required": [
-                "from_version",
-                "to_version",
-                "step"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },
@@ -241,6 +307,77 @@
             }
           }
         }
+      }
+    },
+    {
+      "description": "An unfinished restore is a state_conflict that carries its repair command: in next_step.command, or whole in data.command when it is longer than 300 characters. The vectors pin the exact text.",
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "pending": {
+                "const": "restore"
+              }
+            },
+            "required": [
+              "pending"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "state_conflict"
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "data": {
+                "properties": {
+                  "command": false
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "null"
+                  }
+                }
+              },
+              "data": {
+                "required": [
+                  "command"
+                ],
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 301
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     }
   ]

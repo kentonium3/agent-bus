@@ -73,21 +73,6 @@ func (s *Service) configureProgram(c *op.Call) (contract.Result, error) {
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"program": next}}, nil
 }
 
-// ProgramFloors returns the highest floor of each kind over the programs that
-// contain project, or 0 when none sets it. Manager applies the floor (P3).
-func (s *Service) ProgramFloors(tx *storage.Tx, project string) (unresponsiveWindows, leadAbsentSeconds int, err error) {
-	err = s.owned.In(tx).Scan("programs", nil, func(_ []any, raw []byte) error {
-		var view ProgramView
-		if err := json.Unmarshal(raw, &view); err != nil || view.Floors == nil || !slices.Contains(view.Projects, project) {
-			return err
-		}
-		unresponsiveWindows = max(unresponsiveWindows, view.Floors.UnresponsiveWindows)
-		leadAbsentSeconds = max(leadAbsentSeconds, view.Floors.LeadAbsentSeconds)
-		return nil
-	})
-	return unresponsiveWindows, leadAbsentSeconds, err
-}
-
 func (s *Service) notifyProgramChange(c *op.Call, program ProgramView) error {
 	holders, err := s.deps.ProgramStanding.ProgramHolders(c.Tx, program.ID)
 	if err != nil {

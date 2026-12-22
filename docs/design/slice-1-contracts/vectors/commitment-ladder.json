@@ -16,6 +16,18 @@
         "NFR-002",
         "NFR-007"
       ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "commitment_unresponsive_windows": 10,
+            "commitment_window_seconds": 8,
+            "stall_not_begun_seconds": 600,
+            "role_limits": {
+              "worker": 1
+            }
+          }
+        }
+      },
       "steps": [
         {
           "http": {
@@ -1800,6 +1812,19 @@
         "NFR-002",
         "NFR-007"
       ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "commitment_abandoned_seconds": 4,
+            "commitment_unresponsive_windows": 2,
+            "commitment_window_seconds": 30,
+            "stall_not_begun_seconds": 600,
+            "role_limits": {
+              "worker": 1
+            }
+          }
+        }
+      },
       "steps": [
         {
           "http": {
@@ -2735,6 +2760,20 @@
         },
         {
           "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/path",
+              "content": "{\n  \"schema_version\": 1,\n  \"hat\": \"example-hat\",\n  \"defaults\": {\n    \"session_lease_seconds\": 6,\n    \"heartbeat_seconds\": 2,\n    \"observation_interval_seconds\": 2,\n    \"handover_lease_seconds\": 4,\n    \"join_intent_seconds\": 120,\n    \"launch_join_seconds\": 4,\n    \"retirement_seconds\": 12,\n    \"stall_not_begun_seconds\": 8\n  },\n  \"projects\": {\n    \"example-project\": {\n      \"role_limits\": {\n        \"worker\": 1\n      },\n      \"role_capacity\": {\n        \"worker\": 2\n      },\n      \"commitment_abandoned_seconds\": 4,\n      \"commitment_unresponsive_windows\": 2,\n      \"commitment_window_seconds\": 2,\n      \"stall_not_begun_seconds\": 600\n    }\n  },\n  \"program_floors\": {}\n}\n",
+              "mode": "0600"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/admin-settings.json"
+          },
+          "note": "The settings file carries the shortened window (W = 2 s); the restart below loads it."
+        },
+        {
+          "harness": {
             "action": "server_start",
             "args": {}
           },
@@ -2745,7 +2784,7 @@
             "action": "set_time",
             "args": {
               "into": "cm.l.due",
-              "offset_seconds": -4.0079995
+              "offset_seconds": -4.0089995
             }
           }
         },
@@ -3788,6 +3827,19 @@
         "FR-008",
         "NFR-007"
       ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "commitment_away_limit_seconds": 6,
+            "commitment_unresponsive_windows": 1,
+            "commitment_window_seconds": 2,
+            "stall_not_begun_seconds": 600,
+            "role_limits": {
+              "worker": 1
+            }
+          }
+        }
+      },
       "steps": [
         {
           "http": {
@@ -5223,6 +5275,18 @@
         "NFR-002",
         "SC-004"
       ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "commitment_unresponsive_windows": 1,
+            "commitment_window_seconds": 8,
+            "stall_not_begun_seconds": 600,
+            "role_limits": {
+              "worker": 1
+            }
+          }
+        }
+      },
       "steps": [
         {
           "http": {
@@ -7288,6 +7352,15 @@
         "SM-session"
       ],
       "setup": "lease-expiry-team",
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "role_limits": {
+              "worker": 1
+            }
+          }
+        }
+      },
       "steps": [
         {
           "http": {

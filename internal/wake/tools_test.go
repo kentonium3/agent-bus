@@ -135,8 +135,8 @@ func TestToolSchemaDefinitionsMatchContracts(t *testing.T) {
 
 	common := sources[strings.TrimSuffix(commonToolRef, "#/$defs/")]
 	frozenDefs, _ := common.doc["$defs"].(map[string]any)
-	if len(frozenDefs) != 81 || len(commonToolDefinitions) != len(frozenDefs) {
-		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 81 each",
+	if len(frozenDefs) != 83 || len(commonToolDefinitions) != len(frozenDefs) {
+		t.Fatalf("common schema has %d embedded definitions and %d frozen definitions, want 83 each",
 			len(commonToolDefinitions), len(frozenDefs))
 	}
 	keys := make([]string, 0, len(frozenDefs)+len(toolSchemaDefinitions))
@@ -973,5 +973,25 @@ func TestEnrollmentToolWire(t *testing.T) {
 			peer.input.Close()
 			peer.finish(0, f)
 		})
+	}
+}
+
+// Risk: the text of a new code names an admin command or a setting. Every
+// caller reads catalogue text, so it would teach an agent the admin surface.
+// The exact command belongs in next_step.command, which the sender fills.
+func TestAdminSettingsCodesNameNoAdminCommandOrSetting(t *testing.T) {
+	var texts []surface
+	for _, code := range []contract.Code{
+		contract.CodeAdminSettingsInvalid, contract.CodeAdminSettingsMissing,
+		contract.CodeAdminSettingInExport, contract.CodeRoleOwnerAmbiguous,
+	} {
+		message, step := contract.Message(code), contract.NextStepText(code)
+		if message == "" || step == "" {
+			t.Fatalf("%s has no catalogue text", code)
+		}
+		texts = append(texts, surface{"catalogue", string(code) + " message", message}, surface{"catalogue", string(code) + " next step", step})
+	}
+	for _, violation := range surfaceViolations(forbiddenNames(t), texts) {
+		t.Error(violation)
 	}
 }

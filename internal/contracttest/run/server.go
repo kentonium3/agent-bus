@@ -63,6 +63,9 @@ func (x *executor) startHistoricalServer(ctx context.Context, selector string) e
 	}
 	x.serverMu.Lock()
 	defer x.serverMu.Unlock()
+	if err := x.historicalRoot(); err != nil {
+		return err
+	}
 	if err := x.startServerBinaryLocked(ctx, binary); err != nil {
 		return err
 	}
@@ -71,6 +74,9 @@ func (x *executor) startHistoricalServer(ctx context.Context, selector string) e
 }
 
 func (x *executor) startServerLocked(ctx context.Context) error {
+	if err := x.prepareSettings(); err != nil {
+		return err
+	}
 	return x.startServerBinaryLocked(ctx, x.cli)
 }
 

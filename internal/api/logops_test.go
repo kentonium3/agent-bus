@@ -32,7 +32,7 @@ func TestRoutedOperationLogSchema(t *testing.T) {
 	clock := platform.SystemClock{}
 	logger := serverLogger(&logs, clock)
 	store := storagetest.TempStore(t, Families(), nil)
-	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", logger, t.TempDir(), Config{})
+	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", logger, t.TempDir(), Config{settings: settingsWith(t, nil)})
 	logger.SetOperations(logOperations(app.Ops))
 	h := newHandler(store, testOrigin, clock, app).(*handler)
 

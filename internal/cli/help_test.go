@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -64,6 +65,84 @@ func TestProviderHelpNamesContractValues(t *testing.T) {
 		}
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("%s help omits %q: %s", command, want, stdout.String())
+		}
+	}
+}
+
+func helpLines(t *testing.T, args ...string) []string {
+	t.Helper()
+	var stdout bytes.Buffer
+	if exit := Main(args, nil, &stdout, io.Discard); exit != 0 {
+		t.Fatalf("%v exit = %d", args, exit)
+	}
+	return strings.Split(strings.TrimSuffix(stdout.String(), "\n"), "\n")
+}
+
+func TestHelpListsByClass(t *testing.T) {
+	// Risk: an admin command is listed on the default help, an everyday surface,
+	// or drops out of both lists.
+	// A command without a class is planted for the length of the test: neither
+	// list may show it.
+	registered := commands
+	commands = append(slices.Clone(commands), define("example.unclassed", "", noBearer, 0, false, "", ""))
+	t.Cleanup(func() { commands = registered })
+	var everydayPaths, adminPaths []string
+	for _, c := range commands {
+		if c.class == everyday || c.class == operator {
+			everydayPaths = append(everydayPaths, "  "+c.path())
+		}
+		if c.class == admin || c.operation == "controller.status" {
+			adminPaths = append(adminPaths, "  "+c.path())
+		}
+	}
+	for _, tc := range []struct {
+		args            []string
+		title           string
+		paths           []string
+		listed, omitted []string
+	}{
+		{[]string{"--help"}, "Commands", everydayPaths,
+			[]string{"  controller status", "  message read", "  start", "  governance publish"},
+			[]string{"  controller start", "  controller migrate", "  install apply", "  identity issue", "  hosted pair", "  example unclassed"}},
+		{[]string{"--help", "admin"}, "Admin commands", adminPaths,
+			[]string{"  controller status", "  controller start", "  controller migrate", "  install apply", "  identity issue", "  hosted pair"},
+			[]string{"  message read", "  start", "  governance publish", "  example unclassed"}},
+	} {
+		lines := helpLines(t, tc.args...)
+		want := append([]string{"Usage: agent-bus <command> [options]", "", tc.title}, tc.paths...)
+		if !slices.Equal(lines, want) {
+			t.Errorf("%v printed %q, want %q", tc.args, lines, want)
+		}
+		for _, path := range tc.listed {
+			if !slices.Contains(lines, path) {
+				t.Errorf("%v omits %q", tc.args, path)
+			}
+		}
+		for _, path := range tc.omitted {
+			if slices.Contains(lines, path) {
+				t.Errorf("%v lists %q", tc.args, path)
+			}
+		}
+	}
+	// A direct --help still works for an admin command.
+	if lines := helpLines(t, "controller", "migrate", "--help"); lines[0] != "Usage: agent-bus controller migrate [options]" ||
+		!slices.Contains(lines, "  --root P (required)") {
+		t.Errorf("controller migrate --help printed %q", lines)
+	}
+}
+
+func TestCapacityHelpNamesNoSettingsSource(t *testing.T) {
+	// Risk: capacity help sends an agent to project policy, which no longer
+	// holds capacity, or to the admin's file.
+	for _, command := range []string{"capacity request", "capacity read"} {
+		text := strings.ToLower(strings.Join(helpLines(t, append(strings.Fields(command), "--help")...), "\n"))
+		for _, term := range []string{"policy", "configuration authority", "admin", "settings", ".json"} {
+			if strings.Contains(text, term) {
+				t.Errorf("%s help names %q: %s", command, term, text)
+			}
+		}
+		if !strings.Contains(text, "advisory") {
+			t.Errorf("%s help no longer says proposals are advisory: %s", command, text)
 		}
 	}
 }

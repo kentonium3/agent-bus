@@ -1,0 +1,373 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.controller.settings.check.response:1",
+  "title": "controller.settings.check result envelope, version 1",
+  "description": "Local command: no bearer and no HTTP. store_checks is unchecked while another process holds the store; a check that needs the store is then never reported as passed or failed.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "controller.settings.check"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "admin_settings_invalid",
+            "root_not_found",
+            "busy",
+            "usage_invalid",
+            "unsafe_location",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "valid": {
+                "const": true
+              },
+              "failures": {
+                "type": "array",
+                "maxItems": 0
+              },
+              "projects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "project": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "enum": [
+                              "commitment_unresponsive_windows",
+                              "session_lease_seconds",
+                              "heartbeat_seconds",
+                              "observation_interval_seconds",
+                              "handover_lease_seconds",
+                              "join_intent_seconds",
+                              "launch_join_seconds",
+                              "retirement_seconds",
+                              "stall_not_begun_seconds",
+                              "stall_inactive_seconds",
+                              "commitment_window_seconds",
+                              "commitment_abandoned_seconds",
+                              "commitment_away_limit_seconds",
+                              "lead_absent_seconds",
+                              "role_limits",
+                              "role_capacity"
+                            ]
+                          },
+                          "role": {
+                            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                          },
+                          "value": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "source": {
+                            "enum": [
+                              "built_in",
+                              "defaults",
+                              "projects",
+                              "program_floors"
+                            ]
+                          },
+                          "pointer": {
+                            "type": "string",
+                            "maxLength": 400,
+                            "pattern": "^/"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "value",
+                          "source"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "project",
+                    "values"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "combination_warning",
+                        "short_lease",
+                        "admin_settings_unmatched",
+                        "admin_settings_constrained"
+                      ]
+                    },
+                    "project": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "program": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/program_id"
+                    },
+                    "role": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "seconds": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pointers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 400,
+                        "pattern": "^/"
+                      }
+                    },
+                    "commitments": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false,
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "kind": {
+                            "const": "combination_warning"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      "then": {
+                        "required": [
+                          "reason",
+                          "pointers"
+                        ],
+                        "properties": {
+                          "reason": {
+                            "enum": [
+                              "heartbeat_not_below_lease",
+                              "observation_above_heartbeat"
+                            ]
+                          },
+                          "pointers": {
+                            "minItems": 1
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "kind": {
+                            "const": "short_lease"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      "then": {
+                        "required": [
+                          "reason",
+                          "seconds"
+                        ],
+                        "properties": {
+                          "reason": {
+                            "enum": [
+                              "ordinary_clients",
+                              "hosted_tick"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "kind": {
+                            "const": "admin_settings_unmatched"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      "then": {
+                        "required": [
+                          "pointers"
+                        ],
+                        "properties": {
+                          "pointers": {
+                            "minItems": 1
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "kind": {
+                            "const": "admin_settings_constrained"
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ]
+                      },
+                      "then": {
+                        "required": [
+                          "project",
+                          "role",
+                          "commitments"
+                        ],
+                        "properties": {
+                          "commitments": {
+                            "minItems": 1
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "store_checks": {
+                "enum": [
+                  "checked",
+                  "unchecked"
+                ]
+              }
+            },
+            "required": [
+              "valid",
+              "failures",
+              "projects",
+              "warnings",
+              "store_checks"
+            ],
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "store_checks": {
+                  "const": "unchecked"
+                }
+              },
+              "required": [
+                "store_checks"
+              ]
+            },
+            "then": {
+              "description": "A finding that needs the store is never reported while the store was not read.",
+              "properties": {
+                "warnings": {
+                  "items": {
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "combination_warning",
+                          "short_lease"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "projects": {
+                  "items": {
+                    "properties": {
+                      "values": {
+                        "items": {
+                          "properties": {
+                            "source": {
+                              "enum": [
+                                "built_in",
+                                "defaults",
+                                "projects"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "if": {
+          "properties": {
+            "code": {
+              "const": "admin_settings_invalid"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data",
+              "required": [
+                "failures"
+              ],
+              "properties": {
+                "pending": false
+              }
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

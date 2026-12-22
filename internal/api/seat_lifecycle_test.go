@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
@@ -120,6 +121,7 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	}
 	clock := &seatTestClock{at: f.h.clock.Now()}
 	f.h.clock = clock
+	settings := settingsWith(t, nil)
 	reopen := func() {
 		t.Helper()
 		if err := store.Close(); err != nil {
@@ -130,7 +132,7 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 			t.Fatal(err)
 		}
 		store, f.store = next, next
-		app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{})
+		app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{settings: settings})
 		f.h = newHandler(store, testOrigin, clock, app).(*handler)
 	}
 	reopen()
@@ -353,6 +355,9 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 	f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
 	body["approved_digest"], digest = plan.ProjectDigest, plan.Roles[0].Digest
 	f.ok(f.post("governance/publish", wiringOperator, "publish-seat-policy", body), 200, nil)
+	// The admin lowers the worker limit to 1, and a restart applies it.
+	settings = settingsWith(t, func(file *adminsettings.File) { file.Projects[wiringProject].RoleLimits["worker"] = 1 })
+	reopen()
 
 	next := post("seat/start", "owner-2", start).Launch
 	if !seatUUIDv4.MatchString(launch.Conversation) || !seatUUIDv4.MatchString(next.Conversation) || launch.Conversation == next.Conversation {

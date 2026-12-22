@@ -3,6 +3,13 @@
   "fixture": "lease-expiry-project",
   "title": "Project example-project with a published policy and three registered agents",
   "extends": "root",
+  "admin_settings": {
+    "defaults": {
+      "retirement_seconds": 45,
+      "session_lease_seconds": 84,
+      "stall_not_begun_seconds": 84
+    }
+  },
   "steps": [
     {
       "http": {
