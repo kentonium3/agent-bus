@@ -136,7 +136,8 @@
       "last_transition_at": "2026-12-22T08:35:21.330948+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Implemented by claude-fable-5-2 at ac648f86. Orchestrator rerun: full suite exit 0 (39 ok), vet incl. windows clean, race x5 ok; vector gates rerunning."
+        "Implemented by claude-fable-5-2 at ac648f86. Orchestrator rerun: full suite exit 0 (39 ok), vet incl. windows clean, race x5 ok; vector gates rerunning.",
+        "Round 1 fixes by claude-fable-5-2 at 28c081ff; orchestrator rerun in progress."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
