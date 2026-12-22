@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-22T04:36:19.802196+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Implemented by claude-fable-5-2 in d443ae65. Orchestrator reran the full suite (exit 0, 39 packages ok) and the three validators. Three new vectors fail until WP03/WP04 add the behaviour."
+        "Implemented by claude-fable-5-2 in d443ae65. Orchestrator reran the full suite (exit 0, 39 packages ok) and the three validators. Three new vectors fail until WP03/WP04 add the behaviour.",
+        "Round 1 findings fixed in 7aef6532 by claude-fable-5-2 (finding 5 declined, wording only). Orchestrator reran the full suite and the validators."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
