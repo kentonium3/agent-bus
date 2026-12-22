@@ -8,7 +8,11 @@ two differ, the program charter wins until this file is amended.
 ## Architecture principles
 
 - **P1 Deterministic core, judgment at the edge.** Every mechanical decision is made by the
-  system and exposed as a command or API; agents call it and interpret the result. Designs
+  system and exposed as a command or API; agents call it and interpret the result. The bus
+  returns state, codes and the next step: the exact command when it can be determined
+  mechanically, otherwise the explicit choices or the actor who decides. An agent never has to
+  infer state or its next step from prose (Directive 6; see
+  `docs/reviews/directive-6-2026-12-21.md`). Designs
   list every agent-facing step with its classification and estimated token cost.
 - **P2 Contracts first.** Every surface (CLI, HTTP, event stream, files on disk) has a
   versioned JSON Schema and a black-box contract test before it has an implementation.
@@ -47,6 +51,13 @@ two differ, the program charter wins until this file is amended.
   not anything of consequence.
 - **P16 Deletion is progress.** Transitional code has an owner and a removal date. Designs track
   a deletion budget against the size of the predecessor Python system.
+- **P17 One self-contained system.** agent-bus is one self-contained, shippable Go system.
+  Bus functions are never host scripts; a function the system lacks is a design discussion,
+  not a script (agent-bus#237).
+- **P18 Admin settings stay off agent surfaces.** The admin role installs, configures and
+  maintains the suite, separately from the operator. Admin settings and admin commands never
+  appear on operator or agent surfaces; those surfaces show only the effective values a session
+  is already given (agent-bus#252; see `docs/design/admin-settings.md`).
 
 ## Design rules
 
@@ -103,3 +114,6 @@ first; real use shows which edge cases matter.
 
 Only the owner changes this charter or the program charter. Proposed departures from a
 principle are raised as amendments for approval, never taken silently.
+
+- 2026-12-21: P1 amended to cite Directive 6, and P17 (agent-bus#237) and P18
+  (agent-bus#252) added. Kent approved 2026-12-21, relayed by the lead.
