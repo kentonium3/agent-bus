@@ -49,7 +49,7 @@
       "wp": "WP03"
     },
     "#241": {
-      "evidence_ref": "Contract in WP01 (d204015d); behaviour in WP02.",
+      "evidence_ref": "Contract in WP01 (d204015d); behaviour in WP02 (f17c3070): attach exits 60 s after taking the lock without a handshake. Tests and vector passed at lane-c c5b7c12a.",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -57,7 +57,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "attach waits forever for notifications/initialized; the D99 \"provider handshake bound\" is undefined",
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": "WP02"
     }
   },
