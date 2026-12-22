@@ -21,7 +21,10 @@ import (
 // command, setting, skill file or everyday command is covered without an edit
 // here. There is no exemption list: a hit is fixed by rewording the surface.
 
-type surface struct{ name, text string }
+type surface struct{ kind, name, text string }
+
+// The kinds of surface scanned. The planted cases must find one of each.
+var surfaceKinds = []string{"skill", "default help", "everyday help", "session help", "hosted attach"}
 
 const skillRoot = "../install/skills"
 
@@ -63,8 +66,10 @@ func cliHelp(t *testing.T, args ...string) string {
 	return stdout.String()
 }
 
-// everydaySurfaces returns every skill file, the default help, and the help of
-// every everyday command, which prints its description and its options.
+// everydaySurfaces returns every skill file, the default help, the help of
+// every everyday command and of every other command a session can call, and
+// the texts of hosted attach. A command's help prints its description and its
+// options.
 func everydaySurfaces(t *testing.T) []surface {
 	t.Helper()
 	var surfaces []surface
@@ -73,23 +78,36 @@ func everydaySurfaces(t *testing.T) []surface {
 			return err
 		}
 		text, err := os.ReadFile(path)
-		surfaces = append(surfaces, surface{"skill " + filepath.ToSlash(path), string(text)})
+		surfaces = append(surfaces, surface{"skill", "skill " + filepath.ToSlash(path), string(text)})
 		return err
 	})
 	if err != nil || len(surfaces) == 0 {
 		t.Fatalf("skill text under %s: %d files, %v", skillRoot, len(surfaces), err)
 	}
-	surfaces = append(surfaces, surface{"default help", cliHelp(t)})
+	surfaces = append(surfaces, surface{"default help", "default help", cliHelp(t)})
 	commands := 0
 	for _, c := range cli.SurfaceCommands() {
 		if !slices.Contains([]string{"everyday", "operator", "admin"}, c.Class) {
 			t.Fatalf("%s has no surface class", c.Operation)
 		}
+		// A command of another class that a session can call is agent-facing
+		// too. Session comes from the command's bearer in the registry.
+		kind := "session help"
 		if c.Class == "everyday" {
 			commands++
-			surfaces = append(surfaces, surface{"help of " + c.Path, cliHelp(t, strings.Fields(c.Path)...)})
+			kind = "everyday help"
+		} else if !c.Session {
+			continue
 		}
+		surfaces = append(surfaces, surface{kind, "help of " + c.Path, cliHelp(t, strings.Fields(c.Path)...)})
 	}
+	// Hosted attach is the one agent-facing command dispatched outside the
+	// registry (cmd/agent-bus/dispatch.go). The launcher sends the agent its
+	// instruction and the command answers a bad call with its usage. Both are
+	// the strings the program uses; the arguments here are synthetic.
+	surfaces = append(surfaces,
+		surface{"hosted attach", "hosted attach instruction", cli.HostedAttachInstruction("example-conversation", "example-launch", "example-handle")},
+		surface{"hosted attach", "hosted attach usage", cli.HostedAttachUsage})
 	if commands == 0 {
 		t.Fatal("the registry has no everyday command")
 	}
@@ -187,7 +205,11 @@ func TestEverydaySurfaceTestCatchesPlantedNames(t *testing.T) {
 		{"agent-bus controller status", ""},
 		{"Each role limits what a session may send.", ""},
 	} {
-		for _, at := range []int{0, len(surfaces) - 1} { // a skill file, and an everyday command's help
+		for _, kind := range surfaceKinds {
+			at := slices.IndexFunc(surfaces, func(s surface) bool { return s.kind == kind })
+			if at < 0 {
+				t.Fatalf("no surface of kind %q is scanned", kind)
+			}
 			planted := slices.Clone(surfaces)
 			planted[at].text += "\n" + tc.planted + "\n"
 			got := surfaceViolations(forbidden, planted)
@@ -205,7 +227,7 @@ func TestEverydaySurfaceTestCatchesPlantedNames(t *testing.T) {
 	for _, name := range forbidden {
 		replace := func(with string) string { return strings.NewReplacer("_", with, ".", with, " ", with).Replace(name) }
 		for _, text := range []string{name, "--" + replace("-"), replace(".")} {
-			if got := surfaceViolations([]string{name}, []surface{{"planted", "Use " + text + " here."}}); len(got) != 1 {
+			if got := surfaceViolations([]string{name}, []surface{{"", "planted", "Use " + text + " here."}}); len(got) != 1 {
 				t.Errorf("%q written as %q reported %q", name, text, got)
 			}
 		}

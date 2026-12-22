@@ -9,15 +9,20 @@ import (
 func printHelp(w io.Writer, c command) int {
 	var help strings.Builder
 	if c.operation == "" {
-		// The default list is an everyday surface: admin commands appear only
-		// in the admin list, which also carries the status read both roles use.
+		// The default list is an everyday surface: it takes everyday and
+		// operator commands by class, so an unclassed one is never listed. Admin
+		// commands appear only in the admin list, with the status read both roles use.
 		title := "Commands"
 		if c.class == admin {
 			title = "Admin commands"
 		}
 		fmt.Fprintf(&help, "Usage: agent-bus <command> [options]\n\n%s\n", title)
 		for _, entry := range commands {
-			if c.class == admin && entry.operation == "controller.status" || (c.class == admin) == (entry.class == admin) {
+			listed := entry.class == everyday || entry.class == operator
+			if c.class == admin {
+				listed = entry.class == admin || entry.operation == "controller.status"
+			}
+			if listed {
 				fmt.Fprintln(&help, " ", entry.path())
 			}
 		}

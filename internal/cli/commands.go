@@ -134,10 +134,10 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 const everyday, operator, admin = "everyday", "operator", "admin"
 
 var classes = map[string]string{
-	admin: "controller.compact controller.configure controller.migrate controller.restore controller.run controller.snapshot controller.start controller.stop " +
+	admin: "hosted.pair controller.compact controller.configure controller.migrate controller.restore controller.run controller.snapshot controller.start controller.stop " +
 		"install.configure install.plan install.apply install.register install.remove install.repair install.status install.verify install.rollback " +
 		"identity.issue identity.revoke identity.list",
-	operator: "controller.status hosted.pair launch.print governance.plan governance.publish project.configure program.configure " +
+	operator: "controller.status launch.print governance.plan governance.publish project.configure program.configure " +
 		"seat.configure seat.pause seat.report seat.status seat.start session.stop commitment.pause commitment.resume",
 	everyday: "attach status.line enroll.advance identity.register identity.renew governance.acknowledge governance.inspect governance.status " +
 		"session.join session.refresh session.leave session.status session.remove session.offer session.cancel " +
@@ -155,14 +155,26 @@ func classOf(operation string) string {
 	return ""
 }
 
-// SurfaceCommand is one registered command as the everyday-surface test sees it.
-type SurfaceCommand struct{ Path, Operation, Class string }
+// SurfaceCommand is one registered command as the everyday-surface test sees
+// it. Session says a session can call it: it is neither local nor operator-only.
+type SurfaceCommand struct {
+	Path, Operation, Class string
+	Session                bool
+}
 
 func SurfaceCommands() (list []SurfaceCommand) {
 	for _, c := range commands {
-		list = append(list, SurfaceCommand{c.path(), c.operation, c.class})
+		list = append(list, SurfaceCommand{c.path(), c.operation, c.class, c.bearer != noBearer && c.bearer != operatorBearer})
 	}
 	return list
+}
+
+// Hosted attach is dispatched outside the registry, so its two agent-facing
+// texts are named here for the everyday-surface test to read.
+const HostedAttachUsage = "agent-bus hosted attach CONVERSATION LAUNCH_ID < HANDLE_FILE"
+
+func HostedAttachInstruction(conversation, launch, handle string) string {
+	return "Run agent-bus hosted attach " + conversation + " " + launch + " with this handle on stdin:\n" + handle
 }
 
 const get, post = http.MethodGet, http.MethodPost
