@@ -372,4 +372,6 @@ Prepared while mission C waited on mission B, at the lead's request (m-me5d4qsfd
 - the storage cap in `internal/buildgate/gates_test.go`, which the caps allowance already covers;
 - any freeze-row and pin regeneration they cause.
 
+Ruled 2026-12-21 (m-2yp3ufq1ksslkv7c7fjd6nk5yg): a standing allowance for exactly these files, changing only format numbers. It is recorded in tasks.md, and WP02 records it in D110. **Note for the chain:** the admin-settings mission (agent-bus#252, lab-worker-g) takes format 7 later and will then move the future-format vector `st-newer-format-3` from 7 to 8, under the same kind of allowance.
+
 **Seat transitions are not WP02's.** `resumeSeat` accepting B's away, gone and rule-retired sessions is WP05's (it reads B's `retirement.cause` through the seat view; ruling m-hwm3znt7ftwogezw8l6ibx7nni). WP02 stores only the seat fields.
