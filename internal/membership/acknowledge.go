@@ -2,7 +2,6 @@ package membership
 
 import (
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -141,7 +140,7 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if r.Session != nil {
 		return s.acknowledgeContinuity(c, r, continuation, body.Digest)
 	}
-	if err := s.conversationFree(c.Tx, r.Principal.Agent, r.ConversationRef, c.Now); err != nil {
+	if err := s.conversationFree(c.Tx, r.Principal.Agent, r.ConversationRef, r.Scope, c.Now); err != nil {
 		return contract.Result{}, err
 	}
 	if err := s.checkJoinHash(c.Tx, r.BearerSHA256); err != nil {
@@ -187,28 +186,15 @@ func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) error {
 	return s.saveIntent(tx, r)
 }
 
-// conversationFree refuses a fresh session while the agent's conversation has
-// a holder that is live or away at now, in any project or role. The holder is
-// judged by its effective state: one whose hold has ended no longer holds it.
-// An away holder keeps its conversation; only its own bearer brings it back.
-func (s *Service) conversationFree(tx *storage.Tx, agent, conversation string, now time.Time) error {
-	return s.owned.In(tx).Scan("session_by_conversation", []any{agent, conversation}, func(_ []any, raw []byte) error {
-		var index sessionByConversationRecord
-		if err := json.Unmarshal(raw, &index); err != nil {
-			return err
-		}
-		r, ok, err := s.loadSession(tx, index.Target)
-		if err != nil || !ok {
-			return err
-		}
-		if _, err := s.effective(tx, &r, now); err != nil {
-			return err
-		}
-		if r.live() || r.State == "away" {
-			return contract.Refuse(contract.CodeStateConflict).WithCommand(fmt.Sprintf(leaveCommand, conversation))
-		}
-		return nil
-	})
+// conversationFree refuses a fresh session in scope while the agent's
+// conversation is held (conversationHeld): only the holder's own bearer
+// brings it back.
+func (s *Service) conversationFree(tx *storage.Tx, agent, conversation string, scope *core.IntentScope, now time.Time) error {
+	held, err := s.conversationHeld(tx, agent, conversation, "", scope, now)
+	if err != nil || held == nil {
+		return err
+	}
+	return held
 }
 
 func (s *Service) mint(c *op.Call, r *intentRecord, approvalID string, seat seatRecord) (contract.Result, error) {
@@ -302,19 +288,25 @@ func acknowledgementWarnings(_ json.RawMessage, data any) []contract.Code {
 	return nil
 }
 
-// Continuity still requires the gone session's bearer on session.join. The
-// base bearer can accept the presented policy without rotating credentials.
+// Continuity still requires the session's own bearer on session.join. The
+// base bearer can accept the presented policy without rotating credentials,
+// for a session the join itself would take back: the resume decision judges
+// it, never a state test of its own.
 func (s *Service) acknowledgeContinuity(c *op.Call, intent intentRecord, session sessionRecord, digest string) (contract.Result, error) {
-	if session.State != "gone" || session.Agent != c.Principal.AgentID ||
+	if session.Agent != c.Principal.AgentID ||
 		session.ConversationRef != intent.ConversationRef || session.Project != intent.Scope.Project || session.Role != intent.Scope.Role {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	deadline, err := retirementDeadline(&session)
-	if err != nil {
+	if _, err := s.advance(c.Tx, &session, c.Now); err != nil {
 		return contract.Result{}, err
 	}
-	if !deadline.After(c.Now) {
+	if session.live() {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	if refusal, err := s.resumeDecision(c.Tx, session, c.Now); err != nil {
+		return contract.Result{}, err
+	} else if refusal != nil {
+		return contract.Result{}, refusal
 	}
 	if intent.Workspace != nil && intent.Workspace.Reference != "" {
 		if intent.Principal.Base != c.Principal.CredentialID {

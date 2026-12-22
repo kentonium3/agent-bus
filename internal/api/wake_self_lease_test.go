@@ -185,7 +185,9 @@ func TestContinuityJoinAppliesDueLapseBeforeTheGate(t *testing.T) {
 	}
 	if err := f.store.View(func(tx *storage.Tx) error {
 		view, _, err := f.h.app.Membership.Session(tx, f.session)
-		if err == nil && view.State == "idle" {
+		// The lapse commits, then the away session's own join resumes it with
+		// the next incarnation (A-4).
+		if err == nil && view.State == "idle" && view.Incarnation != 2 {
 			t.Fatalf("the lapse did not commit: %+v", view)
 		}
 		if err == nil && view.State == "away" && (view.Away == nil || view.Away.Since != contract.FormatTime(lapse)) {

@@ -3,7 +3,7 @@ b34641945a0766582cd1912f499fea80edec0a2850e92d97c24089b01f478781  docs/design/sl
 f540d4dd1749f5bbed7c959de2be4c39a30d75ef833f85e19330f5a01868ddfa  docs/design/slice-1-contracts/coverage-delegation.json
 33e926d56d43dc2ba471af7d80939d3b8317a6a64c0da8af9b7fe3dc7ae5e4c0  docs/design/slice-1-contracts/schemas/cli/controller.configure.response.schema.json
 314ab36c2320c3e8ae090a89b3f97a420967f7ac772897560b1e8474c196bbb7  docs/design/slice-1-contracts/schemas/cli/session.join.response.schema.json
-9ed71456a87c4f61facc2345035f00cc8eca54103051c9fbf1c4e0bf1a45a4d8  docs/design/slice-1-contracts/schemas/envelope.schema.json
+95cef50be78814c8205f27b61d8081740e8d0009cf9c648d584e305e7a65c2ff  docs/design/slice-1-contracts/schemas/envelope.schema.json
 d1b9c98bbcdca3edf91ebbdc81ca62efe18444aa4429d07105c956003acafde3  docs/design/slice-1-contracts/schemas/http/session.join.request.schema.json
 b89f82044cdfb54ff4160e9b6a06bf6b64d34d625a52cbb0283bc469188cb7f6  docs/design/slice-1-contracts/schemas/http/session.join.response.schema.json
 719734a69667f0407643076ac26df665a2191d6a9f9c08ca30ec5a587577ffd8  docs/design/slice-1-contracts/schemas/local/attempt.schema.json

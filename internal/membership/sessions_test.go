@@ -27,6 +27,7 @@ func sessionStore(t *testing.T, extraFamilies ...storage.Family) (*Service, *sto
 	t.Helper()
 	store := storagetest.TempStore(t, append(Families(), extraFamilies...), nil)
 	s := New(store.Owner("membership"), nil, Deps{
+		Credentials: &fakeCredentials{},
 		Policies: &fakePolicies{
 			CurrentFunc: func(*storage.Tx, string) (core.PolicyView, bool, error) { return core.PolicyView{}, false, nil },
 			ProjectFunc: func(_ *storage.Tx, project string) (bool, error) {

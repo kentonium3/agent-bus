@@ -14,6 +14,7 @@ type fakeCredentials struct {
 	CreateSessionFunc  func(tx *storage.Tx, hash, agent, sessionID string) (string, error)
 	ReplaceSessionFunc func(tx *storage.Tx, oldCredID, hash string) (string, error)
 	RevokeSessionFunc  func(tx *storage.Tx, credID string) error
+	BaseRevokedFunc    func(tx *storage.Tx, agent string) (bool, error)
 }
 
 var _ Credentials = (*fakeCredentials)(nil)
@@ -41,6 +42,13 @@ func (f *fakeCredentials) RevokeSession(tx *storage.Tx, credID string) error {
 		return f.RevokeSessionFunc(tx, credID)
 	}
 	return f.Credentials.RevokeSession(tx, credID)
+}
+
+func (f *fakeCredentials) BaseRevoked(tx *storage.Tx, agent string) (bool, error) {
+	if f.BaseRevokedFunc != nil {
+		return f.BaseRevokedFunc(tx, agent)
+	}
+	return false, nil
 }
 
 type fakePolicies struct {

@@ -251,7 +251,16 @@ func (s *Service) Authorize(tx *storage.Tx, sessionID string, now time.Time, kin
 	case r.State == "away" || r.State == "gone":
 		return empty, wrote, expiredSession().Committing()
 	default:
-		return empty, wrote, contract.Refuse(contract.CodeNotMember).Committing()
+		// A departed session gets the answer its join would (D109): the join
+		// command when it can still resume, else the resume decision's refusal.
+		refusal, err := s.resumeDecision(tx, r, now)
+		if err == nil && refusal == nil {
+			refusal = expiredSession().Committing()
+		}
+		if err != nil {
+			return empty, wrote, err
+		}
+		return empty, wrote, refusal
 	}
 	view, err = s.sessionView(tx, &r)
 	return view, wrote, err

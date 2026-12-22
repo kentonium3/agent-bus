@@ -810,11 +810,13 @@ left to the caller (WP17 D6-L-01).
    (D103, D109). Every slice-1 session is
    native. A later migration may define its own rule for sessions imported
    without credential hashes. With the base bearer, the result is
-   `state_conflict` because the away or gone session still holds the
-   conversation and the bearer does not prove continuity. This holds
-   whatever scope the request names, so a fresh join can never take a
-   conversation that an away or gone session holds in another project or
-   role.
+   `state_conflict` because the session still holds the conversation and
+   the bearer does not prove continuity. The holder rule (D109), judged by
+   each session's effective state at the request time: a live or away
+   session holds the agent's conversation in every project and role, so any
+   other session's fresh join, continuity join and continuity
+   acknowledgement there are refused, while a gone session blocks only a
+   fresh join into its own project and role.
    - If the role was removed from the published policy, the result is
      `state_conflict` before the digest comparison.
    - If the role still exists, the session rejoins immediately whether or
@@ -932,8 +934,11 @@ label is never the binding.
 
 When no reference is supplied, a scoped join continuing a pending unscoped
 intent from the same authenticated base reuses that intent's recorded reference.
-The CLI sends a `workspace_ref` on every join, including new pinned attach
-polls. By default, it sends the unpadded base64url encoding of the SHA-256 of
+The CLI sends a `workspace_ref` on every first join, including new pinned
+attach polls, and on an attach continuity join outside a seat. A launch or
+seated join sends none, and `agent-bus session join` from a saved session
+omits it unless `--workspace-ref` names one; if that session proves stale,
+the first join that replaces it sends the default. By default, the CLI sends the unpadded base64url encoding of the SHA-256 of
 the workspace root's real path. Use `--workspace-ref` to supply a reference
 explicitly. The nearest ancestor containing `.git`
 (including the current directory) is the workspace root by default. A linked
@@ -1033,7 +1038,7 @@ Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, f
 | `ok` | any boundary reached, including `ready` |
 | `usage_invalid` | bad `C`, slug or digest form; `--wait` outside 0–30; `--digest` together with `--project` or `--role` |
 | `acknowledgement_required` | `--digest` differs from the presented digest, or the server refused the acknowledgement because the policy changed after the read (one pinned reread follows). `data` carries the new boundary, nothing is acknowledged |
-| `state_conflict` | `--project`/`--role` differ from the conversation's session or pending scope (local, step 0, with the unscoped rerun command); or the server refuses for a live, away or gone session in another scope (passed through with its command) |
+| `state_conflict` | `--project`/`--role` differ from the conversation's session or pending scope (local, step 0, with the unscoped rerun command); or the server refuses under the holder rule ([Join flow](#join-flow), step 4): a live or away session of the agent holds the conversation in any scope, a gone one only in the requested scope (passed through with its command) |
 | `outcome_unknown` | an inner write's outcome is unknown. `next_step.command` is the same `enroll advance` command (a rerun converges by I-1) |
 | other bus or local refusals | passed through unchanged (`credential_missing`, `bus_unreachable`, `insecure_endpoint`, …) |
 
@@ -1079,8 +1084,9 @@ obligations.
 `away`, not `gone`. It is neither live nor departed: it keeps its role's
 slot, its conversation, its seat and every claim it holds `leased`, and the
 roster excludes it. Its views carry `away: {since, held_until}`. `since` is
-the lease deadline that lapsed. `held_until` is `since` plus the away hold, an
-admin setting of 72 hours that no flag, policy member or tool changes.
+the lease deadline that lapsed. `held_until` is `since` plus the away hold, a
+constant of 72 hours, which agent-bus#296 makes an admin setting. No flag,
+policy member or tool changes it.
 `held_until` is derived and never stored. The bus decides away, the hold's
 end and the way back; a client only runs the command a reply gives it.
 
@@ -1116,8 +1122,8 @@ end and the way back; a client only runs the command a reply gives it.
 `retire_deadline` that passed, and `deliberate` for `session.remove`,
 revocation and restore. A rule-retired session resumes through
 `agent-bus session join --conversation <C>` with its own bearer when all of
-these hold: the request time is at most `at` plus the resume window (an admin
-setting of 7 days, inclusive); its role's slot is free; and its conversation
+these hold: the request time is at most `at` plus the resume window (a
+constant of 7 days, inclusive, which agent-bus#296 makes an admin setting); its role's slot is free; and its conversation
 is held by no other session of the same agent in any project or role. The
 resume is a continuity join: the same session id, a rotated credential, an
 incremented `incarnation`, `retirement` cleared, and the result carries the
@@ -1136,7 +1142,8 @@ The resume decision is one rule: a session-route request and a join by the
 same session at the same time agree on whether the resume would succeed.
 
 `<C>`, `<P>` and `<R>` are the session's own conversation reference, project
-and role. When the old conversation is held by another session, `data` also
+and role. When the old conversation is held by another live or away session,
+`data` also
 carries `fresh_conversation: true`: enrol in a new conversation. The command
 text is the same; the member is the only signal. A revoked base credential
 or a stale identity epoch fails authentication first, so those callers get

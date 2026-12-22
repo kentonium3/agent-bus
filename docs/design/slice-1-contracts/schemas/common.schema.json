@@ -1631,7 +1631,7 @@
             },
             "fresh_conversation": {
               "const": true,
-              "description": "Present on not_member with reason session_retired when the old conversation is held by another session: enrol in a new conversation."
+              "description": "Present on not_member with reason session_retired when the old conversation is held by another session: enrol in a new conversation. The envelope schema refuses it with any other code or reason."
             },
             "limit_bytes": {
               "type": "integer",

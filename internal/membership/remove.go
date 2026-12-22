@@ -73,18 +73,30 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 		}
 	}
+	// Every transition due by now applies first, at its own time, so an
+	// unswept lapse runs its away hooks before the removal ends the hold.
+	// The preview judges the same state and writes nothing; a transition
+	// to gone that it only projects would stall every claim the session holds.
+	judge, stalled := s.advance, false
+	if body.DryRun {
+		judge, stalled = s.effective, r.State != "gone"
+	}
+	if _, err := judge(c.Tx, &r, c.Now); err != nil {
+		return contract.Result{}, err
+	}
 	// A deliberate removal supersedes a rule retirement, so it cannot resume.
 	supersede := r.Retirement != nil && r.Retirement.Cause == "rule"
 	if r.departed() && !supersede {
 		return s.departureResult(c.Tx, &r, contract.CodeUnchanged, []contract.Effect{})
 	}
-	preview := []contract.Effect{{Kind: "session_record", Target: r.ID, Result: "will_apply"}}
-	if !supersede {
+	// A rule-retired session holds no claim, and its removal has the three
+	// ordinary effects. Only revocation reports the single record.
+	preview := departureEffects(r.ID, "will_apply", "will_keep")
+	if !supersede && !(stalled && r.State == "gone") {
 		claims, err := s.deps.Holds.HeldClaims(c.Tx, r.ID)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		preview = departureEffects(r.ID, "will_apply", "will_keep")
 		for _, claim := range claims {
 			preview = append(preview, contract.Effect{Kind: "work_claim", Target: claim.DeliveryID, Result: "will_apply"})
 		}
@@ -108,7 +120,8 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 	}
 	var effects []contract.Effect
 	if supersede {
-		effects, err = s.supersedeRule(c.Tx, &r)
+		_, err = s.supersedeRule(c.Tx, &r)
+		effects = departureEffects(r.ID, "applied", "kept")
 	} else {
 		effects, err = s.depart(c.Tx, &r, "retired", c.Now)
 	}
