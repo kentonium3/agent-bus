@@ -1,7 +1,7 @@
 {
-  "event_count": 25,
-  "last_event_id": "01MADD508EFDBDGEEYE1TCDP5T",
-  "materialized_at": "2026-12-21T22:56:56.512636+00:00",
+  "event_count": 26,
+  "last_event_id": "01MADJGS75YSQC9MB09WHYVPQP",
+  "materialized_at": "2026-12-22T00:30:45.477654+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-resume-01MAD34E",
   "mission_type": "software-dev",
@@ -12,8 +12,8 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 0,
-    "in_progress": 1,
+    "for_review": 1,
+    "in_progress": 0,
     "in_review": 0,
     "planned": 8
   },
@@ -64,9 +64,9 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MADD508EFDBDGEEYE1TCDP5T",
-      "last_transition_at": "2026-12-21T22:56:56.512636+00:00",
+      "lane": "for_review",
+      "last_event_id": "01MADJGS75YSQC9MB09WHYVPQP",
+      "last_transition_at": "2026-12-22T00:30:45.477654+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T00:30:39Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3216537 – WP02 at ed029bed. Out-of-map edits:\n- slice-1 contract-tests.md rows and markers;\n- vector.schema.json in slices 1, 4, 5 and 6 (format_4 selector; slice 1 also server_start argument, migration_snapshot_restore, snapshot format 4, three relay enums);\n- slice-1 README.md and cmd/contract-test/run.go (--secondary-format4-bin);\n- internal/contracttest/gates: frozen_superseded_test.go and testdata/frozen-superseded-d109.txt (26 superseded frozen vectors, SHA-256 pinned), two hooks in frozen_fields_test.go, 31 new ids, 4b pins.\nDeviations: D-7 follow-ups (the away counter on 27 slice-5 counters, four members on stored session bodies) are left for WP03, listed in the WP02 open-questions file, section C. TestReleaseUncertainWithDelayedReadinessHeartbeat tolerates step-7 failure until WP04 removes the allowance.\nMarker owners: WP03 14, WP04 49, WP05 17, WP06 15, WP07 3, WP08 18, WP09 17."
