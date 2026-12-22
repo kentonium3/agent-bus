@@ -203,11 +203,11 @@
       "shell_pid": 2404562,
       "shell_pid_created_at": "1797940264.05",
       "subtasks": {
-        "T022": "planned",
-        "T023": "planned",
-        "T024": "planned",
-        "T025": "planned",
-        "T026": "planned"
+        "T022": "done",
+        "T023": "done",
+        "T024": "done",
+        "T025": "done",
+        "T026": "done"
       }
     },
     "WP06": {
@@ -332,7 +332,8 @@
         "- 2026-12-22T08:11:55Z – lab-worker-g – Lead's instruction (bus m-1ydeomokt572wgqna984tqzekv): correct docs/design/admin-settings.md in this PR. In the settings table, the \"owning change\" of the away hold and resume window row (line 40) and of the #114 wait caps row becomes agent-bus#296, and the \"Groups\" sentence near line 92 changes to match. This mission does not add those windows as settings; #296 does, after this mission merges. The file is on main; edit it after main is merged in.\nAlso: slice-1 README suite and vector counts are stale (says 261); run the full vector gate for every changed slice.",
         "- 2026-12-22T10:38:31Z – lab-worker-g – Lead's instruction (bus m-m81urmx17kfakwoouuipn5aeba): main is merged once, into feat/admin-settings, after consolidate and before the whole-diff review; then every gate is rerun. docs/design/admin-settings.md exists only on main, so its agent-bus#296 corrections are made after that merge, not in this package. Main now includes the declared-wait caps (#302, row D108): they stay constants, which #296 moves later.",
         "- 2026-12-22T11:43:29Z – lab-worker-g – From WP06 (0b0acc1b): the restart floor is now the larger of the effective lease and 90 seconds (AD-4), so vectors that restart the controller and then expect a lapse on a short fixture lease need new times once mission B is on this base. Known: lx-restart-floor, lx-restart-floor-live (R + 84 becomes R + 90) and msg-work-related. Examine too: alert-session-away-restart, commitment-restart, join-lowered-limit, lead-absent, lx-away-restart, prj-approve-replaces-scope, work-inactive, work-read-facts, ret-away-kept, ret-protected, rs-away-retired, in6c-remove-foreign. Change times only, never an assertion.",
-        "- 2026-12-22T11:45:38Z – lab-worker-g – From WP05: T022 keeps mission C's project repo list in the approval digest only. This base has no repos in policyExport; mission C's later package adds them. Check it after main (with mission C) is merged: the repo list is in the approval digest and in no acknowledgement digest."
+        "- 2026-12-22T11:45:38Z – lab-worker-g – From WP05: T022 keeps mission C's project repo list in the approval digest only. This base has no repos in policyExport; mission C's later package adds them. Check it after main (with mission C) is merged: the repo list is in the approval digest and in no acknowledgement digest.",
+        "- 2026-12-22T12:01:12Z – lab-worker-g – From WP06's review, a small test item: in internal/api/renew_test.go near line 274, the rotation test should assert that the replay returns exactly the first join's saved deadline, captured near line 263, and not only that the stored one didn't move."
       ]
     }
   }
