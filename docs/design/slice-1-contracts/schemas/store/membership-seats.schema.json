@@ -75,7 +75,7 @@
           "type": "null"
         },
         {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
         }
       ]
     },
@@ -188,6 +188,32 @@
           "$ref": "urn:agent-bus:contract:common:1#/$defs/conversation_ref"
         }
       ]
+    },
+    "autostart": {
+      "type": "boolean",
+      "default": false
+    },
+    "role_approval": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/role_approval"
+        }
+      ],
+      "default": null
+    },
+    "operator_profile": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/operator_profile"
+        }
+      ],
+      "default": null
     }
   },
   "required": [
@@ -211,5 +237,65 @@
     "bound_session",
     "conversation_ref"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "autostart": {
+            "const": true
+          }
+        },
+        "required": [
+          "autostart"
+        ]
+      },
+      "then": {
+        "properties": {
+          "backend": {
+            "const": "terminal"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "backend": {
+            "enum": [
+              "terminal",
+              "hosted"
+            ]
+          }
+        },
+        "required": [
+          "backend"
+        ]
+      },
+      "then": {
+        "properties": {
+          "workspace": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "format6": {
+      "$ref": "urn:agent-bus:contract:store.membership.seats:1",
+      "required": [
+        "autostart",
+        "role_approval",
+        "operator_profile"
+      ]
+    }
+  }
 }

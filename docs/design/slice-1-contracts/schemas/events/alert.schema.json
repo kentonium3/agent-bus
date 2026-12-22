@@ -16,7 +16,8 @@
         "commitment_unresponsive",
         "commitment_abandoned",
         "lead_absent",
-        "session_away"
+        "session_away",
+        "seat_unready"
       ],
       "description": "handover_uncertain is reserved for the deferred handover facet and is never raised in slice 1."
     },
@@ -87,32 +88,49 @@
         "held_until"
       ],
       "additionalProperties": false
+    },
+    "seat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    },
+    "launch_id": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_id"
+    },
+    "cause": {
+      "enum": [
+        "join_deadline",
+        "absence_exhausted"
+      ]
+    },
+    "since": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
     }
   },
   "required": [
-    "rule",
-    "request",
-    "episode"
+    "rule"
   ],
   "additionalProperties": false,
   "if": {
     "properties": {
       "rule": {
-        "enum": [
-          "delivery_stalled",
-          "handover_uncertain",
-          "not_begun",
-          "inactive",
-          "assignee_gone"
-        ]
+        "const": "seat_unready"
       }
-    }
+    },
+    "required": [
+      "rule"
+    ]
   },
   "then": {
     "required": [
-      "delivery"
+      "rule",
+      "seat",
+      "launch_id",
+      "cause",
+      "since"
     ],
     "properties": {
+      "delivery": false,
+      "request": false,
+      "episode": false,
       "commitment": false,
       "project": false,
       "owner_unreachable": false,
@@ -121,71 +139,109 @@
     }
   },
   "else": {
-    "properties": {
-      "delivery": false,
-      "request": {
-        "type": "null"
-      }
-    },
+    "required": [
+      "rule",
+      "request",
+      "episode"
+    ],
     "if": {
       "properties": {
         "rule": {
-          "const": "session_away"
+          "enum": [
+            "delivery_stalled",
+            "handover_uncertain",
+            "not_begun",
+            "inactive",
+            "assignee_gone"
+          ]
         }
       }
     },
     "then": {
       "required": [
-        "session",
-        "away"
+        "delivery"
       ],
       "properties": {
         "commitment": false,
         "project": false,
-        "owner_unreachable": false
+        "owner_unreachable": false,
+        "session": false,
+        "away": false
       }
     },
     "else": {
       "properties": {
-        "session": false,
-        "away": false
+        "delivery": false,
+        "request": {
+          "type": "null"
+        }
       },
       "if": {
         "properties": {
           "rule": {
-            "const": "lead_absent"
+            "const": "session_away"
           }
         }
       },
       "then": {
         "required": [
-          "project"
+          "session",
+          "away"
         ],
         "properties": {
           "commitment": false,
+          "project": false,
           "owner_unreachable": false
         }
       },
       "else": {
-        "required": [
-          "commitment"
-        ],
         "properties": {
-          "project": false
+          "session": false,
+          "away": false
         },
         "if": {
           "properties": {
             "rule": {
-              "const": "commitment_quiet"
+              "const": "lead_absent"
             }
           }
         },
-        "else": {
+        "then": {
+          "required": [
+            "project"
+          ],
           "properties": {
+            "commitment": false,
             "owner_unreachable": false
+          }
+        },
+        "else": {
+          "required": [
+            "commitment"
+          ],
+          "properties": {
+            "project": false
+          },
+          "if": {
+            "properties": {
+              "rule": {
+                "const": "commitment_quiet"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "owner_unreachable": false
+            }
           }
         }
       }
+    },
+    "properties": {
+      "seat": false,
+      "launch_id": false,
+      "cause": false,
+      "since": false
     }
   }
 }

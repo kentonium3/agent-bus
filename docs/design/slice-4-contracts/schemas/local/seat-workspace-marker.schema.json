@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:local.seat-workspace-marker:1",
+  "title": "Staging and workspace ownership marker",
+  "type": "object",
+  "properties": {
+    "bus": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/origin"
+    },
+    "seat": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+    }
+  },
+  "required": [
+    "bus",
+    "seat"
+  ],
+  "additionalProperties": false
+}

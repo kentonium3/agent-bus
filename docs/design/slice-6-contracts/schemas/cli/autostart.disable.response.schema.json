@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.autostart.disable.response:1",
+  "title": "autostart.disable result, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "autostart.disable"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "unchanged",
+            "unsupported",
+            "service_unavailable",
+            "service_unverified",
+            "usage_invalid",
+            "credential_missing",
+            "unsafe_location"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "urn:agent-bus:contract:local.service-unit:1"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "unit"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+              },
+              {
+                "oneOf": [
+                  {
+                    "$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unavailable"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "manager": {
+                        "const": "systemd"
+                      },
+                      "reason": {
+                        "const": "linger"
+                      }
+                    },
+                    "required": [
+                      "manager",
+                      "reason"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "service_unavailable"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "urn:agent-bus:contract:cli.controller.start.response:1#/$defs/unavailable"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "manager": {
+                    "const": "systemd"
+                  },
+                  "reason": {
+                    "const": "linger"
+                  }
+                },
+                "required": [
+                  "manager",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "credential_missing"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "profile"
+            ]
+          },
+          "next_step": {
+            "type": "object",
+            "required": [
+              "command"
+            ],
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

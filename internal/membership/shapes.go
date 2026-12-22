@@ -100,6 +100,9 @@ func membershipFamilies() []storage.Family {
 	offer := object(contract.RequiredMember("by", contract.PatternedString(`^(operator|s-[0-9a-z]{26})$`)),
 		contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape))
 	workspace := object(contract.RequiredMember("reference", workspaceReferenceShape), contract.RequiredMember("mapping_id", nullable(approval)))
+	// common.schema.json native_abs_path: POSIX, drive-letter or UNC.
+	nativePath := &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 4096,
+		Pattern: regexp.MustCompile(`^(/|[A-Za-z]:[\\/]|\\\\[^\\/\r\n\x{2028}\x{2029}]+[\\/])[^\r\n\x{2028}\x{2029}]*$`)}
 	return []storage.Family{
 		{Name: "membership/agents", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			contract.RequiredMember("machine", slugShape), contract.RequiredMember("provider", provider), contract.RequiredMember("model", text),
@@ -117,14 +120,18 @@ func membershipFamilies() []storage.Family {
 			contract.RequiredMember("session", sessionIDShape), contract.RequiredMember("scope", acknowledgementScopeShape), contract.RequiredMember("digest", shaShape),
 			contract.RequiredMember("state", strEnum("current", "stale")), contract.RequiredMember("acknowledged_at", ts),
 			contract.Member{Name: "notified_digest", Shape: shaShape})},
-		{Name: "membership/seats", Kind: storage.Record, Shape: storage.RecordShape(nil,
+		{Name: "membership/seats", Kind: storage.Record, Shape: seatEntryChecked(storage.RecordShape(nil,
 			contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape), contract.RequiredMember("machine", slugShape),
-			contract.RequiredMember("backend", strEnum("terminal", "hosted")), contract.RequiredMember("provider", provider),
-			contract.RequiredMember("workspace", &contract.Shape{Kind: contract.String, Nullable: true, HasMaxLen: true, MaxLen: 4096,
-				Pattern: regexp.MustCompile(`^/[^\r\n\x{2028}\x{2029}]*$`)}),
+			contract.RequiredMember("backend", strEnum("terminal", "hosted", "attended")), contract.RequiredMember("provider", provider),
+			contract.RequiredMember("workspace", nullable(nativePath)),
 			contract.RequiredMember("state", strEnum("vacant", "starting", "ready", "paused", "uncertain", "retired")), contract.RequiredMember("hold", boolShape),
 			contract.RequiredMember("hold_epoch", &contract.Shape{Kind: contract.Integer, HasMin: true}), contract.RequiredMember("reservation", nullable(reservation)),
-			contract.RequiredMember("bound_session", nullable(sessionIDShape)), contract.RequiredMember("conversation_ref", nullable(conv)))},
+			contract.RequiredMember("bound_session", nullable(sessionIDShape)), contract.RequiredMember("conversation_ref", nullable(conv)),
+			// Store format 6 (D110). The stored seat schema's root keeps these three
+			// optional; strict format-6 reopen requires them (migrate/frozen.go).
+			contract.Member{Name: "autostart", Shape: boolShape},
+			contract.Member{Name: "role_approval", Shape: nullable(object(contract.RequiredMember("by", bearer), contract.RequiredMember("at", ts)))},
+			contract.Member{Name: "operator_profile", Shape: nullable(object(contract.RequiredMember("config_home", nativePath), contract.RequiredMember("state_home", nativePath)))}))},
 		{Name: "membership/sessions", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			contract.RequiredMember("agent", agent), contract.RequiredMember("conversation_ref", conv), contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape),
 			contract.RequiredMember("state", strEnum("idle", "working", "away", "gone", "left", "retired")), contract.RequiredMember("presence", presenceShape),
@@ -138,6 +145,21 @@ func membershipFamilies() []storage.Family {
 		{Name: "membership/session_by_conversation", Kind: storage.Index, Shape: versioned(contract.RequiredMember("target", sessionIDShape))},
 		{Name: "membership/deadlines", Kind: storage.Index, Shape: versioned()},
 	}
+}
+
+// seatEntryChecked adds the stored seat schema's conditional branches: only a
+// terminal seat autostarts, and only an attended seat has a non-POSIX workspace.
+func seatEntryChecked(shape *contract.Shape) *contract.Shape {
+	shape.Check = func(o *contract.Object) *contract.Refusal {
+		backend, _ := o.Get("backend")
+		autostart, _ := o.Get("autostart")
+		workspace, _ := o.Get("workspace")
+		if path, _ := workspace.(string); autostart == true && backend != "terminal" || backend != "attended" && path != "" && path[0] != '/' {
+			return contract.Refuse(contract.CodeRequestInvalid)
+		}
+		return nil
+	}
+	return shape
 }
 
 var offerShape = versioned(

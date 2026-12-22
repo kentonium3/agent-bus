@@ -43,7 +43,9 @@
             "response_invalid",
             "redirect_refused",
             "response_too_large",
-            "prerequisite_missing"
+            "prerequisite_missing",
+            "session_live",
+            "unsupported"
           ]
         }
       }
@@ -81,6 +83,9 @@
                         "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
                       }
                     ]
+                  },
+                  "identity_resumed": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -92,6 +97,49 @@
               },
               {
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/discard_result"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "const": "already_running"
+                  },
+                  "machine": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                  },
+                  "reach": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/reach"
+                  }
+                },
+                "required": [
+                  "outcome",
+                  "machine",
+                  "reach"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "const": "attended"
+                  },
+                  "seat": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view"
+                  },
+                  "launch": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/reservation_view"
+                  },
+                  "identity_resumed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "outcome",
+                  "seat",
+                  "launch"
+                ],
+                "additionalProperties": false
               }
             ]
           }
@@ -160,6 +208,63 @@
               "launch",
               "current"
             ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "session_live"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "next_step": {
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "credential_missing"
+          },
+          "data": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "code",
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": [
+              "profile"
+            ]
+          },
+          "next_step": {
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           }
         }
       }

@@ -76,10 +76,16 @@ func (s *Service) inspect(c *op.Call) (contract.Result, error) {
 		}
 		scope, digest, directives = c.Query["scope"], program.Digest, program.Directives
 	}
-	return contract.Result{Code: contract.CodeOK, Scope: &contract.Scope{Project: project, Session: c.Principal.SessionID}, Data: map[string]any{
+	data := map[string]any{
 		"project": project, "role": role, "scope": scope, "digest": digest,
 		"directives": directives, "grants": append([]string{}, view.Role.Grants...),
-	}}, nil
+	}
+	// Repo pointers are a project fact, served beside the instructions and
+	// outside every acknowledgement digest (AD-11).
+	if len(view.Repos) != 0 {
+		data["repos"] = view.Repos
+	}
+	return contract.Result{Code: contract.CodeOK, Scope: &contract.Scope{Project: project, Session: c.Principal.SessionID}, Data: data}, nil
 }
 
 func (s *Service) status(c *op.Call) (contract.Result, error) {

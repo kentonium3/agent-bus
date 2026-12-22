@@ -69,5 +69,6 @@ func applyFormat5(tx *storage.Tx) error {
 			return err
 		}
 	}
-	return nil
+	// Only a final step is validated by migrate; format 6 follows this one.
+	return tx.ValidateMigrationTarget(format5)
 }

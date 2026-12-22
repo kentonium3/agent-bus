@@ -2708,6 +2708,130 @@
           }
         }
       ]
+    },
+    {
+      "id": "cl-launch-seat-workspace",
+      "title": "Compare explicit paths against the bound workspace",
+      "cites": [
+        "D110",
+        "C-7"
+      ],
+      "ci": true,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seated_workspace",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker2",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/wake",
+              "--workspace",
+              "/example/other",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "refused",
+              "code": "workspace_mismatch",
+              "message": "The given workspace differs from the recorded seat workspace.",
+              "data": {
+                "path": "/example/other",
+                "seat_workspace": "/example/workspace"
+              },
+              "next_step": {
+                "text": "Run from the seat workspace, or drop --workspace.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/path": "root",
+              "/data/seat_workspace": "workspace.dir"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "launch.wakefile",
+            "/cli/argv/6": "root"
+          }
+        },
+        {
+          "cli": {
+            "actor": "worker2",
+            "argv": [
+              "agent-bus",
+              "launch",
+              "print",
+              "--wake-config",
+              "/example/path",
+              "--workspace",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/4": "launch.wakefile",
+            "/cli/argv/6": "workspace.dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.launch.print.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "launch.print",
+              "status": "ok",
+              "code": "unchanged",
+              "message": "Already in the requested state; nothing changed.",
+              "data": {
+                "conversation_ref": "00000000-0000-4000-8000-000000000012",
+                "mode": "new",
+                "wake_config_file": "/example/path",
+                "workspace": "/example/path",
+                "executable": "/example/path",
+                "argv": [
+                  "--session-id",
+                  "00000000-0000-4000-8000-000000000012",
+                  "--strict-mcp-config",
+                  "--mcp-config",
+                  "/example/path",
+                  "--dangerously-load-development-channels",
+                  "server:agent-bus"
+                ],
+                "command": "example command"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/workspace": "workspace.dir",
+              "/data/executable": "provider.program",
+              "/data/argv/4": "launch.wakefile",
+              "/data/wake_config_file": "launch.wakefile"
+            },
+            "ignore": [
+              "/data/command",
+              "/data/conversation_ref",
+              "/data/argv/1"
+            ]
+          }
+        }
+      ],
+      "note": "Expected red until WP06."
     }
   ]
 }

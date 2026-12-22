@@ -46,9 +46,26 @@ func TestFrozenCurrentFormatMatchesLiveFamilies(t *testing.T) {
 		if got.Kind != want.Kind {
 			t.Errorf("%s kind = %v, want %v", want.Name, got.Kind, want.Kind)
 		}
+		if want.Name == "membership/seats" {
+			// D110: the stored seat schema's root, which the live reader follows,
+			// still reads a seat without the three format-6 members. Strict
+			// format-6 reopen requires them. Nothing else may differ.
+			live := *want.Shape
+			live.Members = slices.Clone(live.Members)
+			for i, member := range live.Members {
+				if slices.Contains([]string{"autostart", "role_approval", "operator_profile"}, member.Name) {
+					if member.Required {
+						t.Errorf("the live seat shape already requires %s; drop this exception", member.Name)
+					}
+					live.Members[i].Required = true
+				}
+			}
+			want.Shape = &live
+		}
 		assertSameShape(t, want.Name, got.Shape, want.Shape)
 		if want.Name == "governance/approvals" {
-			assertSameShape(t, "format 2 "+want.Name, frozenShape(t, 2, want.Name), want.Shape)
+			// Scoped intent approvals kept one shape from format 2 until the format-6 seat grant basis.
+			assertSameShape(t, "format 2 "+want.Name, frozenShape(t, 2, want.Name), frozenShape(t, 5, want.Name))
 		}
 	}
 	for name := range byName {
