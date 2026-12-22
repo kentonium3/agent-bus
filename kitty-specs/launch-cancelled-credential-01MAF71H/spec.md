@@ -78,7 +78,7 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 
 **Why this priority**: today's command, `session join --conversation <C>`, is itself refused while the seat's launch is waiting for its join.
 
-**Independent Test**: read the next command from the refusal, run it as written, and check that the seat joins.
+**Independent Test**: read the next command from the refusal, run it as written in the seat's own environment, and check that the seat joins.
 
 **Acceptance Scenarios**:
 
@@ -106,7 +106,7 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 | FR-003 | Keep open joins alive | As a seat, I want an open join to continue even if its credential also belongs to a cancelled join, so that the client is never told to delete the only credential of an open join. | High | Open | [ratchet] | yes: paired with FR-001 on the same fixture |
 | FR-004 | Don't name a cancelled join for a session's credential | As a session, I want a launch join that sends my credential refused without a cancelled join in the reply, so that the client keeps its recovery records (D117). | High | Open | [ratchet] | yes: paired with FR-001 on the same fixture |
 | FR-005 | Hosted seats | As a hosted seat, I want the same refusal before my attach handle is used, so that the refusal costs me nothing. | High | Open | [build] | no |
-| FR-006 | A next command that works for a launch | As the reader of a terminal launch's refusal or of attach's final message about it, I want `agent-bus attach --launch-id <L> --conversation <C>`, so that running it as written makes the seat join. | High | Open | [build] | no |
+| FR-006 | A next command that works for a launch | As the reader of a terminal launch's refusal or of attach's final message about it, I want `agent-bus attach --launch-id <L> --conversation <C>`, so that running it as written, in the seat's own environment, makes the seat join. | High | Open | [build] | no |
 | FR-007 | No dead-end command for a hosted launch | As the reader of a hosted launch's refusal, I want no command that can't work for that launch, so that I'm not sent in a circle. | Medium | Open | [build] | no |
 | FR-008 | One fresh join by attach | As a seat or agent, I want attach to start one fresh join when its first join is refused because of a cancelled credential and no join ID was saved, for launch and ordinary joins, so that nobody has to restart attach. | High | Open | [build] | no |
 | FR-009 | Only one | As an operator, I want attach to end if the fresh join is cancelled too, so that it never joins in a loop. | High | Open | [ratchet] | yes: paired with FR-008 on the same fixture |
@@ -150,5 +150,5 @@ Someone reads the refusal of a launch join, or attach's final message about it, 
 
 - **SC-001**: After a lost launch reply and a cancel, a seat has a working session after exactly one refused join and one fresh join, with no manual step. — [build] · no-op passable: no
 - **SC-002**: In 100% of the tested states with an open join, that join can still be finished with its saved credential. — [ratchet] · no-op passable: yes, paired with SC-001 on the same fixture
-- **SC-003**: The next command in a terminal launch's refusal works when run exactly as written. — [build] · no-op passable: no
+- **SC-003**: The next command in a terminal launch's refusal works when run exactly as written in the seat's own environment. — [build] · no-op passable: no
 - **SC-004**: All existing seat, launch, hosted, join and attach tests still pass; none is weakened to make room for the change. — [ratchet] · no-op passable: yes, paired with SC-001

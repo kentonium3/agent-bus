@@ -1,0 +1,63 @@
+# Research: Refuse a cancelled join's credential at seat launch
+
+Measured on `main` at `c6042ea5` on 2026-12-22, on Linux, with the real client and the real server code in a test process, unless a line says "from the code".
+
+## R1. What happens after a lost reply and a cancel
+
+The first join's reply is lost, the join is cancelled, and the client joins again.
+
+| Client and server | Ordinary join | Launch join |
+|---|---|---|
+| `main` | refused every time (4 of 4) | accepted with the cancelled credential |
+| `main` plus the server check | refused every time (4 of 4) | refused every time (4 of 4) |
+| agent-bus#273's client (`2b41c3d8`, merged with `main` for the trial), server unchanged | refused once, then a new credential | accepted with the cancelled credential |
+| agent-bus#273's client plus the server check | refused once, then a new credential | refused once, then a new credential |
+
+- **Decision**: build on agent-bus#273, and don't ship the server check before it.
+- **Rationale**: without #273 the client never drops the credential, and the check would turn a working relaunch into a permanent refusal.
+- **Alternatives considered**: a client change here. #273 already covers it.
+
+## R2. What the client does with the refusal
+
+From lab-worker-e's answer (`m-3hg9b8z7yhykbcmqwomjmljwqc`) and the code at `2b41c3d8`: a refused `session.join` whose `data.intent` is `cancelled` and whose data has no `choices` makes the client drop every pending entry of the conversation with that credential, and every unfinished first-join acknowledgement whose copy holds it.
+
+- **Decision**: the server sends this refusal only when no open join holds the credential, and never for a session's credential.
+- **Rationale**: otherwise the client deletes the only way to finish an open join.
+- **Alternatives considered**: leave out `data.intent` when an open join exists. The seat would still be refused and couldn't continue its own join.
+
+## R3. How a cancelled join and an open join can share a credential
+
+Before this fix, a launch opens a join with the cancelled credential. After an upgrade, that join can still be open until it expires. From the code, a joined join can't cause this: `checkJoinHash` refuses its hash first, without data.
+
+- **Decision**: one shared helper, so that an ordinary join also spares the open join.
+- **Rationale**: once the launch is released, an ordinary join of the same conversation could meet the same state.
+- **Alternatives considered**: an exception in the launch path only.
+
+## R4. Where the check goes
+
+With the check before the `from_intent` check, attach's poll of a cancelled join named the join, the client dropped the credential, and the next join and its polls succeeded. On `main` that poll gets a bare `state_conflict` (from the code).
+
+## R5. An unpinned launch join that is repeated is refused
+
+This isn't a fault. After the first good reply the client saves the scope with the credential. A repeated launch join sends no scope and no join ID, so the entry doesn't match and the client makes a new credential. The bus refuses it, because the launch already has a pending join. Attach polls with the saved ID, so it doesn't meet this.
+
+## R6. The next command
+
+- `session join --conversation <C>` is refused while the seat's launch is unbound (from the code, `join.go`).
+- `session join --launch-id <L>` is `unsupported` by contract.
+- `attach --launch-id <L> --conversation <C>` is what the seat's own configuration runs, and attach's argument check accepts exactly this order.
+- **Decision**: the third, for terminal seats.
+- **Limit**: it needs the seat's own environment, because the launch proof is saved there. The contract text says so.
+- **Hosted seats**: from the code, a launch that has used its handle can't get another, so no command of the seat's own can help. The operator starts a new launch.
+
+## R7. How a hosted seat can meet the refusal
+
+From the code, a new hosted launch has a new conversation, so it can't send an old credential. A resumed launch keeps the conversation: if the join of an earlier resumed launch was cancelled, the client can send its credential with a new, valid handle. The hosted test uses this case.
+
+## R8. Attach's restart
+
+From the code, `cancellationRestart` needs a saved join ID, although the contract says without condition that attach "starts a fresh join once".
+
+- **Decision**: allow it with any pending entry at the start. Keep the condition that no pending entry is left before the restart.
+- **Rationale**: it matches the contract, and it can't loop.
+- **Alternatives considered**: leave it out. The lead decided to include it (`m-16zes7dp05xfza8jyisw312mq3`).
