@@ -287,7 +287,8 @@
         "Round 1 fixes by Claude Fable 5.2 at 67fe2637 (0e146bfe, 7d707857, abf113c3, 967928c8, fa6af98f, 67fe2637). gofmt, vet, build, go test and contract validate pass; vector gates for five slices show only the eight accepted migration reds as new.",
         "- 2026-12-22T13:48:40Z – lab-worker-g – shell_pid=425264 – Correction to review-cycle-2, item 5: the busy refusal of controller start and settings init carries no data.reason. Slice 6 defines status_unreadable for apply and rollback only, and both response schemas reject it here. The orchestrator accepts null data; the exact next commands are in next_step.command, as the lead asked.",
         "Round 2 changes by Claude Fable 5.2 at 442de9bf (9811472f, 17b38622, 4e3ae306, d3bb2e0b, d3158163, 442de9bf). gofmt, vet, build, go test and contract validate pass.",
-        "Narrow-check commit 8d37c981, written by Claude Opus 5.6: store format read by exact name, with a test that failed first, and a platform-safe test. vet, 40 packages, update command tests and 56 slice 6 vectors pass."
+        "Narrow-check commit 8d37c981, written by Claude Opus 5.6: store format read by exact name, with a test that failed first, and a platform-safe test. vet, 40 packages, update command tests and 56 slice 6 vectors pass.",
+        "Approved on the lead's ruling (bus m-hsys6vv0m9scj4agfrzkkn4xp6), 2026-12-22, with no further Codex check. Codex gpt-6.2-astra (high) rejected rounds 1 and 2 and the narrow check of fix 1 at 442de9bf; every finding was fixed or ruled a known limitation. NOT Codex-reviewed: 17b38622, 4e3ae306, d3bb2e0b, 442de9bf and 8d37c981 (and d3158163 only as far as the narrow check read it). The post-merge review at xhigh covers them. Implementers: Claude Fable 5.2 to 442de9bf, Claude Opus 5.6 for 8d37c981."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
