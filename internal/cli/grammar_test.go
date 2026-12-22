@@ -149,3 +149,20 @@ func TestHostedProjectionShapes(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpAdminGrammar(t *testing.T) {
+	// Risk: the admin list is reachable by a looser form than the one
+	// documented, or the documented form stops parsing.
+	inv, refusal := parseArgs([]string{"--help", "admin"})
+	if refusal != nil || !inv.help || inv.operation != "" || inv.class != admin {
+		t.Fatalf("--help admin parsed as %+v, %v", inv.command, refusal)
+	}
+	if inv, refusal = parseArgs([]string{"--help"}); refusal != nil || !inv.help || inv.class != "" {
+		t.Fatalf("--help parsed as %+v, %v", inv.command, refusal)
+	}
+	for _, args := range []string{"--help operator", "--help admin extra", "admin --help", "--help everyday"} {
+		if inv, refusal := parseArgs(strings.Fields(args)); refusal == nil || refusal.Code != contract.CodeUsageInvalid || inv.help {
+			t.Errorf("%s returned %v", args, refusal)
+		}
+	}
+}

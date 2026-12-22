@@ -318,3 +318,62 @@ func TestInstallLifecycleGrammar(t *testing.T) {
 		})
 	}
 }
+
+// classFaults lists what is wrong with the surface classes of cmds: a command
+// without a class, or one listed under two classes or under none it exists in.
+func classFaults(cmds []command) []string {
+	var faults []string
+	listed := map[string]int{}
+	for class, operations := range classes {
+		if !slices.Contains([]string{everyday, operator, admin}, class) {
+			faults = append(faults, "unknown class "+class)
+		}
+		for _, operation := range strings.Fields(operations) {
+			listed[operation]++
+		}
+	}
+	for _, c := range cmds {
+		if !slices.Contains([]string{everyday, operator, admin}, c.class) {
+			faults = append(faults, c.operation+" has no class")
+		}
+		if listed[c.operation] > 1 {
+			faults = append(faults, c.operation+" is in more than one class")
+		}
+		delete(listed, c.operation)
+	}
+	for operation := range listed {
+		faults = append(faults, operation+" is classed but not registered")
+	}
+	slices.Sort(faults)
+	return faults
+}
+
+func TestEveryCommandHasOneSurfaceClass(t *testing.T) {
+	// Risk: a command added without a class is listed in the default help and
+	// escapes the everyday-surface test, which takes admin commands by class.
+	if faults := classFaults(commands); len(faults) != 0 {
+		t.Fatalf("surface classes: %s", strings.Join(faults, "; "))
+	}
+	for operation, want := range map[string]string{
+		"controller.status": operator, "controller.start": admin, "install.apply": admin, "identity.list": admin,
+		"governance.publish": operator, "seat.start": operator, "message.read": everyday, "capacity.request": everyday,
+	} {
+		if c, _ := commandFor(operation); c.class != want {
+			t.Errorf("%s is %q, want %q", operation, c.class, want)
+		}
+	}
+	// A planted command with no class must be caught.
+	planted := append(slices.Clone(commands), define("example.unclassed", "", noBearer, 0, false, "", ""))
+	if faults := classFaults(planted); !slices.Equal(faults, []string{"example.unclassed has no class"}) {
+		t.Fatalf("planted unclassed command gave %q", faults)
+	}
+	surfaced := SurfaceCommands()
+	if len(surfaced) != len(commands) {
+		t.Fatalf("SurfaceCommands lists %d of %d commands", len(surfaced), len(commands))
+	}
+	for i, c := range commands {
+		if surfaced[i] != (SurfaceCommand{c.path(), c.operation, c.class}) {
+			t.Errorf("SurfaceCommands()[%d] = %+v", i, surfaced[i])
+		}
+	}
+}
