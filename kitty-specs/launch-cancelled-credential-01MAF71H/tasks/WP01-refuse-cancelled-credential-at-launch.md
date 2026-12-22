@@ -13,6 +13,7 @@ requirement_refs:
 - FR-008
 - FR-009
 - FR-010
+- FR-014
 - NFR-001
 - NFR-002
 - NFR-003
@@ -79,7 +80,7 @@ Use the `/spk-charter-profile-load` skill to load the agent profile named in the
 
 ## Objective
 
-A seat launch refuses the credential of a cancelled join, as an ordinary join does. The seat then joins with a new credential, by itself where attach has no saved session. Freeze row: **D118**, reserved by the lead.
+A seat launch refuses the credential of a cancelled join, as an ordinary join does. The seat then joins with a new credential, by itself where attach has no saved session. Freeze row: **D118**, reserved by the lead. This package also writes the contract text and row **D119** for WP02 (T002).
 
 **The security property.** Within one conversation and agent:
 
@@ -96,6 +97,7 @@ Names and line numbers in this prompt are from `main` at `c6042ea5`. agent-bus#2
 
 ## Branch strategy
 
+- Do T002 first and commit it by itself, so that WP02 can be checked against the contract.
 - Planning branch and merge target: `fix/304-launch-cancelled-credential`.
 - `spec-kitty` allocates the workspace from `lanes.json`. Work only in the workspace that the implement command prints.
 - Start: `spec-kitty agent action implement WP01 --agent claude --mission launch-cancelled-credential-01MAF71H`
@@ -150,15 +152,16 @@ Names and line numbers in this prompt are from `main` at `c6042ea5`. agent-bus#2
 
 ---
 
-## Subtask T002: Put the contract text and row D118 in place
+## Subtask T002: Put the contract text and rows D118 and D119 in place
 
 **Purpose**: the contract states the behaviour before the code has it (P2).
 
 **Steps**:
 
 1. In `docs/design/slice-1-contracts/surfaces.md`, find `session.cancel` in the join flow. Add and replace the text exactly as `contracts/launch-join-refusal.md` says. If agent-bus#273 changed the sentences around it, keep its text and fit this text in.
-2. Add row D118 to `docs/design/slice-1-contracts/freeze.md` with the ruled text and the links its neighbours have. Add the row to `internal/contracttest/gates/testdata/freeze-rows.txt` in the form of the other lines.
-3. Run `go test ./internal/contracttest/gates ./internal/buildgate -count=1`, and the contract validators the way CI runs them (see `.github/workflows/ci.yml`).
+2. Do the same with the text in `contracts/ended-saved-session.md` (agent-bus#305, row D119). WP02 builds that behaviour. This package only puts its text in place.
+3. Add the D118 and D119 lines to `internal/contracttest/gates/testdata/freeze-rows.txt` first, and see the gate fail. Then add row D118 to `docs/design/slice-1-contracts/freeze.md` with the ruled text and the links its neighbours have. Add row D119 in the same way.
+4. Run `go test ./internal/contracttest/gates ./internal/buildgate -count=1`, and the contract validators the way CI runs them (see `.github/workflows/ci.yml`).
 
 **Validation**:
 - [ ] No schema, vector, catalogue or pin changed.

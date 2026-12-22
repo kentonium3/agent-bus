@@ -8,13 +8,21 @@
     {
       "lane_id": "lane-planning",
       "wp_ids": [
-        "WP01"
+        "WP01",
+        "WP02"
       ],
       "write_scope": [
         "docs/design/slice-1-contracts/freeze.md",
         "docs/design/slice-1-contracts/surfaces.md",
         "internal/api/cancelled_credential_acceptance_test.go",
+        "internal/api/ended_session_acceptance_test.go",
         "internal/buildgate/gates_test.go",
+        "internal/cli/attempts.go",
+        "internal/cli/ended_session_test.go",
+        "internal/cli/enroll.go",
+        "internal/cli/enroll_recover.go",
+        "internal/cli/recovery.go",
+        "internal/cli/secrets.go",
         "internal/contracttest/gates/testdata/freeze-rows.txt",
         "internal/membership/acknowledge.go",
         "internal/membership/cancelled_credential_test.go",
@@ -30,8 +38,8 @@
       "parallel_group": 0
     }
   ],
-  "computed_at": "2026-12-22T16:06:47.775517+00:00",
+  "computed_at": "2026-12-22T16:24:23.391551+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
-  "planning_commit_sha": "dc61badeea8909b9a5d9710a3bd77b9d4d2fd68e"
+  "planning_commit_sha": "97c910f5186e03f1c0830d63ee1d3a320a107db2"
 }
