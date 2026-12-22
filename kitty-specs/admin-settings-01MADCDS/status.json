@@ -342,13 +342,13 @@
       "shell_pid": 2027455,
       "shell_pid_created_at": "1797952813.56",
       "subtasks": {
-        "T044": "planned",
-        "T045": "planned",
-        "T046": "planned",
-        "T047": "planned",
-        "T048": "planned",
-        "T049": "planned",
-        "T050": "planned"
+        "T044": "done",
+        "T045": "done",
+        "T046": "done",
+        "T047": "done",
+        "T048": "done",
+        "T049": "done",
+        "T050": "done"
       }
     },
     "WP10": {
@@ -395,7 +395,8 @@
         "- 2026-12-22T13:27:57Z – lab-worker-g – Known limitations to state in the operator documentation, from WP08: (1) with a bus root path so long that a repair command exceeds 300 characters, the text still says \"Run next_step.command\" while the command is in data.command; a direct controller run leaves a long migrate command out. (2) controller status scans each project's commitments once per role. (3) The Windows permission repair command was not run on Windows.",
         "- 2026-12-22T13:33:08Z – lab-worker-g – Known limitation from WP08, accepted by the lead (bus m-icjrh40gfxqau8uykpvvar8ggo): when controller configure fails on a new root, a settings file saved between its comparison and its delete is lost. State it with the other WP08 limitations.",
         "- 2026-12-22T14:03:32Z – lab-worker-g – Needed before the PR, granted by the lead (bus m-gl04ckgr43q5pvnqw903jbj9zm): add one line to .hygiene-allow, \"internal/install/controller_service_test.go api_token\", with a comment that names commit 9811472f (the constant \"credential\" with the invented value \"fixture-root-operator\") and commit 88ad8946 (the rename). The lead's grant covers only this path and detector. Mission C's own line for internal/storage/migrate/step6_test.go comes in with its merge.",
-        "- 2026-12-22T15:16:30Z – lab-worker-g – Lead, 2026-12-22 (bus m-7ls73cqgj8r7kvwbcsvbla1ngy). (1) The three extra contract files of WP09 are confirmed: controller.migrate response in slices 1 and 5, and the slice 6 update-journal schema. (2) The PR body needs rollout notes with a dry migration on a copy of the live bus store, run by the lead and not by this mission: the exact commands on a copied root. Try those commands on a scratch root first, and say how to check the result (controller settings check, effective values and acknowledgement standing before and after)."
+        "- 2026-12-22T15:16:30Z – lab-worker-g – Lead, 2026-12-22 (bus m-7ls73cqgj8r7kvwbcsvbla1ngy). (1) The three extra contract files of WP09 are confirmed: controller.migrate response in slices 1 and 5, and the slice 6 update-journal schema. (2) The PR body needs rollout notes with a dry migration on a copy of the live bus store, run by the lead and not by this mission: the exact commands on a copied root. Try those commands on a scratch root first, and say how to check the result (controller settings check, effective values and acknowledgement standing before and after).",
+        "- 2026-12-22T15:20:24Z – lab-worker-g – From WP09's review, after main with mission C is merged: pass the migration's converted, repo-bearing policy fixture through SpecKittyExport.Compile and assert that the canonical policy and the approval digest equal what the 6 to 7 step wrote. Today the live compiler drops repos, and the test checks a handwritten expectation."
       ]
     }
   }
