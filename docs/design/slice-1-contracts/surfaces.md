@@ -1038,7 +1038,7 @@ Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, f
 | `ok` | any boundary reached, including `ready` |
 | `usage_invalid` | bad `C`, slug or digest form; `--wait` outside 0–30; `--digest` together with `--project` or `--role` |
 | `acknowledgement_required` | `--digest` differs from the presented digest, or the server refused the acknowledgement because the policy changed after the read (one pinned reread follows). `data` carries the new boundary, nothing is acknowledged |
-| `state_conflict` | `--project`/`--role` differ from the conversation's session or pending scope (local, step 0, with the unscoped rerun command); or the server refuses for a live, away or gone session in another scope (passed through with its command) |
+| `state_conflict` | `--project`/`--role` differ from the conversation's session or pending scope (local, step 0, with the unscoped rerun command); or the server refuses under the holder rule ([Join flow](#join-flow), step 4): a live or away session of the agent holds the conversation in any scope, a gone one only in the requested scope (passed through with its command) |
 | `outcome_unknown` | an inner write's outcome is unknown. `next_step.command` is the same `enroll advance` command (a rerun converges by I-1) |
 | other bus or local refusals | passed through unchanged (`credential_missing`, `bus_unreachable`, `insecure_endpoint`, …) |
 

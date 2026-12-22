@@ -75,10 +75,11 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 	}
 	// Every transition due by now applies first, at its own time, so an
 	// unswept lapse runs its away hooks before the removal ends the hold.
-	// The preview judges the same state and writes nothing.
-	judge := s.advance
+	// The preview judges the same state and writes nothing; a transition
+	// to gone that it only projects would stall every claim the session holds.
+	judge, stalled := s.advance, false
 	if body.DryRun {
-		judge = s.effective
+		judge, stalled = s.effective, r.State != "gone"
 	}
 	if _, err := judge(c.Tx, &r, c.Now); err != nil {
 		return contract.Result{}, err
@@ -91,7 +92,7 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 	// A rule-retired session holds no claim, and its removal has the three
 	// ordinary effects. Only revocation reports the single record.
 	preview := departureEffects(r.ID, "will_apply", "will_keep")
-	if !supersede {
+	if !supersede && !(stalled && r.State == "gone") {
 		claims, err := s.deps.Holds.HeldClaims(c.Tx, r.ID)
 		if err != nil {
 			return contract.Result{}, err

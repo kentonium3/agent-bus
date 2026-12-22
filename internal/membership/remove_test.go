@@ -264,3 +264,69 @@ func TestRemovalAndRevocationAdvanceFirst(t *testing.T) {
 		})
 	}
 }
+
+// Risk (Codex r2 finding 8): at held_until, unswept, the preview lists a leased
+// claim that the confirmation's transition stalls first, so the two digests
+// differ at the same instant and the removal can never be confirmed. The
+// preview projects the claims left after the due transitions. A real change
+// between preview and confirmation is still approval_stale.
+func TestRemovalPreviewMatchesConfirmationAfterDueTransitions(t *testing.T) {
+	lease := exampleTime.Add(time.Minute)
+	held := lease.Add(AwayHold)
+	for _, c := range []struct {
+		name    string
+		preview time.Time
+		stale   bool
+	}{
+		{"preview and confirm at held_until", held, false},
+		{"hold ends between preview and confirm", held.Add(-time.Second), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, store, rec := awayStore(t)
+			id := seedSession(t, s, store, 1, "away", "worker", lease)
+			leased := true
+			rec.HeldClaimsFunc = func(*storage.Tx, string) ([]core.HeldClaim, error) {
+				if !leased {
+					return nil, nil
+				}
+				return []core.HeldClaim{{DeliveryID: exampleID('d', 1)}}, nil
+			}
+			rec.StallHeldByFunc = func(_ *storage.Tx, _ string, at time.Time) ([]contract.Effect, error) {
+				leased = false
+				return nil, rec.note("stall", id, at)
+			}
+			var digest string
+			mustUpdate(t, store, c.preview, func(tx *storage.Tx) error {
+				preview, err := s.remove(removeCall(tx, id, true, ""))
+				if err != nil {
+					return err
+				}
+				data := preview.Data.(map[string]any)
+				if claims := len(data["effects"].([]contract.Effect)) - 3; (claims == 1) != c.stale {
+					t.Fatalf("preview lists %d claims", claims)
+				}
+				digest = data["effects_sha256"].(string)
+				return nil
+			})
+			wantCalls(t, rec)
+			err := runUpdate(store, held, func(tx *storage.Tx) error {
+				result, err := s.remove(removeCall(tx, id, false, digest))
+				if err == nil && result.Code != contract.CodeOK {
+					t.Fatalf("removal = %#v", result)
+				}
+				return err
+			})
+			if c.stale {
+				requireRefusal(t, err, contract.CodeApprovalStale, false)
+			} else if err != nil {
+				t.Fatalf("confirmation at the preview's instant: %v", err)
+			}
+			mustView(t, store, func(tx *storage.Tx) error {
+				if r := readSession(t, s, tx, id); (r.State == "retired") == c.stale {
+					t.Fatalf("session = %#v", r)
+				}
+				return nil
+			})
+		})
+	}
+}

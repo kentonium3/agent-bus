@@ -140,7 +140,7 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if r.Session != nil {
 		return s.acknowledgeContinuity(c, r, continuation, body.Digest)
 	}
-	if err := s.conversationFree(c.Tx, r.Principal.Agent, r.ConversationRef, c.Now); err != nil {
+	if err := s.conversationFree(c.Tx, r.Principal.Agent, r.ConversationRef, r.Scope, c.Now); err != nil {
 		return contract.Result{}, err
 	}
 	if err := s.checkJoinHash(c.Tx, r.BearerSHA256); err != nil {
@@ -186,10 +186,11 @@ func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) error {
 	return s.saveIntent(tx, r)
 }
 
-// conversationFree refuses a fresh session while the agent's conversation is
-// held (conversationHeld): only the holder's own bearer brings it back.
-func (s *Service) conversationFree(tx *storage.Tx, agent, conversation string, now time.Time) error {
-	held, err := s.conversationHeld(tx, agent, conversation, "", nil, now)
+// conversationFree refuses a fresh session in scope while the agent's
+// conversation is held (conversationHeld): only the holder's own bearer
+// brings it back.
+func (s *Service) conversationFree(tx *storage.Tx, agent, conversation string, scope *core.IntentScope, now time.Time) error {
+	held, err := s.conversationHeld(tx, agent, conversation, "", scope, now)
 	if err != nil || held == nil {
 		return err
 	}

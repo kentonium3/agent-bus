@@ -125,6 +125,19 @@ func TestResumeDecisionOrder(t *testing.T) {
 			other: func(t *testing.T, s *Service, store *storage.Store, _ string) {
 				seedResumeSession(t, s, store, 2, exampleID('a', 77), "worker", "example-other-conversation", "gone", "", retired.Add(-8*24*time.Hour))
 			}},
+		// Codex r2 finding 1: a gone successor in the same scope blocks only a
+		// fresh join, so with a free slot it does not stop the resume.
+		{name: "gone successor in the same scope, slot free", cause: "rule", at: inside, want: contract.CodeSessionExpired,
+			other: func(t *testing.T, s *Service, store *storage.Store, agent string) {
+				seedResumeSession(t, s, store, 2, agent, "worker", exampleConversation, "gone", "", retired)
+				policies := s.deps.Policies.(*fakePolicies)
+				role := policies.RoleFunc
+				policies.RoleFunc = func(tx *storage.Tx, project, name string) (core.RoleEntry, bool, error) {
+					entry, ok, err := role(tx, project, name)
+					entry.Limit = 2
+					return entry, ok, err
+				}
+			}},
 		// renata r1 finding 1: a newer session in the same scope replaced the
 		// conversation index entry and left. The resume re-takes the entry.
 		{name: "index entry replaced by a session that left", cause: "rule", at: inside, want: contract.CodeSessionExpired,
@@ -421,6 +434,41 @@ func TestSeatedLaunchJoinRefusedWhileAnotherRoleHoldsConversation(t *testing.T) 
 				a, b := readSession(t, s, tx, older), readSession(t, s, tx, holder)
 				if a.State != "gone" || a.Incarnation != 1 || b.State != c.holder || b.Incarnation != 1 {
 					t.Fatalf("refused launch join changed a session: %#v, %#v", a, b)
+				}
+				return nil
+			})
+		})
+	}
+}
+
+// Risk (Codex r2 finding 1): the mint guard cannot see a gone holder in the
+// intent's own scope, so a fresh intent is redeemed into a conversation that
+// only that holder's bearer may bring back. The redemption passes its
+// destination scope: a gone holder there refuses it, one in another scope
+// does not.
+func TestRedemptionRefusedByGoneHolderInItsOwnScope(t *testing.T) {
+	for _, c := range []struct {
+		holder  string
+		refused bool
+	}{{"worker", true}, {"reviewer", false}} {
+		t.Run(c.holder, func(t *testing.T) {
+			s, store, base := joinStore(t)
+			enableMint(s)
+			s.deps.LeadHook = &fakeLeadHook{LeadArrivedFunc: func(*storage.Tx, string, string, time.Time) error { return nil }}
+			pending, _ := mustJoin(t, s, store, base, 1, joinRequest("worker"))
+			holder := seedResumeSession(t, s, store, 2, base.AgentID, c.holder, exampleConversation, "gone", "", exampleTime)
+			result, err := callMembership(t, store, base, exampleTime.Add(4*time.Second), s.acknowledge, ackRequest(pending.Intent.ID))
+			if c.refused {
+				if r := requireRefusal(t, err, contract.CodeStateConflict, false); r.Command != "" {
+					t.Fatalf("command = %q", r.Command)
+				}
+			} else if err != nil || result.Code != contract.CodeOK {
+				t.Fatalf("redemption beside a gone holder in another scope = %#v, %v", result, err)
+			}
+			mustView(t, store, func(tx *storage.Tx) error {
+				records, err := s.sessions(tx, func(sessionRecord) bool { return true })
+				if h := readSession(t, s, tx, holder); err != nil || h.State != "gone" || h.Incarnation != 1 || (len(records) == 1) != c.refused {
+					t.Fatalf("holder %#v, sessions %d, %v", h, len(records), err)
 				}
 				return nil
 			})

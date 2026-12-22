@@ -221,8 +221,13 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 		}
 	}
 	scope := core.IntentScope{Project: body.Project, Role: body.Role}
-	// Conversation ownership spans every project and role (D109).
-	if held, err := s.conversationHeld(c.Tx, agent, body.ConversationRef, session.ID, &scope, c.Now); err != nil {
+	// Conversation ownership spans every project and role (D109). Only a
+	// fresh join names its destination scope; a continuity join never does.
+	fresh := &scope
+	if session.ID != "" {
+		fresh = nil
+	}
+	if held, err := s.conversationHeld(c.Tx, agent, body.ConversationRef, session.ID, fresh, c.Now); err != nil {
 		return contract.Result{}, err
 	} else if held != nil {
 		return contract.Result{}, held
