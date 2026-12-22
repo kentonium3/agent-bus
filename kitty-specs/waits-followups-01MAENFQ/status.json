@@ -21,8 +21,8 @@
     "WP01": {
       "actor": "claude",
       "agent": "claude",
-      "agent_profile": "implementer-ivan",
-      "agent_profile_version": "1.0",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude",
       "lane": "for_review",
@@ -30,7 +30,8 @@
       "last_transition_at": "2026-12-22T13:43:17.559724+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review: FR-001/002/003/012; D108 clauses verified byte-identical to the lead's approved text by orchestrator; wait-cli fixture adjusted (lead informed)."
+        "Ready for review: FR-001/002/003/012; D108 clauses verified byte-identical to the lead's approved text by orchestrator; wait-cli fixture adjusted (lead informed).",
+        "Cycle 2: operator replay step added (kills waitCaller mutant); clause (10) wording per lead ruling; verified by orchestrator."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
