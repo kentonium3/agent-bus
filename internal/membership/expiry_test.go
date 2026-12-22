@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -289,41 +291,138 @@ func TestExpiryRejectsInvalidState(t *testing.T) {
 // Risk: a confirmed stop dates the gone effects from the wrong instant: a live
 // session ends at the earlier of the stop and its lease, an away session at the
 // accepted stop evidence, never the old lease deadline.
-func TestSeatStopUsesEffectiveLeaseEnd(t *testing.T) {
-	for _, name := range []string{"early", "late", "away"} {
-		t.Run(name, func(t *testing.T) {
+// Risk: a confirmed stop judges the stored row. Every transition due by the
+// stop evidence applies first, at its own time; the stop then ends only a
+// session that is still live or away, dated from the evidence (review r1).
+func TestConfirmedStopAdvancesFirst(t *testing.T) {
+	deadline := exampleTime.Add(time.Minute)
+	held := deadline.Add(AwayHold)
+	at := contract.FormatTime
+	for _, c := range []struct {
+		name, state string
+		stopped     time.Time
+		ended       time.Time // the gone effects' time
+		lease       time.Time
+		lapsed      bool // the stop finds a stored live row past its lease
+		change      string
+	}{
+		{"live, before the lease deadline", "idle", deadline.Add(-time.Second), deadline.Add(-time.Second), deadline.Add(-time.Second), false, "example.command"},
+		{"stored live, lease lapsed, unswept", "idle", deadline.Add(time.Second), deadline.Add(time.Second), deadline, true, "example.command"},
+		{"away, inside the hold", "away", deadline.Add(time.Hour), deadline.Add(time.Hour), deadline, false, "example.command"},
+		{"stored away, hold ended, unswept", "away", held.Add(time.Second), held, deadline, false, core.RuleAwayHold},
+	} {
+		t.Run(c.name, func(t *testing.T) {
 			s, store, rec := awayStore(t)
-			deadline := exampleTime.Add(time.Minute)
-			stoppedAt, ended, lease, state := deadline.Add(time.Second), deadline, deadline, "idle"
-			switch name {
-			case "early":
-				stoppedAt = deadline.Add(-time.Second)
-				ended, lease = stoppedAt, stoppedAt
-			case "away":
-				stoppedAt, state = deadline.Add(time.Hour), "away"
-				ended = stoppedAt
-			}
-			id := seedSession(t, s, store, 1, state, "worker", deadline)
-			mustUpdate(t, store, stoppedAt, func(tx *storage.Tx) error {
+			id := seedSession(t, s, store, 1, c.state, "worker", deadline)
+			mustUpdate(t, store, c.stopped, func(tx *storage.Tx) error {
 				r := readSession(t, s, tx, id)
-				_, err := s.gone(tx, &r, stoppedAt, true, true)
-				return err
+				return s.stop(tx, &r, c.stopped)
 			})
-			at := contract.FormatTime
-			want := []string{"stall " + id + " @" + at(ended), "assignee_gone " + id + " @" + at(ended)}
-			if name == "away" {
-				want = append(want, "session_back(gone) "+id+" @"+at(ended))
+			var want []string
+			if c.lapsed {
+				want = append(want, "hold_away "+id+" @"+at(deadline), "session_away(away,1) "+id+" @"+at(deadline))
+			}
+			want = append(want, "stall "+id+" @"+at(c.ended), "assignee_gone "+id+" @"+at(c.ended))
+			if c.state == "away" || c.lapsed {
+				want = append(want, "session_back(gone) "+id+" @"+at(c.ended))
 			}
 			wantCalls(t, rec, want...)
 			mustView(t, store, func(tx *storage.Tx) error {
 				r := readSession(t, s, tx, id)
-				retirement := ended.Add(20 * time.Second)
-				if r.State != "gone" || r.LeaseDeadline != at(lease) || r.RetireDeadline == nil || *r.RetireDeadline != at(retirement) ||
-					r.AwaySince != nil || r.LastChange.Name != "example.command" {
-					t.Fatalf("want lease end %s and retirement from %s, got %+v", lease, ended, r)
+				retirement := c.ended.Add(20 * time.Second)
+				if r.State != "gone" || r.LeaseDeadline != at(c.lease) || r.RetireDeadline == nil || *r.RetireDeadline != at(retirement) ||
+					r.AwaySince != nil || r.LastChange.Name != c.change || (c.lapsed || c.state == "away") != (r.AwayEpisode == 1) {
+					t.Fatalf("want lease end %s and retirement from %s, got %+v", c.lease, c.ended, r)
 				}
 				return checkDue(s, tx, retirement.Add(AwayHold),
 					core.Due{Deadline: retirement, Rule: core.RuleRetirement, Subject: id, Owner: "membership"})
+			})
+		})
+	}
+
+	// A stop that arrives after the retirement deadline changes nothing more:
+	// the session is retired by rule at its own time.
+	s, store, _ := awayStore(t)
+	id := seedSession(t, s, store, 1, "away", "worker", deadline)
+	late := held.Add(time.Hour)
+	mustUpdate(t, store, late, func(tx *storage.Tx) error {
+		r := readSession(t, s, tx, id)
+		return s.stop(tx, &r, late)
+	})
+	mustView(t, store, func(tx *storage.Tx) error {
+		r := readSession(t, s, tx, id)
+		want := core.SessionRetirement{Cause: "rule", At: at(held.Add(20 * time.Second))}
+		if r.State != "retired" || r.Retirement == nil || *r.Retirement != want {
+			t.Fatalf("stop after the retirement deadline: %+v, retirement %+v", r, r.Retirement)
+		}
+		return nil
+	})
+}
+
+// Risk: the seat release dates the bound session from the stop although its
+// hold had already ended, or leaves the seat half released (review r1).
+func TestSeatReleaseAfterUnsweptTransitions(t *testing.T) {
+	deadline := exampleTime.Add(time.Minute)
+	held := deadline.Add(AwayHold)
+	at := contract.FormatTime
+	for _, c := range []struct {
+		name, state string
+		stopped     time.Time
+		ended       time.Time
+		episode     uint64
+	}{
+		{"stored away, hold ended", "away", held.Add(time.Second), held, 1},
+		{"stored live, lease lapsed", "idle", deadline.Add(time.Second), deadline.Add(time.Second), 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, store, _ := joinStore(t)
+			s.deps.Holds.(*fakeHolds).StallHeldByFunc = func(*storage.Tx, string, time.Time) ([]contract.Effect, error) { return nil, nil }
+			actor := op.Principal{Kind: op.Operator, CredentialID: exampleID('c', 1)}
+			if _, err := callMembership(t, store, actor, exampleTime, s.configureSeat, map[string]any{
+				"seat": "seat-a", "project": exampleProject, "role": "worker", "machine": "example-machine",
+				"backend": "terminal", "provider": "claude_code", "workspace": "/example",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := callMembership(t, store, actor, exampleTime, s.startSeat,
+				map[string]any{"seat": "seat-a", "mode": "new", "launch_proof_sha256": strings.Repeat("a", 64)}); err != nil {
+				t.Fatal(err)
+			}
+			id := seedSession(t, s, store, 1, c.state, "worker", deadline)
+			mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+				r := readSession(t, s, tx, id)
+				seat, err := s.seat(tx, "seat-a")
+				if err != nil {
+					return err
+				}
+				r.Seat, seat.BoundSession, seat.State = &seat.ID, &id, "ready"
+				if err := s.saveSession(tx, &r); err != nil {
+					return err
+				}
+				return s.saveSeat(tx, seat)
+			})
+			mustUpdate(t, store, c.stopped, func(tx *storage.Tx) error {
+				seat, err := s.seat(tx, "seat-a")
+				if err != nil {
+					return err
+				}
+				return s.releaseLaunch(&op.Call{Tx: tx, Now: c.stopped, Principal: actor}, &seat, seat.Reservation)
+			})
+			mustView(t, store, func(tx *storage.Tx) error {
+				r := readSession(t, s, tx, id)
+				_, window, err := s.expiryFor(tx, exampleProject)
+				if err != nil {
+					return err
+				}
+				retirement := at(c.ended.Add(window))
+				if r.State != "gone" || r.AwayEpisode != c.episode || r.RetireDeadline == nil || *r.RetireDeadline != retirement {
+					t.Fatalf("bound session = %+v, want gone with retirement at %s", r, retirement)
+				}
+				seat, err := s.seat(tx, "seat-a")
+				if err == nil && (seat.State != "vacant" || seat.BoundSession != nil || seat.Reservation != nil) {
+					t.Fatalf("seat after the release = %+v", seat)
+				}
+				return err
 			})
 		})
 	}

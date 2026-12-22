@@ -114,10 +114,11 @@ func (s *Service) releaseLaunch(c *op.Call, r *seatRecord, launch *seatLaunch) e
 		if err != nil {
 			return err
 		}
-		if session.live() || session.State == "away" {
-			if _, err := s.gone(c.Tx, &session, c.Now, true, true); err != nil {
-				return err
-			}
+		// The stop judges the session as it stands at the evidence time, not
+		// as stored. A rule transition that ends the hold marks the seat
+		// uncertain first; the release below settles it in this transaction.
+		if err := s.stop(c.Tx, &session, c.Now); err != nil {
+			return err
 		}
 	}
 	r.State, r.BoundSession = "vacant", nil

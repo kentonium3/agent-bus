@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -155,5 +156,43 @@ func TestWakeSelfNeverRenews(t *testing.T) {
 	f.ok(respond(f.h, request(http.MethodGet, "/v1/wake/self", "", wakeSelfBearer)), http.StatusOK, nil)
 	if !bytes.Equal(f.record(), returned) {
 		t.Fatal("a read after the return changed the session record")
+	}
+}
+
+// Risk: a continuity join that arrives just after the lease deadline, before
+// the sweep, is judged by the stored live state and refused forbidden(base),
+// and the lapse never commits (review r1). A live caller is still refused.
+func TestContinuityJoinAppliesDueLapseBeforeTheGate(t *testing.T) {
+	f := newWakeSelfFixture(t)
+	join := func(key string) *httptest.ResponseRecorder {
+		return f.post("session/join", wakeSelfBearer, key, map[string]any{
+			"conversation_ref": wakeSelfBearer, "project": wiringProject, "role": "worker",
+			"workspace_ref": "example-wake-self-workspace", "bearer_sha256": wiringHash("example-wake-self-next"),
+		})
+	}
+	assertRefusal(t, join("live-join"), "session.join", forbidden("base"))
+	assertNoticeEpisodeSessionState(f.wiringFixture, f.session, "idle")
+
+	lapse := f.deadline()
+	f.clock.at = lapse.Add(time.Second)
+	w := join("lapsed-join")
+	var reply struct {
+		Code string
+		Data struct{ Capability string }
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || reply.Code == string(contract.CodeForbidden) {
+		t.Fatalf("continuity join after an unswept lapse was judged live: HTTP %d %s (%v)", w.Code, w.Body, err)
+	}
+	if err := f.store.View(func(tx *storage.Tx) error {
+		view, _, err := f.h.app.Membership.Session(tx, f.session)
+		if err == nil && view.State == "idle" {
+			t.Fatalf("the lapse did not commit: %+v", view)
+		}
+		if err == nil && view.State == "away" && (view.Away == nil || view.Away.Since != contract.FormatTime(lapse)) {
+			t.Fatalf("away detail = %+v, want since %s", view.Away, contract.FormatTime(lapse))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

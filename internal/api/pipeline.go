@@ -295,9 +295,7 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		p.SessionState = state
 	}
 	join := operation.Name == "session.join" && !membership.IsLaunchChannelConfirmation(call.Body)
-	// A continuity join admits an away, gone or retired session; membership decides.
-	continuity := p.SessionState == "away" || p.SessionState == "gone" || p.SessionState == "retired"
-	if p.Kind&operation.Bearers == 0 || join && p.Kind == op.Session && !continuity {
+	wrongKind := func() *contract.Refusal {
 		switch {
 		case operation.Bearers&op.Base != 0:
 			return forbidden("base")
@@ -306,6 +304,11 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		default:
 			return forbidden("operator")
 		}
+	}
+	// A continuity join admits an away, gone or retired session, never a left
+	// one. A stored live row is judged after admission applies what is due.
+	if p.Kind&operation.Bearers == 0 || join && p.Kind == op.Session && p.SessionState == "left" {
+		return wrongKind()
 	}
 	call.Principal = p
 	if !join || p.Kind != op.Session {
@@ -334,9 +337,9 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 		}
 	}
 	if join {
-		// Only away, gone and retired sessions reach this check. Authorization
-		// applies every due transition; an away or gone session answers
-		// session_expired, and the join handler decides the continuity.
+		// Authorization applies every due transition first. An away or gone
+		// session answers session_expired, and the join handler decides the
+		// continuity. A caller that is still live is refused as before.
 		if refusal, ok := errors.AsType[*contract.Refusal](err); ok {
 			switch refusal.Code {
 			case contract.CodeSessionExpired:
@@ -349,7 +352,7 @@ func (h *handler) authorize(operation op.Op, call *op.Call, input requestInput, 
 			}
 		}
 		if err == nil {
-			return clearFailures()
+			return wrongKind()
 		}
 		return err
 	}

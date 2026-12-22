@@ -475,3 +475,80 @@ func TestContinuityResolvesWorkspace(t *testing.T) {
 		})
 	}
 }
+
+// Risk: a base-bearer join that names an away holder's conversation mints a
+// second session there, and the holder can still return in place (review r1).
+func TestMintRefusesConversationOfAwayHolder(t *testing.T) {
+	s, store, p := joinStore(t)
+	intent, _ := mustJoin(t, s, store, p, 1, joinRequest("lead"))
+	enableApproval(t, s, store, intent.Intent.ID)
+	enableMint(s)
+	s.deps.LeadHook = &fakeLeadHook{LeadArrivedFunc: func(*storage.Tx, string, string, time.Time) error { return nil }}
+	view := mustAcknowledge(t, s, store, p, intent.Intent.ID).Data.(map[string]any)["session"].(core.SessionView)
+	lease, err := contract.ParseTime(view.LeaseDeadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conversations := func() (ids []string) {
+		mustView(t, store, func(tx *storage.Tx) error {
+			return s.owned.In(tx).Scan("session_by_conversation", []any{view.Agent, exampleConversation}, func(_ []any, raw []byte) error {
+				var index sessionByConversationRecord
+				err := json.Unmarshal(raw, &index)
+				ids = append(ids, index.Target)
+				return err
+			})
+		})
+		return ids
+	}
+	sessionCount := func() (n int) {
+		mustView(t, store, func(tx *storage.Tx) error {
+			records, err := s.sessions(tx, func(sessionRecord) bool { return true })
+			n = len(records)
+			return err
+		})
+		return n
+	}
+	for _, c := range []struct {
+		name  string
+		swept bool
+	}{{"stored live, lease lapsed, unswept", false}, {"stored away", true}} {
+		if c.swept {
+			mustUpdate(t, store, lease, func(tx *storage.Tx) error {
+				return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: view.ID})
+			})
+		}
+		body := joinRequest("worker")
+		body["bearer_sha256"] = exampleOtherHash
+		result, err := callMembership(t, store, p, lease.Add(time.Second), s.join, body)
+		if err != nil {
+			// The join itself may refuse; then nothing can be minted.
+			requireRefusal(t, err, contract.CodeStateConflict, false)
+			continue
+		}
+		pending := result.Data.(joinData)
+		_, err = callMembership(t, store, p, lease.Add(2*time.Second), s.acknowledge, ackRequest(pending.Intent.ID))
+		refusal := requireRefusal(t, err, contract.CodeStateConflict, false)
+		if want := fmt.Sprintf(leaveCommand, exampleConversation); refusal.Command != want {
+			t.Fatalf("%s: command = %q, want %q", c.name, refusal.Command, want)
+		}
+		if got := conversations(); len(got) != 1 || got[0] != view.ID || sessionCount() != 1 {
+			t.Fatalf("%s: conversation index = %v, sessions = %d; want only %s", c.name, got, sessionCount(), view.ID)
+		}
+	}
+
+	// Past held_until, unswept: the holder is effectively gone and no longer
+	// blocks a fresh session in another role, as before the away state.
+	body := joinRequest("worker")
+	body["bearer_sha256"] = exampleOtherHash
+	at := lease.Add(AwayHold + time.Second)
+	result, err := callMembership(t, store, p, at, s.join, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := callMembership(t, store, p, at, s.acknowledge, ackRequest(result.Data.(joinData).Intent.ID)); err != nil {
+		t.Fatalf("mint beside an effectively gone holder: %v", err)
+	}
+	if sessionCount() != 2 {
+		t.Fatalf("sessions = %d, want the gone holder and the new one", sessionCount())
+	}
+}

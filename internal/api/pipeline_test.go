@@ -323,8 +323,11 @@ func TestJoinBearerAndGETAuthorization(t *testing.T) {
 		authorizeErr error
 		want         *contract.Refusal // nil: the join handler ran
 	}{
-		{"idle", nil, forbidden("base")}, {"left", nil, forbidden("base")},
-		{"gone", nil, nil}, {"gone", expired, nil}, {"away", expired, nil}, {"retired", expired, nil},
+		{"idle", nil, forbidden("base")}, {"working", nil, forbidden("base")}, {"left", nil, forbidden("base")},
+		// Stored live, lease lapsed and unswept: admission applies the lapse
+		// first, so the caller is judged away, not live (review r1).
+		{"idle", expired, nil}, {"working", expired, nil},
+		{"gone", expired, nil}, {"away", expired, nil}, {"retired", expired, nil},
 		{"retired", contract.Refuse(contract.CodeNotMember).Committing(), forbidden("base")},
 		{"retired", retired, retired},
 	} {

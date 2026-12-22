@@ -182,9 +182,9 @@ func (s *Service) lapse(tx *storage.Tx, r *sessionRecord, at time.Time, write bo
 }
 
 // gone ends a session's hold of its work. By rule (stopped false) it is the
-// end of an away hold, dated held_until. After a confirmed stop it takes a
-// live or away session: a live one ends at the earlier of the stop and its
-// lease deadline, an away one at the stop evidence.
+// end of an away hold, dated held_until. After a confirmed stop (stop, which
+// advances first) it takes a live or away session and dates it from the stop
+// evidence; a live one's lease ends there.
 func (s *Service) gone(tx *storage.Tx, r *sessionRecord, at time.Time, stopped, write bool) ([]contract.Effect, error) {
 	away := r.State == "away"
 	if !away && !(stopped && r.live()) {
@@ -201,11 +201,7 @@ func (s *Service) gone(tx *storage.Tx, r *sessionRecord, at time.Time, stopped, 
 	// Lead absence opened at the lapse, so an away lead is not reported again.
 	lead := leadCandidate(*r, r.Project)
 	if !away {
-		if at.Before(pending) {
-			r.LeaseDeadline = contract.FormatTime(at)
-		} else {
-			at = pending
-		}
+		r.LeaseDeadline = contract.FormatTime(at)
 	}
 	next := at.Add(retirement).Truncate(time.Millisecond)
 	formatted := contract.FormatTime(next)
@@ -244,6 +240,18 @@ func (s *Service) gone(tx *storage.Tx, r *sessionRecord, at time.Time, stopped, 
 		}
 	}
 	return effects, s.leadDeparted(tx, r.Project, lead, at)
+}
+
+// stop ends a session after a confirmed stop at the evidence time. Every
+// transition due by then applies first, at its own time: a lapsed lease makes
+// the session away, and a hold that has ended makes it gone by rule. The stop
+// then ends only a session that is still live or away.
+func (s *Service) stop(tx *storage.Tx, r *sessionRecord, at time.Time) error {
+	if _, err := s.advance(tx, r, at); err != nil || !r.live() && r.State != "away" {
+		return err
+	}
+	_, err := s.gone(tx, r, at, true, true)
+	return err
 }
 
 // retire retires a gone session by rule at its retirement deadline.
