@@ -16,6 +16,7 @@ const ackFallbackSeconds = 1800
 var (
 	findUnfinishedAck = (*cli.Local).UnfinishedAcknowledgement
 	readAttachWait    = (*cli.Local).ReadAttachWait
+	writeAttachWait   = (*cli.Local).WriteAttachWait
 )
 
 // ackWait is one wait on the unfinished acknowledgement of a join intent
@@ -145,7 +146,8 @@ func (w *ackWait) run(ctx context.Context) (string, contract.Code) {
 		if w.posting != nil {
 			<-w.posting
 		}
-		w.settle()
+		// However the wait ended. No context: the provider closing attach ends a wait too.
+		s.settleAckWait(context.Background())
 	}()
 	for {
 		if session, code, done := w.saved(); done {
@@ -196,6 +198,12 @@ func (w *ackWait) look(ctx context.Context, ack cli.UnfinishedAck, from, to time
 	// reader never sees one wait's record with another wait's deadline.
 	next := cli.AttachWait{Conversation: s.conversation, Intent: w.intent, Attempt: ack.Attempt, Deadline: w.deadline(ack)}
 	next.Waiting = s.domainNow().Before(next.Deadline)
+	if !next.Waiting {
+		// The session may have been saved since the loop last read: it wins over expiry.
+		if session, code, done := w.saved(); done {
+			return session, code, true
+		}
+	}
 	if err := w.save(next); err != nil {
 		return "", codeOf(cli.Reply{}, err), true
 	}
@@ -261,33 +269,41 @@ func (w *ackWait) save(next cli.AttachWait) error {
 		w.file.Deadline.Equal(next.Deadline) && w.file.Waiting == next.Waiting {
 		return nil
 	}
-	if err := w.s.local.WriteAttachWait(next); err != nil {
+	if err := writeAttachWait(w.s.local, next); err != nil {
 		return err
 	}
 	w.file, w.exists = next, true
 	return nil
 }
 
-// settle leaves the wait file as the end of a wait requires, however the wait
-// ended: gone when no unfinished acknowledgement remains for its intent, and
-// otherwise not waiting, on the record that remains, with its deadline kept.
-// A wait that never wrote the file leaves it alone.
-func (w *ackWait) settle() {
-	if !w.exists || w.file.Intent != w.intent {
+// settleAckWait leaves the wait file as it must be while no attach waits on
+// it. It is removed when no unfinished acknowledgement remains for its intent
+// on any bus: the file is kept per conversation, and a profile of another bus
+// can share the state directory. Otherwise it says nobody waits, names the
+// record that remains and keeps its deadline. A file or record that can't be
+// read is left alone: the wait reports it, and it must not stop an attach that
+// has a saved session. It runs right after attach takes the conversation lock
+// and at the end of every wait.
+func (s *supervisor) settleAckWait(ctx context.Context) {
+	// The file is read from disk: a write can publish it and still fail.
+	file, found, err := readAttachWait(s.local, s.conversation)
+	if err != nil || !found {
 		return
 	}
-	s := w.s
-	ack, found, err := findUnfinishedAck(s.local, s.conversation, w.origin, w.intent)
-	if err == nil && !found {
+	ack, remains, err := findUnfinishedAck(s.local, s.conversation, "", file.Intent)
+	switch {
+	case ctx.Err() != nil: // attach is ending; it may no longer hold the lock
+	case err != nil:
+		if file.Waiting {
+			file.Waiting = false
+			_ = writeAttachWait(s.local, file)
+		}
+	case !remains:
 		_ = s.local.DeleteAttachWait(s.conversation)
-		return
+	case file.Waiting || file.Attempt != ack.Attempt:
+		file.Waiting, file.Attempt = false, ack.Attempt
+		_ = writeAttachWait(s.local, file)
 	}
-	next := w.file
-	next.Waiting = false
-	if err == nil {
-		next.Attempt = ack.Attempt
-	}
-	_ = w.save(next)
 }
 
 // notify sends the needs-action notification for ack from its own goroutine,
@@ -311,30 +327,4 @@ func (w *ackWait) notify(ctx context.Context, ack cli.UnfinishedAck, deadline ti
 		accepted, _ := s.peer.post(ctx, "agent-bus: "+text, meta)
 		done <- accepted
 	}()
-}
-
-// resetAckWait runs right after attach takes the conversation lock: no attach
-// waits now, so the wait file says so, and it is removed when no unfinished
-// acknowledgement remains for its intent. A file or record that can't be read
-// is left for the wait to report; it must not stop an attach that has a saved
-// session.
-func (s *supervisor) resetAckWait(ctx context.Context) {
-	file, found, err := readAttachWait(s.local, s.conversation)
-	if err != nil || !found {
-		return
-	}
-	remains := true
-	if origin, configured, err := s.ackOrigin(); err == nil && configured {
-		if _, found, err := findUnfinishedAck(s.local, s.conversation, origin, file.Intent); err == nil {
-			remains = found
-		}
-	}
-	switch {
-	case ctx.Err() != nil: // attach is ending; it may no longer hold the lock
-	case !remains:
-		_ = s.local.DeleteAttachWait(s.conversation)
-	case file.Waiting:
-		file.Waiting = false
-		_ = s.local.WriteAttachWait(file)
-	}
 }

@@ -116,6 +116,18 @@ func (p *ackProfile) bearers(edit func(store object)) {
 	writeOwnerFile(p.t, path, raw)
 }
 
+// become makes the profile one of the bus at origin. The state directory, and
+// with it the journal and the wait file, stays the same.
+func (p *ackProfile) become(origin string) {
+	p.t.Helper()
+	cfg, err := p.local.ReadConfig()
+	must(p.t, err)
+	cfg.Origin = origin
+	must(p.t, p.local.WriteConfig(cfg, nil))
+	p.bearers(func(store object) { store["origin"] = origin })
+	p.origin = origin
+}
+
 func (p *ackProfile) pendingJoin(intent, attempt string) {
 	p.t.Helper()
 	p.bearers(func(store object) {
@@ -294,7 +306,7 @@ func (p *ackProfile) start(t *testing.T, state cli.Conversation, clock *ackClock
 				return fakeJoinReply(replies[n].code, replies[n].data)
 			},
 		}}
-	j.s.resetAckWait(ctx)
+	j.s.settleAckWait(ctx)
 	if drain {
 		go func() {
 			for {
@@ -833,10 +845,10 @@ func TestAckWaitSavedDeadlineOnlyMovesEarlier(t *testing.T) {
 }
 
 // Point 4 of the review brief. Risk guarded (FR-005): the wait belongs to the
-// join intent, not to one record. A restarted attach knows the deadline only
-// from the wait file. Record B replaces A and then finishes without a session;
-// the wait on B, and then on A again, must keep the saved deadline, which is
-// earlier than either record's fallback.
+// join intent, not to one record. An attach that knows the deadline only from
+// the wait file sees record B replace A, and is closed. B then finishes
+// without a session. The next attach, on a plain conflict, must wait on A
+// until the saved deadline, which is earlier than either record's fallback.
 func TestAckWaitBelongsToTheIntent(t *testing.T) {
 	p := newAckProfile(t, false)
 	p.record(ackA, conversation, intentID, ackBase)
@@ -848,27 +860,155 @@ func TestAckWaitBelongsToTheIntent(t *testing.T) {
 		p.wantFile("waiting on A", cli.AttachWait{Intent: intentID, Attempt: ackA, Deadline: saved, Waiting: true})
 		first.stop()
 
-		next := p.start(t, pinned, clock, true, plainConflict)
-		defer next.stop()
-		next.at(2 * time.Second)
-		next.mustWait("after the restart")
-		p.wantFile("after the restart", cli.AttachWait{Intent: intentID, Attempt: ackA, Deadline: saved, Waiting: true})
+		second := p.start(t, pinned, clock, true, plainConflict)
+		second.at(2 * time.Second)
+		second.mustWait("on A, with the deadline from the file")
 		p.record(ackB, conversation, intentID, ackBase.Add(time.Minute))
-		next.at(2*time.Second + ackTick)
-		p.wantFile("B replaced A", cli.AttachWait{Intent: intentID, Attempt: ackB, Deadline: saved, Waiting: true})
-		p.finish(ackB)
-		next.at(2*time.Second + 2*ackTick)
-		next.mustWait("B finished without a session while A remains")
-		p.wantFile("back on A", cli.AttachWait{Intent: intentID, Attempt: ackA, Deadline: saved, Waiting: true})
+		second.at(2*time.Second + ackTick)
+		second.mustWait("B replaced A")
+		if file, _ := p.waitFile(); file.Attempt != ackB {
+			t.Fatalf("B replaced A: the wait file names %q", file.Attempt)
+		}
+		second.stop()
+		p.finish(ackB) // without a session
+
+		third := p.start(t, pinned, clock, true, plainConflict)
+		defer third.stop()
+		third.at(2 * time.Second)
+		third.mustWait("after the restart")
+		p.wantFile("after the restart", cli.AttachWait{Intent: intentID, Attempt: ackA, Deadline: saved, Waiting: true})
 		clock.Set(saved.Add(-time.Millisecond))
-		next.at(3 * time.Second)
-		next.mustWait("a millisecond before the saved deadline")
+		third.at(3 * time.Second)
+		third.mustWait("a millisecond before the saved deadline")
 		clock.Set(saved)
-		next.at(3*time.Second + ackTick)
-		if end := next.mustEnd("at the saved deadline"); end.code != contract.CodeStateConflict || next.s.terminalStep != replayCommand(ackA) {
-			t.Fatalf("the wait on A ended with %q and step %q", end.code, next.s.terminalStep)
+		third.at(3*time.Second + ackTick)
+		if end := third.mustEnd("at the saved deadline"); end.code != contract.CodeStateConflict || third.s.terminalStep != replayCommand(ackA) {
+			t.Fatalf("the wait on A ended with %q and step %q", end.code, third.s.terminalStep)
 		}
 	})
+}
+
+// Point 2 of the review brief, across two buses (review round 1, finding 1).
+// Risk guarded (FR-005): profiles of different buses can share a state
+// directory, and the wait file is kept per conversation. An attach of the
+// other bus's profile finds no record of its own; neither its start nor the
+// end of its wait may remove the first profile's expired deadline, or the
+// first profile would start a second wait.
+func TestAckWaitOtherProfileKeepsDeadline(t *testing.T) {
+	p := newAckProfile(t, false)
+	first, other := p.origin, "https://other.example.test"
+	p.record(ackA, conversation, intentID, ackBase)
+	synctest.Test(t, func(t *testing.T) {
+		clock := &ackClock{at: ackBase}
+		passed := ackBase.Add(-time.Second)
+		kept := cli.AttachWait{Intent: intentID, Attempt: ackA, Deadline: passed, Waiting: false}
+		x := p.start(t, pinned, clock, true, namesIntent(contract.CodeStateConflict, intentID, "awaiting_acknowledgement", passed))
+		defer x.stop()
+		x.mustEnd("the first profile, at its first look")
+		p.wantFile("after the first profile's expiry", kept)
+
+		p.become(other)
+		y := p.start(t, pinned, clock, true, plainConflict)
+		defer y.stop()
+		p.wantFile("after the other profile started", kept)
+		y.at(time.Second)
+		if end := y.mustEnd("the other profile, with no record of its own"); end.code != contract.CodeStateConflict || y.s.terminalStep != "" {
+			t.Fatalf("the other profile ended with %q and step %q", end.code, y.s.terminalStep)
+		}
+		p.wantFile("after the other profile's conflict ended", kept)
+
+		p.become(first)
+		again := p.start(t, pinned, clock, true, plainConflict)
+		defer again.stop()
+		if end, ok := again.ended(); !ok || end.code != contract.CodeStateConflict || again.s.terminalStep != replayCommand(ackA) {
+			t.Fatalf("the first profile started a second wait (ended %v, code %q)", ok, end.code)
+		}
+		p.wantFile("after the first profile's restart", kept)
+	})
+}
+
+// Review round 1, finding 1 (T015). Risk guarded: at start-up the file names a
+// record that has finished while another record of the same intent remains.
+// The file moves to that record and keeps its deadline.
+func TestAckWaitStartupMovesFileToRemainingRecord(t *testing.T) {
+	p := newAckProfile(t, false)
+	p.record(ackA, conversation, intentID, ackBase)
+	deadline := ackBase.Add(600 * time.Second)
+	for _, waiting := range []bool{true, false} {
+		must(t, p.local.WriteAttachWait(cli.AttachWait{Conversation: conversation, Intent: intentID, Attempt: ackB, Deadline: deadline, Waiting: waiting}))
+		(&supervisor{local: p.local, conversation: conversation}).settleAckWait(t.Context())
+		p.wantFile("after start-up", cli.AttachWait{Intent: intentID, Attempt: ackA, Deadline: deadline, Waiting: false})
+	}
+}
+
+// Review round 1, finding 2. Risk guarded (FR-001): the session is saved after
+// the loop read the conversation and found the record, in the look that finds
+// the deadline passed. A saved session wins over expiry.
+func TestAckWaitSessionSavedDuringExpiryLook(t *testing.T) {
+	p := newAckProfile(t, false)
+	p.record(ackA, conversation, intentID, ackBase)
+	real := findUnfinishedAck
+	var looks atomic.Int32
+	seam(t, &findUnfinishedAck, func(l *cli.Local, conv, origin, intent string) (cli.UnfinishedAck, bool, error) {
+		ack, found, err := real(l, conv, origin, intent)
+		if looks.Add(1) == 1 && found {
+			p.saveSession()
+		}
+		return ack, found, err
+	})
+	synctest.Test(t, func(t *testing.T) {
+		passed := ackBase.Add(-time.Second)
+		j := p.start(t, pinned, &ackClock{at: ackBase}, true, namesIntent(contract.CodeStateConflict, intentID, "awaiting_acknowledgement", passed))
+		defer j.stop()
+		j.mustAdopt("in the look that finds the deadline passed")
+		if j.s.terminalStep != "" || len(j.notices()) != 0 || j.stderr.String() != "" {
+			t.Fatalf("attach reported expiry beside the saved session: step %q, stderr %q", j.s.terminalStep, j.stderr.String())
+		}
+	})
+}
+
+// Review round 1, finding 3. Risk guarded (FR-009): an atomic write can
+// publish the file and still return an error. The end of the wait must act on
+// the file on disk, not on the copy from before the write, or the file keeps
+// saying that an attach waits.
+func TestAckWaitCleanupReadsFileFromDisk(t *testing.T) {
+	fallback := ackBase.Add(1800 * time.Second)
+	named := ackBase.Add(600 * time.Second)
+	for _, test := range []struct {
+		name    string
+		earlier *cli.AttachWait // the file an earlier attach left
+		reply   ackReply
+		want    time.Time
+	}{
+		{"the first write", nil, plainConflict, fallback},
+		{"a write over an earlier file", &cli.AttachWait{Conversation: conversation, Intent: intentID, Attempt: ackA, Deadline: fallback},
+			namesIntent(contract.CodeStateConflict, intentID, "awaiting_acknowledgement", named), named},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			p := newAckProfile(t, false)
+			p.record(ackA, conversation, intentID, ackBase)
+			if test.earlier != nil {
+				must(t, p.local.WriteAttachWait(*test.earlier))
+			}
+			real := writeAttachWait
+			var writes atomic.Int32
+			seam(t, &writeAttachWait, func(l *cli.Local, wait cli.AttachWait) error {
+				err := real(l, wait)
+				if writes.Add(1) == 1 && err == nil {
+					return contract.Refuse(contract.CodeUnsafeLocation) // published, then the directory sync failed
+				}
+				return err
+			})
+			synctest.Test(t, func(t *testing.T) {
+				j := p.start(t, pinned, &ackClock{at: ackBase}, true, test.reply)
+				defer j.stop()
+				if end := j.mustEnd("at the write that failed"); end.session != "" || end.code != contract.CodeUnsafeLocation {
+					t.Fatalf("join ended with session %q and code %q", end.session, end.code)
+				}
+				p.wantFile("after the wait ended", cli.AttachWait{Intent: intentID, Attempt: ackA, Deadline: test.want, Waiting: false})
+			})
+		})
+	}
 }
 
 // The accepted limit (spec, Limits). There is one wait file per conversation:
@@ -1060,6 +1200,18 @@ func TestAckWaitNeedsAction(t *testing.T) {
 			}
 			return ack, found, err
 		}},
+		// Guard for the last conversation read before the notification: the session is
+		// saved in the look that reaches needs action, while the record is still unfinished.
+		{"the session is saved just before the notification", func(r run) {
+			none(r, time.Second, "with a session saved")
+			r.j.mustAdopt("in the look that would have notified")
+		}, func(p *ackProfile, n int32, real func() (cli.UnfinishedAck, bool, error)) (cli.UnfinishedAck, bool, error) {
+			ack, found, err := real()
+			if n == 5 { // the look at 1 second
+				p.saveSession()
+			}
+			return ack, found, err
+		}},
 		{"a new record after a notification", func(r run) {
 			r.j.at(time.Second)
 			if notes := r.j.notices(); len(notes) != 1 {
@@ -1164,7 +1316,14 @@ func TestAckWaitNotificationDelivery(t *testing.T) {
 		run  func(t *testing.T, p *ackProfile, j *ackJoin)
 	}{
 		{"a line the writer did not accept is sent again", func(t *testing.T, p *ackProfile, j *ackJoin) {
-			// Nobody reads for 12 seconds. The first send gives up after 10.
+			// Nobody reads. The first send, offered at 1 second, gives up at 11. The
+			// looks then fall at 10.85 and 11.1 seconds, so at 11.05 nothing is on offer.
+			j.at(11*time.Second + 50*time.Millisecond)
+			select {
+			case <-j.s.peer.out:
+				t.Fatal("the first offer was still pending 10 seconds after it was made")
+			default:
+			}
 			j.at(12 * time.Second)
 			oneLine(t, j)
 			line := read(t, j)
@@ -1193,6 +1352,16 @@ func TestAckWaitNotificationDelivery(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			p := newAckProfile(t, false)
 			p.record(ackA, conversation, intentID, ackBase)
+			// The lookup at 5 seconds takes 100 ms, which moves every later look off the
+			// instant at which the first send gives up.
+			real := findUnfinishedAck
+			var looks atomic.Int32
+			seam(t, &findUnfinishedAck, func(l *cli.Local, conv, origin, intent string) (cli.UnfinishedAck, bool, error) {
+				if looks.Add(1) == 21 {
+					time.Sleep(100 * time.Millisecond)
+				}
+				return real(l, conv, origin, intent)
+			})
 			synctest.Test(t, func(t *testing.T) {
 				j := p.start(t, pinned, &ackClock{at: ackBase}, false, plainConflict)
 				defer j.stop()

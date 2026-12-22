@@ -98,6 +98,25 @@ func TestUnfinishedAcknowledgementIgnoresSessionScope(t *testing.T) {
 	}
 }
 
+// Risk: a profile of another bus that shares the state directory removes the
+// wait file while the first bus's acknowledgement is unfinished (agent-bus#260
+// WP04 review round 1). An empty origin matches every bus; a named one only its own.
+func TestUnfinishedAcknowledgementAnyOrigin(t *testing.T) {
+	l := localFixture(t)
+	a := ackRecord("otherbus01")
+	a.Scope.Origin = "https://other.example.test"
+	ackPut(t, l, a)
+	if got, found, err := l.UnfinishedAcknowledgement(wpConversation, "", wpIntent); err != nil || !found || got.Attempt != a.Ref {
+		t.Fatalf("newest match on any origin: found=%t %+v, %v", found, got, err)
+	}
+	if got, found, err := l.UnfinishedAcknowledgementAttempt(a.Ref, wpConversation, ""); err != nil || !found || got.Attempt != a.Ref {
+		t.Fatalf("exact record on any origin: found=%t %+v, %v", found, got, err)
+	}
+	if got, found := ackFind(t, l); found {
+		t.Fatalf("a named origin matched another bus's record: %+v", got)
+	}
+}
+
 // Risk: attach waits for an acknowledgement that is not this join's, or status reports one.
 func TestUnfinishedAcknowledgementRejects(t *testing.T) {
 	other := "other-conversation"

@@ -115,7 +115,7 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	reset := make(chan struct{})
 	go func() {
 		defer close(reset)
-		s.resetAckWait(ctx)
+		s.settleAckWait(ctx)
 	}()
 	workers.Go(func() {
 		select {

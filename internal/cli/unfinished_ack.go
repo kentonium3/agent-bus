@@ -67,7 +67,9 @@ type UnfinishedAck struct {
 
 // UnfinishedAcknowledgement finds the newest unfinished acknowledgement of the
 // join intent for the conversation on the bus at origin. It reads the journal
-// and the attempt lock, and writes nothing.
+// and the attempt lock, and writes nothing. An empty origin matches every bus:
+// profiles of different buses can share a state directory, and with it the
+// conversation's wait file.
 func (l *Local) UnfinishedAcknowledgement(conversation, origin, intent string) (UnfinishedAck, bool, error) {
 	for range ackLooks {
 		undated := false
@@ -115,7 +117,7 @@ func (l *Local) UnfinishedAcknowledgementAttempt(ref, conversation, origin strin
 // checked: it is empty on every acknowledgement of a join.
 func unfinishedAck(a attemptRecord, conversation, origin string) (intent string, ok bool) {
 	if a.Operation != "governance.acknowledge" || a.State == "settled" || a.State == "discarded" ||
-		a.Scope.Origin != origin || !sameString(a.Scope.Conversation, &conversation) {
+		origin != "" && a.Scope.Origin != origin || !sameString(a.Scope.Conversation, &conversation) {
 		return "", false
 	}
 	var body map[string]json.RawMessage
