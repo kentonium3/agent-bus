@@ -97,7 +97,11 @@
         "workspace_mismatch",
         "workspace_exists",
         "repo_unknown",
-        "session_live"
+        "session_live",
+        "admin_settings_invalid",
+        "admin_settings_missing",
+        "admin_setting_in_export",
+        "role_owner_ambiguous"
       ]
     },
     "message": {
@@ -2491,6 +2495,126 @@
             "properties": {
               "text": {
                 "const": "Close the provider and rerun the start command once the session is away."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "admin_settings_invalid"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The bus settings file is not valid."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Correct each entry in data.failures, then run next_step.command."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "admin_settings_missing"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The bus settings file does not exist."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Run next_step.command."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "admin_setting_in_export"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The request carries members that only the bus administrator sets."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Remove each member in data.members, then send again; run next_step.command when one is given."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "role_owner_ambiguous"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "A role can own a commitment only while it allows one holder and has at most one."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Clear each condition in data, or run next_step.command when one is given."
               }
             }
           }

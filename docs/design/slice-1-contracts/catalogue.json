@@ -737,6 +737,50 @@
       "message": "This conversation still has a live provider.",
       "next_step": "Close the provider and rerun the start command once the session is away.",
       "owner": "membership"
+    },
+    {
+      "code": "admin_settings_invalid",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The bus settings file is not valid.",
+      "next_step": "Correct each entry in data.failures, then run next_step.command.",
+      "owner": "install"
+    },
+    {
+      "code": "admin_settings_missing",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The bus settings file does not exist.",
+      "next_step": "Run next_step.command.",
+      "owner": "install"
+    },
+    {
+      "code": "admin_setting_in_export",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        400
+      ],
+      "retry": false,
+      "message": "The request carries members that only the bus administrator sets.",
+      "next_step": "Remove each member in data.members, then send again; run next_step.command when one is given.",
+      "owner": "api"
+    },
+    {
+      "code": "role_owner_ambiguous",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": false,
+      "message": "A role can own a commitment only while it allows one holder and has at most one.",
+      "next_step": "Clear each condition in data, or run next_step.command when one is given.",
+      "owner": "store"
     }
   ],
   "warnings": [
