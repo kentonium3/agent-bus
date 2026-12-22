@@ -66,7 +66,7 @@ func dispatchHostedAttach(ctx context.Context, run *writeRun, path, seat string,
 		return unsafeLocation("attempts")
 	}
 	journal.HostedTurn = turn
-	text := "Run agent-bus hosted attach " + launch.Conversation + " " + launch.ID + " with this handle on stdin:\n" + data.Handle
+	text := HostedAttachInstruction(launch.Conversation, launch.ID, data.Handle)
 	_, err = env.Dispatch(ctx, credential, t3.DispatchInput{ThreadID: thread,
 		CommandID: journal.HostedTurn.Command, MessageID: journal.HostedTurn.Message, Text: text})
 	return err
@@ -78,7 +78,7 @@ func hostedAttachMain(args []string, stdin io.Reader, stdout io.Writer) int {
 	fail := func(err error) int { return render(stdout, operation, Reply{}, err, asJSON) }
 	if stdin == nil || len(args) != 2 && (len(args) != 3 || args[2] != "--json") {
 		return fail(contract.Refuse(contract.CodeUsageInvalid).
-			WithCommand("agent-bus hosted attach CONVERSATION LAUNCH_ID < HANDLE_FILE"))
+			WithCommand(HostedAttachUsage))
 	}
 	conversation, launch, thread := args[0], args[1], os.Getenv("T3CODE_THREAD_ID")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

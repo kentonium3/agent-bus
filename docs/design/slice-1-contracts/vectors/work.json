@@ -7506,6 +7506,18 @@
         "ARCH-08",
         "XV-06"
       ],
+      "admin_settings": {
+        "projects": {
+          "example-other": {
+            "role_limits": {
+              "worker": 3
+            },
+            "role_capacity": {
+              "worker": 2
+            }
+          }
+        }
+      },
       "steps": [
         {
           "http": {
@@ -13073,6 +13085,15 @@
         "FR-006",
         "D99"
       ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "role_limits": {
+              "lead": 2
+            }
+          }
+        }
+      },
       "steps": [
         {
           "http": {

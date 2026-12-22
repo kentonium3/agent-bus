@@ -626,3 +626,16 @@ M1 on Linux and M4 on macOS check survival after runner exit, unit stop and
 disable. Rerun leaves live providers alone. The native checks also cover boot
 or login and the Linux linger setting. The deterministic vectors cover unit
 contents and decisions. M3 separately observes real provider consent.
+
+## Admin settings (slice-1 D112)
+
+`controller start` validates the settings file before it stops, replaces or
+starts anything. It refuses `admin_settings_missing` or
+`admin_settings_invalid` with exit 2, and a running controller keeps running.
+Two checks come first: an unfinished restore (`state_conflict` with
+`pending: "restore"`), then a store below format 7 (`migration_required`
+with the migrate command). A repair command longer than 300
+characters is carried whole in `data.command`, with a null
+`next_step.command`. The schema requires that a pending restore carries its
+command in one of the two places; the vectors pin the exact text.
+See the slice-1 [surfaces](../slice-1-contracts/surfaces.md#admin-settings-d112).

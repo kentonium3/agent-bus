@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance/admission"
@@ -75,6 +76,8 @@ type Deps struct {
 	Acknowledgements Acknowledgements
 	ProgramStanding  ProgramStanding
 	Notifier         Notifier
+	// Settings is the admin settings value loaded at start. Nil gives the built-ins.
+	Settings *adminsettings.Settings
 }
 
 type Service struct {

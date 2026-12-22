@@ -2301,6 +2301,64 @@
         }
       ],
       "ci": true
+    },
+    {
+      "id": "program-floors-refused",
+      "title": "Program configure refuses floors",
+      "cites": [
+        "D112",
+        "FR-009"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/program/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-floors-refused-1",
+            "body": {
+              "schema_version": 1,
+              "program": "example-floors-old",
+              "projects": [
+                "example-project"
+              ],
+              "directives": [
+                "Example program instruction."
+              ],
+              "floors": {
+                "lead_absent_seconds": 900
+              }
+            }
+          },
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.program.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "program.configure",
+              "status": "refused",
+              "code": "admin_setting_in_export",
+              "message": "The request carries members that only the bus administrator sets.",
+              "data": {
+                "members": [
+                  "/floors"
+                ]
+              },
+              "next_step": {
+                "text": "Remove each member in data.members, then send again; run next_step.command when one is given.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "note": "Risk: a program still sets floors, which only the settings file sets. The refusal names the member; nothing is configured."
+        }
+      ]
     }
   ]
 }

@@ -34,6 +34,7 @@ func controllerDispatch(check install.HostedTargetCheck) entryPoint {
 		install.ControllerRestore(api.Families(), api.Reset),
 		install.ControllerCompact(api.Families()),
 		install.Handlers(),
+		cli.Handlers{"controller.settings.check": install.SettingsCheck(api.SettingsFacts)},
 	))
 }
 

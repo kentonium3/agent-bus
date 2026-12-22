@@ -221,13 +221,13 @@ func TestDeleteNotBegunUsesAllStoredDeadlinesAfterPolicyChange(t *testing.T) {
 func TestNotBegunPolicyEligibility(t *testing.T) {
 	f := newWorkTest(t)
 	failure := errors.New("policy read failed")
+	// Risk: a default at the use site overrides the served value.
 	for _, tc := range []struct {
-		found bool
-		want  time.Duration
-		err   error
-	}{{false, 900, nil}, {true, 0, nil}, {false, 0, failure}} {
+		want time.Duration
+		err  error
+	}{{900, nil}, {42, nil}, {0, failure}} {
 		f.service.deps.Policy.(*fakePolicy).ExpiryFunc = func(*storage.Tx, string) (core.Expiry, bool, error) {
-			return core.Expiry{}, tc.found, tc.err
+			return core.Expiry{StallNotBegunSeconds: int(tc.want)}, true, tc.err
 		}
 		f.view(func(tx *storage.Tx) error {
 			deadline, err := f.service.notBegunDeadline(tx, exampleProject, exampleTime)
@@ -333,7 +333,7 @@ func TestHandoverExpiryRejectsSampledEpochAfterReplacement(t *testing.T) {
 		err           error
 	}{
 		{false, 0, 0, readErr}, {true, 0, 0, nil},
-		{false, 0, 300, nil}, {true, 42, 42, nil},
+		{true, 300, 300, nil}, {true, 42, 42, nil},
 	} {
 		f := shared
 		if tc.want == 0 {

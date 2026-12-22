@@ -3,6 +3,26 @@
   "fixture": "program_team",
   "title": "Three project teams with acknowledged program access except the reviewer",
   "extends": "team",
+  "admin_settings": {
+    "projects": {
+      "example-other": {
+        "role_limits": {
+          "worker": 3
+        },
+        "role_capacity": {
+          "worker": 2
+        }
+      },
+      "example-third": {
+        "role_limits": {
+          "worker": 3
+        },
+        "role_capacity": {
+          "worker": 2
+        }
+      }
+    }
+  },
   "steps": [
     {
       "http": {

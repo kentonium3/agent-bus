@@ -14,6 +14,13 @@
         "D109"
       ],
       "note": "The harness has no time arithmetic, so stall.since is compared with the inactive alert record's raised_at (the fired deadline, last_activity_at plus stall_inactive_seconds) rather than computed.",
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "stall_inactive_seconds": 10
+          }
+        }
+      },
       "steps": [
         {
           "http": {

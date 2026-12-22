@@ -14,6 +14,23 @@
         "NFR-002",
         "C-002"
       ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "lead_absent_seconds": 4,
+            "retirement_seconds": 120,
+            "stall_not_begun_seconds": 600,
+            "role_limits": {
+              "worker": 1
+            }
+          }
+        },
+        "program_floors": {
+          "example-absent": {
+            "lead_absent_seconds": 10
+          }
+        }
+      },
       "steps": [
         {
           "http": {

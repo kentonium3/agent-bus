@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -8,10 +9,12 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -19,6 +22,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -26,6 +31,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/install"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
 	"github.com/kentonium3/agent-bus/internal/storage/storagetest"
 )
 
@@ -326,6 +332,8 @@ func controllerFixture(t *testing.T, first func(*storage.Store, *storage.Tx) err
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
+	// A controller root has a settings file; a start without one is refused.
+	settingstest.Write(t, root, adminsettings.File{})
 	return root, keyPath
 }
 
@@ -522,5 +530,241 @@ func TestRunPublishesMissedAlertAfterRestartFloor(t *testing.T) {
 	}
 	if secondMessage := assertAlert("after second Run"); secondMessage != firstMessage {
 		t.Fatalf("second Run changed the alert message from %q to %q", firstMessage, secondMessage)
+	}
+}
+
+func writeSettings(t *testing.T, root, content string) {
+	t.Helper()
+	if err := adminsettings.Replace(root, []byte(content)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// runRefused runs the controller on root and returns its refusal with the
+// service log it wrote, which on this OS is standard error.
+func runRefused(t *testing.T, root string) (*contract.Refusal, []map[string]any) {
+	t.Helper()
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	logs, err := os.Create(filepath.Join(t.TempDir(), "service.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logs.Close()
+	stderr := os.Stderr
+	os.Stderr = logs
+	err = Run(stopped, Config{Root: root})
+	os.Stderr = stderr
+	var refusal *contract.Refusal
+	if err != nil && !errors.As(err, &refusal) {
+		t.Fatalf("run failed without a refusal: %v", err)
+	}
+	raw, readErr := os.ReadFile(logs.Name())
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	var lines []map[string]any
+	for line := range bytes.Lines(raw) {
+		checkControllerSchema(t, "local.log-line:1", line)
+		var entry map[string]any
+		if err := json.Unmarshal(line, &entry); err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, entry)
+	}
+	return refusal, lines
+}
+
+// Risk: the controller starts on values the admin did not choose, names only
+// the first fault, or refuses where only the service manager can see it
+// (FR-003, FR-005). Run refuses before it serves: a store that needs the
+// migration first, then a missing file, then an invalid one with every
+// failure. Each refusal exits 2 and reaches the service log, which is open
+// before the store; the settings refusals carry their exact command.
+func TestRunRequiresAValidSettingsFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the service log is a file on Windows")
+	}
+	root, _ := controllerFixture(t, nil)
+	if err := os.Remove(adminsettings.Path(root)); err != nil {
+		t.Fatal(err)
+	}
+	refused := func(code contract.Code, command, logged string) *contract.Refusal {
+		t.Helper()
+		refusal, lines := runRefused(t, root)
+		if refusal == nil || refusal.Code != code || refusal.Command != command || contract.ExitCode(code) != 2 {
+			t.Fatalf("run = %+v, want %s with %q", refusal, code, command)
+		}
+		want := map[string]any{"level": "error", "component": "api", "event": "start", "status": "refused", "code": logged}
+		if len(lines) != 1 {
+			t.Fatalf("service log = %v, want the one refusal", lines)
+		}
+		for name, value := range want {
+			if lines[0][name] != value {
+				t.Errorf("logged %s = %v, want %v", name, lines[0][name], value)
+			}
+		}
+		return refusal
+	}
+
+	// The migrate command is named for a format that command accepts, as
+	// controller start names it. No command helps a newer store.
+	setFormat(t, root, storage.CurrentFormat-1)
+	refused(contract.CodeMigrationRequired, "agent-bus controller migrate --root "+root, "migration_required")
+	setFormat(t, root, storage.CurrentFormat+1)
+	refused(contract.CodeMigrationRequired, "", "migration_required")
+	setFormat(t, root, storage.CurrentFormat)
+
+	refusal := refused(contract.CodeAdminSettingsMissing, "agent-bus controller settings init --root "+root, "admin_settings_missing")
+	if !reflect.DeepEqual(refusal.Data, map[string]any{"path": adminsettings.Path(root)}) {
+		t.Errorf("missing data = %v", refusal.Data)
+	}
+
+	writeSettings(t, root, `{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0,"heartbeat_seconds":0},"projects":{},"program_floors":{}}`)
+	refusal = refused(contract.CodeAdminSettingsInvalid, "agent-bus controller settings check --root "+root, "admin_settings_invalid")
+	data, _ := refusal.Data.(map[string]any)
+	failures, _ := data["failures"].([]adminsettings.Failure)
+	if len(failures) != 2 || failures[0].Pointer != "/defaults/session_lease_seconds" || failures[1].Reason != adminsettings.ReasonOutOfBounds {
+		t.Errorf("failures = %+v, want both out-of-bounds members", failures)
+	}
+
+	writeSettings(t, root, `{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":45},"projects":{},"program_floors":{}}`)
+	refusal, lines := runRefused(t, root)
+	if refusal != nil || len(lines) != 2 || lines[0]["event"] != "start" || lines[0]["status"] != nil || lines[1]["event"] != "shutdown" {
+		t.Fatalf("run on a valid file: %v, log %v", refusal, lines)
+	}
+}
+
+// Risk: a long root puts a member the run's response schema does not have
+// into its migration refusal. The long command is left out whole.
+func TestRunLeavesOutAMigrateCommandItCannotCarry(t *testing.T) {
+	long := filepath.Join("/srv", strings.Repeat("a", 300))
+	var refusal *contract.Refusal
+	if !errors.As(formatRefused(storage.CurrentFormat-1, long), &refusal) || refusal.Command != "" ||
+		!reflect.DeepEqual(refusal.Data, map[string]any{"from_version": storage.CurrentFormat - 1}) {
+		t.Fatalf("run over an old store at a long root = %+v", refusal)
+	}
+}
+
+func setFormat(t *testing.T, root string, format int) {
+	t.Helper()
+	store, err := stoppedstore.Open(root, stoppedstore.ReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := store.Scan("storage", "meta")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("metadata rows = %d, %v", len(rows), err)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(rows[0].Raw, &meta); err != nil {
+		t.Fatal(err)
+	}
+	meta["format_version"] = format
+	raw, _ := json.Marshal(meta)
+	if err := errors.Join(store.Put("storage", "meta", rows[0].Key, raw), store.Close()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Risk: the loaded value stops at Run and a reader keeps another source. The
+// value wire receives is the one governance serves to every reader.
+func TestWireServesTheLoadedSettings(t *testing.T) {
+	root, _ := controllerFixture(t, nil)
+	writeSettings(t, root, `{"schema_version":1,"hat":"example","defaults":{"handover_lease_seconds":45},"projects":{},"program_floors":{}}`)
+	settings, err := adminsettings.Require(root, "example", root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := storagetest.TempStore(t, Families(), nil)
+	app := wire(store, store.Owner("membership"), platform.SystemClock{}, testOrigin, "example", nil, root, Config{settings: settings})
+	if err := store.View(func(tx *storage.Tx) error {
+		expiry, _, err := app.Governance.Expiry(tx, "example-project")
+		if expiry.HandoverLeaseSeconds != 45 || expiry.SessionLeaseSeconds != 90 {
+			t.Errorf("served handover %d and lease %d, want the file's 45 and the built-in 90", expiry.HandoverLeaseSeconds, expiry.SessionLeaseSeconds)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Risk: a restart applies an admin edit to deadlines already stored, misses a
+// reader, or stales an acknowledgement (FR-009, FR-011, C-003). The export
+// states other values than the file throughout, so a reader that kept the
+// export as its source fails here. After the restart a join presented before
+// the edit keeps its stored presentation and deadline, a new join and the
+// minted lease use the new values, and the digest presented before the edit
+// still mints.
+func TestRestartAppliesSettingsToNewDeadlinesOnly(t *testing.T) {
+	root := t.TempDir()
+	store, err := storage.Create(root, storage.Meta{Hat: "example", BusOrigin: testOrigin}, Families(), nil)
+	attachMust(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	edit := func(joinIntent, lease, heartbeat, limit int) *adminsettings.Settings {
+		return settingsWith(t, func(file *adminsettings.File) {
+			file.Defaults["join_intent_seconds"], file.Defaults["heartbeat_seconds"] = joinIntent, heartbeat
+			file.Projects[wiringProject].Timers["session_lease_seconds"] = lease
+			file.Projects[wiringProject].RoleLimits["worker"] = limit
+		})
+	}
+	f := newWiringFixtureWithConfig(t, store, Config{Root: root, Clock: fixedClock(now), settings: edit(70, 80, 7, 3)})
+	after := func(seconds int) string { return contract.FormatTime(now.Add(time.Duration(seconds) * time.Second)) }
+	type joinView struct {
+		Intent core.IntentView
+		Policy struct {
+			Policy struct {
+				Role   core.RoleEntry
+				Expiry map[string]int
+			}
+		}
+	}
+	join := func(bearer string) joinView {
+		t.Helper()
+		var joined joinView
+		f.ok(f.post("session/join", wiringBase, bearer, map[string]any{"conversation_ref": bearer, "project": wiringProject,
+			"role": "worker", "workspace_ref": "example-workspace", "bearer_sha256": wiringHash(bearer)}), 200, &joined)
+		return joined
+	}
+	mint := func(intent core.IntentView, bearer string) core.SessionView {
+		t.Helper()
+		var minted struct{ Session core.SessionView }
+		f.ok(f.post("governance/acknowledge", wiringBase, "mint-"+bearer, map[string]any{"intent": intent.ID, "digest": f.digest}), 200, &minted)
+		return minted.Session
+	}
+	presented := func(lease, heartbeat, joinIntent int) map[string]int {
+		return map[string]int{"session_lease_seconds": lease, "heartbeat_seconds": heartbeat, "join_intent_seconds": joinIntent,
+			"retirement_seconds": 120, "observation_interval_seconds": 10, "handover_lease_seconds": 30, "launch_join_seconds": 30, "stall_not_begun_seconds": 20}
+	}
+	check := func(phase string, got joinView, limit int, timers map[string]int, deadline string) {
+		t.Helper()
+		if role := got.Policy.Policy.Role; role.Limit != limit || role.Capacity != 2 {
+			t.Errorf("%s: presented limit %d and capacity %d, want %d and 2", phase, role.Limit, role.Capacity, limit)
+		}
+		if !maps.Equal(got.Policy.Policy.Expiry, timers) {
+			t.Errorf("%s: presented timers %v, want %v", phase, got.Policy.Policy.Expiry, timers)
+		}
+		if got.Intent.Deadline != deadline {
+			t.Errorf("%s: join deadline %s, want %s", phase, got.Intent.Deadline, deadline)
+		}
+	}
+	const first, second = "example-before-edit", "example-after-edit"
+	pending := join(first)
+	check("before the edit", pending, 3, presented(80, 7, 70), after(70))
+
+	// The admin edits the file; only a restart applies it.
+	attachMust(t, store.Close())
+	store, err = storage.Open(root, Families(), storage.Options{})
+	attachMust(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+	f.store = store
+	f.h = (Config{Clock: fixedClock(now)}).newHandler(store, testOrigin,
+		wire(store, store.Owner("membership"), fixedClock(now), testOrigin, "example", nil, root, Config{settings: edit(200, 300, 9, 2)}))
+
+	check("a join presented before the edit", join(first), 3, presented(80, 7, 70), after(70))
+	check("a join after the edit", join(second), 2, presented(300, 9, 200), after(200))
+	if session := mint(pending.Intent, first); session.LeaseDeadline != after(300) {
+		t.Errorf("minted lease deadline %s, want the new lease %s", session.LeaseDeadline, after(300))
 	}
 }

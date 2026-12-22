@@ -13,6 +13,13 @@
         "SEM-4",
         "D109"
       ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "stall_inactive_seconds": 10
+          }
+        }
+      },
       "steps": [
         {
           "http": {

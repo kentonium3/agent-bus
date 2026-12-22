@@ -29,7 +29,11 @@ type Deps struct {
 	Ready            func() error
 	FileBytes        func() (int64, error)
 	ReopenTime       func() time.Duration
+	Settings         func(*storage.Tx) (Settings, error) // The loaded settings file; nil shows none.
 }
+
+// SetSettings installs the settings read once the services it reads exist.
+func (s *Service) SetSettings(read func(*storage.Tx) (Settings, error)) { s.deps.Settings = read }
 
 type Service struct {
 	owned *storage.Owned

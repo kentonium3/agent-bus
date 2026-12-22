@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -430,6 +431,38 @@ func TestPrivateHandoverCommands(t *testing.T) {
 			if cmd.operation == operation {
 				t.Errorf("%s is publicly enumerated", operation)
 			}
+		}
+	}
+}
+
+// Risk: the CLI discards a server refusal it does not know, so the operator
+// sees response_invalid instead of the members to remove or the condition to
+// clear. The two local settings codes are never sent by the server and stay
+// out of the accepted set.
+func TestAcceptReplyKeepsAdminSettingsServerCodes(t *testing.T) {
+	for _, tc := range []struct {
+		operation string
+		status    int
+		refusal   *contract.Refusal
+	}{
+		{"governance.plan", 400, contract.Refuse(contract.CodeAdminSettingInExport).WithData(map[string]any{"members": []string{"/export/expiry"}, "required_version": 3})},
+		{"commitment.create", 409, contract.Refuse(contract.CodeRoleOwnerAmbiguous).WithData(map[string]any{"limit_not_one": map[string]int{"limit": 3}})},
+	} {
+		t.Run(string(tc.refusal.Code), func(t *testing.T) {
+			cmd, ok := commandFor(tc.operation)
+			if !ok {
+				t.Fatal("no such command")
+			}
+			body := contract.RefusalEnvelope(tc.operation, tc.refusal)
+			reply, err := acceptReply(cmd, transportReply{outcome: completeReply, status: tc.status, body: body})
+			if err != nil || reply.Code != tc.refusal.Code || !bytes.Equal(reply.Raw, body) {
+				t.Fatalf("server refusal was not kept: %v", err)
+			}
+		})
+	}
+	for _, local := range []contract.Code{contract.CodeAdminSettingsInvalid, contract.CodeAdminSettingsMissing} {
+		if slices.Contains(responseCodes, string(local)) {
+			t.Errorf("%s is local and must not be an accepted server code", local)
 		}
 	}
 }

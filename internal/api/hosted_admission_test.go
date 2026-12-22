@@ -56,7 +56,7 @@ func newHostedWiringFixture(t *testing.T) *hostedWiringFixture {
 		}
 	})
 	clock := f.h.clock
-	app := wire(store, f.membership, clock, testOrigin, "example", nil, root, Config{})
+	app := wire(store, f.membership, clock, testOrigin, "example", nil, root, Config{settings: settingsWith(t, nil)})
 	f.h = newHandler(store, testOrigin, clock, app).(*handler)
 	return f
 }

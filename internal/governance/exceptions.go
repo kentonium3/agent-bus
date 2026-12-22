@@ -23,6 +23,8 @@ func (s *Service) EffectivePolicy(tx *storage.Tx, project, role, base string, no
 				return core.PolicyView{}, false, err
 			}
 			view, err := effective(policy, entry, base, now, record.Generation, restoreGeneration)
+			// The digest is fixed by now, so the admin's values cannot stale it.
+			view.Role, view.Expiry = s.withAdminValues(project, view.Role), s.presented(project)
 			return view, err == nil, err
 		}
 	}
@@ -69,5 +71,5 @@ func effective(policy policyExport, role core.RoleEntry, base string, now time.T
 	fields := acknowledgementFields(policy)
 	fields["role"] = role
 	digest, err := digestOf(fields)
-	return core.PolicyView{Digest: digest, Role: role, Expiry: policy.Expiry}, err
+	return core.PolicyView{Digest: digest, Role: role}, err
 }

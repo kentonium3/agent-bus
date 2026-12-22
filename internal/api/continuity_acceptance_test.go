@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -26,9 +27,15 @@ const acknowledgePath = "/v1/governance/acknowledge"
 // the stale acknowledgement as current, or keeps the seat on old timers.
 func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {
 	f := newAttachAcceptance(t)
-	timers := attachExpiry
-	timers.HandoverLeaseSeconds++ // A real changed value, not a presence check.
-	original, oldHash, digest := seedContinuity(t, f, timers)
+	// The republished export states another handover lease, which is no longer
+	// a source. The admin then changes the lease and restarts, so the rejoin
+	// has to present that third value: neither the one the session was first
+	// shown nor the export's.
+	exported, timers := attachExpiry, attachExpiry
+	exported.HandoverLeaseSeconds++
+	timers.HandoverLeaseSeconds += 5
+	original, oldHash, digest := seedContinuity(t, f, exported)
+	f.restart(func(file *adminsettings.File) { file.Defaults["handover_lease_seconds"] = timers.HandoverLeaseSeconds })
 
 	p := f.start()
 	joined := p.joinRead(1)

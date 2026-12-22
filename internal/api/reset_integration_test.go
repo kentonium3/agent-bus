@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -32,8 +34,19 @@ type restoreHTTP struct {
 	nextKey  int
 }
 
+// restoreSettings is the admin settings value of the project fixture export
+// these tests publish, with its not-begun stall raised to 60 as publish does.
+func restoreSettings(t *testing.T) *adminsettings.Settings {
+	worker := adminsettings.Project{RoleLimits: map[string]int{"worker": 3}, RoleCapacity: map[string]int{"worker": 2}}
+	return settingstest.Of(t, adminsettings.File{
+		Defaults: adminsettings.Values{"session_lease_seconds": 6, "heartbeat_seconds": 2, "observation_interval_seconds": 2,
+			"handover_lease_seconds": 4, "join_intent_seconds": 120, "launch_join_seconds": 4, "retirement_seconds": 12, "stall_not_begun_seconds": 60},
+		Projects: map[string]adminsettings.Project{"example-project": worker, "example-secondary": worker},
+	})
+}
+
 func newRestoreHTTP(t *testing.T, store *storage.Store, clock *adjustableClock, root, operator string) *restoreHTTP {
-	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{})
+	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{settings: restoreSettings(t)})
 	return &restoreHTTP{t: t, store: store, clock: clock, app: app, handler: newHandler(store, testOrigin, clock, app), operator: operator}
 }
 

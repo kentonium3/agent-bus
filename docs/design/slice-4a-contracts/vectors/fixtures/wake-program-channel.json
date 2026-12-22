@@ -3,6 +3,18 @@
   "fixture": "wake-program-channel",
   "title": "Enrolled wake channel with program standing in a two-project program",
   "extends": "wake-notify-channel",
+  "admin_settings": {
+    "projects": {
+      "example-other": {
+        "role_limits": {
+          "worker": 3
+        },
+        "role_capacity": {
+          "worker": 2
+        }
+      }
+    }
+  },
   "steps": [
     {
       "http": {

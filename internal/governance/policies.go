@@ -51,7 +51,7 @@ func (s *Service) policyAt(tx *storage.Tx, project string, revision uint64) (pol
 }
 
 func (s *Service) Current(tx *storage.Tx, project string) (core.PolicyView, bool, error) {
-	record, policy, exists, err := s.currentPolicy(tx, project)
+	record, _, exists, err := s.currentPolicy(tx, project)
 	if err != nil || !exists {
 		return core.PolicyView{}, false, err
 	}
@@ -59,7 +59,7 @@ func (s *Service) Current(tx *storage.Tx, project string) (core.PolicyView, bool
 	for _, role := range record.Roles {
 		digests[role.Role] = role.Digest
 	}
-	return core.PolicyView{Digest: record.ProjectDigest, Expiry: policy.Expiry, RoleDigests: digests}, true, nil
+	return core.PolicyView{Digest: record.ProjectDigest, Expiry: s.presented(project), RoleDigests: digests}, true, nil
 }
 
 func (s *Service) Role(tx *storage.Tx, project, role string) (core.RoleEntry, bool, error) {
@@ -69,7 +69,7 @@ func (s *Service) Role(tx *storage.Tx, project, role string) (core.RoleEntry, bo
 	}
 	for _, entry := range policy.Roles {
 		if entry.Role == role {
-			return entry, true, nil
+			return s.withAdminValues(project, entry), true, nil
 		}
 	}
 	return core.RoleEntry{}, false, nil
@@ -81,6 +81,9 @@ func (s *Service) ProjectRoles(tx *storage.Tx, project string) ([]core.RoleEntry
 	_, policy, exists, err := s.currentPolicy(tx, project)
 	if err != nil || !exists {
 		return []core.RoleEntry{}, err
+	}
+	for i, role := range policy.Roles {
+		policy.Roles[i] = s.withAdminValues(project, role)
 	}
 	return policy.Roles, nil
 }
@@ -94,6 +97,7 @@ func (s *Service) Roles(tx *storage.Tx) ([]core.ProjectRole, error) {
 			return err
 		}
 		for _, role := range policy.Roles {
+			role = s.withAdminValues(project, role)
 			roles = append(roles, core.ProjectRole{Project: project, Role: role.Role, Limit: role.Limit, NeedsApproval: role.NeedsApproval})
 		}
 		return nil
@@ -144,9 +148,4 @@ func (s *Service) ConsumeApproval(tx *storage.Tx, id string) error {
 func (s *Service) Project(tx *storage.Tx, project string) (bool, error) {
 	_, exists, err := s.owned.In(tx).Get("projects", []any{project})
 	return exists, err
-}
-
-func (s *Service) Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error) {
-	_, policy, exists, err := s.currentPolicy(tx, project)
-	return policy.Expiry, exists, err
 }

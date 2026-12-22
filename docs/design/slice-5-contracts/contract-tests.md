@@ -49,6 +49,7 @@ File `vectors/operator-refusals.json`, surface `cli`, setup `team`.
 | `stat-busy-rehearsal` | Three counter flushes overtake a status read and exhaust its retries. The HTTP response includes `Retry-After` and `retry_after_seconds` (`ci: false`). | `busy` | [WP13 round 3](../../../kitty-specs/slice-5-status-operations-01M8MM1N/tasks/WP13-api-routes-observe-reset/review-cycle-2.md) |
 | `controller-cli-unreachable` | Status and snapshot return exit 3 when the controller is stopped. | `bus_unreachable` | [Slice-1 CLI envelope](../slice-1-contracts/schemas/envelope.schema.json) |
 | `controller-cli-credential-missing` | Status and snapshot return exit 2 when the operator is unprovisioned. | `credential_missing` | [Slice-1 CLI envelope](../slice-1-contracts/schemas/envelope.schema.json) |
+| `settings-check-invalid` | An admin edits the file while the controller runs and learns of a fault only at the next start. `controller settings check` is local, exits 2 and lists every failure by pointer and reason. Expected red until WP08. | `admin_settings_invalid` | D112 in [freeze.md](../slice-1-contracts/freeze.md), FR-004 |
 
 ## Structured logs
 

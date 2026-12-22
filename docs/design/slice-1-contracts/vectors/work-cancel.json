@@ -15,6 +15,15 @@
         "FR-003",
         "D109"
       ],
+      "admin_settings": {
+        "projects": {
+          "example-project": {
+            "role_limits": {
+              "lead": 2
+            }
+          }
+        }
+      },
       "steps": [
         {
           "http": {

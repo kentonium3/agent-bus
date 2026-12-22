@@ -116,12 +116,11 @@ func (s *Service) handoverClaim(c *op.Call) (contract.Result, error) {
 	if err != nil {
 		return contract.Result{}, err
 	}
-	expiry, found, err := s.deps.Policy.Expiry(c.Tx, ref.Project)
+	expiry, _, err := s.deps.Policy.Expiry(c.Tx, ref.Project)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	seconds := core.ExpirySeconds(expiry.HandoverLeaseSeconds, 300, found)
-	deadline := c.Now.Add(time.Duration(seconds) * time.Second)
+	deadline := c.Now.Add(time.Duration(expiry.HandoverLeaseSeconds) * time.Second)
 	d.HandoverEpoch++
 	d.Handover = "handing"
 	d.HandoverLease = &handoverLease{Holder: d.Recipient, HandoverEpoch: d.HandoverEpoch, Deadline: contract.FormatTime(deadline)}
