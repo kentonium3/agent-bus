@@ -951,6 +951,21 @@ join again. The next join starts a fresh intent. If attach hits this
 conflict on its first join and drops the pending bearer, it starts a fresh
 join once.
 
+An `expired` intent doesn't end its credential (D116). A later join may
+reuse the bearer hash, and the bus creates a new intent for it. The bus
+names an `expired` intent in a refusal only when it is the conversation's
+newest intent. On a `state_conflict` or `choice_required` reply whose
+`data.intent` is `expired`, the CLI drops only the pending entry of the
+attempt that got the reply. In the conversation's other pending entries with
+the same credential, it clears the intent if it is the expired one, or if
+the entry already had that intent when this command read the bearer store,
+before it sent the request. A cleared entry keeps its credential and scope,
+so the next join reuses the credential and gets a new intent; a cleared entry
+whose attempt record is gone is removed at once. An entry that got its
+intent after that read, and an acknowledgement's entry, stay as they are.
+So a late reply about an expired join never removes a credential that a
+newer join uses.
+
 ## Enrollment: agent-bus enroll advance
 
 ### Grammar

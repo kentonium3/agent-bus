@@ -322,6 +322,32 @@ func TestJoinStaleAwaitingAck(t *testing.T) {
 	}
 }
 
+// Risk (agent-bus#285): the client keeps an expired join's credential for the
+// next join. If the server refused it, as it does after a cancel, the client
+// would be right to delete it on any reply about the expired join.
+func TestJoinAfterExpiryCreatesNewIntentForSameCredential(t *testing.T) {
+	s, store, p := joinStore(t)
+	old, _ := mustJoin(t, s, store, p, 1, joinRequest("worker"))
+	due, err := contract.ParseTime(old.Intent.Deadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustUpdate(t, store, due, func(tx *storage.Tx) error {
+		return s.applyIntentDeadline(tx, core.Due{Deadline: due, Subject: old.Intent.ID})
+	})
+	result, err := callMembership(t, store, p, due.Add(time.Second), s.join, joinRequest("worker"))
+	if err != nil || result.Code != contract.CodeOK {
+		t.Fatalf("join with an expired intent's credential: %s, %v", result.Code, err)
+	}
+	next := result.Data.(joinData).Intent
+	mustView(t, store, func(tx *storage.Tx) error {
+		if r := readIntent(t, s, tx, old.Intent.ID); r.State != "expired" || next.ID == old.Intent.ID || next.State != old.Intent.State {
+			t.Fatalf("old intent is %s; the join returned the same intent: %t, in %s", r.State, next.ID == old.Intent.ID, next.State)
+		}
+		return nil
+	})
+}
+
 func TestJoinUnknownFromIntent(t *testing.T) {
 	s, store, p := joinStore(t)
 	menu, _ := mustJoin(t, s, store, p, 1, joinRequest(""))

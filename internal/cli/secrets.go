@@ -397,6 +397,21 @@ func (run *writeRun) dropCancelledJoin(reply Reply) error {
 		sameCandidate := func(old pendingEntry) bool {
 			return old.Kind == "session" && old.Bearer == bearer && sameString(old.ConversationRef, a.Scope.Conversation)
 		}
+		if result.Intent.State == "expired" {
+			// Cancelled ends the credential; expired ends only the intents. The
+			// bus names an expired intent only when it is the conversation's
+			// newest, so an intent stored before this request was sent is over.
+			dropped = st.dropPending(a.Ref)
+			for i, old := range st.Pending {
+				before := run.store.pending(old.Attempt)
+				if sameCandidate(old) && old.Intent != nil &&
+					(*old.Intent == result.Intent.ID || before != nil && sameString(before.Intent, old.Intent)) {
+					st.Pending[i].Intent = nil
+				}
+			}
+			run.client.local.sweepPending(st)
+			return true, nil
+		}
 		dropped = slices.ContainsFunc(st.Pending, func(old pendingEntry) bool {
 			return sameCandidate(old) && sameString(old.Intent, &result.Intent.ID)
 		})
