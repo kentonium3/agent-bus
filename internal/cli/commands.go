@@ -137,7 +137,7 @@ var classes = map[string]string{
 	admin: "hosted.pair controller.compact controller.configure controller.migrate controller.restore controller.run controller.snapshot controller.start controller.stop " +
 		"install.configure install.plan install.apply install.register install.remove install.repair install.status install.verify install.rollback " +
 		"identity.issue identity.revoke identity.list",
-	operator: "controller.status launch.print governance.plan governance.publish project.configure program.configure " +
+	operator: "controller.status launch.print governance.plan governance.publish governance.convert project.configure program.configure " +
 		"seat.configure seat.pause seat.report seat.status seat.start session.stop commitment.pause commitment.resume",
 	everyday: "attach status.line enroll.advance identity.register identity.renew governance.acknowledge governance.inspect governance.status " +
 		"session.join session.refresh session.leave session.status session.remove session.offer session.cancel " +
@@ -224,6 +224,7 @@ var commands = slices.Concat([]command{
 		"",
 	),
 	define("identity.revoke", post, operatorBearer, 200, true, "[agent:A] [registration-key:K]", "agent registration-key"),
+	define("governance.convert", "", noBearer, 0, false, "export-file:F out:G [root:P]", ""),
 	define("governance.plan", post, operatorBearer, 200, false, "export-file:F", ""),
 	define("governance.publish", post, operatorBearer, 200, true, "export-file:F digest:D expected-revision:N", ""),
 	define(

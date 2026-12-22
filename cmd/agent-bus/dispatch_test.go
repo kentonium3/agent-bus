@@ -194,3 +194,94 @@ func TestHostedSeatSnapshotAdapter(t *testing.T) {
 		})
 	}
 }
+
+// Risk: the shipped command is not wired to the real conversion, compares
+// with the wrong root's file, or claims a comparison when the file cannot be
+// read. This runs the command as dispatched, on a scratch root.
+func TestGovernanceConvertDispatch(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("the scratch root needs POSIX owner-only modes")
+	}
+	physical, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(physical, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(physical, "suite")
+	t.Setenv("XDG_CONFIG_HOME", physical)
+	t.Setenv("XDG_STATE_HOME", physical)
+	run := func(want contract.Code, args ...string) map[string]any {
+		t.Helper()
+		var out bytes.Buffer
+		exit := commandMain(append(args, "--json"), nil, &out, io.Discard)
+		var decoded struct {
+			Code contract.Code
+			Data map[string]any
+		}
+		if json.Unmarshal(out.Bytes(), &decoded) != nil || decoded.Code != want || exit != contract.ExitCode(want) {
+			t.Fatalf("%v returned exit %d: %s, want %s", args, exit, out.Bytes(), want)
+		}
+		return decoded.Data
+	}
+	run(contract.CodeOK, "controller", "configure", "--root", root, "--hat", "example", "--origin", "https://bus.example", "--listen", "localhost:8443")
+	export := filepath.Join(physical, "export.json")
+	old := `{"schema_version": 2, "source": {"name": "example-charter-export", "revision": "example-rev-1"}, "project": "example-project",
+  "roles": [{"role": "worker", "limit": 3, "capacity": 2, "needs_approval": false, "instructions": "Example instructions.", "grants": ["send"]}],
+  "expiry": {"session_lease_seconds": 6, "heartbeat_seconds": 2, "retirement_seconds": 12, "observation_interval_seconds": 2,
+    "handover_lease_seconds": 4, "join_intent_seconds": 120, "launch_join_seconds": 4, "stall_not_begun_seconds": 8}}`
+	if err := os.WriteFile(export, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dropped := []any{"/export/expiry", "/export/roles/0/limit", "/export/roles/0/capacity"}
+	convert := func(name string, extra ...string) (map[string]any, string) {
+		t.Helper()
+		out := filepath.Join(physical, name)
+		data := run(contract.CodeOK, append([]string{"governance", "convert", "--export-file", export, "--out", out}, extra...)...)
+		if !reflect.DeepEqual(data["dropped"], dropped) || data["out"] != out {
+			t.Fatalf("%s: data %v", name, data)
+		}
+		return data, out
+	}
+	data, out := convert("plain.json")
+	if data["comparison"] != "unchecked" || !reflect.DeepEqual(data["differs"], []any{}) {
+		t.Fatalf("without a root: %v", data)
+	}
+	var converted map[string]any
+	written, err := os.ReadFile(out)
+	if err != nil || json.Unmarshal(written, &converted) != nil {
+		t.Fatalf("output %s: %v", written, err)
+	}
+	role := converted["roles"].([]any)[0].(map[string]any)
+	if converted["schema_version"] != 3.0 || converted["expiry"] != nil || role["limit"] != nil || role["capacity"] != nil ||
+		role["instructions"] != "Example instructions." || converted["project"] != "example-project" {
+		t.Fatalf("converted export: %s", written)
+	}
+	// The root has no settings file yet, so nothing can be compared.
+	if data, _ = convert("no-file.json", "--root", root); data["comparison"] != "unchecked" {
+		t.Fatalf("root without a settings file: %v", data)
+	}
+	settings := `{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":6,"heartbeat_seconds":2,"retirement_seconds":12,
+"observation_interval_seconds":2,"handover_lease_seconds":4,"join_intent_seconds":120,"launch_join_seconds":4,"stall_not_begun_seconds":9},
+"projects":{"example-project":{"role_limits":{"worker":3},"role_capacity":{"worker":1}}},"program_floors":{}}`
+	path := filepath.Join(root, "admin-settings.json")
+	if err := os.WriteFile(path, []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = convert("checked.json", "--root", root)
+	if want := []any{"/export/expiry/stall_not_begun_seconds", "/export/roles/0/capacity"}; data["comparison"] != "checked" || !reflect.DeepEqual(data["differs"], want) {
+		t.Fatalf("with the settings file: %v, want differs %v", data, want)
+	}
+	if after, err := os.ReadFile(path); err != nil || string(after) != settings {
+		t.Fatalf("the settings file changed: %v", err)
+	}
+	// An invalid file is not compared with.
+	if err := os.WriteFile(path, []byte(`{"schema_version":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ = convert("invalid-file.json", "--root", root); data["comparison"] != "unchecked" || !reflect.DeepEqual(data["differs"], []any{}) {
+		t.Fatalf("invalid settings file: %v", data)
+	}
+	run(contract.CodeStateConflict, "governance", "convert", "--export-file", export, "--out", out)
+}

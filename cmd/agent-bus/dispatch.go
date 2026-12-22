@@ -34,7 +34,15 @@ func controllerDispatch(check install.HostedTargetCheck) entryPoint {
 		install.ControllerRestore(api.Families(), api.Reset),
 		install.ControllerCompact(api.Families()),
 		install.Handlers(),
+		cli.GovernanceConvert(convertExport),
 	))
+}
+
+// convertExport gives the convert command the conversion, which the cli
+// package cannot import.
+func convertExport(export []byte, root string) (cli.ConvertedExport, error) {
+	converted, err := api.ConvertExport(export, root)
+	return cli.ConvertedExport{Export: converted.Export, Dropped: converted.Dropped, Differs: converted.Differs, Checked: converted.Checked}, err
 }
 
 func hostedSeatSnapshot(ctx context.Context, root, _, _ string) ([]install.HostedSeat, error) {

@@ -50,6 +50,7 @@ func TestCommandTable(t *testing.T) {
 		"identity.issue max-registrations expires-in-seconds secret-out",
 		"identity.register registration-secret-file provider model capability",
 		"identity.revoke agent registration-key",
+		"governance.convert export-file out root", // Risk: the converter is local; it must not gain a bearer, a route or a retry key.
 		"governance.plan export-file",
 		"governance.publish export-file digest expected-revision",
 		"project.configure project create approve-intent approve-workspace role",

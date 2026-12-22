@@ -60,6 +60,7 @@ func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, han
 	}
 
 	reply, err := inv.call(ctx, stdin, stderr, clock)
+	reply = inv.exportRepair(reply)
 	return render(stdout, inv.operation, reply, err, inv.json)
 }
 
