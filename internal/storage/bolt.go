@@ -18,16 +18,10 @@ type Bolt struct {
 }
 type boltTx struct{ *bbolt.Tx }
 
-// syncDisabled makes stores opened afterwards skip bbolt's per-commit flush.
-// Only test binaries set it, through the hook below (agent-bus#245).
 var syncDisabled atomic.Bool
 
-// DisableSyncForTests makes every store this process opens afterwards use
-// bbolt NoSync, so commits skip the disk flush. It exists for test binaries
-// whose tests do not assert crash durability; on Windows each flush is a
-// FlushFileBuffers call (agent-bus#245). Production code must never call it:
-// TestSyncHookCallers in this package pins its callers.
-func DisableSyncForTests() {}
+// DisableSyncForTests makes later store opens use bbolt NoSync. Test binaries only; TestSyncHookCallers pins its callers (agent-bus#245).
+func DisableSyncForTests() { syncDisabled.Store(true) }
 
 var _ Engine = (*Bolt)(nil)
 var _ EngineTx = (*boltTx)(nil)
@@ -53,7 +47,7 @@ func openLockedBolt(path string, timeout time.Duration, openFile databaseOpener,
 type databaseOpener = func(string, int, os.FileMode) (*os.File, error)
 
 func openBolt(path string, timeout time.Duration, openFile func(string, int, os.FileMode) (*os.File, error), readOnly bool) (*Bolt, error) {
-	db, err := bbolt.Open(path, 0600, &bbolt.Options{Timeout: timeout, ReadOnly: readOnly, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
+	db, err := bbolt.Open(path, 0600, &bbolt.Options{NoSync: syncDisabled.Load(), Timeout: timeout, ReadOnly: readOnly, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
 		return openFile(name, flags&^os.O_CREATE, mode)
 	}})
 	if errors.Is(err, bbolt.ErrTimeout) {
