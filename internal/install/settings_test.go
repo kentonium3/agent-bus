@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -276,5 +277,48 @@ func TestLongRepairCommandsPointAtDataCommand(t *testing.T) {
 		if err := schema.Validate(doc); err != nil {
 			t.Errorf("%s does not match its schema: %v", name, err)
 		}
+	}
+}
+
+// Risk: the migrate command a refusal prints is itself refused. The migrator
+// takes no path that passes through a symlink, in any component, while start
+// and settings init do. Given a root under a symlinked parent, on an older
+// store, both name the resolved root.
+func TestMigrateCommandNamesARootTheMigratorAccepts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink fixture")
+	}
+	want := func(root string) string { return "agent-bus controller migrate --root " + root }
+	aliased := func(root string) string {
+		t.Helper()
+		alias := filepath.Join(t.TempDir(), "alias")
+		maintenanceOK(t, os.Symlink(filepath.Dir(root), alias))
+		given := filepath.Join(alias, filepath.Base(root))
+		if _, err := platform.VerifiedPath(given); err == nil {
+			t.Fatal("the migrator accepts the aliased spelling: the test premise is gone")
+		}
+		return given
+	}
+
+	root := maintenanceRoot(t, identity.Families(), settingsHat, testOrigin)
+	maintenanceOK(t, os.Remove(adminsettings.Path(root)))
+	editApplyStoreMeta(t, root, func(meta *storage.Meta) { meta.FormatVersion = storage.CurrentFormat - 1 })
+	_, refusal := settingsReply(t, "controller.settings.init", nil, aliased(root))
+	if refusal == nil || refusal.Code != contract.CodeMigrationRequired || refusal.Command != want(root) {
+		t.Errorf("settings init = %+v, want %q", refusal, want(root))
+	}
+	// The spelling the migrator accepts is kept as given.
+	_, refusal = settingsReply(t, "controller.settings.init", nil, root)
+	if refusal == nil || refusal.Command != want(root) {
+		t.Errorf("settings init at the plain root = %+v", refusal)
+	}
+
+	f := newControllerFixture(t, true)
+	editApplyStoreMeta(t, f.bus, func(meta *storage.Meta) { meta.FormatVersion = storage.CurrentFormat - 1 })
+	f.opts["root"] = aliased(f.bus)
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	refusal = assertReleaseRefusal(t, err, contract.CodeMigrationRequired)
+	if refusal.Command != want(f.bus) || len(f.mutations) != 0 {
+		t.Errorf("controller start = %q, want %q; changed %v", refusal.Command, want(f.bus), f.mutations)
 	}
 }

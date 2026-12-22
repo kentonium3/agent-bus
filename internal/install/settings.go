@@ -55,16 +55,14 @@ func endpointHat(root string) (string, error) {
 }
 
 // commandRoot is the root a printed repair command names: the spelling the
-// admin gave, unless the settings and migrate commands would refuse it. The
-// service commands follow a symlink to the root and those do not, so a link
-// is named by the root it resolves to.
+// admin gave, unless the migrate and settings commands would refuse it. Start
+// and settings init follow a symlink in the path and the migrator follows
+// none, so such a spelling is named by the root it resolves to.
 func commandRoot(given, resolved string) string {
-	if abs, err := filepath.Abs(given); err == nil {
-		if _, err := physicalRoot(abs); err == nil {
-			return given
-		}
+	if _, err := platform.VerifiedPath(given); err != nil {
+		return resolved
 	}
-	return resolved
+	return given
 }
 
 // storeFormat refuses a store that is not at the format this binary runs. An
@@ -85,7 +83,7 @@ func storeFormat(ctx context.Context, root, given string) error {
 	if err != nil {
 		return err
 	}
-	return adminsettings.StoreFormat(format, storage.CurrentFormat, given)
+	return adminsettings.StoreFormat(format, storage.CurrentFormat, commandRoot(given, root))
 }
 
 // requireStartSettings refuses a start the controller itself would refuse:
