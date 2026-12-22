@@ -22,6 +22,19 @@ func (x *executor) advance(ctx context.Context, delay time.Duration) error {
 	target := x.clock.now().Add(delay)
 	x.heartbeatMu.Lock()
 	defer x.heartbeatMu.Unlock()
+	// DIAG #320 (do not merge): split catch-up cost between clock moves and heartbeat rounds.
+	var diagRounds int
+	var diagMove, diagBeat, diagMoveMax, diagBeatMax time.Duration
+	diagStart := time.Now()
+	defer func() {
+		if diagRounds >= 50 {
+			fmt.Fprintf(os.Stderr, "DIAG320 vector=%s rounds=%d total=%s move=%s beat=%s other=%s move_avg=%s beat_avg=%s move_max=%s beat_max=%s\n",
+				x.vectorID, diagRounds, time.Since(diagStart).Round(time.Millisecond), diagMove.Round(time.Millisecond), diagBeat.Round(time.Millisecond),
+				(time.Since(diagStart) - diagMove - diagBeat).Round(time.Millisecond),
+				(diagMove / time.Duration(diagRounds)).Round(time.Microsecond), (diagBeat / time.Duration(diagRounds)).Round(time.Microsecond),
+				diagMoveMax.Round(time.Microsecond), diagBeatMax.Round(time.Microsecond))
+		}
+	}()
 	for x.clock.wire == "" || x.serverRunning() {
 		var actor string
 		var due time.Time
@@ -36,13 +49,21 @@ func (x *executor) advance(ctx context.Context, delay time.Duration) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		t0 := time.Now()
 		if err := x.clock.move(due); err != nil {
 			return err
 		}
+		t1 := time.Now()
 		h := x.heartbeats[actor]
 		if err := x.heartbeatRound(ctx, nil, h.args); err != nil {
 			return fmt.Errorf("fixture heartbeat: %w", err)
 		}
+		t2 := time.Now()
+		diagRounds++
+		diagMove += t1.Sub(t0)
+		diagBeat += t2.Sub(t1)
+		diagMoveMax = max(diagMoveMax, t1.Sub(t0))
+		diagBeatMax = max(diagBeatMax, t2.Sub(t1))
 		h.next = x.clock.now().Add(h.every)
 		x.heartbeats[actor] = h
 	}
