@@ -148,6 +148,18 @@ type AlertEvent struct {
 	Commitment       string  `json:"commitment,omitempty"`
 	Project          string  `json:"project,omitempty"`
 	OwnerUnreachable bool    `json:"owner_unreachable,omitempty"`
+	// session_away (D109): the session and its detail, in place of Delivery.
+	Session string    `json:"session,omitempty"`
+	Away    *AwayNote `json:"away,omitempty"`
+}
+
+// AwayNote is the subject of a session_away alert, captured at the lapse.
+type AwayNote struct {
+	Project   string  `json:"project"`
+	Role      string  `json:"role"`
+	Seat      *string `json:"seat"`
+	Since     string  `json:"since"`
+	HeldUntil string  `json:"held_until"`
 }
 type ReadinessView struct {
 	Value      *string `json:"value"`

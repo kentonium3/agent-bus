@@ -54,6 +54,12 @@ type AwayHook interface {
 	SessionBack(tx *storage.Tx, view core.SessionView, at time.Time) error
 }
 
+// AwayNotes is the lead's note of an away episode (session_away). The lead
+// hook implements it (manager). since is the lapse's effective time.
+type AwayNotes interface {
+	OpenAwayNote(tx *storage.Tx, view core.SessionView, episode uint64, since, heldUntil time.Time) error
+}
+
 // AwayHolds is the work side of the away state. The claim holder implements it
 // (messaging). HoldAway runs at a lapse and HoldReturn at an in-place return.
 type AwayHolds interface {
@@ -175,6 +181,15 @@ func (s *Service) lapse(tx *storage.Tx, r *sessionRecord, at time.Time, write bo
 			return err
 		}
 		if err := hook.SessionAway(tx, view, r.AwayEpisode, at); err != nil {
+			return err
+		}
+	}
+	if notes, ok := s.deps.LeadHook.(AwayNotes); ok {
+		view, err := s.sessionView(tx, r)
+		if err != nil {
+			return err
+		}
+		if err := notes.OpenAwayNote(tx, view, r.AwayEpisode, at, held); err != nil {
 			return err
 		}
 	}

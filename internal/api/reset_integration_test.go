@@ -231,8 +231,10 @@ func TestRestoreAcrossSnapshotAndRestart(t *testing.T) {
 	stalled := live.assign(oldLead, oldStalledWorker)
 	live.post("work/begin", "example-stalled-session", restoreFields{"delivery": stalled.Delivery.ID}, nil)
 	live.post("session/leave", "example-stalled-session", restoreFields{}, nil)
-	if alerts := live.alerts(oldLead); len(alerts) != 1 || alerts[0].Delivery != stalled.Delivery.ID {
-		t.Fatal("original stall alert did not reach the old lead")
+	// The lead's arrival first published the note retained for the worker that
+	// lapsed before any lead had joined (D109).
+	if alerts := live.alerts(oldLead); len(alerts) != 2 || alerts[0].Session != rotatedWorker || alerts[1].Delivery != stalled.Delivery.ID {
+		t.Fatal("the retained away note and the original stall alert did not reach the old lead")
 	}
 	terminal := live.assign(oldLead, worker)
 	live.post("work/begin", oldWorker, restoreFields{"delivery": terminal.Delivery.ID}, nil)

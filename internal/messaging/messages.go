@@ -287,6 +287,21 @@ func (s *Service) PublishAlert(tx *storage.Tx, project, to string, event core.Al
 		subject, body = "Commitment abandoned", "A commitment has had no progress past its abandonment limit. Proposal: decide whether to reassign, withdraw or keep it. The bus will not reassign it."
 	case core.RuleLeadAbsent:
 		subject, body = "Lead absent", "The project had no live lead past the lead-absence limit while work was waiting. An operator step was recorded."
+	case "session_away":
+		// Past tense: the note can be read after the session has returned. The
+		// command is rendered for the lead that receives it and sits alone on
+		// the last line (D109).
+		lead, ok, err := s.deps.Members.Session(tx, to)
+		if err != nil || !ok || event.Away == nil {
+			return "", errors.Join(err, errors.New("away note lacks its subject or its recipient"))
+		}
+		seat := "none"
+		if event.Away.Seat != nil {
+			seat = *event.Away.Seat
+		}
+		subject = "Session away"
+		body = fmt.Sprintf("Session %s (%s, seat %s) went away at %s; its claims are held until %s.\nagent-bus session status --project %s --conversation %s --session %s --include-departed",
+			event.Session, event.Away.Role, seat, event.Away.Since, event.Away.HeldUntil, event.Away.Project, lead.ConversationRef, event.Session)
 	default:
 		return "", fmt.Errorf("unsupported alert rule %q", event.Rule)
 	}

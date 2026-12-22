@@ -1912,6 +1912,18 @@
         },
         {
           "harness": {
+            "action": "heartbeat",
+            "args": {
+              "actor": "reviewer",
+              "refresh": true,
+              "readiness": null,
+              "every_seconds": 80
+            }
+          },
+          "note": "The reviewer stays live on an 80 s heartbeat so that only the worker lapses: the lead holds one away note, the worker's."
+        },
+        {
+          "harness": {
             "action": "set_time",
             "args": {
               "into": "t.ag.assign",
@@ -3836,6 +3848,14 @@
             "action": "heartbeat_stop",
             "args": {
               "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
             }
           }
         },
@@ -5856,6 +5876,18 @@
           }
         },
         {
+          "harness": {
+            "action": "heartbeat",
+            "args": {
+              "actor": "reviewer",
+              "refresh": true,
+              "readiness": null,
+              "every_seconds": 80
+            }
+          },
+          "note": "The reviewer stays live on an 80 s heartbeat so that only the worker lapses: the lead holds one away note, the worker's."
+        },
+        {
           "http": {
             "actor": "lead",
             "method": "GET",
@@ -6493,6 +6525,14 @@
             "action": "heartbeat_stop",
             "args": {
               "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
             }
           }
         },
