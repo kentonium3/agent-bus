@@ -319,6 +319,7 @@ Finish lean audit and review-ready rollout hand-in within WP12's contract and ow
 - [ ] No unrelated refactor, new dependency, compatibility reader, host script or ownership overlap.
 - [ ] Hand-in records exact checks, failures, late integration results, limitations and review subject; missing native/manual evidence stays incomplete.
 - [ ] Judgment review is by a distinct model at the author's tier or higher, preferably cross-vendor (Codex for Claude implementation). A cheaper model does not count; if unavailable park and inform the lead.
+- [ ] **Shared candidate test bus (lead grant, 2026-12-22, m-2m080dqva4x00ds7jy234uyu48):** the lean audit may move WP03's duplicated candidate test bus fixture (~127 lines in each of internal/governance/publish_test.go and internal/wake/confirm_test.go) into one new shared test-support file.
 
 ## Risks
 

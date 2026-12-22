@@ -364,6 +364,7 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   4. Codex's epoch race between the reread and the reservation.
   5. jq `ci != false`, and the boot-id refusal moved after checkStart.
   F5's relay and the F9 unknown case are recorded as known test limits. The hosted exemption stays in WP05, stated explicitly in D110. Fable builds; Codex high plus renata review. If round 6 still finds a blocker (a second provider, or a lost or stopped live provider), stop and bring the lead the choices. Anything else becomes a known limitation, and WP04 is approved.
+- WP03 approval accepted (lead ruling, 2026-12-22, m-2m080dqva4x00ds7jy234uyu48). WP03's round 3 went past the two-round review cap without a ruling; it is accepted after the fact, and any further round needs a ruling first. WP12's lean audit is granted a new shared test file to hold the test bus fixture duplicated in internal/governance/publish_test.go and internal/wake/confirm_test.go.
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
