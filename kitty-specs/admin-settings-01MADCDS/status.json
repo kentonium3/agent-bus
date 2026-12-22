@@ -1,7 +1,7 @@
 {
-  "event_count": 128,
-  "last_event_id": "01MAF6R31JRXC1GZETDX4FED25",
-  "materialized_at": "2026-12-22T15:43:30.866233+00:00",
+  "event_count": 130,
+  "last_event_id": "01MAF6R7QZTWQ39XMCW2612CPK",
+  "materialized_at": "2026-12-22T15:43:35.596866+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 5
+    "planned": 4
   },
   "work_packages": {
     "WP01": {
@@ -355,14 +355,23 @@
       }
     },
     "WP10": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MADERT7GCXZ1D573JGEXRM1B",
-      "last_transition_at": "2026-12-21T23:25:14.352862+00:00",
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "in_progress",
+      "last_event_id": "01MAF6R7QZTWQ39XMCW2612CPK",
+      "last_transition_at": "2026-12-22T15:43:35.596866+00:00",
+      "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T15:15:03Z – lab-worker-g – Must turn green here (red since WP09, 9ee666d3): TestOnlineSnapshot in internal/api, and in slice 5 snap-ok, snap-repeat, rs-unsafe-mode, rs-manifest-missing, -invalid, -generation, -last-sequence, -hat, -origin and -format, rs-snapshot-hash, rs-confirmation, rs-operator-after-restore, rs-old-bearers, rs-revocation-kept, rs-open-work-stalled, rs-old-attempt, rs-retired-hash-after-restore, rs-epoch-monotonic, -fallback and -overflow. All stop at POST /v1/controller/snapshot, because the manifest schema requires admin_settings from format 7. If an rs-* vector then fails later in the restore, name WP11 as its owner."
-      ]
+      ],
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 2326562,
+      "shell_pid_created_at": "1797954191.0"
     },
     "WP11": {
       "actor": "finalize-tasks",
