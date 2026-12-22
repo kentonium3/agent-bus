@@ -344,6 +344,7 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - `entry-format-six` is parked again, "Expected red until WP05". WP02's test reads the binding through public seat.status; WP05 serves the three members and turns the vector on.
   - The pin allowance also covers future-format fixture inputs (current+1) and the generation operands that follow from the extra step, with their dependent expectations. The reviewer checks each such edit.
   - `st-newer-format-3`'s note cites D110.
+- Drift from main (lead ruling, 2026-12-22, m-sxhfu5cx3g8tzvd11ifw2havjq). be47e16e already conflicts with main (59923114) in 17 files. When mission B lands on main, the orchestrator merges main into `feat/seat-entry-point` straight away, as one reviewed merge like 36c026a8. It also does one at any natural pause before then if main gets another big merge (the waits mission is next). It tells the lead each time.
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
