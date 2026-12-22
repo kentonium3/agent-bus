@@ -394,7 +394,7 @@
     },
     "WP11": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -412,6 +412,7 @@
         "- 2026-12-22T17:56:32Z – lab-worker-g – shell_pid=4061450 – Lead's ruling (bus m-13if3qm5sui420eeibojrzyu5s), 2026-12-22. 1. WP11 may change the restore text in slice 5 surfaces.md, listed in D112. 2. install rollback during an unfinished restore is accepted as a known limitation, with no new slice 6 refusal. D112's known limits and the PR's known-limitations section must tell an operator that finishing an interrupted restore after a rollback replaces the rolled-back store, and that the replaced store is kept as a backup, with its path pattern."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP11-restore-with-durable-record/review-cycle-1.md",
         "reference": "review-cycle://admin-settings-01MADCDS/WP11-restore-with-durable-record/review-cycle-1.md",
@@ -419,16 +420,16 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 4061450,
-      "shell_pid_created_at": "1797962124.32",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T054": "done",
-        "T055": "done",
-        "T056": "done",
-        "T057": "done",
-        "T058": "done",
-        "T059": "done",
-        "T060": "done"
+        "T054": "planned",
+        "T055": "planned",
+        "T056": "planned",
+        "T057": "planned",
+        "T058": "planned",
+        "T059": "planned",
+        "T060": "planned"
       }
     },
     "WP12": {
