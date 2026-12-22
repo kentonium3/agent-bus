@@ -24,6 +24,24 @@ func (c *Client) replay(
 	rotating sessionEntry,
 	attach ...bool,
 ) (Reply, error) {
+	return c.replayThen(ctx, ref, expected, discard, stderr, rotating, nil, attach...)
+}
+
+// errAttemptGone is replayThen's report, to a caller that passed a step, that
+// the attempt was gone when it was read under its lock. Nothing else returns it.
+var errAttemptGone = errors.New("attempt is gone")
+
+// then runs on the replay's final reply, before the attempt lock is released.
+func (c *Client) replayThen(
+	ctx context.Context,
+	ref string,
+	expected command,
+	discard bool,
+	stderr io.Writer,
+	rotating sessionEntry,
+	then func(Reply) error,
+	attach ...bool,
+) (Reply, error) {
 	if !attemptRef.Pattern.MatchString(ref) {
 		return Reply{}, usage(expected)
 	}
@@ -61,6 +79,9 @@ func (c *Client) replay(
 			return Reply{}, contract.Refuse(contract.CodeRecordCorrupt)
 		}
 	}
+	if then != nil && errors.Is(err, os.ErrNotExist) {
+		return Reply{}, errAttemptGone
+	}
 	if errors.Is(err, os.ErrNotExist) || err == nil && expected.operation != "" && a.Operation != expected.operation {
 		return Reply{}, usage(expected)
 	}
@@ -82,7 +103,17 @@ func (c *Client) replay(
 			Options: map[string]string{"attempt": ref}, Stderr: stderr})
 	}
 
+	// Confirm the record on disk before it is sent again (AD-3).
+	if err := c.local.confirmAttempt(ref); err != nil {
+		return Reply{}, err
+	}
 	cmd, _ := commandFor(a.Operation)
+	if a.Local.Output != nil {
+		// The folder can have changed since the attempt was recorded.
+		if refusal, _ := errors.AsType[*contract.Refusal](c.local.checkSecretOutput(*a.Local.Output, true)); refusal != nil {
+			return withAttempt(localReply(a.Operation, refusal), cmd, ref, false), nil
+		}
+	}
 	conversation := ""
 	if a.Scope.Conversation != nil {
 		conversation = *a.Scope.Conversation
@@ -156,7 +187,11 @@ func (c *Client) replay(
 			}
 		}
 	}
-	return run.finish(reply, sent, true)
+	reply, err = run.finish(reply, sent, true)
+	if err == nil && then != nil {
+		err = then(reply)
+	}
+	return reply, err
 }
 
 func (run *writeRun) verifyAttachIntent(ctx context.Context, reply Reply) Reply {

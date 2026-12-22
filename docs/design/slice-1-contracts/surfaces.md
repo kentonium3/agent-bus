@@ -969,7 +969,7 @@ Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, f
 
 0. **Scope check (F-05).** Read `ReadConversation(C)`. If `--project` or `--role` is given and differs from the session's scope or from a pending entry's scope (a scoped intent), refuse with `state_conflict`. `next_step.command` is `agent-bus enroll advance --conversation C` without the scope flags. Nothing is sent. A pending unscoped (menu) entry matches any requested scope.
 1. **Session present:** no join write. Read `wake.status --conversation C` and return `channel` or `ready`.
-2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. Only a first-join acknowledgement qualifies (D111). One that belongs to an earlier session is skipped before the newest is chosen, and is left for the operator: its journal scope names a session, it has a continuity predecessor file (one that can't be read counts), or the pending join candidate for its intent replaces a session. One with no candidate left for its intent is skipped too. If one exists, replay it with `ReplayAttempt` before sending any join or new acknowledgement. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, the replay settles the attempt, as in the attempt row "Re-run with `--attempt` and the server returns `ok`" of [`state-machines.md`](../state-machines.md); go to step 1. A definite refusal settles the attempt, unless it has gained one of those marks since it was chosen, and the run continues at step 3.
+2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. Only a first-join acknowledgement qualifies (D111). One that belongs to an earlier session is skipped before the newest is chosen, and is left for the operator: its journal scope names a session, it has a continuity predecessor file (one that can't be read counts), or the pending join candidate for its intent replaces a session. One with no candidate left for its intent is skipped too. If one exists, replay it with `ReplayAttempt` before sending any join or new acknowledgement. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, the replay settles the attempt, as in the attempt row "Re-run with `--attempt` and the server returns `ok`" of [`state-machines.md`](../state-machines.md); go to step 1. Only a `choice_required` or `state_conflict` refusal settles the attempt (D114): the server's handler sends these after it found no saved receipt, so the original request minted no session (it may have committed a `choice_required`). The attempt is kept if it has gained one of those marks since it was chosen. Either way the run continues at step 3. Every other reply to the replay that isn't `ok` keeps the attempt, ends the run with that reply and sends no join. For `busy`, `interrupted` and `outcome_unknown`, `next_step.command` is the same `enroll advance` command; any other such reply, including `bus_unreachable` and `internal_error`, carries the replay's `--attempt` command. A code this client doesn't know is reported as `outcome_unknown`, and the attempt is kept. Only a check that fails before the replay is dispatched, for example `credential_missing`, carries its own command, if any; it keeps the attempt too. The attempt lock is held from the replay until the attempt is settled, so no other process replays it in between. A settlement that fails ends the run with that caller's error, even if the record was already unlinked. A caller that waited for that lock and finds that another caller has settled the attempt sends nothing: it stops with `busy`, and `next_step.command` is the same `enroll advance` command. One case stays open. The server can still run the original request after the client has gone, so a session minted after such a refusal is lost (agent-bus#272).
 3. **No pending entry:** send the **unscoped** first join `EnrollJoin(C, nil, "")`. This is the same request attach's first join sends. It is never scoped, even when `--project` and `--role` are both given (F-04). Under the bearer-store lock, `prepareSecret` reuses an existing unscoped entry's prospective bearer for `C`. So whichever of attach and `enroll advance` prepares second carries the same bearer hash, and the server returns the existing pending menu intent for that hash.
 4. **Pending entry and its intent:** send the pinned read. **Pending entry with no intent** (lost reply): re-send `EnrollJoin` with the entry's scope, which reuses its bearer.
 5. Loop while the boundary is automatic (at most 5 requests per run):
@@ -1090,8 +1090,13 @@ attempt as `session join --attempt` does: try the retained request and retry
 key with the stored session bearer, then retry once with the base bearer if
 the first replay answers `unauthenticated`. The base-bearer replay can return
 the saved `joined` result for the same session. On a verified `joined` result,
-promote the pending bearer, settle the rotation attempt, and proceed with the
-triggering command using the promoted bearer. If there is no matching
+promote the pending bearer and settle the rotation attempt. A triggering
+command that isn't a join then proceeds with the promoted bearer. A
+triggering join isn't sent again: it returns the older rotation's receipt
+unchanged and discards its own attempt, which the bus refused. It returns the
+receipt even if that clean-up fails. If its own record couldn't be marked
+`discarded`, one line on stderr gives the command `agent-bus session join
+--attempt <attempt> --discard`. If there is no matching
 pending entry or its replay is refused, a non-join command returns the
 original `unauthenticated` and keeps the stored entry. An explicit join
 can remove the stale entry and rejoin with the base bearer. Attach exits 2.
@@ -1933,7 +1938,10 @@ bearer store as a **pending** entry keyed by the attempt reference, with its
 `replaces_session`. A continuity rejoin sets `replaces_session` to the old
 session id. A first join and a secret of another kind set it to null. The CLI
 publishes the entry and attempt record together. `--attempt` reuses the entry,
-so a lost first reply leaves the secret available for recovery. On a verified
+so a lost first reply leaves the secret available for recovery. A credential,
+a secret file or a recovery proof counts as saved only when it is confirmed on
+disk. A recovery confirms what an earlier attempt left in place before it
+settles. On a verified
 result the CLI promotes `registration` to the file named by
 `local.secret_out` and `base` to the store's base entry. A verified join
 records the returned intent id and scope on its pending `session` entry.
@@ -1944,8 +1952,12 @@ pending entry for the conversation, including an unscoped menu entry
 superseded by its scoped choice. On a `joined` result that carries a session
 (a continuity rejoin), the CLI replaces the conversation's stored session
 bearer in one publication.
-A later join of the same conversation and scope reuses its pending secret.
-`--discard` also removes the attempt's pending entry. A rejoin whose reply was
+A later join of the same conversation and scope reuses its pending secret,
+except one that is already the conversation's stored session credential: the
+bus would refuse it, so the join sends a new one.
+`--discard` also removes the attempt's pending entry, unless the entry carries
+a join intent and is the only place its credential is kept (the discard rule
+under Attempts). A rejoin whose reply was
 lost uses the bearer sequence under [Sessions](#sessions) on `--attempt`.
 `session join --launch-id L` sends `launch_id` without `launch_proof`, so
 the server's `unsupported` refusal ([Join flow](#join-flow)) reaches the
@@ -1988,6 +2000,13 @@ base, operator and registration commands). It also keeps `local`, with
 `registration_secret_sha256` set to null when unused. The digest records the
 registration-secret file's content at the first send.
 
+**One command works on an attempt at a time.** An ordinary keyed write holds
+a lock on its attempt from before the record is visible until the command
+ends. Another `--attempt` for the same reference waits. Seat and hosted
+commands keep their own locking rules. `--attempt` confirms the saved record
+on disk before it sends. If it can't, the result is `unsafe_location` with
+`data.role` `attempts`, and nothing is sent.
+
 The first durable state is `recorded`. The CLI republishes it as `sent` after
 writing the last request byte. A crash between these publications can leave
 `recorded` even when the server received the request (OI-20). Either state
@@ -2005,6 +2024,17 @@ An explicit discard can remove a retained attempt locally.
 | Any byte written, then the reply was lost, cut short, timed out (Connection, client response deadline), redirected, over 4194304 bytes, not a valid envelope, or a 4xx/5xx without one; also a partial write or an interruption after writing began | `outcome_unknown` (exit 3) with `attempt` and that command; `data` null, except `session remove` (below) | kept, `unknown` |
 | Interrupted (SIGINT or SIGTERM) before any byte was written | `interrupted` (exit 2) | removed |
 | Could not connect, before any byte was sent | `bus_unreachable` (exit 3) | removed |
+
+A reply offers an attempt only while its record exists and isn't
+`discarded`. If a finished command's record can't be deleted, the result is
+`outcome_unknown` with the attempt. If the result is saved, the record is gone
+and only clean-up failed, the command returns its own result with no attempt.
+A later save drops a pending entry that is due for clean-up, once the
+attempts folder confirms either the deletion of its record or its `discarded`
+marker. An entry that a waiting join needs stays. A client state folder on an
+unreliable network share isn't supported: on Windows, if the share drops out
+while the record is read and is back for the folder check, a record that
+still exists can count as deleted.
 
 `<command> --attempt A` resends the retained intent with the retained key; it
 takes no other option except `--json` and `--discard` (another option, or an
@@ -2025,7 +2055,12 @@ independently.
 confirmation candidate described in the wake channel section, using the
 retained `local.channel_nonce` when present, as on the first successful run. The nonce never goes to stdout or stderr
 (R-10, R-20). An `ok` issuance promotes the pending registration secret to
-`local.secret_out`. A registration replay re-reads
+`local.secret_out`. An issuance replay first checks that path again. If it
+now resolves into the client's config or state folder, return the
+`unsafe_location` refusal for the `--secret-out` file (below) with `attempt` and the
+command `agent-bus identity issue --attempt <attempt>`, retain the attempt
+unchanged, and send nothing. The attempt can still be discarded. A
+registration replay re-reads
 `local.registration_secret_file` and authenticates with it. If the file is
 missing or its SHA-256 differs from `local.registration_secret_sha256`,
 return `credential_missing` (exit 2), retain the attempt, and send nothing
@@ -2035,9 +2070,31 @@ return `credential_missing` (exit 2), retain the attempt, and send nothing
 settles the attempt. Any other result keeps it (`pending_reconciliation`):
 the envelope gets `attempt` and command `agent-bus <command path> --attempt
 <attempt>`, with the code's catalogue text unchanged. The membership-binding
-refusal above is the one exception: its command is null. `--attempt A --discard`
-removes the record and returns `ok` with `data` `{"attempt": A, "effects":
-[{"kind": "attempt", "target": A, "result": "applied"}]}`; nothing is sent.
+refusal above is the one exception: its command is null.
+
+**Discard.** `--attempt A --discard` gives up the attempt and returns `ok`
+with `data` `{"attempt": A, "effects": [{"kind": "attempt", "target": A,
+"result": "applied"}]}`; nothing is sent. It works in this order:
+
+1. Confirm the bearer store on disk.
+2. Save the record as `discarded`.
+3. Remove the attempt's pending entry. The entry stays if it carries a join
+   intent and is the only place its credential is kept, because that join is
+   still waiting. Another place is a second pending entry with an intent and
+   the same credential, or the conversation's stored session.
+4. Delete the record.
+
+If a step fails, the discard doesn't return `ok`, and the same command can be
+run again. If the record is deleted and only the confirmation of that fails,
+the result is still `ok`: a record that reappears is already `discarded`. A
+record in that state is never sent. `--attempt` on it finishes the clean-up
+and answers as for an unknown reference.
+
+**A discard can give up a credential.** If the bus already accepted the
+request and the reply was lost, a discard can give up the only copy of the new
+credential. The help of each command that creates a credential says so:
+`identity issue`, `identity register`, `identity renew`, `session join` and
+`governance acknowledge`.
 
 **Retry-key files.** `--retry-key-file F` reads the key from F, which must be
 a regular file of mode 0600 owned by the caller (else `unsafe_location`,
@@ -2074,6 +2131,36 @@ response deadline is `bus_unreachable` (3).
 rule (`attempts`). `install configure` creates a missing wake-config parent
 with owner-only access. `install configure` defaults `provider_program` to
 `claude`. A bare program name is looked up on `PATH` when used.
+
+**The `--secret-out` file.** `identity issue --secret-out F` refuses an `F`
+inside the client's config or state folder. It checks both the path as given
+and the path with links resolved, and it compares folders by identity, so
+letter case doesn't matter for a client folder that exists. A folder above
+`F` that can't be inspected also causes a refusal. Three limits are accepted.
+A Windows junction or a Linux bind mount that points to a subfolder of a
+client folder isn't detected. A path that starts inside a client folder is
+refused even if a link there leads outside. When a client folder doesn't
+exist yet, it is compared by path, so the check before the first send misses
+an `F` whose folder is a dangling link to it or names it in another letter
+case. The check before the write then refuses. The bus may already have
+accepted the issuance, so the result is `outcome_unknown` with the attempt
+kept, the client keeps the secret, and no client file is overwritten. The
+refusal is `unsafe_location` (exit 2) with
+`data` `{"role": "output_file", "path": F, "reason": "client_directory",
+"choices": [...]}`. Before the first send, the choice is to use a file outside
+the client's config and state folders. On `--attempt` the choices are to
+repair the folder link and run the attempt again, or to discard the attempt
+and issue a new secret to a file outside the client's config and state
+folders. Each choice has a null command and approver `operator`. `path` is
+left out when it is longer than 4096 characters.
+
+The check runs before anything is sent. When it refuses then, nothing is
+sent. On the first run no attempt is recorded. On `--attempt` the attempt is
+kept (local inputs on replay, above). The check runs again just before the
+secret file is written. If it fails then, the bus may already have accepted
+the issuance, so the result is `outcome_unknown` with the attempt kept, as
+for any secret that can't be saved. Before sending, an `F` that fails the
+owner-only check is also `unsafe_location` with `data.role` `output_file`.
 
 Every CLI or attach process on the OS account takes an exclusive OS file
 lock on the stable sibling file `bearers.json.lock` for every read-modify-write
