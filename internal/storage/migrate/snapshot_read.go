@@ -56,8 +56,9 @@ func ReadManifest(dir, name string) (Manifest, error) {
 
 // ReadSnapshot is ReadManifest and, from SettingsFormat on, the settings
 // bytes, verified against the manifest's digest and size (ErrSnapshotSettings
-// if absent or changed). Below SettingsFormat the bytes are nil. The caller
-// still checks its copy of the database against the manifest's sha256.
+// if absent or changed). Below SettingsFormat the bytes are nil. It does NOT
+// hash the database, so a changed database is not detected here: the caller
+// must check the bytes it copies against the manifest's sha256.
 func ReadSnapshot(dir, name string) (Manifest, []byte, error) {
 	return readSnapshot(dir, name, true)
 }
