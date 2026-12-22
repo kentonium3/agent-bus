@@ -351,6 +351,19 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - finding 3: the ci.yml vector-index pin, with the slice-4 count derived from the index if that is a small change, otherwise 91.
   Each high fix (1, 2, 4) gets a test that fails first, and 4 is proven on macOS CI. Fable 5.2 builds; Codex high plus reviewer-renata on Opus 5.5 review. One build and one review, with no sixth round without a ruling. D110 records it. WP05 cannot start until WP04 is approved again (spec-kitty dependencies_not_satisfied).
 - WP03 attach repo pointers (lead ruling, 2026-12-22, m-7y1bo30md1l92nf9l2kjeh1ksy). The join result's `role_policy` had no `repos`, and slice 4a freezes join-result shapes, so T014 could not render pointers. WP03 gets a one-time contract amendment, recorded in D110: `role_policy` gains optional `repos` (export-v2 item shape), and join serves it. That covers common.schema.json and its mirrors, pins, the embedded schema map, core.PolicyView, presentedPolicy in join.go, EffectivePolicy, and joinResult in supervisor.go. Repos stay out of the acknowledgement fields, with a test that a repos-only change leaves the acknowledgement digest unchanged. Also granted: the parkedIDs edit in active_ids_test.go and the slice-4a parked list (to turn on entry-attach-pointers), and the slice-4 contract-tests.md row for entry-policy-repos. WP03 leaves ci.yml unchanged; WP04 round 5's derived count covers it. The reviewer checks the amendment against this list.
+- WP03 and WP04 round-5 rulings (lead ruling, 2026-12-22, m-yqiipxlhdx20lrcjo37b47t4uf):
+  - WP03's builder reverted ci.yml with a file-level `git checkout`, with the intended outcome. Accepted; noted in the review record.
+  - WP03's join-serving assertion in `internal/membership/acknowledge_test.go` is kept as a granted out-of-list file and recorded in D110. It was written after the implementation, so it is not a red-first test.
+  - WP04 F1's hosted exemption is temporary. WP05's definition of done removes it, with a failing-first test.
+  - WP04 at +901 against 744 is recorded in D110 for WP12's lean audit. Clear duplication a reviewer finds is trimmed in round 5.
+  - F4: if an old-format macOS journal could stop or duplicate a live provider, that blocks WP04. One extra harmless resume or refusal is a known limit.
+- WP04 round 6, the last (lead ruling, 2026-12-22, m-bo2s4oqoeieattyi60b6lqgxkp). Both round-5 reviewers (Codex high and reviewer-renata on Opus) asked for changes. Round 6 scope:
+  1. F4 upgrade: compare boot ids only when the recorded one is in the current format. A failing-first test uses a substituted readBootID to feed an old-format id against a live provider and asserts no second start. A native macOS regression is added only if cheap.
+  2. The unknown-history refusal applies only to vacant, unheld seats.
+  3. The residual F2 replay gaps: dispatched but unsettled, and an unreadable proof.
+  4. Codex's epoch race between the reread and the reservation.
+  5. jq `ci != false`, and the boot-id refusal moved after checkStart.
+  F5's relay and the F9 unknown case are recorded as known test limits. The hosted exemption stays in WP05, stated explicitly in D110. Fable builds; Codex high plus renata review. If round 6 still finds a blocker (a second provider, or a lost or stopped live provider), stop and bring the lead the choices. Anything else becomes a known limitation, and WP04 is approved.
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
