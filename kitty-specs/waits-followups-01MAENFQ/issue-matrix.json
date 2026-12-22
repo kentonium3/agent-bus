@@ -13,15 +13,15 @@
       "wp": null
     },
     "#295": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Context only: a separate spec question for Kent; this mission owes #295 no work.",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "title": "Per-subject hold cap (spec question)",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#301": {
