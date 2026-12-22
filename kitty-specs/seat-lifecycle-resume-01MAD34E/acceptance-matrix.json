@@ -56,13 +56,15 @@
     },
     {
       "criterion_id": "FR-006",
-      "description": "Verify FR-006 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "Under amendments A-1, A-2 and A-6, an eligible rule-retired session resumes through the inclusive seven-day boundary if its place is free, and otherwise receives the exact fresh-enrolment command.",
+      "proof_type": "code_review",
+      "evidence": "join-resume-retired-window, join-resume-retired-past-window, join-resume-slot-taken and join-resume-conversation-taken passed in run1/vectorgate-slice1.txt:211\u2013214. TestResumeDecisionOrder covers the exact boundary in the passing membership package at run1/go-test-full.txt:36. Implementation: internal/membership/windows.go:16, internal/membership/resume.go:51,68 and internal/cli/grammar.go:67.",
+      "pass_fail": "deferred",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:58:57.729039+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. The same-ID resume and refusal decisions pass, including six recorded repetitions of the ordinary past-window case. For a valid conversation named --seat, the past-window command emits `--conversation --seat`, which the CLI rejects as a missing conversation value.",
+      "deferral_reason": "Option-like conversation references: enrolment, leave and away-note status commands still render the space form (only expiry join uses --conversation=<C>). Fixed in the post-merge fix pass before the PR; the post-merge xhigh review re-verifies this FR.",
+      "deferral_follow_up": "lead ruling m-cxi9m3pa8gvpsj6izrggy80gnk: fixed in the post-merge fix pass before the PR"
     },
     {
       "criterion_id": "FR-007",
