@@ -68,7 +68,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: 19067ef9 (Fable 5.2 build; checks and gates at baseline, entry-format-six green)",
-        "Round 1 fixes: af21c579"
+        "Round 1 fixes: af21c579",
+        "Codex gpt-6.2-astra high round 2 APPROVE (af21c579); D110 note applied in be47e16e; size 151/144 (+7) recorded in D110. Record: /tmp/claude-1000/s/471098141615/scratchpad/c-wp02-review2-record.md"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
