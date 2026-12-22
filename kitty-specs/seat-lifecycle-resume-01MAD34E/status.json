@@ -136,7 +136,7 @@
     },
     "WP04": {
       "actor": "codex",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -148,9 +148,11 @@
       "notes": [
         "- 2026-12-22T05:29:02Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=4054061 – Implemented 96c48cc9 (55 paths). Slice 1: 347 passed / 51 marked failures (was 338/60); slice 5: 78/1 (ret-protected, WP09 command step). Orchestrator rulings: nine newly red vectors marked WP08 (join from away) or WP05 accepted, since a short lapse now gives away; log-rule-applied frozen edit accepted and recorded on D109; ret-protected traced to a vector defect (72 h jump aged the left worker's unstored receipt past the 24 h replay_receipt rule) and fixed narrowly (out-of-map WP02 vector). Interim: until WP08 a base-bearer join on an away holder's conversation returns 200. Caps: contract 1416, membership 5826, api 2222.",
         "Ready: 96c48cc9",
-        "- 2026-12-22T05:35:07Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=4054061 – Out-of-map paths in 96c48cc9, with reasons. Signature change of Authorize/admission: api/helpers_test.go, gate_registration_test.go, notice_episodes_test.go, install/restore_test.go. Fixtures that now cross the away hold: membership join, continuity_stale, standing, acknowledge, pinned_read tests; api continuity_acceptance, hosted_admission, reset_integration, seat_lifecycle, wake_self_lease, clock_contract tests. Restart test (T020): api/run_test.go, because manager tests use fake rule sources. Strict delayed-readiness test (WP02 allowance removed): contracttest/run/terminal_test.go. Caps, markers and pins: buildgate/gates_test.go, the four contract-tests.md, slice4b-contract-pins.txt, freeze-rows.txt, frozen-superseded-d109.txt. Frozen vector log-rule-applied: slice-5 logs.json and gates frozen_fields_test.go. ret-protected vector defect: slice-5 retention.json. D109 sentence: slice-1 freeze.md. Process: the orchestrator (Claude Opus 5.5) committed; Fable 5.2 wrote all the code."
+        "- 2026-12-22T05:35:07Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=4054061 – Out-of-map paths in 96c48cc9, with reasons. Signature change of Authorize/admission: api/helpers_test.go, gate_registration_test.go, notice_episodes_test.go, install/restore_test.go. Fixtures that now cross the away hold: membership join, continuity_stale, standing, acknowledge, pinned_read tests; api continuity_acceptance, hosted_admission, reset_integration, seat_lifecycle, wake_self_lease, clock_contract tests. Restart test (T020): api/run_test.go, because manager tests use fake rule sources. Strict delayed-readiness test (WP02 allowance removed): contracttest/run/terminal_test.go. Caps, markers and pins: buildgate/gates_test.go, the four contract-tests.md, slice4b-contract-pins.txt, freeze-rows.txt, frozen-superseded-d109.txt. Frozen vector log-rule-applied: slice-5 logs.json and gates frozen_fields_test.go. ret-protected vector defect: slice-5 retention.json. D109 sentence: slice-1 freeze.md. Process: the orchestrator (Claude Opus 5.5) committed; Fable 5.2 wrote all the code.",
+        "Round 1: Codex gpt-6.2-astra (high) REJECT, 3 blockers plus 1 should-fix; reviewer-renata on Claude Opus 5.5 APPROVE with 2 should-fix and 4 notes. Orchestrator takes the three Codex blockers."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP04-admission-and-hold/review-cycle-1.md",
         "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP04-admission-and-hold/review-cycle-1.md",
@@ -158,15 +160,15 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 4054061,
-      "shell_pid_created_at": "1797911354.17",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done",
-        "T021": "done"
+        "T016": "planned",
+        "T017": "planned",
+        "T018": "planned",
+        "T019": "planned",
+        "T020": "planned",
+        "T021": "planned"
       }
     },
     "WP05": {
