@@ -222,7 +222,8 @@
       "last_transition_at": "2026-12-22T23:47:58.777936+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "d4437a47 (Fable 5.2), slice-1 cut; grants m-fcgvgnb88rfkay1mje9o59vgmo, m-m3br9y6gz8wz476di5i4ptf4v6"
+        "d4437a47 (Fable 5.2), slice-1 cut; grants m-fcgvgnb88rfkay1mje9o59vgmo, m-m3br9y6gz8wz476di5i4ptf4v6",
+        "Round 2 c619dc3a (Fable 5.2): six fixes plus terminal-only (m-19azrydssr8ybp7rklgrt1gjw4)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
