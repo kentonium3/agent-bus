@@ -1,7 +1,7 @@
 {
-  "event_count": 142,
-  "last_event_id": "01MAFE9WF240YCJXG52MYRFQ0P",
-  "materialized_at": "2026-12-22T17:55:33.986141+00:00",
+  "event_count": 145,
+  "last_event_id": "01MAFEH6925Q9BN1RED3RQY5D7",
+  "materialized_at": "2026-12-22T17:59:33.295307+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
-    "in_review": 1,
+    "in_progress": 1,
+    "in_review": 0,
     "planned": 3
   },
   "work_packages": {
@@ -393,35 +393,43 @@
       }
     },
     "WP11": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
+      "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01MAFE9WF240YCJXG52MYRFQ0P",
-      "last_transition_at": "2026-12-22T17:55:33.986141+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAFEH6925Q9BN1RED3RQY5D7",
+      "last_transition_at": "2026-12-22T17:59:33.295307+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T09:37:47Z – lab-worker-g – From WP03's review: the schemas require only that a pending-restore refusal carries a repair command. This package's vectors pin the exact text: controller restore with --root and the snapshot name, shell-quoted, and the data.command fallback when it exceeds 300 characters. The restore success schema can't require backup when a live store existed, so a behaviour test covers that.",
         "- 2026-12-22T15:15:05Z – lab-worker-g – From WP09: ExtractSettings, PublishSettings, applyFormat7 (through Steps()), SupersededSettings and SettingsFormat can be called separately, for migrating a staged copy of a pre-cutover snapshot. Some rs-* vectors that WP10 unblocks may show later failures that belong here.",
         "- 2026-12-22T16:20:31Z – lab-worker-g – Codex budget ruling from Kent, relayed by the lead (bus m-v92oj95zakxu3ahyq8zoxvl9e8), 2026-12-22, for new dispatches until Thursday's reset. Work package and fix-round reviews: medium, not high. Post-merge review of the whole diff: high, not xhigh; earlier notes that say xhigh are replaced by this. No Codex for doc-only checks, test-only rounds, or confirming one small fix: reviewer-renata on Sonnet 5.5, recorded as the budget fallback. Give Codex the diff and the exact files. One round per dispatch. Record the effort used.",
         "- 2026-12-22T16:21:07Z – lab-worker-g – From WP10's review. migrate.ReadSnapshot verifies the settings file but not the database, and restore.go:60 still uses ReadManifest. In this package, staging must be one step that copies the opened database, hashes it as it is copied, compares it with the manifest, verifies the settings bytes, and succeeds only when both match. Test a changed database with intact settings, and a missing settings file. A snapshot of a stopped store can hold a settings edit that was never loaded; that is allowed.",
-        "Implemented by Claude Fable 5.2 at 5191fd40. The agent reports 40 packages, vet for three systems, contract validate and hygiene passing; slice 5: 77 pass and 4 fail for other packages' reasons; slice 6: 56 pass; slice 1: 330 pass, 75 fail, as at the start. The restore code was written before its tests; the failing run against the old code was recorded afterwards. Open: slice 5 surfaces.md describes the old rerun, and install rollback does not check for a pending restore."
+        "Implemented by Claude Fable 5.2 at 5191fd40. The agent reports 40 packages, vet for three systems, contract validate and hygiene passing; slice 5: 77 pass and 4 fail for other packages' reasons; slice 6: 56 pass; slice 1: 330 pass, 75 fail, as at the start. The restore code was written before its tests; the failing run against the old code was recorded afterwards. Open: slice 5 surfaces.md describes the old rerun, and install rollback does not check for a pending restore.",
+        "- 2026-12-22T17:56:32Z – lab-worker-g – shell_pid=4061450 – Lead's ruling (bus m-13if3qm5sui420eeibojrzyu5s), 2026-12-22. 1. WP11 may change the restore text in slice 5 surfaces.md, listed in D112. 2. install rollback during an unfinished restore is accepted as a known limitation, with no new slice 6 refusal. D112's known limits and the PR's known-limitations section must tell an operator that finishing an interrupted restore after a rollback replaces the rolled-back store, and that the replaced store is kept as a backup, with its path pattern."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "reviewer",
-      "shell_pid": 4061450,
-      "shell_pid_created_at": "1797962124.32",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP11-restore-with-durable-record/review-cycle-1.md",
+        "reference": "review-cycle://admin-settings-01MADCDS/WP11-restore-with-durable-record/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "changes_requested"
+      },
+      "role": "implementer",
+      "shell_pid": 4122210,
+      "shell_pid_created_at": "1797962364.94",
       "subtasks": {
-        "T054": "done",
-        "T055": "done",
-        "T056": "done",
-        "T057": "done",
-        "T058": "done",
-        "T059": "done",
-        "T060": "done"
+        "T054": "planned",
+        "T055": "planned",
+        "T056": "planned",
+        "T057": "planned",
+        "T058": "planned",
+        "T059": "planned",
+        "T060": "planned"
       }
     },
     "WP12": {
@@ -454,7 +462,8 @@
         "- 2026-12-22T16:20:33Z – lab-worker-g – Codex budget ruling from Kent, relayed by the lead (bus m-v92oj95zakxu3ahyq8zoxvl9e8), 2026-12-22, for new dispatches until Thursday's reset. Work package and fix-round reviews: medium, not high. Post-merge review of the whole diff: high, not xhigh; earlier notes that say xhigh are replaced by this. No Codex for doc-only checks, test-only rounds, or confirming one small fix: reviewer-renata on Sonnet 5.5, recorded as the budget fallback. Give Codex the diff and the exact files. One round per dispatch. Record the effort used.",
         "- 2026-12-22T16:34:41Z – lab-worker-g – Windows, from WP10's round 2 review. A file created with os.WriteFile has no protected access list on Windows, so an owner-only check refuses it. WP10's own test is being fixed. Not yet judged, in tests of approved packages that create a settings file this way: internal/adminsettings/settings_test.go (about 333, 370), internal/storage/migrate/settings_test.go and step7_test.go, internal/contracttest/run/settings_test.go, cmd/agent-bus/dispatch_test.go (about 272), internal/install/apply_test.go (about 784), cmd/agent-bus/hosted_live_test.go (177, build-tagged). CI runs only on a pull request, and nothing of this mission has run on Windows or macOS. So after main is merged, open the PR as a draft before the whole-diff review, and fix what CI shows on those systems.",
         "- 2026-12-22T17:12:45Z – lab-worker-g – For each merge of main, from lab-worker-e and the lead (bus m-50tpma4ndogv2i16hcr6htuxef, m-l5cwkuvxcm23o0mzwlpdprzjj7), 2026-12-22. PR #313 (D6 foundations, row D107; read at 1de98bb9) changes the common warning type: contract.Warning is {Code, Command} with an optional Message, cli.Warning is {Code, Message, Command}. Main's write paths then give one acknowledgement_stale warning per stale scope, with its inspect command. Full-role entries say the limit is an admin setting and give only the holder-listing command. The refusal_data role enum gains enroll-request and attach.\nCompared with lane-j: this mission's own warnings (adminsettings.Warning, CheckWarning, status.SettingsWarning) are separate types, and a search of its diff found no added code that builds the common type. Still, 53 files change on both sides, among them internal/cli/client.go and render.go, internal/contract users in internal/api, common.schema.json, and the response schemas of join, enrol and governance. Expect text conflicts there; take both sides, then rerun every gate.",
-        "- 2026-12-22T17:12:56Z – lab-worker-g – Correction to the note on #313: 56 files change on both sides, not 53. A trial merge (git merge-tree, nothing changed) of lane-j with #313 at 1de98bb9 gives 44 files with text conflicts; with main at c6042ea5 alone it gives 37."
+        "- 2026-12-22T17:12:56Z – lab-worker-g – Correction to the note on #313: 56 files change on both sides, not 53. A trial merge (git merge-tree, nothing changed) of lane-j with #313 at 1de98bb9 gives 44 files with text conflicts; with main at c6042ea5 alone it gives 37.",
+        "- 2026-12-22T17:56:33Z – lab-worker-g – Lead's ruling (bus m-13if3qm5sui420eeibojrzyu5s), 2026-12-22. 1. WP11 may change the restore text in slice 5 surfaces.md, listed in D112. 2. install rollback during an unfinished restore is accepted as a known limitation, with no new slice 6 refusal. D112's known limits and the PR's known-limitations section must tell an operator that finishing an interrupted restore after a rollback replaces the rolled-back store, and that the replaced store is kept as a backup, with its path pattern."
       ]
     }
   }
