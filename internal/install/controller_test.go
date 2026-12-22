@@ -366,3 +366,41 @@ func TestControllerRollsBackFirstTransactionFailure(t *testing.T) {
 		t.Fatalf("retry after rollback = %s, %v", result.Code, err)
 	}
 }
+
+// Risk: a failed configure deletes a settings file it did not write (data
+// loss). Another writer's file, published while this call runs, makes the
+// configure fail and must survive its rollback, bytes intact.
+func TestFailedConfigureKeepsAnotherWritersSettingsFile(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	maintenanceOK(t, err)
+	root := filepath.Join(parent, "bus")
+	sentinel := adminsettings.Encode(adminsettings.File{Hat: "example-hat", Defaults: adminsettings.Values{"session_lease_seconds": 120}})
+	configure := controllerConfigure(identity.Families(), func(s *storage.Store, tx *storage.Tx, bearer, origin string) (string, error) {
+		if err := adminsettings.Create(root, sentinel); err != nil {
+			return "", err
+		}
+		return writeOperator(s, tx, bearer, origin)
+	}, nil, CheckHostedTarget)
+	if _, err := configure(context.Background(), controllerOptions(root), nil); err == nil {
+		t.Fatal("configure over another writer's settings file succeeded")
+	}
+	if got, err := os.ReadFile(adminsettings.Path(root)); err != nil || !bytes.Equal(got, sentinel) {
+		t.Fatalf("the other writer's file after the failed configure: %q, %v", got, err)
+	}
+	requireMissing(t, filepath.Join(root, "endpoint.json"))
+	requireMissing(t, filepath.Join(root, "store.db"))
+
+	// A configure that fails after writing its own defaults takes them back,
+	// so the retry starts from an empty root.
+	own := filepath.Join(parent, "own")
+	configure = controllerConfigure(identity.Families(), func(s *storage.Store, tx *storage.Tx, bearer, origin string) (string, error) {
+		if err := os.Mkdir(filepath.Join(own, "endpoint.json"), 0700); err != nil {
+			return "", err
+		}
+		return writeOperator(s, tx, bearer, origin)
+	}, nil, CheckHostedTarget)
+	if _, err := configure(context.Background(), controllerOptions(own), nil); err == nil {
+		t.Fatal("configure over a blocked endpoint file succeeded")
+	}
+	requireMissing(t, adminsettings.Path(own))
+}

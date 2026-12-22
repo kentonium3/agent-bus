@@ -1,6 +1,7 @@
 package install
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -244,12 +245,21 @@ func configureRoot(root, endpointFile, bearerFile string, ep endpoint, families 
 	}
 	// The settings file comes before endpoint.json, the completion marker, so
 	// a configured root always has it. Only a new root gets one here.
-	created = append(created, adminsettings.Path(root))
-	if err := adminsettings.Create(root, adminsettings.Encode(adminsettings.Default(ep.Hat))); err != nil {
+	settings := adminsettings.Encode(adminsettings.Default(ep.Hat))
+	if err := adminsettings.Create(root, settings); err != nil {
 		return "", err
 	}
 	created = append(created, endpointFile)
-	return id, platform.WriteAtomic(endpointFile, append(raw, '\n'), 0600)
+	if err = platform.WriteAtomic(endpointFile, append(raw, '\n'), 0600); err != nil {
+		// The settings file is the admin's from the moment it exists. Take it
+		// back only while it still holds the bytes this call wrote; a file
+		// another writer published or changed is never removed.
+		if current, readErr := platform.ReadOwnerFile(adminsettings.Path(root)); readErr == nil && bytes.Equal(current, settings) {
+			created = append(created, adminsettings.Path(root))
+		}
+		return "", err
+	}
+	return id, nil
 }
 
 func marshalEndpoint(ep endpoint) ([]byte, error) {
