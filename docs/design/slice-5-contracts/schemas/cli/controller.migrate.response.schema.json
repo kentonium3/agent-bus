@@ -141,7 +141,7 @@
       }
     },
     {
-      "description": "An unfinished restore is a state_conflict whose repair is the restore command with the snapshot name: in next_step.command, or whole in data.command when it is longer than 300 characters.",
+      "description": "An unfinished restore is a state_conflict that carries its repair command: in next_step.command, or whole in data.command when it is longer than 300 characters. The vectors pin the exact text.",
       "if": {
         "properties": {
           "data": {
@@ -174,7 +174,7 @@
                 "properties": {
                   "command": {
                     "type": "string",
-                    "pattern": "controller restore .*--snapshot [^ ]+"
+                    "minLength": 1
                   }
                 }
               },
@@ -202,8 +202,7 @@
                 "properties": {
                   "command": {
                     "type": "string",
-                    "minLength": 301,
-                    "pattern": "controller restore .*--snapshot [^ ]+"
+                    "minLength": 301
                   }
                 }
               }

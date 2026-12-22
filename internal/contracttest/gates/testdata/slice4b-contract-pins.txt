@@ -30,15 +30,15 @@ a353566efb0cb885a6d572a4b089d24ebd6088b47b29490f844553572d59ee94  docs/design/sl
 4545b2e090d662eddb2fb552af5eb5d82444d9d406191cd35feafa6096686393  docs/design/slice-4-contracts/catalogue.json
 a21d51be8a81c38cf2a986018e8de9ce9d27d9aa8d6327f5a7373bb3b348c97a  docs/design/slice-4-contracts/contract-tests.md
 3917b899afdedc3cdcfde7258a9403e4bb4c30657cd884f23df45cff872c0a35  docs/design/slice-4-contracts/package.json
-67e6e5d2432da5c969ef6a859fc2ac6c88909ce6572b07e4437bc371f2a0c1d5  docs/design/slice-4-contracts/schemas/cli/seat.add.response.schema.json
+2e460f3d73241859c1d039d60a7d7a8a23b4769f6079e9bd660db8e3fdf74dc3  docs/design/slice-4-contracts/schemas/cli/seat.add.response.schema.json
 610b9aceb46fba03e1ac055e3175d4b43685bd4c1ef80f8b098c2f8507fe85f1  docs/design/slice-4-contracts/schemas/cli/seat.attach.response.schema.json
 ca9397d9fe7cc21c6fbced3e01d1754a1d79bf4a56bb4a477ee9f3cf8f05c4fb  docs/design/slice-4-contracts/schemas/cli/seat.configure.response.schema.json
 b039fe1b90cfb79b31237282a4608637d287605a1602b85487721ce9162cdca3  docs/design/slice-4-contracts/schemas/cli/seat.list.response.schema.json
 01717a0e24b44667c9851c317183bcf4fd88aa4b60231a431ca5d442eb52e543  docs/design/slice-4-contracts/schemas/cli/seat.pause.response.schema.json
 678e2e7d756f4461db2cc56b9876c00dcaf98fa697dbb7464eaa79bbce4bc4aa  docs/design/slice-4-contracts/schemas/cli/seat.questions.response.schema.json
 60e7dc1b7f7e2119a3459b85c4d727df2cbffa5d97ababd55ae5e59ce1535a37  docs/design/slice-4-contracts/schemas/cli/seat.report.response.schema.json
-969d337f5dacad3cf611cc03958465f508f1f7963e8e65998d5888130a6fd057  docs/design/slice-4-contracts/schemas/cli/seat.restart.response.schema.json
-33b1dc7112d17e3ce8e298e0c62dcd73f984e4265709388e757f313345879fa3  docs/design/slice-4-contracts/schemas/cli/seat.start.response.schema.json
+e4c0aae822959d30cb60c0aee9d8e26cd255484289ce66bfbaabb4ae77f70e62  docs/design/slice-4-contracts/schemas/cli/seat.restart.response.schema.json
+5066c1db0be4738e5c2b6b86544ba070055e64cb55f1399a68739222cf04d0fb  docs/design/slice-4-contracts/schemas/cli/seat.start.response.schema.json
 347a46edb228f90180634d5700993ce5f22227fc01212af09c129c923e0467ae  docs/design/slice-4-contracts/schemas/cli/seat.status.response.schema.json
 cb24d2a00fbadc20692b0270f94bb7767c124a01555924cc5ab00d64b2162f4e  docs/design/slice-4-contracts/schemas/cli/session.stop.response.schema.json
 5397f79f191e88c18a5ad6cc485f33843a0282d730db093aaed84f775d2c40c4  docs/design/slice-4-contracts/schemas/http/parked-4c-message.ack.response.schema.json
@@ -53,7 +53,7 @@ d2f8d4c29701e083c8c1846145b27cca13465c2d0d98dba197dfe5b44cdc7b3a  docs/design/sl
 f5fd9957f0160967916b8cd3b1411b34e4180959111d18a570ad1fb28097e780  docs/design/slice-4-contracts/schemas/http/seat.report.request.schema.json
 d7508f3bf5f9f3bf034530bd30f9acdf3229e45ed514005cde036ebe7d548a91  docs/design/slice-4-contracts/schemas/http/seat.report.response.schema.json
 3c8d702b06c24f7ea919175bf715996e6c62b5471c3c1ec90afebed4bb11ef28  docs/design/slice-4-contracts/schemas/http/seat.start.request.schema.json
-e3104276404d9071dafeff4d21b961048240f47f696d2b14c8a1c2c4ad3a09fc  docs/design/slice-4-contracts/schemas/http/seat.start.response.schema.json
+c9aa38bfed767a09e0f6195a2418bc3f55e122e6a4e2887a4e7f82d585ea46f6  docs/design/slice-4-contracts/schemas/http/seat.start.response.schema.json
 e8d4658171f01d118719c0b9e95c00ec6fe508e9387790326e90b1fd6af18139  docs/design/slice-4-contracts/schemas/http/seat.status.request.schema.json
 52e0d957ec322bf69343544ef94062cedd7d3be4cf2b5a8c382b825ea60bc83e  docs/design/slice-4-contracts/schemas/http/seat.status.response.schema.json
 0c59f5a47f774a556bac166774a71f478cbdcc4477306eb04b27f71831ac734f  docs/design/slice-4-contracts/schemas/http/session.stop.request.schema.json

@@ -207,7 +207,8 @@
               }
             },
             "required": [
-              "choices"
+              "choices",
+              "seat"
             ]
           }
         },
@@ -227,7 +228,7 @@
           }
         }
       },
-      "description": "A refusal whose only choice is to wait is the role's capacity refusal and states the comparison. A choice with a command, such as a repository choice, needs none."
+      "description": "A refusal for a named seat whose only choice is to wait is the role's capacity refusal and states the comparison. A choice with a command, such as a repository choice, needs none, and neither does the menu shown when no seat is eligible, which names no seat."
     }
   ]
 }

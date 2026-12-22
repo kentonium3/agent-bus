@@ -51,16 +51,21 @@ func TestAdminSettingsResultSchemas(t *testing.T) {
 	}
 	const run, restore = `"agent-bus controller example"`, `{"pending":"restore"}`
 	const resume = `"agent-bus controller restore --root /bus --snapshot store-f7-g1-000000000001.db"`
+	const quotedResume = `"'agent-bus' 'controller' 'restore' '--root' '/bus root' '--snapshot' 'store-f7-g1-000000000001.db'"`
 	longRoot := "/" + strings.Repeat("b", 300)
+	// A 357-character migrate repair, too long for next_step.command.
+	longMigrate := "agent-bus controller migrate --root /" + strings.Repeat("m", 320)
+	if len(longMigrate) != 357 {
+		t.Fatalf("migrate repair is %d characters, want 357", len(longMigrate))
+	}
 	longResume := `"agent-bus controller restore --root ` + longRoot + ` --snapshot store-f7-g1-000000000001.db"`
 	// pending lists the rows every operation that meets an unfinished restore shares.
 	pending := func(operation string) []instanceCase {
 		return []instanceCase{
 			{"pending restore", reply(operation, "state_conflict", resume, restore), true},
 			{"pending restore, command too long for next_step", reply(operation, "state_conflict", `null`, `{"pending":"restore","command":`+longResume+`}`), true},
-			{"pending restore without a command", reply(operation, "state_conflict", `null`, restore), false},
-			{"pending restore with another command", reply(operation, "state_conflict", run, restore), false},
-			{"pending restore without the snapshot name", reply(operation, "state_conflict", `"agent-bus controller restore --root /bus"`, restore), false},
+			{"pending restore, quoted command with --root", reply(operation, "state_conflict", quotedResume, restore), true},
+			{"pending restore with no command at all", reply(operation, "state_conflict", `null`, restore), false},
 			{"short command in the fallback", reply(operation, "state_conflict", `null`, `{"pending":"restore","command":`+resume+`}`), false},
 			{"pending restore on another code", reply(operation, "internal_error", resume, restore), false},
 		}
@@ -84,7 +89,8 @@ func TestAdminSettingsResultSchemas(t *testing.T) {
 	}
 	check("cli.controller.run.response:1", append(local("controller.run"), pending("controller.run")...)...)
 	check("cli.controller.start.response:1", append(append(local("controller.start"), pending("controller.start")...),
-		instanceCase{"store before the cut-over", reply("controller.start", "migration_required", run, `{"from_version":6}`), true})...)
+		instanceCase{"store before the cut-over", reply("controller.start", "migration_required", run, `{"from_version":6}`), true},
+		instanceCase{"store before the cut-over, 357-character repair in data.command", reply("controller.start", "migration_required", `null`, `{"from_version":6,"command":"`+longMigrate+`"}`), true})...)
 	check("cli.controller.settings.init.response:1", append(pending("controller.settings.init"),
 		instanceCase{"file already exists", reply("controller.settings.init", "state_conflict", `null`, `null`), true},
 		instanceCase{"file already exists, with its path", reply("controller.settings.init", "state_conflict", `null`, missing), true},
@@ -203,8 +209,12 @@ func TestAdminSettingsResultSchemas(t *testing.T) {
 			instanceCase{"repository choice needs none", seat(target.operation, "choice_required", `{"seat":"example-seat","choices":[`+repo+`,`+wait+`]}`), true},
 			instanceCase{"stale restart pin needs none", seat(target.operation, "state_conflict", `{"seat":"example-seat"}`), true})
 	}
+	check("cli.seat.start.response:1",
+		instanceCase{"single Wait menu with no eligible seat", seat("seat.start", "choice_required", `{"choices":[`+wait+`]}`), true},
+		instanceCase{"capacity refusal with data.seat and no comparison", seat("seat.start", "choice_required", `{"seat":"example-seat","choices":[`+wait+`]}`), false})
 	for _, schema := range []string{"op.seat.start.response:1", "cli.seat.start.response:1"} {
 		check(schema,
+			instanceCase{"fresh_conversation on another code", seat("seat.start", "state_conflict", `{"reason":"session_retired","fresh_conversation":true}`), false},
 			instanceCase{"rule-retired resume, slot taken", seat("seat.start", "not_member", `{"reason":"session_retired"}`), true},
 			instanceCase{"rule-retired resume, conversation held", seat("seat.start", "not_member", `{"reason":"session_retired","fresh_conversation":true}`), true},
 			instanceCase{"rule-retired resume with a comparison", seat("seat.start", "not_member", `{"reason":"session_retired"`+triplet+`}`), false},

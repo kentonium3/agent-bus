@@ -116,8 +116,16 @@
       }
     },
     {
-      "if": {"properties": {"code": {"enum": ["busy", "root_not_found", "unsupported", "internal_error", "migration_required"]}}},
+      "if": {"properties": {"code": {"enum": ["busy", "root_not_found", "unsupported", "internal_error"]}}},
       "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}
+    },
+    {
+      "if": {"properties": {"code": {"const": "migration_required"}}},
+      "then": {
+        "properties": {
+          "data": {"anyOf": [{"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"}, {"type": "object", "properties": {"from_version": {"type": "integer", "minimum": 0}, "command": {"type": "string", "minLength": 301, "maxLength": 10000, "description": "The whole migrate command when next_step.command cannot hold it."}}, "required": ["command"], "additionalProperties": false}]}
+        }
+      }
     },
     {
       "if": {"properties": {"code": {"const": "admin_settings_invalid"}}},
@@ -129,15 +137,29 @@
     },
     {
       "if": {"properties": {"code": {"const": "admin_settings_missing"}}},
-      "then": {
-        "properties": {
-          "data": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 4096}, "command": {"type": "string", "minLength": 301, "maxLength": 10000, "description": "The whole repair command when next_step.command cannot hold it."}}, "required": ["path"], "additionalProperties": false}
-        }
-      }
+      "then": {"properties": {"data": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 4096}, "command": {"type": "string", "minLength": 301, "maxLength": 10000, "description": "The whole repair command when next_step.command cannot hold it."}}, "required": ["path"], "additionalProperties": false}}}
     },
     {
-      "if": {"properties": {"code": {"const": "state_conflict"}}},
-      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data", "required": ["pending"], "properties": {"failures": false}}}}
+      "if": {
+        "properties": {
+          "code": {
+            "const": "state_conflict"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data",
+            "required": [
+              "pending"
+            ],
+            "properties": {
+              "failures": false
+            }
+          }
+        }
+      }
     },
     {
       "if": {
@@ -188,7 +210,7 @@
       }
     },
     {
-      "description": "An unfinished restore is a state_conflict whose repair is the restore command with the snapshot name: in next_step.command, or whole in data.command when it is longer than 300 characters.",
+      "description": "An unfinished restore is a state_conflict that carries its repair command: in next_step.command, or whole in data.command when it is longer than 300 characters. The vectors pin the exact text.",
       "if": {
         "properties": {
           "data": {
@@ -221,7 +243,7 @@
                 "properties": {
                   "command": {
                     "type": "string",
-                    "pattern": "controller restore .*--snapshot [^ ]+"
+                    "minLength": 1
                   }
                 }
               },
@@ -249,8 +271,7 @@
                 "properties": {
                   "command": {
                     "type": "string",
-                    "minLength": 301,
-                    "pattern": "controller restore .*--snapshot [^ ]+"
+                    "minLength": 301
                   }
                 }
               }

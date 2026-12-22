@@ -221,7 +221,8 @@
               }
             },
             "required": [
-              "choices"
+              "choices",
+              "seat"
             ]
           }
         },
@@ -241,7 +242,7 @@
           }
         }
       },
-      "description": "A refusal whose only choice is to wait is the role's capacity refusal and states the comparison. A choice with a command, such as a repository choice, needs none."
+      "description": "A refusal for a named seat whose only choice is to wait is the role's capacity refusal and states the comparison. A choice with a command, such as a repository choice, needs none, and neither does the menu shown when no seat is eligible, which names no seat."
     },
     {
       "if": {
@@ -273,6 +274,42 @@
         }
       },
       "description": "The resume of a rule-retired session whose released slot has been taken keeps the seat lifecycle mission's refusal: reason session_retired, with fresh_conversation when the old conversation is held, and no limit comparison."
+    },
+    {
+      "description": "fresh_conversation appears only on not_member with reason session_retired, as the seat lifecycle mission's envelope rule states.",
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "fresh_conversation"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "not_member"
+          },
+          "data": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "const": "session_retired"
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }
