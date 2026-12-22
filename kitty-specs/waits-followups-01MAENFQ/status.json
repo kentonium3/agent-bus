@@ -32,7 +32,16 @@
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 926362,
-      "shell_pid_created_at": "1797937293.84"
+      "shell_pid_created_at": "1797937293.84",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done",
+        "T007": "done"
+      }
     },
     "WP02": {
       "actor": "codex",
