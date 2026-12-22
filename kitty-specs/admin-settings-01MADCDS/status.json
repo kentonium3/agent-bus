@@ -1,7 +1,7 @@
 {
-  "event_count": 147,
-  "last_event_id": "01MAFFEHW8PDK5Y2E6EQXG357J",
-  "materialized_at": "2026-12-22T18:15:35.560908+00:00",
+  "event_count": 150,
+  "last_event_id": "01MAFMY1GF014XXEX33J1F50Y2",
+  "materialized_at": "2026-12-22T19:51:25.857141+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
-    "in_review": 1,
+    "in_progress": 1,
+    "in_review": 0,
     "planned": 3
   },
   "work_packages": {
@@ -263,7 +263,10 @@
         "- 2026-12-22T11:01:33Z – lab-worker-g – Mission B's WP08 is approved at 341aafb8 on kitty/mission-seat-lifecycle-resume-01MAD34E-lane-h (bus m-c8oay3lkcgz2q34s01ijh8cp51); it includes B's WP04. Read it before starting: conversationHeld is the one holder rule and scans sessions instead of the session_by_conversation index, before the launch dispatch; occupiedSlots counts by effective state; removal and revocation apply due transitions first; seat_join.go and seat_start.go are untouched. The occupancy function must keep these semantics, or it will undo them at the merge. Decide before starting whether to build on that commit, since both change choices.go, join.go and acknowledge.go.",
         "- 2026-12-22T11:02:29Z – lab-worker-g – HOLD, ruled by the lead (bus m-4itq9bn87u0sqwt8oj0x8m91qo): don't start until mission B is on main and the lead says so. Don't merge B's lane commits. Then, with no package open, merge main into the mission branch (one exception to the rule about open lanes) and write this package on B's rules. WP09 to WP11 go on meanwhile. If B isn't on main when WP11 is done, tell the lead.",
         "- 2026-12-22T17:12:43Z – lab-worker-g – For each merge of main, from lab-worker-e and the lead (bus m-50tpma4ndogv2i16hcr6htuxef, m-l5cwkuvxcm23o0mzwlpdprzjj7), 2026-12-22. PR #313 (D6 foundations, row D107; read at 1de98bb9) changes the common warning type: contract.Warning is {Code, Command} with an optional Message, cli.Warning is {Code, Message, Command}. Main's write paths then give one acknowledgement_stale warning per stale scope, with its inspect command. Full-role entries say the limit is an admin setting and give only the holder-listing command. The refusal_data role enum gains enroll-request and attach.\nCompared with lane-j: this mission's own warnings (adminsettings.Warning, CheckWarning, status.SettingsWarning) are separate types, and a search of its diff found no added code that builds the common type. Still, 53 files change on both sides, among them internal/cli/client.go and render.go, internal/contract users in internal/api, common.schema.json, and the response schemas of join, enrol and governance. Expect text conflicts there; take both sides, then rerun every gate.",
-        "- 2026-12-22T17:12:54Z – lab-worker-g – Correction to the note on #313: 56 files change on both sides, not 53. A trial merge (git merge-tree, nothing changed) of lane-j with #313 at 1de98bb9 gives 44 files with text conflicts; with main at c6042ea5 alone it gives 37."
+        "- 2026-12-22T17:12:54Z – lab-worker-g – Correction to the note on #313: 56 files change on both sides, not 53. A trial merge (git merge-tree, nothing changed) of lane-j with #313 at 1de98bb9 gives 44 files with text conflicts; with main at c6042ea5 alone it gives 37.",
+        "- 2026-12-22T19:09:27Z – lab-worker-g – CI recipe, 2026-12-22, on 7f5d1c70 against this mission's start 2c6fb05a. The 15 vectors that this mission turned red and that must be green after this package. Slice 1: commitment-create, join-approval-kept-on-slot-failure, join-approval-reoffer-project and join-approval-reoffer-role with their -http twins, join-lowered-limit, join-pinned-read-slot-loss, join-slot-full, prj-approve-replaces-scope, prj-approve-stale-role with its -http twin, roster-available, session-offer-role-full (new on this list; from its content it belongs here, not yet confirmed). Slice 4: accept-resume-capacity-and-title. Run the gates by the CI recipe.",
+        "- 2026-12-22T19:10:39Z – lab-worker-g – Lead's condition (bus m-vbd5ego4klzofd53n6f3p1qw7w), 2026-12-22: fixing test wiring (harness setup, helper binaries, fixtures) is fine. Changing what a test or vector asserts goes to the lead first, with the spec or contract line that makes the old expectation outdated.",
+        "- 2026-12-22T19:37:34Z – lab-worker-g – Review bar from Kent, relayed by the lead (bus m-dr5n2uye36d9ayoru5vursqorg), 2026-12-22. Put it in every reviewer brief, in place of the blocker definition used so far:\n\"Fix a finding only if (a) normal operation can reach it, or (b) it loses data, kills a live provider, or overwrites a conversation or credential. Everything else is a one-line known limit, with no new test and no extra review round. Reviewers' rare-sequence findings (double lost replies, overlapping concurrent runs, an exact crash between two writes) are notes unless they meet (b).\"\nThe lead also allows at most two active efforts on enrolment or join code at once. WP07 changes join code, so it needs the lead's go-ahead for that too."
       ]
     },
     "WP08": {
@@ -393,15 +396,15 @@
       }
     },
     "WP11": {
-      "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 1,
+      "force_count": 2,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01MAFFEHW8PDK5Y2E6EQXG357J",
-      "last_transition_at": "2026-12-22T18:15:35.560908+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MAFMY1GF014XXEX33J1F50Y2",
+      "last_transition_at": "2026-12-22T19:51:25.857141+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T09:37:47Z – lab-worker-g – From WP03's review: the schemas require only that a pending-restore refusal carries a repair command. This package's vectors pin the exact text: controller restore with --root and the snapshot name, shell-quoted, and the data.command fallback when it exceeds 300 characters. The restore success schema can't require backup when a live store existed, so a behaviour test covers that.",
@@ -411,27 +414,37 @@
         "Implemented by Claude Fable 5.2 at 5191fd40. The agent reports 40 packages, vet for three systems, contract validate and hygiene passing; slice 5: 77 pass and 4 fail for other packages' reasons; slice 6: 56 pass; slice 1: 330 pass, 75 fail, as at the start. The restore code was written before its tests; the failing run against the old code was recorded afterwards. Open: slice 5 surfaces.md describes the old rerun, and install rollback does not check for a pending restore.",
         "- 2026-12-22T17:56:32Z – lab-worker-g – shell_pid=4061450 – Lead's ruling (bus m-13if3qm5sui420eeibojrzyu5s), 2026-12-22. 1. WP11 may change the restore text in slice 5 surfaces.md, listed in D112. 2. install rollback during an unfinished restore is accepted as a known limitation, with no new slice 6 refusal. D112's known limits and the PR's known-limitations section must tell an operator that finishing an interrupted restore after a rollback replaces the rolled-back store, and that the replaced store is kept as a backup, with its path pattern.",
         "- 2026-12-22T18:00:36Z – lab-worker-g – shell_pid=4122210 – Lead's ruling on Codex finding 5 (bus m-59tc9ie6wovtmt88skx4e30810), 2026-12-22: a missing staged file needs no confirmation when the live file already matches the record's digest. The digest decides, not existence or size. Tests for both sides: live matching, finish without asking; live not matching, refuse and name the exact restore command. Round 2 goes to Codex at medium.",
-        "Round 1 fixes by Claude Fable 5.2 at 4e728ca5. The agent reports gofmt, vet for three systems, 40 packages, the tagged install tests, contract validate and hygiene passing; slice 5: 77 pass and the same 4 fail. Not done: the exact command in confirmation_required, which needs a schema and frozen vectors changed; the question is with the lead."
+        "Round 1 fixes by Claude Fable 5.2 at 4e728ca5. The agent reports gofmt, vet for three systems, 40 packages, the tagged install tests, contract validate and hygiene passing; slice 5: 77 pass and the same 4 fail. Not done: the exact command in confirmation_required, which needs a schema and frozen vectors changed; the question is with the lead.",
+        "- 2026-12-22T18:16:41Z – lab-worker-g – shell_pid=68818 – Lead's ruling (bus m-nzjtq4nc7ha5ptsw2clnos8q2l), 2026-12-22: confirmation_required keeps its contract and names no command. The human-readable message must say \"rerun the same restore command with --confirm <digest>\". The JSON message and next_step text are frozen and shared by every command with that code, so the change belongs in the CLI's plain text output only.",
+        "- 2026-12-22T18:18:55Z – lab-worker-g – shell_pid=68818 – Round 2, Codex gpt-6.2-astra (medium), 2026-12-22, on 4e728ca5: REJECT. One blocker: a live store truncated to one page can't be restored, since the error isn't recognised as damage. Notes: a joined error with an operational member counts as unreadable; a record that disappears during an unlocked read gives internal_error; one return depends on evaluation order. Items 1, 3, 6, 8 and 9 of round 1 are resolved; 2, 4 and 5 partly. Orchestrator's run at 4e728ca5: vet for three systems, 40 packages, contract validate, hygiene pass. Claude Fable 5.2 fixes all four points and the plain text message the lead asked for. Both rounds are used; the lead decides on approval.",
+        "- 2026-12-22T18:23:22Z – lab-worker-g – shell_pid=68818 – Lead's standing rule (bus m-aphcrovc6se6bmkmhf3ta5gs9n), 2026-12-22: gate results reported for an approval, accept or PR come from the CI recipe in /home/kgale/agent-bus-go/ci-faithful/, on an exported copy, at nice 19, with the pins read from our own ci.yml. CI's standard is zero product failures in every slice. A failure is never a baseline: attribute it by the same recipe on the merge base with main (921e81dd for this branch) and on this mission's start (2c6fb05a, which holds missions B and C unfinished). One deviation on this machine: slice 6 runs with all-ci-local, since all-ci drives the live user service manager; CI covers the rest.\nEarlier vector results in this mission used other secondary binaries and left out the slice 4 helper binaries. Don't rely on their \"expected\" failures.",
+        "- 2026-12-22T18:27:48Z – lab-worker-g – shell_pid=68818 – Round 2 fixes by Claude Fable 5.2 at fe1f8909: the truncated store, joined errors, a record that disappears during the read, the evaluation order, and the plain text confirmation. Lead's ruling (bus m-5j9cb9l6nhdwm5tflfu9jj3idk): approve once the fixes are in, the orchestrator's checks pass and reviewer-renata on Sonnet confirms them. The settings backup made before the record stays: AD-7 requires backups to be synced before the record is published. Accepted limit: after a failed second sync with the record gone, another restore run starts a new confirmation.",
+        "- 2026-12-22T18:31:35Z – lab-worker-g – shell_pid=68818 – Confirmation by reviewer-renata on Claude Sonnet 5.6, 2026-12-22, on fe1f8909: REJECT. Confirmed: joined errors, the pending read, the evaluation order, the plain text message, and no round 1 fix weakened. Not confirmed: the truncated store. Cut after two or more pages, it can crash the restore with SIGBUS; with 16 KiB pages (macOS arm64) one page is still refused; and a permission error on a small file counts as damage. Orchestrator's run at fe1f8909 passed 40 packages, so the tests didn't cover this. Claude Fable 5.2 fixes it; the same reviewer confirms again.",
+        "- 2026-12-22T18:42:32Z – lab-worker-g – shell_pid=68818 – Reviewer-renata on Claude Sonnet 5.6, 2026-12-22, on 7f5d1c70: APPROVE. All 48 cuts of a 4 KiB page store and 192 cuts with simulated 16 KiB pages restored with one reset; healthy and growing stores were never refused. Orchestrator's run at 7f5d1c70: gofmt, vet for three systems and the tagged build, 40 packages, contract validate, hygiene pass. Approval waits for the CI recipe on 7f5d1c70, by the lead's rule. Crash of a writable open on a cut store, also on main: agent-bus#322.",
+        "- 2026-12-22T19:09:25Z – lab-worker-g – shell_pid=68818 – CI recipe on 7f5d1c70 and on this mission's start 2c6fb05a, 2026-12-22 (slice 6 with all-ci-local):\nslice 1: 75 product failures, 61 of them at the start; 4a: 4 and 4; 5: 4 and 4; 4: 11 and 7; 6: 0 and 0. The shared failures have the same reasons on both. Hosted suite and maintain pass. TestMigrationRollbackRehearsal passes at the start and fails now.\nCaused by this mission: 18 vectors and the rehearsal. 15 vectors belong to WP07: 14 were on its list, and session-offer-role-full is new. Not owned by any package until now: hc-seat-configure-reopen, hc-status-reopen, hc-hosted-create-closed-control and the rehearsal. They need helper binaries that earlier runs left out. Claude Fable 5.2 fixes these four here.",
+        "- 2026-12-22T19:10:38Z – lab-worker-g – shell_pid=68818 – Lead's condition (bus m-vbd5ego4klzofd53n6f3p1qw7w), 2026-12-22: fixing test wiring (harness setup, helper binaries, fixtures) is fine. Changing what a test or vector asserts goes to the lead first, with the spec or contract line that makes the old expectation outdated.",
+        "- 2026-12-22T19:11:35Z – lab-worker-g – shell_pid=68818 – Lead's ruling (bus m-ckh9vu777dhgbw9lrm87gb528n), 2026-12-22: the changed assertion in rs-confirmation step 8, slice 5 restore.json, is approved. The four-value digest follows from AD-7 and WP03's rule in slice 5 surfaces.md. D112 cites the ruling next to the vector change. The outdated \"Controller restore\" section of that surfaces.md is corrected in this round.",
+        "- 2026-12-22T19:34:48Z – lab-worker-g – shell_pid=68818 – At a7aeb6f3, 2026-12-22: reviewer-renata on Claude Sonnet 5.6 APPROVES. The four missed failures are fixed in test wiring only, with no changed assertion and no product fault. Text corrections remain in slice 5 surfaces.md and in D112's file list; Claude Fable 5.2 makes them before approval. Orchestrator's run at a7aeb6f3: gofmt, vet for three systems and the tagged build, 40 packages, contract validate, hygiene pass. The CI recipe on the merge base with main (921e81dd) shows zero product failures in every slice (slice 6 with all-ci-local) and all rehearsals passing."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP11-restore-with-durable-record/review-cycle-1.md",
-        "reference": "review-cycle://admin-settings-01MADCDS/WP11-restore-with-durable-record/review-cycle-1.md",
+        "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP11-restore-with-durable-record/review-cycle-2.md",
+        "reference": "review-cycle://admin-settings-01MADCDS/WP11-restore-with-durable-record/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": 68818,
-      "shell_pid_created_at": "1797963325.27",
+      "role": "implementer",
+      "shell_pid": 1268264,
+      "shell_pid_created_at": "1797969077.3",
       "subtasks": {
-        "T054": "done",
-        "T055": "done",
-        "T056": "done",
-        "T057": "done",
-        "T058": "done",
-        "T059": "done",
-        "T060": "done"
+        "T054": "planned",
+        "T055": "planned",
+        "T056": "planned",
+        "T057": "planned",
+        "T058": "planned",
+        "T059": "planned",
+        "T060": "planned"
       }
     },
     "WP12": {
@@ -439,7 +452,11 @@
       "force_count": 0,
       "lane": "planned",
       "last_event_id": "01MADERTV449WVEMGBFBEH24B3",
-      "last_transition_at": "2026-12-21T23:25:14.980069+00:00"
+      "last_transition_at": "2026-12-21T23:25:14.980069+00:00",
+      "notes": [
+        "- 2026-12-22T19:10:41Z – lab-worker-g – Lead's condition (bus m-vbd5ego4klzofd53n6f3p1qw7w), 2026-12-22: fixing test wiring (harness setup, helper binaries, fixtures) is fine. Changing what a test or vector asserts goes to the lead first, with the spec or contract line that makes the old expectation outdated.",
+        "- 2026-12-22T19:37:35Z – lab-worker-g – Review bar from Kent, relayed by the lead (bus m-dr5n2uye36d9ayoru5vursqorg), 2026-12-22. Put it in every reviewer brief, in place of the blocker definition used so far:\n\"Fix a finding only if (a) normal operation can reach it, or (b) it loses data, kills a live provider, or overwrites a conversation or credential. Everything else is a one-line known limit, with no new test and no extra review round. Reviewers' rare-sequence findings (double lost replies, overlapping concurrent runs, an exact crash between two writes) are notes unless they meet (b).\"\nThe lead also allows at most two active efforts on enrolment or join code at once. WP07 changes join code, so it needs the lead's go-ahead for that too."
+      ]
     },
     "WP13": {
       "actor": "finalize-tasks",
@@ -465,7 +482,12 @@
         "- 2026-12-22T16:34:41Z – lab-worker-g – Windows, from WP10's round 2 review. A file created with os.WriteFile has no protected access list on Windows, so an owner-only check refuses it. WP10's own test is being fixed. Not yet judged, in tests of approved packages that create a settings file this way: internal/adminsettings/settings_test.go (about 333, 370), internal/storage/migrate/settings_test.go and step7_test.go, internal/contracttest/run/settings_test.go, cmd/agent-bus/dispatch_test.go (about 272), internal/install/apply_test.go (about 784), cmd/agent-bus/hosted_live_test.go (177, build-tagged). CI runs only on a pull request, and nothing of this mission has run on Windows or macOS. So after main is merged, open the PR as a draft before the whole-diff review, and fix what CI shows on those systems.",
         "- 2026-12-22T17:12:45Z – lab-worker-g – For each merge of main, from lab-worker-e and the lead (bus m-50tpma4ndogv2i16hcr6htuxef, m-l5cwkuvxcm23o0mzwlpdprzjj7), 2026-12-22. PR #313 (D6 foundations, row D107; read at 1de98bb9) changes the common warning type: contract.Warning is {Code, Command} with an optional Message, cli.Warning is {Code, Message, Command}. Main's write paths then give one acknowledgement_stale warning per stale scope, with its inspect command. Full-role entries say the limit is an admin setting and give only the holder-listing command. The refusal_data role enum gains enroll-request and attach.\nCompared with lane-j: this mission's own warnings (adminsettings.Warning, CheckWarning, status.SettingsWarning) are separate types, and a search of its diff found no added code that builds the common type. Still, 53 files change on both sides, among them internal/cli/client.go and render.go, internal/contract users in internal/api, common.schema.json, and the response schemas of join, enrol and governance. Expect text conflicts there; take both sides, then rerun every gate.",
         "- 2026-12-22T17:12:56Z – lab-worker-g – Correction to the note on #313: 56 files change on both sides, not 53. A trial merge (git merge-tree, nothing changed) of lane-j with #313 at 1de98bb9 gives 44 files with text conflicts; with main at c6042ea5 alone it gives 37.",
-        "- 2026-12-22T17:56:33Z – lab-worker-g – Lead's ruling (bus m-13if3qm5sui420eeibojrzyu5s), 2026-12-22. 1. WP11 may change the restore text in slice 5 surfaces.md, listed in D112. 2. install rollback during an unfinished restore is accepted as a known limitation, with no new slice 6 refusal. D112's known limits and the PR's known-limitations section must tell an operator that finishing an interrupted restore after a rollback replaces the rolled-back store, and that the replaced store is kept as a backup, with its path pattern."
+        "- 2026-12-22T17:56:33Z – lab-worker-g – Lead's ruling (bus m-13if3qm5sui420eeibojrzyu5s), 2026-12-22. 1. WP11 may change the restore text in slice 5 surfaces.md, listed in D112. 2. install rollback during an unfinished restore is accepted as a known limitation, with no new slice 6 refusal. D112's known limits and the PR's known-limitations section must tell an operator that finishing an interrupted restore after a rollback replaces the rolled-back store, and that the replaced store is kept as a backup, with its path pattern.",
+        "- 2026-12-22T18:23:24Z – lab-worker-g – Lead's standing rule (bus m-aphcrovc6se6bmkmhf3ta5gs9n), 2026-12-22: gate results reported for an approval, accept or PR come from the CI recipe in /home/kgale/agent-bus-go/ci-faithful/, on an exported copy, at nice 19, with the pins read from our own ci.yml. CI's standard is zero product failures in every slice. A failure is never a baseline: attribute it by the same recipe on the merge base with main (921e81dd for this branch) and on this mission's start (2c6fb05a, which holds missions B and C unfinished). One deviation on this machine: slice 6 runs with all-ci-local, since all-ci drives the live user service manager; CI covers the rest.\nEarlier vector results in this mission used other secondary binaries and left out the slice 4 helper binaries. Don't rely on their \"expected\" failures.",
+        "- 2026-12-22T18:42:34Z – lab-worker-g – Small note from WP11's review, rare: a writable open of an empty store file that fails, for example on a full disk while a store is created, is reported as \"too short to be a store\" and loses its cause. One-word fix at internal/storage/bolt.go:70: only for a read-only open. Include it if that file changes anyway. PR known limitations: starting the controller on a cut store crashes, agent-bus#322.",
+        "- 2026-12-22T19:10:42Z – lab-worker-g – Lead's condition (bus m-vbd5ego4klzofd53n6f3p1qw7w), 2026-12-22: fixing test wiring (harness setup, helper binaries, fixtures) is fine. Changing what a test or vector asserts goes to the lead first, with the spec or contract line that makes the old expectation outdated.",
+        "- 2026-12-22T19:34:49Z – lab-worker-g – CI recipe on the merge base with main, 921e81dd, 2026-12-22: zero product failures in slices 1 (371 pass), 4 (84), 4a (34), 5 (76) and 6 (56, all-ci-local); hosted suite, maintain and all five rehearsals pass. So no failure on this branch comes from main or from the machine. This mission's start, 2c6fb05a, has 76 failures from missions B and C being unfinished: slice 1 61, slice 4 7, slice 4a 4, slice 5 4. After B, C and WP07, any failure is a real one. ci.yml expects exactly 84 passing vectors in slice 4; this branch has 89 active, so that number must change with them.",
+        "- 2026-12-22T19:37:37Z – lab-worker-g – Review bar from Kent, relayed by the lead (bus m-dr5n2uye36d9ayoru5vursqorg), 2026-12-22. Put it in every reviewer brief, in place of the blocker definition used so far:\n\"Fix a finding only if (a) normal operation can reach it, or (b) it loses data, kills a live provider, or overwrites a conversation or credential. Everything else is a one-line known limit, with no new test and no extra review round. Reviewers' rare-sequence findings (double lost replies, overlapping concurrent runs, an exact crash between two writes) are notes unless they meet (b).\"\nThe lead also allows at most two active efforts on enrolment or join code at once. WP07 changes join code, so it needs the lead's go-ahead for that too."
       ]
     }
   }
