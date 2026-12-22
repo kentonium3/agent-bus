@@ -5711,6 +5711,79 @@
         },
         {
           "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-wait-end-pm-09",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "pr:x#3"
+              },
+              "reason": "wait.op",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Risk (D108 point 11, authority): the operator's retry after a lost reply is refused, or its project is not resolved. The operator replays its declaration with the same key and body and gets the saved receipt.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "pr:x#3"
+                  },
+                  "reason": "wait.op",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": "operator",
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "replayed": true
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.two",
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/spell_start": "wait.keep.at",
+              "/data/wait/id": "wait.op",
+              "/data/wait/declared_at": "wait.op.at"
+            }
+          },
+          "subst": {
+            "/http/body/deadline": "deadline.two",
+            "/http/body/subject/commitment": "cm.one"
+          }
+        },
+        {
+          "http": {
             "actor": "reviewer",
             "method": "POST",
             "path": "/v1/wait/declare",

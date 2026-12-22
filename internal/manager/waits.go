@@ -618,8 +618,8 @@ func (s *Service) renewWait(c *op.Call) (contract.Result, error) {
 	member, spent := c.Principal.Kind != op.Operator, false
 	if member {
 		// A malformed or past deadline is refused with no command. A session
-		// renewal that does not extend then returns the wait as it is, with
-		// nothing charged or stored (D108 point 10).
+		// renewal that does not extend then returns the wait as it is: nothing
+		// is charged and the stored wait is unchanged (D108 point 10).
 		asked, err := waitDeadline(c, w.Awaited.Kind, request.Deadline, false)
 		if err != nil || asked <= w.Deadline {
 			return contract.Result{Code: contract.CodeOK, Data: map[string]any{"wait": w}}, err
