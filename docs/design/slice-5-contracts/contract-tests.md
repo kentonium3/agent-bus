@@ -165,5 +165,6 @@ age, checks survivors and the deletion counter, and confirms strict reopen.
 | `ret-replay-receipt` | Only the old committed receipt of a non-stored observation of an ended session is removed. | `ok` | FR-012, FR-013 |
 | `ret-settled-reservation` | Only the old committed refresh receipt for an ended session is removed. | `ok` | FR-012, FR-013 |
 | `ret-protected` | Old live-session and stored-observation receipts, leave receipts and in-progress receipts survive. The gone session is one whose 72 h away hold has ended and whose retirement window is still open; it cannot replay a receipt and is told to join again with its conversation. An ended session cannot replay either. Expected red until WP04 (away hold) and WP09 (command). | `ok`, `session_expired`, `not_member` | FR-012 |
+| `ret-away-kept` | Risk: retention treats an away session as ended. The past-age refresh receipt of a session inside its 72 h hold survives the first pass, and the session is still away. Expected red until WP04. | `ok` | FR-012, D109 |
 | `ret-idle` | When no record qualifies, the first pass leaves generation unchanged. | `ok` | FR-013 |
 | `ret-live-replay` | Beyond 24 h the live session's same-body replay is still marked replayed, and a changed body is refused. Its receipt survives. | `ok`, `retry_key_reused` | FR-012, SC-004 |

@@ -16653,7 +16653,7 @@
     },
     {
       "id": "join-resume-away",
-      "title": "Risk: a join from away breaks settlement. A continuity join from an away session rotates the credential and increments the incarnation, and the away holder keeps its conversation",
+      "title": "Risk: a join from away breaks settlement. A continuity join from an away session rotates the credential and increments the incarnation, and the away holder keeps its conversation against a base-bearer join in a free, different role",
       "cites": [
         "D109",
         "SM-session",
@@ -16676,6 +16676,79 @@
               "actor": "reviewer"
             }
           }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/session/leave",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-jr-away-00",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.leave.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.leave.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.leave",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000026",
+                  "agent": "a-example0000000000000000011",
+                  "conversation_ref": "example-conv-reviewer",
+                  "project": "example-project",
+                  "role": "reviewer",
+                  "state": "left",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "effects": [
+                  {
+                    "kind": "session_record",
+                    "target": "s-example0000000000000000026",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "access",
+                    "target": "s-example0000000000000000026",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "addressed_mail",
+                    "target": "s-example0000000000000000026",
+                    "result": "kept"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/session/id": "reviewer.session",
+              "/data/session/agent": "reviewer.agent",
+              "/data/effects/0/target": "reviewer.session",
+              "/data/effects/1/target": "reviewer.session",
+              "/data/effects/2/target": "reviewer.session"
+            }
+          },
+          "note": "Setup: the reviewer leaves, so the reviewer role is free for the cross-role join below."
         },
         {
           "harness": {
@@ -16796,7 +16869,7 @@
                       "conversation_ref": "example-conv-worker",
                       "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000032",
                       "project": "example-project",
-                      "role": "worker",
+                      "role": "reviewer",
                       "workspace_ref": "example-workspace-worker"
                     }
                   },
@@ -16822,7 +16895,76 @@
                       "exclusions": []
                     }
                   },
-                  "note": "The away session still holds its conversation: the base bearer alone does not prove continuity."
+                  "note": "The base bearer names the away worker's conversation in a free, different role: the reviewer left, so its slot is open. Conversation ownership spans every project and role, so a scope-local check would admit this join; the away session still holds its conversation and the base bearer does not prove continuity."
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/session/status",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "project": "example-project",
+                      "session": "s-example0000000000000000023"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+                  "subst": {
+                    "/http/query/session": "worker.session"
+                  },
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.status.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.status",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "sessions": [
+                          {
+                            "id": "s-example0000000000000000023",
+                            "agent": "a-example0000000000000000008",
+                            "conversation_ref": "example-conv-worker",
+                            "project": "example-project",
+                            "role": "worker",
+                            "state": "away",
+                            "presence": "idle",
+                            "lease_deadline": "2000-01-01T00:00:00.000Z",
+                            "retire_deadline": null,
+                            "incarnation": 1,
+                            "seat": null,
+                            "last_notified_at": null,
+                            "away": {
+                              "since": "2000-01-01T00:00:00.000Z",
+                              "held_until": "2000-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ]
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project"
+                      }
+                    },
+                    "ignore": [
+                      "/data/sessions/0/lease_deadline",
+                      "/data/sessions/0/away/since",
+                      "/data/sessions/0/away/held_until"
+                    ],
+                    "vars": {
+                      "/data/sessions/0/id": "worker.session",
+                      "/data/sessions/0/agent": "worker.agent"
+                    }
+                  },
+                  "note": "The refused join changed nothing: the worker is still away at incarnation 1 and keeps its conversation."
                 },
                 {
                   "http": {
@@ -18261,12 +18403,18 @@
                   }
                 },
                 {
+                  "harness": {
+                    "action": "relay_reset_count",
+                    "args": {}
+                  }
+                },
+                {
                   "cli": {
                     "actor": "reviewer",
                     "argv": [
                       "agent-bus",
-                      "message",
-                      "read",
+                      "session",
+                      "refresh",
                       "--conversation",
                       "example-conv-reviewer",
                       "--json"
@@ -18274,10 +18422,10 @@
                   },
                   "expect": {
                     "exit": 2,
-                    "schema": "urn:agent-bus:contract:cli.message.read.response:1",
+                    "schema": "urn:agent-bus:contract:cli.session.refresh.response:1",
                     "body": {
                       "schema_version": 1,
-                      "operation": "message.read",
+                      "operation": "session.refresh",
                       "status": "refused",
                       "code": "not_member",
                       "message": "The session is not a member of this conversation.",
@@ -18292,7 +18440,16 @@
                       "exclusions": []
                     }
                   },
-                  "note": "Heartbeat-first start: an ordinary session-route call from a session retired by rule more than 7 days ago. There is no resume past the window; the command names the project and the role."
+                  "note": "Heartbeat-first start: the wake heartbeat is the keyed session refresh, which the CLI sends through its write dispatch, from the stale saved profile of a session retired by rule more than 7 days ago. There is no resume past the window; the command names the project and the role, and the CLI clears the binding that sent the request."
+                },
+                {
+                  "harness": {
+                    "action": "relay_assert",
+                    "args": {
+                      "requests": 1
+                    }
+                  },
+                  "note": "Exactly one request reached the relay: the refused heartbeat was not sent again with the base bearer."
                 },
                 {
                   "cli": {
@@ -19736,7 +19893,7 @@
     },
     {
       "id": "join-resume-wrong-session",
-      "title": "Risk: the widened join admits another session's authority. A live session's bearer cannot resume an eligible rule-retired session: nothing rotates, and the retired session's own bearer still resumes it",
+      "title": "Risk: the widened join admits another session's authority. A continuity-eligible session's bearer (away, then rule-retired) that names another session's conversation is refused without rotation; neither session rotates, and each session's own bearer still resumes it",
       "cites": [
         "D109",
         "SM-session",
@@ -19745,12 +19902,9 @@
       "steps": [
         {
           "harness": {
-            "action": "heartbeat",
+            "action": "heartbeat_stop",
             "args": {
-              "actor": "worker",
-              "refresh": true,
-              "readiness": null,
-              "every_seconds": 80
+              "actor": "worker"
             }
           }
         },
@@ -19778,8 +19932,8 @@
           "harness": {
             "action": "set_time",
             "args": {
-              "into": "t.retired",
-              "offset_seconds": 259340
+              "into": "t.away",
+              "offset_seconds": 90
             }
           }
         },
@@ -19821,26 +19975,303 @@
                     "/http/body/bearer_sha256": "sha256:worker.session_bearer3"
                   },
                   "expect": {
-                    "status": 403,
+                    "status": 409,
                     "schema": "urn:agent-bus:contract:op.session.join.response:1",
                     "body": {
                       "schema_version": 1,
                       "operation": "session.join",
                       "status": "refused",
-                      "code": "forbidden",
-                      "message": "The credential does not allow this action on this resource.",
-                      "data": {
-                        "capability": "base"
-                      },
+                      "code": "state_conflict",
+                      "message": "The object's current state does not allow this change.",
+                      "data": null,
                       "next_step": {
-                        "text": "Ask the operator or lead for the capability in data.capability.",
+                        "text": "Read the current state, decide, and send a new request.",
                         "command": null
                       },
                       "warnings": [],
                       "exclusions": []
                     }
                   },
-                  "note": "The worker's session is live. Its bearer names the retired reviewer's conversation and scope: a live session's bearer is never continuity proof."
+                  "note": "Case 1, an away caller. The worker is away, so its bearer is of the kind the join accepts as continuity proof and the bearer-kind check lets it through. It names the reviewer's conversation, project, role and workspace. A session bearer proves continuity for its own session only: the request's conversation is not the session's, so the join is refused without rotation."
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/session/status",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "project": "example-project",
+                      "session": "s-example0000000000000000023"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+                  "subst": {
+                    "/http/query/session": "worker.session"
+                  },
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.status.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.status",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "sessions": [
+                          {
+                            "id": "s-example0000000000000000023",
+                            "agent": "a-example0000000000000000008",
+                            "conversation_ref": "example-conv-worker",
+                            "project": "example-project",
+                            "role": "worker",
+                            "state": "away",
+                            "presence": "idle",
+                            "lease_deadline": "2000-01-01T00:00:00.000Z",
+                            "retire_deadline": null,
+                            "incarnation": 1,
+                            "seat": null,
+                            "last_notified_at": null,
+                            "away": {
+                              "since": "2000-01-01T00:00:00.000Z",
+                              "held_until": "2000-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ]
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project"
+                      }
+                    },
+                    "ignore": [
+                      "/data/sessions/0/lease_deadline",
+                      "/data/sessions/0/away/since",
+                      "/data/sessions/0/away/held_until"
+                    ],
+                    "vars": {
+                      "/data/sessions/0/id": "worker.session",
+                      "/data/sessions/0/agent": "worker.agent"
+                    }
+                  },
+                  "note": "Nothing rotated and nothing returned: a join is not a session route, so the worker is still away at incarnation 1."
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/session/status",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "project": "example-project",
+                      "session": "s-example0000000000000000026"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+                  "subst": {
+                    "/http/query/session": "reviewer.session"
+                  },
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.status.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.status",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "sessions": [
+                          {
+                            "id": "s-example0000000000000000026",
+                            "agent": "a-example0000000000000000011",
+                            "conversation_ref": "example-conv-reviewer",
+                            "project": "example-project",
+                            "role": "reviewer",
+                            "state": "away",
+                            "presence": "idle",
+                            "lease_deadline": "2000-01-01T00:00:00.000Z",
+                            "retire_deadline": null,
+                            "incarnation": 1,
+                            "seat": null,
+                            "last_notified_at": null,
+                            "away": {
+                              "since": "2000-01-01T00:00:00.000Z",
+                              "held_until": "2000-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ]
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project"
+                      }
+                    },
+                    "ignore": [
+                      "/data/sessions/0/lease_deadline",
+                      "/data/sessions/0/away/since",
+                      "/data/sessions/0/away/held_until"
+                    ],
+                    "vars": {
+                      "/data/sessions/0/id": "reviewer.session",
+                      "/data/sessions/0/agent": "reviewer.agent"
+                    }
+                  },
+                  "note": "The named session is untouched: still away at incarnation 1."
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.away"
+          },
+          "note": "Six seconds past the unrenewed 84 s leases: the worker and the reviewer are both away."
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.retired",
+              "offset_seconds": 259250
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "worker",
+                    "method": "POST",
+                    "path": "/v1/session/join",
+                    "auth": {
+                      "bearer": "worker.session_bearer"
+                    },
+                    "idempotency_key": "example-key-jr-wrong-02",
+                    "body": {
+                      "schema_version": 1,
+                      "conversation_ref": "example-conv-reviewer",
+                      "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000032"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+                  "subst": {
+                    "/http/body/bearer_sha256": "sha256:worker.session_bearer3"
+                  },
+                  "expect": {
+                    "status": 409,
+                    "schema": "urn:agent-bus:contract:op.session.join.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.join",
+                      "status": "refused",
+                      "code": "state_conflict",
+                      "message": "The object's current state does not allow this change.",
+                      "data": null,
+                      "next_step": {
+                        "text": "Read the current state, decide, and send a new request.",
+                        "command": null
+                      },
+                      "warnings": [],
+                      "exclusions": []
+                    }
+                  },
+                  "note": "Case 2, a rule-retired caller inside the window. Its own slot and conversation are free, so its own resume would succeed and the resume rule lets the join proceed. It names the reviewer's conversation and omits project, role and workspace: the conversation is not the session's, so the join is refused without rotation, and the retired reviewer session is not resumed by another session's bearer."
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/session/status",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "project": "example-project",
+                      "session": "s-example0000000000000000023",
+                      "include_departed": "true"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+                  "subst": {
+                    "/http/query/session": "worker.session"
+                  },
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.status.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.status",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "sessions": [
+                          {
+                            "id": "s-example0000000000000000023",
+                            "agent": "a-example0000000000000000008",
+                            "conversation_ref": "example-conv-worker",
+                            "project": "example-project",
+                            "role": "worker",
+                            "state": "retired",
+                            "presence": "idle",
+                            "lease_deadline": "2000-01-01T00:00:00.000Z",
+                            "retire_deadline": "2000-01-01T00:00:00.000Z",
+                            "incarnation": 1,
+                            "seat": null,
+                            "last_notified_at": null,
+                            "retirement": {
+                              "cause": "rule",
+                              "at": "2000-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ]
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project"
+                      }
+                    },
+                    "ignore": [
+                      "/data/sessions/0/lease_deadline",
+                      "/data/sessions/0/retire_deadline",
+                      "/data/sessions/0/retirement/at"
+                    ],
+                    "vars": {
+                      "/data/sessions/0/id": "worker.session",
+                      "/data/sessions/0/agent": "worker.agent"
+                    }
+                  },
+                  "note": "Nothing rotated: the worker session is still retired by rule at incarnation 1."
                 },
                 {
                   "http": {
@@ -19920,7 +20351,7 @@
                     "auth": {
                       "bearer": "reviewer.session_bearer"
                     },
-                    "idempotency_key": "example-key-jr-wrong-02",
+                    "idempotency_key": "example-key-jr-wrong-03",
                     "body": {
                       "schema_version": 1
                     }
@@ -19947,7 +20378,7 @@
                       "WWW-Authenticate": "Bearer"
                     }
                   },
-                  "note": "The reviewer session is otherwise eligible: its own call gets the join command."
+                  "note": "The reviewer session is still eligible: its own call gets the join command."
                 },
                 {
                   "http": {
@@ -19957,7 +20388,7 @@
                     "auth": {
                       "bearer": "reviewer.session_bearer"
                     },
-                    "idempotency_key": "example-key-jr-wrong-03",
+                    "idempotency_key": "example-key-jr-wrong-04",
                     "body": {
                       "schema_version": 1,
                       "conversation_ref": "example-conv-reviewer",
@@ -20031,14 +20462,99 @@
                       "/data/session/agent": "reviewer.agent"
                     }
                   },
-                  "note": "Only the session's own bearer resumes it."
+                  "note": "The rightful holder resumes: only the session's own bearer resumes it."
+                },
+                {
+                  "http": {
+                    "actor": "worker",
+                    "method": "POST",
+                    "path": "/v1/session/join",
+                    "auth": {
+                      "bearer": "worker.session_bearer"
+                    },
+                    "idempotency_key": "example-key-jr-wrong-05",
+                    "body": {
+                      "schema_version": 1,
+                      "conversation_ref": "example-conv-worker",
+                      "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000032"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+                  "subst": {
+                    "/http/body/bearer_sha256": "sha256:worker.session_bearer4"
+                  },
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.join.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.join",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "intent": {
+                          "id": "j-example0000000000000000051",
+                          "state": "joined",
+                          "scope": {
+                            "project": "example-project",
+                            "role": "worker"
+                          },
+                          "deadline": "2000-01-01T00:00:00.000Z",
+                          "launch_id": null
+                        },
+                        "choices": [],
+                        "policy": null,
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 2,
+                          "seat": null,
+                          "last_notified_at": null
+                        },
+                        "expiry": {
+                          "session_lease_seconds": 84,
+                          "heartbeat_seconds": 2,
+                          "retirement_seconds": 45,
+                          "observation_interval_seconds": 2,
+                          "handover_lease_seconds": 4,
+                          "join_intent_seconds": 120,
+                          "launch_join_seconds": 4,
+                          "stall_not_begun_seconds": 84
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/intent/deadline",
+                      "/data/session/lease_deadline"
+                    ],
+                    "bind": {
+                      "/data/intent/id": "worker.intent3"
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session",
+                      "/data/session/agent": "worker.agent"
+                    }
+                  },
+                  "note": "The caller was eligible all along: naming its own conversation, the worker's bearer resumes the worker session. Only the conversation it named made the earlier joins fail."
                 }
               ]
             }
           },
           "subst": {
             "/harness/args/at": "t.retired"
-          }
+          },
+          "note": "A further 259250 s: past held_until (72 h) and the 45 s retirement window, so both sessions are retired by rule, well inside the 7-day resume window."
         }
       ],
       "setup": "lease-expiry-team",

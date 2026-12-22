@@ -2861,6 +2861,73 @@
           "note": "Fixture check on the format-4 server: the worker was retired by rule and keeps a valid retirement deadline."
         },
         {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000026",
+              "include_departed": "true"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "reviewer.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000026",
+                    "agent": "a-example0000000000000000011",
+                    "conversation_ref": "example-conv-reviewer",
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "state": "gone",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": "2000-01-01T00:00:00.000Z",
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "reviewer.session",
+              "/data/sessions/0/agent": "reviewer.agent"
+            },
+            "bind": {
+              "/data/sessions/0/retire_deadline": "reviewer.retire_deadline"
+            }
+          },
+          "note": "Fixture check on the format-4 server: the reviewer is gone and its retirement deadline is captured for the comparison after the migration."
+        },
+        {
           "harness": {
             "action": "server_stop",
             "args": {}
@@ -3156,13 +3223,16 @@
                 "away_episode": 0,
                 "returned_at": null,
                 "state": "gone",
-                "retirement": null
+                "retirement": null,
+                "retire_deadline": "2000-01-01T00:00:00.000Z"
               }
             }
           },
           "subst": {
-            "/harness/args/key/0": "reviewer.session"
-          }
+            "/harness/args/key/0": "reviewer.session",
+            "/harness/args/expect/retire_deadline": "reviewer.retire_deadline"
+          },
+          "note": "The gone row keeps the retirement deadline the format-4 server gave it: the migration neither clears nor recomputes it."
         },
         {
           "harness": {

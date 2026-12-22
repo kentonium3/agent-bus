@@ -9017,17 +9017,17 @@
                       "/data/commitments/0/revision",
                       "/data/commitments/0/generation",
                       "/data/commitments/0/updated_at",
-                      "/data/commitments/0/last_change",
-                      "/data/commitments/0/ladder"
+                      "/data/commitments/0/last_change"
                     ],
                     "vars": {
                       "/data/commitments/0/id": "cm.w1",
                       "/data/commitments/0/created_at": "cm.w1.created_at",
                       "/data/commitments/0/created_by": "lead.session",
-                      "/scope/session": "lead.session"
+                      "/scope/session": "lead.session",
+                      "/data/commitments/0/ladder/clock_start": "worker.held3"
                     }
                   },
-                  "note": "Risk (FR-012, IC-03): at the shared instant commitment_abandoned runs first and ends the commitment's ladder at abandoned. away_hold applies first: the pause is cleared, the commitment is active and not abandoned."
+                  "note": "Risk (FR-012, IC-03): at the shared instant commitment_abandoned runs first and ends the commitment's ladder at abandoned. away_hold applies first: the pause is cleared, the commitment is active, and the whole ladder is asserted: stage none, the episode unchanged at 0, clock_start equal to held_until, no stage entered and no lead alert."
                 }
               ]
             }
@@ -9164,6 +9164,32 @@
             "/harness/args/at": "aw.t4"
           },
           "note": "One default window (3600 s) and 100 s past held_until."
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "commitment_abandoned"
+            },
+            "count": 0,
+            "records": []
+          },
+          "note": "Risk (FR-012, IC-03): the tie raises an abandonment alert while the commitment stays active. After the sweep at held_until and one more window, the store holds no commitment_abandoned alert for any commitment."
         }
       ]
     }

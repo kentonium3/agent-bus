@@ -685,7 +685,9 @@ lx-away-restart
 lx-away-return-pure-read
 lx-away-return-read
 lx-away-return-write
+ret-away-kept
 roster-away
+roster-away-seated
 rs-away-retired
 ses-remove-away
 st-format-4-binary-refuses-format-5

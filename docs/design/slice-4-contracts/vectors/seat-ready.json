@@ -1709,6 +1709,384 @@
       "ci": true
     },
     {
+      "id": "roster-away-seated",
+      "title": "A seated away worker is excluded with lease_expired and its away detail beside a live same-role peer, refused as a direct assignee, and shown to the operator as the away projection",
+      "cites": [
+        "D109",
+        "D40",
+        "SM-session",
+        "SM-seat"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker2"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/project/roster",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "role": "worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+          "note": "Control: with its heartbeat just stopped the seated worker2 is still eligible, bound to its ready seat, beside the live same-role worker. Its lease deadline is captured.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.roster",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "observed_at": "2000-01-01T00:00:00.000Z",
+                "revision": 1,
+                "role": "worker",
+                "eligible": [
+                  {
+                    "session": "s-example0000000000000000023",
+                    "agent": {
+                      "id": "a-example0000000000000000008",
+                      "machine": "example-machine-worker",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": null
+                  },
+                  {
+                    "session": "s-example0000000000000000036",
+                    "agent": {
+                      "id": "a-example0000000000000000030",
+                      "machine": "example-machine-worker2",
+                      "provider": "claude_code",
+                      "model": "example-model",
+                      "capabilities_declared": [],
+                      "registered_at": "2000-01-01T00:00:00.000Z"
+                    },
+                    "state": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "open_work": 0,
+                    "capacity_available": 2,
+                    "idle_since": "2000-01-01T00:00:00.000Z",
+                    "readiness": {
+                      "value": "ready",
+                      "observed_at": "2000-01-01T00:00:00.000Z",
+                      "received_at": "2000-01-01T00:00:00.000Z",
+                      "fresh": true
+                    },
+                    "seat": {
+                      "id": "example-seat",
+                      "state": "ready"
+                    }
+                  }
+                ],
+                "excluded": [],
+                "available": []
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/observed_at",
+              "/data/revision",
+              "/data/eligible/0/agent/registered_at",
+              "/data/eligible/0/lease_deadline",
+              "/data/eligible/0/idle_since",
+              "/data/eligible/0/readiness/observed_at",
+              "/data/eligible/0/readiness/received_at",
+              "/data/eligible/1/agent/registered_at",
+              "/data/eligible/1/idle_since",
+              "/data/eligible/1/readiness/observed_at",
+              "/data/eligible/1/readiness/received_at"
+            ],
+            "vars": {
+              "/data/eligible/0/session": "worker.session",
+              "/data/eligible/0/agent/id": "worker.agent",
+              "/data/eligible/1/session": "worker2.session",
+              "/data/eligible/1/agent/id": "worker2.agent"
+            },
+            "bind": {
+              "/data/eligible/1/lease_deadline": "worker2.lease"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.ras.over",
+                      "offset_seconds": 2
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.ras.held",
+                      "offset_seconds": 259200
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "worker2.lease"
+          },
+          "note": "The clock is now worker2's lease deadline, which the lapse records as away.since; held_until is 72 h later."
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "POST",
+                    "path": "/v1/work/assign",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": "example-key-roster-away-seated-1",
+                    "body": {
+                      "schema_version": 1,
+                      "assignee": "s-example0000000000000000036",
+                      "subject": "x",
+                      "body": "x"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+                  "subst": {
+                    "/http/body/assignee": "worker2.session"
+                  },
+                  "expect": {
+                    "status": 409,
+                    "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "work.assign",
+                      "status": "refused",
+                      "code": "state_conflict",
+                      "message": "The object's current state does not allow this change.",
+                      "data": {
+                        "reasons": [
+                          "lease_expired",
+                          "wake_stale"
+                        ]
+                      },
+                      "next_step": {
+                        "text": "Read the current state, decide, and send a new request.",
+                        "command": null
+                      },
+                      "warnings": [],
+                      "exclusions": []
+                    }
+                  },
+                  "note": "Risk: a direct assign reaches a seated target whose stored row is still live. worker2 is overdue and unswept; work.assign judges its effective state (away) and refuses it as an excluded candidate, without changing it or its seat."
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/project/roster",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "role": "worker"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.project.roster.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.project.roster.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "project.roster",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "observed_at": "2000-01-01T00:00:00.000Z",
+                        "revision": 1,
+                        "role": "worker",
+                        "eligible": [
+                          {
+                            "session": "s-example0000000000000000023",
+                            "agent": {
+                              "id": "a-example0000000000000000008",
+                              "machine": "example-machine-worker",
+                              "provider": "claude_code",
+                              "model": "example-model",
+                              "capabilities_declared": [],
+                              "registered_at": "2000-01-01T00:00:00.000Z"
+                            },
+                            "state": "idle",
+                            "lease_deadline": "2000-01-01T00:00:00.000Z",
+                            "open_work": 0,
+                            "capacity_available": 2,
+                            "idle_since": "2000-01-01T00:00:00.000Z",
+                            "readiness": {
+                              "value": "ready",
+                              "observed_at": "2000-01-01T00:00:00.000Z",
+                              "received_at": "2000-01-01T00:00:00.000Z",
+                              "fresh": true
+                            },
+                            "seat": null
+                          }
+                        ],
+                        "excluded": [
+                          {
+                            "session": "s-example0000000000000000036",
+                            "reasons": [
+                              "lease_expired",
+                              "wake_stale"
+                            ],
+                            "away": {
+                              "since": "2000-01-01T00:00:00.000Z",
+                              "held_until": "2000-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ],
+                        "available": []
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project"
+                      }
+                    },
+                    "ignore": [
+                      "/data/observed_at",
+                      "/data/revision",
+                      "/data/eligible/0/agent/registered_at",
+                      "/data/eligible/0/lease_deadline",
+                      "/data/eligible/0/idle_since",
+                      "/data/eligible/0/readiness/observed_at",
+                      "/data/eligible/0/readiness/received_at"
+                    ],
+                    "vars": {
+                      "/data/eligible/0/session": "worker.session",
+                      "/data/eligible/0/agent/id": "worker.agent",
+                      "/data/excluded/0/session": "worker2.session",
+                      "/data/excluded/0/away/since": "worker2.lease",
+                      "/data/excluded/0/away/held_until": "t.ras.held"
+                    }
+                  },
+                  "note": "Risk: a seated away worker is misclassified (shown eligible through its ready seat, excluded as seat_paused, or dropped). The lead sees the live same-role peer eligible and the seated away worker excluded with lease_expired first, then wake_stale, and its away detail."
+                },
+                {
+                  "cli": {
+                    "actor": "operator",
+                    "argv": [
+                      "agent-bus",
+                      "project",
+                      "roster",
+                      "--project",
+                      "example-project",
+                      "--role",
+                      "worker",
+                      "--json"
+                    ]
+                  },
+                  "expect": {
+                    "exit": 0,
+                    "schema": "urn:agent-bus:contract:cli.project.roster.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "project.roster",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "observed_at": "2000-01-01T00:00:00.000Z",
+                        "revision": 1,
+                        "role": "worker",
+                        "available": [],
+                        "away": [
+                          {
+                            "session": "s-example0000000000000000036",
+                            "since": "2000-01-01T00:00:00.000Z",
+                            "held_until": "2000-01-01T00:00:00.000Z"
+                          }
+                        ]
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project"
+                      }
+                    },
+                    "ignore": [
+                      "/data/observed_at",
+                      "/data/revision"
+                    ],
+                    "vars": {
+                      "/data/away/0/session": "worker2.session",
+                      "/data/away/0/since": "worker2.lease",
+                      "/data/away/0/held_until": "t.ras.held"
+                    }
+                  },
+                  "note": "With one seated away worker and one live worker, the operator sees only the away projection: session, since and held_until. The live peer is not listed, and the bound seat is not offered as available."
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.ras.over"
+          },
+          "note": "The clock moves 2 s past worker2's lease and the requests follow at once; the lead, the worker and the reviewer keep their fixture heartbeats, so the same-role peer stays live."
+        }
+      ]
+    },
+    {
       "id": "sr-launch-taken",
       "title": "A second conversation presenting the same launch id",
       "cites": [

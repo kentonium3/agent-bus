@@ -127,6 +127,8 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"st-migrate-scoped-approval":                  "harness:configure_historical_store",
 		"commitment-create":                           "harness:store_record_members", // Commitments WP02: no bearer id in the operator's record.
 		"commitment-end":                              "harness:store_record_members", // Commitments WP03: no bearer id in the operator's withdraw.
+		"commitment-away":                             "store",                        // D109: no stored commitment_abandoned alert after the 72-hour tie.
+		"work-away-no-alarm":                          "store",                        // D109: one stored alert per rule and target; publication order is unspecified.
 		"lead-absent":                                 "harness:store_record_members", // Commitments WP06: the absence record keeps its rule attribution.
 		// seat-lifecycle-resume WP02 (D109): away, resume and the 4 to 5 migration.
 		"st-migrate-format-5":                 "harness:store_record_digest",
@@ -172,13 +174,13 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 	}
 	wantHistogram := map[string]int{
 		"harness:relay": 23, "harness:relay_reset_count": 8, "harness:fake_provider": 17,
-		"store": 36, "harness:provider_handover": 2, "harness:proxy_start": 1,
+		"store": 38, "harness:provider_handover": 2, "harness:proxy_start": 1,
 		"harness:rule_sweep_hold": 2, "harness:fault_injector": 1,
 		"harness:configure_historical_store": 4, "harness:file_inspect": 1,
 		"harness:migration_snapshot_inspect": 1, "harness:store_record_replace_member": 7,
 		"harness:store_record_members": 5, "harness:store_record_digest": 2,
 	}
-	if len(got) != 110 || !maps.Equal(histogram, wantHistogram) {
+	if len(got) != 112 || !maps.Equal(histogram, wantHistogram) {
 		t.Errorf("pending count %d, reason counts %v", len(got), histogram)
 	}
 }

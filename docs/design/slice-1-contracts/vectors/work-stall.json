@@ -6314,13 +6314,7 @@
                       "/data/items/0/message/to/0": "lead.session",
                       "/data/items/0/message/alert/session": "worker.session",
                       "/data/items/0/message/alert/away/since": "worker.lease",
-                      "/data/items/0/message/alert/away/held_until": "t.na.held",
-                      "/data/items/1/message/to/0": "lead.session",
-                      "/data/items/1/message/alert/delivery": "d.held",
-                      "/data/items/1/message/alert/request": "m.held",
-                      "/data/items/2/message/to/0": "lead.session",
-                      "/data/items/2/message/alert/delivery": "d.r",
-                      "/data/items/2/message/alert/request": "m.r"
+                      "/data/items/0/message/alert/away/held_until": "t.na.held"
                     },
                     "ignore": [
                       "/data/items/0/delivery/id",
@@ -6328,23 +6322,186 @@
                       "/data/items/0/message/sequence",
                       "/data/items/0/message/created_at",
                       "/data/items/0/message/body",
-                      "/data/items/1/delivery/id",
-                      "/data/items/1/message/id",
-                      "/data/items/1/message/sequence",
-                      "/data/items/1/message/created_at",
-                      "/data/items/2/delivery/id",
-                      "/data/items/2/message/id",
-                      "/data/items/2/message/sequence",
-                      "/data/items/2/message/created_at"
+                      "/data/items/1",
+                      "/data/items/2"
                     ]
                   },
-                  "note": "Positive control in the same fixture: two seconds after held_until the gone effects raise assignee_gone for the pending item and delivery_stalled for the leased one, once each."
+                  "note": "Positive control in the same fixture: two seconds after held_until the gone effects add two alerts to the away note. The two are published together and their relative order is unspecified, so the read asserts three items and the store steps below assert one alert per rule and target."
                 }
               ]
             }
           },
           "subst": {
             "/harness/args/at": "t.na.after"
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "delivery_stalled",
+              "/subject": "d-example0000000000000000055"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.manager.alerts:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "example-alert",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "rule",
+                    "name": "delivery_stalled",
+                    "actor": null
+                  },
+                  "rule": "delivery_stalled",
+                  "subject": "d-example0000000000000000055",
+                  "episode": 1,
+                  "raised_at": "2000-01-01T00:00:00.000Z",
+                  "message": "m-example0000000000000000099"
+                },
+                "ignore": [
+                  "/id",
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/last_change",
+                  "/raised_at",
+                  "/message"
+                ],
+                "vars": {
+                  "/subject": "d.held"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1subject": "d.held"
+          },
+          "note": "Exactly one delivery_stalled alert, for the leased item, in its first episode."
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "assignee_gone",
+              "/subject": "d-example0000000000000000055"
+            },
+            "count": 1,
+            "records": [
+              {
+                "schema": "urn:agent-bus:contract:store.manager.alerts:1",
+                "body": {
+                  "schema_version": 1,
+                  "id": "example-alert",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "rule",
+                    "name": "assignee_gone",
+                    "actor": null
+                  },
+                  "rule": "assignee_gone",
+                  "subject": "d-example0000000000000000055",
+                  "episode": 1,
+                  "raised_at": "2000-01-01T00:00:00.000Z",
+                  "message": "m-example0000000000000000099"
+                },
+                "ignore": [
+                  "/id",
+                  "/revision",
+                  "/generation",
+                  "/created_at",
+                  "/updated_at",
+                  "/last_change",
+                  "/raised_at",
+                  "/message"
+                ],
+                "vars": {
+                  "/subject": "d.r"
+                }
+              }
+            ]
+          },
+          "subst": {
+            "/store/where/~1subject": "d.r"
+          },
+          "note": "Exactly one assignee_gone alert, for the pending item, in its first episode. Neither rule fired for the other item."
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "delivery_stalled",
+              "/subject": "d-example0000000000000000055"
+            },
+            "count": 0,
+            "records": []
+          },
+          "subst": {
+            "/store/where/~1subject": "d.r"
+          }
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "assignee_gone",
+              "/subject": "d-example0000000000000000055"
+            },
+            "count": 0,
+            "records": []
+          },
+          "subst": {
+            "/store/where/~1subject": "d.held"
+          }
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "not_begun"
+            },
+            "count": 0,
+            "records": []
+          },
+          "note": "No not_begun or inactive alarm was ever raised for the away session's work."
+        },
+        {
+          "store": {
+            "bucket": "manager",
+            "family": "alerts",
+            "where": {
+              "/rule": "inactive"
+            },
+            "count": 0,
+            "records": []
           }
         }
       ],
