@@ -97,6 +97,10 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 		if a.Operation != w.Request.Operation || a.Scope.Origin != cfg.Origin {
 			return Reply{}, contract.Refuse(contract.CodeInsecureEndpoint)
 		}
+		// Confirm the saved record on disk before it is sent again (AD-3).
+		if err := c.local.confirmAttempt(ref); err != nil {
+			return Reply{}, err
+		}
 		run.attempt = a
 	}
 	if w.Request.Operation == "session.stop" {
@@ -158,7 +162,7 @@ func (c *Client) seatWrite(ctx context.Context, w writeCommand) (Reply, error) {
 					return Reply{}, err
 				}
 			}
-			if err := c.local.settle(ref, false, false); err != nil {
+			if err := c.local.settle(ref, false); err != nil {
 				return Reply{}, err
 			}
 			if proofFile != "" && unlinkAttempt(proofFile) != nil {
