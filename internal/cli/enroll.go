@@ -135,10 +135,10 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		if state, err = c.local.ReadConversation(conversation); err != nil {
 			return contract.Result{}, err
 		}
-		// A replay showed that the run's join is over, and no entry is left: the
-		// run ends at that reply. A join that names none could replace another
+		// A replay showed that the run's join is over, and no entry names another:
+		// the run ends at that reply. A join that names none could replace another
 		// client's join (D117).
-		over = reply.Code != "" && !state.Pending
+		over = reply.Code != "" && state.Intent == ""
 	}
 	if state.Session != "" {
 		return c.enrollSession(ctx, conversation, state.Session, 0)
