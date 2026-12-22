@@ -299,6 +299,10 @@ func (s *Service) createCommitment(c *op.Call) (contract.Result, error) {
 	if err == nil {
 		err = s.checkOwner(c, project, request)
 	}
+	away := false
+	if err == nil {
+		away, err = s.deps.Members.OwnerAway(c.Tx, project, request.OwnerRole, request.OwnerSeat, c.Now)
+	}
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -312,6 +316,9 @@ func (s *Service) createCommitment(c *op.Call) (contract.Result, error) {
 		Ladder: commitmentLadder{Stage: "none", ClockStart: contract.FormatTime(c.Now)},
 	}}
 	r.ID = "cm-" + id[2:]
+	if away { // the owner's holder is away: the hook's state, from now (D109)
+		r.Pause = &commitmentPause{Source: awaySource, Reason: awayReason, Since: contract.FormatTime(c.Now)}
+	}
 	if err := s.openAbsence(c.Tx, project, c.Now, false); err != nil {
 		return contract.Result{}, err
 	}
