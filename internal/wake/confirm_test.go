@@ -1,10 +1,15 @@
 package wake
 
 import (
+	"bufio"
 	"bytes"
+	"encoding/json"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +17,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/wake/instructions"
 )
 
 func confirmation(t *testing.T, msg peerMessage) string {
@@ -160,7 +166,12 @@ func assertCandidateAbsent(t *testing.T, f *fakeBus) {
 // Risk guarded (FR-012, C-9, quickstart 16; vector entry-attach-pointers): a
 // seat attaches without learning where its repos keep their instructions, or
 // the pointers enter the quoted text and digest that the seat acknowledges.
+// Under a vector gate the case runs against the gate's candidate executable.
 func TestAttachRepoPointers(t *testing.T) {
+	if bin := os.Getenv("AGENT_BUS_SEAT_CANDIDATE"); bin != "" {
+		t.Run("stream", func(t *testing.T) { attachPointersThroughCandidate(t, bin) })
+		return
+	}
 	t.Run("stream", func(t *testing.T) {
 		f, policy := joinBus(t)
 		policy["policy"].(object)["repos"] = []object{
@@ -189,4 +200,195 @@ func TestAttachRepoPointers(t *testing.T) {
 		p.input.Close()
 		p.finish(0, f)
 	})
+}
+
+// attachPointersThroughCandidate publishes one repo through the candidate's
+// CLI and reads the instructions notification its own attach writes.
+func attachPointersThroughCandidate(t *testing.T, bin string) {
+	bus := startCandidateBus(t, bin)
+	const text = "Read the policy.\nKeep its formatting."
+	export := func(repos ...object) object {
+		export := object{"schema_version": 2, "source": object{"name": "written-by-hand", "revision": "1"}, "project": candidateProject,
+			"roles": []object{{"role": "worker", "limit": 3, "capacity": 1, "needs_approval": false, "instructions": text, "grants": []string{"observe", "wake"}}},
+			"expiry": object{"handover_lease_seconds": 4, "heartbeat_seconds": 2, "join_intent_seconds": 120, "launch_join_seconds": 4,
+				"observation_interval_seconds": 2, "retirement_seconds": 12, "session_lease_seconds": 6, "stall_not_begun_seconds": 8}}
+		if repos != nil {
+			export["repos"] = repos
+		}
+		return export
+	}
+	// The digest a seat acknowledges is fixed before any repo is listed.
+	bus.publish(export())
+	bare := bus.join("example-conversation-1")
+	bus.publish(export(object{"repo": "example-org/example", "agents_md": "docs/AGENTS.md", "charter": ".kittify/charter/charter.md"}))
+	const conversation = "example-conversation-2"
+	joined := bus.join(conversation)
+
+	attach := bus.command(bus.worker, "attach", "--conversation", conversation)
+	stdin, err := attach.StdinPipe()
+	must(t, err)
+	stdout, err := attach.StdoutPipe()
+	must(t, err)
+	must(t, attach.Start())
+	t.Cleanup(func() {
+		_ = attach.Process.Kill()
+		_ = attach.Wait()
+	})
+	_, err = stdin.Write([]byte(`{"jsonrpc":"2.0","id":1,"method":"initialize"}` + "\n" + `{"jsonrpc":"2.0","method":"notifications/initialized"}` + "\n"))
+	must(t, err)
+	notice := make(chan peerMessage, 1)
+	go func() {
+		defer close(notice)
+		scanner := bufio.NewScanner(stdout)
+		scanner.Buffer(make([]byte, 4096), maxLine)
+		for scanner.Scan() {
+			var msg peerMessage
+			if json.Unmarshal(scanner.Bytes(), &msg) == nil && msg.Method == "notifications/claude/channel" {
+				notice <- msg
+				return
+			}
+		}
+	}()
+	var msg peerMessage
+	select {
+	case msg = <-notice:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the candidate's attach sent no instructions notification")
+	}
+	nonce, _ := msg.Params.Meta["channel_nonce"].(string)
+	want := instructions.Quote("worker", candidateProject, text) +
+		"\nAcknowledge them by running:\nagent-bus governance acknowledge --conversation " + conversation + " --intent " + joined.Intent.ID + " --digest " + bare.Policy.Digest + " --channel-nonce " + nonce +
+		"\n\nProject repos (pointers only, not part of the instructions you acknowledge):" +
+		"\n- example-org/example: instructions in docs/AGENTS.md, charter in .kittify/charter/charter.md"
+	if msg.Params.Meta["digest"] != bare.Policy.Digest || msg.Params.Content != want {
+		t.Fatalf("instructions notification = %q (digest %v), want %q", msg.Params.Content, msg.Params.Meta["digest"], want)
+	}
+}
+
+// candidateBus is a real bus run from the executable a vector gate supplies
+// for a seat entry check (AGENT_BUS_SEAT_CANDIDATE), with an operator and one
+// registered agent. Every step goes through that executable's own CLI and
+// server, so a candidate without the behaviour fails its own check.
+type candidateBus struct {
+	t                     *testing.T
+	bin, operator, worker string
+}
+
+const candidateProject = "example-project"
+
+func startCandidateBus(t *testing.T, bin string) *candidateBus {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listen := listener.Addr().String()
+	listener.Close()
+	bus := &candidateBus{t: t, bin: bin, operator: filepath.Join(dir, "operator"), worker: filepath.Join(dir, "worker")}
+	const origin, hat = "https://bus.example.test:8443", "example-hat"
+	root := filepath.Join(dir, "bus")
+	bus.ok(bus.operator, "controller", "configure", "--root", root, "--hat", hat, "--origin", origin, "--listen", listen)
+	server := bus.command(bus.operator, "controller", "run", "--root", root)
+	if err := server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = server.Process.Kill()
+		_ = server.Wait()
+	})
+	install := []string{"install", "configure", "--origin", origin, "--hat", hat, "--trust-root-file", filepath.Join(root, "trust-root.crt"), "--connect", listen}
+	bus.ok(bus.operator, append(install, "--machine", "example-operator", "--operator-bearer-file", filepath.Join(root, "operator.bearer"))...)
+	// The first operator call also waits for the server to accept connections.
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if code, _ := bus.run(bus.operator, "project", "configure", "--project", candidateProject, "--create"); code == contract.CodeOK {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("the candidate bus did not become ready: %s", code)
+		}
+	}
+	registration := filepath.Join(dir, "registration")
+	bus.ok(bus.operator, "identity", "issue", "--max-registrations", "1", "--expires-in-seconds", "3600", "--secret-out", registration)
+	bus.ok(bus.worker, append(install, "--machine", "example-worker")...)
+	bus.ok(bus.worker, "identity", "register", "--registration-secret-file", registration, "--provider", "claude_code", "--model", "example-model")
+	return bus
+}
+
+func (bus *candidateBus) command(home string, args ...string) *exec.Cmd {
+	cmd := exec.Command(bus.bin, args...)
+	cmd.Env = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_STATE_HOME=" + filepath.Join(home, "state"), "PATH=" + os.Getenv("PATH")}
+	return cmd
+}
+
+// run returns the code and data of one CLI command's JSON envelope.
+func (bus *candidateBus) run(home string, args ...string) (contract.Code, json.RawMessage) {
+	bus.t.Helper()
+	cmd := bus.command(home, append(args, "--json")...)
+	out, err := cmd.Output()
+	if err != nil && cmd.ProcessState == nil {
+		bus.t.Fatalf("the candidate did not run: %v", err)
+	}
+	var reply struct {
+		Code contract.Code
+		Data json.RawMessage
+	}
+	if json.Unmarshal(out, &reply) != nil {
+		bus.t.Fatalf("%s %s: no JSON envelope", args[0], args[1])
+	}
+	return reply.Code, reply.Data
+}
+
+// ok runs a command that must succeed and decodes its data when asked.
+func (bus *candidateBus) ok(home string, args ...string) json.RawMessage {
+	bus.t.Helper()
+	code, data := bus.run(home, args...)
+	if code != contract.CodeOK {
+		bus.t.Fatalf("%s %s: %s", args[0], args[1], code)
+	}
+	return data
+}
+
+// publish plans and publishes a hand-written export file and returns the plan.
+func (bus *candidateBus) publish(export map[string]any) (plan candidatePlan) {
+	bus.t.Helper()
+	raw, err := json.Marshal(export)
+	if err != nil {
+		bus.t.Fatal(err)
+	}
+	file := filepath.Join(bus.t.TempDir(), "export.json")
+	if err := os.WriteFile(file, raw, 0600); err != nil {
+		bus.t.Fatal(err)
+	}
+	if err := json.Unmarshal(bus.ok(bus.operator, "governance", "plan", "--export-file", file), &plan); err != nil {
+		bus.t.Fatal(err)
+	}
+	bus.ok(bus.operator, "governance", "publish", "--export-file", file, "--digest", plan.Digest, "--expected-revision", strconv.Itoa(plan.Revision))
+	return plan
+}
+
+type candidatePlan struct {
+	Digest   string `json:"project_digest"`
+	Revision int    `json:"expected_revision"`
+	Roles    []struct{ Role, Digest string }
+}
+
+// candidateJoin is what a scoped worker join presents for acknowledgement.
+type candidateJoin struct {
+	Intent struct{ ID string }
+	Policy struct {
+		Digest string
+		Policy struct{ Repos json.RawMessage }
+	}
+}
+
+func (bus *candidateBus) join(conversation string) (joined candidateJoin) {
+	bus.t.Helper()
+	data := bus.ok(bus.worker, "session", "join", "--project", candidateProject, "--role", "worker", "--conversation", conversation)
+	if err := json.Unmarshal(data, &joined); err != nil || joined.Policy.Digest == "" {
+		bus.t.Fatalf("join presented no policy: %s", data)
+	}
+	return joined
 }

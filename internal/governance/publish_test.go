@@ -4,8 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -567,8 +572,13 @@ func (m membershipProgramStanding) ProgramHolders(tx *storage.Tx, programID stri
 // Risk guarded (FR-012, C-8, quickstart 16; vector entry-policy-repos): a
 // published repo list is silently dropped or unreadable, a repo-only
 // republication asks seats to acknowledge again, or an invalid list is stored.
-// The subtests are the vector's named cases.
+// The subtests are the vector's named cases. Under a vector gate they run
+// against the gate's candidate executable; otherwise in this process.
 func TestRepoOnlyRepublishNoAcknowledgement(t *testing.T) {
+	if bin := os.Getenv("AGENT_BUS_SEAT_CANDIDATE"); bin != "" {
+		repoPolicyThroughCandidate(t, bin)
+		return
+	}
 	store := storagetest.TempStore(t, slices.Concat(Families(), membership.Families()), nil)
 	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
 	owner := store.Owner("membership")
@@ -694,4 +704,238 @@ func TestRepoOnlyRepublishNoAcknowledgement(t *testing.T) {
 			t.Fatalf("an invalid plan changed the current policy: %v, was %v", after, before)
 		}
 	})
+}
+
+// repoPolicyThroughCandidate runs the vector's cases against the candidate
+// executable: a hand-written export file through its CLI, read back through
+// its inspect and join responses.
+func repoPolicyThroughCandidate(t *testing.T, bin string) {
+	bus := startCandidateBus(t, bin)
+	inspect := func() (data struct {
+		Digest string
+		Repos  json.RawMessage
+	}) {
+		t.Helper()
+		if err := json.Unmarshal(bus.ok(bus.operator, "governance", "inspect", "--project", candidateProject, "--role", "worker"), &data); err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	standing := func(session string) string {
+		t.Helper()
+		var status struct {
+			Sessions []struct{ Session, Standing string }
+		}
+		if err := json.Unmarshal(bus.ok(bus.operator, "governance", "status", "--project", candidateProject), &status); err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range status.Sessions {
+			if row.Session == session {
+				return row.Standing
+			}
+		}
+		return "absent"
+	}
+	// same compares a served list with the wanted one, member for member.
+	same := func(got json.RawMessage, want string) bool {
+		var a, b any
+		return json.Unmarshal(got, &a) == nil && json.Unmarshal([]byte(want), &b) == nil && reflect.DeepEqual(a, b)
+	}
+	alpha := map[string]any{"repo": "example-org/alpha", "agents_md": "docs/AGENTS.md", "charter": ".kittify/charter/charter.md"}
+	zeta := map[string]any{"repo": "example-org/zeta", "agents_md": "AGENTS.md"}
+	const sorted = `[{"repo":"example-org/alpha","agents_md":"docs/AGENTS.md","charter":".kittify/charter/charter.md"},{"repo":"example-org/zeta","agents_md":"AGENTS.md"}]`
+	// Each case reports through its own subtest and stands on its own
+	// publication, so each shows its own missing behaviour.
+	t.Run("handwritten", func(t *testing.T) {
+		bus.t = t
+		// An empty list is no list: neither read shows the member.
+		bus.publish(handWrittenExport(t, []map[string]any{}...))
+		if got, pending := inspect(), bus.join("example-conversation-1"); got.Repos != nil || pending.Policy.Policy.Repos != nil {
+			t.Fatalf("an empty list was served: inspect %s, join %s", got.Repos, pending.Policy.Policy.Repos)
+		}
+		bus.publish(handWrittenExport(t, zeta, alpha))
+		if got := inspect(); !same(got.Repos, sorted) {
+			t.Errorf("inspect repos = %s, want %s", got.Repos, sorted)
+		}
+		if joined := bus.join("example-conversation-2"); !same(joined.Policy.Policy.Repos, sorted) {
+			t.Errorf("join repos = %s, want %s", joined.Policy.Policy.Repos, sorted)
+		}
+	})
+	t.Run("republish", func(t *testing.T) {
+		bus.t = t
+		first := bus.publish(handWrittenExport(t, alpha, zeta))
+		joined := bus.join("example-conversation-3")
+		var acknowledged struct{ Session struct{ ID string } }
+		if err := json.Unmarshal(bus.ok(bus.worker, "governance", "acknowledge", "--conversation", "example-conversation-3",
+			"--intent", joined.Intent.ID, "--digest", joined.Policy.Digest), &acknowledged); err != nil || acknowledged.Session.ID == "" {
+			t.Fatalf("acknowledgement created no session: %v", err)
+		}
+		moved := map[string]any{"repo": "example-org/zeta", "agents_md": "docs/AGENTS.md"}
+		second := bus.publish(handWrittenExport(t, alpha, moved))
+		if second.Digest == first.Digest {
+			t.Fatal("a repo-only change left the project (approval) digest unchanged")
+		}
+		if !reflect.DeepEqual(second.Roles, first.Roles) || inspect().Digest != joined.Policy.Digest {
+			t.Fatal("a repo-only change altered an acknowledgement digest")
+		}
+		if got := standing(acknowledged.Session.ID); got != "current" {
+			t.Fatalf("after a repo-only republication the session's standing is %s", got)
+		}
+		// Control: the same path still stales the session on an instruction change.
+		changed := handWrittenExport(t, alpha, moved)
+		worker := changed["roles"].([]any)[2].(map[string]any)
+		worker["instructions"] = worker["instructions"].(string) + " Example change."
+		bus.publish(changed)
+		if got := standing(acknowledged.Session.ID); got != "stale" {
+			t.Fatalf("after an instruction change the session's standing is %s", got)
+		}
+	})
+	t.Run("invalid", func(t *testing.T) {
+		bus.t = t
+		before := inspect()
+		for name, repos := range map[string][]map[string]any{
+			"repeated repo":  {zeta, {"repo": "example-org/zeta", "agents_md": "other/AGENTS.md"}},
+			"unknown member": {{"repo": "example-org/zeta", "agents_md": "AGENTS.md", "default_branch": "main"}},
+			"parent segment": {{"repo": "example-org/zeta", "agents_md": "../AGENTS.md"}},
+		} {
+			file := filepath.Join(t.TempDir(), "export.json")
+			if err := os.WriteFile(file, marshal(t, handWrittenExport(t, repos...)), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if code, _ := bus.run(bus.operator, "governance", "plan", "--export-file", file); code != contract.CodeRequestInvalid {
+				t.Errorf("%s: plan returned %s", name, code)
+			}
+		}
+		if after := inspect(); !reflect.DeepEqual(after, before) {
+			t.Fatalf("an invalid plan changed the current policy: %+v, was %+v", after, before)
+		}
+	})
+}
+
+// candidateBus is a real bus run from the executable a vector gate supplies
+// for a seat entry check (AGENT_BUS_SEAT_CANDIDATE), with an operator and one
+// registered agent. Every step goes through that executable's own CLI and
+// server, so a candidate without the behaviour fails its own check.
+type candidateBus struct {
+	t                     *testing.T
+	bin, operator, worker string
+}
+
+const candidateProject = "example-project"
+
+func startCandidateBus(t *testing.T, bin string) *candidateBus {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	listen := listener.Addr().String()
+	listener.Close()
+	bus := &candidateBus{t: t, bin: bin, operator: filepath.Join(dir, "operator"), worker: filepath.Join(dir, "worker")}
+	const origin, hat = "https://bus.example.test:8443", "example-hat"
+	root := filepath.Join(dir, "bus")
+	bus.ok(bus.operator, "controller", "configure", "--root", root, "--hat", hat, "--origin", origin, "--listen", listen)
+	server := bus.command(bus.operator, "controller", "run", "--root", root)
+	if err := server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = server.Process.Kill()
+		_ = server.Wait()
+	})
+	install := []string{"install", "configure", "--origin", origin, "--hat", hat, "--trust-root-file", filepath.Join(root, "trust-root.crt"), "--connect", listen}
+	bus.ok(bus.operator, append(install, "--machine", "example-operator", "--operator-bearer-file", filepath.Join(root, "operator.bearer"))...)
+	// The first operator call also waits for the server to accept connections.
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if code, _ := bus.run(bus.operator, "project", "configure", "--project", candidateProject, "--create"); code == contract.CodeOK {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("the candidate bus did not become ready: %s", code)
+		}
+	}
+	registration := filepath.Join(dir, "registration")
+	bus.ok(bus.operator, "identity", "issue", "--max-registrations", "1", "--expires-in-seconds", "3600", "--secret-out", registration)
+	bus.ok(bus.worker, append(install, "--machine", "example-worker")...)
+	bus.ok(bus.worker, "identity", "register", "--registration-secret-file", registration, "--provider", "claude_code", "--model", "example-model")
+	return bus
+}
+
+func (bus *candidateBus) command(home string, args ...string) *exec.Cmd {
+	cmd := exec.Command(bus.bin, args...)
+	cmd.Env = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, "config"), "XDG_STATE_HOME=" + filepath.Join(home, "state"), "PATH=" + os.Getenv("PATH")}
+	return cmd
+}
+
+// run returns the code and data of one CLI command's JSON envelope.
+func (bus *candidateBus) run(home string, args ...string) (contract.Code, json.RawMessage) {
+	bus.t.Helper()
+	cmd := bus.command(home, append(args, "--json")...)
+	out, err := cmd.Output()
+	if err != nil && cmd.ProcessState == nil {
+		bus.t.Fatalf("the candidate did not run: %v", err)
+	}
+	var reply struct {
+		Code contract.Code
+		Data json.RawMessage
+	}
+	if json.Unmarshal(out, &reply) != nil {
+		bus.t.Fatalf("%s %s: no JSON envelope", args[0], args[1])
+	}
+	return reply.Code, reply.Data
+}
+
+// ok runs a command that must succeed and decodes its data when asked.
+func (bus *candidateBus) ok(home string, args ...string) json.RawMessage {
+	bus.t.Helper()
+	code, data := bus.run(home, args...)
+	if code != contract.CodeOK {
+		bus.t.Fatalf("%s %s: %s", args[0], args[1], code)
+	}
+	return data
+}
+
+// publish plans and publishes a hand-written export file and returns the plan.
+func (bus *candidateBus) publish(export map[string]any) (plan candidatePlan) {
+	bus.t.Helper()
+	raw, err := json.Marshal(export)
+	if err != nil {
+		bus.t.Fatal(err)
+	}
+	file := filepath.Join(bus.t.TempDir(), "export.json")
+	if err := os.WriteFile(file, raw, 0600); err != nil {
+		bus.t.Fatal(err)
+	}
+	if err := json.Unmarshal(bus.ok(bus.operator, "governance", "plan", "--export-file", file), &plan); err != nil {
+		bus.t.Fatal(err)
+	}
+	bus.ok(bus.operator, "governance", "publish", "--export-file", file, "--digest", plan.Digest, "--expected-revision", strconv.Itoa(plan.Revision))
+	return plan
+}
+
+type candidatePlan struct {
+	Digest   string `json:"project_digest"`
+	Revision int    `json:"expected_revision"`
+	Roles    []struct{ Role, Digest string }
+}
+
+// candidateJoin is what a scoped worker join presents for acknowledgement.
+type candidateJoin struct {
+	Intent struct{ ID string }
+	Policy struct {
+		Digest string
+		Policy struct{ Repos json.RawMessage }
+	}
+}
+
+func (bus *candidateBus) join(conversation string) (joined candidateJoin) {
+	bus.t.Helper()
+	data := bus.ok(bus.worker, "session", "join", "--project", candidateProject, "--role", "worker", "--conversation", conversation)
+	if err := json.Unmarshal(data, &joined); err != nil || joined.Policy.Digest == "" {
+		bus.t.Fatalf("join presented no policy: %s", data)
+	}
+	return joined
 }

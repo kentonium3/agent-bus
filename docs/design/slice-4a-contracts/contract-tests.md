@@ -85,6 +85,6 @@ Surface `cli`, default setup `wake-notify-channel`.
 
 | Vector | What the test asserts | Behaviour owner |
 |---|---|---|
-| `entry-attach-pointers` | Keep repo paths outside acknowledged text. | WP03 (active in CI) |
+| `entry-attach-pointers` | Keep repo paths outside acknowledged text. | WP03 |
 | `entry-wake-questions` | Relay decisions without an agent answer path. | WP10 |
 | `entry-channel-boundary` | Select the boundary from the recorded provider. | WP12 |

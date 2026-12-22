@@ -182,6 +182,8 @@ func TestReposHandWrittenExport(t *testing.T) {
 		pointer, reason string
 	}{
 		{"repeated repo", []map[string]any{zeta, {"repo": "example-org/zeta", "agents_md": "other/AGENTS.md"}}, "/export/repos/1/repo", "format"},
+		// The shape's uniqueness rule answers first when the whole entry repeats.
+		{"repeated entry", []map[string]any{zeta, zeta}, "/export/repos/1", "duplicate_item"},
 		{"parent segment", []map[string]any{{"repo": "example-org/zeta", "agents_md": "../AGENTS.md"}}, "/export/repos/0/agents_md", "format"},
 		{"parent segment in charter", []map[string]any{{"repo": "example-org/zeta", "agents_md": "AGENTS.md", "charter": "docs/../../charter.md"}}, "/export/repos/0/charter", "format"},
 		{"copied repo fact", []map[string]any{{"repo": "example-org/zeta", "agents_md": "AGENTS.md", "default_branch": "main"}}, "/export/repos/0", "unknown_member"},
