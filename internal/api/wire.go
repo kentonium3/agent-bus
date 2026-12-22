@@ -101,6 +101,9 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	})
 	managerService := manager.New(store.Owner("manager"), clock, manager.Deps{Publisher: messageService, Leads: memberService,
 		Members: memberService, Policy: governanceService, Work: messageService})
+	if cfg.settings != nil {
+		statusService.SetSettings(settingsStatus(root, cfg.settings, governanceService, managerService))
+	}
 	// Roster derives its state from other owners and has no store bucket.
 	rosterService := roster.New(nil, clock, roster.Deps{
 		Sessions: memberService, Roles: governanceService, Load: messageService, Readiness: statusService,

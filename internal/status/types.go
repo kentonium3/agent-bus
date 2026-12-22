@@ -102,6 +102,54 @@ type StatusData struct {
 	Sessions       SessionCounts            `json:"sessions"`
 	StalledPending []StatusStalled          `json:"stalled_pending"`
 	Records        *StatusRecords           `json:"records,omitempty"`
+	*Settings
+}
+
+// Settings is what status shows of the settings file the controller loaded at
+// start: the file itself, and what comparing it with the store finds. Every
+// list is present, empty or not.
+type Settings struct {
+	File         SettingsFile          `json:"admin_settings"`
+	Unmatched    []SettingsUnmatched   `json:"admin_settings_unmatched"`
+	Constrained  []SettingsConstrained `json:"admin_settings_constrained"`
+	Combinations []SettingsWarning     `json:"combination_warnings"`
+	ShortLease   []SettingsWarning     `json:"short_lease"`
+	DefaultLimit []SettingsRole        `json:"default_limit_roles"`
+}
+
+type SettingsFile struct {
+	Path          string `json:"path"`
+	SHA256        string `json:"sha256"`
+	SchemaVersion int    `json:"schema_version"`
+}
+
+// SettingsUnmatched is an entry naming a project, program or role the store
+// does not have.
+type SettingsUnmatched struct {
+	Pointer string `json:"pointer"`
+	Kind    string `json:"kind"`
+}
+
+// SettingsConstrained is a role held at one holder by the active commitments
+// it owns.
+type SettingsConstrained struct {
+	Project     string   `json:"project"`
+	Role        string   `json:"role"`
+	Commitments []string `json:"commitments"`
+}
+
+// SettingsWarning is a combination warning, with Pointers, or a short lease,
+// with Seconds. Project is empty for the bus-wide defaults.
+type SettingsWarning struct {
+	Project  string   `json:"project,omitzero"`
+	Reason   string   `json:"reason"`
+	Seconds  int      `json:"seconds,omitzero"`
+	Pointers []string `json:"pointers,omitempty"`
+}
+
+type SettingsRole struct {
+	Project string `json:"project"`
+	Role    string `json:"role"`
 }
 
 // MarshalJSON preserves empty collections when encoded by the v1 envelope.

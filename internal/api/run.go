@@ -72,14 +72,8 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return err
 	}
 	clock := cfg.clock()
-	store, err := storage.Open(root.Name(), Families(), storage.Options{OpenFile: platform.VerifiedDatabase(root)})
-	if errors.Is(err, fs.ErrNotExist) {
-		return rootNotFound(cfg.Root)
-	}
-	if err != nil {
-		return err
-	}
-	defer store.Close()
+	// The service log opens before the store, so a refused start reaches it.
+	// Nothing else is captured where a service manager runs the controller.
 	var logWriter io.Writer = os.Stderr
 	if exe, err := os.Executable(); err == nil {
 		var closeLog func() error
@@ -87,13 +81,22 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		defer closeLog()
 	}
 	logger := serverLogger(logWriter, clock)
+	store, err := storage.Open(root.Name(), Families(), storage.Options{OpenFile: platform.VerifiedDatabase(root)})
+	if errors.Is(err, fs.ErrNotExist) {
+		return rootNotFound(cfg.Root)
+	}
+	if err != nil {
+		return startRefused(logger, err, cfg.Root)
+	}
+	defer store.Close()
+	// The store's format is settled first; then the settings file is required.
+	if cfg.settings, err = adminsettings.Require(root.Name(), ep.Hat, cfg.Root); err != nil {
+		return startRefused(logger, err, cfg.Root)
+	}
 	logger.Log("info", "api", "start", platform.Fields{})
 	certificate, err := controllerCertificate(ep)
 	if err != nil {
 		return errors.New("cannot load server TLS key pair")
-	}
-	if cfg.settings, err = loadSettings(root.Name(), ep.Hat, cfg.Root); err != nil {
-		return err
 	}
 	app := wire(store, store.Owner("membership"), clock, ep.Origin, ep.Hat, logger, root.Name(), cfg)
 	logger.SetOperations(logOperations(app.Ops))
@@ -131,21 +134,6 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	}, func(ctx context.Context) error {
 		return pollStopRequest(ctx, root, runID, logger)
 	})
-}
-
-// loadSettings reads the admin settings file of root. An invalid file refuses
-// with every failure. A missing file gives nil, the built-in values, until the
-// file becomes required at start.
-func loadSettings(root, hat, requested string) (*adminsettings.Settings, error) {
-	settings, failures, err := adminsettings.Load(root, hat)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, err
-	}
-	if len(failures) != 0 {
-		return nil, contract.Refuse(contract.CodeAdminSettingsInvalid).WithData(map[string]any{"failures": failures}).
-			WithCommand("agent-bus controller settings check --root " + requested)
-	}
-	return settings, nil
 }
 
 const (

@@ -403,3 +403,64 @@ func TestControllerStatusHostedBackend(t *testing.T) {
 		})
 	}
 }
+
+// Risk: status shows the file on disk, not the one the controller runs on, or
+// drops an empty list the contract requires (FR-008). The members come from
+// the loaded value through one read, every list is present even when empty,
+// and a controller with no settings reader keeps today's shape.
+func TestControllerStatusShowsTheLoadedSettings(t *testing.T) {
+	store, service := controllerFixture(t)
+	encode := func() map[string]any {
+		t.Helper()
+		data := readControllerStatus(t, store, service, StatusQuery{})
+		raw, err := json.Marshal(data)
+		requireNoStatusError(t, err)
+		value, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+		requireNoStatusError(t, err)
+		if err := statusDataSchema(t).Validate(value); err != nil {
+			t.Errorf("status data did not match the response schema: %v", err)
+		}
+		return value.(map[string]any)
+	}
+	if _, shown := encode()["admin_settings"]; shown {
+		t.Fatal("status showed settings without a reader")
+	}
+
+	loaded := Settings{File: SettingsFile{Path: "/srv/bus/admin-settings.json", SHA256: strings.Repeat("0a", 32), SchemaVersion: 1}}
+	service.SetSettings(func(*storage.Tx) (Settings, error) { return loaded, nil })
+	got := encode()
+	for _, list := range []string{"admin_settings_unmatched", "admin_settings_constrained", "combination_warnings", "short_lease", "default_limit_roles"} {
+		if items, ok := got[list].([]any); !ok || len(items) != 0 {
+			t.Errorf("%s = %v, want an empty list", list, got[list])
+		}
+	}
+
+	loaded.Unmatched = []SettingsUnmatched{{"/projects/gone", "project"}}
+	loaded.Constrained = []SettingsConstrained{{"alpha", "worker", []string{"cm-" + strings.Repeat("0", 26)}}}
+	loaded.Combinations = []SettingsWarning{{Reason: "heartbeat_not_below_lease", Pointers: []string{"/defaults/heartbeat_seconds"}}}
+	loaded.ShortLease = []SettingsWarning{{Project: "alpha", Reason: "hosted_tick", Seconds: 30}}
+	loaded.DefaultLimit = []SettingsRole{{"alpha", "lead"}}
+	got = encode()
+	want := map[string]any{
+		"admin_settings":             map[string]any{"path": "/srv/bus/admin-settings.json", "sha256": strings.Repeat("0a", 32), "schema_version": json.Number("1")},
+		"admin_settings_unmatched":   []any{map[string]any{"pointer": "/projects/gone", "kind": "project"}},
+		"admin_settings_constrained": []any{map[string]any{"project": "alpha", "role": "worker", "commitments": []any{"cm-" + strings.Repeat("0", 26)}}},
+		"combination_warnings":       []any{map[string]any{"reason": "heartbeat_not_below_lease", "pointers": []any{"/defaults/heartbeat_seconds"}}},
+		"short_lease":                []any{map[string]any{"project": "alpha", "reason": "hosted_tick", "seconds": json.Number("30")}},
+		"default_limit_roles":        []any{map[string]any{"project": "alpha", "role": "lead"}},
+	}
+	for name, value := range want {
+		if !reflect.DeepEqual(got[name], value) {
+			t.Errorf("%s = %#v, want %#v", name, got[name], value)
+		}
+	}
+
+	service.SetSettings(func(*storage.Tx) (Settings, error) { return Settings{}, errors.New("read failed") })
+	err := CounterView(store)(func(tx *storage.Tx) error {
+		_, err := service.Status(tx, testTime, StatusQuery{})
+		return err
+	})
+	if err == nil {
+		t.Error("status hid a failed settings read")
+	}
+}

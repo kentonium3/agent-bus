@@ -143,6 +143,13 @@ func (s *Service) Status(tx *storage.Tx, now time.Time, q StatusQuery) (data Sta
 	if err != nil {
 		return StatusData{}, err
 	}
+	if s.deps.Settings != nil {
+		settings, err := s.deps.Settings(tx)
+		if err != nil {
+			return StatusData{}, err
+		}
+		data.Settings = &settings
+	}
 	return data, nil
 }
 
