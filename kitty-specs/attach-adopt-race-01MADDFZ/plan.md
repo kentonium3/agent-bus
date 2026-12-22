@@ -3,7 +3,7 @@
 **Branch**: `kitty/mission-attach-adopt-race-01MADDFZ` (target `feat/attach-adopt-race`) | **Date**: 2026-12-21 | **Spec**: [spec.md](spec.md)
 **Input**: Mission specification from `kitty-specs/attach-adopt-race-01MADDFZ/spec.md`
 
-File references are to `main` at `080b8822`. They are rechecked after attach-bounds (D106) merges, before tasks start.
+File references are to `main` at `080b8822`. They are rechecked after attach-bounds (D106) merges, before tasks start. Rechecked 2026-12-21 on `main` at `7796d25c`, after attach-bounds and the fix for #270 merged: the design still fits, and the code it changes in the join loop is unchanged.
 
 ## Summary
 
@@ -106,12 +106,12 @@ The answer is the new refusal `acknowledgement_unsettled` (exit 2, retry true), 
 
 ## Known limits
 
-- If a replay is refused, the record stays unfinished and the state stays "needs action" until the deadline. The agent sees the refusal and its next step from the replay itself. Running `enroll advance` for the conversation also replays the record: it saves the session, or deletes the record if the refusal is `choice_required` or `state_conflict` (after the fix for https://github.com/kentonium3/agent-bus/issues/270).
+- If a replay is refused, the record stays unfinished and the state stays "needs action" until the deadline. The agent sees the refusal and its next step from the replay itself. Running `enroll advance` for the conversation also replays the record: it saves the session, or deletes the record if the refusal is `choice_required` or `state_conflict` (fixed on `main` by https://github.com/kentonium3/agent-bus/pull/286, freeze row D114).
 - "Needs action" can appear briefly if a process stalls between writing the record and taking its lock for more than 1 second. Running the command then is safe: it waits for the lock and rereads the record.
 - Only the first join is covered. A reconnecting session already has a saved session.
 - When an `attach` replaces one that died while waiting, `wake status` can still show the old wait for the few milliseconds between taking the lock and resetting `waiting`. The record is unfinished in that case, so the advice is still right.
 - On Windows, a probe that is open while a record is cleaned up can leave an empty lock file. It is harmless.
-- `enroll advance` can delete the record after a busy or interrupted replay: https://github.com/kentonium3/agent-bus/issues/270. It is an existing bug, reproduced on `main`. The wait then ends early as "no session". It should be fixed first.
+- An older bug can still delete a record: a command saves its record before taking the lock, so if another process replays it in that gap and crashes, the original command can delete it (https://github.com/kentonium3/agent-bus/issues/283, fixed separately). The wait then ends early as "no session". Added 2026-12-21; it replaces the note on https://github.com/kentonium3/agent-bus/issues/270, which is fixed.
 - Remote visibility: https://github.com/kentonium3/agent-bus/issues/269
 
 ## Test plan
@@ -211,7 +211,7 @@ No charter violations.
 
 - **Purpose**: Wait, adopt, notify and expire.
 - **Relevant requirements**: FR-001, FR-002, FR-003, FR-005, FR-007
-- **Affected surfaces**: `internal/wake/supervisor.go`, `internal/wake/attach.go`, `internal/api/attach_acceptance_test.go`, `internal/wake/pin_test.go`
+- **Affected surfaces**: `internal/wake/supervisor.go`, `internal/wake/attach.go`, new file in `internal/wake/`, `internal/api/attach_acceptance_test.go`, `internal/wake/pin_test.go`
 - **Sequencing/depends-on**: IC-02
 - **Risks**: attach-bounds changes nearby code in the same file.
 

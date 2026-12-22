@@ -11,7 +11,7 @@ Code read on `main` at `080b8822`, 2026-12-21.
 ## R2. How to tell "saving" from "needs action"
 
 - **Decision**: Probe the attempt's lock with a shared, non-blocking try.
-- **Rationale**: Every worker on an attempt holds this lock from before the send until after the settle (`internal/cli/attempts.go:431`, `internal/cli/recovery.go:30`). The operating system releases it when the process dies. The lock is taken with a blocking call, so a probe cannot make a worker fail. Unix uses `flock`, which also conflicts between two opens in one process.
+- **Rationale**: Every worker on an attempt holds this lock from before the send until after the settle (`internal/cli/attempts.go:431`, `internal/cli/recovery.go:48`, as of `7796d25c`). The operating system releases it when the process dies. The lock is taken with a blocking call, so a probe cannot make a worker fail. Unix uses `flock`, which also conflicts between two opens in one process.
 - **Alternatives considered**: A process ID can be reused. An age limit on the record is a guess.
 
 ## R3. How long to wait
