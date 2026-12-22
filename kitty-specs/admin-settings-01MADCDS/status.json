@@ -70,7 +70,8 @@
       "notes": [
         "- 2026-12-22T00:08:30Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=403594 – Out-of-map edits in 544bbe97: internal/cli/service_help_test.go (pinned controller start/stop in the default help; now reads --help admin) and internal/buildgate/gates_test.go (cli budget 8054 to 8103, measured).",
         "Ready for review: 544bbe97",
-        "- 2026-12-22T00:19:28Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=705187 – Out-of-map edits in 9b1fdc06: internal/cli/hosted_attach_integration.go (uses the named texts that the scan reads) and internal/buildgate/gates_test.go (cli budget 8103 to 8120, measured). Lead agreed hosted pair is admin (m-3mswf7sxzhnd25egi8hu9ur5wu)."
+        "- 2026-12-22T00:19:28Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=705187 – Out-of-map edits in 9b1fdc06: internal/cli/hosted_attach_integration.go (uses the named texts that the scan reads) and internal/buildgate/gates_test.go (cli budget 8103 to 8120, measured). Lead agreed hosted pair is admin (m-3mswf7sxzhnd25egi8hu9ur5wu).",
+        "Round 1 findings fixed: 9b1fdc06"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
