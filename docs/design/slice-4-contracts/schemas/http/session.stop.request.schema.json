@@ -31,7 +31,7 @@
       ]
     },
     "bound_session": {
-      "description": "The binding an unwitnessed stop decided on: the bound session, or null for none. The stop is refused with state_conflict when the seat's binding differs at commit. A witnessed foreground exit omits it.",
+      "description": "The binding an unwitnessed stop decided on: the bound session, or null for none. The stop is refused with state_conflict when the seat's binding differs at commit. A stop that names no binding and no matching launch proof is refused with state_conflict while the bound session's lease is current.",
       "oneOf": [
         {
           "type": "null"
@@ -40,6 +40,10 @@
           "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
         }
       ]
+    },
+    "launch_proof": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/launch_proof",
+      "description": "The attended launcher's witness of its provider's foreground exit: the launch proof the reservation was made with. A matching proof stops the launch whatever session is bound."
     }
   },
   "required": [

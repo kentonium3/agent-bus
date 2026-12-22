@@ -1,19 +1,28 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
+	"github.com/kentonium3/agent-bus/internal/cli"
+	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/validate"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/membership"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func TestSeatRoutes(t *testing.T) {
@@ -181,10 +190,18 @@ func TestPinnedSeatMutation(t *testing.T) {
 		if view := f.seatStatus(seat); view["state"] != "vacant" || view["bound_session"] != nil || view["session_state"] != "gone" {
 			t.Fatalf("the decided stop did not release the seat: %v", view)
 		}
-		// The attended launcher's witnessed foreground exit names no binding and
-		// still stops a session with a current lease.
-		launch, _ = f.seatedWorker("witnessed")
-		f.ok(f.post("session/stop", wiringOperator, "witnessed", evidence("witnessed", launch, "completed", "absent", nil)), 200, nil)
+		// An ordinary stop that names no binding is not a witness: it does not
+		// end a current lease, so a session bound before it commits keeps it.
+		launch, session = f.seatedWorker("witnessed")
+		f.refused("state_conflict", "session/stop", "omitted", evidence("witnessed", launch, "completed", "absent", nil))
+		// Neither does a launch proof the reservation was not made with.
+		f.refused("state_conflict", "session/stop", "wrong-proof", evidence("witnessed", launch, "completed", "absent", map[string]any{"launch_proof": strings.Repeat("q", 43)}))
+		if view := f.seatStatus("witnessed"); view["bound_session"] != session || view["session_state"] != "idle" || view["reservation"] == nil {
+			t.Fatalf("an unwitnessed stop changed the seat: %v", view)
+		}
+		// The attended launcher's witnessed foreground exit proves itself with
+		// the launch proof it reserved with, and stops a session with a current lease.
+		f.ok(f.post("session/stop", wiringOperator, "witnessed", evidence("witnessed", launch, "completed", "absent", map[string]any{"launch_proof": strings.Repeat("p", 43)})), 200, nil)
 		if view := f.seatStatus("witnessed"); view["state"] != "vacant" || view["session_state"] != "gone" {
 			t.Fatalf("the witnessed stop did not release the seat: %v", view)
 		}
@@ -213,6 +230,77 @@ func TestPinnedSeatMutation(t *testing.T) {
 			t.Fatalf("the lapsed seat was not released: %v", view)
 		}
 	})
+}
+
+// Risk guarded (must-fix 3 of m-sctk3mp9fdeabejfta9ahz7120, reviewer-renata
+// K3): a terminal probe can read absent while its provider runs (a tmux socket
+// file can vanish), and the start then ends a session that is idle on the real
+// server with a current lease. A reboot still proves the provider gone.
+func TestStartLeavesServedIdleSession(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("the launch child runs on Linux and macOS")
+	}
+	f := newAttachAcceptance(t)
+	f.storeSeed["operator"] = map[string]any{"id": nil, "bearer": wiringOperator}
+	f.seedPending()
+	// The launch account's child, through its switch program, probes the
+	// provider absent and refuses anything else.
+	script := filepath.Join(physicalTempDir(t), "switch")
+	attachMust(t, os.WriteFile(script, []byte("#!/bin/sh\ncat >/dev/null\nif [ \"$7\" = --probe ]; then echo '{\"Process\":\"absent\"}'; else echo '{\"Failure\":\"unknown\"}'; fi\n"), 0700))
+	cfg, err := f.local.ReadConfig()
+	attachMust(t, err)
+	root, err := os.ReadFile(cfg.TrustRootFile)
+	attachMust(t, err)
+	account := "example-account"
+	cfg.LaunchAccount, cfg.AccountSwitchProgram = &account, script
+	attachMust(t, f.local.WriteConfig(cfg, root))
+
+	const seat = "served-idle"
+	launch, session := f.seatedWorker(seat)
+	f.ok(f.post("seat/report", wiringOperator, "served-idle-dispatched", map[string]any{"seat": seat, "launch_id": launch.ID, "hold_epoch": 0,
+		"dispatch": "completed", "process": "alive"}), 200, nil)
+	state, err := platform.ClientStateDir()
+	attachMust(t, err)
+	journal := func(boot string) {
+		attachMust(t, os.MkdirAll(filepath.Join(state, "launches"), 0700))
+		raw, err := json.Marshal(map[string]any{"schema_version": 1, "launch_id": launch.ID, "attempt": "exampleattempt", "hold_epoch": 0,
+			"dispatch_end": map[string]string{"outcome": "completed", "observed_at": contract.FormatTime(time.Now().UTC())},
+			"target":       map[string]string{"account": account, "switch_program": script, "endpoint": "example-endpoint"}, "boot_id": boot})
+		attachMust(t, err)
+		attachMust(t, platform.WriteAtomic(filepath.Join(state, "launches", launch.ID+".journal"), raw, 0600))
+	}
+	start := func() (string, int) {
+		before := requestCount(f)
+		var out bytes.Buffer
+		cli.Main([]string{"start", "--seat", seat, "--json"}, nil, &out, io.Discard)
+		stops := 0
+		for _, r := range requestWindow(f, before) {
+			if r.path == "/v1/session/stop" {
+				stops++
+			}
+		}
+		return out.String(), stops
+	}
+	journal(launcher.BootID())
+	// The start is refused with the explicit stop command, and stops nothing.
+	if out, stops := start(); stops != 0 || !strings.Contains(out, `"code":"could_not_check"`) || !strings.Contains(out, "agent-bus session stop --seat "+seat) {
+		t.Fatalf("start on a served idle session sent %d stops: %s", stops, out)
+	}
+	if view := f.seatStatus(seat); view["bound_session"] != session || view["session_state"] != "idle" || view["reservation"] == nil {
+		t.Fatalf("start changed a seat whose session is idle: %v", view)
+	}
+	// The control: another boot proves the provider gone, and the same start
+	// sends the stop, which releases the seat.
+	journal("00000000-0000-0000-0000-000000000000")
+	if !launcher.Rebooted("00000000-0000-0000-0000-000000000000") {
+		t.Skip("this system's boot id follows the wall clock")
+	}
+	if _, stops := start(); stops != 1 {
+		t.Fatalf("start after a reboot sent %d stops", stops)
+	}
+	if view := f.seatStatus(seat); view["bound_session"] == session || view["session_state"] != "gone" {
+		t.Fatalf("the reboot did not release the seat: %v", view)
+	}
 }
 
 // Risk guarded (AD-3, T025): the server is built without the seat grant, so an

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/launcher"
@@ -138,6 +139,51 @@ func TestStartSeatModeDecision(t *testing.T) {
 			t.Fatalf("starts = %v, configures = %v, dispatched = %+v, stderr = %s", bus.starts, bus.configures, *dispatched, bus.stderr.String())
 		}
 	})
+	// Codex WP05 round 1 finding 6: B also refuses a rule retirement inside
+	// its window (its slot or conversation is taken), and that refusal's next
+	// step must reach the operator with the conversation kept. The window is
+	// seven days from retirement.at, inclusive (D109): one side of it keeps
+	// the refusal and the other starts fresh.
+	for name, age := range map[string]time.Duration{"in-window": 7*24*time.Hour - time.Minute, "past-window": 7*24*time.Hour + time.Minute} {
+		t.Run(name, func(t *testing.T) {
+			bus := newSeatBus(t, "terminal")
+			at := contract.FormatTime(time.Now().UTC().Add(-age))
+			bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": at}
+			bus.refuseStart = retired
+			detachedChild(t)
+			_, stdout := bus.run("start", "--seat", "desk", "--json")
+			kept := len(bus.configures) == 0 && bus.view["conversation_ref"] == "recorded-conversation" &&
+				strings.Contains(stdout, `"code":"not_member"`) && strings.Contains(stdout, `"reason":"session_retired"`)
+			if kept != (name == "in-window") {
+				t.Fatalf("configures %v, output %s", bus.configures, stdout)
+			}
+		})
+	}
+	// The replacement is fenced: a conversation recorded or a retirement
+	// changed after the decision is not overwritten.
+	for name, change := range map[string]func(*seatBus){
+		"conversation-changed": func(bus *seatBus) { bus.view["conversation_ref"] = "other-conversation" },
+		"retirement-changed": func(bus *seatBus) {
+			bus.view["session_retirement"] = map[string]any{"cause": "deliberate", "at": "2026-01-01T00:00:00.000Z"}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bus := newSeatBus(t, "terminal")
+			bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
+			bus.refuseStart = retired
+			reads := 0
+			bus.onStatus = func() {
+				if reads++; len(bus.starts) == 1 && reads == 3 {
+					change(bus)
+				}
+			}
+			detachedChild(t)
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			if exit != 2 || len(bus.configures) != 0 || len(bus.starts) != 1 || !strings.Contains(stdout, `"code":"state_conflict"`) {
+				t.Fatalf("exit %d, reads %d, configures %v, starts %v, output %s", exit, reads, bus.configures, bus.starts, stdout)
+			}
+		})
+	}
 	// Risk guarded (round 5, F5): only B's session_retired answer is a
 	// retirement. A session that left is not_member too, and its own answer and
 	// next step must reach the operator unchanged.
@@ -396,6 +442,36 @@ func TestStartKeepsLiveSessionOnAbsentProbe(t *testing.T) {
 			}
 			if expected, named := bus.stops[0]["bound_session"]; !named || expected != decided {
 				t.Fatalf("the stop names binding %v (named %t), decided on %v", expected, named, decided)
+			}
+		})
+	}
+	// Codex WP05 round 1 finding 2: the provider binds after the decision read
+	// the seat, and may become reachable again. Start's automatic release must
+	// not end it before the server refuses the stop on the changed binding.
+	for name, reachable := range map[string]bool{"bound and reachable": true, "bound, socket gone": false} {
+		t.Run(name, func(t *testing.T) {
+			bus, _ := absentSeat(t, "ready")
+			const late = "s-00000000000000000000000002"
+			probes, terminated := 0, 0
+			inner := invokeSeatChild
+			invokeSeatChild = func(child launcher.Child, ctx context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
+				switch mode {
+				case "--probe":
+					if probes++; probes == 1 { // The decision's probe; the provider binds meanwhile.
+						bus.view["bound_session"], bus.view["session_state"] = late, "idle"
+					} else if reachable {
+						return launcher.ChildResult{Process: launcher.Alive}
+					}
+					return launcher.ChildResult{Process: launcher.Absent}
+				case "--stop":
+					terminated++
+					return launcher.ChildResult{Process: launcher.Absent}
+				}
+				return inner(child, ctx, mode, input)
+			}
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			if terminated != 0 || len(bus.stops) != 0 || bus.view["bound_session"] != late || bus.view["reservation"] == nil {
+				t.Fatalf("exit %d, provider terminated %d times, stops %v, seat %v, output %s", exit, terminated, bus.stops, bus.view, stdout)
 			}
 		})
 	}

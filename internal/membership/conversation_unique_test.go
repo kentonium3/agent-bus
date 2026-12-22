@@ -62,6 +62,20 @@ func TestConversationUniqueAtConfigureAndReserve(t *testing.T) {
 		t.Fatalf("a refused start changed the seat: %v", stored)
 	}
 
+	// Codex WP05 round 1 finding 4: a vacant seat whose conversation joined
+	// in one project is moved to another. The conversation has still joined,
+	// so --new is refused and nothing is reserved.
+	configureSeatOK(t, s, store, seatBody("moved", map[string]any{"role": "worker", "workspace": "/example", "conversation_ref": "conversation-e"}), contract.CodeOK)
+	moved := validSessionRecord(exampleID('s', 5), exampleTime)
+	moved.ConversationRef, moved.Seat = "conversation-e", new("moved")
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSession(tx, &moved) })
+	configureSeatOK(t, s, store, seatBody("moved", map[string]any{"project": "other-project", "role": "worker", "workspace": "/example"}), contract.CodeOK)
+	_, err = start("moved", "new", lapsed)
+	requireRefusal(t, err, contract.CodeStateConflict, false)
+	if stored := storedSeat(t, s, store, "moved"); stored["reservation"] != nil {
+		t.Fatalf("--new reserved a joined conversation after a role change: %v", stored)
+	}
+
 	// A retirement's cause decides whether a start may replace the conversation.
 	// The operator reads it on the seat; a project member with roster does not.
 	live.State, live.Retirement = "retired", &core.SessionRetirement{Cause: "rule", At: contract.FormatTime(lapsed)}

@@ -36,6 +36,7 @@ type seatBus struct {
 	busyOther              bool   // Answer a start as busy with another starter's reservation.
 	onAlive                func() // Runs when the bus learns the provider is alive.
 	onStop                 func() // Runs after a stop releases the seat.
+	onStatus               func() // Runs before each status read is answered.
 	checks                 int    // Check-only starts that found the seat vacant.
 	exec                   string // The candidate executable run in place of Main, if any.
 	mu                     sync.Mutex
@@ -67,6 +68,9 @@ func (bus *seatBus) serve(req *http.Request) (int, []byte) {
 	defer bus.mu.Unlock()
 	switch req.URL.Path {
 	case "/v1/seat/status":
+		if bus.onStatus != nil {
+			bus.onStatus()
+		}
 		return 200, wpOK("seat.status", map[string]any{"seat": bus.view})
 	case "/v1/seat/start":
 		bus.starts = append(bus.starts, body)
@@ -122,6 +126,9 @@ func (bus *seatBus) serve(req *http.Request) (int, []byte) {
 	case "/v1/session/stop":
 		launch, _ := bus.view["reservation"].(map[string]any)
 		if launch["launch_id"] != body["launch_id"] { // The pins name a launch that is gone.
+			return 409, wpRefused("session.stop", contract.CodeStateConflict)
+		}
+		if bound, named := body["bound_session"]; named && bound != bus.view["bound_session"] { // The server's binding fence (WP05).
 			return 409, wpRefused("session.stop", contract.CodeStateConflict)
 		}
 		bus.stops = append(bus.stops, body)
@@ -297,9 +304,11 @@ func TestAttendedSeatLifecycle(t *testing.T) {
 			bus.stops[0]["dispatch"] != "completed" || bus.stops[0]["process"] != "absent" {
 			t.Fatalf("stops = %v", bus.stops)
 		}
-		// The launcher saw the exit, so the stop names no expected binding.
-		if _, named := bus.stops[0]["bound_session"]; named {
-			t.Fatalf("the witnessed stop names a binding: %v", bus.stops[0])
+		// The launcher saw the exit, so the stop names no expected binding. It
+		// proves the witness with the launch proof the seat was reserved with.
+		proof, _ := bus.stops[0]["launch_proof"].(string)
+		if _, named := bus.stops[0]["bound_session"]; named || sha256Hex([]byte(proof)) != bus.starts[0]["launch_proof_sha256"] {
+			t.Fatalf("the witnessed stop names a binding or no proof: %v", bus.stops[0])
 		}
 		// C-3: plain output after the provider exits is exactly one result line.
 		if exit != 0 || bus.view["state"] != "vacant" || stdout != "ok: The operation completed.\n" {

@@ -283,8 +283,8 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 		}
 		// Pin the launch before a local side effect, even if the command is retried.
 		dispatch, process := "unknown", launcher.Unknown
-		if w.Options[witnessedOption] != "" { // The caller saw the exit: send that, with no probe.
-			dispatch, process = "completed", launcher.Absent
+		if proof := w.Options[witnessedOption]; proof != "" { // The caller saw the exit: send that, proven, with no probe.
+			dispatch, process, body["launch_proof"] = "completed", launcher.Absent, jsonValue(proof)
 		} else {
 			// No one saw the provider exit, so the stop names the binding it was
 			// decided on. The server refuses it once the binding has changed.
@@ -297,6 +297,9 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 				expected = &bound
 			}
 			body["bound_session"] = jsonValue(expected)
+			if w.Options[absentOption] != "" {
+				dispatch, process = "completed", launcher.Absent
+			}
 		}
 		addSeatEvidence(body, view, dispatch, process)
 		if err := run.recordIntent(body); err != nil || dispatch == "unknown" {
@@ -567,7 +570,7 @@ func (run *writeRun) attendSeat(ctx context.Context, w writeCommand, seat string
 	// interrupt reached the provider too; it must not cancel the stop.
 	ctx = context.WithoutCancel(ctx)
 	stop := writeCommand{Request: Request{Operation: "session.stop", Root: root}, Stderr: w.Stderr,
-		Options: map[string]string{"seat": seat, "launch": launch.ID, "epoch": strconv.Itoa(view.Epoch), witnessedOption: "true"}}
+		Options: map[string]string{"seat": seat, "launch": launch.ID, "epoch": strconv.Itoa(view.Epoch), witnessedOption: proof.Proof}}
 	stopped, err := c.seatWrite(ctx, stop)
 	if refusal, refused := errors.AsType[*contract.Refusal](err); refused && refusal.Code == contract.CodeStateConflict || err == nil && stopped.Code == contract.CodeStateConflict {
 		// If this launch is gone, someone released it. A replacement is not ours to touch.

@@ -539,8 +539,8 @@
               "role_approval": null,
               "operator_profile": null,
               "phase": "enrolled",
-              "conversation_ref": null,
-              "session_state": null
+              "conversation_ref": "00000000-0000-4000-8000-000000000033",
+              "session_state": "idle"
             }
           },
           "next_step": null,
@@ -555,14 +555,13 @@
           "/data/seat/reservation/reserved_at",
           "/data/seat/reservation/join_deadline",
           "/data/seat/readiness/observed_at",
-          "/data/seat/readiness/received_at",
-          "/data/seat/conversation_ref",
-          "/data/seat/session_state"
+          "/data/seat/readiness/received_at"
         ],
         "vars": {
           "/data/seat/workspace": "workspace.dir",
           "/data/seat/reservation/launch_id": "launch.1",
           "/data/seat/reservation/conversation_ref": "launch.1.conv",
+          "/data/seat/conversation_ref": "launch.1.conv",
           "/data/seat/bound_session": "worker2.session"
         }
       }

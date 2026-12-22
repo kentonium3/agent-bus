@@ -1,11 +1,13 @@
 package membership
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"maps"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -285,6 +287,30 @@ func TestSeatConfigureEntry(t *testing.T) {
 			t.Fatalf("the original reservation changed: %v", first)
 		}
 	})
+	// The reservation's own check, apart from configure's: two seats that
+	// already record one conversation (seeded past configure) reserve it once.
+	entryCase(t, "reserve", func(t *testing.T) {
+		s, store, _ := seatEntryStore(t)
+		reserve := func(seat string) error {
+			_, err := callMembership(t, store, seatOperator, exampleTime, s.startSeat, map[string]any{"seat": seat, "mode": "new", "launch_proof_sha256": strings.Repeat("a", 64)})
+			return err
+		}
+		configureSeatOK(t, s, store, seatBody("first", map[string]any{"role": "reviewer", "workspace": "/example", "conversation_ref": "conversation-c"}), contract.CodeOK)
+		configureSeatOK(t, s, store, seatBody("second", map[string]any{"role": "worker", "workspace": "/example"}), contract.CodeOK)
+		if err := reserve("first"); err != nil {
+			t.Fatal(err)
+		}
+		// The second seat records the reserved conversation past configure's check.
+		mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+			r, err := s.seat(tx, "second")
+			r.ConversationRef = new("conversation-c")
+			return cmp.Or(err, s.saveSeat(tx, r))
+		})
+		requireRefusal(t, reserve("second"), contract.CodeStateConflict, false)
+		if stored := storedSeat(t, s, store, "second"); stored["reservation"] != nil {
+			t.Fatalf("the second seat reserved the conversation: %v", stored)
+		}
+	})
 	entryCase(t, "race", func(t *testing.T) {
 		s, store, _ := seatEntryStore(t)
 		var wg sync.WaitGroup
@@ -320,4 +346,27 @@ func TestSeatConfigureEntry(t *testing.T) {
 			t.Fatalf("%d reservations hold the conversation", reservations)
 		}
 	})
+}
+
+// Risk guarded (m-sctk3mp9fdeabejfta9ahz7120, Codex WP05 round 1 finding 1):
+// once an ordinary stop must name its binding, the hosted resume cleanup can
+// no longer release the still-unbound reservation it refuses to dispatch.
+func TestHostedCleanupStopNamesNoBinding(t *testing.T) {
+	if !core.HostedLaunchAllowed(runtime.GOOS, "codex") {
+		t.Skip("hosted launches are closed in this build")
+	}
+	s, store, _ := seatEntryStore(t)
+	seat := hostedSeatRecord("example-seat", "starting", "outstanding")
+	seat.Reservation.Proof = hostedPlaceholderDigest
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSeat(tx, seat) })
+	// The body internal/cli/hosted_resume_integration.go sends.
+	body := map[string]any{"schema_version": 1, "seat": seat.ID, "launch_id": seat.Reservation.ID, "hold_epoch": seat.HoldEpoch,
+		"dispatch": "unknown", "process": "unknown", "bound_session": nil}
+	launcher := op.Principal{Kind: op.Operator, CredentialID: seat.Reservation.Launcher}
+	if _, err := callMembership(t, store, launcher, exampleTime, s.stopSeat, body); err != nil {
+		t.Fatal(err)
+	}
+	if stored := storedSeat(t, s, store, seat.ID); stored["state"] != "vacant" || stored["reservation"] != nil {
+		t.Fatalf("the cleanup stop left the reservation: %v", stored)
+	}
 }

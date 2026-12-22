@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -195,12 +196,57 @@ func TestSeatRoleApprovalGrant(t *testing.T) {
 			return nil
 		})
 	})
+	// Codex WP05 round 1 finding 5: the predecessor's grant is consumed and
+	// bound to its own intent, so copying it sends an approved in-window resume
+	// back to the operator. The resume gets its own seat grant; an identity
+	// past its window gets none.
+	entryCase(t, "resume", func(t *testing.T) {
+		for _, expired := range []bool{false, true} {
+			f := seatGrantStore(t)
+			f.s.deps.Credentials.(*fakeCredentials).ReplaceSessionFunc = func(*storage.Tx, string, string) (string, error) { return exampleID('c', 11), nil }
+			f.configure(map[string]any{"workspace": "/example", "role_approval": true})
+			launch, _ := f.admit()
+			bound := storedSeat(t, f.s, f.store, "desk")["bound_session"].(string)
+			if _, err := f.call(seatOperator, f.s.stopSeat, map[string]any{"seat": "desk", "launch_id": launch.ID, "hold_epoch": 0, "dispatch": "completed", "process": "absent", "bound_session": bound}); err != nil {
+				t.Fatal(err)
+			}
+			resumed, err := f.start("resume")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if expired {
+				f.at = f.at.Add(8 * 24 * time.Hour)
+			}
+			session := op.Principal{Kind: op.Session, AgentID: f.base.AgentID, CredentialID: exampleID('c', 6), SessionID: bound}
+			result, err := f.call(session, f.s.join, map[string]any{"schema_version": 1, "bearer_sha256": exampleOtherHash,
+				"conversation_ref": resumed.Conversation, "launch_id": resumed.ID, "launch_proof": seatGrantProof})
+			grants := f.grants()
+			if expired {
+				if requireRefusal(t, err, contract.CodeStateConflict, false); len(grants) != 1 {
+					t.Fatalf("an identity past its window was granted: %+v", grants)
+				}
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			joined := result.Data.(joinData)
+			i := slices.IndexFunc(grants, func(g storedGrant) bool { return g.BoundTo == joined.Intent.ID })
+			if joined.Intent.State != intentJoined || len(grants) != 2 || i < 0 || grants[i].State != "consumed" || grants[i].Basis.LaunchID != resumed.ID {
+				t.Fatalf("the approved resume waits on %s; grants %+v", joined.Intent.State, grants)
+			}
+			if view := storedSeat(t, f.s, f.store, "desk"); view["bound_session"] != bound {
+				t.Fatalf("the resume did not keep the session: %v", view)
+			}
+		}
+	})
 	entryCase(t, "expired", func(t *testing.T) {
 		f := seatGrantStore(t)
 		f.configure(map[string]any{"workspace": "/example", "role_approval": true})
 		launch, _ := f.admit()
 		// The provider exits; the session passes its window and is retired by rule.
-		if _, err := f.call(seatOperator, f.s.stopSeat, map[string]any{"seat": "desk", "launch_id": launch.ID, "hold_epoch": 0, "dispatch": "completed", "process": "absent"}); err != nil {
+		bound := storedSeat(t, f.s, f.store, "desk")["bound_session"]
+		if _, err := f.call(seatOperator, f.s.stopSeat, map[string]any{"seat": "desk", "launch_id": launch.ID, "hold_epoch": 0, "dispatch": "completed", "process": "absent", "bound_session": bound}); err != nil {
 			t.Fatal(err)
 		}
 		mustUpdate(t, f.store, f.at.Add(8*24*time.Hour), func(tx *storage.Tx) error {

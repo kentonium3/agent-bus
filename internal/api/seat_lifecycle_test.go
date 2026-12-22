@@ -221,6 +221,9 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 		if process != "" {
 			body["process"] = process
 		}
+		if path == "session/stop" { // An operator's stop names the binding it decided on.
+			body["bound_session"] = status(id, wiringOperator).Seat.Bound
+		}
 		return post(path, key, body)
 	}
 	proof := strings.Repeat("A", 43)
@@ -1081,7 +1084,7 @@ func TestSeatHoldBetweenRosterAndAssignment(t *testing.T) {
 		}
 	})
 	f.ok(f.post("session/stop", wiringOperator, "seat-assignment-stop", map[string]any{
-		"seat": seat, "launch_id": launch.ID, "hold_epoch": 2, "dispatch": "completed", "process": "absent",
+		"seat": seat, "launch_id": launch.ID, "hold_epoch": 2, "dispatch": "completed", "process": "absent", "bound_session": worker,
 	}), 200, nil)
 	wg.Wait()
 	var stopped testSeatResult

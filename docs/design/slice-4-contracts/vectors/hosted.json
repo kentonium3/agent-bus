@@ -200,11 +200,7 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         },
         {
@@ -517,11 +513,7 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         },
         {
@@ -580,11 +572,7 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         },
         {
@@ -802,12 +790,14 @@
               "launch_id": "l-example0000000000000000032",
               "hold_epoch": 0,
               "dispatch": "completed",
-              "process": "absent"
+              "process": "absent",
+              "bound_session": "s-example0000000000000000036"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.stop.request:1",
           "subst": {
-            "/http/body/launch_id": "launch.1"
+            "/http/body/launch_id": "launch.1",
+            "/http/body/bound_session": "worker2.session"
           },
           "expect": {
             "status": 200,
@@ -1125,8 +1115,8 @@
                   "role_approval": null,
                   "operator_profile": null,
                   "phase": "requested",
-                  "conversation_ref": null,
-                  "session_state": null
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "gone"
                 }
               },
               "next_step": null,
@@ -1138,12 +1128,9 @@
               }
             },
             "vars": {
+              "/data/seat/conversation_ref": "launch.1.conv",
               "/data/seat/workspace": "workspace.dir"
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         },
         {
@@ -1403,8 +1390,8 @@
                   "role_approval": null,
                   "operator_profile": null,
                   "phase": "requested",
-                  "conversation_ref": null,
-                  "session_state": null
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "gone"
                 }
               },
               "next_step": null,
@@ -1416,12 +1403,9 @@
               }
             },
             "vars": {
+              "/data/seat/conversation_ref": "launch.1.conv",
               "/data/seat/workspace": "workspace.dir"
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         },
         {
@@ -1599,6 +1583,64 @@
         {
           "http": {
             "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-seat-new"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat-new",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "hosted",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "requested",
+                  "conversation_ref": null,
+                  "session_state": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "seat": "example-seat-new"
+              }
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
             "method": "POST",
             "path": "/v1/seat/start",
             "auth": {
@@ -1705,8 +1747,8 @@
                   "role_approval": null,
                   "operator_profile": null,
                   "phase": "requested",
-                  "conversation_ref": null,
-                  "session_state": null
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "gone"
                 }
               },
               "next_step": null,
@@ -1718,12 +1760,9 @@
               }
             },
             "vars": {
+              "/data/seat/conversation_ref": "launch.1.conv",
               "/data/seat/workspace": "workspace.dir"
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         },
         {
@@ -1811,6 +1850,64 @@
               },
               "warnings": [],
               "exclusions": []
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/seat/status",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "seat": "example-seat-new-codex"
+            }
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat-new-codex",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "hosted",
+                  "provider": "codex",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "requested",
+                  "conversation_ref": null,
+                  "session_state": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "seat": "example-seat-new-codex"
+              }
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
             }
           }
         },
@@ -1923,8 +2020,8 @@
                   "role_approval": null,
                   "operator_profile": null,
                   "phase": "requested",
-                  "conversation_ref": null,
-                  "session_state": null
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "gone"
                 }
               },
               "next_step": null,
@@ -1936,12 +2033,9 @@
               }
             },
             "vars": {
+              "/data/seat/conversation_ref": "launch.1.conv",
               "/data/seat/workspace": "workspace.dir"
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         },
         {
@@ -5437,12 +5531,14 @@
               "launch_id": "l-example0000000000000000032",
               "hold_epoch": 0,
               "dispatch": "completed",
-              "process": "absent"
+              "process": "absent",
+              "bound_session": "s-example0000000000000000036"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.stop.request:1",
           "subst": {
-            "/http/body/launch_id": "launch.1"
+            "/http/body/launch_id": "launch.1",
+            "/http/body/bound_session": "worker2.session"
           },
           "expect": {
             "status": 200,

@@ -1,7 +1,9 @@
 package membership
 
 import (
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"strings"
 	"time"
@@ -18,9 +20,10 @@ func seatEvidenceShape(stop bool) *contract.Shape {
 	shape := versioned(seatMember, contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape), dispatch, process)
 	if stop {
 		dispatch.Shape, dispatch.Required = strEnum("completed", "abandoned", "unknown"), true
-		// The binding an unwitnessed stop decided on: a session, or none.
+		// The binding an unwitnessed stop decided on (a session, or none), and the
+		// launch proof that witnesses the attended launcher's foreground exit.
 		shape = versioned(seatMember, contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape), dispatch, process,
-			contract.Member{Name: "bound_session", Shape: nullable(sessionIDShape)})
+			contract.Member{Name: "bound_session", Shape: nullable(sessionIDShape)}, contract.Member{Name: "launch_proof", Shape: contract.PatternedString(`^[A-Za-z0-9_-]{43}$`)})
 	}
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		if !obj.Has("dispatch") && !obj.Has("process") {
@@ -44,6 +47,7 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 		Seat string
 		core.SeatReport
 		Bound given[*string] `json:"bound_session"`
+		Proof string         `json:"launch_proof"`
 	}
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
@@ -63,10 +67,13 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 		}
 	}
 	launch := r.Reservation
-	// A stop that names its expected binding is refused once the binding has
-	// changed. A witnessed foreground exit names none and stops a live session.
-	body.Applied = launch != nil && launch.ID == body.LaunchID && r.HoldEpoch == body.HoldEpoch &&
-		(!body.Bound.Set || sameString(body.Bound.Value, r.BoundSession))
+	// Only the attended launcher's witnessed exit, proven by the launch proof
+	// it reserved with, stops whatever session is bound. Any other stop applies
+	// to the binding it names, or, naming none, only where no lease is current.
+	digest := sha256.Sum256([]byte(body.Proof))
+	witnessed := launch != nil && body.Proof != "" && subtle.ConstantTimeCompare([]byte(launch.Proof), []byte(hex.EncodeToString(digest[:]))) == 1
+	body.Applied = launch != nil && launch.ID == body.LaunchID && r.HoldEpoch == body.HoldEpoch && (!stop || witnessed ||
+		body.Bound.Set && sameString(body.Bound.Value, r.BoundSession) || !body.Bound.Set && !s.seatLeaseCurrent(c, r))
 	// The seat report format has no "unknown" dispatch enum. A stop without
 	// dispatch-end evidence records no dispatch fact.
 	report := body.SeatReport

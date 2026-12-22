@@ -23,9 +23,10 @@ const (
 )
 
 // decidedOption marks a mode chosen by the decision, not by the operator.
-// witnessedOption marks a stop whose caller saw the provider exit.
+// witnessedOption carries the launch proof of a stop whose caller saw the provider exit.
 // boundOption carries the bound session a stop was decided on, or none.
-const decidedOption, witnessedOption, boundOption = "decided", "witnessed", "bound"
+// absentOption sends start's own absence evidence, so the stop ends nothing.
+const decidedOption, witnessedOption, boundOption, absentOption = "decided", "witnessed", "bound", "absent"
 
 // A startDecision is one row of the AD-6 table. The reason comes from the
 // autostart run result's closed list, so both callers report alike.
@@ -173,8 +174,14 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			}
 			return nil, alreadyRunning(view), nil
 		case "completed_dispatch_absent":
+			// Probe again, never terminating: the provider may have come back. The
+			// stop carries that absence and the binding decided on, and the server
+			// refuses it if the binding has changed since.
+			if _, again, _ := c.startEvidence(ctx, child, view, w.Request.Root, bus); again != launcher.Absent {
+				continue
+			}
 			stop := writeCommand{Request: Request{Operation: "session.stop", Root: w.Request.Root}, Stderr: w.Stderr,
-				Options: map[string]string{"seat": seat, "launch": view.Launch.ID, "epoch": strconv.Itoa(view.Epoch), boundOption: view.Bound}}
+				Options: map[string]string{"seat": seat, "launch": view.Launch.ID, "epoch": strconv.Itoa(view.Epoch), boundOption: view.Bound, absentOption: "true"}}
 			if reply, err := c.seatWrite(ctx, stop); err != nil || reply.Code != contract.CodeOK {
 				return nil, seatReplyFor(reply, "seat.start"), err
 			}
@@ -247,10 +254,15 @@ func alreadyRunning(view seatView) Reply {
 // freshStart is the one effect for a session past its resume window (lead
 // ruling, 2026-12-21): record a fresh conversation on the same seat, start
 // new, and say the old identity could not resume. Only refusedResume calls it.
-func (c *Client) freshStart(ctx context.Context, w writeCommand) (Reply, error) {
+func (c *Client) freshStart(ctx context.Context, w writeCommand, decided retirementView) (Reply, error) {
 	status, view, err := seatStatus(ctx, c, w.Request.Root, w.Options["seat"])
 	if err != nil || status.Code != contract.CodeOK {
 		return seatReplyFor(status, "seat.start"), err
+	}
+	// The replacement is fenced on what was decided: a conversation or a
+	// retirement that changed since is the operator's to read again.
+	if now := seatRetirement(status); now != decided {
+		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + view.ID)
 	}
 	// Omitted members keep their stored values, so only the conversation changes.
 	body := map[string]any{"schema_version": 1, "seat": view.ID, "project": view.Project, "role": view.Role, "machine": view.Machine,
@@ -278,26 +290,49 @@ func sessionRetired(reply Reply) bool {
 	return reply.Code == contract.CodeNotMember && json.Unmarshal(reply.Data, &data) == nil && data.Reason == "session_retired"
 }
 
-// resumeStartsFresh is the one decision point for replacing a conversation
-// whose session cannot resume. B's refusal is the same for a deliberate
-// removal and for a session past its window, and a removed session must never
-// be re-enrolled. The seat view's session_retirement tells them apart: only a
-// rule retirement, which B refuses once it is past the window, starts fresh.
-// A deliberate one, or a retired session with no retirement served, does not.
-func resumeStartsFresh(status Reply) bool {
+// resumeWindow is the resume window (D109): seven days from a rule
+// retirement, inclusive. It is an admin setting that no view serves yet, so
+// this is its default.
+const resumeWindow = 7 * 24 * time.Hour
+
+// retirementView is the part of the seat view a fresh start is decided on.
+type retirementView struct{ Conversation, Cause, At string }
+
+func seatRetirement(status Reply) retirementView {
 	var data struct {
 		Seat struct {
-			Retirement *struct{ Cause string } `json:"session_retirement"`
+			Conversation *string                     `json:"conversation_ref"`
+			Retirement   *struct{ Cause, At string } `json:"session_retirement"`
 		}
 	}
-	return status.Code == contract.CodeOK && json.Unmarshal(status.Data, &data) == nil && data.Seat.Retirement != nil && data.Seat.Retirement.Cause == "rule"
+	if status.Code != contract.CodeOK || json.Unmarshal(status.Data, &data) != nil || data.Seat.Conversation == nil || data.Seat.Retirement == nil {
+		return retirementView{}
+	}
+	return retirementView{*data.Seat.Conversation, data.Seat.Retirement.Cause, data.Seat.Retirement.At}
 }
 
-// refusedResume settles a decided resume that the session cannot take.
-// Unless a fresh start is allowed, the seat is left for the operator.
+// resumeStartsFresh is the one decision point for replacing a conversation
+// whose session cannot resume. B's refusal is the same for a deliberate
+// removal, for a session past its window and for one inside it whose resume
+// is refused, and a removed session must never be re-enrolled. The seat
+// view's session_retirement tells them apart: only a rule retirement past the
+// window starts fresh. A deliberate one, a retired session with no retirement
+// served, or one still inside its window does not.
+func resumeStartsFresh(r retirementView, now time.Time) bool {
+	at, err := contract.ParseTime(r.At)
+	return r.Cause == "rule" && err == nil && now.After(at.Add(resumeWindow))
+}
+
+// refusedResume settles a decided resume that the session cannot take. Inside
+// the window B's own refusal and next step reach the operator; a removal
+// leaves the seat for the operator's questions.
 func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply) (Reply, error) {
-	if status, _, err := seatStatus(ctx, c, w.Request.Root, w.Options["seat"]); err == nil && resumeStartsFresh(status) {
-		return c.freshStart(ctx, w)
+	status, _, err := seatStatus(ctx, c, w.Request.Root, w.Options["seat"])
+	switch decided := seatRetirement(status); {
+	case err == nil && resumeStartsFresh(decided, time.Now()):
+		return c.freshStart(ctx, w, decided)
+	case err == nil && decided.Cause == "rule":
+		return reply, nil
 	}
 	return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus seat questions --seat " + w.Options["seat"])
 }

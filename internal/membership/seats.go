@@ -161,7 +161,7 @@ func (s *Service) seatEntryView(c *op.Call, r seatRecord) (seatView, error) {
 	v := s.seatView(c, r)
 	v.seatEntry = &seatEntry{Autostart: r.Autostart, RoleApproval: r.RoleApproval, OperatorProfile: r.OperatorProfile,
 		Conversation: r.ConversationRef, Phase: cmp.Or(seatPhases[r.State], r.State)}
-	session, found, err := s.seatSession(c.Tx, r)
+	session, found, err := s.seatSession(c.Tx, r, false)
 	if err != nil {
 		return v, err
 	}
@@ -180,14 +180,16 @@ func (s *Service) seatEntryView(c *op.Call, r seatRecord) (seatView, error) {
 
 // seatSession is the session whose history the seat carries: the newest one
 // that holds the seat's recorded conversation in its project and role, bound
-// here or, for an adopted conversation, not seated anywhere.
-func (s *Service) seatSession(tx *storage.Tx, r seatRecord) (sessionRecord, bool, error) {
+// here or, for an adopted conversation, not seated anywhere. That is what the
+// seat discloses and adopts. Admission asks anywhere: a conversation that has
+// joined in any project, role or seat has joined.
+func (s *Service) seatSession(tx *storage.Tx, r seatRecord, anywhere bool) (sessionRecord, bool, error) {
 	if r.ConversationRef == nil {
 		return sessionRecord{}, false, nil
 	}
 	sessions, err := s.sessions(tx, func(session sessionRecord) bool {
-		return session.ConversationRef == *r.ConversationRef && session.Project == r.Project && session.Role == r.Role &&
-			(session.Seat == nil || *session.Seat == r.ID)
+		return session.ConversationRef == *r.ConversationRef && (anywhere || session.Project == r.Project && session.Role == r.Role &&
+			(session.Seat == nil || *session.Seat == r.ID))
 	})
 	if err != nil || len(sessions) == 0 {
 		return sessionRecord{}, false, err
@@ -217,10 +219,11 @@ func (s *Service) conversationFree(tx *storage.Tx, seat, conversation string) er
 }
 
 // SeatApproval answers governance's seat grant check: the seat's standing
-// role approval and its outstanding, unbound new launch.
+// role approval and its outstanding, unbound launch. A resume launch is asked
+// for only after its session's resume window is checked.
 func (s *Service) SeatApproval(tx *storage.Tx, seat string) (by, at, launch, conversation string, scope core.IntentScope, err error) {
 	r, err := s.seat(tx, seat)
-	if err != nil || r.RoleApproval == nil || r.Reservation == nil || r.Reservation.Mode != "new" || r.BoundSession != nil {
+	if err != nil || r.RoleApproval == nil || r.Reservation == nil || r.BoundSession != nil {
 		return
 	}
 	return r.RoleApproval.By, r.RoleApproval.At, r.Reservation.ID, r.Reservation.Conversation, core.IntentScope{Project: r.Project, Role: r.Role}, nil
@@ -337,7 +340,7 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, err
 		}
 		// An existing session's conversation is taken only by attended adoption.
-		if _, joined, err := s.seatSession(c.Tx, next); err != nil || joined && next.Backend != "attended" {
+		if _, joined, err := s.seatSession(c.Tx, next, false); err != nil || joined && next.Backend != "attended" {
 			return contract.Result{}, cmp.Or(err, error(contract.Refuse(contract.CodeStateConflict)))
 		}
 	}

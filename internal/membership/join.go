@@ -525,6 +525,13 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 		if !open {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		}
+		// The predecessor's grant is consumed. An eligible resume launch on an
+		// approved seat gets its own, as a new launch does.
+		if r.Session == nil {
+			if err := s.seatGrant(c, &r, policy); err != nil {
+				return contract.Result{}, err
+			}
+		}
 	}
 	var approvalID string
 	var needsApproval bool

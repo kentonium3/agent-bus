@@ -819,11 +819,7 @@
                 "origin": "https://bus.example.test:8443",
                 "seat": "example-seat-b"
               }
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         }
       ],
@@ -1483,9 +1479,7 @@
             },
             "ignore": [
               "/data/seat/reservation/reserved_at",
-              "/data/seat/reservation/join_deadline",
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
+              "/data/seat/reservation/join_deadline"
             ],
             "vars": {
               "/data/seat/workspace": "workspace.dir",
@@ -1827,9 +1821,7 @@
             },
             "ignore": [
               "/data/seat/reservation/reserved_at",
-              "/data/seat/reservation/join_deadline",
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
+              "/data/seat/reservation/join_deadline"
             ],
             "vars": {
               "/data/seat/workspace": "workspace.dir",
@@ -3360,9 +3352,7 @@
             },
             "ignore": [
               "/data/seat/reservation/reserved_at",
-              "/data/seat/reservation/join_deadline",
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
+              "/data/seat/reservation/join_deadline"
             ],
             "vars": {
               "/data/seat/workspace": "workspace.dir",

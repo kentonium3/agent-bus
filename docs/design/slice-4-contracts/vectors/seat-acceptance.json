@@ -231,12 +231,14 @@
               "launch_id": "l-example0000000000000000032",
               "hold_epoch": 0,
               "dispatch": "completed",
-              "process": "absent"
+              "process": "absent",
+              "bound_session": "s-example0000000000000000036"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.stop.request:1",
           "subst": {
-            "/http/body/launch_id": "launch.1"
+            "/http/body/launch_id": "launch.1",
+            "/http/body/bound_session": "worker2.session"
           },
           "expect": {
             "status": 403,
@@ -274,12 +276,14 @@
               "launch_id": "l-example0000000000000000032",
               "hold_epoch": 0,
               "dispatch": "completed",
-              "process": "absent"
+              "process": "absent",
+              "bound_session": "s-example0000000000000000036"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.stop.request:1",
           "subst": {
-            "/http/body/launch_id": "launch.1"
+            "/http/body/launch_id": "launch.1",
+            "/http/body/bound_session": "worker2.session"
           },
           "expect": {
             "status": 200,
@@ -347,12 +351,14 @@
               "launch_id": "l-example0000000000000000032",
               "hold_epoch": 0,
               "dispatch": "completed",
-              "process": "absent"
+              "process": "absent",
+              "bound_session": "s-example0000000000000000036"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.stop.request:1",
           "subst": {
-            "/http/body/launch_id": "launch.1"
+            "/http/body/launch_id": "launch.1",
+            "/http/body/bound_session": "worker2.session"
           },
           "expect": {
             "status": 200,
@@ -1022,12 +1028,14 @@
               "launch_id": "l-example0000000000000000032",
               "hold_epoch": 0,
               "dispatch": "completed",
-              "process": "absent"
+              "process": "absent",
+              "bound_session": "s-example0000000000000000036"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.stop.request:1",
           "subst": {
-            "/http/body/launch_id": "launch.1"
+            "/http/body/launch_id": "launch.1",
+            "/http/body/bound_session": "worker2.session"
           },
           "expect": {
             "status": 200,
@@ -1180,12 +1188,14 @@
               "launch_id": "l-example0000000000000000032",
               "hold_epoch": 0,
               "dispatch": "completed",
-              "process": "absent"
+              "process": "absent",
+              "bound_session": "s-example0000000000000000036"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.stop.request:1",
           "subst": {
-            "/http/body/launch_id": "launch.1"
+            "/http/body/launch_id": "launch.1",
+            "/http/body/bound_session": "worker2.session"
           },
           "expect": {
             "status": 200,
@@ -1286,7 +1296,8 @@
               "launch_id": "l-example0000000000000000032",
               "hold_epoch": 0,
               "dispatch": "completed",
-              "process": "absent"
+              "process": "absent",
+              "bound_session": "s-example0000000000000000036"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.stop.request:1",
@@ -1309,7 +1320,8 @@
             }
           },
           "subst": {
-            "/http/body/launch_id": "launch.1"
+            "/http/body/launch_id": "launch.1",
+            "/http/body/bound_session": "worker2.session"
           }
         }
       ],
@@ -2016,8 +2028,8 @@
                   "role_approval": null,
                   "operator_profile": null,
                   "phase": "enrolled",
-                  "conversation_ref": null,
-                  "session_state": null
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "idle"
                 }
               },
               "next_step": null,
@@ -2032,11 +2044,10 @@
               "/data/seat/reservation/reserved_at",
               "/data/seat/reservation/join_deadline",
               "/data/seat/readiness/observed_at",
-              "/data/seat/readiness/received_at",
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
+              "/data/seat/readiness/received_at"
             ],
             "vars": {
+              "/data/seat/conversation_ref": "launch.replacement.conv",
               "/data/seat/workspace": "workspace.dir",
               "/data/seat/reservation/launch_id": "launch.replacement",
               "/data/seat/reservation/conversation_ref": "launch.replacement.conv",
@@ -2964,8 +2975,8 @@
                   "role_approval": null,
                   "operator_profile": null,
                   "phase": "enrolled",
-                  "conversation_ref": null,
-                  "session_state": null
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "idle"
                 }
               },
               "next_step": null,
@@ -2980,11 +2991,10 @@
               "/data/seat/reservation/reserved_at",
               "/data/seat/reservation/join_deadline",
               "/data/seat/readiness/observed_at",
-              "/data/seat/readiness/received_at",
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
+              "/data/seat/readiness/received_at"
             ],
             "vars": {
+              "/data/seat/conversation_ref": "launch.replacement.conv",
               "/data/seat/workspace": "workspace.dir",
               "/data/seat/reservation/launch_id": "launch.replacement",
               "/data/seat/reservation/conversation_ref": "launch.replacement.conv",
@@ -3595,9 +3605,7 @@
             },
             "ignore": [
               "/data/seat/reservation/reserved_at",
-              "/data/seat/reservation/join_deadline",
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
+              "/data/seat/reservation/join_deadline"
             ],
             "vars": {
               "/data/seat/workspace": "workspace.dir",
@@ -4008,9 +4016,7 @@
             },
             "ignore": [
               "/data/seat/reservation/reserved_at",
-              "/data/seat/reservation/join_deadline",
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
+              "/data/seat/reservation/join_deadline"
             ],
             "vars": {
               "/data/seat/workspace": "workspace.dir"
@@ -4484,8 +4490,8 @@
                   "role_approval": null,
                   "operator_profile": null,
                   "phase": "enrolled",
-                  "conversation_ref": null,
-                  "session_state": null
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "idle"
                 }
               },
               "next_step": null,
@@ -4500,11 +4506,10 @@
               "/data/seat/reservation/reserved_at",
               "/data/seat/reservation/join_deadline",
               "/data/seat/readiness/observed_at",
-              "/data/seat/readiness/received_at",
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
+              "/data/seat/readiness/received_at"
             ],
             "vars": {
+              "/data/seat/conversation_ref": "launch.replacement.conv",
               "/data/seat/workspace": "workspace.dir",
               "/data/seat/reservation/launch_id": "launch.replacement",
               "/data/seat/reservation/conversation_ref": "launch.replacement.conv",
@@ -5133,9 +5138,7 @@
             },
             "ignore": [
               "/data/seat/reservation/reserved_at",
-              "/data/seat/reservation/join_deadline",
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
+              "/data/seat/reservation/join_deadline"
             ],
             "vars": {
               "/data/seat/workspace": "workspace.dir"
@@ -5672,8 +5675,8 @@
                   "role_approval": null,
                   "operator_profile": null,
                   "phase": "enrolled",
-                  "conversation_ref": null,
-                  "session_state": null
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "idle"
                 }
               },
               "next_step": null,
@@ -5688,11 +5691,10 @@
               "/data/seat/reservation/reserved_at",
               "/data/seat/reservation/join_deadline",
               "/data/seat/readiness/observed_at",
-              "/data/seat/readiness/received_at",
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
+              "/data/seat/readiness/received_at"
             ],
             "vars": {
+              "/data/seat/conversation_ref": "launch.replacement.conv",
               "/data/seat/workspace": "workspace.dir",
               "/data/seat/reservation/launch_id": "launch.replacement",
               "/data/seat/reservation/conversation_ref": "launch.replacement.conv",
@@ -6541,12 +6543,14 @@
               "launch_id": "l-example0000000000000000032",
               "hold_epoch": 0,
               "dispatch": "completed",
-              "process": "absent"
+              "process": "absent",
+              "bound_session": "s-example0000000000000000036"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.stop.request:1",
           "subst": {
-            "/http/body/launch_id": "launch.1"
+            "/http/body/launch_id": "launch.1",
+            "/http/body/bound_session": "worker2.session"
           },
           "expect": {
             "status": 200,
@@ -6911,8 +6915,8 @@
                   "role_approval": null,
                   "operator_profile": null,
                   "phase": "launched",
-                  "conversation_ref": null,
-                  "session_state": null
+                  "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                  "session_state": "idle"
                 }
               },
               "next_step": null,
@@ -6925,11 +6929,10 @@
             },
             "ignore": [
               "/data/seat/reservation/reserved_at",
-              "/data/seat/reservation/join_deadline",
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
+              "/data/seat/reservation/join_deadline"
             ],
             "vars": {
+              "/data/seat/conversation_ref": "launch.1.conv",
               "/data/seat/workspace": "workspace.dir",
               "/data/seat/reservation/launch_id": "launch.resume",
               "/data/seat/reservation/conversation_ref": "launch.1.conv",

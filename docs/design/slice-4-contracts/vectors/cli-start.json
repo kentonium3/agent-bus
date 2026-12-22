@@ -3026,11 +3026,7 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         }
       ],
@@ -3234,11 +3230,7 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         }
       ],
@@ -3428,11 +3420,7 @@
             },
             "vars": {
               "/data/seat/workspace": "missing.root"
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         }
       ],
@@ -3619,11 +3607,7 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         }
       ],
@@ -3814,11 +3798,7 @@
                 "origin": "https://bus.example.test:8443",
                 "seat": "example-seat-c"
               }
-            },
-            "ignore": [
-              "/data/seat/conversation_ref",
-              "/data/seat/session_state"
-            ]
+            }
           }
         }
       ],
