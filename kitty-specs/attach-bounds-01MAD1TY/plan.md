@@ -245,3 +245,12 @@ No charter violations.
 - **Risks**: the phrase test must change in the same commit as the text.
 
 C-005 (independent review) and C-006 (Directive 6) apply to every work package's review brief.
+
+## Amendment (2026-12-21, lead ruling)
+
+Lead ruling after the whole-diff review (message m-lsu8of3j7klh8rl6spd2sophok). It adds a fifth answer outcome:
+
+- **When:** another process holds the channel lock until the 2 s deadline, so the answer is never written.
+- **Report:** exit 2 with the existing code `busy`. The next step is to run the same command once more, and to stop and report it if it is still busy.
+- **Why:** `channel_answer_not_consumed` says the answer may still be processed, which is untrue here.
+- **Where:** slice-1 wake channel step 3, freeze row D106, the skill text, and `TestAnswerLockDeadline`, which holds the lock past the full 2 s.

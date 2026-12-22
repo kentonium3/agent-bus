@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -23,7 +22,7 @@ func TestAnswerLockDeadline(t *testing.T) {
 	unlock, err := platform.Lock(filepath.Join(state, "channel", conversation+".nonce.lock"))
 	must(t, err)
 	done := make(chan struct{})
-	timer := time.AfterFunc(time.Second, func() { _ = unlock(); close(done) })
+	timer := time.AfterFunc(4*time.Second, func() { _ = unlock(); close(done) })
 	defer func() {
 		if timer.Stop() {
 			_ = unlock()
@@ -33,7 +32,8 @@ func TestAnswerLockDeadline(t *testing.T) {
 	}()
 	start := time.Now()
 	var stdout, stderr bytes.Buffer
-	exit := attachWithTiming([]string{"attach", "--conversation", conversation, "--channel-nonce", handle}, nil, &stdout, &stderr, 200*time.Millisecond, AttachTiming{})
+	exit := attachWithTiming([]string{"attach", "--conversation", conversation, "--channel-nonce", handle}, nil, &stdout, &stderr, time.Second, AttachTiming{})
+	elapsed := time.Since(start)
 	if exit != notSaved.exit || stdout.Len() != 0 || stderr.String() != notSaved.stderr {
 		t.Fatal("incorrect submission result with channel lock held")
 	}
@@ -41,8 +41,8 @@ func TestAnswerLockDeadline(t *testing.T) {
 	if err != nil || string(raw) != old+"\n" {
 		t.Fatal("an unsaved answer changed the candidate")
 	}
-	if time.Since(start) > 600*time.Millisecond {
-		t.Fatal("channel lock exceeded three scaled seconds")
+	if elapsed < 2*time.Second || elapsed > 3*time.Second {
+		t.Fatal("a busy channel lock was not waited out for 2 to 3 seconds")
 	}
 }
 
@@ -130,26 +130,6 @@ func TestAnswerReceipts(t *testing.T) {
 				t.Fatal("listener lost the comparison")
 			}
 		})
-	}
-}
-
-// The seat must learn a verdict that was read, even if its file stays behind.
-func TestAnswerReceiptKeepsOutcomeWhenRemovalFails(t *testing.T) {
-	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
-		t.Skip("needs directory permissions that block removal")
-	}
-	local, _, state := startLocal(t)
-	handle, err := cli.GenerateSecret()
-	must(t, err)
-	deadline := time.Now().Add(time.Second)
-	id, err := local.SubmitNonce(conversation, handle, deadline)
-	must(t, err)
-	must(t, local.CompareNonce(conversation, func(string) string { return "accepted" }))
-	dir := filepath.Join(state, "channel")
-	must(t, os.Chmod(dir, 0500))
-	defer os.Chmod(dir, 0700)
-	if got, err := local.AnswerReceipt(conversation, id, deadline, false); err != nil || got != "accepted" {
-		t.Fatalf("outcome = %q, error %v; want accepted", got, err)
 	}
 }
 

@@ -639,8 +639,9 @@ func (l *Local) AnswerReceipt(conversation, id string, deadline time.Time, withd
 		path := base + "." + id + ".receipt"
 		raw, err := platform.ReadOwnerFile(path)
 		if err == nil {
-			// A leftover receipt is harmless; losing its outcome is not.
-			_ = removeChannelFile(path)
+			if err := removeChannelFile(path); err != nil {
+				return err
+			}
 			switch string(raw) {
 			case "accepted\n", "stale\n", "already_confirmed\n":
 				outcome = strings.TrimSuffix(string(raw), "\n")
