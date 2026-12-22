@@ -59,7 +59,7 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -70,9 +70,11 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T00:30:39Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3216537 – WP02 at ed029bed. Out-of-map edits:\n- slice-1 contract-tests.md rows and markers;\n- vector.schema.json in slices 1, 4, 5 and 6 (format_4 selector; slice 1 also server_start argument, migration_snapshot_restore, snapshot format 4, three relay enums);\n- slice-1 README.md and cmd/contract-test/run.go (--secondary-format4-bin);\n- internal/contracttest/gates: frozen_superseded_test.go and testdata/frozen-superseded-d109.txt (26 superseded frozen vectors, SHA-256 pinned), two hooks in frozen_fields_test.go, 31 new ids, 4b pins.\nDeviations: D-7 follow-ups (the away counter on 27 slice-5 counters, four members on stored session bodies) are left for WP03, listed in the WP02 open-questions file, section C. TestReleaseUncertainWithDelayedReadinessHeartbeat tolerates step-7 failure until WP04 removes the allowance.\nMarker owners: WP03 14, WP04 49, WP05 17, WP06 15, WP07 3, WP08 18, WP09 17.",
-        "Ready for review: ed029bed"
+        "Ready for review: ed029bed",
+        "Codex gpt-6.2-astra (high) review r1: REJECT, 5 blockers, 3 should-fix, 1 note; open questions answered"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP02-contract-vectors/review-cycle-1.md",
         "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP02-contract-vectors/review-cycle-1.md",
@@ -80,15 +82,15 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 3216537,
-      "shell_pid_created_at": "1797893813.18",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T006": "done",
-        "T007": "done",
-        "T008": "done",
-        "T009": "done",
-        "T010": "done",
-        "T011": "done"
+        "T006": "planned",
+        "T007": "planned",
+        "T008": "planned",
+        "T009": "planned",
+        "T010": "planned",
+        "T011": "planned"
       }
     },
     "WP03": {
