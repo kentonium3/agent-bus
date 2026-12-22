@@ -126,3 +126,26 @@ func TestStoreFormatNamesTheMigrateCommandOnlyWhereItRuns(t *testing.T) {
 		}
 	}
 }
+
+// Risk: the Windows repair leaves another account's explicit grant on the
+// file, so the printed command does not clear the refusal. The file's rules
+// are reset first, which drops every explicit grant; then inheritance is cut
+// and the account that runs the command is granted alone. The text is pinned
+// here; it has not been run on Windows.
+func TestModeRepairText(t *testing.T) {
+	for _, tc := range []struct {
+		windows    bool
+		path, want string
+	}{
+		{false, "/srv/bus/admin-settings.json", "chmod 600 /srv/bus/admin-settings.json"},
+		{false, "/srv/my bus/admin-settings.json", "chmod 600 '/srv/my bus/admin-settings.json'"},
+		{true, `C:\bus\admin-settings.json`, `icacls C:\bus\admin-settings.json /reset; ` +
+			`icacls C:\bus\admin-settings.json /inheritance:r /grant:r "${env:USERNAME}:(F)"`},
+		{true, `C:\my bus\admin-settings.json`, `icacls 'C:\my bus\admin-settings.json' /reset; ` +
+			`icacls 'C:\my bus\admin-settings.json' /inheritance:r /grant:r "${env:USERNAME}:(F)"`},
+	} {
+		if got := modeRepair(tc.windows, tc.path); got != tc.want {
+			t.Errorf("modeRepair(%v, %q) = %q, want %q", tc.windows, tc.path, got, tc.want)
+		}
+	}
+}

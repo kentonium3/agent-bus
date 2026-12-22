@@ -31,13 +31,22 @@ func Require(root, hat, requested string) (*Settings, error) {
 	for i, failure := range failures {
 		if failure.Reason == ReasonUnsafeMode {
 			failures[i].Data["expected"] = ownerOnly
-			repair = CommandLine("chmod", "600", Path(root))
-			if runtime.GOOS == "windows" {
-				repair = CommandLine("icacls", Path(root), "/inheritance:r", "/grant:r") + ` "${env:USERNAME}:(F)"`
-			}
+			repair = modeRepair(runtime.GOOS == "windows", Path(root))
 		}
 	}
 	return nil, WithCommand(contract.Refuse(contract.CodeAdminSettingsInvalid).WithData(map[string]any{"failures": failures}), repair)
+}
+
+// modeRepair is the command that makes the file at path owner-only again.
+// On Windows the reset comes first: cutting inheritance alone leaves another
+// account's explicit grant in place. The Windows text is pinned by a test
+// and has not been run on Windows.
+func modeRepair(windows bool, path string) string {
+	if !windows {
+		return commandLine(false, "chmod", "600", path)
+	}
+	return commandLine(true, "icacls", path, "/reset") + "; " +
+		commandLine(true, "icacls", path, "/inheritance:r", "/grant:r") + ` "${env:USERNAME}:(F)"`
 }
 
 // WithCommand gives a refusal of a local controller command its repair
