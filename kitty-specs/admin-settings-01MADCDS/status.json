@@ -1,7 +1,7 @@
 {
-  "event_count": 68,
-  "last_event_id": "01MAENT7WS5M00EPSSF5QWE888",
-  "materialized_at": "2026-12-22T10:47:35.577866+00:00",
+  "event_count": 70,
+  "last_event_id": "01MAENTC9SBD88A9HT7SF5BPS2",
+  "materialized_at": "2026-12-22T10:47:40.012464+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 9
+    "planned": 8
   },
   "work_packages": {
     "WP01": {
@@ -172,18 +172,27 @@
       }
     },
     "WP05": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MADERRRTB3VW56XQFTBQV0K4",
-      "last_transition_at": "2026-12-21T23:25:12.858351+00:00",
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "in_progress",
+      "last_event_id": "01MAENTC9SBD88A9HT7SF5BPS2",
+      "last_transition_at": "2026-12-22T10:47:40.012464+00:00",
+      "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T00:21:27Z – unknown – From the WP02 review: when extending internal/wake/surface_test.go, plant a name in the hosted attach usage as its own case. The planted test takes only the first surface of each kind, so today it exercises the instruction only.",
         "- 2026-12-22T08:11:57Z – lab-worker-g – From WP03's hand-over (4d6dc4be): WP03 left these because Go shape tests owned here mirror them: export version 3 (inputs/governance-export*), governance.plan and publish requests, program.configure request and response and program.status without floors, role_policy and role_entry without limit and capacity. This package also strips timers, limits, capacities and floors from policy fixtures, and rewrites gov-timer-only-republish and program-floors to edit the settings file and restart. Every fixture's admin_settings value already repeats its last publication. Frozen vectors touched need a frozen-gate rule. A scope ruling for the contract files has been asked of the lead; wait for it.\nVectors that must turn green here: gov-admin-members-refused, program-floors-refused. Order of data.members: /export/expiry, then each role's limit and capacity in role order; program.configure gives [\"/floors\"].\nThe MCP tools/list line is 1,043,993 bytes against the 1 MiB maxLine used by the fake peer (internal/wake/mcp.go, fakes_test.go). Reduce what each tool embeds here rather than raising the cap blindly.",
         "- 2026-12-22T08:13:33Z – lab-worker-g – Scope ruling granted by the lead (bus m-md287esfd4nc2sfpfev6d4eq7h). WP05 may edit the governance and program schemas, their fixtures and vectors under docs/design/slice-*-contracts, and the matching pins and frozen-field allowances, for its listed changes only. WP09 may do the same for the store schemas, the migration journal and the install apply row. Each lists every such file in its commit message and in row D112, and the reviewer checks the list. WP05 also trims the MCP tools/list size.",
         "- 2026-12-22T08:18:27Z – lab-worker-g – From WP03's review: removing floors alone can't make the MCP surface scan pass. All 22 tool schemas embed the shared envelope, whose clauses name `hosted pair`, `install.apply` and `install.rollback` (envelope.schema.json near lines 1242, 1722 and 2198). Leave operation-specific admin and operator clauses out of what the MCP tools advertise. The envelope is 63% of the list, so this is also the size trim (structural issue: agent-bus#297). Also: rewrite gov-timer-only-republish (red from WP04 until here), keeping its acknowledgement and no-notice assertions, and give the old successful program-floors vector an explicit outcome.",
         "- 2026-12-22T08:27:31Z – lab-worker-g – Lead's update (bus m-rvwbhgfqsqbxlv3qt8x99idx8u) replaces the earlier size instruction: don't trim the MCP tool list to fit the 1 MiB cap. That cap is only the test peer's; a small PR to main raises it with a 2 MiB budget test, and agent-bus#297 does the structural fix after this mission. Still required here for C-001 and FR-027: the MCP tools name no admin command or setting, so the floors and the shared envelope's admin clauses (hosted pair, install.apply, install.rollback) must not be advertised to agents."
-      ]
+      ],
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 657369,
+      "shell_pid_created_at": "1797936450.95"
     },
     "WP06": {
       "actor": "finalize-tasks",
