@@ -8,6 +8,17 @@
 **Ownership**: frontmatter is exclusive and authoritative. No two WPs own the same file, including wildcard expansion; no WP owns `kitty-specs/`. Unlike the older mission model's exception, out-of-map edits require planner reallocation first. Source shared by several concerns has one owner; that owner prepares the concrete existing-pattern hook/call site, and later WPs implement in disjoint files. No placeholders, new generic framework or duplicate state owner.
 **Task tracking**: subtask rows are references, not checkboxes. Runtime evidence belongs in existing status/hand-in channels. Commands in prompts are implementation instructions, not actions taken by this authoring pass.
 
+## Scope cut to vertical slice 1 (added 2026-12-22)
+
+By lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az, mission C is cut to **vertical slice 1: adding a seat with one command**. On the seat's machine the operator runs `agent-bus seat add --project P --role R`. It creates the clone, the conversation, the wake config and the approval, and prints one launch line. Running that line brings the seat up joined, able to receive work and wake. This replaces #225's nine manual steps.
+
+- **Kept:** WP01–WP05 and WP07 (approved); WP06 (seat add and launch print, the core); and WP12, thinned to the seat-add quickstart and user docs plus manual acceptance. The acceptance is a live run, with the lead, that adds one real Office4 seat. WP12 depends on WP06 only.
+- **Deferred to later slices** (canceled in the workflow with this note; their task text is kept for reuse by a later mission; nothing is deleted): WP08 autostart; WP09 seat_unready alerts and the status page; WP10 derived questions, list and wake relay; WP11 restart through mission B. Adoption of an existing conversation (FR-013, `--conversation`) and the provider channel boundary (FR-014) are deferred with them. Their requirements are listed under "Deferred to later slices" in spec.md. Acceptance does not require them.
+- **WP06 under the cut:** slice 1 records autostart false, with no `--no-autostart` flag and no Windows autostart message; the field stays for WP08. `--conversation` adoption, Quickstart 17 and the adoption half of T031 are deferred. T030's golden formatting for server question consumers is dropped; the launch-line formatter stays.
+- **Vectors:** entry-repo-unknown, entry-foreign-directory and entry-seated-mismatch (slice 4) and cl-launch-seat-workspace (slice 1) pass through WP06. entry-live-adoption is deferred with adoption.
+- **Gates:** mission C does not accept or consolidate until every gate passes CI-faithfully (zero product failures) on the integrated tree (ruling m-tr32q95hwhwlfwmb3asokenc0x).
+- **Review bar** (Kent, 2026-12-22, m-ywlkz1akmpvh03a56882yv79wt): fix a finding only if normal operation reaches it, or if it loses data, kills a live provider, or overwrites a conversation or credential. Everything else is a one-line known limit.
+
 ## Subtask Index
 
 | ID | Description | WP | Parallel |
@@ -155,6 +166,8 @@ T025 Enforce server launch pins and return complete seat views (WP05)
 
 ### WP06 — Retry-safe seat add, operator rendering and launch print
 
+**Slice-1 cut (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az: autostart is recorded false, with no `--no-autostart` flag and no Windows message. `--conversation` adoption, Quickstart 17 and T031's adoption half are deferred. T030's golden question formatting is dropped. The section "Scope cut to vertical slice 1" above governs.
+
 **Goal**: Resolve prerequisites before checkpointing, checkpoint before effects, create requested seat before clone, verify and mark before rename, and render one exact profile-prefixed launch line. **Priority**: P1. **Independent test**: owning tests for quickstart rows 1, 2, 3, 15, 17, 25.
 **Prompt**: `tasks/WP06-seat-add.md`
 
@@ -185,6 +198,8 @@ T035 Consolidate terminal dispatch and consent journal evidence (WP07)
 
 ### WP08 — Autostart service kind and one-shot reconciliation
 
+**Deferred to a later slice (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az; canceled in the workflow with that note. The text below is kept for reuse.
+
 **Goal**: Apply the AD-6 state/hold/dispatch/boot/process table through the shared start decision, rereading after pinned stop; never infer readiness or wait for it. **Priority**: P2. **Independent test**: owning tests for quickstart rows 13, 14.
 **Prompt**: `tasks/WP08-autostart.md`
 
@@ -202,6 +217,8 @@ T040 Prove native survival and hand in rollout instructions (WP08)
 
 ### WP09 — Server seat_unready alerts and status page
 
+**Deferred to a later slice (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az; canceled in the workflow with that note. The text below is kept for reuse.
+
 **Goal**: Raise one seat_unready per (seat, launch, cause) only for a missed launch deadline or exhausted B absence; project status from the owner API. **Priority**: P2. **Independent test**: owning tests for quickstart rows 9.
 **Prompt**: `tasks/WP09-seat-alert-status.md`
 
@@ -215,6 +232,8 @@ T044 Ratchet non-seat alerts and consolidate reboot controls (WP09)
 **Directive 6**: Raise one seat_unready per (seat, launch, cause) only for a missed launch deadline or exhausted B absence; project status from the owner API.
 
 ### WP10 — Derived seat questions, operator commands, list and wake relay
+
+**Deferred to a later slice (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az; canceled in the workflow with that note. The text below is kept for reuse.
 
 **Goal**: Derive one stable question per source condition and return exact profile-prefixed, machine/shell-labelled, launch-pinned commands; answers stay with existing authorized operations. **Priority**: P2. **Independent test**: owning tests for quickstart rows 8, 10, 11, 12.
 **Prompt**: `tasks/WP10-seat-questions-list.md`
@@ -232,6 +251,8 @@ T050 Consolidate authority, first-answer and launch-race checks (WP10)
 
 ### WP11 — Widen resumeSeat and restart exclusively through mission B
 
+**Deferred to a later slice (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az; canceled in the workflow with that note. The text below is kept for reuse.
+
 **Goal**: Resumability within the 7-day window comes from mission B's entry point; removal, revocation or a session past the window selects a fresh conversation on the same seat, and no question is asked (no past-window resume approval exists (Kent's decision, relayed by the lead, 2026-12-21, m-8ofdavaz5zp03r2ieemhz1ed69): past the 7-day window the restart enrols fresh). **Priority**: P2. **Independent test**: owning tests for quickstart rows 20.
 **Prompt**: `tasks/WP11-restart-via-mission-b.md`
 
@@ -247,6 +268,8 @@ T054 Run identity and adopted-seat integration after B (WP11)
 ## Phase 4 — Boundary, docs, acceptance and rollout
 
 ### WP12 — Provider channel boundary, skill, docs and acceptance
+
+**Thinned for slice 1 (2026-12-22)** by lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az. WP12 depends on WP06 only and covers the seat-add quickstart, the user docs, the size reconciliation, the automated-row results, the lean audit, and the live Office4 acceptance that adds one real seat (run with the lead). T055 (provider channel boundary, FR-014), T056 (skill question relay) and T060 (real Windows flow) are deferred; their text is kept in the WP12 prompt.
 
 **Goal**: Select the channel boundary from the provider recorded on the join and mechanically verify all acceptance mappings and size; agents interpret real prompts only. **Priority**: P2. **Independent test**: owning tests for quickstart rows 19, 21, 23.
 **Prompt**: `tasks/WP12-boundary-docs-acceptance.md`
@@ -453,6 +476,8 @@ WP01 supplies black-box vectors and schema coverage for all changed surfaces but
 Lead runs the real checks before the PR leaves draft. Native Linux/macOS/Windows suite evidence is required; cross-compiling does not count as native execution. Use scratch environments; do not add host scripts or units to this repository.
 
 ## Requirement mapping
+
+**Slice-1 cut (2026-12-22):** the table below is the original mapping. Under lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az, the rows served only by WP08–WP11, plus FR-013 and FR-014, are deferred (spec.md, "Deferred to later slices"); the other rows stand.
 
 The following covers every FR-001..FR-014, NFR-001..NFR-003 and C-001..C-005, plus SC-001..SC-006. Contract-delta C-1..C-17 are deliberately distinct from spec constraint C-001..C-005; only spec IDs enter frontmatter.
 

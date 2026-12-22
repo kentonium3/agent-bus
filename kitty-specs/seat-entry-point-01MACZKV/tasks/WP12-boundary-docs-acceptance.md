@@ -1,12 +1,12 @@
 ---
 work_package_id: WP12
 title: "Provider channel boundary, skill, docs and acceptance"
-dependencies: [WP01, WP02, WP03, WP04, WP05, WP06, WP07, WP08, WP09, WP10, WP11]
-requirement_refs: [FR-014, NFR-001, NFR-002, NFR-003, C-001, C-002, C-003, C-004, C-005, SC-001, SC-002, SC-003, SC-004, SC-005, SC-006]
+dependencies: [WP06]
+requirement_refs: [NFR-001, NFR-003, C-001, C-003, C-004, SC-001, SC-002]
 planning_base_branch: feat/seat-entry-point
 merge_target_branch: feat/seat-entry-point
 branch_strategy: Planning artifacts for this mission were generated on feat/seat-entry-point. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/seat-entry-point unless the human explicitly redirects the landing branch.
-subtasks: [T055, T056, T057, T058, T059, T060, T061]
+subtasks: [T057, T058, T059, T061]
 phase: Phase 4 — Boundary, docs, acceptance and rollout
 agent: claude
 history:
@@ -24,6 +24,15 @@ tags: []
 task_type: implement
 tracker_refs: []
 ---
+## Slice-1 thinning (amendment, 2026-12-22)
+
+By lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and m-hyvm4zi38ahwpsn4q97898n8az. This section overrides anything below that conflicts with it.
+
+- **WP12 is thin:** it depends on WP06 only. It covers the seat-add quickstart and user docs (T057), the size reconciliation (T058), the automated-row results (T059) and the lean audit and hand-in (T061). Acceptance is manual: a live run, with the lead, that adds one real Office4 seat with `agent-bus seat add` and the printed launch line, and shows the seat joined, able to receive work and wake.
+- **Deferred with their WPs** (text kept below for reuse): T055 provider channel boundary (FR-014), T056 skill question relay, T060 real Windows flow. Don't touch internal/cli/enroll.go or internal/wake/attach.go for the boundary.
+- **Original frontmatter, kept for reference:** `dependencies: [WP01, WP02, WP03, WP04, WP05, WP06, WP07, WP08, WP09, WP10, WP11]`; `requirement_refs: [FR-014, NFR-001, NFR-002, NFR-003, C-001, C-002, C-003, C-004, C-005, SC-001, SC-002, SC-003, SC-004, SC-005, SC-006]`; `subtasks: [T055, T056, T057, T058, T059, T060, T061]`.
+- **Gates:** every gate passes CI-faithfully on the integrated tree before accept (m-tr32q95hwhwlfwmb3asokenc0x).
+
 # Work Package Prompt: WP12 – Provider channel boundary, skill, docs and acceptance
 
 ## ⚡ Do This First: Load Agent Profile
