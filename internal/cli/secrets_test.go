@@ -743,3 +743,197 @@ func TestAttachContinuityVerifiesBeforePromotion(t *testing.T) {
 		})
 	}
 }
+
+// Risk (agent-bus#285): a late reply about an expired join deletes the
+// credential that a newer join of the same conversation uses, so the newer
+// join can't be acknowledged from this client.
+func TestLateExpiredReplyKeepsNewerJoinCredential(t *testing.T) {
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	newer := "j-" + strings.Repeat("9", 26)
+	for _, tc := range []struct {
+		name string
+		// The newer join's request that has no reply yet when the late reply arrives.
+		inFlight string
+	}{
+		{"after the newer join's reply", ""},
+		{"newer join in flight", "join"},
+		{"acknowledgement in flight", "acknowledge"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// A held request reports its arrival and then waits for its reply.
+			type gate struct{ arrived, release chan struct{} }
+			gates := map[string]gate{"poll": {make(chan struct{}), make(chan struct{})}}
+			if tc.inFlight != "" {
+				gates[tc.inFlight] = gate{make(chan struct{}), make(chan struct{})}
+			}
+			var release sync.Map
+			reply := func(name string) {
+				release.LoadOrStore(name, true)
+				close(gates[name].release)
+			}
+			defer func() {
+				for name, g := range gates {
+					if _, done := release.LoadOrStore(name, true); !done {
+						close(g.release)
+					}
+				}
+			}()
+			hold := func(name string) {
+				if g, held := gates[name]; held {
+					g.arrived <- struct{}{}
+					<-g.release
+				}
+			}
+			joins, hash := 0, ""
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				body := wpBody(t, r)
+				if r.URL.Path == "/v1/governance/acknowledge" {
+					hold("acknowledge")
+					result := wpAckResult(wpSessionView(wpSession, "idle"))
+					result["intent"] = core.IntentView{ID: newer, State: "joined"}
+					return 200, wpOK("governance.acknowledge", result)
+				}
+				if body["from_intent"] != nil {
+					// The bus read the pinned intent after it expired. This reply is the late one.
+					hold("poll")
+					return 409, contract.RefusalEnvelope("session.join", contract.Refuse(contract.CodeChoiceRequired).WithData(map[string]any{
+						"choices": []any{}, "intent": core.IntentView{ID: wpIntent, State: "expired", Scope: scope}}))
+				}
+				result := wpJoinResult("awaiting_acknowledgement", scope, nil, nil)
+				if joins++; joins == 1 {
+					hash = fieldString(body, "bearer_sha256")
+					return 200, wpOK("session.join", result)
+				}
+				if fieldString(body, "bearer_sha256") != hash {
+					t.Error("the newer join did not reuse the expired join's credential")
+				}
+				hold("join")
+				result["intent"] = core.IntentView{ID: newer, State: "awaiting_acknowledgement", Scope: scope}
+				return 200, wpOK("session.join", result)
+			})
+			wpSetBase(t, f.local, false)
+			// Each request runs as its own client, as separate commands do.
+			send := func(name string) chan contract.Code {
+				done := make(chan contract.Code, 1)
+				go func() {
+					c := NewClient(NewLocal(f.local.configDir, f.local.stateDir), nil)
+					var reply Reply
+					var err error
+					switch name {
+					case "poll":
+						var request Request
+						if request, err = AttachPollRequest(wpConversation, wpIntent); err == nil {
+							reply, err = c.Call(context.Background(), request)
+						}
+					case "join":
+						reply, err = c.Join(context.Background(), wpConversation, scope)
+					case "acknowledge":
+						reply, err = c.Acknowledge(context.Background(), wpConversation, newer, "example", nil)
+					}
+					if err != nil {
+						// A local refusal: the request was not sent.
+						reply.Code = refusalCode(err)
+					}
+					done <- reply.Code
+				}()
+				return done
+			}
+			codes := map[string]contract.Code{}
+			// sendHeld returns when the bus has the request, or with its code if it ended first.
+			sendHeld := func(name string) chan contract.Code {
+				done := send(name)
+				select {
+				case <-gates[name].arrived:
+				case codes[name] = <-done:
+					t.Fatalf("the %s ended before the bus held it: %s", name, codes[name])
+				}
+				return done
+			}
+
+			if code := <-send("join"); code != contract.CodeOK {
+				t.Fatalf("the first join returned %s", code)
+			}
+			poll := sendHeld("poll")
+			var waiting chan contract.Code
+			if tc.inFlight == "join" {
+				waiting = sendHeld("join")
+			} else {
+				codes["join"] = <-send("join")
+			}
+			if tc.inFlight == "acknowledge" {
+				waiting = sendHeld("acknowledge")
+			}
+			reply("poll")
+			codes["poll"] = <-poll
+			if waiting != nil {
+				reply(tc.inFlight)
+				codes[tc.inFlight] = <-waiting
+			}
+			if tc.inFlight != "acknowledge" {
+				codes["acknowledge"] = <-send("acknowledge")
+			}
+
+			st, err := f.local.loadBearers()
+			saved, found := st.sessionFor(wpConversation)
+			if codes["poll"] != contract.CodeChoiceRequired || codes["join"] != contract.CodeOK || codes["acknowledge"] != contract.CodeOK ||
+				err != nil || !found || saved.Session != wpSession || sha256Hex([]byte(saved.Bearer)) != hash {
+				t.Fatalf("the newer join was not acknowledged with its credential: poll %s, join %s, acknowledgement %s, session saved %t, load error %v",
+					codes["poll"], codes["join"], codes["acknowledge"], found, err)
+			}
+		})
+	}
+}
+
+// Risk (agent-bus#285, F4): enrolment can't restart after an expiry. A role
+// choice lost its reply, so its entries name only the menu's intent. When the
+// chosen intent expires, every run polls the menu's intent again.
+func TestEnrollAdvanceRestartsAfterLostChoiceExpires(t *testing.T) {
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	chosen, restarted := "j-"+strings.Repeat("9", 26), "j-"+strings.Repeat("8", 26)
+	requests, polls, hash, reused := 0, 0, "", false
+	f := wpFake(t, func(r *http.Request) (int, []byte) {
+		body := wpBody(t, r)
+		switch requests++; {
+		case requests == 1:
+			hash = fieldString(body, "bearer_sha256")
+			return 200, wpOK("session.join", wpJoinResult("available", nil, nil, nil))
+		case requests == 2:
+			// The bus creates the chosen intent, and the reply is lost.
+			return 0, nil
+		case body["from_intent"] != nil:
+			polls++
+			return 409, contract.RefusalEnvelope("session.join", contract.Refuse(contract.CodeChoiceRequired).WithData(map[string]any{
+				"choices": []any{}, "intent": core.IntentView{ID: chosen, State: "expired", Scope: scope}}))
+		}
+		reused = fieldString(body, "bearer_sha256") == hash
+		result := wpJoinResult("awaiting_approval", scope, nil, nil)
+		result["intent"] = core.IntentView{ID: restarted, State: "awaiting_approval", Scope: scope}
+		return 200, wpOK("session.join", result)
+	})
+	wpSetBase(t, f.local, false)
+	if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation); exit != 0 {
+		t.Fatalf("menu join returned exit %d", exit)
+	}
+	if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--project", "project", "--role", "worker", "--from-intent", wpIntent); exit != 3 {
+		t.Fatalf("the choice was not left uncertain: exit %d", exit)
+	}
+	advance := func(opts map[string]string) enrollData {
+		t.Helper()
+		opts["conversation"] = wpConversation
+		result, err := NewClient(f.local, nil).EnrollAdvance(t.Context(), opts, nil)
+		data, _ := result.Data.(enrollData)
+		if err != nil || result.Code != contract.CodeOK {
+			t.Fatalf("enroll advance: %s, %v", result.Code, err)
+		}
+		return data
+	}
+	const rerun = "agent-bus enroll advance --conversation " + wpConversation + " --project project --role worker"
+	if data := advance(map[string]string{}); data.Boundary != "restart" || data.Next == nil || *data.Next != rerun || polls != 1 {
+		t.Fatalf("the expired choice did not ask for a restart: boundary %s after %d polls", data.Boundary, polls)
+	}
+	// The command that the restart returned.
+	data := advance(map[string]string{"project": "project", "role": "worker"})
+	if data.Boundary != "approval" || data.Intent == nil || data.Intent.ID != restarted || polls != 1 || !reused {
+		t.Fatalf("the restart did not start a new join with the kept credential: boundary %s after %d polls, credential reused %t", data.Boundary, polls, reused)
+	}
+}
