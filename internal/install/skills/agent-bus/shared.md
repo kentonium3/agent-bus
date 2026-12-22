@@ -86,7 +86,7 @@ agent-bus work read --conversation <C> --view requested
 agent-bus work begin --conversation <C> --delivery <DEL>
 ```
 
-Discuss the work with a `question`, `progress` or `blocker`. Address a role with `role:<R>` or use a session ID. Send progress on work assigned to you with `--relates-to <REQ>`, the request message ID, and no `--to`: the bus delivers it to the requester, and only this related progress restarts the assignment's inactivity timer. Use `message reply` for a correlated reply to a discussion message. To defer work, discuss the delay or arrange cancellation with the requester.
+Discuss the work with a `question`, `progress` or `blocker`. Address a role with `role:<R>` or use a session ID. Send progress on work assigned to you with `--relates-to <REQ>`, the request message ID, and no `--to`: the bus delivers it to the requester, and only this related progress restarts the assignment's inactivity timer. Use `message reply` for a correlated reply to a discussion message, never to answer a work request: `message reply` naming a request is refused by design with `reply_target_invalid` and the next step `agent-bus work finish`, so that a discussion reply can never close work by accident. To defer work, discuss the delay or arrange cancellation with the requester.
 
 ```sh
 agent-bus message send --conversation <C> --kind question --to role:<R> --subject <T> --body-file -
@@ -95,7 +95,7 @@ agent-bus message send --conversation <C> --kind blocker --to <S-ID> --subject <
 agent-bus message reply --conversation <C> --reply-to <M> --body-file -
 ```
 
-Only `work finish` completes work. Use the request message ID and report the outcome in the body. Discussion, reads, wake events and delivery acknowledgements leave work open. Use `work cancel` to withdraw an unstarted request you are authorized to cancel.
+Only `work finish` completes work, and it is also how you answer a work request: it publishes the reply threaded to the request. Use the request message ID and report the outcome in the body. Discussion, reads, wake events and delivery acknowledgements leave work open. Use `work cancel` to withdraw an unstarted request you are authorized to cancel.
 
 ```sh
 agent-bus work finish --conversation <C> --request <REQ> --outcome <O> --body-file -
@@ -138,7 +138,7 @@ agent-bus message read --conversation <C> --after <SEQ> --limit <N> --wait <S>
 agent-bus message ack --conversation <C> --delivery <DEL> --json
 ```
 
-Reply using the original message ID. The reply goes to its author. For program history, you may reply even if the message was addressed to others, provided you both remain eligible and you have the reply grant.
+For a discussion message, reply using the original message ID. The reply goes to its author. For program history, you may reply even if the message was addressed to others, provided you both remain eligible and you have the reply grant.
 
 ```sh
 agent-bus message reply --conversation <C> --reply-to <M> --body-file <F> --json
