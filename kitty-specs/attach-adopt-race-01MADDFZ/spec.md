@@ -73,7 +73,7 @@ A conflict with no unfinished acknowledgement behind it is a genuine refusal. `a
 
 1. **Given** no unfinished acknowledgement for this conversation, **When** the bus reports a conflict, **Then** `attach` exits with the same code and terminal report as today, no later than today.
 2. **Given** an unfinished acknowledgement that belongs to another conversation or another join intent, **When** the bus reports a conflict, **Then** `attach` treats it as a real conflict.
-3. **Given** `attach` is waiting, **When** the record settles as refused and no session was saved, **Then** `attach` stops waiting and handles the conflict as today.
+3. **Given** `attach` is waiting, **When** the record settles as refused, no session was saved and no other unfinished acknowledgement remains for that join intent, **Then** `attach` stops waiting and handles the conflict as today.
 
 ---
 
@@ -114,7 +114,7 @@ When the acknowledging process died before saving, nothing will finish the save 
 | FR-002 | Pick up the session without a restart | As an agent, I want the waiting `attach` to adopt the saved session, keep the nonce it displayed and become ready in the same process. | High | Open | [build] | no — same tests as FR-001, which require readiness |
 | FR-003 | Real conflicts unchanged | As an agent, I want a conflict with no matching record to end `attach` with today's code and terminal report, so that genuine faults stay visible. | High | Open | [ratchet] | yes — paired with FR-001 on the same fixture, with only the record removed |
 | FR-004 | Match conversation and intent | As the bus operator, I want a record for another conversation or another intent to be ignored, so that `attach` never waits on or adopts someone else's session. | High | Open | [ratchet] | yes — paired with FR-001 on the same fixture, with only the record's owner changed |
-| FR-005 | Bounded by the intent expiry | As an agent, I want the wait to end when the join intent expires, with today's exit code, and the diagnostic to name the replay command, because the acknowledgement may already be committed. | High | Open | [build] | no — today's exit comes about 1 second after the conflict, not at the expiry |
+| FR-005 | Bounded by the intent expiry | As an agent, I want the wait to end when the join intent expires, or at an earlier deadline already saved for that intent, with today's exit code, and the diagnostic to name the replay command, because the acknowledgement may already be committed. | High | Open | [build] | no — today's exit comes about 1 second after the conflict, not at the expiry |
 | FR-006 | Tell "saving" from "needs action" | As an agent, I want `attach` to report "needs action" only when the record is unfinished and no process is working on it. | High | Open | [build] | no — neither state exists today |
 | FR-007 | Notify once with the replay command | As an agent, I want each `attach` process to send one channel notification per stuck record, containing the exact command that replays the acknowledgement, so that I can recover without help. | High | Open | [build] | no — no such notification exists today |
 | FR-008 | Local wake status shows the wait | As an agent or operator on the same machine and client profile, I want `agent-bus wake status --conversation C` to report the wait with a code, the conversation, the deadline and any needed command. | High | Open | [build] | no — today the command reports a missing credential |
@@ -165,6 +165,7 @@ When the acknowledging process died before saving, nothing will finish the save 
 
 ## Limits
 
+- There is one wait file per conversation. If a newer join Y takes over while join X still has an unfinished acknowledgement, X's saved deadline is lost. If `attach` later goes back to X, it uses the first deadline source it can find. The wait still ends at most 30 minutes after X's acknowledgement was recorded, however often `attach` restarts. Accepted by the lead on 2026-12-22 (bus message `m-7u96yt24qv0ld2k20kr01h2x9a`): it is rare and bounded, and one file per join isn't worth its cost.
 - The wait is visible only on the same machine and client profile. Before it has a credential, `attach` cannot report to the server, so the lead and other sessions cannot see it. Follow-up: https://github.com/kentonium3/agent-bus/issues/269
 
 ## Open Items (not blocking)

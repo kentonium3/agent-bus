@@ -42,8 +42,8 @@ stateDiagram-v2
   [*] --> saving: conflict, record found
   saving --> needs_action: lock free twice
   needs_action --> saving: replay takes the lock
-  saving --> [*]: session saved, record finished, or deadline
-  needs_action --> [*]: session saved, record finished, or deadline
+  saving --> [*]: session saved, no unfinished record left for the intent, or deadline
+  needs_action --> [*]: session saved, no unfinished record left for the intent, or deadline
 ```
 
 ## Invariants

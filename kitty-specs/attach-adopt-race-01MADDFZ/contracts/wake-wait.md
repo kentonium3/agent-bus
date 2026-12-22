@@ -42,4 +42,6 @@ The same text goes to stderr.
 
 ## Exit at the deadline
 
+The deadline is the join intent's expiry when `attach` knows it, and otherwise 1800 seconds after the acknowledgement was recorded. A deadline already saved for the same join intent only moves earlier.
+
 Code `state_conflict`, exit 2, as today. The terminal channel report and the diagnostic name the replay command.

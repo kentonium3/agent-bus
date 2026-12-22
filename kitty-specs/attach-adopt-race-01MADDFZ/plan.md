@@ -115,7 +115,8 @@ The answer is the new refusal `acknowledgement_unsettled` (exit 2, retry true), 
 ### 5. Contract
 
 - Slice 1: freeze row D113; the `attach` section of `surfaces.md`; the code in the catalogue, the envelope schema and `internal/contract/codes.go`; a schema for the wait file; `attach` file-role values for its read errors.
-- Slice 4a, which owns the `wake status` response: the code in the CLI response schema, `record_corrupt` for an unreadable local record, a branch for the new code's data, the surface text, and vectors for both states.
+- Slice 4a, which owns the `wake status` response: the code in the CLI response schema, `record_corrupt` for an unreadable local record, a branch for the new code's data, the surface text, and vectors for "needs action" and `record_corrupt`.
+- Slice 4: the vector for "saving". It needs relay actions that only that slice's vector schema allows (lead's ruling, 2026-12-22). Slice 4a's "needs action" vector covers the new code in the catalogue.
 - Pins: the schema copy in `internal/wake/tools.go` and its golden file, the catalogue count, and a test that D113 and the new vectors exist. Without that test the validators pass on today's package.
 
 ## Known limits

@@ -16,7 +16,7 @@ Code read on `main` at `080b8822`, 2026-12-21.
 
 ## R3. How long to wait
 
-- **Decision**: Until the join intent expires (lead ruling, 2026-12-21). If no source knows the expiry, until 1800 seconds after the record was created (accepted by the lead, 2026-12-21).
+- **Decision**: Until the join intent expires (lead ruling, 2026-12-21). If no source knows the expiry, until 1800 seconds after the record was created (accepted by the lead, 2026-12-21). A deadline already saved for the same join intent only moves earlier (lead ruling, 2026-12-22).
 - **Rationale**: The expiry is 1800 seconds in the code default and in the live project policy. `join` tracks it from earlier replies. A restarted `attach` gets only a plain conflict, without the intent.
 - **Alternatives considered**: Storing the expiry with the pending credential needs a change to that file's format for a rare case.
 
@@ -50,7 +50,7 @@ Codex gpt-6.2-astra, high effort, read-only, 2026-12-21, on the plan at `9d1f9b0
 |---|---|
 | `enroll advance` can delete the recovery record | Confirmed with a throwaway test: lost reply, then a busy or interrupted replay, leaves no session and no record; the control case recovers. Filed: https://github.com/kentonium3/agent-bus/issues/270 |
 | The conflict can be about a newer intent than the pin, and a long wait can hide a newer intent | Accepted. The effective intent is found first |
-| A restart can ignore a deadline that is known | Accepted. Four sources in order. Saving the deadline when the intent is first received was not adopted, because the lead accepted the fallback |
+| A restart can ignore a deadline that is known | Accepted. Four sources in order; since 2026-12-22, a saved deadline also caps the result. Saving the deadline when the intent is first received was not adopted, because the lead accepted the fallback |
 | Wake status can show another profile's wait, or one that just ended | Accepted. Profile checks added; all conditions repeated after the second probe |
 | The slice 4a schema governs the `wake status` response | Accepted |
 | The regression tests could pass on unfixed code | Accepted. Tests are ordered by events and assert survival past the old grace period |
@@ -63,7 +63,7 @@ Same reviewer and settings, on the revision at `7c36a1c7`. Four of the six block
 | Finding | Change |
 |---|---|
 | A reply that names a different, already joined intent still ended `attach` after 1 second | Wait on that intent when this machine holds its pending join and its unfinished acknowledgement |
-| Deleting the wait file at expiry or exit let a restart begin a new 1800-second wait | Keep the file until the record is finished; a `waiting` field shows whether a wait is active |
+| Deleting the wait file at expiry or exit let a restart begin a new 1800-second wait | Keep the file until no unfinished acknowledgement remains for its join intent (per record until 2026-12-22); a `waiting` field shows whether a wait is active |
 | Notes: a replaced `attach` can show an old wait for milliseconds; `record_corrupt` missing from the response schema | The first is a known limit; the second is added |
 
 ## R9. Refusal mark, considered and dropped (2026-12-21)
