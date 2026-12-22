@@ -241,7 +241,7 @@ func TestJoinN6TLS(t *testing.T) {
 			defer mu.Unlock()
 			line := ""
 			if tc.name == "live" {
-				line = "agent-bus: this conversation still has a live session " + old + "; run agent-bus session leave with the same --conversation before joining another scope.\n"
+				line = "agent-bus: this conversation still has a live session " + old + "; run agent-bus session leave --conversation " + wpConversation + " before joining another scope.\n"
 			}
 			if stderr != line || !tc.departed && (exit != 2 || !bytes.Equal(bytes.TrimSpace(raw), forbidden) || len(sequence) != 2) ||
 				tc.departed && (exit != 0 || len(sequence) != 3) {
@@ -871,9 +871,11 @@ func TestJoinConflictKeepsOrDropsPendingBearer(t *testing.T) {
 						"--digest", strings.Repeat("a", 64)}
 				}
 				exit, _, stderr := wpMain(t, "", args...)
-				wantGuidance := state == "cancelled"
-				if exit != 2 || strings.Contains(stderr, "cancelled") != wantGuidance ||
-					strings.Contains(stderr, "start a new join") != wantGuidance {
+				wantGuidance, guidance := state == "cancelled", ""
+				if wantGuidance {
+					guidance = "agent-bus: the join ended (cancelled or expired). Run agent-bus session join --conversation " + wpConversation + " to start a new join.\n"
+				}
+				if exit != 2 || stderr != guidance {
 					t.Fatalf("conflict: exit %d, stderr %q", exit, stderr)
 				}
 				pending, err := f.local.ReadConversation(wpConversation)

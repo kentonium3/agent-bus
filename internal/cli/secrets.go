@@ -320,7 +320,7 @@ func (run *writeRun) dropCancelledJoin(reply Reply) error {
 		return dropped, nil
 	})
 	if err == nil && dropped && run.stderr != nil {
-		_, _ = io.WriteString(run.stderr, "agent-bus: the join ended (cancelled or expired). Run session join to start a new join.\n")
+		_, _ = io.WriteString(run.stderr, "agent-bus: the join ended (cancelled or expired). Run agent-bus session join --conversation "+*a.Scope.Conversation+" to start a new join.\n")
 	}
 	return err
 }

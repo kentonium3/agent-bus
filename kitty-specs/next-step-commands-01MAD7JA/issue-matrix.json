@@ -1,0 +1,17 @@
+{
+  "rows": {
+    "#257": {
+      "evidence_ref": "Cited in C-003 as a scope boundary; no work owed here",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "D6 foundations (another mission)",
+      "verdict": "not-applicable",
+      "wp": null
+    }
+  },
+  "schema_version": 1
+}

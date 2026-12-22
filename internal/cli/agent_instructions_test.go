@@ -74,6 +74,25 @@ func TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt(t *testing.T) {
 	}
 }
 
+// Risk guarded: where the bus deliberately returns no command (D111), a skill
+// that does not say who acts, or that tells the agent to rebuild a program
+// send itself, leaves the agent stuck or publishes a related message to the
+// whole program.
+func TestAgentInstructionReturnedCommands(t *testing.T) {
+	doc, err := os.ReadFile("../install/skills/agent-bus/shared.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phrase := range []string{
+		"`data.actor` is `operator`", "give the operator the attempt ID", "replace it with one quoted argument",
+		"`request_invalid` with `program_address`. Run the returned command. If there is none, don't send this message to the program.",
+	} {
+		if !strings.Contains(string(doc), phrase) {
+			t.Errorf("shared.md lacks %q", phrase)
+		}
+	}
+}
+
 func checkInstructionCommands(t testing.TB, name string, doc []byte) (count int) {
 	t.Helper()
 	values := strings.NewReplacer(
