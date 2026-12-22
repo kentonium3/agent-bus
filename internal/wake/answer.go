@@ -20,7 +20,12 @@ func reportAnswer(local *cli.Local, conversation, candidate string, deadline tim
 		}
 	}
 	if err != nil {
-		log.write(string(codeOf(cli.Reply{}, err)))
+		code := codeOf(cli.Reply{}, err)
+		text := string(code)
+		if code == contract.CodeBusy {
+			text += ": " + contract.Message(code) + " Next: The answer was not saved. Run the same command once more; if it is still busy, stop and report it."
+		}
+		log.write(text)
 		return 2
 	}
 	switch receipt {

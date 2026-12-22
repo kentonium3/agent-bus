@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -16,7 +17,9 @@ func TestAnswerLockDeadline(t *testing.T) {
 	local, _, state := startLocal(t)
 	handle, err := cli.GenerateSecret()
 	must(t, err)
-	must(t, local.WriteNonce(conversation, handle))
+	old, err := cli.GenerateSecret()
+	must(t, err)
+	must(t, local.WriteNonce(conversation, old))
 	unlock, err := platform.Lock(filepath.Join(state, "channel", conversation+".nonce.lock"))
 	must(t, err)
 	done := make(chan struct{})
@@ -31,8 +34,12 @@ func TestAnswerLockDeadline(t *testing.T) {
 	start := time.Now()
 	var stdout, stderr bytes.Buffer
 	exit := attachWithTiming([]string{"attach", "--conversation", conversation, "--channel-nonce", handle}, nil, &stdout, &stderr, 200*time.Millisecond, AttachTiming{})
-	if exit != notConsumed.exit || stdout.Len() != 0 || stderr.String() != notConsumed.stderr {
+	if exit != notSaved.exit || stdout.Len() != 0 || stderr.String() != notSaved.stderr {
 		t.Fatal("incorrect submission result with channel lock held")
+	}
+	raw, err := platform.ReadOwnerFile(filepath.Join(state, "channel", conversation+".nonce"))
+	if err != nil || string(raw) != old+"\n" {
+		t.Fatal("an unsaved answer changed the candidate")
 	}
 	if time.Since(start) > 600*time.Millisecond {
 		t.Fatal("channel lock exceeded three scaled seconds")
@@ -123,6 +130,26 @@ func TestAnswerReceipts(t *testing.T) {
 				t.Fatal("listener lost the comparison")
 			}
 		})
+	}
+}
+
+// The seat must learn a verdict that was read, even if its file stays behind.
+func TestAnswerReceiptKeepsOutcomeWhenRemovalFails(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs directory permissions that block removal")
+	}
+	local, _, state := startLocal(t)
+	handle, err := cli.GenerateSecret()
+	must(t, err)
+	deadline := time.Now().Add(time.Second)
+	id, err := local.SubmitNonce(conversation, handle, deadline)
+	must(t, err)
+	must(t, local.CompareNonce(conversation, func(string) string { return "accepted" }))
+	dir := filepath.Join(state, "channel")
+	must(t, os.Chmod(dir, 0500))
+	defer os.Chmod(dir, 0700)
+	if got, err := local.AnswerReceipt(conversation, id, deadline, false); err != nil || got != "accepted" {
+		t.Fatalf("outcome = %q, error %v; want accepted", got, err)
 	}
 }
 

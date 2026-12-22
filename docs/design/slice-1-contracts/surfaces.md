@@ -2297,9 +2297,11 @@ covers only one machine and one client profile; it does not stop other CLI comma
    | `accepted` | 0 | empty | empty |
    | `already_confirmed` | 0 | empty | `agent-bus: this wake channel is already confirmed; nothing to do.` |
    | `stale` | 2 | empty | `agent-bus: channel_answer_stale: <message> Next: <next_step>` |
+   | none: the channel lock stayed busy, so the answer was not saved | 2 | empty | `agent-bus: busy: <message> Next: The answer was not saved. Run the same command once more; if it is still busy, stop and report it.` |
    | none within 2 s | 2 | empty | `agent-bus: channel_answer_not_consumed: <message> Next: agent-bus wake status --conversation C`, with the real conversation |
 
-   The message and next step come from the catalogue. The listener takes the
+   The message and next step come from the catalogue, except the fixed `busy`
+   next step above. The listener takes the
    answer and its submission id, compares the answer and publishes the receipt
    in one channel-lock scope. An answer without a submission id gets no receipt.
    A confirmed listener reports `already_confirmed` for any answer. Otherwise,

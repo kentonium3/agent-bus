@@ -587,6 +587,10 @@ func (l *Local) writeAnswer(conversation, nonce string, deadline *time.Time) (st
 		submitted = id
 		return nil
 	})
+	if err == nil && deadline != nil && submitted == "" {
+		// The lock stayed busy, so nothing was written.
+		return "", contract.Refuse(contract.CodeBusy)
+	}
 	return submitted, err
 }
 
@@ -635,9 +639,8 @@ func (l *Local) AnswerReceipt(conversation, id string, deadline time.Time, withd
 		path := base + "." + id + ".receipt"
 		raw, err := platform.ReadOwnerFile(path)
 		if err == nil {
-			if err := removeChannelFile(path); err != nil {
-				return err
-			}
+			// A leftover receipt is harmless; losing its outcome is not.
+			_ = removeChannelFile(path)
 			switch string(raw) {
 			case "accepted\n", "stale\n", "already_confirmed\n":
 				outcome = strings.TrimSuffix(string(raw), "\n")
