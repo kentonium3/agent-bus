@@ -79,22 +79,32 @@ func TestStartSeatModeDecision(t *testing.T) {
 			t.Fatalf("starts = %v, dispatched = %+v", bus.starts, *dispatched)
 		}
 	})
-	// Control for "expired": a removed or revoked session must not re-enrol on its own.
-	t.Run("removed", func(t *testing.T) {
+	// Mission B refuses every session that cannot resume in the same words
+	// (A-6): a deliberate removal, a taken place and a session past its
+	// window. A removed session must never be re-enrolled, so each is left
+	// alone with the questions command. "expired" switches to the fresh start
+	// when the seat view serves the retirement cause (resumeStartsFresh).
+	for _, name := range []string{"removed", "expired"} {
+		t.Run(name, func(t *testing.T) {
+			bus := newSeatBus(t, "terminal")
+			bus.view["session_state"] = "retired"
+			bus.refuseStart = refuseResume
+			dispatched := detachedChild(t)
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			if exit != 2 || len(bus.starts) != 1 || len(bus.configures) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" ||
+				!strings.Contains(stdout, `"code":"state_conflict"`) || !strings.Contains(stdout, `"command":"agent-bus seat questions --seat desk"`) {
+				t.Fatalf("exit %d, starts %v, configures %v, output %s", exit, bus.starts, bus.configures, stdout)
+			}
+		})
+	}
+	// The fresh-start effect itself, kept ready behind its one decision point.
+	t.Run("fresh-effect", func(t *testing.T) {
+		previous := resumeStartsFresh
+		resumeStartsFresh = func(Reply) bool { return true }
+		t.Cleanup(func() { resumeStartsFresh = previous })
 		bus := newSeatBus(t, "terminal")
 		bus.view["session_state"] = "retired"
-		bus.refuseStart = refuseResume(nil)
-		dispatched := detachedChild(t)
-		exit, stdout := bus.run("start", "--seat", "desk", "--json")
-		if exit != 2 || len(bus.starts) != 1 || len(bus.configures) != 0 || len(*dispatched) != 0 || bus.view["conversation_ref"] != "recorded-conversation" ||
-			!strings.Contains(stdout, `"command":"agent-bus seat questions --seat desk"`) {
-			t.Fatalf("exit %d, starts %v, configures %v, output %s", exit, bus.starts, bus.configures, stdout)
-		}
-	})
-	t.Run("expired", func(t *testing.T) {
-		bus := newSeatBus(t, "terminal")
-		bus.view["session_state"] = "retired"
-		bus.refuseStart = refuseResume(map[string]string{"reason": "session_retired"})
+		bus.refuseStart = refuseResume
 		dispatched := detachedChild(t)
 		bus.run("start", "--seat", "desk", "--json")
 		fresh, _ := bus.view["conversation_ref"].(string)
@@ -106,13 +116,14 @@ func TestStartSeatModeDecision(t *testing.T) {
 	})
 }
 
-func refuseResume(data any) func(map[string]any) []byte {
-	return func(body map[string]any) []byte {
-		if body["mode"] != "resume" {
-			return nil
-		}
-		return contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeNotMember).WithData(data))
+// refuseResume is mission B's documented reply for a session that cannot
+// resume (A-6), as the start relays it.
+func refuseResume(body map[string]any) []byte {
+	if body["mode"] != "resume" {
+		return nil
 	}
+	return contract.RefusalEnvelope("seat.start", contract.Refuse(contract.CodeNotMember).WithData(map[string]string{"reason": "session_retired"}).
+		WithCommand("agent-bus enroll advance --conversation recorded-conversation --project project --role worker"))
 }
 
 // Risk guarded (quickstart 5): the detached path must still dispatch the
@@ -132,6 +143,9 @@ func TestTerminalRecordedConversation(t *testing.T) {
 	view := seatView{ID: "desk", Backend: "terminal", State: "ready", Launch: &seatLaunch{ID: seatBusLaunch}}
 	if _, process := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Alive {
 		t.Fatalf("same-boot probe = %s", process)
+	}
+	if !launcher.Rebooted("another-boot") {
+		return // This system's boot id follows the wall clock, so the terminal still decides.
 	}
 	journal.BootID = "00000000-0000-0000-0000-000000000000"
 	seedLaunchJournal(t, client, journal)

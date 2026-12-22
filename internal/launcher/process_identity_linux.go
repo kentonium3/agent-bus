@@ -7,9 +7,29 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
-const bootSlackSeconds = 0
+const bootIDExact = true
+
+// The pidfd names one process for its whole life, so a reused pid cannot be signalled.
+func terminate(p ProcessIdentity) error {
+	fd, err := unix.PidfdOpen(p.PID, 0)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(fd)
+	if p.Probe() != Alive {
+		return errNoProcess
+	}
+	return unix.PidfdSendSignal(fd, unix.SIGTERM, nil, 0)
+}
+
+func isTerminal(fd uintptr) bool {
+	_, err := unix.IoctlGetTermios(int(fd), unix.TCGETS)
+	return err == nil
+}
 
 func systemBootID() (string, error) {
 	raw, err := os.ReadFile("/proc/sys/kernel/random/boot_id")

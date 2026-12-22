@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +27,10 @@ type seatBus struct {
 	starts, stops, reports []map[string]any
 	configures             []map[string]any
 	refuseStart            func(body map[string]any) []byte
+	loseStart              bool   // Reserve, then drop the reply to the first start.
+	onAlive                func() // Runs when the bus learns the provider is alive.
+	onStop                 func() // Runs after a stop releases the seat.
+	mu                     sync.Mutex
 	fixture                tlsFixture
 	stderr                 bytes.Buffer
 }
@@ -50,6 +55,8 @@ func (bus *seatBus) serve(req *http.Request) (int, []byte) {
 	if raw, _ := io.ReadAll(req.Body); len(raw) != 0 && json.Unmarshal(raw, &body) != nil {
 		bus.t.Fatalf("request body: %s", raw)
 	}
+	bus.mu.Lock()
+	defer bus.mu.Unlock()
 	switch req.URL.Path {
 	case "/v1/seat/status":
 		return 200, wpOK("seat.status", map[string]any{"seat": bus.view})
@@ -60,23 +67,40 @@ func (bus *seatBus) serve(req *http.Request) (int, []byte) {
 				return 409, refusal
 			}
 		}
+		if bus.loseStart && len(bus.starts) > 1 { // The retry finds its own outstanding reservation.
+			refusal := contract.Refuse(contract.CodeBusy).WithData(map[string]any{"seat": "desk", "launch": bus.view["reservation"], "own_reservation": true})
+			refusal.RetryAfter = 1
+			return 409, contract.RefusalEnvelope("seat.start", refusal)
+		}
 		if len(bus.starts) > 1 && bus.view["state"] != "vacant" { // The receipt of a launch that has moved on.
 			return 409, wpRefused("seat.start", contract.CodeStateConflict)
 		}
 		launch := map[string]any{"launch_id": seatBusLaunch, "conversation_ref": bus.view["conversation_ref"], "mode": body["mode"],
 			"join_deadline": contract.FormatTime(time.Now().UTC().Add(time.Minute)), "dispatch": "outstanding"}
 		bus.view["state"], bus.view["reservation"] = "starting", launch
+		if bus.loseStart {
+			return 0, nil
+		}
 		return 200, wpOK("seat.start", map[string]any{"seat": bus.view, "launch": launch, "current": nil})
 	case "/v1/seat/report":
 		bus.reports = append(bus.reports, body)
 		if body["dispatch"] == "completed" && body["process"] == "alive" {
 			bus.view["state"] = "ready" // Stands in for the proof-bound join and readiness.
+			if bus.onAlive != nil {
+				bus.onAlive()
+			}
 		}
 		return 200, wpOK("seat.report", map[string]any{"seat": bus.view})
 	case "/v1/session/stop":
+		launch, _ := bus.view["reservation"].(map[string]any)
+		if launch["launch_id"] != body["launch_id"] { // The pins name a launch that is gone.
+			return 409, wpRefused("session.stop", contract.CodeStateConflict)
+		}
 		bus.stops = append(bus.stops, body)
-		launch := bus.view["reservation"]
 		bus.view["state"], bus.view["reservation"] = "vacant", nil
+		if bus.onStop != nil {
+			bus.onStop()
+		}
 		return 200, wpOK("session.stop", map[string]any{"seat": bus.view, "launch": launch, "current": nil})
 	case "/v1/seat/configure":
 		bus.configures = append(bus.configures, body)
@@ -100,7 +124,11 @@ func (bus *seatBus) reserve(state string) {
 		"mode": "new", "join_deadline": contract.FormatTime(time.Now().UTC().Add(time.Minute)), "dispatch": "completed"}
 }
 
-func attendedProvider(t *testing.T, bus *seatBus, terminal bool) string {
+// attendedProvider installs a shell-script provider and the handles an
+// attended start sees. "terminal" stands in for a real terminal, which the
+// launcher's own test proves with a pseudo-terminal; "null" and "file" are
+// real redirects and go through the real terminal test.
+func attendedProvider(t *testing.T, bus *seatBus, handles string) string {
 	t.Helper()
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("the fake provider is a Unix shell script")
@@ -124,14 +152,17 @@ func attendedProvider(t *testing.T, bus *seatBus, terminal bool) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	previous := attendedHandles
+	previous, previousCheck := attendedHandles, interactive
 	attendedHandles = func() (*os.File, *os.File, *os.File) {
-		if terminal {
-			return null, null, null
+		if handles == "file" {
+			return null, redirected, null
 		}
-		return null, redirected, null
+		return null, null, null
 	}
-	t.Cleanup(func() { attendedHandles = previous; null.Close(); redirected.Close() })
+	if handles == "terminal" {
+		interactive = func(...*os.File) bool { return true }
+	}
+	t.Cleanup(func() { attendedHandles, interactive = previous, previousCheck; null.Close(); redirected.Close() })
 	return out
 }
 
@@ -146,20 +177,32 @@ func localEffects(local *Local) (found []string) {
 	return found
 }
 
+func noDetachedChild(t *testing.T) {
+	previous := invokeSeatChild
+	invokeSeatChild = func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
+		t.Error("an attended start used the detached child protocol")
+		return launcher.ChildResult{}
+	}
+	t.Cleanup(func() { invokeSeatChild = previous })
+}
+
+func (bus *seatBus) journal() (launchJournal, error) {
+	return readDispatchJournal(filepath.Join(bus.fixture.local.stateDir, "launches", seatBusLaunch+".journal"), seatBusLaunch)
+}
+
 // Risk guarded (quickstart 4): an attended start must reserve once, hand the
 // provider the terminal with no control data, record the provider's own
 // identity, and release the seat through the pinned stop when it exits.
 func TestAttendedSeatLifecycle(t *testing.T) {
 	bus := newSeatBus(t, "attended")
-	out := attendedProvider(t, bus, true)
-	previous := invokeSeatChild
-	invokeSeatChild = func(launcher.Child, context.Context, string, launcher.ChildInput) launcher.ChildResult {
-		t.Fatal("an attended start used the detached child protocol")
-		return launcher.ChildResult{}
-	}
-	t.Cleanup(func() { invokeSeatChild = previous })
+	out := attendedProvider(t, bus, "terminal")
+	noDetachedChild(t)
+	// The exit is witnessed, so the stop must not depend on any probe.
+	previous := probeProvider
+	probeProvider = func(launcher.ProcessIdentity) launcher.Observation { return launcher.Unknown }
 	exit, stdout := bus.run("start", "--seat", "desk")
-	journal, journalErr := readDispatchJournal(filepath.Join(bus.fixture.local.stateDir, "launches", seatBusLaunch+".journal"), seatBusLaunch)
+	probeProvider = previous
+	journal, journalErr := bus.journal()
 
 	t.Run("foreground", func(t *testing.T) {
 		args, _ := os.ReadFile(filepath.Join(out, "args"))
@@ -195,11 +238,75 @@ func TestAttendedSeatLifecycle(t *testing.T) {
 			bus.stops[0]["dispatch"] != "completed" || bus.stops[0]["process"] != "absent" {
 			t.Fatalf("stops = %v", bus.stops)
 		}
-		if exit != 0 || bus.view["state"] != "vacant" || !strings.Contains(stdout, `"outcome": "attended"`) {
-			t.Fatalf("exit %d, seat %v, output %s", exit, bus.view["state"], stdout)
+		// C-3: plain output after the provider exits is exactly one result line.
+		if exit != 0 || bus.view["state"] != "vacant" || stdout != "ok: The operation completed.\n" {
+			t.Fatalf("exit %d, seat %v, output %q", exit, bus.view["state"], stdout)
 		}
 	})
-	t.Run("alive", func(t *testing.T) { testProviderOutlivesLauncher(t) })
+	t.Run("alive", testProviderOutlivesLauncher)
+}
+
+// The provider keeps running while other commands look at the seat. Its
+// evidence is the journal the real start published, not a seeded one: a
+// second start (plain, or an explicit resume) must find it alive and leave it,
+// and a pinned stop from elsewhere must end exactly that process. The first
+// start then finds its launch already released and touches nothing.
+func testProviderOutlivesLauncher(t *testing.T) {
+	bus := newSeatBus(t, "attended")
+	out := attendedProvider(t, bus, "terminal")
+	noDetachedChild(t)
+	if err := os.WriteFile(filepath.Join(out, "provider"), []byte("#!/bin/sh\nexec sleep 60\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	alive, done := make(chan struct{}), make(chan int, 1)
+	bus.onAlive = func() { close(alive) }
+	go func() {
+		var stdout, stderr bytes.Buffer
+		done <- Main([]string{"start", "--seat", "desk"}, nil, &stdout, &stderr)
+	}()
+	select {
+	case <-alive:
+	case exit := <-done:
+		t.Fatalf("the start ended early with exit %d", exit)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the provider never reported alive")
+	}
+	journal, err := bus.journal()
+	if err != nil || journal.PID <= 0 {
+		t.Fatalf("published journal = %+v, %v", journal, err)
+	}
+	t.Cleanup(func() {
+		if process, err := os.FindProcess(journal.PID); err == nil {
+			_ = process.Kill()
+		}
+	})
+	for _, args := range [][]string{{"start", "--seat", "desk"}, {"start", "--seat", "desk", "--resume"}} {
+		exit, stdout := bus.run(args...)
+		if exit != 0 || len(bus.starts) != 1 || len(bus.stops) != 0 || !strings.Contains(stdout, `"outcome": "already_running"`) ||
+			!strings.Contains(stdout, "terminal on example") {
+			t.Fatalf("%v: exit %d, starts %d, stops %d, output %s", args, exit, len(bus.starts), len(bus.stops), stdout)
+		}
+	}
+	if runtime.GOOS != "linux" {
+		return // Without a stable process handle a stop signals nothing; the cleanup ends the provider.
+	}
+	// Another operator stops the launch, and a replacement takes the seat at once.
+	bus.onStop = func() {
+		bus.view["state"], bus.view["reservation"] = "ready", map[string]any{"launch_id": "l-00000000000000000000000002", "conversation_ref": "recorded-conversation",
+			"mode": "new", "join_deadline": contract.FormatTime(time.Now().UTC().Add(time.Minute)), "dispatch": "completed"}
+	}
+	exit, stdout := bus.run("session", "stop", "--seat", "desk", "--launch", seatBusLaunch, "--epoch", "2", "--json")
+	if exit != 0 || len(bus.stops) != 1 || bus.stops[0]["process"] != "absent" {
+		t.Fatalf("exit %d, stops %v, output %s", exit, bus.stops, stdout)
+	}
+	select {
+	case exit := <-done:
+		if exit != 0 || len(bus.stops) != 1 || bus.view["state"] != "ready" {
+			t.Fatalf("the first start did not reconcile its released launch: exit %d, stops %v, seat %v", exit, bus.stops, bus.view)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the first start never saw its provider exit")
+	}
 }
 
 // A provider left running by a dead launcher: a completed attended journal
@@ -225,22 +332,11 @@ func survivingProvider(t *testing.T, bus *seatBus) launchJournal {
 	return journal
 }
 
-func testProviderOutlivesLauncher(t *testing.T) {
-	bus := newSeatBus(t, "attended")
-	attendedProvider(t, bus, true)
-	survivingProvider(t, bus)
-	exit, stdout := bus.run("start", "--seat", "desk")
-	if exit != 0 || len(bus.starts)+len(bus.stops) != 0 || !strings.Contains(stdout, `"outcome": "already_running"`) ||
-		!strings.Contains(stdout, "terminal on example") {
-		t.Fatalf("exit %d, starts %d, stops %d, output %s", exit, len(bus.starts), len(bus.stops), stdout)
-	}
-}
-
 // Risk guarded (quickstart 24): evidence must follow the provider's own
 // identity. A reused pid or a reboot proves absence and releases the launch;
-// a denied probe proves nothing and must leave the reservation alone.
+// a denied probe proves nothing and must leave the reservation alone, for a
+// plain start and for an explicit resume alike.
 func TestProviderIdentitySurvivesLauncher(t *testing.T) {
-	t.Run("survives", testProviderOutlivesLauncher)
 	absent := func(change func(*launchJournal)) func(*testing.T) {
 		return func(t *testing.T) {
 			bus := newSeatBus(t, "attended")
@@ -257,19 +353,29 @@ func TestProviderIdentitySurvivesLauncher(t *testing.T) {
 		}
 	}
 	t.Run("reused-pid", absent(func(journal *launchJournal) { journal.ProcessStart += "0" }))
-	t.Run("reboot", absent(func(journal *launchJournal) { journal.BootID = "00000000-0000-0000-0000-000000000000" }))
+	t.Run("reboot", func(t *testing.T) {
+		if !launcher.Rebooted("another-boot") {
+			t.Skip("this system's boot id follows the wall clock, so the start stamp proves a reboot (reused-pid)")
+		}
+		absent(func(journal *launchJournal) { journal.BootID = "00000000-0000-0000-0000-000000000000" })(t)
+	})
 	t.Run("unknown", func(t *testing.T) {
 		bus := newSeatBus(t, "attended")
-		attendedProvider(t, bus, true)
+		attendedProvider(t, bus, "terminal")
 		survivingProvider(t, bus)
 		previous := probeProvider
 		probeProvider = func(launcher.ProcessIdentity) launcher.Observation { return launcher.Unknown }
 		t.Cleanup(func() { probeProvider = previous })
-		exit, stdout := bus.run("start", "--seat", "desk")
-		pinned := "agent-bus session stop --seat desk --launch " + seatBusLaunch + " --epoch 2"
-		if exit == 0 || len(bus.starts)+len(bus.stops) != 0 || bus.view["state"] != "ready" || !strings.Contains(stdout, "could_not_check") ||
-			!strings.Contains(stdout, pinned) || !strings.Contains(bus.stderr.String(), "look at the terminal") {
-			t.Fatalf("exit %d, starts %d, stops %d, output %s, stderr %s", exit, len(bus.starts), len(bus.stops), stdout, bus.stderr.String())
+		for _, args := range [][]string{{"start", "--seat", "desk"}, {"start", "--seat", "desk", "--resume"}} {
+			exit, stdout := bus.run(args...)
+			pinned := "agent-bus session stop --seat desk --launch " + seatBusLaunch + " --epoch 2"
+			if exit == 0 || len(bus.starts)+len(bus.stops) != 0 || bus.view["state"] != "ready" || !strings.Contains(stdout, "could_not_check") ||
+				!strings.Contains(stdout, pinned) || !strings.Contains(bus.stderr.String(), "look at the terminal") {
+				t.Fatalf("%v: exit %d, starts %d, stops %d, output %s, stderr %s", args, exit, len(bus.starts), len(bus.stops), stdout, bus.stderr.String())
+			}
+			if effects := localEffects(bus.fixture.local); len(effects) != 2 { // The seeded journal and its lock.
+				t.Fatalf("%v wrote local state: %v", args, effects)
+			}
 		}
 	})
 }
@@ -278,48 +384,132 @@ func TestProviderIdentitySurvivesLauncher(t *testing.T) {
 // Every other reply, refusals included, must stay on stdout where callers read it.
 func TestOnlyTerminalRequiredUsesStderr(t *testing.T) {
 	bus := newSeatBus(t, "attended")
-	attendedProvider(t, bus, true)
+	attendedProvider(t, bus, "terminal")
 	bus.view["session_state"] = "away"
 	if exit, stdout := bus.run("start", "--seat", "desk", "--new"); exit != 2 || !strings.Contains(stdout, "state_conflict") || bus.stderr.Len() != 0 {
 		t.Fatalf("exit %d, stdout %q, stderr %q", exit, stdout, bus.stderr.String())
 	}
 	bus = newSeatBus(t, "attended")
-	attendedProvider(t, bus, false)
+	attendedProvider(t, bus, "file")
 	if exit, stdout := bus.run("seat", "list"); exit != 2 || !strings.Contains(stdout, "usage_invalid") || bus.stderr.Len() != 0 {
 		t.Fatalf("exit %d, stdout %q, stderr %q", exit, stdout, bus.stderr.String())
 	}
 }
 
-// Risk guarded (quickstart 24): an attended start that cannot own a terminal
-// must refuse with the exact command before anything is reserved or written.
+// Risk guarded (quickstart 24): an attended start that cannot own a terminal,
+// or that runs on a machine the seat is not assigned to, must refuse before
+// anything is reserved or written. The null device is a redirect, not a terminal.
 func TestAttendedPreflightNoReservation(t *testing.T) {
 	for name, tc := range map[string]struct {
-		args     []string
-		terminal bool
-		want     string
+		args            []string
+		handles, stream string
+		want            []string
 	}{
-		"json":       {[]string{"start", "--seat", "desk", "--json"}, true, `"code":"usage_invalid"`},
-		"redirected": {[]string{"start", "--seat", "desk"}, false, "unsupported"},
+		"json":       {[]string{"start", "--seat", "desk", "--json"}, "terminal", "stdout", []string{`"code":"usage_invalid"`, "agent-bus start --seat desk"}},
+		"redirected": {[]string{"start", "--seat", "desk"}, "file", "stderr", []string{"agent-bus: unsupported:", "terminal_required", "agent-bus start --seat desk"}},
+		"null":       {[]string{"start", "--seat", "desk"}, "null", "stderr", []string{"agent-bus: unsupported:", "terminal_required"}},
+		"machine":    {[]string{"start", "--seat", "desk", "--resume"}, "terminal", "stdout", []string{"insecure_endpoint"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			bus := newSeatBus(t, "attended")
-			attendedProvider(t, bus, tc.terminal)
+			attendedProvider(t, bus, tc.handles)
+			if name == "machine" {
+				bus.view["machine"] = "elsewhere"
+			}
 			exit, stdout := bus.run(tc.args...)
+			if name == "machine" && !strings.Contains(bus.stderr.String(), "seat desk runs on elsewhere; start it there.") {
+				t.Fatalf("stderr %q", bus.stderr.String())
+			}
 			text := stdout
-			if name == "redirected" { // Reported before any protocol output: stderr only.
+			if tc.stream == "stderr" { // Reported before any protocol output: stderr only.
 				text = bus.stderr.String()
-				if stdout != "" || !strings.HasPrefix(text, "agent-bus: unsupported:") || !strings.Contains(text, "terminal_required") {
-					t.Fatalf("stdout %q, stderr %q", stdout, text)
+				if stdout != "" {
+					t.Fatalf("stdout %q", stdout)
 				}
 			}
-			if exit != 2 || !strings.Contains(text, tc.want) || !strings.Contains(text, "agent-bus start --seat desk") {
-				t.Fatalf("exit %d, output %s", exit, text)
+			for _, want := range tc.want {
+				if exit != 2 || !strings.Contains(text, want) {
+					t.Fatalf("exit %d, no %q in %s", exit, want, text)
+				}
 			}
 			if effects := localEffects(bus.fixture.local); len(bus.starts)+len(bus.reports)+len(bus.stops) != 0 || len(effects) != 0 {
 				t.Fatalf("refusal reserved or wrote: %d posts, %v", len(bus.starts)+len(bus.reports)+len(bus.stops), effects)
 			}
 		})
 	}
+}
+
+// Risk guarded: a lost reply to the reserving start must stay recoverable with
+// the catalogued retry command, which has no --seat. The retry must use the
+// saved seat, and must need the terminal as the first try did.
+func TestAttendedRetryAfterLostReservation(t *testing.T) {
+	bus := newSeatBus(t, "attended")
+	out := attendedProvider(t, bus, "terminal")
+	noDetachedChild(t)
+	bus.loseStart = true
+	exit, stdout := bus.run("start", "--seat", "desk")
+	at := strings.Index(stdout, "agent-bus start --attempt ")
+	if exit == 0 || at < 0 || len(bus.starts) != 1 || len(bus.reports) != 0 {
+		t.Fatalf("exit %d, starts %d, output %s", exit, len(bus.starts), stdout)
+	}
+	retry := strings.Fields(stdout[at:])[1:4]
+	interactive = launcher.Interactive // The retry is now redirected to the null device.
+	if exit, stdout := bus.run(append(retry, "--json")...); exit != 2 || !strings.Contains(stdout, `"code":"usage_invalid"`) || len(bus.starts) != 1 {
+		t.Fatalf("json retry: exit %d, starts %d, output %s", exit, len(bus.starts), stdout)
+	}
+	if exit, stdout := bus.run(retry...); exit != 2 || stdout != "" || !strings.Contains(bus.stderr.String(), "terminal_required") || len(bus.starts) != 1 {
+		t.Fatalf("redirected retry: exit %d, starts %d, output %s", exit, len(bus.starts), stdout)
+	}
+	interactive = func(...*os.File) bool { return true }
+	exit, stdout = bus.run(retry...)
+	args, _ := os.ReadFile(filepath.Join(out, "args"))
+	if exit != 0 || stdout != "ok: The operation completed.\n" || len(bus.starts) != 2 || !strings.HasPrefix(string(args), "--session-id\nrecorded-conversation\n") ||
+		len(bus.stops) != 1 || bus.stops[0]["seat"] != "desk" || bus.stops[0]["process"] != "absent" {
+		t.Fatalf("retry: exit %d, starts %d, stops %v, args %q, output %s", exit, len(bus.starts), bus.stops, args, stdout)
+	}
+}
+
+// Risk guarded: nothing may be reported as completed or alive unless a durable
+// journal names the provider, and a failure after the reservation must keep
+// its own refusal instead of reading as a missing provider.
+func TestAttendedStartWithoutDurableEvidence(t *testing.T) {
+	abandoned := func(t *testing.T, bus *seatBus, exit int, stdout string) {
+		t.Helper()
+		journal, err := bus.journal()
+		if exit == 0 || len(bus.reports) != 1 || bus.reports[0]["dispatch"] != "abandoned" || bus.reports[0]["process"] != "absent" ||
+			err != nil || journal.End == nil || journal.End.Outcome != "abandoned" || journal.PID != 0 || strings.Contains(stdout, "prerequisite_missing") {
+			t.Fatalf("exit %d, reports %v, journal %+v (%v), output %s", exit, bus.reports, journal, err, stdout)
+		}
+	}
+	t.Run("journal", func(t *testing.T) {
+		bus := newSeatBus(t, "attended")
+		out := attendedProvider(t, bus, "terminal")
+		if err := os.WriteFile(filepath.Join(out, "provider"), []byte("#!/bin/sh\nexec sleep 60\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		previous := publishAttended
+		publishAttended = func(func() error) error { return contract.Refuse(contract.CodeUnsafeLocation) }
+		t.Cleanup(func() { publishAttended = previous })
+		started := time.Now()
+		exit, stdout := bus.run("start", "--seat", "desk")
+		abandoned(t, bus, exit, stdout)
+		if !strings.Contains(stdout, "unsafe_location") || time.Since(started) > 30*time.Second {
+			t.Fatalf("the unrecorded provider was left running, or its refusal was lost: %s", stdout)
+		}
+	})
+	t.Run("material", func(t *testing.T) {
+		bus := newSeatBus(t, "attended")
+		out := attendedProvider(t, bus, "terminal")
+		// A file where the launch material directory belongs.
+		if err := os.WriteFile(filepath.Join(bus.fixture.local.configDir, "launches"), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		exit, stdout := bus.run("start", "--seat", "desk")
+		abandoned(t, bus, exit, stdout)
+		if _, err := os.Stat(filepath.Join(out, "args")); err == nil {
+			t.Fatal("the provider ran without its launch material")
+		}
+	})
 }
 
 // Risk guarded (C-4): a stop or resume read from an old question must not
@@ -334,12 +524,29 @@ func TestSeatLaunchPins(t *testing.T) {
 			t.Fatalf("exit %d, stops %d, output %s", exit, len(bus.stops), stdout)
 		}
 	})
+	// A stop pinned to a launch that is already gone is stale, not merely absent.
+	t.Run("vacant", func(t *testing.T) {
+		bus := newSeatBus(t, "attended")
+		exit, stdout := bus.run("session", "stop", "--seat", "desk", "--launch", older, "--epoch", "2", "--json")
+		if exit != 2 || len(bus.stops) != 0 || !strings.Contains(stdout, `"code":"state_conflict"`) || !strings.Contains(stdout, "agent-bus seat status --seat desk") {
+			t.Fatalf("exit %d, stops %d, output %s", exit, len(bus.stops), stdout)
+		}
+	})
 	t.Run("stale-epoch", func(t *testing.T) {
 		bus := newSeatBus(t, "terminal")
 		bus.reserve("uncertain")
 		exit, stdout := bus.run("start", "--seat", "desk", "--resume", "--launch", seatBusLaunch, "--epoch", "1", "--json")
 		if exit != 2 || len(bus.starts) != 0 || len(localEffects(bus.fixture.local)) != 0 || !strings.Contains(stdout, `"code":"state_conflict"`) {
 			t.Fatalf("exit %d, starts %d, output %s", exit, len(bus.starts), stdout)
+		}
+	})
+	// The pins must reach the server on every backend, the hosted one included.
+	t.Run("hosted-body", func(t *testing.T) {
+		bus := newSeatBus(t, "hosted")
+		bus.reserve("uncertain")
+		bus.run("start", "--seat", "desk", "--resume", "--launch", seatBusLaunch, "--epoch", "2", "--json")
+		if len(bus.starts) == 0 || bus.starts[0]["launch_id"] != seatBusLaunch || bus.starts[0]["hold_epoch"] != float64(2) {
+			t.Fatalf("starts = %v", bus.starts)
 		}
 	})
 	t.Run("current", func(t *testing.T) {

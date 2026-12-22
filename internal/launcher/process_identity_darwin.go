@@ -8,7 +8,15 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const bootSlackSeconds = 120
+const bootIDExact = false
+
+// A bare pid can be reused between the check and the signal, so nothing is signalled.
+func terminate(ProcessIdentity) error { return errors.New("no stable process handle") }
+
+func isTerminal(fd uintptr) bool {
+	_, err := unix.IoctlGetTermios(int(fd), unix.TIOCGETA)
+	return err == nil
+}
 
 func systemBootID() (string, error) {
 	boot, err := unix.SysctlTimeval("kern.boottime")

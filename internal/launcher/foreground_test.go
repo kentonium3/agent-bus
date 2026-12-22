@@ -3,6 +3,7 @@ package launcher
 import (
 	"errors"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -26,7 +27,11 @@ func TestProviderIdentityMismatch(t *testing.T) {
 	start = "101"
 	check("reused pid", Absent)
 	start, boot = "100", "boot-b"
-	check("another boot", Absent)
+	if bootIDExact {
+		check("another boot", Absent)
+	} else { // A wall-clock boot id drifts; the matching start stamp decides.
+		check("drifted boot id, same process", Alive)
+	}
 	boot, startErr = "boot-a", errNoProcess
 	check("no such pid", Absent)
 	startErr = errors.New("access denied")
@@ -50,15 +55,14 @@ func TestForegroundIdentityAndVerifiedStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer regular.Close()
-	if !Interactive(null) || Interactive(null, regular) {
-		t.Fatal("terminal detection misread a character device or a redirected stream")
+	if Interactive(null) || Interactive(regular) || Interactive(nil) {
+		t.Fatal("a redirect to the null device or a file read as a terminal")
 	}
 	launch := Launch{ID: "l-00000000000000000000000001", Program: "/bin/sh", Directory: dir, Args: []string{"-c", "echo inherited; exec sleep 30"}}
 	provider, err := StartForeground(launch, null, regular, regular)
 	if err != nil {
 		t.Fatal(err)
 	}
-	go provider.Wait()
 	for range 100 { // The shell writes before it becomes the long-lived process.
 		if out, _ := os.ReadFile(dir + "/out"); len(out) != 0 {
 			break
@@ -71,13 +75,46 @@ func TestForegroundIdentityAndVerifiedStop(t *testing.T) {
 	}
 	stale := identity
 	stale.Start += "0"
-	if stale.Stop() != Absent || identity.Probe() != Alive {
+	// terminate is the step after Stop's first check: the pid can change hands
+	// there, so it must verify again while it holds the process.
+	if stale.Stop() != Absent || terminate(stale) == nil || identity.Probe() != Alive {
 		t.Fatal("a mismatched identity stopped the live process")
 	}
-	if identity.Stop() != Absent {
-		t.Fatal("the verified provider did not stop")
+	systemStart := readProcessStart
+	readProcessStart = func(int) (string, error) { return "", errors.New("access denied") }
+	denied, refused := identity.Stop(), terminate(identity)
+	readProcessStart = systemStart
+	if denied != Unknown || refused == nil || identity.Probe() != Alive {
+		t.Fatalf("a denied probe stopped the live process: %s, %v", denied, refused)
 	}
+	want := Absent
+	if runtime.GOOS != "linux" { // No stable handle: nothing is signalled.
+		want = Unknown
+	}
+	if got := identity.Stop(); got != want {
+		t.Fatalf("stop of the verified provider = %s, want %s", got, want)
+	}
+	provider.Abort()
 	if out, _ := os.ReadFile(dir + "/out"); string(out) != "inherited\n" {
 		t.Fatalf("provider output = %q", out)
+	}
+}
+
+// Risk guarded: a provider that cannot be identified must not be left running,
+// because no journal could ever name it or let a stop reach it.
+func TestForegroundUnidentifiedProviderIsEnded(t *testing.T) {
+	needNativeShell(t)
+	systemStart := readProcessStart
+	t.Cleanup(func() { readProcessStart = systemStart })
+	readProcessStart = func(int) (string, error) { return "", errors.New("access denied") }
+	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer null.Close()
+	launch := Launch{ID: "l-00000000000000000000000001", Program: "/bin/sh", Directory: t.TempDir(), Args: []string{"-c", "exec sleep 30"}}
+	provider, err := StartForeground(launch, null, null, null)
+	if err == nil || provider == nil || provider.cmd.ProcessState == nil {
+		t.Fatalf("provider = %+v, %v", provider, err)
 	}
 }

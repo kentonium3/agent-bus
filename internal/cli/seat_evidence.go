@@ -151,7 +151,7 @@ func observeLaunch(ctx context.Context, child launcher.Child, mode string, view 
 		}
 		return dispatch, probeProvider(identity)
 	}
-	if boot := launcher.BootID(); journal.BootID != "" && boot != "" && !launcher.SameBoot(journal.BootID, boot) {
+	if launcher.Rebooted(journal.BootID) {
 		return dispatch, launcher.Absent // A detached provider cannot outlive its boot.
 	}
 	if view.Backend != "hosted" && pin.matches(child) {

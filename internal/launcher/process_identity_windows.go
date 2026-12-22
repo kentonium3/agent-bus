@@ -6,7 +6,26 @@ import (
 	"time"
 )
 
-const bootSlackSeconds = 120
+const bootIDExact = false
+
+// An open handle keeps the pid from being reused until it is closed.
+func terminate(p ProcessIdentity) error {
+	const terminateAndQuery = 0x1001
+	handle, err := syscall.OpenProcess(terminateAndQuery, false, uint32(p.PID))
+	if err != nil {
+		return err
+	}
+	defer syscall.CloseHandle(handle)
+	if p.Probe() != Alive {
+		return errNoProcess
+	}
+	return syscall.TerminateProcess(handle, 1)
+}
+
+func isTerminal(fd uintptr) bool {
+	var mode uint32
+	return syscall.GetConsoleMode(syscall.Handle(fd), &mode) == nil
+}
 
 var getTickCount64 = syscall.NewLazyDLL("kernel32.dll").NewProc("GetTickCount64")
 

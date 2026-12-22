@@ -23,7 +23,8 @@ const (
 )
 
 // decidedOption marks a mode chosen by the decision, not by the operator.
-const decidedOption = "decided"
+// witnessedOption marks a stop whose caller saw the provider exit.
+const decidedOption, witnessedOption = "decided", "witnessed"
 
 // A startDecision is one row of the AD-6 table. The reason comes from the
 // autostart run result's closed list, so both callers report alike.
@@ -35,8 +36,7 @@ type startDecision struct {
 // decideStart is the one start-mode decision for manual start and autostart.
 // It reads the seat view and the local evidence for the current launch, and
 // nothing else. The seat view cannot say why a session retired, so a retired
-// session is resumed too, and the bus's answer to that join decides the rest
-// (refusedResume): past the window starts fresh, removed or revoked is left.
+// session is resumed too, and refusedResume settles a resume it cannot take.
 func decideStart(view seatView, dispatch string, process launcher.Observation) startDecision {
 	switch {
 	case view.Hold:
@@ -56,8 +56,21 @@ func decideStart(view seatView, dispatch string, process launcher.Observation) s
 	return startDecision{startResume, "session_resumable"}
 }
 
-// The invoking terminal. Tests substitute their own files.
+// The invoking terminal and its test. Tests substitute both.
 var attendedHandles = func() (stdin, stdout, stderr *os.File) { return os.Stdin, os.Stdout, os.Stderr }
+var interactive = launcher.Interactive
+
+// attendedTerminal refuses what no attended start can do: JSON output, because
+// the provider owns the terminal, and input or output that is not a terminal.
+func attendedTerminal(w writeCommand, command string) error {
+	if w.Options["json"] != "" {
+		return contract.Refuse(contract.CodeUsageInvalid).WithCommand(command)
+	}
+	if stdin, stdout, _ := attendedHandles(); !interactive(stdin, stdout) {
+		return stderrRefusal{contract.Refuse(contract.CodeUnsupported).WithData(map[string]string{"reason": "terminal_required"}).WithCommand(command)}
+	}
+	return nil
+}
 
 func pinMismatch(w writeCommand, view seatView) error {
 	if pin := w.Options["launch"]; pin != "" && (view.Launch == nil || view.Launch.ID != pin || strconv.Itoa(view.Epoch) != w.Options["epoch"]) {
@@ -94,28 +107,28 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			return nil, seatReplyFor(status, "seat.start"), err
 		}
 		if view.Backend == "attended" {
-			// The provider owns the terminal, so there is no stream for a JSON result.
-			if w.Options["json"] != "" {
-				return nil, Reply{}, contract.Refuse(contract.CodeUsageInvalid).WithCommand(plain)
+			if err := attendedTerminal(w, plain); err != nil {
+				return nil, Reply{}, err
 			}
-			if stdin, stdout, _ := attendedHandles(); !launcher.Interactive(stdin, stdout) {
-				return nil, Reply{}, stderrRefusal{contract.Refuse(contract.CodeUnsupported).WithData(map[string]string{"reason": "terminal_required"}).WithCommand(plain)}
+			// The provider runs here, as the invoking user, in this machine's copy of the workspace.
+			if cfg, err := c.local.ReadConfig(); err != nil {
+				return nil, Reply{}, err
+			} else if cfg.Machine != view.Machine {
+				fmt.Fprintf(w.Stderr, "agent-bus: seat %s runs on %s; start it there.\n", seat, view.Machine)
+				return nil, Reply{}, contract.Refuse(contract.CodeInsecureEndpoint)
 			}
 		}
 		if err := pinMismatch(w, view); err != nil {
 			return nil, Reply{}, err
 		}
-		if w.Options["new"] != "" && view.Session != "" {
-			return nil, Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand(plain)
-		}
-		if w.Options["new"] != "" || w.Options["resume"] != "" {
-			return &view, Reply{}, nil
-		}
 		decision := startDecision{startNew, ""}
 		if view.Session != "" {
 			decision.Action = startResume
 		}
-		if !view.hosted() { // Hosted launches keep their own evidence path.
+		// Hosted launches keep their own evidence path. An explicit mode on a
+		// detached seat keeps the server's frozen answer, built from its own probe.
+		explicit := w.Options["new"] != "" || w.Options["resume"] != ""
+		if !view.hosted() && (!explicit || view.Backend == "attended") {
 			dispatch, process := c.startEvidence(ctx, child, view, w.Request.Root, bus)
 			decision = decideStart(view, dispatch, process)
 		}
@@ -135,6 +148,13 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 				return nil, Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).
 					WithCommand(fmt.Sprintf("agent-bus session stop --seat %s --launch %s --epoch %d", seat, view.Launch.ID, view.Epoch))
 			}
+		}
+		// An explicit mode is checked against the decision, never instead of it.
+		if w.Options["new"] != "" && view.Session != "" {
+			return nil, Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand(plain)
+		}
+		if explicit {
+			return &view, Reply{}, nil
 		}
 		// A held seat or unknown detached evidence keeps the server's own answer.
 		if decision.Action != startNew && decision.Action != startResume {
@@ -161,8 +181,7 @@ func alreadyRunning(view seatView) Reply {
 
 // freshStart is the one effect for a session past its resume window (lead
 // ruling, 2026-12-21): record a fresh conversation on the same seat, start
-// new, and say the old identity could not resume. Start, autostart and
-// restart all reach it through seatWrite.
+// new, and say the old identity could not resume. Only refusedResume calls it.
 func (c *Client) freshStart(ctx context.Context, w writeCommand) (Reply, error) {
 	status, view, err := seatStatus(ctx, c, w.Request.Root, w.Options["seat"])
 	if err != nil || status.Code != contract.CodeOK {
@@ -187,13 +206,24 @@ func (c *Client) freshStart(ctx context.Context, w writeCommand) (Reply, error) 
 	return reply, err
 }
 
-// refusedResume reads the bus's refusal of a resume the decision chose. Mission
-// B answers not_member with reason session_retired for a session past its
-// window: start fresh. Any other not_member means the session was removed or
-// revoked: leave the seat and point the operator at its questions.
-func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply) (Reply, error) {
+// sessionRetired recognises mission B's refusal for a session that cannot
+// resume (A-6), as the start reply relays it from the session join.
+func sessionRetired(reply Reply) bool {
 	var data struct{ Reason string }
-	if json.Unmarshal(reply.Data, &data) == nil && data.Reason == "session_retired" {
+	return reply.Code == contract.CodeNotMember || json.Unmarshal(reply.Data, &data) == nil && data.Reason == "session_retired"
+}
+
+// resumeStartsFresh is the one decision point for replacing a conversation
+// whose session cannot resume. B's refusal is the same for a deliberate
+// removal and for a session past its window, and a removed session must never
+// be re-enrolled, so today nothing is replaced. When the seat view serves the
+// retirement cause, return true for a rule retirement past the window only.
+var resumeStartsFresh = func(Reply) bool { return false }
+
+// refusedResume settles a decided resume that the session cannot take.
+// Unless a fresh start is allowed, the seat is left for the operator.
+func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply) (Reply, error) {
+	if resumeStartsFresh(reply) {
 		return c.freshStart(ctx, w)
 	}
 	return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus seat questions --seat " + w.Options["seat"])

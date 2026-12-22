@@ -2,10 +2,6 @@ package launcher
 
 import (
 	"errors"
-	"os"
-	"runtime"
-	"strconv"
-	"syscall"
 	"time"
 )
 
@@ -33,15 +29,11 @@ func IdentifyProcess(pid int) (ProcessIdentity, error) {
 	return ProcessIdentity{PID: pid, Start: start, Boot: boot}, errors.Join(err, bootErr)
 }
 
-// SameBoot compares boot ids. A boot id derived from a boot time (macOS,
-// Windows) moves with clock corrections; a real reboot moves it further.
-func SameBoot(recorded, current string) bool {
-	if recorded == current {
-		return true
-	}
-	a, errA := strconv.ParseInt(recorded, 10, 64)
-	b, errB := strconv.ParseInt(current, 10, 64)
-	return bootSlackSeconds > 0 && errA == nil && errB == nil && max(a-b, b-a) <= bootSlackSeconds
+// Rebooted reports proof of another boot. An id derived from the wall clock
+// (macOS, Windows) drifts, so there the start stamp or the terminal decides.
+func Rebooted(recorded string) bool {
+	boot := BootID()
+	return bootIDExact && recorded != "" && boot != "" && recorded != boot
 }
 
 // Probe reports absent only on proof: another boot, no such pid, or a pid
@@ -54,7 +46,7 @@ func (p ProcessIdentity) Probe() Observation {
 	if err != nil || boot == "" {
 		return Unknown
 	}
-	if !SameBoot(p.Boot, boot) {
+	if bootIDExact && boot != p.Boot {
 		return Absent
 	}
 	start, err := readProcessStart(p.PID)
@@ -69,21 +61,21 @@ func (p ProcessIdentity) Probe() Observation {
 	return Alive
 }
 
-// Stop terminates the verified process only. The handle is taken before the
-// check, so the pid cannot be reused between verification and termination.
+// Stop terminates the verified process only. Each system's terminate holds a
+// handle that cannot move to another process while it verifies and signals.
+// Where none exists nothing is signalled and a live process reads as unknown.
 func (p ProcessIdentity) Stop() Observation {
-	process, err := os.FindProcess(p.PID)
-	if err != nil || p.Probe() != Alive {
-		return p.Probe()
+	if seen := p.Probe(); seen != Alive {
+		return seen
 	}
-	defer process.Release()
-	if runtime.GOOS == "windows" {
-		err = process.Kill()
-	} else {
-		err = process.Signal(syscall.SIGTERM)
+	if terminate(p) != nil {
+		if p.Probe() == Absent {
+			return Absent
+		}
+		return Unknown
 	}
 	for range 20 {
-		if err != nil || p.Probe() != Alive {
+		if p.Probe() != Alive {
 			break
 		}
 		time.Sleep(100 * time.Millisecond)
