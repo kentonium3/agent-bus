@@ -194,7 +194,7 @@ scope whose principal cannot be determined from the stored hash.
 `agent-bus controller snapshot --root R` invokes the operator-only POST with the
 unkeyed body `{"schema_version":1}`. The server takes a consistent store
 copy through `SnapshotStore`. Under `<root>/snapshots/`, publish the
-owner-only database `store-f<format>-g<generation>-<sha256[:12]>.db` before
+owner-only database `store-f<format>-g<generation>-<hash12>.db` before
 publishing its corresponding `<name>.manifest.json`, where `<name>` is the
 full database basename. The manifest contains `format_version`, `generation`,
 `last_sequence`, `sha256`, `taken_at`, `hat` and `origin`. Return the
@@ -202,6 +202,30 @@ basename and manifest in `ok` data, and count the successful snapshot under
 `snapshots.taken`. Repeating the operation with identical bytes returns the
 existing manifest. An unsafe snapshots directory returns HTTP 409
 `state_conflict` with `role` `snapshot_directory`.
+
+From store format 7 a snapshot is three owner-only files, because it carries
+settings with the store (D112). The third file,
+`admin-settings-<settings sha256>.json`, holds the settings bytes exactly. For
+a running controller they are the bytes it loaded at start, never the file as
+it is now on disk, so the snapshot holds the settings the store ran on. For a
+stopped store they are the root's file, which must be valid; that file can
+include an edit that was never loaded. The
+manifest has one more member, `admin_settings`, with the `sha256` and `size`
+of those bytes. The order of publication is the database, then the settings
+file, then the manifest, so no manifest names bytes that are not there. The
+settings file is named by its own digest: snapshots that carry equal bytes
+share it, and an existing one is never replaced or removed. A crash can leave
+a settings file that no snapshot uses; it does no harm.
+
+`<hash12>` is 12 lowercase hex characters. Below format 7 they are the first
+12 of the manifest's `sha256`. From format 7 they are the first 12 of the
+SHA-256 of this input: the manifest's `sha256`, one newline (`0x0A`), and
+`admin_settings.sha256`, both as 64 lowercase hex characters and with nothing
+after the second. So the same store bytes with other settings give another
+snapshot under its own name, and "identical bytes" above means the store and
+the settings together. A reader verifies the settings bytes against the
+manifest's digest and size; a format 7 snapshot without them is invalid, and a
+manifest below format 7 with the member is invalid.
 
 ## Controller restore
 
@@ -305,6 +329,7 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
 1. Stop the server.
 2. Find the snapshot: snapshots live under `R/snapshots/` as `store-f<format>-g<generation>-<hash12>.db`,
    each with a `.manifest.json` beside it (the `controller snapshot` reply also names the file it wrote).
+   From format 7 the `admin-settings-<sha256>.json` file its manifest names belongs to it too.
    Pick by generation and `taken_at` in the manifest.
    `agent-bus controller restore --root R --snapshot <name>`: the refusal `confirmation_required` returns the
    `expected_digest`; re-run with `--confirm <digest>`. Any refusal leaves `store.db` unchanged. If the command
@@ -385,7 +410,7 @@ WP17 implements these additions. The existing `server_start`, `server_stop`,
 | Action | Arguments | Effect |
 |---|---|---|
 | `counter_wait` | `counter`, `at_least` (non-negative integer), optional `timeout_seconds` (default 30 s, maximum 120 s) | Poll operator status every 250 ms until the named counter reaches the threshold. |
-| `snapshot_inspect` | `snapshot` (variable name), `expect_manifest` (object), `into` (variable name) | Locate and check the snapshot and its manifest, and bind the inspected result. The bound result also carries `sha256_12`, the first 12 lowercase hex characters of the snapshot's sha256, exactly the prefix in `store-f<N>-g<G>-<hash12>.db`. |
+| `snapshot_inspect` | `snapshot` (variable name), `expect_manifest` (object), `into` (variable name) | Locate and check the snapshot and its manifest, and bind the inspected result. From format 7 the step also checks the settings file the manifest names: it is there, owner-only, and has the declared size and digest. The bound result also carries `sha256_12`, the 12 lowercase hex characters in the name `store-f<N>-g<G>-<hash12>.db`, which the step checks against the manifest by the [naming rule](#controller-snapshot): the first 12 of the snapshot's sha256 below format 7, and of the store and settings digests together from format 7. The key keeps its name, so a vector that renames a snapshot with `{inspected.sha256_12}` needs no change. |
 | `file_inspect` | `path_var`, `expect` with optional `exists`, `owner_only`, `size_less_than_var`, `sha256_var` | Check existence, owner-only mode, size against a bound size, or SHA-256, binding an unbound digest variable or comparing a bound one. |
 | `log_capture` | `into`, `validate_schema` fixed to `urn:agent-bus:contract:local.log-line:1`, `forbid_markers` (variable names), optional `events_in_order` | Check every non-empty captured stderr line against the schema and forbid the bound marker values. When supplied, require the named events in that order. |
 | `file_mutate` | `op`, exactly one of `path` or `path_var`, plus the operation arguments below | Alter a fixture file with the server stopped. Every path, including a resolved variable and a destination, must be root-relative and remain inside the bus root. |
@@ -399,3 +424,32 @@ octal `mode` string. `chmod` is POSIX-only and uses supported reason
 A `store_write` step can use `ago:<seconds>` as a `subst` source. The
 harness binds it as the RFC 3339 UTC timestamp at its current clock minus the
 given non-negative seconds.
+
+## Admin settings (slice-1 D112)
+
+The settings file is described in the slice-1
+[surfaces](../slice-1-contracts/surfaces.md#admin-settings-d112). This package
+holds the two admin commands, `controller settings check`
+(`schemas/cli/controller.settings.check.response.schema.json`) and
+`controller settings init`
+(`schemas/cli/controller.settings.init.response.schema.json`), and these
+changes: `controller.status` reports the loaded file and its warnings;
+`controller migrate` reports the derived file and each superseded one; the
+snapshot manifest carries the file's digest and size; `controller restore`
+resumes a pending restore; and `controller migrate`, `controller compact` and
+`controller settings init` refuse `state_conflict` with `pending: "restore"`
+while a restore is unfinished.
+
+The schemas bind these to the store format: from format 7 `controller.status`
+requires the six settings members, a `controller migrate` run or rerun
+requires `admin_settings`, and the manifest requires the digest and size; below
+format 7 the migrate result and the manifest carry none. `controller settings
+check` names only the closed list of settings, each warning kind has its own
+members (a `combination_warning` always has non-empty `pointers`), and while `store_checks` is `unchecked` it reports no finding that
+needs the store. The restore confirmation digest binds the source snapshot,
+its settings digest if any, and the live store and settings, with absence
+stated; `backup` is absent when there was no live store. `pending: "restore"`
+appears only with `state_conflict`, and that refusal names the restore
+command with the snapshot name, in `next_step.command` or, when it is longer
+than 300 characters, in `data.command`. `controller settings init` on an
+existing file is a separate `state_conflict` without `pending`.

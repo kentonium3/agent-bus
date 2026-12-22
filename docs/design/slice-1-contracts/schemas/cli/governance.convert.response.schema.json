@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.governance.convert.response:1",
+  "title": "governance.convert result envelope, version 1",
+  "description": "Local command: no bearer and no HTTP. Converts a governance export of version 1, 2 or 3 to version 3 and lists the pointer of every member it dropped. comparison is unchecked without --root or when that root's settings file cannot be read.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "governance.convert"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "request_invalid",
+            "not_found",
+            "state_conflict",
+            "usage_invalid",
+            "unsafe_location",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "dropped": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 400,
+                  "pattern": "^/"
+                }
+              },
+              "out": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "comparison": {
+                "enum": [
+                  "checked",
+                  "unchecked"
+                ]
+              },
+              "differs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 400,
+                  "pattern": "^/"
+                }
+              }
+            },
+            "required": [
+              "dropped",
+              "out",
+              "comparison",
+              "differs"
+            ],
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "comparison": {
+                  "const": "unchecked"
+                }
+              },
+              "required": [
+                "comparison"
+              ]
+            },
+            "then": {
+              "properties": {
+                "differs": {
+                  "maxItems": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    }
+  ]
+}

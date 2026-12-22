@@ -17,8 +17,8 @@ func (s *Service) inactiveDeadline(tx *storage.Tx, d deliveryRecord) (time.Time,
 	if err != nil {
 		return time.Time{}, err
 	}
-	expiry, found, err := s.deps.Policy.Expiry(tx, ref.Project)
-	return activity.Add(time.Duration(core.InactiveSeconds(expiry, found)) * time.Second), err
+	expiry, _, err := s.deps.Policy.Expiry(tx, ref.Project)
+	return activity.Add(time.Duration(expiry.StallInactiveSeconds) * time.Second), err
 }
 
 func (s *Service) armInactive(tx *storage.Tx, d deliveryRecord) error {

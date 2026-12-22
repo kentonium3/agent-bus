@@ -134,7 +134,9 @@ func (u *applySession) migrateStore(ctx context.Context) (bool, error) {
 			return false, err
 		}
 		// The exit status and reply cannot prove which transactions committed.
-		_, _ = runInstallChild(ctx, u.executable(), "controller", "migrate", "--root", u.busRoot, "--json")
+		// A refusal is kept only to report why the update went back.
+		reply, _ := runInstallChild(ctx, u.executable(), "controller", "migrate", "--root", u.busRoot, "--json")
+		u.refused = childRefusal(reply)
 		if err := applyCheckpoint("after migrate child"); err != nil {
 			return false, err
 		}
@@ -158,10 +160,61 @@ func (u *applySession) migrateStore(ctx context.Context) (bool, error) {
 		evidence = ambiguousMigration(pre, u.plan.TargetFormat)
 	}
 	u.journal.Migration = &evidence
-	if err := u.saveStep(journalStep{Name: "migrated"}); err != nil {
+	step, err := u.withRefusal(journalStep{Name: "migrated"})
+	if err != nil {
 		return false, err
 	}
-	return healthy, nil
+	return healthy, u.saveStep(step)
+}
+
+// withRefusal records the refusal of this run's migrate child in step.
+func (u *applySession) withRefusal(step journalStep) (journalStep, error) {
+	if u.refused == nil {
+		return step, nil
+	}
+	raw, err := json.Marshal(u.refused)
+	step.Code, step.Outcome = &u.refused.Code, string(raw)
+	return step, err
+}
+
+type migrationRefusal struct {
+	Code    contract.Code   `json:"code"`
+	Data    json.RawMessage `json:"data"`
+	Command *string         `json:"command"`
+}
+
+func childRefusal(raw []byte) *migrationRefusal {
+	var reply struct {
+		migrationRefusal
+		Status   string
+		NextStep *struct{ Command *string } `json:"next_step"`
+	}
+	if json.Unmarshal(raw, &reply) != nil || reply.Status != "refused" {
+		return nil
+	}
+	if reply.NextStep != nil {
+		reply.Command = reply.NextStep.Command
+	}
+	return &reply.migrationRefusal
+}
+
+// migrationReport is what an apply adds to its own reply about the migration
+// it ran: the settings files that lie moved aside in the bus root, and the
+// migration's own refusal when that is why the update went back. The refusal
+// is read from the journal, so a resumed apply reports it too.
+func (u *applySession) migrationReport() map[string]any {
+	report := map[string]any{}
+	if u.journal.Operation != applyOperation || u.step("migrating") == nil {
+		return report
+	}
+	if files, err := migrate.SupersededSettings(u.busRoot); err == nil && len(files) > 0 {
+		report["superseded"] = files
+	}
+	var refused migrationRefusal
+	if step := u.step("rolling_back"); step != nil && json.Unmarshal([]byte(step.Outcome), &refused) == nil {
+		report["migration"] = refused
+	}
+	return report
 }
 
 func (u *applySession) syncMigrationRecord() error {

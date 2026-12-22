@@ -526,14 +526,24 @@
                 ],
                 "migrations": [],
                 "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
-                "stalled_pending": []
+                "stalled_pending": [],
+                "admin_settings": {"path": "/example/path/admin-settings.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "schema_version": 1},
+                "admin_settings_unmatched": [],
+                "admin_settings_constrained": [],
+                "combination_warnings": [],
+                "short_lease": [],
+                "default_limit_roles": []
               },
               "next_step": null,
               "warnings": [],
               "exclusions": [],
               "scope": {"origin": "https://bus.example.test:8443"}
             },
+            "templates": {"/data/admin_settings/path": "{root}/admin-settings.json"},
             "ignore": [
+              "/data/admin_settings/sha256",
+              "/data/short_lease",
+              "/data/default_limit_roles",
               "/data/server",
               "/data/components",
               "/data/counters",
@@ -697,14 +707,24 @@
                 ],
                 "migrations": [],
                 "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
-                "stalled_pending": []
+                "stalled_pending": [],
+                "admin_settings": {"path": "/example/path/admin-settings.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "schema_version": 1},
+                "admin_settings_unmatched": [],
+                "admin_settings_constrained": [],
+                "combination_warnings": [],
+                "short_lease": [],
+                "default_limit_roles": []
               },
               "next_step": null,
               "warnings": [],
               "exclusions": [],
               "scope": {"origin": "https://bus.example.test:8443"}
             },
+            "templates": {"/data/admin_settings/path": "{root}/admin-settings.json"},
             "ignore": [
+              "/data/admin_settings/sha256",
+              "/data/short_lease",
+              "/data/default_limit_roles",
               "/data/server",
               "/data/components",
               "/data/counters",

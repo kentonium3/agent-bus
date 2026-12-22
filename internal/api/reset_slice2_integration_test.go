@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -33,7 +34,7 @@ func newSlice2RestoreHTTP(t *testing.T) *slice2RestoreHTTP {
 		func(store *storage.Store, tx *storage.Tx) error {
 			tx.SetNow(clock.Now())
 			tx.Change(storage.Change{By: "command", Name: "test.seed"})
-			app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{})
+			app := wire(store, store.Owner("membership"), clock, testOrigin, "example", nil, root, Config{settings: settingsWith(t, nil)})
 			_, err := app.Identity.CreateOperator(tx, restoreHash(operator), testOrigin)
 			return err
 		})
@@ -467,16 +468,13 @@ func TestRestoreSlice2D20BaseExceptions(t *testing.T) {
 	live := newSlice2RestoreHTTP(t)
 	baseID := registerSlice2Base(live, slice2Base)
 	live.post("project/configure", live.operator, restoreFields{"action": "create", "project": slice2Project}, nil)
-	expiry := core.Expiry{SessionLeaseSeconds: 60, HeartbeatSeconds: 10, RetirementSeconds: 120,
-		ObservationIntervalSeconds: 10, HandoverLeaseSeconds: 30, JoinIntentSeconds: 60, LaunchJoinSeconds: 30, StallNotBegunSeconds: 20}
 	exception := func(name, scope, grant, effect string) restoreFields {
 		return restoreFields{"name": name, "scope": scope, "rule": restoreFields{"grant": grant, "effect": effect},
 			"valid_until": contract.FormatTime(live.clock.Now().Add(time.Hour))}
 	}
 	policy := restoreFields{
-		"schema_version": 2, "project": slice2Project, "source": restoreFields{"name": "spec-kitty", "revision": "1"},
-		"roles":  []core.RoleEntry{{Role: "worker", Limit: 4, Capacity: 2, Instructions: "Example instructions.", Grants: []string{"respond"}}},
-		"expiry": expiry,
+		"schema_version": 3, "project": slice2Project, "source": restoreFields{"name": "spec-kitty", "revision": "1"},
+		"roles": []governance.PolicyRole{{Role: "worker", Instructions: "Example instructions.", Grants: []string{"respond"}}},
 		"exceptions": []restoreFields{
 			exception("example-allow", "base:"+baseID, "send", "allow"),
 			exception("example-deny", "base:"+baseID, "respond", "deny"),
@@ -547,13 +545,9 @@ func TestRestoreSlice2DenyBeatsProjectAllow(t *testing.T) {
 				slices.Reverse(exceptions)
 			}
 			policy := restoreFields{
-				"schema_version": 2, "project": slice2Project,
-				"source": restoreFields{"name": "example-charter-export", "revision": "example-rev-1"},
-				"roles":  []core.RoleEntry{{Role: "worker", Limit: 4, Capacity: 2, Instructions: "Example instructions.", Grants: []string{"respond"}}},
-				"expiry": core.Expiry{
-					SessionLeaseSeconds: 60, HeartbeatSeconds: 10, RetirementSeconds: 120, ObservationIntervalSeconds: 10,
-					HandoverLeaseSeconds: 30, JoinIntentSeconds: 60, LaunchJoinSeconds: 30, StallNotBegunSeconds: 20,
-				},
+				"schema_version": 3, "project": slice2Project,
+				"source":     restoreFields{"name": "example-charter-export", "revision": "example-rev-1"},
+				"roles":      []governance.PolicyRole{{Role: "worker", Instructions: "Example instructions.", Grants: []string{"respond"}}},
 				"exceptions": exceptions,
 			}
 			var plan struct {

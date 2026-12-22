@@ -19,20 +19,19 @@ func policyDigests(policy policyExport) (string, []RoleDigest, error) {
 		}
 		roles = append(roles, RoleDigest{Role: role.Role, Digest: digest})
 	}
-	// The project digest binds the operator's approval, so it keeps the timers.
+	// The project digest binds the operator's approval of every role.
 	delete(fields, "role")
 	fields["roles"] = policy.Roles
-	fields["expiry"] = policy.Expiry
 	digest, err := digestOf(fields)
 	return digest, roles, err
 }
 
 // acknowledgementFields is the shared input for role and effective
-// acknowledgement digests. It leaves out expiry (D95): timers reach sessions
-// on the operational path, so a timer-only change stales no acknowledgement.
+// acknowledgement digests.
 func acknowledgementFields(policy policyExport) map[string]any {
-	fields := map[string]any{"schema_version": policy.Version, "project": policy.Project}
-	if policy.Version == 2 {
+	version := digestVersion(policy)
+	fields := map[string]any{"schema_version": version, "project": policy.Project}
+	if version == 2 {
 		if len(policy.Exceptions) != 0 {
 			fields["exceptions"] = policy.Exceptions
 		}
@@ -41,6 +40,22 @@ func acknowledgementFields(policy policyExport) map[string]any {
 		}
 	}
 	return fields
+}
+
+// digestVersion is the version a digest states. Export version 3 removed
+// members and changed no digest rule, so it is mapped explicitly: a policy
+// with exceptions or programs hashes as version 2, and any other as version 1.
+// Without the mapping a version 3 policy would lose its exceptions from every
+// digest. No digest from before D112 can equal one made here: those always
+// covered a role's limit, and the project digest also covered the timers.
+func digestVersion(policy policyExport) int {
+	if policy.Version != 3 {
+		return policy.Version
+	}
+	if len(policy.Exceptions) != 0 || len(policy.Programs) != 0 {
+		return 2
+	}
+	return 1
 }
 
 func digestOf(value any) (string, error) {

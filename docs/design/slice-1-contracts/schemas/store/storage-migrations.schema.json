@@ -87,6 +87,10 @@
         "applied",
         "failed"
       ]
+    },
+    "admin_settings_sha256": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256",
+      "description": "The settings file the run published before it converted the store. Only the 6 to 7 row has it."
     }
   },
   "required": [

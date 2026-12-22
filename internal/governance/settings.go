@@ -1,0 +1,71 @@
+package governance
+
+import (
+	"encoding/json"
+	"slices"
+
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/storage"
+)
+
+// Governance is the one source of timers, floors, limits and capacities. They
+// come from Deps.Settings, the value the controller loaded at start. It never
+// changes while the controller runs; a nil value gives the built-ins. Every
+// lookup resolves afresh, so a project or program membership created after
+// start needs no restart.
+
+// Expiry returns every timer set for project, from the settings value alone:
+// it reads nothing from the store. It is always found: a project the file
+// does not name gets the defaults.
+func (s *Service) Expiry(_ *storage.Tx, project string) (core.Expiry, bool, error) {
+	return s.deps.Settings.Effective(project, nil).Expiry, true, nil
+}
+
+// FlooredExpiry is Expiry with the floors of the programs that contain project
+// applied. Only the commitment thresholds have floors, so only their reader
+// pays for the program scan.
+func (s *Service) FlooredExpiry(tx *storage.Tx, project string) (core.Expiry, error) {
+	var programs []string
+	err := s.owned.In(tx).Scan("programs", nil, func(_ []any, raw []byte) error {
+		var view ProgramView
+		if err := json.Unmarshal(raw, &view); err != nil {
+			return err
+		}
+		if slices.Contains(view.Projects, project) {
+			programs = append(programs, view.ID)
+		}
+		return nil
+	})
+	return s.deps.Settings.Effective(project, programs).Expiry, err
+}
+
+// requiredTimers are the members core.Expiry always encodes.
+var requiredTimers = func() (required map[string]int) {
+	raw, _ := json.Marshal(core.Expiry{})
+	_ = json.Unmarshal(raw, &required)
+	return required
+}()
+
+// presented returns the timers shown to sessions, in today's shape: the
+// required members always, an optional one only when the file sets it.
+// Floors bound the controller's own evaluation and are not presented.
+func (s *Service) presented(project string) (expiry core.Expiry) {
+	shown := map[string]int{}
+	for _, value := range s.deps.Settings.Effective(project, nil).Values {
+		if _, required := requiredTimers[value.Name]; required || value.Source != adminsettings.SourceBuiltIn {
+			shown[value.Name] = value.Value
+		}
+	}
+	raw, _ := json.Marshal(shown)
+	_ = json.Unmarshal(raw, &expiry)
+	return expiry
+}
+
+// withAdminValues sets the role's limit and capacity. Callers apply it after
+// any digest is computed, so an admin edit stales no acknowledgement.
+func (s *Service) withAdminValues(project string, role core.RoleEntry) core.RoleEntry {
+	role.Limit = s.deps.Settings.RoleLimit(project, role.Role).Value
+	role.Capacity = s.deps.Settings.RoleCapacity(project, role.Role).Value
+	return role
+}

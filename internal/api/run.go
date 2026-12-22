@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -36,6 +37,9 @@ type Config struct {
 	// Hosted and HostedStatus are supplied at the binary boundary (slice 4c).
 	Hosted       *HostedAdmission
 	HostedStatus func(root, hat, origin string) (setting, source, health string)
+	// settings is the admin settings value Run loaded. It is set once, before
+	// wire, and nothing changes it afterwards: a restart applies an edit.
+	settings *adminsettings.Settings
 }
 
 func (cfg Config) clock() platform.Clock {
@@ -68,14 +72,8 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		return err
 	}
 	clock := cfg.clock()
-	store, err := storage.Open(root.Name(), Families(), storage.Options{OpenFile: platform.VerifiedDatabase(root)})
-	if errors.Is(err, fs.ErrNotExist) {
-		return rootNotFound(cfg.Root)
-	}
-	if err != nil {
-		return err
-	}
-	defer store.Close()
+	// The service log opens before the store, so a refused start reaches it.
+	// Nothing else is captured where a service manager runs the controller.
 	var logWriter io.Writer = os.Stderr
 	if exe, err := os.Executable(); err == nil {
 		var closeLog func() error
@@ -83,6 +81,22 @@ func Run(ctx context.Context, cfg Config) (err error) {
 		defer closeLog()
 	}
 	logger := serverLogger(logWriter, clock)
+	store, err := storage.Open(root.Name(), Families(), storage.Options{OpenFile: platform.VerifiedDatabase(root)})
+	if errors.Is(err, fs.ErrNotExist) {
+		return rootNotFound(cfg.Root)
+	}
+	if err != nil {
+		var format *storage.FormatError
+		if errors.As(err, &format) {
+			err = formatRefused(format.Version, cfg.Root)
+		}
+		return startRefused(logger, err)
+	}
+	defer store.Close()
+	// The store's format is settled first; then the settings file is required.
+	if cfg.settings, err = adminsettings.Require(root.Name(), ep.Hat, cfg.Root); err != nil {
+		return startRefused(logger, err)
+	}
 	logger.Log("info", "api", "start", platform.Fields{})
 	certificate, err := controllerCertificate(ep)
 	if err != nil {

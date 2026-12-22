@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -26,9 +27,12 @@ const acknowledgePath = "/v1/governance/acknowledge"
 // the stale acknowledgement as current, or keeps the seat on old timers.
 func TestAttachAutomaticContinuityAfterPolicyChange(t *testing.T) {
 	f := newAttachAcceptance(t)
+	// The admin changes the handover lease and restarts, so the rejoin has to
+	// present that value, not the one the session was first shown.
 	timers := attachExpiry
-	timers.HandoverLeaseSeconds++ // A real changed value, not a presence check.
-	original, oldHash, digest := seedContinuity(t, f, timers)
+	timers.HandoverLeaseSeconds += 5
+	original, oldHash, digest := seedContinuity(t, f)
+	f.restart(func(file *adminsettings.File) { file.Defaults["handover_lease_seconds"] = timers.HandoverLeaseSeconds })
 
 	p := f.start()
 	joined := p.joinRead(1)
@@ -71,10 +75,10 @@ func continuityCommand(intent, digest string) string {
 	return fmt.Sprintf("agent-bus governance acknowledge --conversation %s --intent %s --digest %s", attachConversation, intent, digest)
 }
 
-func seedContinuity(t *testing.T, f *attachAcceptance, expiry core.Expiry) (original, oldHash, digest string) {
+func seedContinuity(t *testing.T, f *attachAcceptance) (original, oldHash, digest string) {
 	t.Helper()
 	f.mapWorkspace()
-	oldDigest := f.publishRole(1, 4, false)
+	oldDigest := f.publishRole(1, false)
 	seed := f.agentJoin("seed", "", "")
 	var minted attachResult
 	attachMust(t, json.Unmarshal(continuityAcknowledge(t, continuityCommand(seed.ID, oldDigest), contract.CodeOK), &minted))
@@ -84,7 +88,7 @@ func seedContinuity(t *testing.T, f *attachAcceptance, expiry core.Expiry) (orig
 	}
 	f.clock.step.Add(int64(attachExpiry.SessionLeaseSeconds + 1))
 	assertExpiredSession(t, f)
-	return original, oldHash, f.publishRoleWithExpiry(2, 4, false, expiry)
+	return original, oldHash, f.publishRole(2, false)
 }
 
 func assertExpiredSession(t *testing.T, f *attachAcceptance) {

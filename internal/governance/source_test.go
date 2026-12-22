@@ -70,17 +70,12 @@ func compile(t testing.TB, raw json.RawMessage) Compiled {
 	return compiled
 }
 
-func TestExportV2RoundTrip(t *testing.T) {
+func TestExportRoundTrip(t *testing.T) {
 	raw := fixtureExport(t)
-	v1 := compile(t, raw)
+	plain := compile(t, raw)
 	var export map[string]any
 	if err := json.Unmarshal(raw, &export); err != nil {
 		t.Fatal(err)
-	}
-	export["schema_version"] = 2
-	emptyV2 := compile(t, marshal(t, export))
-	if emptyV2.ProjectDigest == v1.ProjectDigest {
-		t.Fatal("schema version did not affect the digest")
 	}
 	exceptions := []any{map[string]any{
 		"name": "example-exception", "scope": "role:worker", "valid_until": "2000-01-01T00:01:00.000Z",
@@ -90,7 +85,7 @@ func TestExportV2RoundTrip(t *testing.T) {
 	export["programs"] = []any{map[string]any{"program": "example-program", "directives": []string{"Example directive."}}}
 	raw = marshal(t, export)
 	compiled := compile(t, raw)
-	if compiled.ProjectDigest == emptyV2.ProjectDigest {
+	if compiled.ProjectDigest == plain.ProjectDigest {
 		t.Fatal("exceptions and program directives did not affect the digest")
 	}
 
@@ -124,7 +119,7 @@ func invalidExpiryExport(t *testing.T) policyExport {
 	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
 		t.Fatal(err)
 	}
-	policy.Version = 2
+	policy.Version = 3
 	policy.Exceptions = []policyException{
 		{Name: "valid", Scope: "role:worker", Rule: exceptionRuleData{"send", "allow"}, ValidUntil: "2024-02-29T00:00:00.000Z"},
 		{Name: "invalid", Scope: "role:worker", Rule: exceptionRuleData{"send", "deny"}, ValidUntil: "2026-02-30T00:00:00.000Z"},

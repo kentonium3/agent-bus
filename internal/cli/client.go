@@ -172,7 +172,7 @@ var responseCodes = strings.Fields(
 		"session_expired forbidden not_member root_not_found not_found state_conflict retry_key_reused busy " +
 		"recipient_unknown role_vacant reply_target_invalid approval_stale acknowledgement_required prerequisite_missing " +
 		"disabled unsafe_location record_corrupt migration_required choice_required outcome_unknown bus_unreachable response_invalid " +
-		"redirect_refused response_too_large could_not_check operator_stopped channel_not_ready lease_not_held internal_error")
+		"redirect_refused response_too_large could_not_check operator_stopped channel_not_ready lease_not_held internal_error admin_setting_in_export role_owner_ambiguous")
 var envelopeText = &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 300}
 var envelopeShape = versioned(object(
 	contract.RequiredMember("operation", str), contract.RequiredMember("status", str),
@@ -358,14 +358,26 @@ var hostedStatusShape = object(
 	contract.RequiredMember("health", hostedEnum("ok", "unsafe", "unreadable", "corrupt")),
 )
 
+// The settings bytes a snapshot carries: required from store format 7 and
+// refused below it, as the manifest schema states.
+var snapshotManifestShape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
+	contract.RequiredMember("format_version", integer), contract.RequiredMember("generation", integer),
+	contract.RequiredMember("last_sequence", integer), contract.RequiredMember("sha256", str),
+	contract.RequiredMember("taken_at", str), contract.RequiredMember("hat", str), contract.RequiredMember("origin", str),
+	optional("admin_settings", object(contract.RequiredMember("sha256", contract.PatternedString(`^[0-9a-f]{64}$`)),
+		contract.RequiredMember("size", &contract.Shape{Kind: contract.Integer, HasMin: true}))),
+}, Check: func(obj *contract.Object) *contract.Refusal {
+	format, _ := obj.Get("format_version")
+	if n, _ := format.(json.Number).Int64(); obj.Has("admin_settings") != (n >= 7) {
+		return contract.Refuse(contract.CodeResponseInvalid)
+	}
+	return nil
+}}
+
 var controllerResultShapes = map[string][]*contract.Shape{
 	"controller.snapshot": {open(
 		contract.RequiredMember("snapshot", str),
-		contract.RequiredMember("manifest", object(
-			contract.RequiredMember("format_version", integer), contract.RequiredMember("generation", integer),
-			contract.RequiredMember("last_sequence", integer), contract.RequiredMember("sha256", str),
-			contract.RequiredMember("taken_at", str), contract.RequiredMember("hat", str), contract.RequiredMember("origin", str),
-		)),
+		contract.RequiredMember("manifest", snapshotManifestShape),
 	)},
 	"controller.configure": {
 		object(contract.RequiredMember("root", str), contract.RequiredMember("hat", slugShape), contract.RequiredMember("origin", originShape),

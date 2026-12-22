@@ -115,10 +115,68 @@
       "else": {
         "properties": {
           "data": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data",
+            "dependentRequired": {
+              "limit": [
+                "occupancy",
+                "source"
+              ],
+              "occupancy": [
+                "limit",
+                "source"
+              ],
+              "source": [
+                "limit",
+                "occupancy"
+              ]
+            }
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "choice_required"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "intent": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "const": "available"
+                  }
+                },
+                "required": [
+                  "state"
+                ]
+              }
+            },
+            "required": [
+              "intent"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": [
+              "limit",
+              "occupancy",
+              "source"
+            ]
+          }
+        }
+      },
+      "description": "An acknowledgement returns its intent to the available menu only when the role has no room, so the refusal states the comparison."
     }
   ]
 }

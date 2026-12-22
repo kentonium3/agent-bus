@@ -94,6 +94,15 @@ func (d *PublicationDir) Publish(write func(io.Writer) error, name func() (strin
 	return d.Sync()
 }
 
+// MoveNew durably renames a published name. It never replaces: when to exists
+// the error matches fs.ErrExist and from stays.
+func (d *PublicationDir) MoveNew(from, to string) error {
+	if err := d.publishNew(from, to); err != nil {
+		return err
+	}
+	return d.Sync()
+}
+
 // RemoveDurably removes a published name before another file can be published.
 func (d *PublicationDir) RemoveDurably(name string) error {
 	if err := d.unpublish(name); err != nil && !errors.Is(err, fs.ErrNotExist) {

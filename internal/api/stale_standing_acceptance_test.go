@@ -2,12 +2,12 @@ package api
 
 import (
 	"encoding/json"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"net/http"
 	"slices"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
@@ -23,9 +23,9 @@ func TestStaleProjectStandingKeepsLeadAndWorkerConnected(t *testing.T) {
 	// Republish with changed instructions for both roles; neither re-acknowledges.
 	policy, _ := f.publication(2)
 	export := policy["export"].(map[string]any)
-	roles := export["roles"].([]core.RoleEntry)
+	roles := export["roles"].([]governance.PolicyRole)
 	roles[0].Grants = []string{"send", "wake", "work"}
-	export["roles"] = append(roles, core.RoleEntry{Role: "lead", Limit: 1, Capacity: 1, Instructions: "Assign work, revised.", Grants: []string{"send", "assign"}})
+	export["roles"] = append(roles, governance.PolicyRole{Role: "lead", Instructions: "Assign work, revised.", Grants: []string{"send", "assign"}})
 	var plan struct {
 		ProjectDigest string `json:"project_digest"`
 	}

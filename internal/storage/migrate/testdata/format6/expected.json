@@ -1,0 +1,342 @@
+{
+  "projects": {
+    "alpha": {
+      "roles": {
+        "lead": {
+          "capacity": 0,
+          "limit": 1
+        },
+        "reviewer": {
+          "capacity": 0,
+          "limit": 2
+        },
+        "worker": {
+          "capacity": 5,
+          "limit": 3
+        }
+      },
+      "timers": {
+        "commitment_abandoned_seconds": 172800,
+        "commitment_away_limit_seconds": 86400,
+        "commitment_unresponsive_windows": 6,
+        "commitment_window_seconds": 7200,
+        "handover_lease_seconds": 450,
+        "heartbeat_seconds": 30,
+        "join_intent_seconds": 1200,
+        "launch_join_seconds": 240,
+        "lead_absent_seconds": 900,
+        "observation_interval_seconds": 30,
+        "retirement_seconds": 604800,
+        "session_lease_seconds": 90,
+        "stall_inactive_seconds": 3600,
+        "stall_not_begun_seconds": 900
+      }
+    },
+    "beta": {
+      "roles": {
+        "lead": {
+          "capacity": 0,
+          "limit": 1
+        },
+        "worker": {
+          "capacity": 8,
+          "limit": 4
+        }
+      },
+      "timers": {
+        "commitment_abandoned_seconds": 86400,
+        "commitment_away_limit_seconds": 259200,
+        "commitment_unresponsive_windows": 6,
+        "commitment_window_seconds": 3600,
+        "handover_lease_seconds": 300,
+        "heartbeat_seconds": 30,
+        "join_intent_seconds": 1200,
+        "launch_join_seconds": 240,
+        "lead_absent_seconds": 1200,
+        "observation_interval_seconds": 30,
+        "retirement_seconds": 604800,
+        "session_lease_seconds": 600,
+        "stall_inactive_seconds": 5400,
+        "stall_not_begun_seconds": 900
+      }
+    },
+    "gamma": {
+      "roles": {
+        "worker": {
+          "capacity": 0,
+          "limit": 1
+        }
+      },
+      "timers": {
+        "commitment_abandoned_seconds": 86400,
+        "commitment_away_limit_seconds": 259200,
+        "commitment_unresponsive_windows": 3,
+        "commitment_window_seconds": 3600,
+        "handover_lease_seconds": 300,
+        "heartbeat_seconds": 30,
+        "join_intent_seconds": 1200,
+        "launch_join_seconds": 240,
+        "lead_absent_seconds": 600,
+        "observation_interval_seconds": 30,
+        "retirement_seconds": 604800,
+        "session_lease_seconds": 90,
+        "stall_inactive_seconds": 3600,
+        "stall_not_begun_seconds": 900
+      }
+    }
+  },
+  "standings": {
+    "2030-01-01T00:00:00.000Z": {
+      "s-00000000000000000000000001": {
+        "current": false,
+        "grants": [
+          "work"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000002": {
+        "current": true,
+        "grants": [
+          "work"
+        ],
+        "stale": [
+          "program:example-floors"
+        ]
+      },
+      "s-00000000000000000000000003": {
+        "current": true,
+        "grants": [
+          "work"
+        ],
+        "stale": []
+      },
+      "s-00000000000000000000000004": {
+        "current": false,
+        "grants": [
+          "work"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000005": {
+        "current": false,
+        "grants": [],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000006": {
+        "current": true,
+        "grants": [
+          "work",
+          "send",
+          "observe",
+          "reconcile"
+        ],
+        "stale": []
+      },
+      "s-00000000000000000000000007": {
+        "current": false,
+        "grants": [
+          "work",
+          "send",
+          "observe"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000008": {
+        "current": false,
+        "grants": [
+          "assign",
+          "roster"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000009": {
+        "current": true,
+        "grants": [
+          "observe",
+          "reconcile"
+        ],
+        "stale": [
+          "program:example-plain"
+        ]
+      }
+    },
+    "2099-06-01T00:00:00.000Z": {
+      "s-00000000000000000000000001": {
+        "current": false,
+        "grants": [
+          "work"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000002": {
+        "current": true,
+        "grants": [
+          "work"
+        ],
+        "stale": [
+          "program:example-floors"
+        ]
+      },
+      "s-00000000000000000000000003": {
+        "current": true,
+        "grants": [
+          "work"
+        ],
+        "stale": []
+      },
+      "s-00000000000000000000000004": {
+        "current": false,
+        "grants": [
+          "work"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000005": {
+        "current": false,
+        "grants": [],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000006": {
+        "current": false,
+        "grants": [
+          "work",
+          "send",
+          "reconcile"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000007": {
+        "current": true,
+        "grants": [
+          "work",
+          "send"
+        ],
+        "stale": []
+      },
+      "s-00000000000000000000000008": {
+        "current": false,
+        "grants": [
+          "assign",
+          "roster"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000009": {
+        "current": true,
+        "grants": [
+          "observe",
+          "reconcile"
+        ],
+        "stale": [
+          "program:example-plain"
+        ]
+      }
+    },
+    "2100-06-01T00:00:00.000Z": {
+      "s-00000000000000000000000001": {
+        "current": false,
+        "grants": [
+          "work",
+          "send"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000002": {
+        "current": false,
+        "grants": [
+          "work",
+          "send"
+        ],
+        "stale": [
+          "project",
+          "program:example-floors"
+        ]
+      },
+      "s-00000000000000000000000003": {
+        "current": true,
+        "grants": [
+          "work"
+        ],
+        "stale": []
+      },
+      "s-00000000000000000000000004": {
+        "current": false,
+        "grants": [
+          "work"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000005": {
+        "current": false,
+        "grants": [],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000006": {
+        "current": false,
+        "grants": [
+          "work",
+          "send"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000007": {
+        "current": false,
+        "grants": [
+          "work",
+          "send"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000008": {
+        "current": false,
+        "grants": [
+          "assign",
+          "roster"
+        ],
+        "stale": [
+          "project"
+        ]
+      },
+      "s-00000000000000000000000009": {
+        "current": false,
+        "grants": [
+          "observe"
+        ],
+        "stale": [
+          "project",
+          "program:example-plain"
+        ]
+      }
+    }
+  }
+}

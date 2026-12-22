@@ -26,7 +26,8 @@
             "retry_key_reused",
             "acknowledgement_required",
             "not_found",
-            "busy"
+            "busy",
+            "role_owner_ambiguous"
           ]
         }
       }
@@ -59,9 +60,63 @@
         }
       },
       "else": {
-        "properties": {
-          "data": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+        "if": {
+          "properties": {
+            "code": {
+              "const": "role_owner_ambiguous"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "type": "object",
+              "description": "Each member is present when that condition fails; both may be. limit_not_one clears when the bus administrator allows one holder for the role; occupancy_above_one clears when the role drops to one holder.",
+              "properties": {
+                "limit_not_one": {
+                  "type": "object",
+                  "properties": {
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 64
+                    }
+                  },
+                  "required": [
+                    "limit"
+                  ],
+                  "additionalProperties": false
+                },
+                "occupancy_above_one": {
+                  "type": "object",
+                  "properties": {
+                    "holders": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+                      }
+                    }
+                  },
+                  "required": [
+                    "holders"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "minProperties": 1,
+              "additionalProperties": false
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            }
           }
         }
       }

@@ -138,7 +138,7 @@ func TestFrozenFormat3IdentityRowsRequireBoundedEpoch(t *testing.T) {
 
 func TestFrozenFormat3PendingAge(t *testing.T) {
 	const family = "messaging/deliveries"
-	root := fixture(t, seedPending)
+	root := settledFixture(t, seedPending)
 	key := []any{deliveryID}
 	dest := filepath.Join(root, "snapshots")
 	manifest, err := Snapshot(root, dest)
@@ -207,7 +207,7 @@ func (testFormatDefinitions) MigrationFamilies(format int) ([]storage.Family, bo
 func TestMigrationChangesMetaShapeOnlyAtFormatStamp(t *testing.T) {
 	root := slice1PendingFixture(t)
 	must(t, storage.WithMigrationStore(root, testFormatDefinitions{}, false, func(store *storage.MigrationStore, format int) error {
-		manifest, snapshotPath, err := snapshot(store, filepath.Join(root, "snapshots"), nil)
+		manifest, snapshotPath, err := snapshot(store, filepath.Join(root, "snapshots"), fileSettings(root), nil)
 		must(t, err)
 		must(t, store.OpenWritable(format, manifest.Generation))
 		first, err := store.Apply(1, 2, snapshotPath, applyFormat2, storage.MigrationStepOptions{Final: true})
