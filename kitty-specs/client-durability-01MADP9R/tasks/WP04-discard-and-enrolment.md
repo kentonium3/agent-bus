@@ -114,10 +114,11 @@ Read first, in `kitty-specs/client-durability-01MADP9R/`: AD-10 and AD-12 in `pl
 
 ### T020 Settle enrolment under one lock (AD-12)
 
-- **Red first** (`enroll_recover_test.go`): a second client starts `--attempt` on the acknowledgement while enrolment is recovering it. It must wait until enrolment has settled.
-- Split `replay` so that its body can run under a lock that its caller holds. The public path takes the lock, then calls the body.
-- `enrollRecover` picks the newest record as today, takes its lock, reads it again, checks the owner, recovers, checks the owner again and settles. If the record is gone or marked by then, go on as if there were none.
-- The hosted seat branch releases the lock before it calls `seatWrite`. Keep that, and make sure the split doesn't unlock twice.
+*Corrected 2026-12-22: PR #286 (7796d25c, D114) already takes the lock, reads the record again, checks the owner and settles under that lock. Don't split `replay` again, and don't change D114's rules.*
+
+- **Red first** (`enroll_recover_test.go`): while enrolment waits for the lock, another caller marks the record `discarded` and stops before deleting it. Enrolment must send nothing for it and stop with `busy` and the same `enroll advance` command, as D114 says for a settled record.
+- In `replayThen`, the T017 check for a marked record returns `errAttemptGone` to a caller that passed a step.
+- Check that the tests of PR #286 still pass unchanged. If one has to change, stop and report it.
 
 ### T021 Say in the help what a discard gives up
 

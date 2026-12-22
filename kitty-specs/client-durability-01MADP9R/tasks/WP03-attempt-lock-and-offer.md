@@ -86,6 +86,7 @@ Read first, in `kitty-specs/client-durability-01MADP9R/`: AD-3, AD-9 and AD-11 i
 - **Red first** (`attempts_test.go`): replace `TestConcurrentJoinDiscardInterrupts`. At `recorded`, start a second client that runs `--attempt` on the same reference in a goroutine. It must still be waiting when the first command sends, and must run only after the first one ends. Don't call the second client in the same goroutine: it would wait for itself.
 - In `executeWriteMode`, call `lockAttempt(a.Ref, true)` right after `newReference`, and defer the unlock. Then run `prepareSecret` or `recordIntent`.
 - Remove the `readAttempt` block that followed the old lock. Nothing can change the record any more.
+- *Added 2026-12-22:* PR #286 (D114) added a sentence to the enrolment section of `surfaces.md` that names agent-bus#283 as open. This subtask closes that gap for ordinary keyed writes, so remove that sentence and correct "Two cases stay open". Leave the freeze row D114 as it is: it records its own date. `surfaces.md` is outside `owned_files`.
 - The order is attempt lock, then store lock. Nothing may take an attempt lock while it holds the store lock. Leave the seat and hosted paths alone: they release their lock on purpose.
 
 ### T013 Confirm a saved record before sending it again (AD-3)
