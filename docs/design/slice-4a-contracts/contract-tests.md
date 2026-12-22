@@ -1,7 +1,7 @@
 # Slice-4a contract tests
 
 Each row freezes one vector id. See [the harness rules](../slice-1-contracts/README.md#harness-and-matching-rules).
-All 34 vectors are active in CI (two declare Windows exclusions: `wake-cli-interrupted` and `wake-prefs-cli-unsafe`).
+All 36 vectors are active in CI (two declare Windows exclusions: `wake-cli-interrupted` and `wake-prefs-cli-unsafe`).
 
 ## Wake preferences
 
@@ -57,6 +57,8 @@ Surface `cli`, default setup `team_cli`.
 | `wake-status-cli-trust` | An untrusted endpoint receives no wake status request. | `insecure_endpoint` | CS-HTTP |
 | `wake-prefs-cli-unsafe` | The write refuses an unsafe retry-key file through the standard CLI path. | `unsafe_location` | CS-RETRY |
 | `wake-cli-interrupted` | The shared CLI cancellation path emits interrupted before any request. | `interrupted` | CS-HTTP |
+| `wake-status-ack-needs-action` | While `attach` waits on an unfinished acknowledgement that nobody is working on, it sends one notification with the replay command, and the status read reports `needs_action`, the deadline and the same command without a bus request. The `saving` state is `wake-status-ack-saving` in [slice 4](../slice-4-contracts/contract-tests.md#attach-waits-on-an-unfinished-acknowledgement). | `acknowledgement_unsettled`, `outcome_unknown` | D113 |
+| `wake-status-ack-record-corrupt` | A malformed wait file beside a running `attach` is reported as a corrupt record with `data.role` `attach`, never as no wait. | `record_corrupt` | D113 |
 
 ## Wake notifications
 

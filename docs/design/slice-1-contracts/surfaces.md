@@ -2071,7 +2071,9 @@ response deadline is `bus_unreachable` (3).
 `urn:agent-bus:contract:local.bearer-store:1`) live in a directory of mode
 0700 with files of mode 0600; any other mode is `unsafe_location` with
 `data.role` `config` or `bearer_store`. The attempts directory has the same
-rule (`attempts`). `install configure` creates a missing wake-config parent
+rule (`attempts`), and so do the `attach` directory and its files (`attach`,
+D113). A malformed attach wait file is `record_corrupt` with `data.role`
+`attach`. `install configure` creates a missing wake-config parent
 with owner-only access. `install configure` defaults `provider_program` to
 `claude`. A bare program name is looked up on `PATH` when used.
 
@@ -2392,13 +2394,157 @@ covers only one machine and one client profile; it does not stop other CLI comma
    `agent-bus: handshake_timeout: <catalogue message> Next: <catalogue next_step>`.
    It writes nothing more to stdout, sends no channel notification, makes no
    bus request and exits 2, releasing the conversation lock. A stdin close
-   before the bound still exits 0.
+   before the bound still exits 0. This bound (D106) ends when the handshake
+   completes. It does not limit the wait in
+   [the next section](#waiting-on-an-unfinished-acknowledgement-d113), which
+   starts later and has its own deadline.
 
    After the handshake completes, a refused join or an ended session gets
    the D100 terminal report. Attach sends one final channel notification whose `params.meta` is
    `{"code": <catalogue code>, "message": <catalogue message>, "next_step":
    <next step text>}`, all strings like every channel meta value, and
    writes one stderr line `agent-bus: <code>: <message> Next: <next_step>`.
+
+### Waiting on an unfinished acknowledgement (D113)
+
+An acknowledgement can be committed on the bus before the client has saved
+the new session on this machine. A join read in that gap gets a conflict.
+Attach then decides from a stored fact, never from elapsed time alone.
+
+**What makes attach wait.** A first join gets one of the three conflict
+replies: `state_conflict`; `choice_required` naming a `joined` intent with no
+session; or `forbidden` with `data.capability` `base`. Attach waits only if
+this machine holds an **unfinished acknowledgement** for the same conversation
+and the same join intent. That is a record in the attempt journal
+(`attempts/<ref>.json`, `local.attempt`) with operation
+`governance.acknowledge`, a state other than `settled` or `discarded`, this
+conversation and this profile's bus origin in its scope, and the join intent
+in its stored request. If several match, the newest by `created_at` is used.
+With no such record attach behaves as before: it allows 1 second for a
+session to be saved, then adopts a newer intent the reply names or ends with
+the reply's code. A record for another conversation or another intent never
+makes it wait. Only the first join is covered, because a reconnecting session
+already has a saved session.
+
+**Which intent.** Attach first finds the intent the conflict is about:
+
+- The reply names a different intent that is already `joined`. Attach waits
+  on that intent only when this machine holds both a pending join and an
+  unfinished acknowledgement for exactly that intent.
+- The reply names any other different intent. There is no long wait. The
+  1-second allowance and the adoption of the named intent run as before.
+- The reply names the current intent, or no intent. Attach reads the
+  conversation's local state. If that now holds a newer pending intent,
+  attach adopts it as it does before a read, and waits on that one.
+
+**While it waits.** Attach sends no bus request. It never sends or replays an
+acknowledgement, and it never uses another conversation's session or
+credential. Every quarter second it reads the local state:
+
+1. If a session is saved, attach picks it up in the same process, keeps the
+   nonce it displayed and continues at step 4. A saved session always wins
+   over the record.
+2. If no unfinished acknowledgement remains for the intent, attach reads the
+   conversation once more and picks up a session saved meanwhile. Otherwise
+   the wait ends as "no session" and the original reply is handled as
+   before.
+3. If the deadline has passed, the wait ends as expired (below).
+
+**Deadline.** Attach takes the first of these that is available:
+
+1. the intent deadline in the conflict reply, if the reply names the intent
+   it waits on;
+2. the deadline attach already holds for that intent from an earlier reply;
+3. the deadline saved in the wait file by an earlier attach for the same join
+   intent, even if it has passed;
+4. the record's `created_at` plus 1800 seconds.
+
+The saved deadline belongs to the join intent and only moves earlier. If the
+wait file already holds a deadline for the same join intent, attach uses the
+earlier of that one and the source chosen above, even when a restart learns a
+later real deadline. The wait file is kept until no unfinished
+acknowledgement remains for that intent. So a restart during the wait finds
+the same deadline, and a restart after the deadline expires at once and never
+starts a second wait. The wait belongs to the join intent and not to one
+record: if record B replaces record A for the same intent and B then finishes
+without a session, the wait on A keeps the deadline already saved.
+
+Exception, accepted by the lead: there is one wait file per conversation, so
+a wait for a different intent replaces it. If attach later goes back to the
+first intent, the wait ends at that join's real expiry when attach knows it,
+otherwise 1800 seconds after its acknowledgement was recorded. Restarts
+can't extend it past that.
+
+**Saving or needs action.** Every process that works on an acknowledgement
+record holds that record's OS lock from before it sends the request until it
+has saved the result, and the OS releases the lock if the process dies.
+Attach probes the lock without blocking the holder. The state is computed
+each time and never stored:
+
+| State | Condition |
+|---|---|
+| `saving` | The record is unfinished, and its lock is held or has been seen free only once. |
+| `needs_action` | The record is unfinished, and its lock was free on two checks of the same record at least 1 second apart, with no held lock between them. |
+
+A held lock or a different record restarts the count. Two checks are needed
+because a command writes its record just before it takes the lock. Attach
+reads the record again before it notifies.
+
+**One notification.** In the `needs_action` state attach sends one
+`notifications/claude/channel` notification per record, at most once in one
+attach process. A notification the provider did not accept is sent again; an
+accepted one never is. A provider that stops reading does not delay the
+pick-up of a saved session. `params.content` is one line:
+
+```text
+agent-bus: the acknowledgement for this conversation is not finished on this machine. Run: agent-bus governance acknowledge --attempt <ref>
+```
+
+`params.meta` is `{"code": "acknowledgement_unsettled", "conversation": <C>,
+"deadline": <deadline>, "command": "agent-bus governance acknowledge
+--attempt <ref>"}`, all strings. Attach writes the same line to stderr once.
+Running the command is the only way to recover a committed acknowledgement
+whose process died. Attach then picks up the session without a restart. If
+the replay is slow or ends with an unknown outcome, the state moves between
+`saving` and `needs_action`, and the notification is not repeated for the
+same record.
+
+**Exit at the deadline.** Attach ends as an expired join does:
+`state_conflict`, exit 2, with the D100 terminal report. In the final
+notification's `next_step` and in the stderr line, the replay command
+`agent-bus governance acknowledge --attempt <ref>` takes the place of the
+catalogue next step, because the acknowledgement may already be committed.
+Every other `state_conflict` exit keeps its report.
+
+**The wait file.** Attach records the wait in
+`$XDG_STATE_HOME/agent-bus/attach/<C>.wait`
+(`urn:agent-bus:contract:local.attach-wait:1`). The file is owner-only, is
+replaced atomically, and has exactly `schema_version`, `conversation_ref`,
+`intent`, `attempt`, `deadline` and `waiting`. Attach is its only writer. It
+holds no bearer, nonce or proof.
+
+- Attach writes the file when it starts to wait, and again when the intent,
+  the record, the deadline or `waiting` changes.
+- `waiting` is true while an attach process waits. Attach sets it to false
+  right after it takes the conversation lock, and when a wait ends. A reader
+  trusts `waiting` only while the conversation lock is held.
+- At the deadline attach saves the deadline with `waiting` false, if the file
+  does not hold it yet, and then exits.
+- If one record finishes and another remains for the same intent, the file
+  names the remaining record and keeps its deadline.
+- Attach deletes the file when no unfinished acknowledgement remains for its
+  intent.
+
+A record or wait file that is unsafe or cannot be read gets the existing
+local-state refusal (`unsafe_location` or `record_corrupt`, with `data.role`
+`attach` for the wait file), and attach ends with that code. It does not
+guess. If the provider closes attach during the wait, attach exits 0 as in
+step 6 and leaves the file with its deadline.
+
+`agent-bus wake status --conversation C` shows the wait on the same machine
+and client profile; see the
+[slice-4a wake status](../slice-4a-contracts/surfaces.md#a-wait-on-an-unfinished-acknowledgement-d113).
+Nothing reports the wait to the bus (agent-bus#269).
 
 ## Local operations
 

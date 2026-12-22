@@ -94,6 +94,7 @@
         "handshake_timeout",
         "channel_answer_stale",
         "channel_answer_not_consumed",
+        "acknowledgement_unsettled",
         "workspace_unknown",
         "workspace_missing",
         "internal_error"

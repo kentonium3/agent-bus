@@ -83,6 +83,55 @@ class. Both CLI commands preserve server envelopes and use the existing CLI
 usage, credential, transport and uncertainty rules for a keyed write or unkeyed
 read.
 
+### A wait on an unfinished acknowledgement (D113)
+
+`agent-bus wake status --conversation C` gives one answer from local state,
+without sending anything to the bus. It applies only where the command would
+otherwise refuse with `credential_missing` because conversation `C` has no
+saved session on a configured client profile. A missing or unreadable client
+configuration keeps its own refusal. The wait itself is defined in the
+[slice-1 wake channel](../slice-1-contracts/surfaces.md#the-wake-channel-agent-bus-attach).
+
+The command reports a wait only if all of these hold:
+
+- the attach lock for `C` is held, and the wait file `attach/<C>.wait` exists
+  with `waiting` true;
+- the deadline in the file has not passed;
+- the acknowledgement record the file names is unfinished and has this
+  profile's bus origin;
+- this profile's bearer store has a pending join for the same conversation and
+  the same join intent. This excludes another profile that shares the state
+  directory.
+
+If any condition fails, there is no wait to report and the command refuses
+with `credential_missing` as before. A wait that has ended, has passed its
+deadline or has lost its `attach` process is never reported.
+
+The answer is the refusal `acknowledgement_unsettled` (exit 2, retry true, no
+HTTP status). `data` has exactly `conversation_ref`, `state` and `deadline`.
+`deadline` is the time `attach` stops waiting.
+
+| `state` | When | `next_step.command` |
+|---|---|---|
+| `saving` | A process holds the record's lock, or the lock has been seen free only once. | null |
+| `needs_action` | The record's lock was free on two checks of the same record at least 1 second apart. | `agent-bus governance acknowledge --attempt <ref>`, with the record's reference |
+
+`next_step.text` is the catalogue text in both states, because the catalogue
+has one text per code. When the lock looks free, the command checks it again 1
+second later and then repeats every condition above before it answers
+`needs_action`. If a session was saved meanwhile, it sends the normal request
+instead. Every other refusal of this command keeps `refusal_data`.
+
+A wait file or acknowledgement record that cannot be read is an error, never
+"no wait". A malformed wait file is `record_corrupt` with `data.role`
+`attach`. An unsafe `attach` directory or wait file is `unsafe_location` with
+the same role. A malformed acknowledgement record keeps the attempt journal's
+existing refusal.
+
+This answer exists only on the machine and client profile where `attach`
+runs. The bus, the lead and other sessions cannot see the wait, and this
+contract does not cover remote visibility (agent-bus#269).
+
 ## Wake self read and the status line
 
 `GET /v1/wake/self` serves a session its own presence and wake readiness for

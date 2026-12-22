@@ -49,6 +49,7 @@ const (
 	CodeHandshakeTimeout         Code = "handshake_timeout"
 	CodeChannelAnswerStale       Code = "channel_answer_stale"
 	CodeChannelAnswerNotConsumed Code = "channel_answer_not_consumed"
+	CodeAcknowledgementUnsettled Code = "acknowledgement_unsettled"
 
 	CodeWorkspaceUnknown     Code = "workspace_unknown"
 	CodeWorkspaceMissing     Code = "workspace_missing"
