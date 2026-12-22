@@ -32,7 +32,8 @@
       "notes": [
         "Contract text, schema value, freeze row D115. All checks pass; no vector changed.",
         "Round 1 findings fixed in 31b1037d (wording only). All checks pass.",
-        "Round 2: both clauses applied in 5ebb1e31, in Codex's words."
+        "Round 2: both clauses applied in 5ebb1e31, in Codex's words.",
+        "Approved by lead ruling m-5pgj6i1e53ruiid7gccd44reyk. Codex gpt-6.2-astra reviewed twice (both REJECT). The last two one-clause fixes, in Codex's words, were checked against its text by the orchestrator (Claude Opus 5.6). No third Codex round."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
