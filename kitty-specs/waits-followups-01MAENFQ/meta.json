@@ -1,0 +1,21 @@
+{
+  "create_return_branch": "feat/waits-followups",
+  "created_at": "2026-12-22T10:41:50.709579+00:00",
+  "flattened": false,
+  "friendly_name": "Declared waits follow-ups (#301)",
+  "mid8": "01MAENFQ",
+  "mission_base_sha": "063f615a618b3e69667843a3ed26d3a0df85b7cb",
+  "mission_branch": "kitty/mission-waits-followups-01MAENFQ",
+  "mission_id": "01MAENFQ1S3YQYF2NNDMXY0Y5R",
+  "mission_number": null,
+  "mission_slug": "waits-followups-01MAENFQ",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "The declared-waits mission left non-blocking review follow-ups in agent-bus#301. The lead's triage keeps two behaviour fixes (non-extending renewals, saved-declaration replay), two lean cleanups, two doc fixes, cheap vector coverage and known-limit doc lines, and defers items touching seat lifecycle code until mission B merges.",
+  "purpose_tldr": "Fix four small declared-wait defects, correct two doc lines, close cheap coverage gaps, and record known limits from the declared-waits reviews.",
+  "slug": "waits-followups-01MAENFQ",
+  "target_branch": "feat/waits-followups",
+  "topology": "single_branch",
+  "topology_settled": false,
+  "topology_source": "default"
+}
