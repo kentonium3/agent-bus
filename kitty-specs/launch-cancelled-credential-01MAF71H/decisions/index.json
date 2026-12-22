@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-22T15:48:59.361049Z",
+      "decision_id": "01MAF723V1GD83HMDF1F2GTCC3",
+      "final_answer": "Include the attach restart",
+      "input_key": "attach_restart_scope",
+      "mission_id": "01MAF71H3KYZFNK7FAMVKRG5PN",
+      "mission_slug": "launch-cancelled-credential-01MAF71H",
+      "opened_by": "cli",
+      "options": [
+        "Include the attach restart",
+        "Server refusal and command only",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Should #304 also make attach start a fresh join once when its first join is refused because of a cancelled credential and no join ID was saved, and confirm the Intent Summary?",
+      "rationale": null,
+      "resolved_at": "2026-12-22T15:50:13.164127Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.attach-restart",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAF71H3KYZFNK7FAMVKRG5PN",
+  "version": 1
+}
