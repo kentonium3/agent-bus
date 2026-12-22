@@ -209,14 +209,23 @@ func TestWaitReadyRefusesUncorrelatedEvidence(t *testing.T) {
 			if tc.lock {
 				holdWaitLock(t, bus)
 			}
+			// The second look at the manager shows that the first one didn't
+			// end the wait. It ends the test's wait too, so a slow probe
+			// can't use up the time. A probe slower than RootReady's own 2 s
+			// limit still leaves the PID and the lock unchecked.
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			looks := 0
 			m := testManager(t, "linux", func(context.Context, string, []string, []string) ([]byte, int, error) {
+				if looks++; looks == 2 {
+					cancel()
+				}
 				return []byte("ActiveState=active\nMainPID=" + tc.pid), 0, nil
 			})
-			deadline := time.Now().Add(750 * time.Millisecond)
-			got, err := WaitReady(context.Background(), m, testUnitName, bus, nil, deadline)
+			got, err := WaitReady(ctx, m, testUnitName, bus, nil, time.Now().Add(30*time.Second))
 			assertWaitRefusal(t, got, err, "start", Active)
-			if time.Now().Before(deadline) {
-				t.Fatal("active without matching readiness evidence should keep waiting")
+			if looks != 2 {
+				t.Fatalf("active without matching readiness evidence should keep waiting, but the manager was asked %d times", looks)
 			}
 			if !tc.lock {
 				holdWaitLock(t, bus)
