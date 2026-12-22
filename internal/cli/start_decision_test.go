@@ -52,8 +52,27 @@ func TestStartSeatModeDecision(t *testing.T) {
 		{"outstanding dispatch", seatView{State: "starting", Launch: launch}, "unknown", launcher.Absent, startDecision{startLeave, "evidence_unknown"}},
 		{"unknown process", seatView{State: "ready", Launch: launch, Session: "idle"}, "completed", launcher.Unknown, startDecision{startLeave, "evidence_unknown"}},
 	} {
-		if got := decideStart(row.view, row.dispatch, row.process); got != row.want {
+		if got := decideStart(row.view, row.dispatch, row.process, false); got != row.want {
 			t.Errorf("%s: decision = %+v, want %+v", row.name, got, row.want)
+		}
+	}
+	// Risk guarded (round 7): this is the decision autostart shares (its caller
+	// is WP08's, so the rows run here directly). An absent probe must not stop a
+	// bound session that is live or of unknown state; another boot still does.
+	stop, leave := startDecision{startStop, "completed_dispatch_absent"}, startDecision{startLeave, "evidence_unknown"}
+	for _, row := range []struct {
+		session  sessionState
+		bound    string
+		rebooted bool
+		want     startDecision
+	}{
+		{"working", "s-1", false, leave}, {"idle", "s-1", false, leave}, {"", "s-1", false, leave},
+		{"away", "s-1", false, stop}, {"gone", "s-1", false, stop}, {"", "", false, stop}, {neverJoined, "", false, stop},
+		{"working", "s-1", true, stop}, {"", "s-1", true, stop},
+	} {
+		view := seatView{State: "ready", Launch: launch, Session: row.session, Bound: row.bound}
+		if got := decideStart(view, "completed", launcher.Absent, row.rebooted); got != row.want {
+			t.Errorf("session %q, bound %q, rebooted %v: decision = %+v, want %+v", row.session, row.bound, row.rebooted, got, row.want)
 		}
 	}
 	t.Run("recorded", func(t *testing.T) {
@@ -275,7 +294,7 @@ func TestTerminalRecordedConversation(t *testing.T) {
 		t.Fatalf("dispatched = %+v, journal = %+v, %v", *dispatched, journal, err)
 	}
 	view := seatView{ID: "desk", Backend: "terminal", State: "ready", Launch: &seatLaunch{ID: seatBusLaunch}}
-	if _, process := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Alive {
+	if _, process, _ := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Alive {
 		t.Fatalf("same-boot probe = %s", process)
 	}
 	journal.BootID = "00000000-0000-0000-0000-000000000000"
@@ -289,26 +308,28 @@ func TestTerminalRecordedConversation(t *testing.T) {
 		return launcher.ChildResult{}
 	}
 	defer func() { invokeSeatChild = previous }()
-	if _, process := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Absent {
+	if _, process, rebooted := client.startEvidence(context.Background(), launcher.Child{}, view, "", ProvisioningTuple{}); process != launcher.Absent || !rebooted {
 		t.Fatalf("probe after a reboot = %s", process)
 	}
 }
 
 // Risk guarded (round 7): "absent" from the terminal probe is not proof while
-// the seat's session is live. A tmux socket file can vanish while tmux and the
-// provider run on, and an explicit stop ends even a current lease. So a start
-// stops nothing for a live session and sends the operator to the seat status.
-// Without a live session it still releases the dead launch and goes on.
+// the seat's session may be live. A tmux socket file can vanish while tmux and
+// the provider run on, and an explicit stop ends even a current lease. So a
+// start stops nothing for a bound session that is live, or whose state the
+// server does not serve, and sends the operator to the seat status. A session
+// known not to be live, or no bound session, still releases and goes on.
 func TestStartKeepsLiveSessionOnAbsentProbe(t *testing.T) {
-	for _, session := range []string{"working", "idle", "away"} {
+	const bound = "s-00000000000000000000000001"
+	// absentSeat is a terminal seat whose completed launch now probes absent.
+	absentSeat := func(t *testing.T, state string) (*seatBus, *[]launcher.ChildInput) {
 		bus := newSeatBus(t, "terminal")
 		dispatched := detachedChild(t)
 		bus.run("start", "--seat", "desk", "--new", "--json")
 		if len(*dispatched) != 1 {
 			t.Fatalf("the first start dispatched %d times", len(*dispatched))
 		}
-		bus.reserve("ready")
-		bus.view["session_state"], bus.view["bound_session"] = session, "s-00000000000000000000000001"
+		bus.reserve(state)
 		inner := invokeSeatChild
 		invokeSeatChild = func(child launcher.Child, ctx context.Context, mode string, input launcher.ChildInput) launcher.ChildResult {
 			if mode == "--probe" || mode == "--stop" { // The socket file is gone.
@@ -316,20 +337,73 @@ func TestStartKeepsLiveSessionOnAbsentProbe(t *testing.T) {
 			}
 			return inner(child, ctx, mode, input)
 		}
+		t.Cleanup(func() { invokeSeatChild = inner })
+		return bus, dispatched
+	}
+	refused := func(t *testing.T, bus *seatBus, dispatched *[]launcher.ChildInput, state string) {
+		t.Helper()
 		started := len(bus.starts)
 		exit, stdout := bus.run("start", "--seat", "desk", "--json")
-		invokeSeatChild = inner
-		if session == "away" { // The control: the round-3 release still happens, and the start goes on.
-			if len(bus.stops) != 1 || bus.stops[0]["process"] != "absent" || len(bus.starts) == started || bus.starts[started]["mode"] != "resume" {
-				t.Fatalf("%s: exit %d, stops %v, starts %d (was %d), dispatched %d, output %s", session, exit, bus.stops, len(bus.starts), started, len(*dispatched), stdout)
-			}
-			continue
-		}
-		if exit == 0 || len(bus.stops) != 0 || len(bus.starts) != started || len(*dispatched) != 1 || bus.view["reservation"] == nil || bus.view["state"] != "ready" ||
-			!strings.Contains(stdout, `"code":"could_not_check"`) || !strings.Contains(stdout, `"command":"agent-bus seat status --seat desk"`) {
-			t.Fatalf("%s: exit %d, stops %v, starts %d (was %d), dispatched %d, seat %v, output %s", session, exit, bus.stops, len(bus.starts), started, len(*dispatched), bus.view["state"], stdout)
+		if exit == 0 || len(bus.stops) != 0 || len(bus.starts) != started || len(*dispatched) != 1 || bus.view["reservation"] == nil || bus.view["state"] != state ||
+			!strings.Contains(stdout, `"code":"could_not_check"`) || !strings.Contains(stdout, `"command":"agent-bus session stop --seat desk --launch `+seatBusLaunch+` --epoch 2"`) ||
+			!strings.Contains(bus.stderr.String(), "is the provider still running") {
+			t.Fatalf("exit %d, stops %v, starts %d (was %d), dispatched %d, seat %v, output %s, stderr %s", exit, bus.stops, len(bus.starts), started, len(*dispatched), bus.view["state"], stdout, bus.stderr.String())
 		}
 	}
+	for _, session := range []string{"working", "idle"} {
+		t.Run(session, func(t *testing.T) {
+			bus, dispatched := absentSeat(t, "ready")
+			bus.view["session_state"], bus.view["bound_session"] = session, bound
+			refused(t, bus, dispatched, "ready")
+		})
+	}
+	// This lane's server serves no session state. That is not "not live".
+	t.Run("unknown", func(t *testing.T) {
+		bus, dispatched := absentSeat(t, "ready")
+		delete(bus.view, "session_state")
+		bus.view["bound_session"] = bound
+		refused(t, bus, dispatched, "ready")
+	})
+	// The controls: the round-3 release still happens, and the start goes on.
+	for name, mode := range map[string]string{"away": "resume", "unbound": "new"} {
+		t.Run(name, func(t *testing.T) {
+			bus, _ := absentSeat(t, "ready")
+			if name == "away" {
+				bus.view["session_state"], bus.view["bound_session"] = "away", bound
+			}
+			started := len(bus.starts)
+			exit, stdout := bus.run("start", "--seat", "desk", "--json")
+			if len(bus.stops) != 1 || bus.stops[0]["process"] != "absent" || len(bus.starts) == started || bus.starts[started]["mode"] != mode {
+				t.Fatalf("exit %d, stops %v, starts %v (were %d), output %s", exit, bus.stops, bus.starts, started, stdout)
+			}
+		})
+	}
+	// Another boot is proof whatever the session reads: a vanished socket file
+	// cannot change the boot id, so a real reboot still releases at once.
+	t.Run("rebooted", func(t *testing.T) {
+		const anotherBoot = "00000000-0000-0000-0000-000000000000"
+		if !launcher.Rebooted(anotherBoot) {
+			t.Skip("this system's boot id follows the wall clock")
+		}
+		for _, session := range []string{"working", ""} {
+			bus, _ := absentSeat(t, "ready")
+			bus.view["session_state"], bus.view["bound_session"] = session, bound
+			if session == "" {
+				delete(bus.view, "session_state")
+			}
+			client := NewClient(bus.fixture.local, nil)
+			journal, err := readDispatchJournal(filepath.Join(bus.fixture.local.stateDir, "launches", seatBusLaunch+".journal"), seatBusLaunch)
+			if err != nil {
+				t.Fatal(err)
+			}
+			journal.BootID = anotherBoot
+			seedLaunchJournal(t, client, journal)
+			bus.run("start", "--seat", "desk", "--json")
+			if len(bus.stops) != 1 || bus.stops[0]["process"] != "absent" || bus.view["reservation"] != nil && bus.view["state"] == "ready" {
+				t.Fatalf("session %q: stops %v, seat %v", session, bus.stops, bus.view["state"])
+			}
+		}
+	})
 }
 
 // Risk guarded (round 5, F8): a completed terminal journal must name its boot,

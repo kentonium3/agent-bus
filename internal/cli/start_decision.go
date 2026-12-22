@@ -37,7 +37,7 @@ type startDecision struct {
 // It reads the seat view and the local evidence for the current launch, and
 // nothing else. The seat view cannot say why a session retired, so a retired
 // session is resumed too, and refusedResume settles a resume it cannot take.
-func decideStart(view seatView, dispatch string, process launcher.Observation) startDecision {
+func decideStart(view seatView, dispatch string, process launcher.Observation, rebooted bool) startDecision {
 	switch {
 	case view.Hold:
 		return startDecision{startLeave, "held"}
@@ -46,6 +46,13 @@ func decideStart(view seatView, dispatch string, process launcher.Observation) s
 		case process == launcher.Alive:
 			return startDecision{startLeave, "process_alive"}
 		case process == launcher.Absent && dispatch == "completed":
+			// A probe can read absent while the provider runs (a tmux socket
+			// file can vanish), and the stop would end even a current lease. So
+			// a bound session that is live, or not known to be otherwise, is
+			// left alone unless another boot proves the provider gone.
+			if !rebooted && view.Bound != "" && (view.Session == "" || view.Session == "idle" || view.Session == "working") {
+				return startDecision{startLeave, "evidence_unknown"}
+			}
 			return startDecision{startStop, "completed_dispatch_absent"}
 		}
 		// Unknown evidence never releases a launch.
@@ -88,17 +95,18 @@ func pinMismatch(w writeCommand, view seatView) error {
 
 // startEvidence probes the current launch from its journal. A launch whose
 // dispatch still holds the lock reads as unknown.
-func (c *Client) startEvidence(ctx context.Context, child launcher.Child, view seatView, root string, bus ProvisioningTuple) (string, launcher.Observation) {
+func (c *Client) startEvidence(ctx context.Context, child launcher.Child, view seatView, root string, bus ProvisioningTuple) (dispatch string, process launcher.Observation, rebooted bool) {
 	if view.Launch == nil || view.State == "vacant" {
-		return "unknown", launcher.Unknown
+		return "unknown", launcher.Unknown, false
 	}
 	path, unlock, err := c.lockLaunchWithin(view.Launch.ID, time.Second)
 	if err != nil {
-		return "unknown", launcher.Unknown
+		return "unknown", launcher.Unknown, false
 	}
 	defer unlock()
 	journal, _ := readDispatchJournal(path, view.Launch.ID)
-	return observeLaunch(ctx, child, "--probe", view, journal, root, bus)
+	dispatch, process = observeLaunch(ctx, child, "--probe", view, journal, root, bus)
+	return dispatch, process, launcher.Rebooted(journal.BootID)
 }
 
 // planStart runs before any key, proof, attempt or reservation exists. It
@@ -144,9 +152,11 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 		// Hosted launches keep their own evidence path. An explicit mode on a
 		// detached seat keeps the server's frozen answer, built from its own probe.
 		explicit := w.Options["new"] != "" || w.Options["resume"] != ""
+		dispatch, process := "unknown", launcher.Unknown
 		if !view.hosted() && (!explicit || view.Backend == "attended") {
-			dispatch, process := c.startEvidence(ctx, child, view, w.Request.Root, bus)
-			decision = decideStart(view, dispatch, process)
+			var rebooted bool
+			dispatch, process, rebooted = c.startEvidence(ctx, child, view, w.Request.Root, bus)
+			decision = decideStart(view, dispatch, process, rebooted)
 		}
 		// An explicit mode is checked against the decision, never instead of it.
 		// A joined conversation refuses --new whatever the launch evidence says.
@@ -160,11 +170,6 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			}
 			return nil, alreadyRunning(view), nil
 		case "completed_dispatch_absent":
-			if view.Session == "idle" || view.Session == "working" {
-				// A live session outweighs an absent probe (a tmux socket file can
-				// vanish), and an explicit stop would end even a current lease.
-				return nil, Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).WithCommand("agent-bus seat status --seat " + seat)
-			}
 			stop := writeCommand{Request: Request{Operation: "session.stop", Root: w.Request.Root}, Stderr: w.Stderr,
 				Options: map[string]string{"seat": seat, "launch": view.Launch.ID, "epoch": strconv.Itoa(view.Epoch)}}
 			if reply, err := c.seatWrite(ctx, stop); err != nil || reply.Code != contract.CodeOK {
@@ -173,8 +178,13 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			released = true
 			continue // Reread the released seat and apply the table again.
 		case "evidence_unknown":
-			if view.Backend == "attended" && view.Launch != nil {
-				fmt.Fprintf(w.Stderr, "agent-bus: look at the terminal running %q on %s. If that terminal is gone, run the command below.\n", plain, view.Machine)
+			// An absent probe left alone for its session is the operator's call.
+			if absent := view.Launch != nil && process == launcher.Absent && dispatch == "completed"; absent || view.Backend == "attended" && view.Launch != nil {
+				if absent {
+					fmt.Fprintf(w.Stderr, "agent-bus: seat %s may still have a live session, so nothing was stopped. Check its terminal first: is the provider still running? If it has exited, run the command below, then start again. Once the session's lease ends, \"agent-bus seat status --seat %s\" releases the seat as well.\n", seat, seat)
+				} else {
+					fmt.Fprintf(w.Stderr, "agent-bus: look at the terminal running %q on %s. If that terminal is gone, run the command below.\n", plain, view.Machine)
+				}
 				return nil, Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).
 					WithCommand(fmt.Sprintf("agent-bus session stop --seat %s --launch %s --epoch %d", seat, view.Launch.ID, view.Epoch))
 			}
