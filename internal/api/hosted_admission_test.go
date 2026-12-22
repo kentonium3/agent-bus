@@ -20,6 +20,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -665,7 +666,7 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 				assertUnchanged("readiness report", before)
 			}
 
-			clock.at = clock.at.Add(61 * time.Second)
+			clock.at = clock.at.Add(61*time.Second + membership.AwayHold) // past the lease and the away hold (D109)
 			hostedCode(t, f.post("session/refresh", bearer, "expire", map[string]any{}), contract.CodeSessionExpired)
 			before := readState()
 			want := contract.CodeOK

@@ -52,10 +52,13 @@ var (
 		return contract.Refuse(contract.CodeRequestInvalid)
 	}}
 	commitmentIDShape = contract.PatternedString(`^cm-[0-9a-z]{26}$`)
-	alertShape        = object(contract.RequiredMember("rule", enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone",
-		core.RuleCommitmentQuiet, core.RuleCommitmentUnresponsive, core.RuleCommitmentAbandoned, core.RuleLeadAbsent)),
+	alertShape        = sessionAwayChecked(contract.RequiredMember("rule", enum("not_begun", "delivery_stalled", "handover_uncertain", "inactive", "assignee_gone",
+		core.RuleCommitmentQuiet, core.RuleCommitmentUnresponsive, core.RuleCommitmentAbandoned, core.RuleLeadAbsent, "session_away")),
 		optional("delivery", deliveryIDShape), contract.RequiredMember("request", nullable(messageIDShape)), contract.RequiredMember("episode", sequenceShape),
-		optional("commitment", commitmentIDShape), optional("project", slugShape), optional("owner_unreachable", boolShape))
+		optional("commitment", commitmentIDShape), optional("project", slugShape), optional("owner_unreachable", boolShape),
+		// session_away (D109): the session and its detail as captured at the lapse.
+		optional("session", sessionIDShape), optional("away", object(contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape),
+			contract.RequiredMember("seat", nullable(slugShape)), contract.RequiredMember("since", timeShape), contract.RequiredMember("held_until", timeShape))))
 	relationShape = &contract.Shape{Kind: contract.ObjectKind, Members: []contract.Member{
 		optional("request", messageIDShape), optional("commitment", commitmentIDShape)}, Check: checkRelation}
 	messageStoreShape = record(contract.RequiredMember("sequence", sequenceShape), contract.RequiredMember("conversation", messageConversationShape),
@@ -675,4 +678,21 @@ func (s *Service) publishDiscussion(c *op.Call, operation string, m core.NewMess
 		deliveries = append(deliveries, map[string]string{"id": d.ID, "recipient": d.Recipient})
 	}
 	return contract.Result{Code: contract.CodeOK, Data: data{"message": messageView(message), "deliveries": deliveries}}, nil
+}
+
+// sessionAwayChecked builds the alert event with the session_away branch of
+// events/alert.schema.json: that rule carries session and away with a null
+// request and no delivery, commitment, project or owner_unreachable; no other
+// rule carries session or away.
+func sessionAwayChecked(members ...contract.Member) *contract.Shape {
+	return &contract.Shape{Kind: contract.ObjectKind, Members: members, Check: func(o *contract.Object) *contract.Refusal {
+		rule, _ := o.Get("rule")
+		request, _ := o.Get("request")
+		other := o.Has("delivery") || o.Has("commitment") || o.Has("project") || o.Has("owner_unreachable")
+		if rule == "session_away" && o.Has("session") && o.Has("away") && request == nil && !other ||
+			rule != "session_away" && !o.Has("session") && !o.Has("away") {
+			return nil
+		}
+		return contract.Refuse(contract.CodeRequestInvalid)
+	}}
 }

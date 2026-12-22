@@ -59,6 +59,10 @@ requires reading them.
   Elsewhere the harness sends the wake channel's HTTP writes directly.
 - **A pinned format-2 binary**, built for the same platform and supplied as the
   secondary executable for historical-store vectors.
+- **A pinned format-4 binary** (commit `218db550`), built the same way and
+  selected with `secondary_executable: "format_4"`. It seeds a genuine
+  format-4 store for the 4 to 5 migration vectors and reopens the migration
+  snapshot in the rollback rehearsal (D109).
 - **A fresh bus root** per vector, configured by the `root` fixture. Nothing is
   shared between vectors.
 - **One temporary home per actor.** Actors are `operator`, `lead`, `worker`,
@@ -234,7 +238,8 @@ vector. `join_background` waits for a background group to finish.
 
 | Action | Arguments | Effect |
 |---|---|---|
-| `server_start` | none | Run `agent-bus controller run --root <root> --json` in the background as the operator and wait until `GET /v1/health/ready` answers `ok` (at most 10 s). |
+| `server_start` | optional `secondary_executable` (`format_4`) | Run `agent-bus controller run --root <root> --json` in the background as the operator and wait until `GET /v1/health/ready` answers `ok` (at most 10 s). With `secondary_executable`, the pinned format-4 binary runs as the server; it has no contract clock, so the vector runs on wall time until `server_stop`, and every heartbeat must be stopped before it starts. |
+| `migration_snapshot_restore` | none | The operator's rollback: with the server stopped, replace `store.db` with the single published migration snapshot database. |
 | `load_store_fixture` | `fixture`, `sha256` | Verify the named file in `vectors/fixtures/` against the supplied SHA-256 and copy it to the stopped test root as `store.db`. |
 | `server_stop` | none | Send SIGTERM to the server and wait for it to exit. |
 | `server_restart_after` | `seconds` | In the background: after that many seconds, stop the server and start it again at once. |
