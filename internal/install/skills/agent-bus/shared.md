@@ -62,7 +62,7 @@ The `channel` boundary after acknowledgement means enrolment is complete. Confir
 
 Check standing and the lease deadline with `session status`. Refresh while working, including between bus operations. Successful session-authenticated reads renew the lease. Refused reads do not. Set presence to `working` or `idle` when needed. Use `session leave` when deliberately departing.
 
-If your host sleeps or loses its network, the bus marks your session away and holds your claims; your next bus call continues the same session.
+If your host sleeps or loses its network, the bus marks your session away and holds your claims; while it is away, your next bus call continues the same session.
 
 If a call is refused with a `next_step.command`, run that command exactly. It resumes the same session or enrols you fresh, as the bus decides.
 

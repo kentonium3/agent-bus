@@ -459,3 +459,62 @@ func TestRetainedAwayNotesPublishBySinceThenSession(t *testing.T) {
 		t.Fatalf("published order %v, want %v", published, want)
 	}
 }
+
+// Risk (WP10 round 2, lead ruling m-oxnb97be7bnymzmg9wfr97hwbr): stall and
+// commitment alerts waiting for a lead reach it in random record-id order.
+// Every waiting alert is sorted once: request rules before commitments, then
+// rule, the alert's own time and subject id.
+func TestWaitingAlertsPublishInOneFixedOrder(t *testing.T) {
+	var published []string
+	publisher := &fakePublisher{
+		DeliveryStateFunc: func(*storage.Tx, string) (core.DeliveryState, error) {
+			return core.DeliveryState{Project: "example", Consumption: "stalled", Episode: 1}, nil
+		},
+		PublishAlertFunc: func(_ *storage.Tx, _, _ string, event core.AlertEvent, _ time.Time) (string, error) {
+			published = append(published, event.Delivery+event.Commitment)
+			return message, nil
+		},
+	}
+	store, service := managerStore(t, publisher, &fakeLeads{LiveLeadAtFunc: func(*storage.Tx, string, time.Time) (string, bool, error) {
+		return "", false, nil
+	}})
+	// Ids run opposite to the times, so key order is the reverse of the wanted
+	// order; in each family the last two share an instant.
+	const n = 4
+	var stalls, commitments []string
+	if err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(testTime)
+		for i := range n {
+			at := testTime.Add(time.Duration(min(i, n-2)) * time.Minute)
+			d, cm := fmt.Sprintf("d-%026d", n-i), fmt.Sprintf("cm-%026d", n-i)
+			stalls, commitments = append(stalls, d), append(commitments, cm)
+			if err := service.Stalled(tx, core.DeliveryRef{ID: d, Project: "example"}, core.RuleDeliveryStalled, at); err != nil {
+				return err
+			}
+			entered := contract.FormatTime(at)
+			r := commitmentRecord{commitmentFields: commitmentFields{Project: "example", Owner: commitmentOwner{Role: "reviewer"},
+				Statement: "Example statement.", Tracks: []string{}, CreatedBy: "operator", State: "active",
+				Ladder: commitmentLadder{Stage: "quiet", Episode: 1, ClockStart: entered, DueAt: &entered, EnteredAt: &entered,
+					LeadAlert: &leadAlert{Rule: core.RuleCommitmentQuiet}}}}
+			r.ID = cm
+			tx.Change(storage.Change{By: "rule", Name: core.RuleCommitmentQuiet})
+			if err := service.owned.In(tx).PutRecord(commitmentsFamily, []any{"example", cm}, r); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := append(stalls, commitments...)
+	want[n-2], want[n-1], want[2*n-2], want[2*n-1] = want[n-1], want[n-2], want[2*n-1], want[2*n-2] // equal times: the lower id first
+	if err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(testTime.Add(time.Hour))
+		return service.LeadArrived(tx, "example", "successor", tx.Now())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(published, want) {
+		t.Fatalf("published order %v, want %v", published, want)
+	}
+}

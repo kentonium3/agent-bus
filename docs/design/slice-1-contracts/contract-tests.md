@@ -170,7 +170,7 @@ File `vectors/lease-expiry.json`, surface `http`, setup `team`.
 | `lx-retired` | Stale-session expiry: away is listed, gone follows the hold, and retirement follows gone by the retirement window; history kept. | `ok`, `session_expired` | SEM-7, SM-session, D109 |
 | `lx-wake-stale` | Presence without fresh wake readiness is not eligible | `ok` | SEM-5, wake-health |
 | `lx-begin-before-expiry` | A begin just before lease expiry renews the lease (V-g) | `ok` | V-g, E9 |
-| `lx-expired-before-sweep` | With the sweep held, a passed lease is away at authorization and a passed hold is gone; the gone session cannot renew itself. Rehearsal, not CI; when run: expected red until WP04 and WP09 | `ok`, `session_expired` | SM-session, session_lease, XV-15, D109 |
+| `lx-expired-before-sweep` | With the sweep held, a passed lease is away at authorization and a passed hold is gone; the gone session cannot renew itself. Rehearsal only, pending `harness:rule_sweep_hold`. | `ok`, `session_expired` | SM-session, session_lease, XV-15, D109 |
 | `lx-lead-reads-renew` | A lead that only reads stays live: a read and a held long poll renew its lease (no heartbeat, no write) | `ok` | SM-session, session_lease, FR-01 |
 | `lx-restart-floor` | Restart defers the lease lapse; the floored lapse gives away with no stall alert, the stall follows at the end of the hold, and a refreshed lead stays live. | `ok`, `session_expired` | K-17, FR-005, session_lease, SM-session, D109 |
 | `lx-restart-floor-live` | Restart floors a lease that still has time left; the worker can refresh after its old deadline, and a session past the floor is away, then gone at the end of its hold. | `ok` | K-17, FR-005, session_lease, D109 |
@@ -412,7 +412,7 @@ File `vectors/store.json`, surface `store`, setup `team`.
 | `st-d` | V-d: the changed-content retry wrote nothing | `ok`, `retry_key_reused` | V-d, D |
 | `st-f` | V-f: the newer observation is kept; the older one is only a reservation | `ok` | V-f, E5 |
 | `st-g` | V-g: begin replaced the lease deadline entry | `ok` | V-g, E9 |
-| `st-request-expiry` | Request-time expiry applies every due transition in the request's transaction: away at the lease deadline, then gone at held_until with the held claim stalled. Rehearsal, not CI; when run: expected red until WP04 and WP09 | `ok`, `session_expired` | R-38, XV-15, session_lease, away_hold, D6, D109 |
+| `st-request-expiry` | Request-time expiry applies every due transition in the request's transaction: away at the lease deadline, then gone at held_until with the held claim stalled. Rehearsal only, pending `harness:rule_sweep_hold`. | `ok`, `session_expired` | R-38, XV-15, session_lease, away_hold, D6, D109 |
 
 ## Strict reopen of the store at server start
 
