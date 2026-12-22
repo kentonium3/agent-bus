@@ -2769,7 +2769,8 @@ saved before the read, and a join that expires while attach polls.
   attach adopts it as it does before a read, and waits on that one.
 
 In every case attach waits only while this profile holds the pending join of
-that intent. It checks this without writing anything.
+that intent, and that join replaces no earlier session. It checks this
+without writing anything.
 
 **While it waits.** Attach sends no bus request. It never sends or replays an
 acknowledgement, and it never uses another conversation's session or
@@ -2874,8 +2875,8 @@ holds no bearer, nonce or proof.
 - If one record finishes and another remains for the same intent, the file
   names the remaining record and keeps its deadline.
 - Attach deletes the file when no unfinished acknowledgement remains for its
-  intent. It flushes the journal folder first. If the flush fails, the file
-  stays, with `waiting` false and its deadline.
+  intent. It first confirms that the journal change is on disk. If that
+  fails, the file stays, with `waiting` false and its deadline.
 
 A record or wait file that is unsafe or cannot be read gets the existing
 local-state refusal (`unsafe_location` or `record_corrupt`, with `data.role`
