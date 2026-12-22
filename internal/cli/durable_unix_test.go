@@ -3,15 +3,140 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
+
+// failFlush makes the flush of dir fail while *armed is set.
+func failFlush(t *testing.T, dir string, armed *bool) {
+	t.Helper()
+	syncAttemptDirectory = func(path string) error {
+		if *armed && path == dir {
+			return errors.New("simulated sync failure")
+		}
+		return syncDirectory(path)
+	}
+	t.Cleanup(func() { syncAttemptDirectory = syncDirectory })
+}
+
+// Risk: a command stops after its credential reaches the store, the save was
+// never confirmed, and the recovery deletes the record on the strength of the
+// unchanged store. The record must stay until the config folder is flushed.
+func TestRecoveryFlushesUnchangedStore(t *testing.T) {
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	session := wpSessionView(wpSession, "idle")
+	join := []string{"session", "join", "--conversation", wpConversation, "--project", "project", "--role", "worker"}
+	for _, tc := range []struct {
+		name       string
+		args       []string
+		active     bool
+		status     int
+		replies    map[string][]byte
+		afterReply bool
+	}{
+		{name: "base renewal", args: []string{"identity", "renew"}, active: true, status: 200,
+			replies: map[string][]byte{"/v1/identity/renew": renewOK("base", wpBase)}},
+		{name: "session renewal", args: []string{"identity", "renew", "--conversation", wpConversation}, active: true, status: 200,
+			replies: map[string][]byte{"/v1/identity/renew": renewOK("session", "c-"+strings.Repeat("5", 26))}},
+		{name: "registration", args: []string{"identity", "register", "--provider", "example", "--model", "example"}, status: 201,
+			replies: map[string][]byte{"/v1/identity/register": wpOK("identity.register", map[string]any{
+				"agent": core.AgentView{ID: wpAgent, CapabilitiesDeclared: []string{}},
+				"base":  map[string]any{"id": wpBase, "audience": map[string]string{"origin": "example", "hat": "example"}},
+			})}},
+		{name: "joined session", args: join, status: 200,
+			replies: map[string][]byte{"/v1/session/join": wpOK("session.join", wpJoinResult("joined", scope, &session, nil))}},
+		// This recovery reads the unchanged store once before it sends, so the
+		// failure starts with the reply.
+		{name: "first-join acknowledgement", status: 200, afterReply: true,
+			args: []string{"governance", "acknowledge", "--conversation", wpConversation, "--intent", wpIntent, "--digest", "example"},
+			replies: map[string][]byte{
+				"/v1/session/join":           wpOK("session.join", wpJoinResult("awaiting_acknowledgement", scope, nil, nil)),
+				"/v1/governance/acknowledge": wpOK("governance.acknowledge", wpAckResult(session)),
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			failing, armed := false, false
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				armed = failing
+				return tc.status, tc.replies[r.URL.Path]
+			})
+			failFlush(t, f.local.configDir, &armed)
+			args := tc.args
+			switch tc.name {
+			case "registration":
+				path := filepath.Join(t.TempDir(), "registration")
+				if err := platform.WriteAtomic(path, []byte(strings.Repeat("R", 43)+"\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				args = append(args, "--registration-secret-file", path)
+			case "first-join acknowledgement":
+				wpSetBase(t, f.local, false)
+				if exit, _, _ := wpMain(t, "", join...); exit != 0 {
+					t.Fatalf("join returned exit %d", exit)
+				}
+			default:
+				wpSetBase(t, f.local, tc.active)
+			}
+			crashWP12At(t, "promoted", func() { wpMain(t, "", args...) })
+			a := wpSingleAttempt(t, f.local)
+			recoverAttempt := func() (int, []byte) {
+				t.Helper()
+				exit, raw, stderr := wpMain(t, "", args[0], args[1], "--attempt", a.Ref)
+				st, err := f.local.loadBearers()
+				if err != nil || st.Base == nil {
+					t.Fatal("the promoted credential left the store")
+				}
+				secrets := []string{st.Base.Bearer, sha256Hex([]byte(st.Base.Bearer))}
+				for _, s := range st.Sessions {
+					secrets = append(secrets, s.Bearer, sha256Hex([]byte(s.Bearer)))
+				}
+				wpAssertRedacted(t, raw, stderr, secrets...)
+				return exit, raw
+			}
+
+			failing, armed = true, !tc.afterReply
+			exit, raw := recoverAttempt()
+			if _, err := f.local.readAttempt(a.Ref); exit != 3 || !bytes.Contains(raw, []byte(`"code":"outcome_unknown"`)) || err != nil {
+				t.Fatalf("recovery accepted the stored credential without a flush: exit %d, record error %v", exit, err)
+			}
+
+			failing, armed = false, false
+			exit, _ = recoverAttempt()
+			if _, err := os.Stat(f.local.attemptFile(a.Ref)); exit != 0 || !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("recovery after a working flush returned exit %d, record error %v", exit, err)
+			}
+		})
+	}
+}
+
+// Risk: installing the same operator credential again reports success for a
+// store whose last save was never confirmed.
+func TestInstallOperatorFlushesUnchangedStore(t *testing.T) {
+	l := localFixture(t)
+	tuple := ProvisioningTuple{"https://bus.example.test", "example", strings.Repeat("9", 64)}
+	if _, err := l.InstallOperator(tuple, "example-operator"); err != nil {
+		t.Fatal(err)
+	}
+	armed := true
+	failFlush(t, l.configDir, &armed)
+	if _, err := l.InstallOperator(tuple, "example-operator"); err == nil {
+		t.Error("the second install reported success without a flush")
+	}
+	armed = false
+	if changed, err := l.InstallOperator(tuple, "example-operator"); changed || err != nil {
+		t.Fatalf("install after a working flush = %t, %v", changed, err)
+	}
+}
 
 func TestAttemptDirectoriesSyncNewEntries(t *testing.T) {
 	root := t.TempDir()
