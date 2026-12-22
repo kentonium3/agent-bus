@@ -8874,7 +8874,56 @@
             "args": {
               "seconds": 8
             }
+          },
+          "note": "The worker lapses and is away; the lead and reviewer still beat."
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
           }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.gone",
+              "offset_seconds": 259200
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.gone"
+          },
+          "note": "D109: 72 hours on, the worker is past held_until and gone, so its delivery is stalled and can be reconciled. The lead, whose beat stopped 8 s later, is still away and returns in place with its next call."
         },
         {
           "http": {

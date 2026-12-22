@@ -33,7 +33,9 @@ func TestConfirmRemoveBindsPrintedPreview(t *testing.T) {
 }
 
 func TestRemoveVerificationTLS(t *testing.T) {
-	for _, state := range []string{"retired", "idle", "failed", "unauthenticated", "approval_stale"} {
+	// Risk (K-8): removing a rule-retired session is an effect, so a readback
+	// of retired with cause rule does not prove the removal applied.
+	for _, state := range []string{"retired", "retired_by_rule", "idle", "failed", "unauthenticated", "approval_stale"} {
 		t.Run(state, func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			var mu sync.Mutex
@@ -102,7 +104,11 @@ func TestRemoveVerificationTLS(t *testing.T) {
 					case "failed":
 						w.WriteHeader(http.StatusInternalServerError)
 					default:
-						w.Write(wpOK("session.status", map[string]any{"sessions": []core.SessionView{wpSessionView(wpSession, state)}}))
+						view := wpSessionView(wpSession, state)
+						if cause, retired := map[string]string{"retired": "deliberate", "retired_by_rule": "rule"}[state]; retired {
+							view.State, view.Retirement = "retired", &core.SessionRetirement{Cause: cause, At: "example"}
+						}
+						w.Write(wpOK("session.status", map[string]any{"sessions": []core.SessionView{view}}))
 					}
 				default:
 					t.Error("unexpected server request")

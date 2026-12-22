@@ -78,13 +78,14 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 	if r.departed() && !supersede {
 		return s.departureResult(c.Tx, &r, contract.CodeUnchanged, []contract.Effect{})
 	}
-	preview := []contract.Effect{{Kind: "session_record", Target: r.ID, Result: "will_apply"}}
+	// A rule-retired session holds no claim, and its removal has the three
+	// ordinary effects. Only revocation reports the single record.
+	preview := departureEffects(r.ID, "will_apply", "will_keep")
 	if !supersede {
 		claims, err := s.deps.Holds.HeldClaims(c.Tx, r.ID)
 		if err != nil {
 			return contract.Result{}, err
 		}
-		preview = departureEffects(r.ID, "will_apply", "will_keep")
 		for _, claim := range claims {
 			preview = append(preview, contract.Effect{Kind: "work_claim", Target: claim.DeliveryID, Result: "will_apply"})
 		}
@@ -108,7 +109,8 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 	}
 	var effects []contract.Effect
 	if supersede {
-		effects, err = s.supersedeRule(c.Tx, &r)
+		_, err = s.supersedeRule(c.Tx, &r)
+		effects = departureEffects(r.ID, "applied", "kept")
 	} else {
 		effects, err = s.depart(c.Tx, &r, "retired", c.Now)
 	}

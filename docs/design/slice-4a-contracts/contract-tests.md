@@ -49,7 +49,7 @@ File `vectors/lease-away.json`, surface `http`, default setup `team`. These two 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
 | `lx-away-return-pure-read` | The pure wake self read returns an away session in place: same session, incarnation and credential (risk: a pure read cannot resume). | `ok` | status-line, SM-session, D109 |
-| `lx-away-overdue-pure-read` | A pure read that meets an overdue stored-live row applies every due transition first, each at its own time (risk: an overdue live row is misjudged, or retirement is dated from the request). Expected red until WP08 (resume answer) and WP09 (command). | `ok`, `session_expired` | status-line, SM-session, D109 |
+| `lx-away-overdue-pure-read` | A pure read that meets an overdue stored-live row applies every due transition first, each at its own time (risk: an overdue live row is misjudged, or retirement is dated from the request). Expected red until WP09 (command). | `ok`, `session_expired` | status-line, SM-session, D109 |
 
 ## Wake commands and CLI transport
 

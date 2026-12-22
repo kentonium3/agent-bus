@@ -170,7 +170,10 @@ func TestRemovalEndsHoldAndSupersedesRuleRetirement(t *testing.T) {
 		mustUpdate(t, store, now, func(tx *storage.Tx) error {
 			return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleRetirement, Subject: ruled})
 		})
+		// Revocation reports one record for a rule-retired session; a removal
+		// reports the three ordinary removal effects (WP02 review, A3).
 		superseded := []contract.Effect{{Kind: "session_record", Target: ruled, Result: "applied"}}
+		removed := departureEffects(ruled, "applied", "kept")
 		mustUpdate(t, store, now, func(tx *storage.Tx) error {
 			if revoke {
 				effects, err := s.RetireAgentSessions(tx, exampleID('a', 1), now)
@@ -185,7 +188,7 @@ func TestRemovalEndsHoldAndSupersedesRuleRetirement(t *testing.T) {
 					return err
 				}
 				data := preview.Data.(map[string]any)
-				if id == ruled && !slices.Equal(data["effects"].([]contract.Effect), []contract.Effect{{Kind: "session_record", Target: ruled, Result: "will_apply"}}) {
+				if id == ruled && !slices.Equal(data["effects"].([]contract.Effect), departureEffects(ruled, "will_apply", "will_keep")) {
 					t.Fatalf("preview of a rule-retired session = %#v", data)
 				}
 				for _, code := range []contract.Code{contract.CodeOK, contract.CodeUnchanged} {
@@ -196,7 +199,7 @@ func TestRemovalEndsHoldAndSupersedesRuleRetirement(t *testing.T) {
 					got := result.Data.(map[string]any)
 					// The readback shows the cause to the authorized reader.
 					if view := got["session"].(core.SessionView); view.Retirement == nil || view.Retirement.Cause != "deliberate" || view.Away != nil ||
-						id == ruled && code == contract.CodeOK && !slices.Equal(got["effects"].([]contract.Effect), superseded) {
+						id == ruled && code == contract.CodeOK && !slices.Equal(got["effects"].([]contract.Effect), removed) {
 						t.Fatalf("removal readback of %s = %#v", id, got)
 					}
 				}

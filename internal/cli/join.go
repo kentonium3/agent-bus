@@ -348,7 +348,38 @@ func (c *Client) Acknowledge(
 	return c.executeWrite(ctx, w)
 }
 
-type statusSession struct{ ID, State string }
+type statusSession struct {
+	ID, State  string
+	Retirement *struct{ Cause string }
+}
+
+// sessionRetired reports the bus's tagged refusal of a session that cannot
+// resume: not_member with reason session_retired (A-6). Its next step is the
+// enrol command, so it is never treated as a stale join.
+func sessionRetired(code contract.Code, data json.RawMessage) bool {
+	var tagged struct{ Reason string }
+	return code == contract.CodeNotMember && json.Unmarshal(data, &tagged) == nil && tagged.Reason == "session_retired"
+}
+
+// savedSession reports whether the default profile holds a session for the
+// conversation. A join from one is a continuity join: the bus takes project,
+// role and workspace from the session, so the printed join command works from
+// any directory.
+func savedSession(conversation []string) bool {
+	if len(conversation) == 0 {
+		return false
+	}
+	local, err := DefaultLocal()
+	if err != nil {
+		return false
+	}
+	st, err := local.loadBearers()
+	if err != nil {
+		return false
+	}
+	_, saved := st.sessionFor(conversation[0])
+	return saved
+}
 
 func probeSession(
 	ctx context.Context,
@@ -377,6 +408,13 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 		return run.transmit(ctx, run.bearer)
 	}
 	reply, sent := run.transmit(ctx, run.bearer)
+	if sessionRetired(reply.Code, reply.Data) {
+		// Before every join fallback: the reply goes back unchanged, nothing is
+		// sent again with the base bearer, and only the entry that sent the
+		// request is cleared, so a newer binding survives a delayed reply.
+		_ = run.client.local.dropSession(run.store.tuple(), run.session)
+		return reply, sent
+	}
 	if run.continuity {
 		return run.verifiedRotation(run.verifyAttachIntent(ctx, reply)), sent
 	}

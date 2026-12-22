@@ -1153,10 +1153,10 @@
           "harness": {
             "action": "relay_assert",
             "args": {
-              "requests": 3
+              "requests": 1
             }
           },
-          "note": "The CLI made the original join, the departure probe and one base-bearer retry."
+          "note": "The refused replay removed the stored entry (D109), so the join is one base-bearer request: no session-bearer attempt and no departure probe."
         },
         {
           "cli": {

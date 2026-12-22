@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -38,22 +39,52 @@ func joinPolicy(json.RawMessage, op.Principal) op.Policy {
 	return op.Policy{Header: op.HeaderRequired, Key: op.KeyFromHeader, Renew: op.RenewNever}
 }
 
-func (s *Service) boundJoinBody(c *op.Call) (joinBody, error) {
+// boundJoinBody decodes a join. A session bearer is the continuity proof for
+// its own session only: the join must name that session's conversation, and
+// the resume decision, taken again here at redemption, must let the session
+// come back. The session is returned as it stands at now. An omitted project
+// and role are taken from it; a launch join keeps its own scope rule.
+func (s *Service) boundJoinBody(c *op.Call) (joinBody, sessionRecord, error) {
 	var body joinBody
-	if err := json.Unmarshal(c.Body, &body); err != nil {
-		return body, err
+	var none sessionRecord
+	if err := json.Unmarshal(c.Body, &body); err != nil || c.Principal.Kind != op.Session {
+		return body, none, err
 	}
-	if c.Principal.Kind == op.Session {
-		r, ok, err := s.loadSession(c.Tx, c.Principal.SessionID)
-		if err != nil {
-			return body, err
+	r, ok, err := s.loadSession(c.Tx, c.Principal.SessionID)
+	if err != nil {
+		return body, none, err
+	}
+	if !ok || r.Agent != c.Principal.AgentID || r.ConversationRef != body.ConversationRef {
+		return body, none, contract.Refuse(contract.CodeStateConflict)
+	}
+	if c.Tx.Writable() {
+		_, err = s.advance(c.Tx, &r, c.Now)
+	} else {
+		_, err = s.effective(c.Tx, &r, c.Now)
+	}
+	if err != nil {
+		return body, none, err
+	}
+	if r.live() {
+		return body, none, contract.Refuse(contract.CodeStateConflict)
+	}
+	if refusal, err := s.resumeDecision(c.Tx, r, c.Now); err != nil {
+		return body, none, err
+	} else if refusal != nil {
+		return body, none, refusal
+	}
+	if body.LaunchID == "" {
+		if body.Project == "" {
+			body.Project = r.Project
 		}
-		if !ok || r.State != "gone" || r.Agent != c.Principal.AgentID ||
-			r.ConversationRef != body.ConversationRef || body.LaunchID == "" && (r.Project != body.Project || r.Role != body.Role) {
-			return body, contract.Refuse(contract.CodeStateConflict)
+		if body.Role == "" {
+			body.Role = r.Role
+		}
+		if r.Project != body.Project || r.Role != body.Role {
+			return body, none, contract.Refuse(contract.CodeStateConflict)
 		}
 	}
-	return body, nil
+	return body, r, nil
 }
 
 func (s *Service) joinRetryScope(c *op.Call) ([]any, error) {
@@ -63,7 +94,7 @@ func (s *Service) joinRetryScope(c *op.Call) ([]any, error) {
 		}
 		return []any{"session", c.Principal.SessionID}, nil
 	}
-	body, err := s.boundJoinBody(c)
+	body, _, err := s.boundJoinBody(c)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +162,7 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 	if IsLaunchChannelConfirmation(c.Body) {
 		return s.confirmLaunchChannel(c)
 	}
-	body, err := s.boundJoinBody(c)
+	body, session, err := s.boundJoinBody(c)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -190,15 +221,13 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 		}
 	}
 	scope := core.IntentScope{Project: body.Project, Role: body.Role}
-	gone, err := s.joinSession(c.Tx, agent, body.ConversationRef, scope)
-	if err != nil {
+	// Conversation ownership spans every project and role (D109).
+	if err := s.conversationHeld(c.Tx, agent, body.ConversationRef, session.ID, scope, c.Now); err != nil {
 		return contract.Result{}, err
 	}
-	if gone.ID != "" {
-		if c.Principal.Kind != op.Session || c.Principal.SessionID != gone.ID {
-			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
-		}
-		return s.rejoin(c, body, &gone, intents)
+	if session.ID != "" {
+		// Continuity: the candidate is the authenticated session itself.
+		return s.rejoin(c, body, &session, intents)
 	}
 	if answer.State == intentOffered {
 		return s.answerOffer(c, answer, body)
@@ -269,31 +298,6 @@ func checkMenuAnswer(intents []intentRecord, body joinBody) error {
 		return choiceConflict(newestIntent(intents))
 	}
 	return contract.Refuse(contract.CodeNotFound)
-}
-
-func (s *Service) joinSession(tx *storage.Tx, agent, conversation string, scope core.IntentScope) (sessionRecord, error) {
-	var gone sessionRecord
-	err := s.owned.In(tx).Scan("session_by_conversation", []any{agent, conversation}, func(_ []any, raw []byte) error {
-		var index sessionByConversationRecord
-		if err := json.Unmarshal(raw, &index); err != nil {
-			return err
-		}
-		r, ok, err := s.loadSession(tx, index.Target)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return fmt.Errorf("conversation index target %q missing", index.Target)
-		}
-		if r.live() {
-			return contract.Refuse(contract.CodeStateConflict).WithCommand(fmt.Sprintf(leaveCommand, conversation))
-		}
-		if r.State == "gone" && r.Project == scope.Project && r.Role == scope.Role {
-			gone = r
-		}
-		return nil
-	})
-	return gone, err
 }
 
 func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (contract.Result, error) {
@@ -464,9 +468,15 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 			return contract.Result{}, err
 		}
 	}
-	retirement, err := retirementDeadline(session)
-	if err != nil {
-		return contract.Result{}, err
+	// A continuity join takes an away session before its hold ends, a gone one,
+	// or one the rule retired that may still resume (resumeDecision).
+	away, gone := session.State == "away", session.State == "gone"
+	var retirement time.Time
+	if gone {
+		var err error
+		if retirement, err = retirementDeadline(session); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	r, err := s.newIntent(c, body)
 	if err != nil {
@@ -566,17 +576,34 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 	if _, err := s.deps.Credentials.ReplaceSession(c.Tx, c.Principal.CredentialID, body.BearerSHA256); err != nil {
 		return contract.Result{}, err
 	}
-	session.State, session.Presence = "idle", "idle"
+	// Every continuity join rotates the credential and bumps the incarnation,
+	// from away too (A-4).
 	session.Incarnation++
-	session.RetireDeadline = nil
-	if err := s.replaceDeadline(c.Tx, core.RuleRetirement, session.ID, &retirement, nil); err != nil {
-		return contract.Result{}, err
-	}
-	if err := s.startSessionLease(c, session); err != nil {
-		return contract.Result{}, err
-	}
-	if err := s.noteAssignee(c.Tx, session.ID, c.Now, true); err != nil {
-		return contract.Result{}, err
+	if away {
+		// The in-place return's effects, then nothing the gone path repeats.
+		if err := s.comeBack(c.Tx, session, c.Now); err != nil {
+			return contract.Result{}, err
+		}
+	} else {
+		session.State, session.Presence = "idle", "idle"
+		session.RetireDeadline, session.Retirement = nil, nil
+		if gone {
+			if err := s.replaceDeadline(c.Tx, core.RuleRetirement, session.ID, &retirement, nil); err != nil {
+				return contract.Result{}, err
+			}
+		}
+		if err := s.startSessionLease(c, session); err != nil {
+			return contract.Result{}, err
+		}
+		if !gone {
+			// Rule retirement released the conversation; the resume re-takes it.
+			if err := s.putSessionByConversation(c.Tx, session.Agent, session.ConversationRef, session.ID); err != nil {
+				return contract.Result{}, err
+			}
+		}
+		if err := s.noteAssignee(c.Tx, session.ID, c.Now, true); err != nil {
+			return contract.Result{}, err
+		}
 	}
 	if approvalID != "" {
 		if err := s.deps.Policies.ConsumeApproval(c.Tx, approvalID); err != nil {
@@ -599,7 +626,12 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 			return contract.Result{}, err
 		}
 	}
-	view, err := s.arrived(c, session)
+	var view core.SessionView
+	if away {
+		view, err = s.sessionView(c.Tx, session) // comeBack ran the arrival
+	} else {
+		view, err = s.arrived(c, session)
+	}
 	if err != nil {
 		return contract.Result{}, err
 	}

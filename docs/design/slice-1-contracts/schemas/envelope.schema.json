@@ -2286,6 +2286,41 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "fresh_conversation"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "const": "not_member"
+          },
+          "data": {
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "const": "session_retired"
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "$defs": {

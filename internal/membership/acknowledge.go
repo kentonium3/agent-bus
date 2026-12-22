@@ -302,19 +302,25 @@ func acknowledgementWarnings(_ json.RawMessage, data any) []contract.Code {
 	return nil
 }
 
-// Continuity still requires the gone session's bearer on session.join. The
-// base bearer can accept the presented policy without rotating credentials.
+// Continuity still requires the session's own bearer on session.join. The
+// base bearer can accept the presented policy without rotating credentials,
+// for a session the join itself would take back: the resume decision judges
+// it, never a state test of its own.
 func (s *Service) acknowledgeContinuity(c *op.Call, intent intentRecord, session sessionRecord, digest string) (contract.Result, error) {
-	if session.State != "gone" || session.Agent != c.Principal.AgentID ||
+	if session.Agent != c.Principal.AgentID ||
 		session.ConversationRef != intent.ConversationRef || session.Project != intent.Scope.Project || session.Role != intent.Scope.Role {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 	}
-	deadline, err := retirementDeadline(&session)
-	if err != nil {
+	if _, err := s.advance(c.Tx, &session, c.Now); err != nil {
 		return contract.Result{}, err
 	}
-	if !deadline.After(c.Now) {
+	if session.live() {
 		return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
+	}
+	if refusal, err := s.resumeDecision(c.Tx, session, c.Now); err != nil {
+		return contract.Result{}, err
+	} else if refusal != nil {
+		return contract.Result{}, refusal
 	}
 	if intent.Workspace != nil && intent.Workspace.Reference != "" {
 		if intent.Principal.Base != c.Principal.CredentialID {

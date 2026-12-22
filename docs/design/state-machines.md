@@ -780,9 +780,9 @@ defaults below are the slice's.
 | Rule | Default | Applied by | Effect |
 |---|---|---|---|
 | Session lease | 90 seconds; renewed by authenticated activity, reads included (WP18 FR-01), and by the wake channel's heartbeat every 30 seconds | `membership` | `idle` or `working` to `away` |
-| Away hold | 72 hours from the lapse; an admin setting, not governance data | `membership` | `away` to `gone` at `held_until`, with the effects `gone` has always had |
+| Away hold | 72 hours from the lapse; a constant, which agent-bus#296 makes an admin setting; not governance data | `membership` | `away` to `gone` at `held_until`, with the effects `gone` has always had |
 | Stale-session retirement | 7 days `gone`, counted from `held_until` after a lapse | `membership` | `gone` to `retired`; history and work kept |
-| Resume window | 7 days from the rule retirement, inclusive; an admin setting, not governance data | `membership` | A rule-retired session resumes through `session join`; past it, the session enrols fresh |
+| Resume window | 7 days from the rule retirement, inclusive; a constant, which agent-bus#296 makes an admin setting; not governance data | `membership` | A rule-retired session resumes through `session join`; past it, the session enrols fresh |
 | Observation freshness (component health, wake readiness, dispatcher health) | Three missed stated intervals | `status` | The fact reads as stale, then `unknown`; a departed process is never shown idle. The same rule as the session lease |
 | Handover lease | 5 minutes | `messaging` | `handing` to `handover_uncertain` (H3) |
 | Work claim | While the holder's session lease is live or the holder is `away` before `held_until` | `messaging` | `leased` to `stalled` (D6) |

@@ -180,6 +180,73 @@ func TestStaleJoinKeepsChangedEntry(t *testing.T) {
 	}
 }
 
+// Risk (R-17 fix 5, A-6): the join fallback swallows the bus's deliberate
+// session_retired refusal and silently enrols a fresh identity with the base
+// bearer, or a delayed refusal clears a newer binding. The refusal is handled
+// before the stale-entry rule: one request, the reply unchanged, and only the
+// exact entry that sent it is cleared. A direct join and the wake heartbeat
+// (session refresh) both take this path.
+func TestSessionRetiredRefusalClearsOnlyItsBinding(t *testing.T) {
+	const enrol = "agent-bus enroll advance --conversation " + wpConversation + " --project project --role worker"
+	for _, c := range []struct {
+		name, operation string
+		args            []string
+		changed         bool
+	}{
+		{"direct join", "session.join", []string{"session", "join", "--conversation", wpConversation}, false},
+		{"heartbeat", "session.refresh", []string{"session", "refresh", "--conversation", wpConversation}, false},
+		{"newer binding", "session.join", []string{"session", "join", "--conversation", wpConversation}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var local *Local
+			requests := 0
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				requests++
+				if r.Header.Get("Authorization") != "Bearer example-session" {
+					t.Error("the refused request was sent again with another bearer")
+				}
+				// The printed join command works from any directory: with a saved
+				// session the workspace is omitted and taken from the session.
+				if _, sent := wpBody(t, r)["workspace_ref"]; sent {
+					t.Error("a join from a saved session sent workspace_ref")
+				}
+				if c.changed {
+					if err := local.mutateBearers(func(st *bearerStore) (bool, error) {
+						st.Sessions[0].Bearer = "example-new"
+						return true, nil
+					}); err != nil {
+						t.Error(err)
+					}
+				}
+				return 403, contract.RefusalEnvelope(c.operation, contract.Refuse(contract.CodeNotMember).
+					WithData(map[string]any{"reason": "session_retired"}).WithCommand(enrol))
+			})
+			local = f.local
+			wpSetBase(t, local, true)
+			exit, raw, _ := wpMain(t, "", c.args...)
+			var reply struct {
+				Code     string
+				Data     struct{ Reason string }
+				NextStep struct{ Command string } `json:"next_step"`
+			}
+			if err := json.Unmarshal(raw, &reply); err != nil || exit != 2 || requests != 1 || reply.Code != "not_member" ||
+				reply.Data.Reason != "session_retired" || reply.NextStep.Command != enrol {
+				t.Fatalf("exit %d after %d requests: %s (%v)", exit, requests, raw, err)
+			}
+			st, err := local.loadBearers()
+			if err != nil || st.Base == nil {
+				t.Fatalf("store: base %v, %v", st.Base, err)
+			}
+			if c.changed && (len(st.Sessions) != 1 || st.Sessions[0].Bearer != "example-new") {
+				t.Fatal("a delayed refusal cleared the newer binding")
+			}
+			if !c.changed && len(st.Sessions) != 0 {
+				t.Fatal("the binding that received session_retired was kept")
+			}
+		})
+	}
+}
+
 func TestJoinN6TLS(t *testing.T) {
 	for _, tc := range []struct {
 		name, state     string

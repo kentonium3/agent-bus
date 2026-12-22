@@ -191,6 +191,14 @@ func (s *Service) HashTaken(tx *storage.Tx, hash string) (bool, error) {
 	return key.ID != "", err
 }
 
+// BaseRevoked reports whether the agent's base credential is revoked. A
+// session credential is not revoked with it and still resolves, so membership
+// asks before it lets a retired session resume (D109).
+func (s *Service) BaseRevoked(tx *storage.Tx, agent string) (bool, error) {
+	entry, err := s.findCredential(tx, func(entry credential) bool { return entry.Kind == "base" && entry.Subject == agent })
+	return entry.ID != "" && entry.RevokedAt != nil, err
+}
+
 func (s *Service) CreateSession(tx *storage.Tx, hash, agent, sessionID string) (string, error) {
 	entry, err := s.newSessionCredential(tx, hash, agent+"/"+sessionID)
 	if err != nil {

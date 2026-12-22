@@ -294,7 +294,10 @@ func TestJoinCommitsDueRetirementBeforeDecoding(t *testing.T) {
 	key := seedAuthFailure(t, store, app.Identity, req, op.Base|op.Session, now)
 	before := generation(t, store)
 	w := respond(h, req)
-	assertRefusal(t, w, "session.join", forbidden("base"))
+	// The fixture publishes no policy, so the session the rule just
+	// retired has no slot to resume into: the tagged refusal, unchanged (D109).
+	assertRefusal(t, w, "session.join", contract.Refuse(contract.CodeNotMember).WithData(map[string]any{"reason": "session_retired"}).
+		WithCommand("agent-bus enroll advance --conversation own-conversation --project example-project --role lead"))
 	if err := store.View(func(tx *storage.Tx) error {
 		state, _, err := app.Membership.State(tx, p.SessionID)
 		if err == nil && (state != "retired" || tx.Generation() != before+1) {

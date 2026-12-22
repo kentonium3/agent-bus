@@ -1079,8 +1079,9 @@ obligations.
 `away`, not `gone`. It is neither live nor departed: it keeps its role's
 slot, its conversation, its seat and every claim it holds `leased`, and the
 roster excludes it. Its views carry `away: {since, held_until}`. `since` is
-the lease deadline that lapsed. `held_until` is `since` plus the away hold, an
-admin setting of 72 hours that no flag, policy member or tool changes.
+the lease deadline that lapsed. `held_until` is `since` plus the away hold, a
+constant of 72 hours, which agent-bus#296 makes an admin setting. No flag,
+policy member or tool changes it.
 `held_until` is derived and never stored. The bus decides away, the hold's
 end and the way back; a client only runs the command a reply gives it.
 
@@ -1116,8 +1117,8 @@ end and the way back; a client only runs the command a reply gives it.
 `retire_deadline` that passed, and `deliberate` for `session.remove`,
 revocation and restore. A rule-retired session resumes through
 `agent-bus session join --conversation <C>` with its own bearer when all of
-these hold: the request time is at most `at` plus the resume window (an admin
-setting of 7 days, inclusive); its role's slot is free; and its conversation
+these hold: the request time is at most `at` plus the resume window (a
+constant of 7 days, inclusive, which agent-bus#296 makes an admin setting); its role's slot is free; and its conversation
 is held by no other session of the same agent in any project or role. The
 resume is a continuity join: the same session id, a rotated credential, an
 incremented `incarnation`, `retirement` cleared, and the result carries the
