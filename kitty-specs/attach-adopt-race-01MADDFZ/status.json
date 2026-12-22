@@ -102,7 +102,8 @@
       "notes": [
         "Implemented by claude-fable-5-2 in a2496b03. Orchestrator reran the full suite. wake-status-ack-record-corrupt passes; the other two wait vectors need WP04.",
         "Round 1 findings fixed in af537f56 by claude-fable-5-2 (pending-join half of finding 3 declined). Orchestrator reran the full suite.",
-        "Round 2 fixes in f72e8e23 by claude-fable-5-2. Orchestrator ran the new tests against af537f56 (they fail: needs_action given too early) and against f72e8e23 (pass), and reran the full suite."
+        "Round 2 fixes in f72e8e23 by claude-fable-5-2. Orchestrator ran the new tests against af537f56 (they fail: needs_action given too early) and against f72e8e23 (pass), and reran the full suite.",
+        "Clean-second-pass rule in d31e3728 and the lead's saving-command ruling in 160d2c5c, both by claude-fable-5-2. Orchestrator ran the new tests against f72e8e23 and reran the full suite and validators."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
