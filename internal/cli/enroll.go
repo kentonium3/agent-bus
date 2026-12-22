@@ -295,6 +295,10 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 				data.Next = nil
 			}
 			if scope != nil && !changed && !menuSent {
+				// The menu may fill in a project the run did not name (D107).
+				if _, err := c.local.NamedRoleConflict(conversation, *scope); err != nil {
+					return contract.Result{}, err
+				}
 				if requested.Role == "" {
 					// The default is named (D107): saved before the join is
 					// sent, so every command handed for it says worker.
