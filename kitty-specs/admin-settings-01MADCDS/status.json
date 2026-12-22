@@ -58,7 +58,7 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -72,6 +72,7 @@
         "Ready for review: 544bbe97"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP02-surface-classes-and-help/review-cycle-1.md",
         "reference": "review-cycle://admin-settings-01MADCDS/WP02-surface-classes-and-help/review-cycle-1.md",
@@ -79,14 +80,14 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 633964,
-      "shell_pid_created_at": "1797898108.13",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T006": "done",
-        "T007": "done",
-        "T008": "done",
-        "T009": "done",
-        "T010": "done"
+        "T006": "planned",
+        "T007": "planned",
+        "T008": "planned",
+        "T009": "planned",
+        "T010": "planned"
       }
     },
     "WP03": {
