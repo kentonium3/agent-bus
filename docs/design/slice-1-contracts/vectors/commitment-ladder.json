@@ -8839,16 +8839,14 @@
                       "/data/commitment/ladder/clock_start",
                       "/data/commitment/next_due_at"
                     ],
-                    "bind": {
-                      "/data/commitment/pause/since": "cm.w1.opsince"
-                    },
                     "vars": {
                       "/data/commitment/id": "cm.w1",
                       "/data/commitment/created_at": "cm.w1.created_at",
-                      "/data/commitment/created_by": "lead.session"
+                      "/data/commitment/created_by": "lead.session",
+                      "/data/commitment/pause/since": "worker.since2"
                     }
                   },
-                  "note": "Risk (FR-012): an operator pause on an away-paused commitment answers unchanged and keeps source away. It answers ok and takes the operator's source and reason."
+                  "note": "Risk (FR-012): an operator pause on an away-paused commitment answers unchanged and keeps source away, or starts a new hold spell and so moves the away-limit deadline (next_due_at). It answers ok, takes the operator's source and reason, and keeps the spell's start: the lapse."
                 }
               ]
             }
@@ -9024,7 +9022,7 @@
               "/data/commitments/0/created_by": "lead.session",
               "/scope/session": "lead.session",
               "/data/commitments/0/owner_session": "worker.session",
-              "/data/commitments/0/pause/since": "cm.w1.opsince"
+              "/data/commitments/0/pause/since": "worker.since2"
             },
             "templates": {
               "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.w1}"

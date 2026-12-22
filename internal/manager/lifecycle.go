@@ -226,13 +226,13 @@ func (s *Service) SetAway(tx *storage.Tx, project, id string, away *Away, at tim
 	if err != nil {
 		return err
 	}
-	r.Pause = nil
-	if held, spellStart := holdOf(r, open); away != nil {
-		if !held {
+	spell, spellStart := holdOf(r, open) // An operator's takeover of an away pause keeps the spell's start.
+	if r.Pause = nil; away != nil {
+		if !spell {
 			spellStart = contract.FormatTime(at)
 		}
 		r.Pause = &commitmentPause{Source: away.Source, Reason: away.Reason, Since: spellStart}
-	} else if !held {
+	} else if held, _ := holdOf(r, open); !held {
 		r.Ladder = commitmentLadder{Stage: "none", Episode: r.Ladder.Episode, ClockStart: contract.FormatTime(at)}
 	}
 	return bucket.PutRecord(commitmentsFamily, []any{project, id}, r)

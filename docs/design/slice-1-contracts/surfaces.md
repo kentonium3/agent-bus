@@ -2018,7 +2018,7 @@ evaluated again. A commitment that is not `active` is `state_conflict`.
 clock: `pause` becomes `{source: "operator", reason, since}`; a commitment
 already paused by the operator answers `unchanged`, and one paused with
 source `away` takes the operator's source and reason. `since` is the pause time, or the start of the
-held spell when an open wait already holds the commitment, so a pause never
+held spell when an open wait or an away pause already holds the commitment, so a pause never
 moves the away limit. The bus itself sets
 `{source: "away", reason, since}`, with a fixed `reason`, on an unpaused active commitment when its
 owner's session goes away, and on a commitment created while its owner's
