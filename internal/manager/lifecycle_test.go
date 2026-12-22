@@ -51,9 +51,7 @@ func awayUpdate(t *testing.T, store *storage.Store, at time.Time, fn func(*stora
 
 // Risk (FR-008): the away hook pauses a commitment another live session still
 // holds, or one the session does not own; the return clears or rewrites an
-// operator pause, or restarts a ladder whose pause it did not clear; a clear
-// inside an operator's command (session remove) records its credential id in
-// the commitment's last_change (commitments NFR-003).
+// operator pause, or restarts a ladder whose pause it did not clear.
 func TestAwayHookPausesAndClearsOnlyItsOwnAwayPauses(t *testing.T) {
 	const project = "example-project"
 	now, covered, away := testTime, true, false
@@ -119,17 +117,10 @@ func TestAwayHookPausesAndClearsOnlyItsOwnAwayPauses(t *testing.T) {
 		return service.SetAway(tx, project, ids[4], &Away{Source: operatorActor, Reason: "Example reason."}, testTime.Add(2*time.Hour))
 	})
 	before, back := read(), testTime.Add(3*time.Hour)
-	awayUpdate(t, store, testTime.Add(4*time.Hour), func(tx *storage.Tx) error {
-		credential := "example-credential-id"
-		tx.Change(storage.Change{By: "command", Name: "session.remove", Actor: &credential})
-		return service.SessionBack(tx, view, back)
-	})
+	awayUpdate(t, store, testTime.Add(4*time.Hour), func(tx *storage.Tx) error { return service.SessionBack(tx, view, back) })
 	after := read()
 	for i, r := range after {
 		cleared := i < 2
-		if c := r.LastChange; cleared && (c.By != "rule" || c.Name != core.RuleAwayHold || c.Actor != nil) {
-			t.Errorf("commitment %d cleared with last_change %+v, want rule %s and no actor", i, c, core.RuleAwayHold)
-		}
 		if cleared && (r.Pause != nil || r.Ladder.ClockStart != contract.FormatTime(back) || r.Ladder.Stage != "none") {
 			t.Errorf("commitment %d after the return: pause %+v, ladder %+v; want the away pause cleared and the clock at the return", i, r.Pause, r.Ladder)
 		}
@@ -186,6 +177,100 @@ func TestCreateWhileOwnerAwayStartsPausedAndVacantKeepsItsLadder(t *testing.T) {
 		}
 		if want := map[bool]string{true: "none", false: "quiet"}[ownerAway]; ladder.Stage != want || ladder.OwnerUnreachable == ownerAway {
 			t.Fatalf("owner away %t, one window later: ladder %+v, want stage %s", ownerAway, ladder, want)
+		}
+	}
+}
+
+func putCommitment(t *testing.T, store *storage.Store, service *Service, id string, at time.Time, pause *commitmentPause) {
+	t.Helper()
+	awayUpdate(t, store, at, func(tx *storage.Tx) error {
+		r := commitmentRecord{commitmentFields: commitmentFields{Project: "example-project", Owner: commitmentOwner{Role: "worker"},
+			Statement: "Example statement.", Tracks: []string{}, CreatedBy: "operator", State: "active", Pause: pause,
+			Ladder: commitmentLadder{Stage: "none", ClockStart: contract.FormatTime(at)}}}
+		r.ID = id
+		return service.owned.In(tx).PutRecord(commitmentsFamily, []any{r.Project, id}, r)
+	})
+}
+
+func getCommitment(t *testing.T, store *storage.Store, service *Service, id string) (r commitmentRecord) {
+	t.Helper()
+	if err := store.View(func(tx *storage.Tx) (err error) {
+		r, err = loadCommitment(service.owned.In(tx), "example-project", id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// Risk (D109): an operator resumes a commitment after its owner's lease
+// deadline but before the sweep; the sweep then applies that earlier lapse and
+// pauses the commitment again, backdated before the resume. Only the owner's
+// next lapse may pause it.
+func TestLapseAlreadyCoveredByAResumeDoesNotPauseAgain(t *testing.T) {
+	const id = "cm-00000000000000000000000001"
+	now, covered, away := testTime, false, false
+	store, service := awayService(t, &now, &covered, &away)
+	view := core.SessionView{ID: "s-00000000000000000000000001", Project: "example-project", Role: "worker", State: "away"}
+	lapse, resume := testTime.Add(time.Minute), testTime.Add(2*time.Minute)
+	putCommitment(t, store, service, id, testTime, &commitmentPause{Source: operatorActor, Reason: "Example reason.", Since: contract.FormatTime(testTime)})
+	awayUpdate(t, store, resume, func(tx *storage.Tx) error { return service.SetAway(tx, "example-project", id, nil, resume) })
+	before := getCommitment(t, store, service, id)
+	awayUpdate(t, store, testTime.Add(3*time.Minute), func(tx *storage.Tx) error { return service.SessionAway(tx, view, 1, lapse) })
+	if r := getCommitment(t, store, service, id); r.Pause != nil || r.Revision != before.Revision || r.Ladder.ClockStart != contract.FormatTime(resume) {
+		t.Fatalf("after the sweep of the earlier lapse: pause %+v, revision %d (was %d), clock %s; want the resume kept", r.Pause, r.Revision, before.Revision, r.Ladder.ClockStart)
+	}
+	next := testTime.Add(time.Hour)
+	awayUpdate(t, store, next, func(tx *storage.Tx) error { return service.SessionAway(tx, view, 2, next) })
+	if p := getCommitment(t, store, service, id).Pause; p == nil || p.Source != "away" || p.Since != contract.FormatTime(next) {
+		t.Fatalf("after the owner's next lapse: pause %+v, want away since that lapse", p)
+	}
+}
+
+// Risk (surfaces.md "operator writes record operator"; slice-5 rule_applied):
+// a clear is stamped away_hold although no hold ended, loses the command that
+// caused it, or records an operator's credential id in the commitment.
+func TestSessionBackKeepsTheCauseOfTheClear(t *testing.T) {
+	const id, session, lead, credential = "cm-00000000000000000000000001", "s-00000000000000000000000001", "s-00000000000000000000000020", "c-00000000000000000000000009"
+	command := func(name, actor string) storage.Change {
+		return storage.Change{By: "command", Name: name, Actor: &actor}
+	}
+	hold := storage.Change{By: "rule", Name: core.RuleAwayHold}
+	for _, test := range []struct {
+		name, state string
+		in, want    storage.Change
+	}{
+		{"in-place return", "idle", command("session.refresh", session), command("session.refresh", session)},
+		{"hold end", "gone", hold, hold},
+		{"confirmed stop", "gone", command("seat.report", credential), hold},
+		{"operator removal", "retired", command("session.remove", credential), command("session.remove", operatorActor)},
+		{"revocation", "retired", command("credential.revoke", credential), command("credential.revoke", operatorActor)},
+		{"lead removal", "retired", command("session.remove", lead), command("session.remove", lead)},
+	} {
+		now, covered, away := testTime, false, false
+		store, service := awayService(t, &now, &covered, &away)
+		view := core.SessionView{ID: session, Project: "example-project", Role: "worker", State: test.state}
+		putCommitment(t, store, service, id, testTime, &commitmentPause{Source: "away", Reason: awayReason, Since: contract.FormatTime(testTime)})
+		var after storage.Change
+		awayUpdate(t, store, testTime.Add(time.Hour), func(tx *storage.Tx) error {
+			tx.Change(test.in)
+			err := service.SessionBack(tx, view, testTime.Add(time.Hour))
+			after = tx.CurrentChange()
+			return err
+		})
+		got := getCommitment(t, store, service, id).LastChange
+		same := func(a, b storage.Change) bool {
+			return a.By == b.By && a.Name == b.Name && (a.Actor == nil) == (b.Actor == nil) && (a.Actor == nil || *a.Actor == *b.Actor)
+		}
+		if !same(got, test.want) || getCommitment(t, store, service, id).Pause != nil {
+			actor := "<nil>"
+			if got.Actor != nil {
+				actor = *got.Actor
+			}
+			t.Errorf("%s: cleared with last_change {%s %s %s}, want %+v", test.name, got.By, got.Name, actor, test.want)
+		}
+		if !same(after, test.in) {
+			t.Errorf("%s: the hook left the transaction's change altered", test.name)
 		}
 	}
 }
