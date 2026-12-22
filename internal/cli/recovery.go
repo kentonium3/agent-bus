@@ -24,6 +24,20 @@ func (c *Client) replay(
 	rotating sessionEntry,
 	attach ...bool,
 ) (Reply, error) {
+	return c.replayThen(ctx, ref, expected, discard, stderr, rotating, nil, attach...)
+}
+
+// then runs on the replay's final reply, before the attempt lock is released.
+func (c *Client) replayThen(
+	ctx context.Context,
+	ref string,
+	expected command,
+	discard bool,
+	stderr io.Writer,
+	rotating sessionEntry,
+	then func(Reply) error,
+	attach ...bool,
+) (Reply, error) {
 	if !attemptRef.Pattern.MatchString(ref) {
 		return Reply{}, usage(expected)
 	}
@@ -156,7 +170,11 @@ func (c *Client) replay(
 			}
 		}
 	}
-	return run.finish(reply, sent, true)
+	reply, err = run.finish(reply, sent, true)
+	if err == nil && then != nil {
+		err = then(reply)
+	}
+	return reply, err
 }
 
 func (run *writeRun) verifyAttachIntent(ctx context.Context, reply Reply) Reply {
