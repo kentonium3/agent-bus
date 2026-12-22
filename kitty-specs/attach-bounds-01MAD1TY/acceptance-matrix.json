@@ -76,13 +76,13 @@
     },
     {
       "criterion_id": "FR-008",
-      "description": "Verify FR-008 is satisfied",
+      "description": "An answer no listener takes returns channel_answer_not_consumed within the 2 s deadline",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "internal/wake TestCandidateCommand, TestAnswerLockDeadline, TestAnswerFinalLockDeadline and TestAnswerOverdueWithdrawal; vector attach-answer-not-consumed passed. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:53.863264+00:00",
+      "notes": ""
     },
     {
       "criterion_id": "FR-009",
