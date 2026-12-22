@@ -20,7 +20,8 @@
 |---|---|---|
 | `schema_version` | 1 | |
 | `conversation_ref` | conversation reference | must match the file name |
-| `attempt` | attempt reference | the unfinished acknowledgement |
+| `intent` | join intent reference | the join this wait and its deadline belong to; not a secret (added 2026-12-22, lead's ruling) |
+| `attempt` | attempt reference | the unfinished acknowledgement `attach` is waiting on now |
 | `deadline` | time | when `attach` stops waiting |
 | `waiting` | boolean | an `attach` is waiting now; trusted only while the conversation lock is held |
 
@@ -31,8 +32,8 @@ It does not store saving or needs action, because that could be out of date.
 | State | Condition |
 |---|---|
 | none | no wait file, `waiting` false, `attach` lock free, deadline passed, record finished, session saved, or the join belongs to another profile |
-| `saving` | record unfinished, attempt lock held |
-| `needs_action` | record unfinished, attempt lock free |
+| `needs_action` | record unfinished, and its attempt lock was seen free on two checks of this same record at least 1 second apart, with no held lock between them |
+| `saving` | record unfinished, in every other case: the lock is held, or this record has been seen free only once |
 
 `attach` requires two free checks of the same record, at least 1 second apart, before it notifies. A held lock or a different record restarts the count. `wake status` does the same, then repeats every condition before it answers `needs_action`. One shared function makes this decision for both.
 
@@ -48,7 +49,7 @@ stateDiagram-v2
 ## Invariants
 
 - A saved session always wins over the record.
-- The deadline for a record never moves later once it is saved.
-- The wait file exists until its record is finished; `attach` sets `waiting` to false right after taking the conversation lock.
+- The deadline for a join intent only moves earlier once it is saved, including when the wait moves from one record to another.
+- The wait file exists until no unfinished acknowledgement remains for its intent; `attach` sets `waiting` to false right after taking the conversation lock.
 - `attach` never writes to the journal and never sends an acknowledgement.
 - At most one notification per record in one `attach` process.

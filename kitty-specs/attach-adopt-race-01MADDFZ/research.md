@@ -28,7 +28,7 @@ Code read on `main` at `080b8822`, 2026-12-21.
 
 ## R5. Why a wait file at all
 
-- **Decision**: Keep a small file with the conversation, the record reference and the deadline.
+- **Decision**: Keep a small file with the conversation, the join intent, the record reference and the deadline. (The join intent was added 2026-12-22.)
 - **Rationale**: Everything else can be computed from the journal and the locks. Only the running `attach` knows the deadline.
 - **Alternatives considered**: Computing the whole answer without a file would leave out the deadline, which the lead asked for.
 

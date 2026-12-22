@@ -77,7 +77,7 @@ Only the `mintConflict` branch of `join` changes.
 2. Look up the unfinished acknowledgement for the pin.
    - None: read the conversation once more and return the session if it is there. Otherwise, if a record was seen before, or 1 second has passed since the conflict, return "no session" with the original reply.
 3. If the deadline has passed, save it in the wait file with `waiting` false if it isn't there yet, then return "expired". (Clarified 2026-12-21: without this, a restart could start a second wait.)
-4. Write the wait file if the record, the deadline or `waiting` changed.
+4. Write the wait file if the intent, the record, the deadline or `waiting` changed.
 5. If the lock is free on two checks at least 1 second apart, the state is "needs action". A held lock or a different record restarts the count. Read the record again before notifying.
 
 The two checks matter because the client writes the record just before it takes the lock. The session is saved before the record is removed (`promote`, then `settle`), so reading the conversation again after the record disappears cannot miss a session.
@@ -88,12 +88,14 @@ The two checks matter because the client writes the record just before it takes 
 
 1. the intent deadline in the conflict reply, if it names the pin;
 2. the deadline `join` already tracks, if it is for the pin;
-3. the deadline saved in the wait file by an earlier `attach` for the same record, even if it has passed;
+3. the deadline saved in the wait file by an earlier `attach` for the same join intent, even if it has passed;
 4. the record's creation time plus 1800 seconds (accepted by the lead for this rare case).
+
+**A saved deadline only moves earlier.** If the wait file holds a deadline for the same join intent, use the earlier of that one and the source chosen above. Without this, a restart that learns a later real deadline would extend a wait that began on the fallback. (Lead's ruling, 2026-12-22, bus message `m-cwscn3kxpxx3im7vzltyvbsov9`.)
 
 **Expiry**: same code as `expiredJoin` (`state_conflict`). Both the terminal channel report and the diagnostic name the replay command instead of the general next step. Other `state_conflict` exits keep today's report.
 
-**Wait file life**: the file stays as long as its record is unfinished, so a restart after an expiry or a provider exit finds the same deadline and cannot start a new 1800-second wait. Its `waiting` field says whether an `attach` is waiting now. `attach` sets it to false right after taking the conversation lock and when a wait ends, and to true while it waits. It deletes the file when the record is finished.
+**Wait file life**: the wait belongs to the join intent, not to one record. The file stays as long as any unfinished acknowledgement remains for its intent, so a restart after an expiry or a provider exit finds the same deadline and cannot start a new 1800-second wait. Its `waiting` field says whether an `attach` is waiting now. `attach` sets it to false right after taking the conversation lock and when a wait ends, and to true while it waits. If one record finishes and another remains for the same intent, the file moves to that record and keeps its deadline. (Lead's ruling, 2026-12-22, bus message `m-cwscn3kxpxx3im7vzltyvbsov9`.) `attach` deletes the file when no unfinished acknowledgement remains for its intentd.
 
 ### 4. Wake status (`internal/cli`)
 
@@ -139,7 +141,7 @@ Step 3 is the assertion that fails today.
 
 | Test | Covers | Today |
 |---|---|---|
-| Acknowledgement reply held (CLI, and `attach`'s own tool): same process, same nonce, ready within 1 second of the save | FR-001, FR-002, NFR-001 | fails |
+| Acknowledgement reply held (CLI, and `attach`'s own tool): same process, same nonce, session picked up within 1 second of the save; readiness is checked separately | FR-001, FR-002, NFR-001 | fails |
 | Local save held | FR-001, FR-002 | fails |
 | `attach` restarted after the acknowledgement was sent | FR-001, FR-005 | fails |
 | Role choice moves to intent B, and B commits while a poll for A is in flight | FR-001, FR-004 | fails |
@@ -164,7 +166,7 @@ The new focused tests run 20 times in a row, not only the acceptance tests.
 The lead accepted this plan with two changes that no reviewer had checked. They are the first two items in every work package review brief and in the pre-merge review brief:
 
 1. A reply that names a different, already joined intent: `attach` waits on that intent only when this machine holds its pending join and its unfinished acknowledgement (section 3).
-2. The saved deadline is kept until the record is finished, so a restart after expiry expires at once and never starts a second wait (section 3, wait file life).
+2. The saved deadline is kept until no unfinished acknowledgement remains for its join intent, so a restart after expiry expires at once and never starts a second wait (section 3, wait file life).
 
 ## Project Structure
 

@@ -145,7 +145,7 @@ When the acknowledging process died before saving, nothing will finish the save 
 ### Key Entities
 
 - **Unfinished acknowledgement record**: already exists. Holds the conversation, the join intent and a reference used by the replay command.
-- **Wait record**: new and local. Holds the conversation, the record reference, the deadline and whether an `attach` is waiting now. The state (saving or needs action) is computed when it is read and never stored. Written and removed only by `attach`. (Corrected 2026-12-21 to match the data model.)
+- **Wait record**: new and local. Holds the conversation, the join intent, the record reference, the deadline and whether an `attach` is waiting now. The state (saving or needs action) is computed when it is read and never stored. Written and removed only by `attach`. (Corrected 2026-12-21 to match the data model; the join intent was added 2026-12-22 by the lead's ruling.)
 
 ## Success Criteria *(mandatory)*
 
