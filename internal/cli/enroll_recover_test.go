@@ -321,7 +321,7 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		}
 		exit, raw, _ := wpMain(t, "", "governance", "acknowledge", "--conversation", wpConversation, "--digest", strings.Repeat("a", 64), "--intent", wpIntent)
 		if exit != 3 {
-			t.Fatalf("acknowledgement was not left uncertain: exit %d, output %s", exit, raw)
+			t.Fatalf("acknowledgement was not left uncertain: exit %d", exit)
 		}
 		return f, wpAttempt(t, f.local, raw), &acks
 	}
