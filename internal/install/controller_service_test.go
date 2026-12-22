@@ -1003,14 +1003,17 @@ func TestControllerRestartProbesWithTheRootsOwnCredential(t *testing.T) {
 		profile func(t *testing.T)
 		format  int
 		answer  string // The credential the fixture controller accepts.
+		extra   string // More members of the status reply's data.
 		code    contract.Code
 		probed  int32
 	}{
-		{"no default profile", func(*testing.T) {}, storage.CurrentFormat, credential, contract.CodeOK, 1},
-		{"default profile of another bus", otherBusProfile, storage.CurrentFormat, credential, contract.CodeOK, 1},
-		{"older format", func(*testing.T) {}, storage.CurrentFormat - 1, credential, contract.CodeMigrationRequired, 1},
-		{"no answer", func(*testing.T) {}, storage.CurrentFormat, "fixture-other-operator", contract.CodeBusy, 0},
-		{"no answer, profile of another bus", otherBusProfile, storage.CurrentFormat, "fixture-other-operator", contract.CodeBusy, 0},
+		{"no default profile", func(*testing.T) {}, storage.CurrentFormat, credential, "", contract.CodeOK, 1},
+		{"default profile of another bus", otherBusProfile, storage.CurrentFormat, credential, "", contract.CodeOK, 1},
+		{"older format", func(*testing.T) {}, storage.CurrentFormat - 1, credential, "", contract.CodeMigrationRequired, 1},
+		{"older format beside a member that differs in case", func(*testing.T) {}, storage.CurrentFormat - 1, credential,
+			fmt.Sprintf(`,"Store":{"format":%d}`, storage.CurrentFormat), contract.CodeMigrationRequired, 1},
+		{"no answer", func(*testing.T) {}, storage.CurrentFormat, "fixture-other-operator", "", contract.CodeBusy, 0},
+		{"no answer, profile of another bus", otherBusProfile, storage.CurrentFormat, "fixture-other-operator", "", contract.CodeBusy, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -1023,7 +1026,7 @@ func TestControllerRestartProbesWithTheRootsOwnCredential(t *testing.T) {
 
 			// The running controller: it holds the store and answers status
 			// for one credential. The root's file holds the fixture's.
-			probed := statusServer(t, f, tc.answer, tc.format)
+			probed := statusServer(t, f, tc.answer, tc.format, tc.extra)
 			maintenanceOK(t, platform.WriteAtomic(filepath.Join(f.bus, operatorBearer), []byte(credential+"\n"), 0600))
 			f.realProbe(t)
 			f.opts["restart"] = "true"

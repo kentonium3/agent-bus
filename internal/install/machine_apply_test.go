@@ -72,7 +72,7 @@ func machineFixtures(t *testing.T, manager string) (string, *updateManager, []*c
 
 func machineStatusFixture(t *testing.T, f *controllerFixture, credential string) *atomic.Int32 {
 	t.Helper()
-	authenticated := statusServer(t, f, credential, storage.CurrentFormat)
+	authenticated := statusServer(t, f, credential, storage.CurrentFormat, "")
 	editApplyStoreMeta(t, f.bus, func(meta *storage.Meta) { meta.BusOrigin = f.origin })
 	f.holdStore(t)
 	f.ready.Store(true)
@@ -81,9 +81,9 @@ func machineStatusFixture(t *testing.T, f *controllerFixture, credential string)
 
 // statusServer makes the fixture's endpoint a controller that answers the
 // readiness probe and, for the root's own fixture credential alone, the
-// status call with the given store format. It writes that credential to the
-// root as configure does.
-func statusServer(t *testing.T, f *controllerFixture, credential string, format int) *atomic.Int32 {
+// status call with the given store format; extra follows the last member of
+// that reply's data. It writes that credential to the root as configure does.
+func statusServer(t *testing.T, f *controllerFixture, credential string, format int, extra string) *atomic.Int32 {
 	t.Helper()
 	var authenticated atomic.Int32
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -104,8 +104,8 @@ func statusServer(t *testing.T, f *controllerFixture, credential string, format 
 						"server":{"version":"1.0.0","started_at":"2026-01-01T00:00:00.000Z","ready":true},
 						"store":{"format":%d,"binary_format":%d,"generation":7,"file_bytes":1,"last_reopen_ms":0},
 						"migrations":[],"sessions":{"idle":0,"working":0,"away":0,"gone":0,"left":0,"retired":0},
-						"components":[],"counters":{},"families":[],"retention":[],"stalled_pending":[]
-					}`, format, format)),
+						"components":[],"counters":{},"families":[],"retention":[],"stalled_pending":[]%s
+					}`, format, format, extra)),
 				}))
 				return
 			}
