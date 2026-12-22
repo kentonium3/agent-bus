@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: seat-entry-point-01MACZKV
 mission_id: 01MACZKV71E2B9PWKPJ726NC6S
-generated_at: '2026-12-22T09:02:11.312528+00:00'
+generated_at: '2026-12-22T09:02:26.191925+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -21,10 +21,10 @@ input_artifacts:
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
-  high: 0
-  low: 5
   critical: 0
+  high: 0
   medium: 1
+  low: 5
   info: 0
 findings:
 - id: D1
