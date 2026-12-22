@@ -2768,6 +2768,9 @@ saved before the read, and a join that expires while attach polls.
   conversation's local state. If that now holds a newer pending intent,
   attach adopts it as it does before a read, and waits on that one.
 
+In every case attach waits only while this profile holds the pending join of
+that intent. It checks this without writing anything.
+
 **While it waits.** Attach sends no bus request. It never sends or replays an
 acknowledgement, and it never uses another conversation's session or
 credential. Every quarter second it reads the local state:
@@ -2778,10 +2781,10 @@ credential. Every quarter second it reads the local state:
    process displayed, and a process that displayed none, such as one that
    restarted during the wait, sends a new challenge. Steps 4 and 5 follow as
    for any live session. A saved session always wins over the record.
-2. If no unfinished acknowledgement remains for the intent, attach reads the
-   conversation once more and picks up a session saved meanwhile. Otherwise
-   the wait ends as "no session" and the original reply is handled as
-   before.
+2. If no unfinished acknowledgement remains for the intent, or this profile
+   no longer holds the intent's pending join, attach reads the conversation
+   once more and picks up a session saved meanwhile. Otherwise the wait ends
+   as "no session" and the original reply is handled as before.
 3. If the deadline has passed, the wait ends as expired (below).
 
 **Deadline.** Attach takes the first of these that is available:
@@ -2821,8 +2824,10 @@ each time and never stored:
 | `needs_action` | The record is unfinished, and its lock was free on two checks of the same record at least 1 second apart, with no held lock between them. |
 
 A held lock or a different record restarts the count. Two checks are needed
-because a command writes its record just before it takes the lock. Attach
-reads the record again before it notifies.
+because the lock is free for a moment between two holders, such as a command
+that ends and its replay that starts. The second check keeps that short gap
+from being reported as `needs_action`. Attach reads the record again before
+it notifies.
 
 **One notification.** In the `needs_action` state attach sends one
 `notifications/claude/channel` notification per record, at most once in one
@@ -2869,7 +2874,8 @@ holds no bearer, nonce or proof.
 - If one record finishes and another remains for the same intent, the file
   names the remaining record and keeps its deadline.
 - Attach deletes the file when no unfinished acknowledgement remains for its
-  intent.
+  intent. It flushes the journal folder first. If the flush fails, the file
+  stays, with `waiting` false and its deadline.
 
 A record or wait file that is unsafe or cannot be read gets the existing
 local-state refusal (`unsafe_location` or `record_corrupt`, with `data.role`
