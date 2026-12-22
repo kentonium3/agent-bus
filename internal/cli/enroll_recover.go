@@ -16,8 +16,10 @@ import (
 // in the same run. Replay remains the replay writer, and no refusal settles a
 // record here: the server can still run the original request later, so only
 // the facts in a reply remove one (agent-bus#272). over gets the reply that
-// named the join as over.
-func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string, over *Reply) (contract.Result, bool, error) {
+// named the join as over. A record whose join has no entry left is passed over
+// when it is for another project or role than requested or last named (D107):
+// there is no join to continue, and the record stays.
+func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string, requested JoinScope, over *Reply) (contract.Result, bool, error) {
 	var newest attemptRecord
 	tried := map[string]bool{}
 	for {
@@ -27,8 +29,17 @@ func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string, 
 				return false
 			}
 			// Only a first join's acknowledgement is recovered here; any other is the operator's (D111).
-			earlier, firstJoin := c.acknowledgementOwner(a)
-			return !earlier && firstJoin
+			st, err := c.local.loadBearers()
+			earlier, firstJoin := c.acknowledgementOwnerIn(&st, a)
+			if err != nil || earlier || !firstJoin {
+				return false
+			}
+			intent, scope := ackIntent(a), st.pending(a.Ref).Scope
+			if scope == nil || slices.ContainsFunc(st.Pending, func(p pendingEntry) bool { return p.matchesJoin(&conversation, &intent, nil) }) {
+				return true
+			}
+			_, err = c.local.NamedRoleConflict(conversation, *scope)
+			return err == nil && !scopeConflict(requested, scope)
 		})
 		if err != nil {
 			return contract.Result{}, true, err

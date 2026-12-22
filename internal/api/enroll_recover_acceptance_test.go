@@ -55,7 +55,9 @@ func enrollRecords(t *testing.T, operation string) []string {
 // Risk (agent-bus#270): a refused replay that says nothing about the original
 // request deletes the only record that recovers a committed session.
 func TestEnrollAdvanceKeepsRecoveryRecord(t *testing.T) {
-	rerun := "agent-bus enroll advance --conversation " + attachConversation
+	// The first bare call defaulted to worker in the only project; D107 names that
+	// default on every command it hands back.
+	rerun := "agent-bus enroll advance --conversation " + attachConversation + " --project example-project --role worker"
 	refuse := func(w http.ResponseWriter, refusal *contract.Refusal) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(contract.HTTPStatus(refusal.Code, 0))
@@ -434,7 +436,8 @@ func TestCancelledCredentialOfAnUnfinishedAcknowledgement(t *testing.T) {
 		{"enroll advance gets out", func(x *enrollHold) bool {
 			runEnrollAdvance(x.t, x.attachAcceptance, attachConversation)
 			runEnrollAdvance(x.t, x.attachAcceptance, attachConversation)
-			got := runEnrollAdvance(x.t, x.attachAcceptance, attachConversation)
+			// The cancel cleared the remembered role, so this run names it (D107).
+			got := runEnrollAdvance(x.t, x.attachAcceptance, attachConversation, "--role", attachRole)
 			return got.Code == contract.CodeOK && got.Data.Boundary == "acknowledgement"
 		}},
 	} {
@@ -530,11 +533,35 @@ func TestEnrollAdvanceReplaysEveryRecordOfOneJoin(t *testing.T) {
 			t.Fatalf("the plain join whose reply is lost returned %s", code)
 		}
 		before = requestCount(x.attachAcceptance)
-		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation)
+		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", "lead") // the newer join's role
 		if !x.sent(1, before) || x.sent(0, before) {
 			t.Fatalf("the newer join's record was replayed: %t; the older join's record was replayed: %t: %s", x.sent(1, before), x.sent(0, before), got)
 		}
 	})
+}
+
+// Risk (agent-bus#273, D107, D117): enrolment remembers worker, and the agent
+// joined as lead with session join. The reply to its acknowledgement is lost.
+// Enrolment doesn't replay it for the worker request, and the bus refuses the
+// read without data, so nothing says how to reach the session.
+func TestEnrollAdvanceNamesTheJoinItDoesNotReplay(t *testing.T) {
+	x := newEnrollHold(t)
+	publishKeptRoles(t, x.attachAcceptance, 1)
+	requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation), "acknowledgement")
+	before := requestCount(x.attachAcceptance)
+	if code := x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead"); code != contract.CodeOK {
+		t.Fatalf("the join as lead returned %s", code)
+	}
+	lead := requestWindow(x.attachAcceptance, before)[0].data
+	x.lose = acknowledgePath
+	if code := x.command("governance", "acknowledge", "--conversation", attachConversation, "--intent", lead.Intent.ID, "--digest", lead.Policy.Digest); code != contract.CodeOutcomeUnknown {
+		t.Fatalf("the acknowledgement whose reply is lost returned %s", code)
+	}
+	got := runEnrollAdvance(t, x.attachAcceptance, attachConversation)
+	if got.Code != contract.CodeStateConflict || len(got.Data.Choices) != 2 {
+		t.Fatalf("the run did not name the join as lead: %s", got)
+	}
+	requireEnrollBoundary(t, runBusCommand(t, x.attachAcceptance, *got.Data.Choices[0].Command), "channel")
 }
 
 // Risk (agent-bus#273, D117): records that other first joins left stay after

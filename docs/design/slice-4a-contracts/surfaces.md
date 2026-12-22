@@ -303,4 +303,6 @@ sends nothing from the receipt. A stale acknowledgement stays stale and the
 session gets the ordinary reminder. Neither path requests fresh channel confirmation;
 confirmation follows only the process-start rule (slice 1 D102). Apart from
 the `expiry` object a continuity join with a non-null session carries
-(slice 1 D103), the existing join and acknowledge result shapes remain frozen.
+(slice 1 D103), and the optional `full_roles` list beside a join menu, in a
+result or in refusal data (slice 1 D107), the existing join and acknowledge
+result shapes remain frozen.

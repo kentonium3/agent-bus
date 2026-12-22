@@ -74,8 +74,9 @@ type Deps struct {
 	Commitments   Commitments
 	Waits         Waits
 	Notifier      *Notifier
-	// AcknowledgementStale reports a stale acknowledgement (D99 warning on capacity.request).
-	AcknowledgementStale func(tx *storage.Tx, session string) (bool, error)
+	// AcknowledgementStale returns the inspect command of each stale scope, project
+	// first (D99 warning on capacity.request, one per scope by D107).
+	AcknowledgementStale func(tx *storage.Tx, session string) ([]string, error)
 }
 
 type Service struct {

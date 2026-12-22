@@ -75,6 +75,7 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [],
                 "policy": null,
                 "session": null
               },
@@ -167,6 +168,7 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [],
                 "policy": null,
                 "session": null
               },
@@ -414,6 +416,7 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [],
                 "policy": null,
                 "session": null
               },
@@ -1588,6 +1591,17 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for reviewer in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "intent": {
                   "id": "j-example0000000000000000047",
                   "state": "available",
@@ -2642,6 +2656,7 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [],
                 "policy": null,
                 "session": null
               },
@@ -3815,6 +3830,17 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "intent": {
                   "id": "j-example0000000000000000022",
                   "state": "available",
@@ -4475,6 +4501,7 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [],
                 "policy": null,
                 "session": null
               },
@@ -5829,6 +5856,17 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "intent": {
                   "id": "j-example0000000000000000022",
                   "state": "available",
@@ -5972,13 +6010,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -5994,8 +6032,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent} --choice decline_offer"
             }
           }
         },
@@ -6014,7 +6052,9 @@
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "workspace_ref": "example-workspace-worker",
               "choice": "accept_offer",
-              "from_intent": "j-example0000000000000000022"
+              "from_intent": "j-example0000000000000000022",
+              "project": "example-project",
+              "role": "reviewer"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -6759,6 +6799,17 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "intent": {
                   "id": "j-example0000000000000000022",
                   "state": "available",
@@ -7392,13 +7443,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project other-project --role lead --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project other-project --role lead --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -7414,8 +7465,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project other-project --role lead --from-intent {worker.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project other-project --role lead --from-intent {worker.intent} --choice decline_offer"
             }
           }
         },
@@ -7434,7 +7485,9 @@
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "workspace_ref": "example-workspace-worker",
               "choice": "accept_offer",
-              "from_intent": "j-example0000000000000000022"
+              "from_intent": "j-example0000000000000000022",
+              "project": "other-project",
+              "role": "lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -10988,6 +11041,17 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "intent": {
                   "id": "j-example0000000000000000022",
                   "state": "available",
@@ -11131,13 +11195,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -11153,8 +11217,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent} --choice decline_offer"
             }
           }
         },
@@ -11173,7 +11237,9 @@
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "workspace_ref": "example-workspace-worker",
               "choice": "accept_offer",
-              "from_intent": "j-example0000000000000000022"
+              "from_intent": "j-example0000000000000000022",
+              "project": "example-project",
+              "role": "reviewer"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -11754,6 +11820,17 @@
                     "label": "Wait to be assigned",
                     "command": null,
                     "approver": "agent"
+                  }
+                ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
                   }
                 ],
                 "intent": {
@@ -12389,13 +12466,13 @@
                   {
                     "number": 1,
                     "label": "Accept the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice accept_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project other-project --role lead --from-intent j-example0000000000000000022 --choice accept_offer",
                     "approver": "agent"
                   },
                   {
                     "number": 2,
                     "label": "Decline the offer",
-                    "command": "agent-bus session join --conversation example-conv-worker --from-intent j-example0000000000000000022 --choice decline_offer",
+                    "command": "agent-bus session join --conversation example-conv-worker --project other-project --role lead --from-intent j-example0000000000000000022 --choice decline_offer",
                     "approver": "agent"
                   }
                 ]
@@ -12411,8 +12488,8 @@
               "/data/intent/deadline"
             ],
             "templates": {
-              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice accept_offer",
-              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --from-intent {worker.intent} --choice decline_offer"
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project other-project --role lead --from-intent {worker.intent} --choice accept_offer",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project other-project --role lead --from-intent {worker.intent} --choice decline_offer"
             }
           }
         },
@@ -12431,7 +12508,9 @@
               "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
               "workspace_ref": "example-workspace-worker",
               "choice": "accept_offer",
-              "from_intent": "j-example0000000000000000022"
+              "from_intent": "j-example0000000000000000022",
+              "project": "other-project",
+              "role": "lead"
             }
           },
           "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
@@ -15009,6 +15088,17 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "intent": {
                   "id": "j-example0000000000000000022",
                   "state": "available",
@@ -15088,6 +15178,17 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "intent": {
                   "id": "j-example0000000000000000022",
                   "state": "available",
@@ -15163,6 +15264,17 @@
                     "label": "Wait to be assigned",
                     "command": null,
                     "approver": "agent"
+                  }
+                ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
                   }
                 ],
                 "intent": {
@@ -15687,6 +15799,7 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [],
                 "policy": null,
                 "session": null
               },
@@ -16643,6 +16756,1255 @@
         }
       ],
       "ci": true
+    },
+    {
+      "id": "join-full-role-reason",
+      "title": "A join for a full role returns the menu and names the role, its limit, its holders and the command that lists them",
+      "cites": [
+        "SM-join",
+        "d6-foundations-01MAD2JM FR-006",
+        "d6-foundations-01MAD2JM FR-007"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "reviewer.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-01",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-reviewer",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000018",
+              "project": "example-project",
+              "role": "reviewer",
+              "workspace_ref": "example-workspace-reviewer"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reviewer.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000025",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "reviewer"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000f",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "reviewer",
+                      "limit": 1,
+                      "capacity": 0,
+                      "needs_approval": false,
+                      "instructions": "Example reviewer instructions.",
+                      "grants": []
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "reviewer.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "reviewer.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-reviewer --intent {reviewer.intent} --digest {reviewer.digest}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "reviewer.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-02",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000025",
+              "digest": "000000000000000000000000000000000000000000000000000000000000000f"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "reviewer.intent",
+            "/http/body/digest": "reviewer.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000025",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "reviewer"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000026",
+                  "agent": "a-example0000000000000000011",
+                  "conversation_ref": "example-conv-reviewer",
+                  "project": "example-project",
+                  "role": "reviewer",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000f",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "reviewer.session"
+            },
+            "vars": {
+              "/data/intent/id": "reviewer.intent",
+              "/data/session/agent": "reviewer.agent",
+              "/data/acknowledgement/digest": "reviewer.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-03",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "reviewer",
+              "workspace_ref": "example-workspace-worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as lead",
+                    "command": "agent-bus session join --project example-project --role lead",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for reviewer in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "scope_not_found",
+                  "message": "The requested project or role is not available; choose from the listed choices."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent {worker.intent}",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker --from-intent {worker.intent}"
+            },
+            "bind": {
+              "/data/intent/id": "worker.intent"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-slot-opens-same-intent",
+      "title": "When a holder leaves, the next read of the same waiting intent offers the freed role",
+      "cites": [
+        "SM-join",
+        "d6-foundations-01MAD2JM FR-008"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "reviewer.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-04",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-reviewer",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000018",
+              "project": "example-project",
+              "role": "reviewer",
+              "workspace_ref": "example-workspace-reviewer"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reviewer.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000025",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "reviewer"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000f",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "reviewer",
+                      "limit": 1,
+                      "capacity": 0,
+                      "needs_approval": false,
+                      "instructions": "Example reviewer instructions.",
+                      "grants": []
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "reviewer.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "reviewer.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-reviewer --intent {reviewer.intent} --digest {reviewer.digest}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "reviewer.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-05",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000025",
+              "digest": "000000000000000000000000000000000000000000000000000000000000000f"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "reviewer.intent",
+            "/http/body/digest": "reviewer.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000025",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "reviewer"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000026",
+                  "agent": "a-example0000000000000000011",
+                  "conversation_ref": "example-conv-reviewer",
+                  "project": "example-project",
+                  "role": "reviewer",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000f",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "reviewer.session"
+            },
+            "vars": {
+              "/data/intent/id": "reviewer.intent",
+              "/data/session/agent": "reviewer.agent",
+              "/data/acknowledgement/digest": "reviewer.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-06",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "reviewer",
+              "workspace_ref": "example-workspace-worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as lead",
+                    "command": "agent-bus session join --project example-project --role lead",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for reviewer in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "scope_not_found",
+                  "message": "The requested project or role is not available; choose from the listed choices."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent {worker.intent}",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker --from-intent {worker.intent}"
+            },
+            "bind": {
+              "/data/intent/id": "worker.intent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/session/leave",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-07",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.leave.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.leave.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.leave",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000026",
+                  "agent": "a-example0000000000000000011",
+                  "conversation_ref": "example-conv-reviewer",
+                  "project": "example-project",
+                  "role": "reviewer",
+                  "state": "left",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "effects": [
+                  {
+                    "kind": "session_record",
+                    "target": "s-example0000000000000000026",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "access",
+                    "target": "s-example0000000000000000026",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "addressed_mail",
+                    "target": "s-example0000000000000000026",
+                    "result": "kept"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/session/id": "reviewer.session",
+              "/data/session/agent": "reviewer.agent",
+              "/data/effects/0/target": "reviewer.session",
+              "/data/effects/1/target": "reviewer.session",
+              "/data/effects/2/target": "reviewer.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-08",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as lead",
+                    "command": "agent-bus session join --project example-project --role lead",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Join example-project as reviewer",
+                    "command": "agent-bus session join --project example-project --role reviewer",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 4,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent {worker.intent}",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent}",
+              "/data/choices/2/command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker --from-intent {worker.intent}"
+            },
+            "vars": {
+              "/data/intent/id": "worker.intent"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "join-outdated-answer-current-menu",
+      "title": "An answer to a superseded menu is refused with the newest menu as it is now, not as it was saved",
+      "cites": [
+        "SM-join",
+        "D6-L-01",
+        "d6-foundations-01MAD2JM FR-008"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-09",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as lead",
+                    "command": "agent-bus session join --project example-project --role lead",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Join example-project as reviewer",
+                    "command": "agent-bus session join --project example-project --role reviewer",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 4,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent {worker.intent}",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent}",
+              "/data/choices/2/command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker --from-intent {worker.intent}"
+            },
+            "bind": {
+              "/data/intent/id": "worker.intent"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "reviewer.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-10",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-reviewer",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000018",
+              "project": "example-project",
+              "role": "reviewer",
+              "workspace_ref": "example-workspace-reviewer"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:reviewer.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000025",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "reviewer"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000f",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "reviewer",
+                      "limit": 1,
+                      "capacity": 0,
+                      "needs_approval": false,
+                      "instructions": "Example reviewer instructions.",
+                      "grants": []
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 6,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 12,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 8
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "reviewer.intent"
+            },
+            "vars": {
+              "/data/policy/digest": "reviewer.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-reviewer --intent {reviewer.intent} --digest {reviewer.digest}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "reviewer.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-11",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000025",
+              "digest": "000000000000000000000000000000000000000000000000000000000000000f"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "reviewer.intent",
+            "/http/body/digest": "reviewer.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000025",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "reviewer"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000026",
+                  "agent": "a-example0000000000000000011",
+                  "conversation_ref": "example-conv-reviewer",
+                  "project": "example-project",
+                  "role": "reviewer",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000f",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "reviewer.session"
+            },
+            "vars": {
+              "/data/intent/id": "reviewer.intent",
+              "/data/session/agent": "reviewer.agent",
+              "/data/acknowledgement/digest": "reviewer.digest"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-12",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "reviewer",
+              "workspace_ref": "example-workspace-worker"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as lead",
+                    "command": "agent-bus session join --project example-project --role lead",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for reviewer in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "scope_not_found",
+                  "message": "The requested project or role is not available; choose from the listed choices."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent {worker.intent2}",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker --from-intent {worker.intent2}"
+            },
+            "bind": {
+              "/data/intent/id": "worker.intent2"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/session/leave",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-13",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.leave.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.leave.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.leave",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000026",
+                  "agent": "a-example0000000000000000011",
+                  "conversation_ref": "example-conv-reviewer",
+                  "project": "example-project",
+                  "role": "reviewer",
+                  "state": "left",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "effects": [
+                  {
+                    "kind": "session_record",
+                    "target": "s-example0000000000000000026",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "access",
+                    "target": "s-example0000000000000000026",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "addressed_mail",
+                    "target": "s-example0000000000000000026",
+                    "result": "kept"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/session/id": "reviewer.session",
+              "/data/session/agent": "reviewer.agent",
+              "/data/effects/0/target": "reviewer.session",
+              "/data/effects/1/target": "reviewer.session",
+              "/data/effects/2/target": "reviewer.session"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "worker.base_bearer"
+            },
+            "idempotency_key": "example-key-d6f-menu-14",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-worker",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
+              "project": "example-project",
+              "role": "worker",
+              "from_intent": "j-example0000000000000000022"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:worker.session_bearer",
+            "/http/body/from_intent": "worker.intent"
+          },
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "refused",
+              "code": "choice_required",
+              "message": "A decision is needed before this can go ahead; no session or launch was created.",
+              "data": {
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Join example-project as lead",
+                    "command": "agent-bus session join --project example-project --role lead",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Join example-project as reviewer",
+                    "command": "agent-bus session join --project example-project --role reviewer",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 3,
+                    "label": "Join example-project as worker",
+                    "command": "agent-bus session join --project example-project --role worker",
+                    "approver": "agent"
+                  },
+                  {
+                    "number": 4,
+                    "label": "Wait to be assigned",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "intent": {
+                  "id": "j-example0000000000000000022",
+                  "state": "available",
+                  "scope": null,
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "full_roles": []
+              },
+              "next_step": {
+                "text": "Re-run with one of the commands in data.choices.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "templates": {
+              "/data/choices/0/command": "agent-bus session join --conversation example-conv-worker --project example-project --role lead --from-intent {worker.intent2}",
+              "/data/choices/1/command": "agent-bus session join --conversation example-conv-worker --project example-project --role reviewer --from-intent {worker.intent2}",
+              "/data/choices/2/command": "agent-bus session join --conversation example-conv-worker --project example-project --role worker --from-intent {worker.intent2}"
+            },
+            "vars": {
+              "/data/intent/id": "worker.intent2"
+            }
+          }
+        }
+      ]
     }
   ]
 }

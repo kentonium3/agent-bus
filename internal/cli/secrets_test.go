@@ -744,6 +744,148 @@ func TestAttachContinuityVerifiesBeforePromotion(t *testing.T) {
 	}
 }
 
+func TestCancelClearsOnlyTheCancelledCandidate(t *testing.T) {
+	// Risk (R2-4): a cancelled join's entries stay and block the next
+	// enrolment, or the cancel removes another candidate's entry, another
+	// conversation's, or an acknowledgement that has not finished. Risk
+	// (review 5): a delayed cancel erases a request made since for another
+	// role, or leaves the cancelled join's own request behind.
+	l := localFixture(t)
+	t.Setenv("HOME", t.TempDir())
+	conversation, other := wpConversation, "example-other"
+	menu, cancelled, newer := "j-"+strings.Repeat("0", 26), wpIntent, "j-"+strings.Repeat("9", 26)
+	entry := func(attempt, bearer string, ref, intent *string) pendingEntry {
+		return pendingEntry{Attempt: attempt, Kind: "session", ConversationRef: ref, Intent: intent, Bearer: bearer}
+	}
+	if err := l.updateBearers(func(st *bearerStore) error {
+		st.Origin, st.Hat, st.TrustRootSHA256 = "https://bus.example.test", "example", strings.Repeat("0", 64)
+		st.Pending = []pendingEntry{
+			entry("menu000", "example-first", &conversation, &menu),
+			entry("chosen0", "example-first", &conversation, &cancelled),
+			{Attempt: "ackkept", Kind: "session", ConversationRef: &conversation, Bearer: "example-first", Scope: &JoinScope{Project: "example-project", Role: "worker"}},
+			entry("newer00", "example-second", &conversation, &newer),
+			entry("other00", "example-third", &other, &newer),
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// The kept acknowledgement's attempt is unresolved, so no sweep removes it.
+	// Made owner-only as the client makes it: on Windows an os.MkdirAll
+	// directory inherits its parent's access list and is refused as unsafe.
+	if err := createDirectories(filepath.Dir(l.attemptFile("ackkept"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.WriteAtomic(l.attemptFile("ackkept"), []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{conversation, other} {
+		if err := l.writeEnrollRequest(ref, JoinScope{Role: "lead"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reply := func(id, state string) Reply {
+		return Reply{Data: jsonValue(map[string]any{"intent": map[string]any{"id": id, "state": state, "scope": JoinScope{Project: "example-project", Role: "worker"}}})}
+	}
+	remaining := func() []string {
+		st, err := l.loadBearers()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var attempts []string
+		for _, p := range st.Pending {
+			attempts = append(attempts, p.Attempt)
+		}
+		return attempts
+	}
+	cancel := func(r Reply) error {
+		st, err := l.loadBearers()
+		if err != nil {
+			return err
+		}
+		run := writeRun{client: NewClient(l, nil), attempt: attemptRecord{Ref: "cancel0", Operation: "session.cancel"}, store: st}
+		over, _ := joinFacts(r)
+		_, err = run.dropCancelledJoin(r, over, "")
+		return err
+	}
+	// Not verified: a result that is not cancelled.
+	if err := cancel(reply(cancelled, "available")); err != nil || len(remaining()) != 5 {
+		t.Fatal("an unverified cancel result changed the local store")
+	}
+	// An enrolment asked for lead after the worker join whose cancel is now verified.
+	if err := cancel(reply(cancelled, "cancelled")); err != nil {
+		t.Fatal(err)
+	}
+	if got := remaining(); !slices.Equal(got, []string{"menu000", "ackkept", "newer00", "other00"}) {
+		t.Fatalf("cancel must drop the cancelled intent's entry only, left %v", got)
+	}
+	for _, ref := range []string{conversation, other} {
+		if got, err := l.readEnrollRequest(ref); err != nil || got != (JoinScope{Role: "lead"}) {
+			t.Fatalf("a cancel of a worker join removed the lead request remembered for %s", ref)
+		}
+	}
+	// The request is still the cancelled join's own: the verified cancel removes it.
+	if err := l.updateBearers(func(st *bearerStore) error {
+		st.Pending = append(st.Pending, entry("chosen0", "example-first", &conversation, &cancelled))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.writeEnrollRequest(conversation, JoinScope{Role: "worker"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := cancel(reply(cancelled, "cancelled")); err != nil {
+		t.Fatal(err)
+	}
+	// Its place is taken by a marker with no scope, so a later call that names no role asks.
+	if got, marked, err := l.loadEnrollRequest(conversation); err != nil || got != (JoinScope{}) || !marked {
+		t.Fatal("a verified cancel must replace its own remembered request with the marker")
+	}
+	if got, err := l.readEnrollRequest(other); err != nil || got != (JoinScope{Role: "lead"}) {
+		t.Fatal("cancel removed another conversation's remembered request")
+	}
+}
+
+func TestRememberedRequestWaitsForTheBearerStoreLock(t *testing.T) {
+	// Risk (review 5b): cancel cleanup has read the remembered request and
+	// is about to remove it when an enrolment replaces it; the newer request
+	// is deleted. Both must take the bearer-store lock.
+	l := localFixture(t)
+	t.Setenv("HOME", t.TempDir())
+	if err := l.updateBearers(func(st *bearerStore) error {
+		st.Origin, st.Hat, st.TrustRootSHA256 = "https://bus.example.test", "example", strings.Repeat("0", 64)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 2)
+	go func() {
+		done <- l.withBearersLocked(func(*bearerStore) (bool, error) {
+			close(held)
+			<-release
+			return false, nil
+		})
+	}()
+	<-held
+	saved := make(chan error, 1)
+	go func() {
+		_, err := l.saveEnrollRequest(wpConversation, JoinScope{}, JoinScope{Role: "lead"}, JoinScope{Role: "lead"})
+		saved <- err
+	}()
+	select {
+	case <-saved:
+		t.Fatal("the remembered request was replaced while the bearer store was locked")
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	if err := errors.Join(<-done, <-saved); err != nil {
+		t.Fatal(err)
+	}
+	if got, _, err := l.selectEnrollRequest(wpConversation); err != nil || got != (JoinScope{Role: "lead"}) {
+		t.Fatalf("the request was not saved once the lock was free: %v, %v", got, err)
+	}
+}
+
 // Risk (agent-bus#285): a late reply about an expired join deletes the
 // credential that a newer join of the same conversation uses, so the newer
 // join can't be acknowledged from this client.

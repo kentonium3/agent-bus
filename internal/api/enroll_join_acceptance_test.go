@@ -525,13 +525,13 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 		// A lost join with another scope has a new credential, which only its own entry holds.
 		{"a lost join without a role, with a new credential", func(x *enrollHold) *other {
 			x.publishRoles(1, lead)
-			requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation, "--role", "lead"), "acknowledgement")
+			x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead")
 			lostJoin(x)
 			return nil
 		}, "role", ""},
 		{"a lost join for another role, with a new credential", func(x *enrollHold) *other {
 			roles(x)
-			requireEnrollBoundary(x.t, runEnrollAdvance(x.t, x.attachAcceptance, attachConversation), "acknowledgement")
+			x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", attachRole)
 			lostJoin(x, "--project", wiringProject, "--role", "lead")
 			return nil
 		}, "acknowledgement", "lead"},
@@ -574,7 +574,12 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 				joins++ // the other client's join, made during the run
 			}
 			if tc.boundary == "" {
-				if got.Code != contract.CodeChoiceRequired || !strings.Contains(got.stdout, named) {
+				// A join in another scope than the remembered one gets D107's refusal.
+				want := contract.CodeChoiceRequired
+				if made != nil && made.state != "available" && x.before == nil {
+					want = contract.CodeStateConflict
+				}
+				if got.Code != want || !strings.Contains(got.stdout, named) {
 					t.Fatalf("the run did not return the first refusal: %s", got)
 				}
 			} else {
@@ -588,7 +593,9 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 				}
 			}
 			// NFR-004: one request more. It is pinned to the join that the bus named, so it can't start one.
-			if len(window) != 2 || window[1].path != joinPath || window[1].body.Pin != named {
+			// A join in another scope than the remembered one isn't checked at all (D107).
+			if got.Code == contract.CodeStateConflict && len(window) != 1 ||
+				got.Code != contract.CodeStateConflict && (len(window) != 2 || window[1].path != joinPath || window[1].body.Pin != named) {
 				t.Fatalf("the run sent %d requests, want the read and one check that is pinned to the current join", len(window))
 			}
 			if after := enrollJoins(t, x.attachAcceptance); after != joins {
@@ -606,6 +613,38 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 		})
 	}
 
+	// Risk (D107, D117): the lost join is for another role than the one that the
+	// agent named last, and the run continues it without being asked.
+	t.Run("a lost join for another role than the named one", func(t *testing.T) {
+		x := newEnrollHold(t)
+		roles(x)
+		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", attachRole), "acknowledgement")
+		lostJoin(x, "--project", wiringProject, "--role", "lead")
+		before := requestCount(x.attachAcceptance)
+		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation)
+		if n := requestCount(x.attachAcceptance) - before; got.Code != contract.CodeStateConflict || len(got.Data.Choices) == 0 || n != 1 {
+			t.Fatalf("the run sent %d requests and ended with %s, want the read and a refusal with choices", n, got)
+		}
+		requireEnrollBoundary(t, runBusCommand(t, x.attachAcceptance, *got.Data.Choices[0].Command), "acknowledgement")
+	})
+
+	// The same, but the lost join never reached the bus: the older join is still
+	// current, and naming the other role must not continue or replace it.
+	t.Run("a join for another role that never arrived", func(t *testing.T) {
+		x := newEnrollHold(t)
+		roles(x)
+		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", attachRole), "acknowledgement")
+		x.hold = joinPath
+		x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", "lead")
+		x.hold = ""
+		joins := enrollJoins(t, x.attachAcceptance)
+		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", "lead")
+		if got.Code != contract.CodeStateConflict || len(got.Data.Choices) != 2 || !strings.HasSuffix(*got.Data.Choices[0].Command, " --role "+attachRole) || enrollJoins(t, x.attachAcceptance) != joins {
+			t.Fatalf("naming the other role did not end with the older join's choices: %s", got)
+		}
+		requireEnrollBoundary(t, runBusCommand(t, x.attachAcceptance, *got.Data.Choices[0].Command), "acknowledgement")
+	})
+
 	// The longest run: the current join is this client's menu, and the agent
 	// already has the digest of the role that enrolment then chooses.
 	t.Run("a run that follows a menu stays within 5 requests", func(t *testing.T) {
@@ -620,7 +659,7 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 			t.Fatalf("the new menu whose reply is lost returned %s", code)
 		}
 		before := requestCount(x.attachAcceptance)
-		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--digest", digest), "channel")
+		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", attachRole, "--digest", digest), "channel")
 		if n := requestCount(x.attachAcceptance) - before; n != 5 {
 			t.Fatalf("the run sent %d requests, want 5: two reads, the menu answer, the acknowledgement and the session read", n)
 		}
@@ -710,7 +749,7 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 		joins := enrollJoins(t, x.attachAcceptance)
 		x.lose, x.pass = joinPath, 1
 		lost := runEnrollAdvance(t, x.attachAcceptance, attachConversation)
-		if lost.Code != contract.CodeOutcomeUnknown || lost.NextStep == nil || lost.NextStep.Command != "agent-bus enroll advance --conversation "+attachConversation {
+		if lost.Code != contract.CodeOutcomeUnknown || lost.NextStep == nil || lost.NextStep.Command != "agent-bus enroll advance --conversation "+attachConversation+" --project "+wiringProject+" --role "+attachRole {
 			t.Fatalf("the run whose check is lost did not name itself as the way on: %s", lost)
 		}
 		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation), "acknowledgement")

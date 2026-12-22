@@ -229,6 +229,26 @@
                     "approver": "agent"
                   }
                 ],
+                "full_roles": [
+                  {
+                    "project": "example-project",
+                    "role": "lead",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for lead in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  },
+                  {
+                    "project": "example-project",
+                    "role": "reviewer",
+                    "limit": 1,
+                    "holders": 1,
+                    "message": "All slots for reviewer in example-project are held (1 of 1). The limit is an admin setting.",
+                    "command": "agent-bus session status --project example-project",
+                    "approver": "operator"
+                  }
+                ],
                 "policy": null,
                 "session": null
               },

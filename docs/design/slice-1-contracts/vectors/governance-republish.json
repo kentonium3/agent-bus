@@ -363,7 +363,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -596,13 +597,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -616,7 +619,10 @@
               "/scope/session": "worker.session",
               "/data/digest": "publish.a.worker"
             },
-            "exit": 0
+            "exit": 0,
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {publish.a.worker}"
+            }
           }
         },
         {
@@ -1667,7 +1673,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -2018,7 +2025,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -2304,7 +2312,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -2547,7 +2556,8 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [],
@@ -2561,6 +2571,9 @@
             "vars": {
               "/scope/session": "worker.session",
               "/data/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.digest}"
             }
           }
         }
@@ -2847,7 +2860,8 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [],
@@ -2861,6 +2875,9 @@
             "vars": {
               "/scope/session": "worker.session",
               "/data/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.digest}"
             }
           }
         },
@@ -3587,13 +3604,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -3606,6 +3625,9 @@
             "vars": {
               "/scope/session": "worker.session",
               "/data/digest": "worker.digest.c"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.digest.c}"
             }
           }
         },
@@ -3669,7 +3691,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -4837,7 +4860,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -7794,13 +7818,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -7815,6 +7841,9 @@
             },
             "bind": {
               "/data/digest": "exception.active.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {exception.active.digest}"
             }
           }
         },
@@ -7853,7 +7882,8 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [],
@@ -7869,6 +7899,9 @@
             },
             "bind": {
               "/data/digest": "exception.peer.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {exception.peer.digest}"
             }
           }
         },
@@ -8051,13 +8084,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -8075,6 +8110,9 @@
             },
             "bind": {
               "/data/digest": "exception.expired.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {exception.expired.digest}"
             }
           }
         },
@@ -8113,7 +8151,8 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [],
@@ -8127,6 +8166,9 @@
             "vars": {
               "/scope/session": "worker3.session",
               "/data/digest": "exception.peer.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {exception.peer.digest}"
             }
           }
         },
@@ -8640,13 +8682,15 @@
                   "wake",
                   "reconcile",
                   "send"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -8661,6 +8705,9 @@
             },
             "bind": {
               "/data/digest": "allow.active.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {allow.active.digest}"
             }
           }
         },
@@ -8698,13 +8745,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker3"
                 }
               ],
               "exclusions": [],
@@ -8719,6 +8768,9 @@
             },
             "bind": {
               "/data/digest": "allow.peer.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {allow.peer.digest}"
             }
           }
         },
@@ -9154,13 +9206,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -9175,6 +9229,9 @@
             },
             "bind": {
               "/data/digest": "allow.expired.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {allow.expired.digest}"
             }
           }
         },
@@ -9892,13 +9949,15 @@
                   "wake",
                   "reconcile",
                   "send"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -9913,6 +9972,9 @@
             },
             "bind": {
               "/data/digest": "worker.republished.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.republished.digest}"
             }
           }
         },
@@ -9950,13 +10012,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker3"
                 }
               ],
               "exclusions": [],
@@ -9974,7 +10038,10 @@
             },
             "ignore": [
               "/data/grants"
-            ]
+            ],
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {worker3.republished.digest}"
+            }
           }
         },
         {
@@ -10774,13 +10841,15 @@
                   "wake",
                   "reconcile",
                   "send"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -10795,6 +10864,9 @@
             },
             "bind": {
               "/data/digest": "worker.republished.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.republished.digest}"
             }
           }
         },
@@ -10832,13 +10904,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker3"
                 }
               ],
               "exclusions": [],
@@ -10856,7 +10930,10 @@
             },
             "ignore": [
               "/data/grants"
-            ]
+            ],
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {worker3.republished.digest}"
+            }
           }
         },
         {
@@ -11542,7 +11619,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -12087,7 +12165,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -12436,13 +12515,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -12457,6 +12538,9 @@
             },
             "bind": {
               "/data/digest": "exception.active.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {exception.active.digest}"
             }
           }
         },
@@ -12632,13 +12716,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -12656,6 +12742,9 @@
             },
             "bind": {
               "/data/digest": "exception.expired.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {exception.expired.digest}"
             }
           }
         },
@@ -12692,7 +12781,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -12903,7 +12993,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -13126,7 +13217,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -13418,7 +13510,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -13601,7 +13694,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -14185,13 +14279,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -14206,6 +14302,9 @@
             },
             "bind": {
               "/data/digest": "inspect.selected.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {inspect.selected.digest}"
             }
           }
         },
@@ -14244,7 +14343,8 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [],
@@ -14260,6 +14360,9 @@
             },
             "bind": {
               "/data/digest": "inspect.peer.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker3 --scope project --digest {inspect.peer.digest}"
             }
           }
         },

@@ -9,19 +9,19 @@ import (
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
-func (s *Service) GovernanceScope(tx *storage.Tx, id string) (project, role, base string, exists bool, err error) {
+func (s *Service) GovernanceScope(tx *storage.Tx, id string) (project, role, base, conversation string, exists bool, err error) {
 	r, ok, err := s.loadSession(tx, id)
 	if err != nil || !ok {
-		return "", "", "", false, err
+		return "", "", "", "", false, err
 	}
 	agent, ok, err := loadMembershipRecord[agentRecord](s, tx, "agents", r.Agent)
 	if err != nil {
-		return "", "", "", false, err
+		return "", "", "", "", false, err
 	}
 	if !ok {
-		return "", "", "", false, fmt.Errorf("agent %q missing", r.Agent)
+		return "", "", "", "", false, fmt.Errorf("agent %q missing", r.Agent)
 	}
-	return r.Project, r.Role, agent.Base, true, nil
+	return r.Project, r.Role, agent.Base, r.ConversationRef, true, nil
 }
 
 func (s *Service) Current(tx *storage.Tx, sessionID string) (bool, error) {
@@ -45,7 +45,7 @@ func (s *Service) sessionPolicy(tx *storage.Tx, sessionID string) (core.PolicyVi
 	if s.deps.Effective == nil {
 		return core.PolicyView{}, false, fmt.Errorf("membership effective policy is not wired")
 	}
-	project, role, base, exists, err := s.GovernanceScope(tx, sessionID)
+	project, role, base, _, exists, err := s.GovernanceScope(tx, sessionID)
 	if err != nil || !exists {
 		return core.PolicyView{}, false, err
 	}

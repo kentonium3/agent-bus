@@ -131,6 +131,7 @@ type attachAcceptance struct {
 	expiry                 core.Expiry // what publishRole publishes
 	storeSeed              map[string]any
 	intercept              func(http.ResponseWriter, *http.Request, attachRequest) bool
+	unreceived             func(attachRequest) bool // requests the server never sees
 
 	mu       sync.Mutex
 	changed  chan struct{}
@@ -303,7 +304,7 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	bearer, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	request.bearerHash = wiringHash(bearer)
 	tracked := request.path == "/v1/session/join" || request.path == observationPath ||
-		request.path == "/v1/governance/acknowledge" || request.path == "/v1/session/refresh"
+		request.path == "/v1/governance/acknowledge" || request.path == "/v1/session/refresh" || request.path == "/v1/session/cancel"
 	if tracked {
 		raw, err := io.ReadAll(r.Body)
 		if err != nil || json.Unmarshal(raw, &request.body) != nil {
@@ -316,6 +317,10 @@ func (f *attachAcceptance) record(w http.ResponseWriter, r *http.Request) {
 	request.seq = index
 	f.requests = append(f.requests, request)
 	f.mu.Unlock()
+	if f.unreceived != nil && f.unreceived(request) {
+		_, _ = w.Write([]byte("{"))
+		return
+	}
 	if !tracked && request.path != wakeStatusPath {
 		f.h.ServeHTTP(w, r)
 		return
@@ -428,9 +433,8 @@ func (f *attachAcceptance) joinRequest(pin string) (cli.Request, map[string]any)
 func (f *attachAcceptance) agentJoin(key, pin, choice string) core.IntentView {
 	f.t.Helper()
 	req, body := f.joinRequest(pin)
-	if choice == "" {
-		body["project"], body["role"] = wiringProject, attachRole
-	} else {
+	body["project"], body["role"] = wiringProject, attachRole
+	if choice != "" {
 		body["choice"] = choice
 	}
 	var err error
@@ -1159,7 +1163,7 @@ var attachScenarios = []struct {
 		if refusal.Code != contract.CodeChoiceRequired || lost.Intent.ID != intent.ID || lost.Intent.State != "available" {
 			t.Fatalf("slot loss did not return the original intent to the menu, got %s and %s", refusal.Code, lost.Intent.State)
 		}
-		p.notification(intent.ID, "", "choose a role")
+		p.notification(intent.ID, "", "join choices")
 		f.ok(f.post("session/leave", blocker, "attach-blocker-leave", map[string]any{}), 200, nil)
 
 		var selection string
@@ -1176,7 +1180,7 @@ var attachScenarios = []struct {
 		f.ok(f.post("session/offer", wiringOperator, "attach-offer", map[string]any{
 			"selection": selection, "project": wiringProject, "role": attachRole,
 		}), 200, nil)
-		p.notification(intent.ID, "", "--from-intent "+intent.ID+" --choice accept_offer")
+		p.notification(intent.ID, "", "--project "+wiringProject+" --role "+attachRole+" --from-intent "+intent.ID+" --choice accept_offer")
 		offered := p.joinState(2, intent.ID, "offered")
 		if got := f.agentJoin("offer", intent.ID, "accept_offer"); got.ID != intent.ID || got.State != "awaiting_acknowledgement" {
 			t.Fatalf("offer acceptance did not resume the original intent, got %s and %s", got.ID, got.State)
