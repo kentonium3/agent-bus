@@ -156,3 +156,37 @@ func assertCandidateAbsent(t *testing.T, f *fakeBus) {
 		t.Fatal("the candidate file remained after comparison")
 	}
 }
+
+// Risk guarded (FR-012, C-9, quickstart 16; vector entry-attach-pointers): a
+// seat attaches without learning where its repos keep their instructions, or
+// the pointers enter the quoted text and digest that the seat acknowledges.
+func TestAttachRepoPointers(t *testing.T) {
+	t.Run("stream", func(t *testing.T) {
+		f, policy := joinBus(t)
+		policy["policy"].(object)["repos"] = []object{
+			{"repo": "example-org/alpha", "agents_md": "docs/AGENTS.md", "charter": ".kittify/charter/charter.md"},
+			{"repo": "example-org/zeta", "agents_md": "AGENTS.md"},
+		}
+		reply, err := cli.NewClient(f.local, nil).Join(t.Context(), conversation, &cli.JoinScope{Project: "example", Role: "worker"})
+		must(t, err)
+		if reply.Code != contract.CodeOK {
+			t.Fatalf("fixture join returned %s", reply.Code)
+		}
+		p := f.startPeer(t, 45*time.Millisecond)
+		p.handshake()
+		msg := p.next()
+		nonce, _ := msg.Params.Meta["channel_nonce"].(string)
+		// The quote, the digest and the acknowledgement command are exactly
+		// those of a policy with no repos (TestAcknowledgeNonce).
+		want := fixtureInstructionsPrompt +
+			"\nAcknowledge them by running:\nagent-bus governance acknowledge --conversation " + conversation + " --intent " + scopedIntent + " --digest " + digest + " --channel-nonce " + nonce +
+			"\n\nProject repos (pointers only, not part of the instructions you acknowledge):" +
+			"\n- example-org/alpha: instructions in docs/AGENTS.md, charter in .kittify/charter/charter.md" +
+			"\n- example-org/zeta: instructions in AGENTS.md"
+		if !reflect.DeepEqual(msg.Params.Meta, object{"intent": scopedIntent, "digest": digest, "channel_nonce": nonce}) || msg.Params.Content != want {
+			t.Fatalf("instructions notification = %q, want %q", msg.Params.Content, want)
+		}
+		p.input.Close()
+		p.finish(0, f)
+	})
+}

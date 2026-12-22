@@ -14,6 +14,7 @@ import (
 
 func TestSlice4aActiveVectors(t *testing.T) {
 	wantIDs := strings.Fields(`
+		entry-attach-pointers
 		lx-away-overdue-pure-read
 		lx-away-return-pure-read
 		wake-cli-interrupted
@@ -52,7 +53,6 @@ func TestSlice4aActiveVectors(t *testing.T) {
 		wake-status-worker
 	`)
 	parkedIDs := strings.Fields(`
-		entry-attach-pointers
 		entry-channel-boundary
 		entry-wake-questions
 	`)

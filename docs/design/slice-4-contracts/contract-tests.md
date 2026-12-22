@@ -636,7 +636,7 @@ records whether the redeemed new-mode seat bound after one controller restart.
 | `entry-pins` | Fence stop and resume against a newer launch. | WP04 |
 | `entry-provision` | Publish a verified local Git checkout and recover it. | WP06 |
 | `entry-profile` | Render the launch line for the recorded profile. | WP06 |
-| `entry-policy-repos` | Publish pointers without changing acknowledgements. | WP03 |
+| `entry-policy-repos` | Publish pointers without changing acknowledgements. | WP03 (active in CI) |
 | `entry-questions` | Return stable questions and exact commands. | WP10 |
 | `entry-credential` | Recover the operator command with an own-seat read. | WP10 |
 | `entry-list` | List phases, counts and reachable processes. | WP10 |

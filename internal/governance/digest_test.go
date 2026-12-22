@@ -153,3 +153,49 @@ func TestTimerOnlyChangeKeepsAcknowledgementDigests(t *testing.T) {
 		t.Fatal("an exception change left the effective digest unchanged")
 	}
 }
+
+// Risk guarded (AD-11, C-8): the repo list enters an acknowledgement digest
+// and every seat is asked to acknowledge again, or it misses the approval
+// digest and an operator approves a list they never saw.
+func TestRepoListEntersOnlyTheApprovalDigest(t *testing.T) {
+	digests := func(export map[string]any) (Compiled, string) {
+		t.Helper()
+		raw := marshal(t, export)
+		var policy policyExport
+		if err := json.Unmarshal(raw, &policy); err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(policy.Roles, func(role core.RoleEntry) bool { return role.Role == "worker" })
+		view, err := effective(policy, policy.Roles[i], "c-"+strings.Repeat("1", 26), sampleTime, 1, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return compile(t, raw), view.Digest
+	}
+	before, beforeEffective := digests(handWrittenExport(t))
+	// An empty list is no list, so adding the member alone moves nothing.
+	if empty, _ := digests(handWrittenExport(t, []map[string]any{}...)); empty.ProjectDigest != before.ProjectDigest {
+		t.Fatal("an empty repo list changed the project digest")
+	}
+	zeta := map[string]any{"repo": "example-org/zeta", "agents_md": "AGENTS.md"}
+	listed, listedEffective := digests(handWrittenExport(t, zeta))
+	moved, _ := digests(handWrittenExport(t, map[string]any{"repo": "example-org/zeta", "agents_md": "docs/AGENTS.md"}))
+	if listed.ProjectDigest == before.ProjectDigest || moved.ProjectDigest == listed.ProjectDigest {
+		t.Fatal("the project (approval) digest does not cover the repo list")
+	}
+	if !slices.Equal(listed.RoleDigests, before.RoleDigests) || listedEffective != beforeEffective {
+		t.Fatal("the repo list altered an acknowledgement digest")
+	}
+	// The acknowledgement input itself carries no repo member, whatever is listed.
+	var policy policyExport
+	if err := json.Unmarshal(listed.Policy, &policy); err != nil || len(policy.Repos) != 1 {
+		t.Fatalf("stored repos = %+v, err = %v", policy.Repos, err)
+	}
+	if _, has := acknowledgementFields(policy)["repos"]; has {
+		t.Fatal("the acknowledgement fields carry the repo list")
+	}
+	alpha := map[string]any{"repo": "example-org/alpha", "agents_md": "AGENTS.md"}
+	if a, b := compile(t, marshal(t, handWrittenExport(t, zeta, alpha))), compile(t, marshal(t, handWrittenExport(t, alpha, zeta))); a.ProjectDigest != b.ProjectDigest {
+		t.Fatal("the order the repos were written in changed the project digest")
+	}
+}

@@ -141,3 +141,56 @@ func TestCompileInvalidExceptionExpiry(t *testing.T) {
 		t.Fatalf("expected %v, got %+v", want, err)
 	}
 }
+
+// handWrittenExport is a version-2 export written by hand: a free source name,
+// no tool provenance, and the given repo pointers.
+func handWrittenExport(t testing.TB, repos ...map[string]any) map[string]any {
+	t.Helper()
+	var export map[string]any
+	if err := json.Unmarshal(fixtureExport(t), &export); err != nil {
+		t.Fatal(err)
+	}
+	export["schema_version"] = 2
+	export["source"] = map[string]any{"name": "written-by-hand", "revision": "1"}
+	if repos != nil {
+		export["repos"] = repos
+	}
+	return export
+}
+
+// Risk guarded (FR-012, C-8, quickstart 16): a hand-written repo list is
+// dropped, stored unsorted, or admits an entry that would mislead `seat add`
+// (a repeated repo, a path that leaves the repo, a copied repo fact).
+func TestReposHandWrittenExport(t *testing.T) {
+	alpha := map[string]any{"repo": "example-org/alpha", "agents_md": "docs/AGENTS.md", "charter": ".kittify/charter/charter.md"}
+	zeta := map[string]any{"repo": "example-org/zeta", "agents_md": "AGENTS.md"}
+	compiled := compile(t, marshal(t, handWrittenExport(t, zeta, alpha)))
+	var stored struct {
+		Source ExportSource
+		Repos  json.RawMessage
+	}
+	if err := json.Unmarshal(compiled.Policy, &stored); err != nil {
+		t.Fatal(err)
+	}
+	const want = `[{"agents_md":"docs/AGENTS.md","charter":".kittify/charter/charter.md","repo":"example-org/alpha"},{"agents_md":"AGENTS.md","repo":"example-org/zeta"}]`
+	if string(stored.Repos) != want || stored.Source != (ExportSource{Name: "written-by-hand", Revision: "1"}) {
+		t.Fatalf("compiled source %+v, repos %s, want %s", stored.Source, stored.Repos, want)
+	}
+	for _, tc := range []struct {
+		name            string
+		repos           []map[string]any
+		pointer, reason string
+	}{
+		{"repeated repo", []map[string]any{zeta, {"repo": "example-org/zeta", "agents_md": "other/AGENTS.md"}}, "/export/repos/1/repo", "format"},
+		{"parent segment", []map[string]any{{"repo": "example-org/zeta", "agents_md": "../AGENTS.md"}}, "/export/repos/0/agents_md", "format"},
+		{"parent segment in charter", []map[string]any{{"repo": "example-org/zeta", "agents_md": "AGENTS.md", "charter": "docs/../../charter.md"}}, "/export/repos/0/charter", "format"},
+		{"copied repo fact", []map[string]any{{"repo": "example-org/zeta", "agents_md": "AGENTS.md", "default_branch": "main"}}, "/export/repos/0", "unknown_member"},
+	} {
+		_, err := (SpecKittyExport{}).Compile(marshal(t, handWrittenExport(t, tc.repos...)))
+		refusal, ok := err.(*contract.Refusal)
+		wantData := map[string]any{"pointer": tc.pointer, "reason": tc.reason}
+		if !ok || refusal.Code != contract.CodeRequestInvalid || !reflect.DeepEqual(refusal.Data, wantData) {
+			t.Errorf("%s: expected %v, got %+v", tc.name, wantData, err)
+		}
+	}
+}

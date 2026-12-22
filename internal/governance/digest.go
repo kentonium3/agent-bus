@@ -19,10 +19,14 @@ func policyDigests(policy policyExport) (string, []RoleDigest, error) {
 		}
 		roles = append(roles, RoleDigest{Role: role.Role, Digest: digest})
 	}
-	// The project digest binds the operator's approval, so it keeps the timers.
+	// The project digest binds the operator's approval, so it keeps the timers
+	// and the repo list (AD-11). Neither enters an acknowledgement digest.
 	delete(fields, "role")
 	fields["roles"] = policy.Roles
 	fields["expiry"] = policy.Expiry
+	if len(policy.Repos) != 0 {
+		fields["repos"] = policy.Repos
+	}
 	digest, err := digestOf(fields)
 	return digest, roles, err
 }

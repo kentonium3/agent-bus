@@ -75,7 +75,6 @@ var parkedSliceFourVectors = strings.Fields(`
 	entry-pins
 	entry-provision
 	entry-profile
-	entry-policy-repos
 	entry-questions
 	entry-credential
 	entry-list

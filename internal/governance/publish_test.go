@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -561,4 +562,136 @@ func (m membershipProgramStanding) ProgramHolders(tx *storage.Tx, programID stri
 		holders[i] = ProgramHolder(row)
 	}
 	return holders, err
+}
+
+// Risk guarded (FR-012, C-8, quickstart 16; vector entry-policy-repos): a
+// published repo list is silently dropped or unreadable, a repo-only
+// republication asks seats to acknowledge again, or an invalid list is stored.
+// The subtests are the vector's named cases.
+func TestRepoOnlyRepublishNoAcknowledgement(t *testing.T) {
+	store := storagetest.TempStore(t, slices.Concat(Families(), membership.Families()), nil)
+	service := New(store.Owner("governance"), nil, Deps{Source: SpecKittyExport{}})
+	owner := store.Owner("membership")
+	members := membership.New(owner, nil, membership.Deps{Effective: service, Programs: membershipPrograms{service}})
+	service.SetSessions(membershipSessions{members})
+	service.SetAcknowledgements(members)
+	var notices []string
+	service.SetNotifier(fakeNotifier(func(_ *storage.Tx, _, session, scope, _ string) (string, error) {
+		notices = append(notices, session+" "+scope)
+		return "example-notification", nil
+	}))
+	const project, base, session = "example-project", "c-00000000000000000000000001", "s-00000000000000000000000002"
+	invoke(t, store, "project.configure", service.configure, map[string]any{"action": "create", "project": project}, contract.CodeOK, true)
+	// plan and publish run the request through the operation's own shape, so a
+	// request that the shape refuses or the handler drops fails here.
+	operation := func(name string) op.Op {
+		i := slices.IndexFunc(service.Ops(), func(candidate op.Op) bool { return candidate.Name == name })
+		return service.Ops()[i]
+	}
+	publish := func(export map[string]any) map[string]any {
+		t.Helper()
+		body := map[string]any{"schema_version": 1, "export": export}
+		if _, refusal := contract.Decode(marshal(t, body), operation("governance.plan").Shape); refusal != nil {
+			t.Fatalf("plan request refused: %+v", refusal)
+		}
+		plan := invoke(t, store, "governance.plan", service.plan, body, contract.CodeOK, false).Data.(map[string]any)
+		body["approved_digest"], body["expected_revision"] = plan["project_digest"], plan["expected_revision"]
+		if _, refusal := contract.Decode(marshal(t, body), operation("governance.publish").Shape); refusal != nil {
+			t.Fatalf("publish request refused: %+v", refusal)
+		}
+		return invoke(t, store, "governance.publish", service.publish, body, contract.CodeOK, true).Data.(map[string]any)
+	}
+	inspect := func() map[string]any {
+		t.Helper()
+		var data map[string]any
+		if err := store.View(func(tx *storage.Tx) error {
+			got, err := service.inspect(&op.Call{Tx: tx, Now: sampleTime, Principal: op.Principal{Kind: op.Operator},
+				Query: map[string]string{"project": project, "role": "worker"}})
+			data, _ = got.Data.(map[string]any)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	alpha := map[string]any{"repo": "example-org/alpha", "agents_md": "docs/AGENTS.md", "charter": ".kittify/charter/charter.md"}
+	zeta := map[string]any{"repo": "example-org/zeta", "agents_md": "AGENTS.md"}
+	var first map[string]any
+	t.Run("handwritten", func(t *testing.T) {
+		first = publish(handWrittenExport(t, zeta, alpha))
+		const want = `[{"repo":"example-org/alpha","agents_md":"docs/AGENTS.md","charter":".kittify/charter/charter.md"},{"repo":"example-org/zeta","agents_md":"AGENTS.md"}]`
+		if got := string(marshal(t, inspect()["repos"])); got != want {
+			t.Fatalf("inspect repos = %s, want %s", got, want)
+		}
+	})
+	t.Run("republish", func(t *testing.T) {
+		var agent string
+		if err := store.Update(func(tx *storage.Tx) (err error) {
+			tx.SetNow(sampleTime)
+			tx.Change(storage.Change{By: "command", Name: "test.seed"})
+			agent, err = members.CreateAgent(tx, core.AgentSpec{BaseID: base, Machine: "example", Provider: "codex", Model: "example"})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		effectiveDigest := func() (digest string) {
+			t.Helper()
+			if err := store.View(func(tx *storage.Tx) error {
+				view, _, err := service.EffectivePolicy(tx, project, "worker", base, sampleTime)
+				digest = view.Digest
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			return digest
+		}
+		acknowledged := effectiveDigest()
+		seedLiveMember(t, store, owner, project, "worker", session, agent)
+		acknowledgeMember(t, store, members, session, "project", acknowledged)
+		current := func() (current bool) {
+			t.Helper()
+			if err := store.View(func(tx *storage.Tx) (err error) {
+				current, err = members.Current(tx, session)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			return current
+		}
+		moved := map[string]any{"repo": "example-org/zeta", "agents_md": "docs/AGENTS.md"}
+		second := publish(handWrittenExport(t, alpha, moved))
+		if second["project_digest"] == first["project_digest"] {
+			t.Fatal("a repo-only change left the project (approval) digest unchanged")
+		}
+		if !reflect.DeepEqual(second["roles"], first["roles"]) || effectiveDigest() != acknowledged {
+			t.Fatal("a repo-only change altered an acknowledgement digest")
+		}
+		if len(notices) != 0 || !current() {
+			t.Fatalf("a repo-only republication notified %v, session current = %v", notices, current())
+		}
+		// Control: the same path still notifies on an instruction change.
+		changed := handWrittenExport(t, alpha, moved)
+		worker := changed["roles"].([]any)[2].(map[string]any)
+		worker["instructions"] = worker["instructions"].(string) + " Example change."
+		publish(changed)
+		if want := []string{session + " project"}; !slices.Equal(notices, want) || current() {
+			t.Fatalf("instruction change notices = %v, want %v", notices, want)
+		}
+	})
+	t.Run("invalid", func(t *testing.T) {
+		before := inspect()
+		for name, repos := range map[string][]map[string]any{
+			"repeated repo":  {zeta, {"repo": "example-org/zeta", "agents_md": "other/AGENTS.md"}},
+			"unknown member": {{"repo": "example-org/zeta", "agents_md": "AGENTS.md", "default_branch": "main"}},
+			"parent segment": {{"repo": "example-org/zeta", "agents_md": "../AGENTS.md"}},
+		} {
+			body := map[string]any{"schema_version": 1, "export": handWrittenExport(t, repos...)}
+			if refusal := invoke(t, store, "governance.plan", service.plan, body, contract.CodeRequestInvalid, false); refusal.Data == nil {
+				t.Errorf("%s: refusal names no pointer", name)
+			}
+		}
+		if after := inspect(); !reflect.DeepEqual(after, before) {
+			t.Fatalf("an invalid plan changed the current policy: %v, was %v", after, before)
+		}
+	})
 }

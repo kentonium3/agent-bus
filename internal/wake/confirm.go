@@ -27,6 +27,17 @@ func (s *supervisor) instructions(ctx context.Context, joined joinResult) string
 	content := instructions.Quote(policy.Role.Role, policy.Project, policy.Role.Instructions) +
 		fmt.Sprintf("\nAcknowledge them by running:\nagent-bus governance acknowledge --conversation %s --intent %s --digest %s --channel-nonce %s",
 			s.conversation, joined.Intent.ID, digest, nonce)
+	// Repo pointers follow the quote and the command: they are a project fact,
+	// in neither the quoted instructions nor the acknowledged digest (AD-11).
+	if len(policy.Repos) != 0 {
+		content += "\n\nProject repos (pointers only, not part of the instructions you acknowledge):"
+	}
+	for _, pointer := range policy.Repos {
+		content += fmt.Sprintf("\n- %s: instructions in %s", pointer.Repo, pointer.AgentsMD)
+		if pointer.Charter != "" {
+			content += ", charter in " + pointer.Charter
+		}
+	}
 	complete := s.peer.tools.present(joined.Intent.ID, digest, nonce)
 	written := s.peer.notify(ctx, content, map[string]string{"intent": joined.Intent.ID, "digest": digest, "channel_nonce": nonce})
 	complete(written)

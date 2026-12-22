@@ -406,9 +406,12 @@ func presentedPolicy(r intentRecord, policy core.PolicyView) any {
 	if role.Grants == nil {
 		role.Grants = []string{}
 	}
-	return map[string]any{"digest": r.PresentedDigest, "policy": map[string]any{
-		"schema_version": 1, "project": r.Scope.Project, "role": role, "expiry": policy.Expiry,
-	}}
+	presented := map[string]any{"schema_version": 1, "project": r.Scope.Project, "role": role, "expiry": policy.Expiry}
+	// Repo pointers ride beside the role, outside the presented digest (AD-11).
+	if len(policy.Repos) != 0 {
+		presented["repos"] = policy.Repos
+	}
+	return map[string]any{"digest": r.PresentedDigest, "policy": presented}
 }
 
 type joinData struct {
