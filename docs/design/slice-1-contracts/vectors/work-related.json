@@ -11,7 +11,8 @@
       "cites": [
         "M5",
         "SC-004",
-        "O1"
+        "O1",
+        "D109"
       ],
       "steps": [
         {
@@ -2122,15 +2123,13 @@
             }
           }
         },
-        {
-          "harness": {
-            "action": "wait",
-            "args": {
-              "seconds": 8
-            }
-          },
-          "note": "The team lease is 6 seconds; 8 seconds makes the worker gone, before its 12-second retirement grace ends."
-        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker3"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {"harness": {"action": "set_time", "args": {"into": "t.wr.pre", "offset_seconds": 8}}},
+        {"harness": {"action": "set_time", "args": {"into": "t.wr.gone", "offset_seconds": 259208}}},
+        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"harness": {"action": "wait", "args": {"seconds": 0}}}, {"http": {"actor": "lead2", "method": "GET", "path": "/v1/work/read", "auth": {"bearer": "lead2.session_bearer"}, "idempotency_key": null, "query": {"view": "requested"}}, "request_schema": "urn:agent-bus:contract:op.work.read.request:1", "expect": {"status": 200, "schema": "urn:agent-bus:contract:op.work.read.response:1", "body": {"schema_version": 1, "operation": "work.read", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"obligations": [{"request": "m-example0000000000000000054", "assignee": "s-example0000000000000000023", "requester": "s-example0000000000000000020", "state": "open", "reply": null, "delivery": {"id": "d-example0000000000000000055", "consumption": "leased", "handover": "not_handed"}}]}, "next_step": null, "warnings": [], "exclusions": [], "scope": {"origin": "https://bus.example.test:8443", "project": "example-project", "session": "s-example0000000000000000020"}}, "vars": {"/data/obligations/0/request": "m.r", "/data/obligations/0/assignee": "worker.session", "/data/obligations/0/requester": "lead.session", "/data/obligations/0/delivery/id": "d.r", "/scope/session": "lead2.session"}}, "note": "Pre-hold check: the away assignee keeps its claim leased, with no stall."}]}}, "subst": {"/harness/args/at": "t.wr.pre"}, "note": "The team lease is 6 seconds; 8 seconds makes the worker away."},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead2"}}},
+        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"harness": {"action": "wait", "args": {"seconds": 0}}}]}}, "subst": {"/harness/args/at": "t.wr.gone"}, "note": "Two seconds past the worker's held_until (its lease deadline plus the 72 h away hold) it is gone, before its 12-second retirement grace ends. The successor lead's lease lapsed 8 s later, so it is still away and its next request returns it in place."},
         {
           "http": {
             "actor": "lead2",

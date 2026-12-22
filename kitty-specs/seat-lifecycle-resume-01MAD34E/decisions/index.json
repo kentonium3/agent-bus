@@ -1,0 +1,55 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-21T20:02:18.348085Z",
+      "decision_id": "01MAD357KCXE7EEZP1QCD8N3YA",
+      "final_answer": "(a) every lease lapse makes the session away. Claims are held 72 h (an admin setting, a code constant pending agent-bus#252); commitments pause through SetAway; no assignee_gone alarm; the lead gets ONE informational note when the lapse happens; the session resumes with the same id and claims on its next heartbeat; after 72 h the gone effects apply as today. Kent's decision, relayed by the lead in m-1bazyotqrn5d0kuitb8zg7mtlq, 2026-12-21.",
+      "input_key": "away_hold_trigger",
+      "mission_id": "01MAD34E7H562JDEADZWFKCZ7N",
+      "mission_slug": "seat-lifecycle-resume-01MAD34E",
+      "opened_by": "cli",
+      "options": [
+        "(a) every lease lapse makes the session away",
+        "(b) away only on an OS pre-sleep announcement",
+        "(c) short grace then gone; report sleep on wake",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "What starts the 72 h claim hold: (a) every lease lapse makes the session away; (b) only an OS pre-sleep announcement; (c) a short grace, then gone, with sleep reported on wake?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T20:02:31.075791Z",
+      "resolved_by": null,
+      "slot_key": "specify.away.hold-trigger",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T20:02:19.615770Z",
+      "decision_id": "01MAD358TZW3VVT1YGBDTEHWZN",
+      "final_answer": "Only rule retirement resumes; deliberate retirement (session remove, credential revocation) starts fresh. Decided by the lead within Kent's ruling 1 on agent-bus#225, m-pcbkc4rpy7pgwptfolmr92mf4g, 2026-12-21.",
+      "input_key": "resume_deliberate_retirement",
+      "mission_id": "01MAD34E7H562JDEADZWFKCZ7N",
+      "mission_slug": "seat-lifecycle-resume-01MAD34E",
+      "opened_by": "cli",
+      "options": [
+        "Only rule retirement resumes; deliberate retirement starts fresh",
+        "Deliberate retirement may resume with operator approval",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Can a session retired deliberately (session remove, credential revocation) resume, or only one retired by the stale-session rule?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T20:02:32.271815Z",
+      "resolved_by": null,
+      "slot_key": "specify.resume.deliberate-retirement",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAD34E7H562JDEADZWFKCZ7N",
+  "version": 1
+}
