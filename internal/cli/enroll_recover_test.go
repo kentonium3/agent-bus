@@ -450,6 +450,36 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		bearerKept(t, f)
 	})
 
+	// Risk: while enrolment waits for the attempt lock, a discard marks the record and stops before
+	// deleting it. Enrolment then sends the request that the discard gave up, or finishes the discard itself.
+	t.Run("record_marked_before_the_lock", func(t *testing.T) {
+		f, a, acks := start(t, func() (int, []byte) {
+			return 200, wpOK("governance.acknowledge", wpAckResult(wpSessionView(wpSession, "idle")))
+		})
+		c := NewClient(f.local, nil)
+		var marked []byte
+		t.Cleanup(func() { crashPoint = nil })
+		crashPoint = func(step string) {
+			if step != "chosen" {
+				return
+			}
+			crashPoint = nil
+			err := c.writeRecord(&a, "discarded")
+			if marked, _ = os.ReadFile(f.local.attemptFile(a.Ref)); err != nil || len(marked) == 0 {
+				t.Errorf("the record was not marked: %v", err)
+			}
+		}
+		_, handled, err := c.enrollRecover(t.Context(), wpConversation, rerun)
+		refusal, ok := errors.AsType[*contract.Refusal](err)
+		if !handled || !ok || refusal.Code != contract.CodeBusy || refusal.Command != rerun || requests != 1 || *acks != 1 {
+			t.Fatalf("enrolment did not stop with busy and the rerun command, or sent a request (%d requests): handled=%t: %v", requests, handled, err)
+		}
+		if kept, err := os.ReadFile(f.local.attemptFile(a.Ref)); err != nil || len(marked) == 0 || !bytes.Equal(kept, marked) {
+			t.Fatalf("enrolment changed the marked record: %v", err)
+		}
+		bearerKept(t, f)
+	})
+
 	// Guard: a usage error from the replay while the record exists is not a record that another caller settled.
 	t.Run("usage_error_keeps_the_record", func(t *testing.T) {
 		f, a, acks := start(t, func() (int, []byte) { return 500, nil })
