@@ -14,7 +14,7 @@ Two small behaviour fixes in `internal/manager/waits.go`: a session renewal that
 **Language/Version**: Go (module toolchain as pinned in `go.mod`; no change)
 **Primary Dependencies**: none added or removed (no supply-chain change; DIRECTIVE_051 not triggered)
 **Storage**: bbolt store, format unchanged; the `manager/waits` record shape is unchanged
-**Testing**: `go vet ./...`; `go test ./...`; `go test -tags contractclock ./internal/api ./internal/contracttest/clockwire`; the vector gate on a `-tags contractclock` binary: `go run ./internal/buildgate/vectorgate --logical-time --bin <bin> --secondary-bin <format2 bin> --select all-ci --require-zero-gaps docs/design/slice-1-contracts`, the slice-4a gate the same way, and the slice-4 gate with `--require-zero-exclusions --trace-steps` (exact CI lines: `.github/workflows/ci.yml` :144, :308, :404); `go run ./cmd/contract-test validate` for each contract package; `go test -count=1 -run 'TestSizeGate|TestLinkedModules|TestImportGraph' ./internal/buildgate`
+**Testing**: `go vet ./...`; `go test ./...`; `go test -tags contractclock ./internal/api ./internal/contracttest/clockwire`; the vector gate on a `-tags contractclock` binary: `go run ./internal/buildgate/vectorgate --logical-time --bin <bin> --secondary-bin <format2 bin> --select all-ci --require-zero-gaps docs/design/slice-1-contracts`, the slice-4a gate the same way, and the slice-4 gate with `--require-zero-exclusions --trace-steps` (exact CI lines: `.github/workflows/ci.yml` :144, :308, :404); *added 2026-12-22 (post-plan review finding 4):* the slice-5 vector gate (`--logical-time ... --select all-ci --require-zero-gaps docs/design/slice-5-contracts`, ci.yml ~:521) and the slice-6 vector gate (no `--logical-time`; `--select all-ci --require-zero-gaps --require-opt-in docs/design/slice-6-contracts`, ci.yml ~:608), each exactly as CI runs it; `go run ./cmd/contract-test validate` for each contract package; `go test -count=1 -run 'TestSizeGate|TestLinkedModules|TestImportGraph' ./internal/buildgate`
 **Target Platform**: Linux, macOS and Windows (CI matrix); no platform-specific code is touched
 **Project Type**: single Go module (`cmd/`, `internal/`, `docs/design/*-contracts/`)
 **Performance Goals**: none; the changes add at most one comparison per renewal
@@ -78,9 +78,13 @@ internal/buildgate/gates_test.go                  # caps, by measured delta only
 
 In `renewWait`, for a session caller only, after the deadline parses and is in the future and before the budget and cap rules: if the requested deadline, formatted at the stored precision (`contract.FormatTime` after millisecond truncation, as `waitDeadline` does), is at or before `w.Deadline`, return 200 with `{"wait": w}` unchanged, without `saveWait`. To keep the existing order and refusals, split the "format and in the future" part of `waitDeadline` so it can run first, or compare inside `renewWait` after a cap-free `waitDeadline(..., false)` call; the implementer picks the smaller diff. Past deadlines keep `deadline_too_far` with no command (D108 point 9). Operator path unchanged.
 
+*Amended 2026-12-22 (post-plan review finding 2, lead ruling 2).* The no-op check applies only to a fresh, authorized renewal of an open wait: it runs after `openWaitForChange`, so cleared, expired, met and failed waits keep their refusals (the cleared-wait step `wait-end.json` ~:678 guards this order). A renewal can no longer shorten a wait; `wait.clear` ends one early. Two existing steps change: of `wait-end.json` ~:519 (`example-key-wait-end-10`) and ~:887 (`example-key-wait-end-15`), which both resend the current deadline with the budget spent and expect `renewal_limit`, one becomes the 200 no-op case and the other gets a later deadline so it still checks the shared budget. Use the existing operator-set deadline to show that a session with budget left can restate it above the cap.
+
 ### D-2 Replay rechecks authority only (FR-002)
 
 `replayDeclare` stops calling `authorizeDeclare`. It calls a new authority-only check: `waitCaller` (membership and project, D97 standing unchanged), then for a request subject `requestInProject` only (no `Holder`, no lease, no delivery check), and for a commitment subject `findCommitment` in the caller's project plus, for a session, `waitOwnerOrLead` (no `active` check). The awaited event is not looked at. Refusals keep today's codes and scoped commands (`waitReadStep`). The code comment at ~:256 is updated to match.
+
+*Amended 2026-12-22 (post-plan review finding 1, lead ruling option A; supersedes the request-subject part above).* A replay KEEPS the lease recheck on a request subject: the lease is authority (frozen step `waits.json` ~:3571, slice-1 `surfaces.md` ~:1715), so `Holder` and its lease and delivery checks still run on replay, with today's refusal. The fix covers only a commitment subject's state (an owner or lead retrying after keep or withdraw; the `active` check is skipped on replay) and an awaited event that has ended. Steps: (a) after the request lease moves to another holder, the old holder's replay expects `state_conflict`, and the new holder's waits, hold and lease are shown untouched; (b) the commitment owner replays after keep, and after withdraw, and gets the saved receipt. The writer lock serializes a replay with an end (`internal/storage/tx.go:18`), so either order gives the historical receipt to an authorized caller.
 
 ### D-3 Command by reason (FR-003)
 
@@ -98,6 +102,20 @@ The orchestrator sends the exact text below to the lead (agent-bus reply on the 
 
 D108 stays the last row; nothing is renumbered.
 
+*Superseded 2026-12-22.* The proposal above was replaced after the post-plan review (findings 1 and 2) by the lead's final texts below, approved verbatim (lead ruling 2 for clause (10), option A for clause (11)). The appended text is the dated lead-in, then the two clauses, then the file list:
+
+Lead-in: `2026-12-22, follow-ups of agent-bus#301 (amendment, no new row).`
+
+Clause (10), final:
+
+> (10) A fresh, authorized session `wait.renew` of an open wait whose deadline is valid and in the future but at or before the wait's current deadline, compared at millisecond precision, returns 200 with the wait unchanged: no renewal is charged and nothing is stored. This qualifies point (5): before, such a renewal shortened the wait and spent the allowance, or with the budget spent was refused `renewal_limit`; a session now ends a wait early only with `wait.clear`. It holds whether or not the budget is spent, and also when the current deadline is past the session cap because the operator set it. A cleared, expired, met or failed wait keeps its refusal; a deadline not in the future keeps `deadline_too_far` with a null command (point 9); a later deadline follows point (5) unchanged; operator renewals are unchanged.
+
+Clause (11), final:
+
+> (11) Note on point (3): a replay of a saved `wait.declare` rechecks the caller's authority: membership, the subject in the caller's project, for a commitment subject its owner or the current lead, and for a request subject the caller's lease on it. It does not recheck the commitment's state or the awaited event, so an authorized retry after keep, withdraw or the awaited event's end returns the saved receipt; before, it was `state_conflict`. No schema, reason code or message changes.
+
+File list: `Also surfaces.md, vectors/wait-end.json` plus any other vector file the WP changes (for example `vectors/waits.json`), in the row's existing style. The clause wording is not changed; if the file list differs from this, the orchestrator tells the lead before the commit.
+
 ### D-6 Coverage "if cheap" (FR-008 to FR-010, FR-014)
 
 Each item is attempted with an existing setup (`team` in `wait-end.json`, `seated` in slice-4 `roster-commitments` or `commitment-create-seat`). An item is dropped, with a one-line reason in the WP's activity log, if it needs a new setup, a harness change, a change to pinned slice-4 vector contents that the gate refuses, or more than about 40 lines (C-006). Order inside FR-010: operator declare on a request first.
@@ -107,7 +125,10 @@ Each item is attempted with an existing setup (`team` in `wait-end.json`, `seate
 For FR-001 and FR-002: write the vector steps first, run them against a `contractclock` build of main `063f615a`, save the failing output, then implement. Mutants (each must be killed, run by hand and recorded):
 - FR-001: `<=` to `<`; drop the session-only guard (operator shortening then returns the old wait); move the check after the budget check (spent plus non-extending then gets `renewal_limit`); move it before the "in the future" check (a past deadline then returns the wait).
 - FR-002: keep the `Holder` lease check on replay; keep the commitment `active` check on replay; drop `waitOwnerOrLead` on replay; drop `waitCaller` on replay.
+  - *Amended 2026-12-22 (option A):* the first FR-002 mutant is now "drop the `Holder` lease check on replay", killed by the moved-lease step; add "keep the awaited-ended check on replay", killed by an owner replay after the awaited event ends.
 - FR-003: invert the reason comparison; compare `renewal_limit` instead.
+
+*Added 2026-12-22 (post-plan review finding 4).* A fail-first run uses the whole affected vector file against a `contractclock` binary built from main `063f615a` (a scratch worktree, never `git stash`), so its fixtures and bindings exist; record the failing step names and output.
 
 Steps needed to kill them, where not already present: renew to the same deadline; renew to an earlier future deadline; spent budget plus non-extending; operator renew to an earlier deadline (deadline changes); replay after the commitment is kept; replay after the held request closes; replay by a caller who lost owner or lead.
 
@@ -135,10 +156,10 @@ After each WP, run the size gate; raise a cap only by the measured delta with a 
 
 ### IC-03 — Cheap vector coverage
 
-- **Purpose**: pin the branches named in items 17, 19 and 20.
+- **Purpose**: pin the branches named in items 17, 19 and 20. *(2026-12-22: the operator declare on a request already exists, `waits.json` ~:829, and is credited to FR-010.)*
 - **Relevant requirements**: FR-008, FR-009, FR-010
 - **Affected surfaces**: `vectors/wait-end.json`, `vectors/roster.json`, slice-4 `vectors/commitments-seat.json`, both `contract-tests.md`
-- **Sequencing/depends-on**: IC-01 (same vector file, `wait-end.json`)
+- **Sequencing/depends-on**: none *(amended 2026-12-22, post-plan review finding 3: was IC-01; WP03 exercises behaviour already on main, so it runs alongside; edits to `wait-end.json` are ordered by merge, see Proposed work packages)*
 - **Risks**: slice-4 vector contents are pinned by the gate; drop per D-6 if that costs more than a step
 
 ### IC-04 — After mission B
@@ -155,10 +176,12 @@ After each WP, run the size gate; raise a cap only by the measured delta with a 
 |----|---------|--------------|------------|
 | WP01 | IC-01 renewal and replay fixes, D108 clause | FR-001, FR-002, FR-003, FR-012 | none |
 | WP02 | IC-02 docs, help, `Current`, scoping test | FR-004, FR-005, FR-006, FR-007, FR-011 | none |
-| WP03 | IC-03 cheap vector coverage | FR-008, FR-009, FR-010 | WP01 |
+| WP03 | IC-03 cheap vector coverage | FR-008, FR-009, FR-010 | none (amended 2026-12-22; was WP01) |
 | WP04 | IC-04 after mission B | FR-013, FR-014, FR-015 | WP01, WP02, WP03, and B merged into `main` |
 
 WP01 and WP02 can run in parallel. WP04 must be marked as blocked on B's merge.
+
+*Amended 2026-12-22 (post-plan review finding 3, lead ruling 3).* WP01, WP02 and WP03 can all start now. WP01 and WP03 both edit `vectors/wait-end.json`: whichever lands second rebases onto the first and keeps both sets of steps; neither renumbers the other's retry keys. WP04's dependency on mission B (`feat/seat-lifecycle-resume`) is outside this mission and is stated in its WP text.
 
 ## Review checkpoints
 

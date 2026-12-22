@@ -15,6 +15,8 @@ No stored shape, schema or wire shape changes. The entities below are existing o
 ## Saved declaration (retry-key record, unchanged)
 
 - **Changed rule (FR-002)**: on replay, checked only for authority: caller membership and standing per D97, subject in the caller's project, and owner or current lead for a session on a commitment subject. Not checked: request lease or delivery, commitment state, awaited event.
+- *Amended 2026-12-22 (lead ruling option A):* the caller's lease on a request subject IS checked on replay (it is authority). Not checked: commitment state, awaited event.
+- *Amended 2026-12-22 (FR-001):* the no-op renewal applies only to an open wait; a renewal can no longer shorten a wait.
 
 ## State transitions
 

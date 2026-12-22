@@ -14,6 +14,7 @@ Source: the triage of #301 against main `063f615a` (see spec Input) and a re-rea
 - **Finding**: `replayDeclare` calls `authorizeDeclare`, which runs `authorizeWaitSubject`: for a request it calls `Requests.Holder` and refuses `state_conflict` when the request is not leased; for a commitment it refuses `state_conflict` when the commitment is not `active`. The awaited-event checks already only produce `ended`, which `replayDeclare` discards. The comment at ~:256 says "a replay rechecks authority alone"; D108 point (3) says a replay "is not checked" for the ended awaited event.
 - **Decision**: an authority-only check for replay: `waitCaller`, subject in the caller's project, and `waitOwnerOrLead` for a session on a commitment subject. No lease, state or awaited lookup.
 - **Rationale**: matches D108 and the code comment; a replay has no new effect, so returning the saved receipt to a caller who still holds authority is safe.
+- **Amended 2026-12-22 (post-plan review finding 1, lead ruling option A):** the request lease is authority (frozen step `waits.json` ~:3571, slice-1 `surfaces.md` ~:1715), so replay keeps the `Holder` lease check. Only the commitment `active` check and the awaited-ended check are skipped on replay.
 - **Alternatives considered**: a `replay` flag threaded through `authorizeDeclare` (triage suggestion; rejected as the larger diff, but acceptable if the implementer finds it smaller).
 
 ## R-3 Refusal data type (item 24)
