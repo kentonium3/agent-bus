@@ -153,7 +153,10 @@
       "force_count": 0,
       "lane": "planned",
       "last_event_id": "01MADERSXVTQTZQFA87854AB5T",
-      "last_transition_at": "2026-12-21T23:25:14.043552+00:00"
+      "last_transition_at": "2026-12-21T23:25:14.043552+00:00",
+      "notes": [
+        "- 2026-12-22T01:16:33Z – unknown – Lead allowance, 2026-12-21 (m-bot19qp1sx6b00r2ium5sqo47l): when this mission takes store format 7, raise the format pins 6 to 7 in the same file set that mission C used for 5 to 6, and move the future format in st-newer-format-3 from 7 to 8. Change only numbers, and list each file in the commit. File list: research.md R-20 on kitty/mission-seat-entry-point-01MACZKV. Mission C adds format6 as a named value in internal/storage/migrate/frozen.go; format7 widens it (m-525lylx20yastyy9i0vstxo5wa). Some of these files are outside this package's owned_files; record those edits."
+      ]
     },
     "WP10": {
       "actor": "finalize-tasks",
