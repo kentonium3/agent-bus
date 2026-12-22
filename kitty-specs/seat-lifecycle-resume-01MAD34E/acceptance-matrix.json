@@ -124,13 +124,15 @@
     },
     {
       "criterion_id": "FR-012",
-      "description": "Verify FR-012 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "A terminal attach report must carry the server's exact next-step command in both the channel notification and stderr.",
+      "proof_type": "code_review",
+      "evidence": "TestAttachTerminalReportCarriesCommand covers attach refresh, heartbeat and poll in the cached passing wake package at run1/go-test-full.txt:48. Implementation: internal/wake/attach.go:189\u2013198, internal/wake/confirm.go:84\u201386 and internal/wake/supervisor.go:705\u2013709.",
+      "pass_fail": "deferred",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:59:10.304984+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. If a seated session is removed between the seat read and the launch-challenge read, the challenge handler discards the refusal's command and returns only its code. Both terminal outputs then display catalogue text in place of the server's enrolment command.",
+      "deferral_reason": "Accepted known limitation (lead ruling); not fixed in this mission. If a seated session is removed between the seat read and the launch-challenge read, the challenge handler discards the refusal's command and returns only its code. Both terminal outputs then display catalogue text in place of the server's enrolment command.",
+      "deferral_follow_up": "https://github.com/kentonium3/agent-bus/issues/309"
     },
     {
       "criterion_id": "FR-013",
