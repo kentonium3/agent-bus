@@ -90,6 +90,10 @@ func TestCandidateCommand(t *testing.T) {
 	if string(raw) != nonce+"\n" {
 		t.Fatal("candidate file has incorrect mode or contents")
 	}
+	// The writer withdraws its submission but leaves the candidate.
+	if _, err := os.Stat(filepath.Join(state, "channel", conversation+".submission")); !os.IsNotExist(err) {
+		t.Fatal("an unconsumed answer left its submission behind")
+	}
 	var stdout, stderr bytes.Buffer
 	if Main([]string{"attach", "--conversation", conversation, "--channel-nonce", "bad-example-value"}, nil, &stdout, &stderr) != 2 ||
 		stdout.Len() != 0 || strings.Contains(stderr.String(), "bad-example-value") || strings.Count(stderr.String(), "\n") != 1 {

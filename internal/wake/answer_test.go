@@ -74,6 +74,9 @@ func TestAnswerReceipts(t *testing.T) {
 			switch scenario {
 			case "identical":
 				compare()
+				if _, err := os.Stat(base + ".submission"); !os.IsNotExist(err) {
+					t.Fatal("listener left the submission behind")
+				}
 				second := submit()
 				if second == id {
 					t.Fatal("identical answers shared an id")
