@@ -595,11 +595,11 @@ Keep the seat workspace free of project permission rules in `.claude/settings*.j
 Before starting T3 for hosted seats, check that `command -v agent-bus` in the agent's login shell (the environment T3 will run with) names the intended install, as in r8 and r9.
 The operator's default Claude Code configuration is pending live check (item 5 B).
 
-1. If the keeper fails, the next status read after lease expiry releases the seat when T3 supplies release evidence. Resume onto the same thread recovers the seat if the thread is available.
+1. If the keeper fails, the session goes `away` and the seat stays bound and unchanged for the away hold (72 hours; slice-1 D109). The next status read after the hold ends releases the seat when T3 supplies release evidence. `agent-bus seat stop` releases it sooner. Resume onto the same thread recovers the seat if the thread is available.
 2. The attach handle is visible in the T3 thread history (kentonium3/agent-bus#161).
 3. `agent-bus hosted maintain` runs as a separate command and has no service integration yet (kentonium3/agent-bus#162).
 4. Account-level plugin MCP servers appear in the seat despite a private `CLAUDE_CONFIG_DIR` (kentonium3/agent-bus#163).
-5. A T3 outage longer than one lease leaves the seat uncertain and bound until stop and resume.
+5. A T3 outage longer than one lease leaves the session `away` and the seat unchanged; one that outlasts the away hold (slice-1 D109) leaves the seat uncertain and bound until stop and resume.
 6. A stopped seat can resume only within the project's retirement window. The test fixture uses 120 s; the live Codex suite uses 600 s (test-only).
 7. The Claude pre-allow trusts the seat's PATH: a bare agent-bus runs whatever T3's environment finds first; start T3 with the intended agent-bus first on PATH. Follow-up: kentonium3/agent-bus#164 (absolute-path pre-allow).
 
