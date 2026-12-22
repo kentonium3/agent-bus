@@ -135,7 +135,10 @@
       "force_count": 0,
       "lane": "planned",
       "last_event_id": "01MADERSB6ZFRT8HE6MAMA8HCV",
-      "last_transition_at": "2026-12-21T23:25:13.446672+00:00"
+      "last_transition_at": "2026-12-21T23:25:13.446672+00:00",
+      "notes": [
+        "- 2026-12-22T06:18:31Z – lab-worker-g – From mission B (bus m-i7b8i9b19stje97qhvk4yqowz5, its WP04 approved at 3659894e on lane-d; recheck once on main):\n- Slot counting reuses occupiedSlots and seatSlot in internal/membership/choices.go, with no new count. Confirm that our roleOccupancy replacement covers every B caller.\n- New names: membership.Authorize(tx, sessionID, now, kind) with FirstAdmission, JoinAdmission and Recheck; EffectiveSession; conversationFree in acknowledge.go, run in the mint transaction.\n- AwayHold (72 h) and ResumeWindow (7 d) in internal/membership/windows.go stay constants, pinned by a test. Do not make them admin settings.\n- buildgate caps now: membership 5864, api 2225, contract 1416."
+      ]
     },
     "WP08": {
       "actor": "finalize-tasks",
