@@ -241,3 +241,17 @@ func TestCandidateStaysUntilRecordDeletionIsFlushed(t *testing.T) {
 		})
 	}
 }
+
+func init() {
+	failAttemptSync = func(t *testing.T) {
+		// Only the flush that confirms a deleted record fails: the flushes before
+		// the send (the unchanged store, the saved record) must pass to reach it.
+		syncAttemptDirectory = func(path string) error {
+			if records, _ := filepath.Glob(filepath.Join(path, "*.json")); filepath.Base(path) != "attempts" || len(records) != 0 {
+				return syncDirectory(path)
+			}
+			return errors.New("injected directory flush failure")
+		}
+		t.Cleanup(func() { syncAttemptDirectory = syncDirectory })
+	}
+}
