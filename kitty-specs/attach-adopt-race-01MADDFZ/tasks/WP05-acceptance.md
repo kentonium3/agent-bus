@@ -80,6 +80,15 @@ This package changes no production code. If a test finds a defect, stop and repo
 - A live bus runs on this host. Never run the installed `agent-bus`, contact a live bus, or open real credential files. Tests use temporary fixtures.
 - Judge a test run by its exit code and every package line in a full log, never by truncated output.
 
+## The four points reviewers check first
+
+1. A reply that names a different, already joined intent: `attach` waits on it only when this machine holds both its pending join and its unfinished acknowledgement.
+2. The saved deadline is kept until no unfinished acknowledgement remains for its join intent, so a restart after an expiry expires at once and never starts a second wait.
+3. A saved deadline only moves earlier, even when a restart learns a later real one.
+4. The wait belongs to the join intent. If record B replaces A and then finishes without a session, A keeps the deadline already saved.
+
+Each needs an end-to-end test here. For 3 and 4, turn the rule off in a scratch copy, see the test fail for that reason, and quote the failure.
+
 ## Subtasks
 
 ### T019: The slow acknowledgement (fails before this mission)
@@ -103,7 +112,10 @@ Assert the reply's code, intent and state in each case, so that a test can't pas
 
 Each ends with the session adopted by the same process. Measure the 1-second pick-up from the moment the session is saved (NFR-001), not with `mintReady`, whose budget starts earlier and is longer.
 
-An `attach` that displayed a nonce keeps it, and goes ready. A restarted `attach` never displayed the earlier one, and an `attach` that hadn't yet shown B's instructions has none for B. There, prove that it survives the grace period and adopts the session, then confirm the channel in the normal way.
+What to expect for the nonce depends on what this process has shown:
+
+- it showed a nonce: that nonce still confirms the channel, and `attach` goes ready. This includes a process that showed A's instructions and then adopts B's session without showing B's. Test that case by name;
+- it showed none, as after a restart: prove that it survives the grace period and adopts the session, then confirm the channel in the normal way.
 
 To show that the tests are real, turn off the wait in a scratch copy. Each must fail because `attach` exits before the save, with the original reply's code. That is not always `state_conflict`: a poll for A answered with joined B can be `choice_required`.
 
@@ -115,14 +127,18 @@ The acknowledging process dies after the bus commits. Use a real child process a
 
 With `attach` running, `wake status --conversation C` reports the wait in both states (SC-003), then stops reporting it: after the session is saved, after the deadline, after the provider closes `attach`, and after `attach` dies without cleaning up (a killed child process). See it reported first on the same fixture each time.
 
+While it waits, read the bytes of the wait file that `attach` wrote and validate them against the schema WP01 published (P2). A reader and a writer that share the same wrong field name would pass every other test.
+
 Then, with the record still unfinished, start `attach` again after the provider closed it, and again right after an expiry. Make the saved deadline differ from the fallback, and check that the restart uses the saved one. An expired one ends at once.
+
+Also end to end: a restart that learns a later real deadline still ends at the saved one, and the A, B, A case from point 4.
 
 ### T022: Real conflicts and the whole mission
 
 - For every T019 case, the same fixture with only the record removed, or with only its owner changed, ends with the original reply's code, today's terminal report, and no later than today (SC-004).
 - No bus request is sent during the wait.
 - The fixture's real bearer, nonce and proof values appear in none of the new outputs: the wait notification, both status answers, the wait file and the expiry diagnostics (NFR-004). Leave out the existing enrolment prompt, which shows the nonce on purpose. A failure message must not print the value.
-- Run every new test of the mission 20 times in a row on Linux, in the platform, cli, wake, contract and api packages, and give the count for each (NFR-005). Then run the full suite. The Linux, macOS and Windows results come from the pull request, and the orchestrator records them.
+- Run every new test of the mission 20 times in a row on Linux, in the platform, cli, wake, contract and api packages, and give the count for each (NFR-005). That includes WP01's new contract check, and the new vectors **run** 20 times against the test binary: `validate` only reads them. Use the run command in `.github/workflows/ci.yml`, limited to the new vector IDs if the tool can do that. Then run the full suite. The Linux, macOS and Windows results come from the pull request, and the orchestrator records them.
 
 ## Test commands
 
@@ -134,6 +150,7 @@ go test ./internal/wake/ -run 'AckWait|Pin|Mint' -count=20
 go test ./... -count=1
 go run ./cmd/contract-test validate docs/design/slice-1-contracts
 go run ./cmd/contract-test validate docs/design/slice-4a-contracts
+go run ./cmd/contract-test validate docs/design/slice-4-contracts
 go run ./cmd/hygiene
 go vet ./... && GOOS=windows go vet ./... && gofmt -l internal cmd
 ```

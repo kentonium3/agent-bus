@@ -83,6 +83,8 @@ Out-of-map edit allowed: the `platform` and `cli` rows in `internal/buildgate/ga
 - **never creates the file**, even if it is removed while the probe runs. `lock` opens through `openLockFile`, which creates a missing file, so checking first and then calling `LockWithin` is not enough. Open with `openExistingLock` and lock that handle, in both `lock_unix.go` and `lock_windows.go`. A missing file means "not held" and no error;
 - returns true only for contention. Any other failure is an error, never "not held".
 
+An error on this path must reach users with the file role `attempts`, as `lockAttempt` reports it. The path helper on its own reports the directory name, `attempt-locks`, which the status schema rejects. Translate it where the lookup calls the probe.
+
 Tests: held by another process (use the child-process pattern in the existing lock tests), held through another handle in this process, free, missing file and it is still missing afterwards, and an unsafe file gives an error. It must work on Windows, where the existing file is opened with share flags.
 
 ### T007: The shared scan

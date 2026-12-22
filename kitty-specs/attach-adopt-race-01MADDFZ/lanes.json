@@ -12,6 +12,7 @@
       ],
       "write_scope": [
         "docs/design/slice-1-contracts/**",
+        "docs/design/slice-4-contracts/**",
         "docs/design/slice-4a-contracts/**",
         "internal/contract/**",
         "internal/contracttest/**",
@@ -114,7 +115,7 @@
       "parallel_group": 3
     }
   ],
-  "computed_at": "2026-12-22T03:11:12.636533+00:00",
+  "computed_at": "2026-12-22T03:21:30.025362+00:00",
   "computed_from": "dependency_graph+ownership",
   "planning_artifact_wps": [],
   "planning_commit_sha": "7796d25c63a057a97ab99ccfd934876a54ea8f4c"

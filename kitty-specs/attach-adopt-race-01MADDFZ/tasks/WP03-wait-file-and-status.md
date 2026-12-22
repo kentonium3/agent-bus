@@ -80,7 +80,7 @@ Out-of-map edit allowed: the `cli` row in `internal/buildgate/gates_test.go`.
 In `attach_wait.go`, add functions on `Local` to read, write and delete `attach/<C>.wait`, through `stateFile("attach", conversation, ".wait", ...)`.
 
 - Write atomically, owner-only, with the existing platform helpers.
-- Read strictly against the schema shape. The conversation in the file must match its name. A wrong shape is `record_corrupt`; an unsafe path or mode is `unsafe_location`. Neither may be read as "no wait".
+- Read strictly against the schema shape. The conversation in the file must match its name. The file has six fields; `intent` names the join the wait and its deadline belong to. A wrong shape is `record_corrupt`; an unsafe path or mode is `unsafe_location`. Neither may be read as "no wait".
 - The decision between `saving` and `needs_action` is one shared function (P4, plan section 3), used here and by `attach` in WP04. It takes a series of observations, each a record reference, whether its lock is held, and when. It answers `needs_action` only after two free observations **of the same record** at least 1 second apart. A held lock or a different record restarts the count. Export it with the file functions.
 - Missing is "no wait". Deleting a missing file is not an error.
 
@@ -92,7 +92,7 @@ Report the wait only if **all** of these hold:
 
 1. the conversation's attach lock is held (`LockHeld`), and the wait file exists with `waiting` true;
 2. the deadline has not passed;
-3. **the exact record named in the file** is still unfinished, for this conversation, and has this profile's bus origin. Use WP02's exact lookup, not the newest match;
+3. **the exact record named in the file** is still unfinished, for this conversation, and has the file's intent and this profile's bus origin. Use WP02's exact lookup, not the newest match;
 4. this profile's credential store has a pending join for the same conversation and that record's intent. Look at every pending entry: `ReadConversation` returns only one intent. This keeps out another profile that shares the state directory.
 
 If any fails, return today's `credential_missing`. A read error is returned as itself.
@@ -113,6 +113,7 @@ Also:
 - lock held; free twice; free then held; free, and a session saved between the checks, which must send the normal request;
 - the record replaced between the checks: no command is given for the new one;
 - two unfinished records for the same intent, with different lock states: the one named in the file decides;
+- an unsafe attempt-lock path, with the refusal validated against the WP01 schema;
 - a missing and an unreadable configuration, on an otherwise live wait: each keeps its own refusal;
 - the context cancelled during the 1-second gap;
 - corrupt and unsafe wait file; corrupt record;

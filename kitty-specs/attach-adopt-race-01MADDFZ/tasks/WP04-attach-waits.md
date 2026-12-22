@@ -92,6 +92,15 @@ D106 bounds only the handshake, which is over before `join` runs (C-005). Put th
 - `attach` never sends or replays an acknowledgement, and never writes the journal (C-002).
 - Out-of-map edit allowed: the `wake` row in `internal/buildgate/gates_test.go`.
 
+## The four points reviewers check first
+
+1. A reply that names a different, already joined intent: `attach` waits on it only when this machine holds both its pending join and its unfinished acknowledgement.
+2. The saved deadline is kept until no unfinished acknowledgement remains for its join intent, so a restart after an expiry expires at once and never starts a second wait.
+3. A saved deadline only moves earlier, even when a restart learns a later real one.
+4. The wait belongs to the join intent. If record B replaces A and then finishes without a session, A keeps the deadline already saved.
+
+Each needs its own test here. For 3 and 4, turn the rule off in a scratch copy, see the test fail for that reason, and quote the failure.
+
 ## Subtasks
 
 ### T013: Which intent is the conflict about?
@@ -106,10 +115,10 @@ Work out the effective intent before waiting:
 
 Every quarter second (`s.second/4`), in this order:
 
-1. Read the conversation. A saved session is returned as adopted, keeping the policy and the nonce already shown.
+1. Read the conversation. A saved session is returned as adopted, keeping the policy and the last nonce this process showed, whichever intent it was shown for. That is how `join` works today.
 2. Look up the unfinished acknowledgement for the pin. If there is none, read the conversation once more and return a session if it is there. Otherwise, if a record was seen before, or 1 second has passed since the conflict, return the original reply.
-3. If the deadline has passed, first make sure the file holds this record and deadline, with `waiting` false, then end as expired. Without this, a deadline that has already passed at the first look is lost, and a restart begins a second wait.
-4. Write the wait file if the record, the deadline or `waiting` changed. `waiting` counts: after a restart, the record and deadline can be the same while it is still false.
+3. If the deadline has passed, first make sure the file holds this intent, record and deadline, with `waiting` false, then end as expired. Without this, a deadline that has already passed at the first look is lost, and a restart begins a second wait.
+4. Write the wait file if the intent, the record, the deadline or `waiting` changed. `waiting` counts: after a restart, the record and deadline can be the same while it is still false.
 5. Check for "needs action" (T016).
 
 The first look must not delay today's result: with no record, `attach` still stops about 1 second after the conflict (NFR-002). A lookup or file error ends the wait with that error; it is never "no record". No bus request is sent during the wait (NFR-003).
@@ -120,15 +129,15 @@ Use the first source available:
 
 1. the intent deadline in the conflict reply, if it names the pin;
 2. the deadline `join` already tracks, if it is for the pin;
-3. the deadline saved in the wait file for the **same record**, even if it has passed;
+3. the deadline saved in the wait file for the **same join intent**, even if it has passed;
 4. the record's creation time plus 1800 seconds.
 
-A saved deadline never moves later for the same record.
+**A saved deadline only moves earlier.** If the file holds one for the same intent, use the earlier of it and the source chosen above. A different intent starts fresh.
 
-- Right after `attach` takes the conversation lock, set `waiting` to false if a file exists, or delete the file if its record is finished. This covers a record that was finished while no `attach` ran, and an `attach` that starts with a saved session and never enters the join loop.
+- Right after `attach` takes the conversation lock, set `waiting` to false if a file exists, or delete the file if no unfinished acknowledgement remains for its intent. This covers a record that was finished while no `attach` ran, and an `attach` that starts with a saved session and never enters the join loop.
 - **Start the 60-second handshake timer first, straight after the lock, as today.** The file work must not extend D106 (C-005).
 - Set it to true while waiting, and to false when the wait ends for any reason, including a provider that closes.
-- Delete the file only when its record is finished. A session can be adopted just before the record is removed, so the clean-up at the next start covers that case.
+- Delete the file only when no unfinished acknowledgement remains for its intent (WP02's newest-match lookup answers this). If another remains, move the file to that record and keep the deadline. A session can be adopted just before the record is removed, so the clean-up at the next start covers that case.
 - An unreadable file at startup is reported when the wait needs it. It must not stop an `attach` that has a saved session. After an expiry or a provider exit it stays, so a restart finds the same deadline and can't start a new 1800-second wait.
 
 At expiry the code is `state_conflict`, as in `expiredJoin`. The terminal channel report and the stderr line name the replay command instead of the general next step. Other `state_conflict` exits keep today's text exactly.
@@ -155,10 +164,12 @@ Use `startBus`, `startPeer` and a scaled second. For the tests that fail today, 
 - Each of the four deadline sources. At expiry, the channel report and stderr each name the exact replay command.
 - The deadline has already passed at the first look, and the fallback would still be in the future: this `attach` and the next one both expire at once.
 - Restart after an expiry: expires at once. Restart after the provider closed: same deadline, and `waiting` is true again.
-- Startup with a file whose record is finished, with and without a saved session: the file is gone. Startup with a retained file doesn't move the handshake bound.
+- The file holds the fallback deadline, and a restart learns a later real one: the saved one still ends the wait. Also with a saved deadline that has already passed.
+- Records A and B for the same intent, with A's saved deadline earlier than its fallback: B replaces A, finishes without a session, and `attach` restarts with a plain conflict. It waits on A until the saved deadline, no longer.
+- Startup with a file for which no unfinished acknowledgement remains, with and without a saved session: the file is gone. For the handshake bound (D106), hold the startup file work until after the scaled deadline: `attach` must still time out, counted from when it took the lock. A fast file read would pass even if the timer started late or nothing could act on it.
 - The record finishes with no session after the grace period: original reply.
 - Lock held; free once; free twice; free, held, then free; a new record after a notification.
-- Notification delivery, both outcomes of `post`: a line that was not accepted is sent again; a line accepted but written late is delivered exactly once. One stderr line either way. A provider that stops reading doesn't delay the pick-up.
+- Notification delivery, both outcomes of `post`: a line that was not accepted is sent again; a line accepted but written late is delivered exactly once. Check the delivered notice in full, not only that one arrived: its exact content, and all four `meta` values (`code`, `conversation`, `deadline`, `command`). One stderr line either way, with the same text. A provider that stops reading doesn't delay the pick-up.
 - An unreadable record, and an unreadable wait file.
 - The bus request count doesn't change during the wait.
 
