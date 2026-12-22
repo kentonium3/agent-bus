@@ -6,13 +6,13 @@
   "criteria": [
     {
       "criterion_id": "FR-001",
-      "description": "Verify FR-001 is satisfied",
+      "description": "Attach exits when notifications/initialized has not arrived 60 s after it took the conversation lock",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "internal/wake TestHandshakeBoundStall; vector attach-handshake-timeout (real 60 s) passed. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:42.075793+00:00",
+      "notes": ""
     },
     {
       "criterion_id": "FR-002",
