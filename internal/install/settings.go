@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/cli"
@@ -65,6 +66,28 @@ func commandRoot(given, resolved string) string {
 	return given
 }
 
+// formatUnknown is the refusal when a running controller holds the store and
+// does not answer for its format. It names the way out: stop the controller,
+// which frees the store, then run the command again, which reads the format
+// from the file. then is that command's words after agent-bus. A line too
+// long for next_step.command is left out.
+func formatUnknown(root, installRoot string, then ...string) *contract.Refusal {
+	target := []string{"--root", root}
+	if installRoot != "" {
+		target = append(target, "--install-root", installRoot)
+	}
+	stop := adminsettings.CommandLine(append([]string{"agent-bus", "controller", "stop"}, target...)...)
+	if then[len(then)-1] != "start" {
+		target = target[:2] // Only the service commands take an install root.
+	}
+	again := adminsettings.CommandLine(append(append([]string{"agent-bus"}, then...), target...)...)
+	refusal := installBusy("")
+	if line := adminsettings.Sequence(stop, again); utf8.RuneCountInString(line) <= 300 {
+		refusal.WithCommand(line)
+	}
+	return refusal
+}
+
 // storeFormat refuses a store that is not at the format this binary runs. An
 // older one gets the exact migrate command; no migration helps a newer one.
 // A running controller holds the store, so the format is asked of it over
@@ -72,12 +95,12 @@ func commandRoot(given, resolved string) string {
 // profile when that is this bus's operator, else with the root's own
 // credential. A format nobody can establish is busy: nothing is decided on
 // a guess, and nothing is stopped.
-func storeFormat(ctx context.Context, root, given string) error {
+func storeFormat(ctx context.Context, root, given, installRoot string, then ...string) error {
 	stamp, err := migrate.ReadStamp(root)
 	format := stamp.Format
 	if errors.Is(err, storage.ErrServerRunning) {
 		if format, _, _, err = probeRootStatus(ctx, root); err != nil {
-			return installBusy("")
+			return formatUnknown(commandRoot(given, root), installRoot, then...)
 		}
 	}
 	if err != nil {
@@ -91,9 +114,9 @@ func storeFormat(ctx context.Context, root, given string) error {
 // file. It runs before any service action, and only when the call would
 // start, stop or replace the controller, so a refusal leaves a running
 // controller running.
-func requireStartSettings(ctx context.Context, root, given string) error {
+func requireStartSettings(ctx context.Context, root, given, installRoot string) error {
 	given = commandRoot(given, root)
-	if err := storeFormat(ctx, root, given); err != nil {
+	if err := storeFormat(ctx, root, given, installRoot, "controller", "start"); err != nil {
 		return err
 	}
 	hat, err := endpointHat(root)
@@ -119,7 +142,7 @@ func settingsInit(ctx context.Context, options map[string]string, _ io.Reader) (
 	if _, err := os.Lstat(path); err == nil {
 		return contract.Result{}, exists
 	}
-	if err := storeFormat(ctx, root, options["root"]); err != nil {
+	if err := storeFormat(ctx, root, options["root"], "", "controller", "settings", "init"); err != nil {
 		return contract.Result{}, err
 	}
 	data := adminsettings.Encode(adminsettings.Default(hat))

@@ -84,6 +84,22 @@ func commandLine(windows bool, words ...string) string {
 	return strings.Join(out, " ")
 }
 
+// Sequence joins commands into one line for the admin's shell, POSIX or
+// PowerShell. A later command runs only when the one before it succeeded.
+func Sequence(commands ...string) string { return sequence(runtime.GOOS == "windows", commands...) }
+
+func sequence(windows bool, commands ...string) string {
+	if !windows {
+		return strings.Join(commands, " && ")
+	}
+	// Windows PowerShell has no &&.
+	line := commands[len(commands)-1]
+	for i := len(commands) - 2; i >= 0; i-- {
+		line = commands[i] + "; if ($?) { " + line + " }"
+	}
+	return line
+}
+
 // StoreFormat refuses a store that is not at current, the format this binary
 // runs. It comes before any refusal about the settings file, and every start
 // path decides here. The migrate command is named only for a format that

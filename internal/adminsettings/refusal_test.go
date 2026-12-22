@@ -149,3 +149,14 @@ func TestModeRepairText(t *testing.T) {
 		}
 	}
 }
+
+// Risk: a two-step way out is printed as a line the admin's shell cannot
+// run, or one that runs the second step after the first failed.
+func TestSequenceJoinsCommandsForTheShell(t *testing.T) {
+	if got := sequence(false, "a --root /srv/bus", "b --root /srv/bus"); got != "a --root /srv/bus && b --root /srv/bus" {
+		t.Errorf("POSIX = %q", got)
+	}
+	if got := sequence(true, `a --root C:\bus`, `b --root C:\bus`); got != `a --root C:\bus; if ($?) { b --root C:\bus }` {
+		t.Errorf("PowerShell = %q", got)
+	}
+}

@@ -204,8 +204,9 @@ func TestSettingsInitBesideARunningController(t *testing.T) {
 
 	live(0)
 	_, refusal = settingsReply(t, "controller.settings.init", nil, root)
-	if refusal == nil || refusal.Code != contract.CodeBusy {
-		t.Fatalf("init with no answer about the format = %+v", refusal)
+	if want := "agent-bus controller stop --root " + root + " && agent-bus controller settings init --root " + root; refusal == nil ||
+		refusal.Code != contract.CodeBusy || refusal.Command != want {
+		t.Fatalf("init with no answer about the format = %+v, want %q", refusal, want)
 	}
 	requireMissing(t, path)
 

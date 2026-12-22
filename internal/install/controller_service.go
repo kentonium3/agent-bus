@@ -138,7 +138,7 @@ func controllerService(ctx context.Context, options map[string]string, action st
 	if action == "stop" {
 		return stopController(ctx, m, unit, info, state, registered)
 	}
-	return launchController(ctx, m, unit, info, rec, state, options["restart"] != "", givenRoot)
+	return launchController(ctx, m, unit, info, rec, state, options["restart"] != "", givenRoot, options["install-root"])
 }
 
 func controllerUnit(root, bus string) (service.Unit, error) {
@@ -242,7 +242,7 @@ func serviceRunning(state service.State) bool {
 }
 
 func launchController(ctx context.Context, m service.Manager, unit service.Unit, info map[string]string,
-	rec *service.Record, state service.State, restart bool, givenRoot string) (contract.Result, error) {
+	rec *service.Record, state service.State, restart bool, givenRoot, givenInstall string) (contract.Result, error) {
 	var result contract.Result
 	var err error
 	deadline, _ := ctx.Deadline()
@@ -273,7 +273,7 @@ func launchController(ctx context.Context, m service.Manager, unit service.Unit,
 		// format and the settings file are settled before any of that, so a
 		// refusal leaves a running controller running. A plain start of a
 		// running, unchanged unit changes nothing and reads neither.
-		if err := requireStartSettings(ctx, unit.BusRoot, givenRoot); err != nil {
+		if err := requireStartSettings(ctx, unit.BusRoot, givenRoot, givenInstall); err != nil {
 			return result, err
 		}
 	}

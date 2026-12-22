@@ -2,6 +2,7 @@ package install
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"encoding/pem"
@@ -894,13 +895,45 @@ func TestControllerRestartEstablishesTheRunningStoreFormat(t *testing.T) {
 	}
 	validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
 
+	// No answer: busy, with the way out. A stop frees the store, and the
+	// start that follows reads the format from the file.
 	f.live(t, 0)
+	envelopeCommand := func(refusal *contract.Refusal) string {
+		t.Helper()
+		raw := contract.RefusalEnvelope("controller.start", refusal)
+		validateControllerServiceResponse(t, "start", raw)
+		var envelope struct {
+			NextStep struct{ Command *string } `json:"next_step"`
+		}
+		maintenanceOK(t, json.Unmarshal(raw, &envelope))
+		return *cmp.Or(envelope.NextStep.Command, new(string))
+	}
 	_, err = controllerStart(t.Context(), f.opts, nil)
 	refusal = assertReleaseRefusal(t, err, contract.CodeBusy)
 	if len(f.mutations) != 0 || f.state != service.Active {
 		t.Fatalf("restart with no answer about the format stopped the controller: %v", f.mutations)
 	}
-	validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
+	// The command names the root and the install root as given.
+	if want := formatUnknown(f.bus, f.opts["install-root"], "controller", "start"); !reflect.DeepEqual(refusal, want) {
+		t.Fatalf("busy = %+v, want %+v", refusal, want)
+	}
+	envelopeCommand(refusal)
+
+	// The exact line, at roots short enough for next_step.command.
+	for _, tc := range []struct{ root, install, want string }{
+		{"/srv/bus", "", "agent-bus controller stop --root /srv/bus && agent-bus controller start --root /srv/bus"},
+		{"/srv/my bus", "/opt/agent bus", "agent-bus controller stop --root '/srv/my bus' --install-root '/opt/agent bus' && " +
+			"agent-bus controller start --root '/srv/my bus' --install-root '/opt/agent bus'"},
+	} {
+		refusal := formatUnknown(tc.root, tc.install, "controller", "start")
+		if refusal.Code != contract.CodeBusy || refusal.Command != tc.want || envelopeCommand(refusal) != tc.want {
+			t.Errorf("way out for %q = %q, want %q", tc.root, refusal.Command, tc.want)
+		}
+	}
+	// A line too long for next_step.command is left out.
+	if long := formatUnknown(filepath.Join("/srv", strings.Repeat("a", 150)), "", "controller", "start"); long.Command != "" || envelopeCommand(long) != "" {
+		t.Errorf("long command = %q", long.Command)
+	}
 }
 
 // Risk: an admin's unfinished edit makes a plain start of a healthy
