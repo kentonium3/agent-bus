@@ -1,5 +1,5 @@
 # Path-scoped hygiene exemptions: one path glob and one detector per line.
-# Secret-value detectors and the private pattern list still run on these files.
+# Every other detector and the private pattern list still run on these files.
 kitty-specs/slice-4d-hosted-transport-01M8YJG8/spec.md credential_path
 # Invented value, never a real one: commit 9811472f added a test constant
 # with the made-up text "fixture-root-operator", the merge 0045b713 carried
