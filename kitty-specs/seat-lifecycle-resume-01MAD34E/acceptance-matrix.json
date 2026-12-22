@@ -6,13 +6,13 @@
   "criteria": [
     {
       "criterion_id": "FR-001",
-      "description": "Verify FR-001 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "A lease lapse makes the session away, removes its live authority and assignment eligibility, and preserves its leased claims and pending assignments without absence alarms.",
+      "proof_type": "vector",
+      "evidence": "lx-away, roster-away and work-away-no-alarm passed in run1/vectorgate-slice1.txt:227,311,376. TestAwaySessionGetsNoFanOutOrNotice is in the passing membership package at run1/go-test-full.txt:36. Implementation: internal/membership/expiry.go:155, internal/messaging/stall.go:103, internal/messaging/work.go:74 and internal/roster/eligibility.go:54.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:58:46.646662+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. The same fixture checks leased and pending work before the hold ends, then observes both gone alarms afterward. I inspected e9c5c932; run1/head.txt identifies the tested Linux candidate as 34c10140 plus round-two working-tree changes."
     },
     {
       "criterion_id": "FR-002",
