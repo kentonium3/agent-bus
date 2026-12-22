@@ -1,7 +1,7 @@
 {
-  "event_count": 127,
-  "last_event_id": "01MAFQ0FXK0ZEZXNYRVWFV04N2",
-  "materialized_at": "2026-12-22T20:27:43.411165+00:00",
+  "event_count": 128,
+  "last_event_id": "01MAFQ0KW5CXNQDW1N52PEYDZV",
+  "materialized_at": "2026-12-22T20:27:47.461330+00:00",
   "mission_number": "",
   "mission_slug": "seat-entry-point-01MACZKV",
   "mission_type": "software-dev",
@@ -9,13 +9,13 @@
   "summary": {
     "approved": 5,
     "blocked": 0,
-    "canceled": 1,
+    "canceled": 2,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 1,
     "in_review": 0,
-    "planned": 5
+    "planned": 4
   },
   "work_packages": {
     "WP01": {
@@ -265,11 +265,13 @@
       "reason_source": "operator"
     },
     "WP09": {
-      "actor": "finalize-tasks",
+      "actor": "user",
+      "cancellation_reason": "Deferred to a later slice: scope reset (Kent, 2026-12-22) cutting mission C to vertical slice 1, lead ruling m-yoiwkxeln7liathg6ne8opn3ji / m-hyvm4zi38ahwpsn4q97898n8az. Task text kept for reuse by a later mission; nothing deleted.",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MAD4R64MYRQNFJACR36X77B2",
-      "last_transition_at": "2026-12-21T20:30:08.020157+00:00"
+      "lane": "canceled",
+      "last_event_id": "01MAFQ0KW5CXNQDW1N52PEYDZV",
+      "last_transition_at": "2026-12-22T20:27:47.461330+00:00",
+      "reason_source": "operator"
     },
     "WP10": {
       "actor": "finalize-tasks",
