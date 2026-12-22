@@ -126,8 +126,12 @@ func TestReadSnapshotVerifiesTheSettingsMember(t *testing.T) {
 		}
 	}
 	must(t, os.Remove(member))
-	if _, err := ReadManifest(dest, db); !errors.Is(err, ErrSnapshotSettings) {
-		t.Errorf("missing member: ReadManifest returned %v, want the settings error", err)
+	if _, _, err := ReadSnapshot(dest, db); !errors.Is(err, ErrSnapshotSettings) {
+		t.Errorf("missing member: ReadSnapshot returned %v, want the settings error", err)
+	}
+	// The manifest alone stays readable, so a caller can refuse a wrong hat or format first.
+	if got, err := ReadManifest(dest, db); err != nil || got != manifest {
+		t.Errorf("missing member: ReadManifest returned %v", err)
 	}
 	if runtime.GOOS != "windows" {
 		must(t, os.WriteFile(member, original, 0644))

@@ -24,8 +24,8 @@ type Manifest struct {
 	TakenAt       string `json:"taken_at"`
 	Hat           string `json:"hat"`
 	Origin        string `json:"origin"`
-	// AdminSettings binds the settings bytes the snapshot carries. It is
-	// set from SettingsFormat on and absent (zero) below it.
+	// AdminSettings binds the settings bytes the snapshot carries, from
+	// SettingsFormat on. It is zero, and absent, below it.
 	AdminSettings SettingsMember `json:"admin_settings,omitzero"`
 }
 
@@ -36,15 +36,11 @@ type SettingsMember struct {
 }
 
 // ErrSnapshotSettings reports a snapshot of a store at SettingsFormat or
-// later whose settings bytes are absent, or differ from its manifest.
+// later whose settings bytes are absent or differ from its manifest.
 var ErrSnapshotSettings = errors.New("snapshot settings missing or changed")
 
-// settingsSource returns the settings bytes a snapshot of the store carries,
-// or nil below SettingsFormat. It runs before anything is published.
-type settingsSource func(storage.Meta) ([]byte, error)
-
-// fileSettings is the source for a stopped store: the validated file of root.
-func fileSettings(root string) settingsSource {
+// fileSettings gives a stopped store's snapshot the validated file of root.
+func fileSettings(root string) func(storage.Meta) ([]byte, error) {
 	return func(meta storage.Meta) ([]byte, error) {
 		if meta.FormatVersion < SettingsFormat {
 			return nil, nil
@@ -71,11 +67,8 @@ func Snapshot(root, dest string) (manifest Manifest, err error) {
 // SnapshotStore takes a consistent copy of an open store into dest. The
 // caller must hold the store open for the duration of the call. Only the
 // process that owns the open store (the server) calls it. The CLI never opens
-// a live store (principle 9.3).
-//
-// settings is the bytes that process loaded at start, held in memory. The
-// file is never read here: an edit the controller has not applied is not
-// what the store ran on.
+// a live store (principle 9.3). settings is the bytes that process loaded at
+// start: the file is not read, so an edit it has not applied stays out.
 func SnapshotStore(st *storage.Store, dest string, settings []byte) (Manifest, error) {
 	manifest, _, err := snapshot(st, dest, func(meta storage.Meta) ([]byte, error) {
 		if meta.FormatVersion >= SettingsFormat && len(settings) == 0 {
@@ -88,7 +81,7 @@ func SnapshotStore(st *storage.Store, dest string, settings []byte) (Manifest, e
 
 func snapshot(store interface {
 	WithSnapshot(func(storage.Meta, uint64, func(io.Writer) error) error) error
-}, dest string, source settingsSource, afterDatabase func() error) (Manifest, string, error) {
+}, dest string, source func(storage.Meta) ([]byte, error), afterDatabase func() error) (Manifest, string, error) {
 	var manifest Manifest
 	var settings []byte
 	var dir *platform.PublicationDir
@@ -142,9 +135,7 @@ func snapshot(store interface {
 	if err != nil {
 		return Manifest{}, "", err
 	}
-	// The settings member is published before the manifest, so a manifest
-	// never names bytes that are not there. Its name is its digest: equal
-	// bytes are shared, and no writer replaces or removes another's member.
+	// Published before the manifest, so no manifest names absent bytes.
 	if member := SettingsFile(manifest); member != "" {
 		err := dir.Publish(func(w io.Writer) error {
 			_, err := w.Write(settings)

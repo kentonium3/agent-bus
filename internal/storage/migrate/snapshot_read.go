@@ -32,10 +32,9 @@ func SnapshotFiles(m Manifest) (db, manifest string) {
 	return db, db + ".manifest.json"
 }
 
-// SettingsFile returns the basename of the settings member that m binds, or
-// "" for a manifest below SettingsFormat. The name is the digest of the bytes,
-// so the member belongs to every snapshot that carries those bytes and stays
-// with a snapshot whose database and manifest are renamed.
+// SettingsFile returns the basename of the settings member m binds, or ""
+// below SettingsFormat. The name is the digest of the bytes, so snapshots that
+// carry equal bytes share the member and no writer replaces another's.
 func SettingsFile(m Manifest) string {
 	if m.AdminSettings.SHA256 == "" {
 		return ""
@@ -43,19 +42,22 @@ func SettingsFile(m Manifest) string {
 	return "admin-settings-" + m.AdminSettings.SHA256 + ".json"
 }
 
-// ReadManifest verifies an offline snapshot like ReadSnapshot and returns
-// its manifest alone.
+// ReadManifest verifies an offline snapshot's files and strictly decodes its
+// manifest. It does not read the settings member; ReadSnapshot does.
 func ReadManifest(dir, name string) (Manifest, error) {
-	manifest, _, err := ReadSnapshot(dir, name)
+	manifest, _, err := readSnapshot(dir, name, false)
 	return manifest, err
 }
 
-// ReadSnapshot verifies an offline snapshot's files and strictly decodes its
-// manifest. From SettingsFormat on it also returns the settings bytes, checked
-// against the manifest's digest and size; a snapshot without them is invalid
-// (ErrSnapshotSettings). Below SettingsFormat the bytes are nil. The database
-// bytes are not hashed here: the caller checks its copy against m.SHA256.
+// ReadSnapshot is ReadManifest and, from SettingsFormat on, the settings
+// bytes, verified against the manifest's digest and size (ErrSnapshotSettings
+// if absent or changed). Below SettingsFormat the bytes are nil. The caller
+// still checks its copy of the database against the manifest's sha256.
 func ReadSnapshot(dir, name string) (Manifest, []byte, error) {
+	return readSnapshot(dir, name, true)
+}
+
+func readSnapshot(dir, name string, withSettings bool) (Manifest, []byte, error) {
 	if !filepath.IsLocal(name) || name == "." || filepath.Base(name) != name ||
 		strings.ContainsAny(name, "/\\:\x00") {
 		return Manifest{}, nil, ErrSnapshotName
@@ -80,7 +82,7 @@ func ReadSnapshot(dir, name string) (Manifest, []byte, error) {
 	defer file.Close()
 	manifest, err := decodeManifest(file, name)
 	member := SettingsFile(manifest)
-	if err != nil || member == "" {
+	if err != nil || member == "" || !withSettings {
 		return manifest, nil, err
 	}
 	stored, err := openSnapshotMember(root, member, ErrSnapshotSettings)
@@ -88,7 +90,7 @@ func ReadSnapshot(dir, name string) (Manifest, []byte, error) {
 		return Manifest{}, nil, err
 	}
 	defer stored.Close()
-	// One byte past the stated size shows a longer member without reading it all.
+	// One byte past the stated size shows a longer member.
 	settings, err := io.ReadAll(io.LimitReader(stored, manifest.AdminSettings.Size+1))
 	if err != nil || int64(len(settings)) != manifest.AdminSettings.Size || digestHex(settings) != manifest.AdminSettings.SHA256 {
 		return Manifest{}, nil, ErrSnapshotSettings
@@ -109,28 +111,15 @@ func decodeManifest(file io.Reader, name string) (Manifest, error) {
 	}
 	obj := value.(*contract.Object)
 	keys := []string{"format_version", "generation", "last_sequence", "sha256", "taken_at", "hat", "origin"}
-	// The member is required from SettingsFormat and refused below it, so
-	// its presence is checked against the format once that is decoded.
+	// Required from SettingsFormat and refused below it, checked once the format is decoded.
 	bound, carries := obj.Get("admin_settings")
-	if carries {
-		keys = append(keys, "admin_settings")
-		inner, ok := bound.(*contract.Object)
-		if !ok || len(inner.Fields) != 2 {
-			return Manifest{}, ErrManifestInvalid
-		}
-		for _, key := range []string{"sha256", "size"} {
-			if member, exists := inner.Get(key); !exists || member == nil {
-				return Manifest{}, ErrManifestInvalid
-			}
-		}
-	}
-	if len(obj.Fields) != len(keys) {
+	if inner, ok := bound.(*contract.Object); carries && (!ok || !hasExactly(inner, "sha256", "size")) {
 		return Manifest{}, ErrManifestInvalid
+	} else if carries {
+		keys = append(keys, "admin_settings")
 	}
-	for _, key := range keys {
-		if member, exists := obj.Get(key); !exists || member == nil {
-			return Manifest{}, ErrManifestInvalid
-		}
+	if !hasExactly(obj, keys...) {
+		return Manifest{}, ErrManifestInvalid
 	}
 	var m Manifest
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -146,6 +135,16 @@ func decodeManifest(file io.Reader, name string) (Manifest, error) {
 		return Manifest{}, ErrManifestInvalid
 	}
 	return m, nil
+}
+
+// hasExactly reports whether obj has every key, non-null, and no other member.
+func hasExactly(obj *contract.Object, keys ...string) bool {
+	for _, key := range keys {
+		if member, exists := obj.Get(key); !exists || member == nil {
+			return false
+		}
+	}
+	return len(obj.Fields) == len(keys)
 }
 
 func lowerDigest(s string) bool {
