@@ -363,7 +363,7 @@
     },
     "WP10": {
       "actor": "codex",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -377,7 +377,8 @@
         "Ready: cef5dbea",
         "Round 1: Codex gpt-6.2-astra (high) REJECT (2 blockers, 5 should-fix); reviewer-renata on Claude Sonnet 5.5 APPROVE (3 should-fix). Builder was Claude Opus 5.5. Round 2 goes to Claude Fable 5.2.",
         "- 2026-12-22T15:44:43Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1609829 – Round 2 (e9c5c932, builder Claude Fable 5.2; round 1 Claude Opus 5.5): ci.yml slice-4 passed (85); runnable M-1 handoff with isolated XDG dirs; one publish order for every waiting alert (publish.go waiting/publishWaiting, ladder.go, absence.go; lead rulings m-z1s48k0yb0k63ukot9cqxvm62g and m-oxnb97be7bnymzmg9wfr97hwbr); enrolment wording in concepts, README, diagram footer, rollout; broader skill no-rule test; diagram stop/leave/retire routes; rehearsal markers reworded; shared.md:65; quickstart row 9. Out-of-map: manager publish/ladder/absence + test, ci.yml, contract-tests.md, freeze.md D109 + freeze-rows.txt, agent_instructions_test.go, buildgate manager cap 1953.",
-        "Round 2 ready: e9c5c932"
+        "Round 2 ready: e9c5c932",
+        "Approved at e9c5c932 (lead ruling m-hygi8cb6mebgid8kxi88954rfe). Round 1 (builder Claude Opus 5.5): Codex gpt-6.2-astra (high) REJECT; reviewer-renata on Claude Sonnet 5.5 APPROVE. Round 2 (builder Claude Fable 5.2): Codex gpt-6.2-astra (high) passed 9/10; the remaining blocker is the M-1 handoff hand-in doc (outside the repo), fixed separately and confirmed by Codex before the PR body."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
