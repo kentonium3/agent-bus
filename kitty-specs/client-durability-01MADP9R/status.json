@@ -1,7 +1,7 @@
 {
-  "event_count": 11,
-  "last_event_id": "01MADSAFZFB7961F0WCM0PJT2A",
-  "materialized_at": "2026-12-22T02:29:39.327140+00:00",
+  "event_count": 13,
+  "last_event_id": "01MADSMND2JGGHWR36PNKFCM67",
+  "materialized_at": "2026-12-22T02:35:12.674777+00:00",
   "mission_number": "",
   "mission_slug": "client-durability-01MADP9R",
   "mission_type": "software-dev",
@@ -13,24 +13,25 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 3
   },
   "work_packages": {
     "WP01": {
-      "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MADSAFZFB7961F0WCM0PJT2A",
-      "last_transition_at": "2026-12-22T02:29:39.327140+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MADSMND2JGGHWR36PNKFCM67",
+      "last_transition_at": "2026-12-22T02:35:12.674777+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Contract text, schema value, freeze row D115. All checks pass; no vector changed."
+        "Contract text, schema value, freeze row D115. All checks pass; no vector changed.",
+        "Round 1 findings fixed in 31b1037d (wording only). All checks pass."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -40,15 +41,15 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 2933864,
-      "shell_pid_created_at": "1797906571.75",
+      "role": "reviewer",
+      "shell_pid": 2998742,
+      "shell_pid_created_at": "1797906905.43",
       "subtasks": {
-        "T001": "planned",
-        "T002": "planned",
-        "T003": "planned",
-        "T004": "planned",
-        "T005": "planned"
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
       }
     },
     "WP02": {
