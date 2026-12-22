@@ -57,7 +57,7 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -70,6 +70,7 @@
         "Ready for review: 19067ef9 (Fable 5.2 build; checks and gates at baseline, entry-format-six green)"
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP02-store-format-6/review-cycle-1.md",
         "reference": "review-cycle://seat-entry-point-01MACZKV/WP02-store-format-6/review-cycle-1.md",
@@ -77,13 +78,13 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 3208081,
-      "shell_pid_created_at": "1797921582.77",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T007": "done",
-        "T008": "done",
-        "T009": "done",
-        "T010": "done"
+        "T007": "planned",
+        "T008": "planned",
+        "T009": "planned",
+        "T010": "planned"
       }
     },
     "WP03": {
