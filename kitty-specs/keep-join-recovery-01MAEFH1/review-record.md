@@ -140,3 +140,9 @@ Lead ruling of 2026-12-22 (`m-ij161lrf768wlrzw4nc8upil2b`): WP04 and WP05 are bu
 ## Post-merge review of the whole change
 
 - **Reviewer**: Codex gpt-6.2-astra, high (the budget ruling above). Its brief starts with what Codex hadn't seen: WP02's last fixes, the merge with #260, and the fixes of WP05's tests.
+- **Verdict**: REJECT with one blocker and three notes, plus one wording fix and one code cut. A run of `enroll advance` that learned from a replay that its join was cancelled went on with a join that names none, which could replace another client's join. Claude Opus 5.6 confirmed it in the code.
+- **Fixes**: `60cf8496` by Claude Fable 5.2, all points. The rare case of the second note is a known limit in D117.
+- **Check of the fixes**: reviewer-renata on Claude Sonnet 5.6, as the budget fallback (no Codex for the confirmation of a small fix). APPROVE with three notes. It restored the old code and saw the new test fail for the right reason.
+- **Its first note**: the same gap stayed open when an entry of an earlier lost join was left. Fixed in `7128294e` by Claude Opus 5.6, with a case that fails before the change. Sonnet proposed this one-line condition and ran it in a copy. It hasn't seen the committed test case or the wording of D117 and `surfaces.md`.
+- **Codex hasn't seen** `60cf8496` or `7128294e`.
+- **Gates at `7128294e`**: gofmt, vet (Windows too), `go test ./...` and the contract validators of slices 1, 4 and 4a pass on Linux.
