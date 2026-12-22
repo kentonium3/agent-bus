@@ -223,21 +223,13 @@ func (c *Client) discardAttempt(a *attemptRecord) (marked bool, err error) {
 	// for approval, so it stays unless its credential is also kept by another
 	// entry with an intent or by the conversation's stored session.
 	if err := l.mutateBearers(func(st *bearerStore) (bool, error) {
-		p := st.pending(a.Ref)
-		if p == nil {
+		if p := st.pending(a.Ref); p != nil && p.Intent != nil &&
+			!slices.ContainsFunc(st.Sessions, func(s sessionEntry) bool {
+				return s.Bearer == p.Bearer && sameString(p.ConversationRef, &s.ConversationRef)
+			}) && !slices.ContainsFunc(st.Pending, func(other pendingEntry) bool {
+			return other.Attempt != p.Attempt && other.Intent != nil && other.Bearer == p.Bearer
+		}) {
 			return false, nil
-		}
-		if p.Intent != nil {
-			held := slices.ContainsFunc(st.Pending, func(other pendingEntry) bool {
-				return other.Attempt != p.Attempt && other.Intent != nil && other.Bearer == p.Bearer
-			})
-			if p.ConversationRef != nil && !held {
-				session, _ := st.sessionFor(*p.ConversationRef)
-				held = session.Bearer == p.Bearer
-			}
-			if !held {
-				return false, nil
-			}
 		}
 		return st.dropPending(a.Ref), nil
 	}); err != nil {
