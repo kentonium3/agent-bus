@@ -214,7 +214,8 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 				decision.Action = startResume
 			}
 		}
-		w.Options[string(decision.Action)], w.Options[decidedOption] = "true", "true"
+		// The option carries the identity decided on, for refusedResume.
+		w.Options[string(decision.Action)], w.Options[decidedOption] = "true", string(jsonValue(seatRetirement(status)))
 		return &view, Reply{}, nil
 	}
 	return nil, Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).WithCommand("agent-bus seat status --seat " + seat)
@@ -305,8 +306,11 @@ func seatRetirement(status Reply) retirementView {
 			Retirement   *struct{ Cause, At string } `json:"session_retirement"`
 		}
 	}
-	if status.Code != contract.CodeOK || json.Unmarshal(status.Data, &data) != nil || data.Seat.Conversation == nil || data.Seat.Retirement == nil {
+	if status.Code != contract.CodeOK || json.Unmarshal(status.Data, &data) != nil || data.Seat.Conversation == nil {
 		return retirementView{}
+	}
+	if data.Seat.Retirement == nil {
+		return retirementView{Conversation: *data.Seat.Conversation}
 	}
 	return retirementView{*data.Seat.Conversation, data.Seat.Retirement.Cause, data.Seat.Retirement.At}
 }
@@ -325,10 +329,16 @@ func resumeStartsFresh(r retirementView, now time.Time) bool {
 
 // refusedResume settles a decided resume that the session cannot take. Inside
 // the window B's own refusal and next step reach the operator; a removal
-// leaves the seat for the operator's questions.
+// leaves the seat for the operator's questions. Only the conversation whose
+// resume was attempted is settled here: a seat that has moved to another one,
+// or whose retirement is no longer the one decided on, is read again.
 func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply) (Reply, error) {
+	var attempted retirementView
+	_ = json.Unmarshal([]byte(w.Options[decidedOption]), &attempted)
 	status, _, err := seatStatus(ctx, c, w.Request.Root, w.Options["seat"])
 	switch decided := seatRetirement(status); {
+	case err == nil && (decided.Conversation != attempted.Conversation || attempted.At != "" && decided != attempted):
+		return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus start --seat " + w.Options["seat"])
 	case err == nil && resumeStartsFresh(decided, time.Now()):
 		return c.freshStart(ctx, w, decided)
 	case err == nil && decided.Cause == "rule":

@@ -107,7 +107,7 @@ e765404e360f6159d66250cd392f692ba9afb6c8060dadd95271ed7f78c92c73  docs/design/sl
 1c5093a15005355d6d08e3629140fa7f4d6bcc30fc98882f26d0810f00eab356  docs/design/slice-4-contracts/vectors/hosted.json#hc-hosted-transport-pairing
 d9416491350c5f307d67bda99a4da698b0676205d60f4858d084ee526c3c3b6e  docs/design/slice-4-contracts/vectors/hosted.json#hc-launch-lookup-reopen
 9124e61def54641893df89fd36dac67b529913989550e70ca9229b9191c9d35a  docs/design/slice-4-contracts/vectors/hosted.json#hc-launch-lost-reply
-6fa9b2122b244a2e9cc5263df734ec1c7f532c18748d7fefd85476f4cc38ba38  docs/design/slice-4-contracts/vectors/hosted.json#hc-seat-configure-reopen
+21a07ab0626cd88019147f933c0a02a44c02447ff68a2588288f065ba2aaf043  docs/design/slice-4-contracts/vectors/hosted.json#hc-seat-configure-reopen
 ea297b3999b161f271872064faaa1160307556ecbc71d5dc9bf90e261fef831a  docs/design/slice-4-contracts/vectors/hosted.json#hc-status-reopen
 790d4a7e78a57a37bca2a129a883643828e5f1b795ff85d096d0ef63319819cf  docs/design/slice-4-contracts/vectors/hosted.json#hc-switch-disabled
 d7a99bf7e7197e3649bb556b7d7e4a9705b4ed2e1dce15c1b54016b4bdde1ace  docs/design/slice-4-contracts/vectors/hosted.json#hc-switch-refused
@@ -115,8 +115,8 @@ e9d44f76a57688d8092eecdcdc7d916a58c1cbb34b32d160da0b98f824279e4f  docs/design/sl
 c71fdcafab1146bfefc21fa6a607f2b60d6b5bfa8b587321fa0c55e23683baac  docs/design/slice-4-contracts/vectors/join.json
 c2cb5a2bbd7c9b8c5365ccecb2bce76461061be7216289ff5be3dc21f7949384  docs/design/slice-4-contracts/vectors/join.json#join-launch-wrong-principal
 8a5d416b604412bdf1dc85459c015cc3b7e3d55bc988e0f96107cc0f0e1089bc  docs/design/slice-4-contracts/vectors/seat-acceptance.json
-246f5f4b43f7fcfab35b8e6cd59de56103992ff95fa0501700b4d6a666d6abe1  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-menu-fallback
-e97cd05e259d6c76cc199764a5c5e71766e2e835693ad95f2a288acbc2354a82  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-menu-order
+9ed4d4151d65cae38e4d45382165a83d2485d81d11df50b02ecfc5c6825c0dcb  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-menu-fallback
+526418a5b37b77115ff75135e0932e58bfdcf4162ce2507d18b15ccc5b9fe6ff  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-menu-order
 c58a4fcda29ff49c7ffdf6bcacb9e006b0a73dfcc1cb1f4eafe116c88039bc78  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-menu-select-cli
 72724eadaae4c4111dd7115b53a3a49154a17465e48859eb46bfbcf409788a19  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-occupied-probe-future
 a81a2e25dfdd27508ac8058d03fc074a9ab6ad9e0a68e813c1a1fd4b2e7ada74  docs/design/slice-4-contracts/vectors/seat-acceptance.json#accept-occupied-probe-stale

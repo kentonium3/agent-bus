@@ -96,3 +96,51 @@ func TestConversationUniqueAtConfigureAndReserve(t *testing.T) {
 		return nil
 	})
 }
+
+// Risk guarded (Codex WP05 round 2): the history a seat discloses is scoped
+// to its project and role and is the newest session, and the same lookup
+// decided who may record or start a conversation. A seat in another project
+// then claims a joined conversation and blocks its attended adoption, and a
+// newer gone session hides an older provider that is still live.
+func TestConversationHistoryIsConversationWide(t *testing.T) {
+	s, store, _ := seatEntryStore(t)
+	// An unseated session in the example project holds conversation-f.
+	held := validSessionRecord(exampleID('s', 6), exampleTime)
+	held.ConversationRef = "conversation-f"
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSession(tx, &held) })
+	claim := map[string]any{"project": "other-project", "role": "worker", "workspace": "/example", "conversation_ref": "conversation-f"}
+	for _, backend := range []string{"terminal", "attended"} {
+		claim["backend"] = backend
+		refuseMembership(t, store, seatOperator, s.configureSeat, seatBody("claimant", claim), contract.CodeStateConflict, "", false)
+		if stored := storedSeat(t, s, store, "claimant"); stored != nil {
+			t.Fatalf("another project's %s seat recorded a joined conversation: %v", backend, stored)
+		}
+	}
+	// Its own project's attended adoption is not blocked by the refused claims.
+	claim["project"] = exampleProject
+	if view := configureSeatOK(t, s, store, seatBody("adopter", claim), contract.CodeOK); view["conversation_ref"] != "conversation-f" || view["session_state"] != "idle" {
+		t.Fatalf("attended adoption = %v", view)
+	}
+
+	// Two sessions hold conversation-g: an older one in another role, still
+	// live, and a newer one on the seat that has gone.
+	configureSeatOK(t, s, store, seatBody("masked", map[string]any{"role": "worker", "workspace": "/example", "conversation_ref": "conversation-g"}), contract.CodeOK)
+	later := exampleTime.Add(30 * time.Second)
+	older := validSessionRecord(exampleID('s', 7), later)
+	older.ConversationRef, older.Agent, older.Role = "conversation-g", exampleID('a', 2), "reviewer"
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error { return s.saveSession(tx, &older) })
+	newer := validSessionRecord(exampleID('s', 8), exampleTime)
+	newer.ConversationRef, newer.State, newer.Seat = "conversation-g", "gone", new("masked")
+	newer.RetireDeadline = new(contract.FormatTime(exampleTime.Add(time.Hour)))
+	mustUpdate(t, store, later, func(tx *storage.Tx) error { return s.saveSession(tx, &newer) })
+	if view := seatStatusView(t, s, store, "masked", later); view["session_state"] != "gone" {
+		t.Fatalf("the seat shows %v, want its newest session", view["session_state"])
+	}
+	for _, mode := range []string{"resume", "new"} {
+		_, err := callMembership(t, store, seatOperator, later, s.startSeat, map[string]any{"seat": "masked", "mode": mode, "launch_proof_sha256": strings.Repeat("a", 64)})
+		requireRefusal(t, err, contract.CodeSessionLive, false)
+	}
+	if stored := storedSeat(t, s, store, "masked"); stored["reservation"] != nil {
+		t.Fatalf("a start reserved a conversation with a live session: %v", stored)
+	}
+}

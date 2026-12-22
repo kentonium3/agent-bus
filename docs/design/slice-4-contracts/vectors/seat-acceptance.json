@@ -653,8 +653,8 @@
                       "role_approval": null,
                       "operator_profile": null,
                       "phase": "enrolled",
-                      "conversation_ref": null,
-                      "session_state": null
+                      "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                      "session_state": "idle"
                     }
                   },
                   {
@@ -691,14 +691,11 @@
               "/data/choices/0/seat/reservation/reserved_at",
               "/data/choices/0/seat/reservation/join_deadline",
               "/data/choices/0/seat/readiness/observed_at",
-              "/data/choices/0/seat/readiness/received_at",
-              "/data/choices/0/seat/conversation_ref",
-              "/data/choices/0/seat/session_state",
-              "/data/choices/1/seat/conversation_ref",
-              "/data/choices/1/seat/session_state"
+              "/data/choices/0/seat/readiness/received_at"
             ],
             "vars": {
               "/data/choices/0/seat/workspace": "workspace.dir",
+              "/data/choices/0/seat/conversation_ref": "launch.1.conv",
               "/data/choices/0/seat/reservation/launch_id": "launch.1",
               "/data/choices/0/seat/reservation/conversation_ref": "launch.1.conv",
               "/data/choices/0/seat/bound_session": "worker2.session",
@@ -836,8 +833,8 @@
                       "role_approval": null,
                       "operator_profile": null,
                       "phase": "enrolled",
-                      "conversation_ref": null,
-                      "session_state": null
+                      "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                      "session_state": "idle"
                     }
                   },
                   {
@@ -874,14 +871,11 @@
               "/data/choices/0/seat/reservation/reserved_at",
               "/data/choices/0/seat/reservation/join_deadline",
               "/data/choices/0/seat/readiness/observed_at",
-              "/data/choices/0/seat/readiness/received_at",
-              "/data/choices/0/seat/conversation_ref",
-              "/data/choices/0/seat/session_state",
-              "/data/choices/1/seat/conversation_ref",
-              "/data/choices/1/seat/session_state"
+              "/data/choices/0/seat/readiness/received_at"
             ],
             "vars": {
               "/data/choices/0/seat/workspace": "workspace.dir",
+              "/data/choices/0/seat/conversation_ref": "launch.1.conv",
               "/data/choices/0/seat/reservation/launch_id": "launch.1",
               "/data/choices/0/seat/reservation/conversation_ref": "launch.1.conv",
               "/data/choices/0/seat/bound_session": "worker2.session",
@@ -950,8 +944,8 @@
                       "role_approval": null,
                       "operator_profile": null,
                       "phase": "enrolled",
-                      "conversation_ref": null,
-                      "session_state": null
+                      "conversation_ref": "00000000-0000-4000-8000-000000000033",
+                      "session_state": "idle"
                     }
                   },
                   {
@@ -988,14 +982,11 @@
               "/data/choices/0/seat/reservation/reserved_at",
               "/data/choices/0/seat/reservation/join_deadline",
               "/data/choices/0/seat/readiness/observed_at",
-              "/data/choices/0/seat/readiness/received_at",
-              "/data/choices/0/seat/conversation_ref",
-              "/data/choices/0/seat/session_state",
-              "/data/choices/1/seat/conversation_ref",
-              "/data/choices/1/seat/session_state"
+              "/data/choices/0/seat/readiness/received_at"
             ],
             "vars": {
               "/data/choices/0/seat/workspace": "workspace.dir",
+              "/data/choices/0/seat/conversation_ref": "launch.1.conv",
               "/data/choices/0/seat/reservation/launch_id": "launch.1",
               "/data/choices/0/seat/reservation/conversation_ref": "launch.1.conv",
               "/data/choices/0/seat/bound_session": "worker2.session",

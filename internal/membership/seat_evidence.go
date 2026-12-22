@@ -67,11 +67,12 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 		}
 	}
 	launch := r.Reservation
-	// Only the attended launcher's witnessed exit, proven by the launch proof
-	// it reserved with, stops whatever session is bound. Any other stop applies
-	// to the binding it names, or, naming none, only where no lease is current.
+	// Only the attended launcher's witnessed exit, proven by its own credential
+	// and the launch proof it reserved with, stops whatever session is bound.
+	// Any other stop applies to the binding it names, or, naming none, only
+	// where no lease is current.
 	digest := sha256.Sum256([]byte(body.Proof))
-	witnessed := launch != nil && body.Proof != "" && subtle.ConstantTimeCompare([]byte(launch.Proof), []byte(hex.EncodeToString(digest[:]))) == 1
+	witnessed := launch != nil && r.Backend == "attended" && launch.Launcher == c.Principal.CredentialID && body.Proof != "" && subtle.ConstantTimeCompare([]byte(launch.Proof), []byte(hex.EncodeToString(digest[:]))) == 1
 	body.Applied = launch != nil && launch.ID == body.LaunchID && r.HoldEpoch == body.HoldEpoch && (!stop || witnessed ||
 		body.Bound.Set && sameString(body.Bound.Value, r.BoundSession) || !body.Bound.Set && !s.seatLeaseCurrent(c, r))
 	// The seat report format has no "unknown" dispatch enum. A stop without

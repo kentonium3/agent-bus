@@ -161,7 +161,7 @@ func (s *Service) seatEntryView(c *op.Call, r seatRecord) (seatView, error) {
 	v := s.seatView(c, r)
 	v.seatEntry = &seatEntry{Autostart: r.Autostart, RoleApproval: r.RoleApproval, OperatorProfile: r.OperatorProfile,
 		Conversation: r.ConversationRef, Phase: cmp.Or(seatPhases[r.State], r.State)}
-	session, found, err := s.seatSession(c.Tx, r, false)
+	session, found, err := s.seatSession(c.Tx, r)
 	if err != nil {
 		return v, err
 	}
@@ -181,20 +181,30 @@ func (s *Service) seatEntryView(c *op.Call, r seatRecord) (seatView, error) {
 // seatSession is the session whose history the seat carries: the newest one
 // that holds the seat's recorded conversation in its project and role, bound
 // here or, for an adopted conversation, not seated anywhere. That is what the
-// seat discloses and adopts. Admission asks anywhere: a conversation that has
-// joined in any project, role or seat has joined.
-func (s *Service) seatSession(tx *storage.Tx, r seatRecord, anywhere bool) (sessionRecord, bool, error) {
+// seat discloses and adopts.
+func (s *Service) seatSession(tx *storage.Tx, r seatRecord) (sessionRecord, bool, error) {
 	if r.ConversationRef == nil {
 		return sessionRecord{}, false, nil
 	}
 	sessions, err := s.sessions(tx, func(session sessionRecord) bool {
-		return session.ConversationRef == *r.ConversationRef && (anywhere || session.Project == r.Project && session.Role == r.Role &&
-			(session.Seat == nil || *session.Seat == r.ID))
+		return session.ConversationRef == *r.ConversationRef && session.Project == r.Project && session.Role == r.Role &&
+			(session.Seat == nil || *session.Seat == r.ID)
 	})
 	if err != nil || len(sessions) == 0 {
 		return sessionRecord{}, false, err
 	}
 	return slices.MaxFunc(sessions, func(a, b sessionRecord) int { return cmp.Compare(a.CreatedAt, b.CreatedAt) }), true, nil
+}
+
+// conversationJoined answers admission, which asks anywhere: a conversation
+// that has joined in any project, role or seat has joined, and it is live
+// while any of those sessions is, whichever is newest.
+func (s *Service) conversationJoined(c *op.Call, r seatRecord) (joined, live bool, err error) {
+	if r.ConversationRef == nil {
+		return false, false, nil
+	}
+	sessions, err := s.sessions(c.Tx, func(session sessionRecord) bool { return session.ConversationRef == *r.ConversationRef })
+	return len(sessions) != 0, slices.ContainsFunc(sessions, func(session sessionRecord) bool { return session.live() && session.stateAt(c.Now) != "gone" }), err
 }
 
 // stateAt is the session state a reader sees. A lease that has lapsed is not
@@ -339,9 +349,11 @@ func (s *Service) configureSeat(c *op.Call) (contract.Result, error) {
 		if err := s.conversationFree(c.Tx, next.ID, *next.ConversationRef); err != nil {
 			return contract.Result{}, err
 		}
-		// An existing session's conversation is taken only by attended adoption.
-		if _, joined, err := s.seatSession(c.Tx, next, false); err != nil || joined && next.Backend != "attended" {
-			return contract.Result{}, cmp.Or(err, error(contract.Refuse(contract.CodeStateConflict)))
+		// A conversation that has joined anywhere is taken only by attended
+		// adoption, in the project and role it joined in.
+		joined, _, err := s.conversationJoined(c, next)
+		if _, eligible, scoped := s.seatSession(c.Tx, next); err != nil || scoped != nil || joined && !(eligible && next.Backend == "attended") {
+			return contract.Result{}, cmp.Or(err, scoped, error(contract.Refuse(contract.CodeStateConflict)))
 		}
 	}
 	if err := s.saveSeat(c.Tx, next); err != nil {

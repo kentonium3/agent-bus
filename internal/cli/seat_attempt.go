@@ -302,10 +302,17 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 			}
 		}
 		addSeatEvidence(body, view, dispatch, process)
-		if err := run.recordIntent(body); err != nil || dispatch == "unknown" {
+		if dispatch == "unknown" {
+			return Reply{}, run.recordIntent(body)
+		}
+		// Complete evidence is first written ready to send. Were it "recorded",
+		// a retry after an interruption would terminate the provider locally.
+		a := &run.attempt
+		a.Intent = attemptIntent{post, run.cmd.route, jsonValue(body)}
+		if a.Digest, err = contract.IntentSHA256(a.Operation, a.Intent.Body); err != nil {
 			return Reply{}, err
 		}
-		return Reply{}, c.record(&run.attempt, "pending_reconciliation")
+		return Reply{}, c.record(a, "pending_reconciliation")
 	}
 	if pinned := w.Options["epoch"]; pinned != "" { // The server refuses a start whose pins have moved (C-4).
 		epoch, _ := strconv.Atoi(pinned)

@@ -86,11 +86,11 @@ func (s *Service) startSeatWithAdmission(c *op.Call, admitted bool) (contract.Re
 	// A hosted start that is not admitted yet is answered by its admission
 	// first: a backend that is off says so whatever the conversation holds.
 	handover := r.Backend == "hosted" && (!admitted || !core.HostedLaunchAllowed(runtime.GOOS, r.Provider))
-	session, joined, err := s.seatSession(c.Tx, r, true)
+	joined, live, err := s.conversationJoined(c, r)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if live := joined && session.live() && session.stateAt(c.Now) != "gone"; !handover && (live || joined && body.Mode == "new") {
+	if !handover && (live || joined && body.Mode == "new") {
 		code := contract.CodeStateConflict
 		if live {
 			code = contract.CodeSessionLive

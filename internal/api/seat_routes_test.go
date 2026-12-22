@@ -23,6 +23,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/launcher"
 	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 func TestSeatRoutes(t *testing.T) {
@@ -100,9 +101,14 @@ func TestSeatLockoutVectorsCoverFrozenResponses(t *testing.T) {
 // seat is bound to a session with a current lease.
 func (f wiringFixture) seatedWorker(seat string) (launch testSeatLaunch, session string) {
 	f.t.Helper()
+	return f.seatedOn(seat, "terminal")
+}
+
+func (f wiringFixture) seatedOn(seat, backend string) (launch testSeatLaunch, session string) {
+	f.t.Helper()
 	proof := strings.Repeat("p", 43)
 	f.ok(f.post("seat/configure", wiringOperator, "configure-"+seat, map[string]any{"seat": seat, "project": wiringProject, "role": "worker",
-		"machine": "example-workstation", "backend": "terminal", "provider": "claude_code", "workspace": "/example/" + seat}), 200, nil)
+		"machine": "example-workstation", "backend": backend, "provider": "claude_code", "workspace": "/example/" + seat}), 200, nil)
 	var started testSeatResult
 	f.ok(f.post("seat/start", wiringOperator, "start-"+seat, map[string]any{"seat": seat, "mode": "new", "launch_proof_sha256": wiringHash(proof)}), 200, &started)
 	var pending struct{ Intent core.IntentView }
@@ -185,6 +191,13 @@ func TestPinnedSeatMutation(t *testing.T) {
 		if view := f.seatStatus(seat); view["bound_session"] != session || view["session_state"] != "idle" {
 			t.Fatalf("a stop decided on another binding changed the seat: %v", view)
 		}
+		// A matching proof is no witness on a terminal seat: nothing saw its
+		// provider exit, so the stop still has to name the binding.
+		proof := map[string]any{"launch_proof": strings.Repeat("p", 43)}
+		f.refused("state_conflict", "session/stop", "terminal-proof", evidence(seat, launch, "completed", "absent", proof))
+		if view := f.seatStatus(seat); view["bound_session"] != session || view["session_state"] != "idle" || view["reservation"] == nil {
+			t.Fatalf("a proof released a terminal seat: %v", view)
+		}
 		// A stop that names the binding it decided on applies.
 		f.ok(f.post("session/stop", wiringOperator, "decided-bound", evidence(seat, launch, "completed", "absent", map[string]any{"bound_session": session})), 200, nil)
 		if view := f.seatStatus(seat); view["state"] != "vacant" || view["bound_session"] != nil || view["session_state"] != "gone" {
@@ -192,17 +205,32 @@ func TestPinnedSeatMutation(t *testing.T) {
 		}
 		// An ordinary stop that names no binding is not a witness: it does not
 		// end a current lease, so a session bound before it commits keeps it.
-		launch, session = f.seatedWorker("witnessed")
-		f.refused("state_conflict", "session/stop", "omitted", evidence("witnessed", launch, "completed", "absent", nil))
-		// Neither does a launch proof the reservation was not made with.
-		f.refused("state_conflict", "session/stop", "wrong-proof", evidence("witnessed", launch, "completed", "absent", map[string]any{"launch_proof": strings.Repeat("q", 43)}))
-		if view := f.seatStatus("witnessed"); view["bound_session"] != session || view["session_state"] != "idle" || view["reservation"] == nil {
+		// Neither is a proof the reservation was not made with, a proof under
+		// another launch's pins, or a proof from another credential.
+		launch, session = f.seatedOn("attended", "attended")
+		other := launch
+		other.ID = "l-" + strings.Repeat("0", 26)
+		f.refused("state_conflict", "session/stop", "omitted", evidence("attended", launch, "completed", "absent", nil))
+		f.refused("state_conflict", "session/stop", "wrong-proof", evidence("attended", launch, "completed", "absent", map[string]any{"launch_proof": strings.Repeat("q", 43)}))
+		f.refused("state_conflict", "session/stop", "other-pins", evidence("attended", other, "completed", "absent", proof))
+		if err := f.store.Update(func(tx *storage.Tx) error {
+			tx.SetNow(clock.at)
+			tx.Change(storage.Change{By: "command", Name: "test.seed"})
+			_, err := f.h.app.Identity.CreateOperator(tx, wiringHash("example-other-operator"), testOrigin)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if w := f.post("session/stop", "example-other-operator", "other-caller", evidence("attended", launch, "completed", "absent", proof)); w.Code != http.StatusConflict {
+			t.Fatalf("another operator's proof = HTTP %d %s, want state_conflict", w.Code, w.Body)
+		}
+		if view := f.seatStatus("attended"); view["bound_session"] != session || view["session_state"] != "idle" || view["reservation"] == nil {
 			t.Fatalf("an unwitnessed stop changed the seat: %v", view)
 		}
 		// The attended launcher's witnessed foreground exit proves itself with
 		// the launch proof it reserved with, and stops a session with a current lease.
-		f.ok(f.post("session/stop", wiringOperator, "witnessed", evidence("witnessed", launch, "completed", "absent", map[string]any{"launch_proof": strings.Repeat("p", 43)})), 200, nil)
-		if view := f.seatStatus("witnessed"); view["state"] != "vacant" || view["session_state"] != "gone" {
+		f.ok(f.post("session/stop", wiringOperator, "witnessed", evidence("attended", launch, "completed", "absent", proof)), 200, nil)
+		if view := f.seatStatus("attended"); view["state"] != "vacant" || view["session_state"] != "gone" {
 			t.Fatalf("the witnessed stop did not release the seat: %v", view)
 		}
 	})

@@ -685,15 +685,7 @@
               "/data/choices/0/seat/workspace": "workspace.dir",
               "/data/choices/1/seat/workspace": "workspace.dir",
               "/data/choices/2/seat/workspace": "workspace.dir"
-            },
-            "ignore": [
-              "/data/choices/0/seat/conversation_ref",
-              "/data/choices/0/seat/session_state",
-              "/data/choices/1/seat/conversation_ref",
-              "/data/choices/1/seat/session_state",
-              "/data/choices/2/seat/conversation_ref",
-              "/data/choices/2/seat/session_state"
-            ]
+            }
           }
         },
         {
