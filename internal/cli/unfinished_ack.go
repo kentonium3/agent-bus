@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -12,27 +13,34 @@ import (
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
+// journalRefs lists the references of the journal's records.
+func (l *Local) journalRefs() (refs []string, err error) {
+	path, err := l.stateFile("attempts", "candidate", ".json", false)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, unsafeLocation("attempts")
+	}
+	for _, entry := range entries {
+		if ref, ok := strings.CutSuffix(entry.Name(), ".json"); ok && attemptRef.Pattern.MatchString(ref) {
+			refs = append(refs, ref)
+		}
+	}
+	return refs, nil
+}
+
 // newestAttempt reads the journal and returns the newest record that keep
 // accepts: the latest created_at, then the greater reference. keep runs on
 // every record, so a newer record it rejects can't hide an older match. A
 // record that can't be read is an error, never "none".
 func (l *Local) newestAttempt(keep func(attemptRecord) bool) (newest attemptRecord, found bool, err error) {
-	path, err := l.stateFile("attempts", "candidate", ".json", false)
+	refs, err := l.journalRefs()
 	if err != nil {
 		return attemptRecord{}, false, err
 	}
-	entries, err := os.ReadDir(filepath.Dir(path))
-	if errors.Is(err, os.ErrNotExist) {
-		return attemptRecord{}, false, nil
-	}
-	if err != nil {
-		return attemptRecord{}, false, unsafeLocation("attempts")
-	}
-	for _, entry := range entries {
-		ref, ok := strings.CutSuffix(entry.Name(), ".json")
-		if !ok || !attemptRef.Pattern.MatchString(ref) {
-			continue
-		}
+	for _, ref := range refs {
 		a, err := l.readAttempt(ref)
 		// Settlement can remove a journal entry between listing and reading it.
 		if errors.Is(err, os.ErrNotExist) {
@@ -72,6 +80,10 @@ type UnfinishedAck struct {
 // conversation's wait file.
 func (l *Local) UnfinishedAcknowledgement(conversation, origin, intent string) (UnfinishedAck, bool, error) {
 	for range ackLooks {
+		before, err := l.journalRefs()
+		if err != nil {
+			return UnfinishedAck{}, false, err
+		}
 		undated := false
 		a, found, err := l.newestAttempt(func(a attemptRecord) bool {
 			named, ok := unfinishedAck(a, conversation, origin)
@@ -87,8 +99,18 @@ func (l *Local) UnfinishedAcknowledgement(conversation, origin, intent string) (
 		if err == nil && undated {
 			err = contract.Refuse(contract.CodeRecordCorrupt)
 		}
-		if err != nil || !found {
+		if err != nil {
 			return UnfinishedAck{}, false, err
+		}
+		if !found {
+			// The scan misses a record published after it listed the journal, and
+			// the record that one replaces can finish before it is read. So "none"
+			// counts only when the journal gained no record meanwhile.
+			after, err := l.journalRefs()
+			if err != nil || !slices.ContainsFunc(after, func(ref string) bool { return !slices.Contains(before, ref) }) {
+				return UnfinishedAck{}, false, err
+			}
+			continue
 		}
 		// A record that settled under the lookup is not a match; an older one can remain.
 		if ack, found, err := l.describeAck(a, conversation, origin); err != nil || found {
@@ -143,16 +165,15 @@ func (l *Local) describeAck(a attemptRecord, conversation, origin string) (Unfin
 		// The file role is the one lockAttempt reports; attempt-locks is only a directory name.
 		return UnfinishedAck{}, false, unsafeLocation("attempts")
 	}
-	if !held {
-		// A worker can settle the record and release its lock between the read and the
-		// probe, so a free lock counts only for a record that is still unfinished.
-		again, err := l.readAttempt(a.Ref)
-		if _, unfinished := unfinishedAck(again, conversation, origin); errors.Is(err, os.ErrNotExist) || err == nil && !unfinished {
-			return UnfinishedAck{}, false, nil
-		}
-		if err != nil {
-			return UnfinishedAck{}, false, err
-		}
+	// A worker can settle the record and release its lock between the read and the
+	// probe, and a discard can mark it and still hold the lock. So the record
+	// counts only if it is still unfinished after the probe.
+	again, err := l.readAttempt(a.Ref)
+	if _, unfinished := unfinishedAck(again, conversation, origin); errors.Is(err, os.ErrNotExist) || err == nil && !unfinished {
+		return UnfinishedAck{}, false, nil
+	}
+	if err != nil {
+		return UnfinishedAck{}, false, err
 	}
 	// The reply an uncertain attempt gets, so the command is the one the agent was given.
 	cmd, _ := commandFor(a.Operation)
@@ -160,5 +181,5 @@ func (l *Local) describeAck(a attemptRecord, conversation, origin string) (Unfin
 	return UnfinishedAck{Attempt: a.Ref, Intent: intent, Created: created, LockHeld: held, Command: reply.Command}, true, nil
 }
 
-// ackLooks bounds how often the newest lookup looks again after a record settled under it.
+// ackLooks bounds how often the newest lookup looks again after the journal changed under it.
 const ackLooks = 4

@@ -17,6 +17,7 @@ var (
 	findUnfinishedAck = (*cli.Local).UnfinishedAcknowledgement
 	readAttachWait    = (*cli.Local).ReadAttachWait
 	writeAttachWait   = (*cli.Local).WriteAttachWait
+	deleteAttachWait  = (*cli.Local).DeleteAttachWait
 )
 
 // ackWait is one wait on the unfinished acknowledgement of a join intent
@@ -87,10 +88,10 @@ func (s *supervisor) awaitMint(ctx context.Context, pin string, joined joinResul
 }
 
 // choose finds the intent the conflict is about. It leaves intent empty when
-// the reply names a different intent that is not joined, or one whose pending
-// join this machine does not hold: there is no long wait then. For any intent
-// it does choose, run waits only while the intent's unfinished acknowledgement
-// is on this machine too.
+// the reply names a different intent that is not joined, or when this profile
+// does not hold the intent's pending join: there is no long wait then. For any
+// intent it does choose, run waits only while the pending join and the
+// intent's unfinished acknowledgement are both on this machine.
 func (w *ackWait) choose(pin string, joined joinResult) error {
 	s := w.s
 	origin, configured, err := s.ackOrigin()
@@ -98,24 +99,23 @@ func (w *ackWait) choose(pin string, joined joinResult) error {
 		return err
 	}
 	w.origin = origin
-	id := joined.Intent.ID
-	if id == "" || id == pin {
+	switch id := joined.Intent.ID; {
+	case id == "" || id == pin:
 		current, err := s.local.ReadConversation(s.conversation)
 		if err != nil || pin == "" {
 			w.intent = current.Intent
 			return err
 		}
-		w.intent, err = s.adoptNewer(pin, current)
+		if w.intent, err = s.adoptNewer(pin, current); err != nil {
+			return err
+		}
+	case joined.Intent.State == "joined":
+		w.intent = id
+	}
+	if _, held, err := s.local.JoinHeld(s.conversation, w.intent); err != nil || !held {
+		w.intent = ""
 		return err
 	}
-	if joined.Intent.State != "joined" {
-		return nil
-	}
-	// With nothing to supersede this only reports whether the pending join exists.
-	if pending, err := s.local.AdoptJoinCandidate(s.conversation, id, "", ""); err != nil || !pending {
-		return err
-	}
-	w.intent = id
 	return nil
 }
 
@@ -132,10 +132,11 @@ func (w *ackWait) now() time.Time {
 }
 
 // saved reads the conversation. done is true when the wait ends here: a
-// session is saved, or the store can't be read.
-func (w *ackWait) saved() (session string, code contract.Code, done bool) {
-	state, err := w.s.local.ReadConversation(w.s.conversation)
-	return state.Session, codeOf(cli.Reply{}, err), err != nil || state.Session != ""
+// session is saved, or the store can't be read. held says whether this
+// profile still holds the intent's pending join.
+func (w *ackWait) saved() (session string, held bool, code contract.Code, done bool) {
+	session, held, err := w.s.local.JoinHeld(w.s.conversation, w.intent)
+	return session, held, codeOf(cli.Reply{}, err), err != nil || session != ""
 }
 
 func (w *ackWait) run(ctx context.Context) (string, contract.Code) {
@@ -150,24 +151,25 @@ func (w *ackWait) run(ctx context.Context) (string, contract.Code) {
 		s.settleAckWait(context.Background())
 	}()
 	for {
-		if session, code, done := w.saved(); done {
+		session, held, code, done := w.saved()
+		if done {
 			return session, code
 		}
 		from := w.now()
 		ack, found, err := findUnfinishedAck(s.local, s.conversation, w.origin, w.intent)
 		switch {
-		case lookAgain(err):
+		case lookAgain(err) && held:
 			w.free = nil
-		case err != nil:
+		case err != nil && held:
 			return "", codeOf(cli.Reply{}, err)
-		case !found:
+		case !found || !held:
 			w.free = nil
 			// The session is saved before the record is removed, so this read can't miss it.
-			if session, code, done := w.saved(); done {
+			if session, _, code, done := w.saved(); done {
 				return session, code
 			}
-			// With no record of its own the conflict is real, and ends as before
-			// D113: one second after it, which the fourth pause reaches.
+			// With no record or no pending join of its own the conflict is real, and
+			// ends as before D113: one second after it, which the fourth pause reaches.
 			if w.seen || time.Since(w.began) >= s.second {
 				return "", ""
 			}
@@ -200,7 +202,7 @@ func (w *ackWait) look(ctx context.Context, ack cli.UnfinishedAck, from, to time
 	next.Waiting = s.domainNow().Before(next.Deadline)
 	if !next.Waiting {
 		// The session may have been saved since the loop last read: it wins over expiry.
-		if session, code, done := w.saved(); done {
+		if session, _, code, done := w.saved(); done {
 			return session, code, true
 		}
 	}
@@ -241,7 +243,7 @@ func (w *ackWait) look(ctx context.Context, ack cli.UnfinishedAck, from, to time
 		w.free = nil
 		return "", "", false
 	}
-	if session, code, done := w.saved(); done {
+	if session, _, code, done := w.saved(); done {
 		return session, code, true
 	}
 	w.notify(ctx, again, next.Deadline)
@@ -278,12 +280,12 @@ func (w *ackWait) save(next cli.AttachWait) error {
 
 // settleAckWait leaves the wait file as it must be while no attach waits on
 // it. It is removed when no unfinished acknowledgement remains for its intent
-// on any bus: the file is kept per conversation, and a profile of another bus
-// can share the state directory. Otherwise it says nobody waits, names the
-// record that remains and keeps its deadline. A file or record that can't be
-// read is left alone: the wait reports it, and it must not stop an attach that
-// has a saved session. It runs right after attach takes the conversation lock
-// and at the end of every wait.
+// on any bus, and the journal folder is flushed: the file is kept per
+// conversation, and a profile of another bus can share the state directory.
+// Otherwise it says nobody waits, names the record that remains and keeps its
+// deadline. A file or record that can't be read is left alone: the wait
+// reports it, and it must not stop an attach that has a saved session. It runs
+// right after attach takes the conversation lock and at the end of every wait.
 func (s *supervisor) settleAckWait(ctx context.Context) {
 	// The file is read from disk: a write can publish it and still fail.
 	file, found, err := readAttachWait(s.local, s.conversation)
@@ -293,13 +295,13 @@ func (s *supervisor) settleAckWait(ctx context.Context) {
 	ack, remains, err := findUnfinishedAck(s.local, s.conversation, "", file.Intent)
 	switch {
 	case ctx.Err() != nil: // attach is ending; it may no longer hold the lock
-	case err != nil:
+	case err == nil && !remains && deleteAttachWait(s.local, s.conversation) == nil:
+	case err != nil || !remains:
+		// Not known or not confirmed on disk: the deadline stays.
 		if file.Waiting {
 			file.Waiting = false
 			_ = writeAttachWait(s.local, file)
 		}
-	case !remains:
-		_ = s.local.DeleteAttachWait(s.conversation)
 	case file.Waiting || file.Attempt != ack.Attempt:
 		file.Waiting, file.Attempt = false, ack.Attempt
 		_ = writeAttachWait(s.local, file)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -19,8 +20,9 @@ const (
 )
 
 // AckFreeGap is the least real time between two free lock checks of one record
-// before the wait needs action. A command writes its record just before it
-// takes the lock, so one free check proves nothing.
+// before the wait needs action. The lock is free for a moment between two
+// holders, such as a command that ends and its replay that starts, so one
+// free check proves nothing.
 const AckFreeGap = time.Second
 
 // AttachWait is the wait file attach/<C>.wait (local.attach-wait). It records
@@ -97,16 +99,39 @@ func (l *Local) WriteAttachWait(wait AttachWait) error {
 	return nil
 }
 
-// DeleteAttachWait removes the conversation's wait file. A missing file is not an error.
+// DeleteAttachWait removes the conversation's wait file, for a caller that
+// found no unfinished acknowledgement. It flushes the journal folder first: a
+// discard or a delete that is not on disk yet can come back, and its deadline
+// must not be lost before it. A missing file is not an error.
 func (l *Local) DeleteAttachWait(conversation string) error {
 	path, err := l.stateFile("attach", conversation, ".wait", false)
 	if err != nil {
 		return err
 	}
+	if err := syncAttemptDirectory(filepath.Join(l.stateDir, "attempts")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return unsafeLocation("attempts")
+	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return unsafeLocation("attach")
 	}
 	return nil
+}
+
+// JoinHeld reads the conversation's saved session, and whether this profile
+// holds the pending join of intent. Both come from one read of the store:
+// saving a session drops the pending join, so two reads could miss both. It
+// writes nothing.
+func (l *Local) JoinHeld(conversation, intent string) (session string, held bool, err error) {
+	st, err := l.loadBearers()
+	if err != nil {
+		return "", false, err
+	}
+	if saved, ok := st.sessionFor(conversation); ok {
+		session = saved.Session
+	}
+	return session, slices.ContainsFunc(st.Pending, func(p pendingEntry) bool {
+		return p.Kind == "session" && sameString(p.ConversationRef, &conversation) && sameString(p.Intent, &intent)
+	}), nil
 }
 
 // AckObservation is one look at an unfinished acknowledgement: which record,
@@ -202,13 +227,8 @@ func (c *Client) reportedWait(conversation, origin string) (look ackLook, found 
 			return look, false, nil
 		}
 		// Another profile can share the state directory; only this one's pending join counts.
-		st, err := c.local.loadBearers()
-		if err != nil {
-			return look, false, err
-		}
-		return look, slices.ContainsFunc(st.Pending, func(p pendingEntry) bool {
-			return p.Kind == "session" && sameString(p.ConversationRef, &conversation) && sameString(p.Intent, &look.ack.Intent)
-		}), nil
+		_, held, err := c.local.JoinHeld(conversation, look.ack.Intent)
+		return look, held, err
 	}
 	// The file changed under every look: "look again", never "no wait".
 	return look, false, &contract.Refusal{Code: contract.CodeBusy, RetryAfter: 1}

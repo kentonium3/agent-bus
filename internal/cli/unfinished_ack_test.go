@@ -356,6 +356,101 @@ func TestUnfinishedAcknowledgementScanSkipsVanishedRecord(t *testing.T) {
 	}
 }
 
+// onAttemptCheck runs step each time the client checks the path of a journal
+// record or lock file, before it opens the file. step is not re-entered.
+func onAttemptCheck(t *testing.T, step func(path string)) {
+	t.Helper()
+	inside := false
+	ownerCheck = func(checked string) error {
+		if !inside {
+			inside = true
+			step(checked)
+			inside = false
+		}
+		return platform.CheckOwnerOnly(checked)
+	}
+	t.Cleanup(func() { ownerCheck = platform.CheckOwnerOnly })
+}
+
+// Whole-diff review of agent-bus#260, finding 2. Risk: the scan lists record
+// A, record B is then published for the same intent, and A finishes before it
+// is read. A record was unfinished throughout, so the answer is never "none".
+func TestUnfinishedAcknowledgementScanSeesReplacement(t *testing.T) {
+	// Each of the first `times` reads of the newest record is preceded by the
+	// publication of the next record and the end of the one about to be read.
+	for name, times := range map[string]int{"once": 1, "every look": ackLooks} {
+		t.Run(name, func(t *testing.T) {
+			l := localFixture(t)
+			refs := []string{"aaaaaa0001", "bbbbbb0001", "cccccc0001", "dddddd0001", "eeeeee0001"}
+			ackPut(t, l, ackRecord(refs[0]))
+			n := 0
+			onAttemptCheck(t, func(path string) {
+				if n == times || path != l.attemptFile(refs[n]) {
+					return
+				}
+				n++
+				ackPut(t, l, ackRecord(refs[n]))
+				if err := os.Remove(l.attemptFile(refs[n-1])); err != nil {
+					t.Error(err)
+				}
+			})
+			got, found, err := l.UnfinishedAcknowledgement(wpConversation, ackOrigin, wpIntent)
+			if times == 1 {
+				if err != nil || !found || got.Attempt != refs[1] {
+					t.Fatalf("record B replaced A under the scan: found=%t %+v, %v", found, got, err)
+				}
+				return
+			}
+			// It never settles: "look again", never "none".
+			if found {
+				t.Fatalf("a record that finished was returned: %+v", got)
+			}
+			wantRefusal(t, err, contract.CodeBusy, "")
+		})
+	}
+}
+
+// Whole-diff review of agent-bus#260, finding 6. Risk: the lookup reads the
+// record as sent. A discard then takes its lock and marks it, and still holds
+// the lock when the lookup probes it. A marked record is never sent, so the
+// lookup must not offer it for replay.
+func TestUnfinishedAcknowledgementDiscardedUnderLock(t *testing.T) {
+	for _, lookup := range []string{"newest", "exact"} {
+		t.Run(lookup, func(t *testing.T) {
+			l := localFixture(t)
+			a := ackRecord("match00001")
+			ackPut(t, l, a)
+			unlock, err := l.lockAttempt(a.Ref, false) // creates the lock file
+			if err != nil {
+				t.Fatal(err)
+			}
+			unlock()
+			onAttemptCheck(t, func(path string) {
+				if path != ackLockFile(l, a.Ref) || a.State == "discarded" {
+					return
+				}
+				unlock, err := l.lockAttempt(a.Ref, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(unlock)
+				a.State = "discarded"
+				ackPut(t, l, a)
+			})
+			var got UnfinishedAck
+			var found bool
+			if lookup == "exact" {
+				got, found, err = l.UnfinishedAcknowledgementAttempt(a.Ref, wpConversation, ackOrigin)
+			} else {
+				got, found, err = l.UnfinishedAcknowledgement(wpConversation, ackOrigin, wpIntent)
+			}
+			if err != nil || found || a.State != "discarded" {
+				t.Fatalf("a discarded record was offered for replay: found=%t %+v, %v", found, got, err)
+			}
+		})
+	}
+}
+
 func TestUnfinishedAcknowledgementLock(t *testing.T) {
 	l := localFixture(t)
 	ackPut(t, l, ackRecord("match00001"))

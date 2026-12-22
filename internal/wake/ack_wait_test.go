@@ -89,6 +89,8 @@ type ackProfile struct {
 	bus                   *fakeBus
 	local                 *cli.Local
 	config, state, origin string
+	// onCall runs before bus request n is answered.
+	onCall func(n int)
 }
 
 func newAckProfile(t *testing.T, withSession bool) *ackProfile {
@@ -147,6 +149,19 @@ func (p *ackProfile) dropPending(attempt string) {
 			}
 		}
 		store["pending"] = kept
+	})
+}
+
+// endIntent clears the intent of a pending join, as a poll that is told the
+// join expired does. The credential stays.
+func (p *ackProfile) endIntent(attempt string) {
+	p.t.Helper()
+	p.bearers(func(store object) {
+		for _, entry := range store["pending"].([]any) {
+			if entry.(object)["attempt"] == attempt {
+				entry.(object)["intent"] = nil
+			}
+		}
 	})
 }
 
@@ -302,6 +317,9 @@ func (p *ackProfile) start(t *testing.T, state cli.Conversation, clock *ackClock
 				if n >= len(replies) {
 					t.Errorf("attach sent bus request %d; the wait sends none", n+1)
 					return cli.Reply{Code: contract.CodeResponseInvalid}, nil
+				}
+				if p.onCall != nil {
+					p.onCall(n)
 				}
 				return fakeJoinReply(replies[n].code, replies[n].data)
 			},
@@ -585,10 +603,18 @@ func TestAckWaitOnAnotherJoinedIntent(t *testing.T) {
 			if test.record {
 				p.record(ackB, conversation, scopedIntent, ackBase)
 			}
+			// Looking for the pending join must not take the store's lock, which also flushes its folder.
+			lock := filepath.Join(p.config, "bearers.json.lock")
+			if err := os.Remove(lock); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
 			synctest.Test(t, func(t *testing.T) {
 				j := p.start(t, pinned, &ackClock{at: ackBase}, true, named)
 				defer j.stop()
 				j.at(time.Second)
+				if _, err := os.Lstat(lock); !os.IsNotExist(err) {
+					t.Fatalf("attach took the store lock to look for the pending join: %v", err)
+				}
 				if !test.pending || !test.record {
 					if end := j.mustEnd("at the end of the grace period"); end.session != "" || end.code != contract.CodeChoiceRequired {
 						t.Fatalf("join ended with session %q and code %q", end.session, end.code)
@@ -1095,6 +1121,102 @@ func TestAckWaitRecordFinishesWithoutSession(t *testing.T) {
 		if j.s.terminalStep != "" || j.stderr.String() != "" {
 			t.Fatal("the original reply did not keep its report")
 		}
+	})
+}
+
+// Whole-diff review, finding 3. Risk guarded (rule 2): a discard or a delete
+// that is visible but not confirmed on disk can come back after a power loss.
+// When the journal's "none remains" can't be confirmed, the wait file stays,
+// with its deadline, and says nobody waits.
+func TestAckWaitKeepsFileUntilJournalIsConfirmed(t *testing.T) {
+	p := newAckProfile(t, false)
+	p.record(ackA, conversation, intentID, ackBase)
+	stop := p.work(ackA)
+	seam(t, &deleteAttachWait, func(*cli.Local, string) error { return contract.Refuse(contract.CodeUnsafeLocation) })
+	synctest.Test(t, func(t *testing.T) {
+		j := p.start(t, pinned, &ackClock{at: ackBase}, true, plainConflict)
+		defer j.stop()
+		j.at(2 * time.Second)
+		j.mustWait("after the old grace period")
+		p.finish(ackA)
+		stop()
+		j.at(2*time.Second + ackTick)
+		if end := j.mustEnd("one look after the record finished"); end.session != "" || end.code != contract.CodeStateConflict {
+			t.Fatalf("join ended with session %q and code %q, want the original reply", end.session, end.code)
+		}
+		p.wantFile("with the journal not confirmed", cli.AttachWait{Intent: intentID, Attempt: ackA, Deadline: ackBase.Add(1800 * time.Second), Waiting: false})
+	})
+}
+
+// Whole-diff review, finding 4. Risk guarded: the session is saved after the
+// last read of the conversation, and a late expired reply or the end of the
+// poll then ends attach. A saved session wins over both.
+func TestJoinSavedSessionWinsOverLateEnd(t *testing.T) {
+	t.Run("expired reply", func(t *testing.T) {
+		p := newAckProfile(t, false)
+		p.onCall = func(int) { p.saveSession() } // the save lands before the reply is delivered
+		synctest.Test(t, func(t *testing.T) {
+			j := p.start(t, pinned, &ackClock{at: ackBase}, true, namesIntent(contract.CodeChoiceRequired, intentID, "expired", time.Time{}))
+			defer j.stop()
+			j.mustAdopt("at the expired reply")
+		})
+	})
+	t.Run("poll timeout", func(t *testing.T) {
+		p := newAckProfile(t, false)
+		synctest.Test(t, func(t *testing.T) {
+			// The poll ends 1.9 seconds after the first reply. The second wait reads at 1.7 seconds and not again.
+			approval := namesIntent(contract.CodeOK, intentID, "awaiting_approval", ackBase.Add(1900*time.Millisecond))
+			j := p.start(t, pinned, &ackClock{at: ackBase}, true, approval, approval)
+			defer j.stop()
+			j.at(1800 * time.Millisecond)
+			j.mustWait("before the poll ends")
+			p.saveSession()
+			j.at(1900 * time.Millisecond)
+			j.mustAdopt("at the end of the poll")
+			if j.stderr.String() != "" {
+				t.Fatalf("attach reported an expired join beside the saved session: %q", j.stderr.String())
+			}
+		})
+	})
+}
+
+// Whole-diff review, finding 5. Risk guarded (rule 1): attach waits only while
+// this profile holds the pending join of the intent. Once a poll was told the
+// join expired, its intent is cleared and only the record remains. The
+// conflict then ends as before D113, and the saved deadline is kept.
+func TestAckWaitNeedsThePendingJoin(t *testing.T) {
+	t.Run("gone before the conflict", func(t *testing.T) {
+		p := newAckProfile(t, false)
+		p.record(ackA, conversation, intentID, ackBase)
+		p.endIntent("pendinga01")
+		synctest.Test(t, func(t *testing.T) {
+			j := p.start(t, pinned, &ackClock{at: ackBase}, true, plainConflict)
+			defer j.stop()
+			j.at(time.Second)
+			if end := j.mustEnd("at the end of the grace period"); end.session != "" || end.code != contract.CodeStateConflict || j.s.terminalStep != "" {
+				t.Fatalf("join ended with session %q, code %q and step %q", end.session, end.code, j.s.terminalStep)
+			}
+			p.wantNoFile("with no wait")
+		})
+	})
+	t.Run("gone during the wait", func(t *testing.T) {
+		p := newAckProfile(t, false)
+		p.record(ackA, conversation, intentID, ackBase)
+		synctest.Test(t, func(t *testing.T) {
+			j := p.start(t, pinned, &ackClock{at: ackBase}, true, plainConflict)
+			defer j.stop()
+			j.at(2 * time.Second)
+			j.mustWait("after the old grace period")
+			kept := cli.AttachWait{Intent: intentID, Attempt: ackA, Deadline: ackBase.Add(1800 * time.Second), Waiting: true}
+			p.wantFile("while waiting", kept)
+			p.endIntent("pendinga01")
+			j.at(2*time.Second + ackTick)
+			if end := j.mustEnd("one look after the pending join went"); end.session != "" || end.code != contract.CodeStateConflict || j.s.terminalStep != "" {
+				t.Fatalf("join ended with session %q, code %q and step %q", end.session, end.code, j.s.terminalStep)
+			}
+			kept.Waiting = false
+			p.wantFile("while the record remains", kept)
+		})
 	})
 }
 

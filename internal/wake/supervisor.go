@@ -395,9 +395,17 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 	var deadline time.Time
 	var deadlineIntent string
 	var finalPoll bool
+	// ended is the exit after a reply that is not ok, or after the poll ran out.
+	// The session can be saved after the last read: a saved session wins.
+	ended := func(reply func() cli.Reply) (sessionView, cli.Reply, *expiry, string) {
+		if current, err := s.local.ReadConversation(s.conversation); err == nil && current.Session != "" {
+			return sessionView{ID: current.Session, adopted: true}, cli.Reply{}, policy, nonce
+		}
+		return sessionView{}, reply(), nil, ""
+	}
 	for ctx.Err() == nil {
 		if !deadline.IsZero() && s.intentRemaining(deadline) <= 0 {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 		var localSession string
 		reply, retrySession := s.retryJoin(pollCtx, replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
@@ -432,7 +440,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			return sessionView{ID: localSession, adopted: true}, cli.Reply{}, policy, nonce
 		}
 		if pollCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 		var joined joinResult
 		decoded := json.Unmarshal(reply.Data, &joined) == nil
@@ -505,7 +513,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			case "awaiting_acknowledgement":
 				if joined.Policy == nil {
 					if reply.Code == contract.CodeChoiceRequired {
-						return sessionView{}, reply, nil, ""
+						return ended(func() cli.Reply { return reply })
 					}
 					return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
 				}
@@ -517,10 +525,10 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				}
 			case "awaiting_approval":
 			default:
-				return sessionView{}, cli.Reply{Code: contract.CodeStateConflict}, nil, ""
+				return ended(func() cli.Reply { return cli.Reply{Code: contract.CodeStateConflict} })
 			}
 		default:
-			return sessionView{}, reply, nil, ""
+			return ended(func() cli.Reply { return reply })
 		}
 		cancellationRestart = false
 		delay := s.cachedHeartbeat()
@@ -540,7 +548,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		if !deadline.IsZero() {
 			remaining := s.intentRemaining(deadline)
 			if remaining <= 0 {
-				return sessionView{}, s.expiredJoin(), nil, ""
+				return ended(s.expiredJoin)
 			}
 			delay, finalPoll = intentPollDelay(remaining, s.second, delay, finalPoll)
 		} else {
@@ -554,7 +562,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			return sessionView{ID: session, adopted: true}, cli.Reply{}, policy, nonce
 		}
 		if ctx.Err() == nil && (stopAfterWait || pollCtx.Err() == context.DeadlineExceeded) {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 	}
 	return sessionView{}, cli.Reply{}, nil, ""
