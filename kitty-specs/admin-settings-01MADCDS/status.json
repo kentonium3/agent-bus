@@ -1,7 +1,7 @@
 {
-  "event_count": 65,
-  "last_event_id": "01MAEMQ8VSKM65404XW5Q14W6G",
-  "materialized_at": "2026-12-22T10:28:29.610924+00:00",
+  "event_count": 67,
+  "last_event_id": "01MAENM9Y08FDHXMKRRBM4QRNZ",
+  "materialized_at": "2026-12-22T10:44:21.056118+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 9
   },
   "work_packages": {
@@ -134,21 +134,22 @@
       }
     },
     "WP04": {
-      "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MAEMQ8VSKM65404XW5Q14W6G",
-      "last_transition_at": "2026-12-22T10:28:29.610924+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAENM9Y08FDHXMKRRBM4QRNZ",
+      "last_transition_at": "2026-12-22T10:44:21.056118+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-21T23:41:45Z – unknown – From the WP01 review: Effective.Expiry fills all 14 timers. Derive the presented timers from the recorded sources, so that an optional member appears only when the file sets it (AD-1).",
         "- 2026-12-22T09:32:44Z – lab-worker-g – Required hand-off from WP03 (648ba141): when the controller serves the settings file, set candidateServesSettingsFile to true in internal/contracttest/run/settings.go, and then delete the constant and its false branch. If it stays off, lead-absent, commitment-quiet, commitment-ladder, commitment-pause, commitment-restart, commitment-away, work-cancel-cooperative-finish and work-stalled-alert-lead-unpublished fail in setup. This edit is allowed outside owned_files. gov-timer-only-republish is expected red from here until WP05.",
         "- 2026-12-22T10:24:36Z – lab-worker-g – shell_pid=3517201 – Files changed outside owned_files, with the implementer's reasons: internal/contracttest/run/settings.go and run.go (WP03 hand-off); internal/governance/exceptions.go (EffectivePolicy is a reader) and programs.go (ProgramFloors removed); internal/messaging/stall.go and inactive.go (defaults at the point of use); internal/adminsettings/settingstest (shared test helper); internal/buildgate/gates_test.go (import edges and measured caps); and tests in api, e2e, manager, messaging and governance that set limits or timers through a policy.",
-        "Implemented by Claude Fable 5.2 at 157dd7e2. gofmt, vet, build, go test ./... and contract validate for five slices pass; only gov-timer-only-republish regressed against the base, as planned until WP05."
+        "Implemented by Claude Fable 5.2 at 157dd7e2. gofmt, vet, build, go test ./... and contract validate for five slices pass; only gov-timer-only-republish regressed against the base, as planned until WP05.",
+        "Round 1 fixes by Claude Fable 5.2 at 7987124a (a6d8621d, 5e58e33a, 9377f7b3, 7987124a). gofmt, vet, build, go test and contract validate pass; no vector changed outcome."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -158,15 +159,15 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 269592,
-      "shell_pid_created_at": "1797935302.4",
+      "role": "reviewer",
+      "shell_pid": 606181,
+      "shell_pid_created_at": "1797936243.76",
       "subtasks": {
-        "T017": "planned",
-        "T018": "planned",
-        "T019": "planned",
-        "T020": "planned",
-        "T021": "planned"
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done",
+        "T021": "done"
       }
     },
     "WP05": {
@@ -263,7 +264,8 @@
       "last_transition_at": "2026-12-21T23:25:15.289414+00:00",
       "notes": [
         "- 2026-12-22T00:11:29Z – unknown – README.md still says a capacity proposal changes nothing until the project policy is changed. Correct it with the other documentation (it isn't in owned_files; record the edit).",
-        "- 2026-12-22T08:11:55Z – lab-worker-g – Lead's instruction (bus m-1ydeomokt572wgqna984tqzekv): correct docs/design/admin-settings.md in this PR. In the settings table, the \"owning change\" of the away hold and resume window row (line 40) and of the #114 wait caps row becomes agent-bus#296, and the \"Groups\" sentence near line 92 changes to match. This mission does not add those windows as settings; #296 does, after this mission merges. The file is on main; edit it after main is merged in.\nAlso: slice-1 README suite and vector counts are stale (says 261); run the full vector gate for every changed slice."
+        "- 2026-12-22T08:11:55Z – lab-worker-g – Lead's instruction (bus m-1ydeomokt572wgqna984tqzekv): correct docs/design/admin-settings.md in this PR. In the settings table, the \"owning change\" of the away hold and resume window row (line 40) and of the #114 wait caps row becomes agent-bus#296, and the \"Groups\" sentence near line 92 changes to match. This mission does not add those windows as settings; #296 does, after this mission merges. The file is on main; edit it after main is merged in.\nAlso: slice-1 README suite and vector counts are stale (says 261); run the full vector gate for every changed slice.",
+        "- 2026-12-22T10:38:31Z – lab-worker-g – Lead's instruction (bus m-m81urmx17kfakwoouuipn5aeba): main is merged once, into feat/admin-settings, after consolidate and before the whole-diff review; then every gate is rerun. docs/design/admin-settings.md exists only on main, so its agent-bus#296 corrections are made after that merge, not in this package. Main now includes the declared-wait caps (#302, row D108): they stay constants, which #296 moves later."
       ]
     }
   }
