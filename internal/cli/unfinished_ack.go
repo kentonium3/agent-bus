@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"encoding/json"
+	"cmp"
 	"errors"
 	"os"
 	"path/filepath"
@@ -31,14 +31,14 @@ func (l *Local) journalRefs() (refs []string, err error) {
 	return refs, nil
 }
 
-// newestAttempt reads the journal and returns the newest record that keep
-// accepts: the latest created_at, then the greater reference. keep runs on
-// every record, so a newer record it rejects can't hide an older match. A
-// record that can't be read is an error, never "none".
-func (l *Local) newestAttempt(keep func(attemptRecord) bool) (newest attemptRecord, found bool, err error) {
+// attempts reads the journal and returns the records that keep accepts, newest
+// first: the latest created_at, then the greater reference. keep runs on every
+// record, so a newer record it rejects can't hide an older match. A record
+// that can't be read is an error, never "none".
+func (l *Local) attempts(keep func(attemptRecord) bool) (kept []attemptRecord, err error) {
 	refs, err := l.journalRefs()
 	if err != nil {
-		return attemptRecord{}, false, err
+		return nil, err
 	}
 	for _, ref := range refs {
 		a, err := l.readAttempt(ref)
@@ -47,17 +47,25 @@ func (l *Local) newestAttempt(keep func(attemptRecord) bool) (newest attemptReco
 			continue
 		}
 		if err != nil {
-			return attemptRecord{}, false, err
+			return nil, err
 		}
-		if !keep(a) {
-			continue
-		}
-		// Multiple retained records: the newest wins, without merging them.
-		if a.Created > newest.Created || a.Created == newest.Created && a.Ref > newest.Ref {
-			newest = a
+		if keep(a) {
+			kept = append(kept, a)
 		}
 	}
-	return newest, newest.Ref != "", nil
+	slices.SortFunc(kept, func(a, b attemptRecord) int {
+		return cmp.Or(cmp.Compare(b.Created, a.Created), cmp.Compare(b.Ref, a.Ref))
+	})
+	return kept, nil
+}
+
+// newestAttempt returns the newest record that keep accepts.
+func (l *Local) newestAttempt(keep func(attemptRecord) bool) (attemptRecord, bool, error) {
+	kept, err := l.attempts(keep)
+	if err != nil || len(kept) == 0 {
+		return attemptRecord{}, false, err
+	}
+	return kept[0], true, nil
 }
 
 // UnfinishedAck describes an unfinished governance acknowledgement in the
@@ -155,9 +163,7 @@ func unfinishedAck(a attemptRecord, conversation, origin string) (intent string,
 		origin != "" && a.Scope.Origin != origin || !sameString(a.Scope.Conversation, &conversation) {
 		return "", false
 	}
-	var body map[string]json.RawMessage
-	_ = json.Unmarshal(a.Intent.Body, &body)
-	return fieldString(body, "intent"), true
+	return ackIntent(a), true
 }
 
 func (l *Local) describeAck(a attemptRecord, conversation, origin string) (UnfinishedAck, bool, error) {

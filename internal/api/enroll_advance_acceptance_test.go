@@ -900,6 +900,32 @@ func rememberedScopeFiles(t *testing.T) []string {
 	return files
 }
 
+// keepingAcknowledgement runs a cancel and puts the kept acknowledgement back
+// afterwards. The cancel itself removes it (D117), but one whose join entry is
+// gone can still exist, for example from a clean-up that was interrupted.
+func keepingAcknowledgement(t *testing.T, f *attachAcceptance, cancel string) {
+	t.Helper()
+	refs := enrollRecords(t, "governance.acknowledge")
+	if len(refs) != 1 {
+		t.Fatalf("%d acknowledgements are kept, want 1", len(refs))
+	}
+	record := f.statePath("attempts", refs[0]+".json")
+	raw, err := platform.ReadOwnerFile(record)
+	attachMust(t, err)
+	var kept map[string]any
+	f.editPending(func(pending []map[string]any) []map[string]any {
+		for _, p := range pending {
+			if p["attempt"] == refs[0] {
+				kept = p
+			}
+		}
+		return pending
+	})
+	requireBusOK(t, f, cancel)
+	attachMust(t, platform.WriteAtomic(record, raw, 0600))
+	f.editPending(func(pending []map[string]any) []map[string]any { return append(pending, kept) })
+}
+
 // TestEnrollKeepsTheRequestedRole guards User Story 3 and SC-004: an agent
 // that asked for lead is never enrolled as worker by a command the bus gave
 // it, whatever is interrupted. Each sequence runs the real command line.
@@ -1230,7 +1256,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.intercept = nil
-		requireBusOK(t, f, "agent-bus session cancel --intent "+shown.Data.Intent.ID)
+		keepingAcknowledgement(t, f, "agent-bus session cancel --intent "+shown.Data.Intent.ID)
 		state, err := f.local.ReadConversation(attachConversation)
 		attachMust(t, err)
 		if !state.Pending || state.Intent != "" || state.Role != "worker" {
@@ -1460,8 +1486,8 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 			shown := runEnrollAdvance(t, f, attachConversation, "--role", "lead")
 			requireEnrollBoundary(t, shown, "acknowledgement")
 			f.ok(f.post("session/cancel", wiringBase, "kept-other-cancel", map[string]any{"intent": shown.Data.Intent.ID}), 200, nil)
-			// Attach's join sees the cancel and drops the local join.
-			if _, err := f.client.EnrollJoin(t.Context(), attachConversation, nil, ""); err != nil {
+			// Attach's read of the join sees the cancel and drops the local join.
+			if _, err := f.client.EnrollJoin(t.Context(), attachConversation, nil, shown.Data.Intent.ID); err != nil {
 				t.Fatal(err)
 			}
 			state, err := f.local.ReadConversation(attachConversation)
@@ -1601,7 +1627,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		if conflict.Code != contract.CodeStateConflict || len(conflict.Data.Choices) != 2 || conflict.Data.Choices[1].Command == nil {
 			t.Fatalf("asking for lead over the pending worker join: %s", conflict)
 		}
-		requireBusOK(t, f, *conflict.Data.Choices[1].Command)
+		keepingAcknowledgement(t, f, *conflict.Data.Choices[1].Command)
 		state, err := f.local.ReadConversation(attachConversation)
 		attachMust(t, err)
 		if !state.Pending || state.Intent != "" || state.Role != "worker" {
@@ -1693,7 +1719,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		if conflict.Code != contract.CodeStateConflict || len(conflict.Data.Choices) != 2 || conflict.Data.Choices[1].Command == nil {
 			t.Fatalf("asking for lead over the pending worker join: %s", conflict)
 		}
-		requireBusOK(t, f, *conflict.Data.Choices[1].Command)
+		keepingAcknowledgement(t, f, *conflict.Data.Choices[1].Command)
 		before := requestCount(f)
 		p := f.startAttach(false, wake.AttachTiming{})
 		base := "agent-bus enroll advance --conversation " + attachConversation

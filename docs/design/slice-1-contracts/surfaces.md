@@ -1022,10 +1022,13 @@ The CLI drops the matching pending bearer and tells the agent to run the
 join again. The next join starts a fresh intent. If attach hits this
 conflict on its first join and drops the pending bearer, it starts a fresh
 join once.
-After a verified `session cancel` (D107), the CLI also clears the cancelled
-intent's local pending entries, which are that intent and the menu entry it
-answered, under the bearer-store lock. Newer entries, another candidate's
-entries and an acknowledgement kept under its own attempt are left alone. The
+After a verified `session cancel` (D107), the CLI also clears the pending
+entries that name the cancelled intent, under the bearer-store lock, and that
+join's unfinished acknowledgements in the order below (D117). Newer entries,
+another candidate's entries and another join's unfinished acknowledgement are
+left alone. The menu entry that the join answered is normally gone by then
+(agent-bus#291). If a lost reply left it, it stays: the next join with its
+credential gets the cancelled conflict above once, which clears it. The
 next enrolment is therefore not blocked by the cancelled scope. The
 remembered enrolment request is handled as
 [Requested scope](#requested-scope-d107) states.
@@ -1041,13 +1044,74 @@ intent when this command read the bearer store, before it sent the request.
 A cleared entry keeps its credential and scope, so the next join reuses the
 credential and gets a new intent; a cleared entry whose attempt record is
 gone is removed at once. An entry that got its intent after that read, and
-an acknowledgement's entry, stay as they are. So a late reply about an
+an acknowledgement's entry whose record remains (D117, below), stay as they are. So a late reply about an
 expired join doesn't remove the credential of a newer join. This relies on
 the order of the intents' creation times: if the bus's clock moves back to
 before the expired intent was created, the CLI can still drop the newer
 join's credential (agent-bus#170). Cancel that join, join
 again and acknowledge the new join directly; until the clock catches up,
 `enroll advance` keeps answering `restart`.
+
+**When a join is over (D117).** The CLI treats a join as over only when the
+bus says so in a complete reply: `data.intent` names the join as `cancelled`,
+`expired` or `superseded`, or a reply that the bus didn't mark as `replayed`
+names a different intent of the conversation in one of the five open states
+(`offered`, `available`, `choosing_workspace`, `awaiting_approval`,
+`awaiting_acknowledgement`). An agent never has two open joins in one
+conversation, so an open join means that every other first join of the
+conversation is over. A `joined` intent isn't over, a state that the CLI
+doesn't know says nothing, and a reply marked as `replayed` never says which
+join is open now. The CLI never concludes from its own clock that a join
+expired. It reads these facts from the replies to `session.join`,
+`session.cancel` and a base-bearer `governance.acknowledge`, and applies them
+only to the attempt records and pending entries that were in the bearer store
+when the command read it, before it sent the request.
+
+An **unfinished acknowledgement** is the attempt record of a
+`governance.acknowledge` that names a join intent, isn't settled or
+`discarded`, has its own pending entry (the credential copy) and has no mark
+of an earlier session. The marks are those of D111: the record's journal
+scope names a session; the record has a continuity predecessor file; or a
+pending join entry for its intent replaces a session, or the attempt record
+of that entry's join names one. A file or a bearer store that can't be read
+counts as a mark. The join's own pending entry may be gone. A record with a
+mark stays the operator's: nothing below removes it, and the discard refusal
+under [CLI](#cli) doesn't apply to it.
+
+**Clean-up order (D117).** When a reply shows that a join is over, for a
+cancelled and an expired join alike, the CLI works in this order:
+
+1. Remove the join's unfinished acknowledgements, each with its copy: the
+   record first, then the copy. For a record of another command, take that
+   attempt's lock, tried once and never waited for. Under the lock, read the
+   record again and check again that it is still an unfinished
+   acknowledgement of that join, marks included. If the lock is busy or the
+   check fails, the record and its copy stay.
+2. After all of these records, update the conversation's other pending
+   entries in one change of the bearer store, by the rules for `cancelled` and `expired` above. Every copy whose
+   record remains stays.
+
+**A dead credential (D117).** A refused `session.join` whose `data.intent` is
+`cancelled` and whose `data` has no `choices` is the cancelled conflict above:
+the bus refuses the credential that this join sent. An unfinished
+acknowledgement whose copy holds that credential can then recover nothing, and
+the next join would send the credential again. It goes in step 1 as well,
+whatever join it names, if its copy was in the bearer store before the request
+was sent. A refusal with `choices` names only the newest join and says nothing
+about the credential. A session's credential never gets this refusal: the bus
+answers it with a bare `state_conflict`.
+
+A successful `session cancel` runs the same order for the join it names. It
+finds the conversation and the credential from the entry or
+the record that names the intent. If neither does, nothing is cleaned up here;
+the next join with that credential gets the cancelled conflict above, which
+cleans up. The bus gives the same bare `state_conflict` for an intent that has
+joined, expired or been superseded. When this client has an entry or a record
+for that intent, a first send that is refused in this way carries the command
+`agent-bus enroll advance --conversation <C>`, which settles all three.
+Otherwise it returns the refusal unchanged. A replayed cancel (`--attempt`)
+that is refused names its own attempt, as every refused replay does: discard
+that attempt and send the cancel again to get this command.
 
 ## Enrollment: agent-bus enroll advance
 
@@ -1082,24 +1146,26 @@ Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, f
 
 0. **Scope check (F-05, changed by D107).** Read `ReadConversation(C)` and work out the requested scope. No refusal below names a single command, and none sends or completes a join in another scope. The live-session check, the check against the locally recorded pending scope and the last-named-scope guard are local: they run before the pinned read and before any join. The scope check is then repeated on the reply.
    - **A live session in another scope:** `state_conflict` with `next_step.command` null and null `data`. No command changes a live session's role for the caller.
-   - **A pending join in another scope** than the requested one: `state_conflict` with `next_step.command` null and `data.choices`, both with approver `agent`: 1, label `Continue the pending join of <P> as <R>`, command `agent-bus enroll advance --conversation C --project <P> --role <R>`; 2, only when the intent ID is known, label `Cancel the pending join of <P> as <R>`, command `agent-bus session cancel --intent <J>`. Neither is done for the caller.
+   - **A pending join in another scope** than the requested one: `state_conflict` with `next_step.command` null and `data.choices`, both with approver `agent`: 1, label `Continue the pending join of <P> as <R>`, command `agent-bus enroll advance --conversation C --project <P> --role <R>`; 2, only when the intent ID is known and the join is this client's (step 4), label `Cancel the pending join of <P> as <R>`, command `agent-bus session cancel --intent <J>`. Neither is done for the caller.
    - The same check runs on the scope of every non-terminal intent a reply returns, before that reply is passed on, so no success or refusal for a join in another scope reaches the caller. A `cancelled`, `expired` or `superseded` intent is not scope-checked: it reaches `restart`.
    - **Saving the request.** The requested scope is saved before the first request when no intent is known, or when nothing was remembered and the request does not conflict with the recorded scope. A request that would replace a remembered one while an intent is known is saved only after the pinned read, and only when the reply is not an offer, a scope conflict or a refusal that is passed on.
    - **An offer** (`offered`) is never accepted or declined for the caller, and never replaces the remembered request. The run refuses with `state_conflict` when the offered scope differs from the requested one, which takes precedence over the server's code; otherwise with the server's own code when its reply was a refusal; otherwise with `choice_required`. In each case it carries `next_step.command` null, and `data` `{"intent": <the intent as received>, "choices": [...]}`: 1, label `Accept the offer of <P> as <R>`; 2, label `Decline the offer of <P> as <R>`; each with the `session join … --choice` command built from the offered project and role. A first request is saved before this refusal, so declining keeps it.
    - A pending unscoped (menu) entry matches any requested scope.
    - The last-named-scope guard ([Requested scope](#requested-scope-d107)) runs before the read, after the local pending-scope check. It compares the named project and role with the recorded pending scope, or with the requested scope when none is recorded or the recorded one may be an offer. At a menu (step 5) it runs again on the selected project and role, so a project the run worked out as the only open one is refused when another was last named, and no menu answer is sent.
-1. **Session present:** no join write. Read `wake.status --conversation C` and return `channel` or `ready`.
-2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. Only a first-join acknowledgement qualifies (D111). One that belongs to an earlier session is skipped before the newest is chosen, and is left for the operator: its journal scope names a session, it has a continuity predecessor file (one that can't be read counts), or the pending join candidate for its intent replaces a session. One with no candidate left for its intent is skipped too, and so is a `discarded` record. If one exists, replay it with `ReplayAttempt` before sending any join or new acknowledgement. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, the replay settles the attempt, as in the attempt row "Re-run with `--attempt` and the server returns `ok`" of [`state-machines.md`](../state-machines.md); go to step 1. Only a `choice_required` or `state_conflict` refusal settles the attempt (D114): the server's handler sends these after it found no saved receipt, so the original request minted no session (it may have committed a `choice_required`). The attempt is kept if it has gained one of those marks since it was chosen. Either way the run continues at step 3. Every other reply to the replay that isn't `ok` keeps the attempt, ends the run with that reply and sends no join. For `busy`, `interrupted` and `outcome_unknown`, `next_step.command` is the same `enroll advance` command; any other such reply, including `bus_unreachable` and `internal_error`, carries the replay's `--attempt` command. A code this client doesn't know is reported as `outcome_unknown`, and the attempt is kept. Only a check that fails before the replay is dispatched, for example `credential_missing`, carries its own command, if any; it keeps the attempt too. The attempt lock is held from the replay until the attempt is settled, so no other process replays it in between. A settlement that fails ends the run with that caller's error, even if the record was already unlinked. A caller that waited for that lock and finds that another caller has settled or discarded the attempt sends nothing: it stops with `busy`, and `next_step.command` is the same `enroll advance` command. One case stays open. The server can still run the original request after the client has gone, so a session minted after such a refusal is lost (agent-bus#272). The replay runs after step 0 and passes the last-named-scope guard itself, so an acknowledgement kept for a join in another project or role than the last named one is not replayed: the run ends with the guard's refusal and the attempt is kept (D107). When the pending join's scope conflicts with the request, step 0 refuses first and the attempt stays for the "continue" choice.
+   - **After the replays (D117).** A replay of step 2 can change the saved state, so the pending-scope check and the guard run again on the state that is read after it, before anything else is sent. A session that the replays saved in another scope is refused like a live session.
+   - **A lost join in the requested scope (D117).** If the store holds an unanswered first `session.join` in the requested scope (no intent yet), that join can be the current one on the bus. Then neither the pending-scope check nor the guard refuses for the saved scope: the pinned read of step 4 decides, and the run follows the lost join or refuses with the choices for the join the bus returned. If no join has a saved intent, there is nothing to read, and the run sends the lost join in the requested scope again, never one in the saved scope. The guard then compares the lost join's own project and role. If several match, the newest counts. Without this, each of the two "continue" choices would be refused in favour of the other.
+1. **Session present:** no join write. Read `wake.status --conversation C` and return `channel` or `ready`. When that read returns `ok` with a row for the saved session, the session is live, so no first join of the conversation is open (D117): the CLI removes every record left from first joins of the conversation, both unfinished acknowledgements and unanswered `session.join` records, with their pending entries. It removes only what was in the bearer store before the read was sent, and only if the same session is still saved. Both kinds of record go under their attempt lock, tried once, and only as the record is read under that lock ([Join flow](#join-flow)). A refusal removes nothing.
+2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. Only a first-join acknowledgement qualifies (D111). One that belongs to an earlier session is skipped before the newest is chosen, and is left for the operator: its journal scope names a session, it has a continuity predecessor file (one that can't be read counts), or the pending join candidate for its intent replaces a session. One whose own pending entry (its credential copy) is gone is skipped too, and so is a `discarded` record; the pending join candidate for its intent may be gone (D117). If any exist, take the join that this client acknowledged last, which is the join of the newest record, and replay that join's records, newest first, before sending any join or new acknowledgement. A record of an older join is never replayed while a record of a newer join exists. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, the replay settles the attempt, as in the attempt row "Re-run with `--attempt` and the server returns `ok`" of [`state-machines.md`](../state-machines.md), and the join's other records go with their copies; go to step 1. For a reply that isn't `ok`, first the facts in the reply decide what happens to the record, then its code decides whether the run goes on. The record goes, with its copy, only if the reply shows that the record's own join is over ([Join flow](#join-flow)): it names that join as over, or it isn't marked as `replayed` and names another open join. No refusal code removes the record (D117, which amends D114): the server can still run the original request later, so a refusal doesn't prove that it minted no session (agent-bus#272). After `choice_required` or `state_conflict` the run goes on to the join's next record, and reads the list again first, because the reply may have removed other records. After the last one, the run reads the conversation again and continues at step 3. There is one exception (D117): if one of these replies named the chosen join as over (`cancelled`, `expired` or `superseded`) and no pending entry of the conversation names a join at that read, the run ends at that reply, as it does after the pinned read of step 4: `restart` with that join in `data.intent` and the same `next_command`. It sends no join, because the first join of step 3 names no intent and could replace a join that another client has opened since. If a pending entry names a join, the run continues at step 4 with the pinned read. An entry of a lost join, which names none, doesn't change this: only a later run sends that join again. Every other reply to the replay that isn't `ok` keeps the attempt unless D117 settled the record, ends the run with that reply and sends no join. A reply carries an `--attempt` command only while the record exists. For `busy`, `interrupted` and `outcome_unknown`, `next_step.command` is the same `enroll advance` command; any other such reply, including `bus_unreachable` and `internal_error`, carries the replay's `--attempt` command. A code this client doesn't know is reported as `outcome_unknown`, and the attempt is kept. Only a check that fails before the replay is dispatched, for example `credential_missing`, carries its own command, if any; it keeps the attempt too. The attempt lock is held from the replay until the attempt is settled, so no other process replays it in between. A settlement that fails ends the run with that caller's error, even if the record was already unlinked. A caller that waited for that lock and finds that another caller has settled or discarded the attempt sends nothing: it stops with `busy`, and `next_step.command` is the same `enroll advance` command. A record that this run itself removed doesn't count. If the list, when it is read again, starts with a record that is newer than the chosen join's and names another join, the client went on to a newer join during the run: the run sends nothing more and stops with `busy` and the same `enroll advance` command. Older records that remain after the chosen join's are gone are passed over. **Scope (D107):** the replays run after step 0. When the pending join's scope conflicts with the request, step 0 refuses first, or, if the saved scope may be an offer or a lost join in the requested scope exists, no record is replayed and the read of step 4 decides; every record stays. Each replay also passes the last-named-scope guard itself: a record of a pending join in another project or role than the last named one is not replayed, the run ends with the guard's refusal and the attempt is kept for the "continue" choice. A record whose join has no pending entry left, and whose scope differs from the requested or the last named one, is passed over: there is no join to continue, the record stays, and a run that names its scope replays it.
 3. **No pending entry:** send the **unscoped** first join `EnrollJoin(C, nil, "")`. This is the same request attach's first join sends. It is never scoped, even when `--project` and `--role` are both given (F-04). Under the bearer-store lock, `prepareSecret` reuses an existing unscoped entry's prospective bearer for `C`. So whichever of attach and `enroll advance` prepares second carries the same bearer hash, and the server returns the existing pending menu intent for that hash.
-4. **Pending entry and its intent:** send the pinned read. **Pending entry with no intent** (lost reply): re-send `EnrollJoin` with the entry's scope, which reuses its bearer.
+4. **Pending entry and its intent:** send the pinned read. **Pending entry with no intent** (lost reply): re-send `EnrollJoin` with the entry's scope, which reuses its bearer. **The pinned read is refused and names another open join `J`** of the conversation (D117, agent-bus#298): read the bearer store again and check once that `J` is ours, with a read that is pinned to `J`. It carries `choice: use_approved_clone` if `J` is `choosing_workspace`, and the credential of the first of these entries that exists: (i) an entry that names `J`; (ii) the entry of the newest unanswered first `session.join` of the conversation, which has no intent and no `replaces_session`, with the same scope as `J` (both without a scope counts as the same), because a lost join can have a new credential; an acknowledgement's copy is never used; (iii) the refused entry. For (ii) and (iii) the entry is found again by its attempt reference under the store lock; if it is gone by then, nothing is sent and the first refusal is returned. If no matching entry remains for (i) by then, the request goes out with a new credential, and the bus refuses it because it is pinned. The same check is sent when the refused read names the polled join itself in `choosing_workspace`. Every such request is pinned to `J` through `from_intent`, so it never starts a first join and never replaces another client's join. From a different clone, the workspace choice can replace this client's own join with a new intent, as the workspace step does. On `ok`, the entry takes the intent id that the reply returns and the run goes on with it. If the check is refused with `choice_required` or `state_conflict`, return the first refusal. Any other reply to the check that isn't `ok`, for example `busy` or `outcome_unknown`, ends the run as that reply. This happens once per run and counts towards the 5 requests of step 5, as do the automatic steps that follow it. The replays of step 2 don't count towards them. **Scope (D107):** a join `J` in another scope than the requested one is neither checked nor followed: the run refuses with the choices of step 0 for `J`, without the cancel choice unless the reply was `ok` or `J` is the join that was read, because `J` can be another client's. If it differs only from the last named scope, the guard's refusal is returned. If the read is refused with a `state_conflict` that names no join, and the saved join is in another scope than the requested one, the run refuses with the choices of step 0 for the saved join, because its acknowledgement was not replayed and it can have a session (D117).
 5. Loop while the boundary is automatic (at most 5 requests per run):
-   - **Menu (`available`):** choose the project: the requested project, else the only project offering an open role, else stop at `project`. Choose the role: the requested role, else `worker` on a first call only ([Requested scope](#requested-scope-d107)), else stop at `role` with `next_command` null. If that project and role is an open choice, answer the menu with `EnrollJoin(C, {P, R}, menuIntent)`. That answer reuses the menu entry's bearer through `from_intent`, and attach adopts the scoped candidate through its existing pinned-resume path. If it is not open, stop at `role` (or `project`) with the server's `full_roles`: no other role is joined. `next_command` repeats the requested scope; when a role was requested, running it again continues the join in the same conversation once a slot opens (D107). After a first call that named no role and found no open worker slot, a retry asks for the role. When the server sent `full_roles` and a named project or role is neither an open choice nor a full role, the result carries the warning `scope_not_found`.
-   - **`choosing_workspace`:** send one scoped re-send with the current `workspace_ref`. If the state is unchanged, stop at `workspace`.
+   - **Menu (`available`):** choose the project: the requested project, else the only project offering an open role, else stop at `project`. Choose the role: the requested role, else `worker` on a first call only ([Requested scope](#requested-scope-d107)), else stop at `role` with `next_command` null. If that project and role is an open choice, answer the menu with `EnrollJoin(C, {P, R}, menuIntent)`. That answer reuses the menu entry's bearer through `from_intent`, and attach adopts the scoped candidate through its existing pinned-resume path. If it is not open, stop at `role` (or `project`) with the server's `full_roles`: no other role is joined. `next_command` repeats the requested scope; when a role was requested, running it again continues the join in the same conversation once a slot opens (D107). After a first call that named no role and found no open worker slot, a retry asks for the role. When the server sent `full_roles` and a named project or role is neither an open choice nor a full role, the result carries the warning `scope_not_found`. A menu of another join than this run's own can be another client's: the run never answers it (D117). When such a menu refuses this run's own menu answer, it is shown like any other menu, for the requested role only (D107); in every other case the refusal is returned as it is.
+   - **`choosing_workspace`:** send one request with the current `workspace_ref`, `choice: use_approved_clone` and the join of the last `ok` reply in `from_intent`, with that join's credential (D117). It doesn't name the scope, so it can't start a join if another client's join has become current. If the state is unchanged, stop at `workspace`. If the bus refuses this request, the `workspace` poll of step 6 or the check of step 4 with `choice_required` and names the same join as `awaiting_approval` or `awaiting_acknowledgement`, the clone was approved in the meantime: send the pinned read of that join once more without the choice, and go on with its reply. This is one extra request, beyond the 5, in this case only. A refusal that names another join doesn't trigger this reread. A run that followed a join in step 4 doesn't send it, because the check carried the `workspace_ref`.
    - **`awaiting_acknowledgement` with `--digest D`:**
      - if D equals the presented digest, acknowledge (`intent`, `digest`; no nonce). On `ok`, go to step 1 (session).
      - if D never matched the digest this run's read presented, refuse with `acknowledgement_required` and show the current instructions. Nothing is sent.
      - **if the server refuses the acknowledgement with its committing `choice_required` (D matched the presentation, but the policy changed or the slot was lost after this run's read; F-06):** send one pinned reread. If it presents replacement instructions, return `acknowledgement_required` with the new instructions and digest, and do not acknowledge again in this run. If an unreserved join lost its slot, the reread returns the current menu and `full_roles`, and the run continues at the menu rule above. If the workspace is no longer mapped the reread returns `choosing_workspace`, and if approval is now required it returns `awaiting_approval`; the run continues from that state. A launch-bound join whose reserved seat has no slot is refused with `state_conflict` directly, with no reread, and that refusal is passed on.
-6. If `--wait S` is above 0 and the boundary is `approval` or `workspace`: poll the request in R-01 at least 1 s apart until the deadline. Stop at the first change, refusal or `outcome_unknown`.
+6. If `--wait S` is above 0 and the boundary is `approval` or `workspace`: poll the request in R-01 at least 1 s apart until the deadline. Stop at the first change, refusal or `outcome_unknown`. Each poll names the join of the last `ok` reply in `from_intent`; at `workspace` it is the request of step 5 (D117).
 
 **Convergence rule (D1, F-04).** Attach and `enroll advance` converge because the first join is always the same unscoped request, prepared under one lock with one reused bearer. Scope is chosen only by answering that one menu intent. Two scoped and unscoped first joins can therefore never mint different secrets. Both processes derive `workspace_ref` the same way from the workspace. A different workspace is the existing `choice_conflict`, not a second intent.
 
@@ -2298,8 +2364,19 @@ The successful join settles its attempt record. When acknowledgement mints
 the session, promotion removes the pending entry in the same publication.
 When a verified newer join supersedes an intent, remove that intent's
 pending entry for the conversation, including an unscoped menu entry
-superseded by its scoped choice. Only attach does this today
-(agent-bus#291). On a `joined` result that carries a session
+superseded by its scoped choice. Every command does this (D117): when a
+join returns `ok` with an open intent and the bus didn't mark the reply as
+`replayed`, the conversation's pending entries of other first joins go:
+those with another intent and no `replaces_session`, if they named that
+intent in the store before the request was sent and their attempt record
+is gone. An entry whose record remains stays, because that record needs it.
+An entry with `replaces_session` stays too: it is a mark of an earlier
+session (D111). A
+saved reply or a refusal never removes an entry this way. Attach's adoption
+of a newer intent that a refused read names is a separate rule and is
+unchanged ([wake step 2](#the-wake-channel-agent-bus-attach), "Resume a
+join"). On a `joined`
+result that carries a session
 (a continuity rejoin), the CLI replaces the conversation's stored session
 bearer in one publication.
 A later join of the same conversation and scope reuses its pending secret,
@@ -2430,7 +2507,12 @@ return `credential_missing` (exit 2), retain the attempt, and send nothing
 settles the attempt. Any other result keeps it (`pending_reconciliation`):
 the envelope gets `attempt` and command `agent-bus <command path> --attempt
 <attempt>`, with the code's catalogue text unchanged. The membership-binding
-refusal above is the one exception: its command is null.
+refusal above is one exception: its command is null. The other is an
+unfinished acknowledgement ([Join flow](#join-flow), D117): if the reply
+shows that the record's own join is over, the record is settled and goes
+with its credential copy, and the reply is that refusal with no `attempt`. When an
+acknowledgement of a first join returns `ok` and its session is saved, the
+join's other unfinished acknowledgements go too.
 
 **Discard.** `--attempt A --discard` gives up the attempt and returns `ok`
 with `data` `{"attempt": A, "effects": [{"kind": "attempt", "target": A,
@@ -2449,6 +2531,35 @@ run again. If the record is deleted and only the confirmation of that fails,
 the result is still `ok`: a record that reappears is already `discarded`. A
 record in that state is never sent. `--attempt` on it finishes the clean-up
 and answers as for an unknown reference.
+
+**A discard that could lose a session is refused (D117).** `governance
+acknowledge --attempt A --discard` is refused when `A` is an unfinished
+acknowledgement ([Join flow](#join-flow)) and no session is saved for its
+conversation `C`: the bus may have created the session, or may still create
+it, and this record is the way back to it. The refusal is `state_conflict`
+(exit 2). Nothing is sent and nothing changes. The CLI checks this under the
+attempt lock, on the record as it reads it there, before step 1 of the
+discard. `J` is the record's join intent:
+
+```json
+{
+  "code": "state_conflict",
+  "data": {
+    "reason": "unfinished_join",
+    "choices": [
+      {"number": 1, "label": "Recover the session or continue the join", "command": "agent-bus enroll advance --conversation C", "approver": "agent"},
+      {"number": 2, "label": "Give up the join", "command": "agent-bus session cancel --intent J", "approver": "agent"}
+    ]
+  },
+  "attempt": "A",
+  "next_step": {"command": "agent-bus enroll advance --conversation C"}
+}
+```
+
+A record that is already `discarded` is cleaned up as before. Every other
+discard is unchanged, including one for an acknowledgement that belongs to
+an earlier session, one for a `session join` record, and one for an
+acknowledgement whose session is saved.
 
 **A discard can give up a credential.** If the bus already accepted the
 request and the reply was lost, a discard can give up the only copy of the new

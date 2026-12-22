@@ -638,7 +638,7 @@ var waitEnded = map[string]func(f *waitLive){
 	},
 	// This profile holds a pending join for the record's intent too, so only the file's intent differs.
 	"record of another intent": func(f *waitLive) {
-		ackPut(f.t, f.local, ackIntent(waitRecord(waitRef), ackOtherIntent))
+		ackPut(f.t, f.local, withAckIntent(waitRecord(waitRef), ackOtherIntent))
 		f.bearers(func(st *bearerStore) { st.Pending = append(st.Pending, waitPending(wpConversation, ackOtherIntent)) })
 	},
 	"file names another intent": func(f *waitLive) {

@@ -40,7 +40,7 @@ func (c *Client) join(ctx context.Context, conversation string, scope *JoinScope
 
 // AttachPollRequest builds a fresh join pinned to the waiting intent.
 func AttachPollRequest(conversation, intent string) (Request, error) {
-	return joinRequest(conversation, nil, intent, "", "", true)
+	return joinRequest(conversation, nil, intent, "", "", true, "")
 }
 
 type launchBindingKey struct{}
@@ -66,13 +66,13 @@ func (c *Client) AttachLaunchPollRequest(ctx context.Context, conversation, inte
 func (c *Client) boundJoinRequest(ctx context.Context, conversation string, scope *JoinScope, intent string, includeWorkspace bool) (Request, error) {
 	id, _ := ctx.Value(launchBindingKey{}).(string)
 	if id == "" {
-		return joinRequest(conversation, scope, intent, "", "", includeWorkspace)
+		return joinRequest(conversation, scope, intent, "", "", includeWorkspace, "")
 	}
 	proof, err := c.local.launchProof(id)
 	if err != nil {
 		return Request{}, err
 	}
-	return joinRequest(conversation, scope, intent, id, string(proof), false)
+	return joinRequest(conversation, scope, intent, id, string(proof), false, "")
 }
 
 func (l *Local) launchProof(id string) ([]byte, error) {
@@ -125,7 +125,7 @@ func (c *Client) LaunchChannelConfirmation(ctx context.Context, conversation, la
 	return acceptReply(cmd, raw)
 }
 
-func joinRequest(conversation string, scope *JoinScope, fromIntent, launchID, proof string, includeWorkspace bool) (Request, error) {
+func joinRequest(conversation string, scope *JoinScope, fromIntent, launchID, proof string, includeWorkspace bool, choice string) (Request, error) {
 	body := map[string]any{"schema_version": 1, "conversation_ref": conversation}
 	if includeWorkspace {
 		ref, err := workspaceReference()
@@ -139,6 +139,9 @@ func joinRequest(conversation string, scope *JoinScope, fromIntent, launchID, pr
 	}
 	if fromIntent != "" {
 		body["from_intent"] = fromIntent
+	}
+	if choice != "" {
+		body["choice"] = choice
 	}
 	if launchID != "" {
 		body["launch_id"], body["launch_proof"] = launchID, proof

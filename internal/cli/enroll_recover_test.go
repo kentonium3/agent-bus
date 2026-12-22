@@ -15,7 +15,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
-	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/kentonium3/agent-bus/internal/core"
 )
 
 // failAttemptSync makes the next attempt-directory flushes fail, where the platform has one.
@@ -105,7 +105,7 @@ func TestEnrollRecoverKeepsEarlierSessionAttempt(t *testing.T) {
 	recover := func(t *testing.T, f *fixture) {
 		t.Helper()
 		f.lose = false
-		if _, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, "rerun"); handled || err != nil {
+		if _, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, "rerun", JoinScope{}, new(Reply)); handled || err != nil {
 			t.Fatalf("enrolment recovery handled=%t: %v", handled, err)
 		}
 	}
@@ -186,8 +186,9 @@ func TestEnrollRecoverKeepsEarlierSessionAttempt(t *testing.T) {
 		if len(f.keys) != sent+1 || f.keys[sent] != first.Key {
 			t.Fatal("enrolment did not replay the first-join acknowledgement")
 		}
-		if _, err := f.local.readAttempt(first.Ref); !os.IsNotExist(err) {
-			t.Fatal("refused first-join acknowledgement was not settled")
+		// No refusal settles the record (D117).
+		if _, err := f.local.readAttempt(first.Ref); err != nil {
+			t.Fatalf("the refused first-join acknowledgement was not kept: %v", err)
 		}
 		if after, err := os.ReadFile(f.local.attemptFile(newer.Ref)); err != nil || !bytes.Equal(after, before) {
 			t.Fatalf("enrolment changed an earlier session's attempt: %v", err)
@@ -275,10 +276,10 @@ func TestEnrollRecoverKeepsEarlierSessionAttempt(t *testing.T) {
 	})
 }
 
-// Risk (agent-bus#270): enrolment deletes the only record that recovers a
-// committed session, after a refusal that says nothing about the original
-// request or in a gap where another process replays the same record.
-func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
+// Risk (agent-bus#270, agent-bus#273): enrolment deletes the only record that
+// recovers a committed session after a refusal. No refusal code says that the
+// original request created no session, so every refused replay keeps it (D117).
+func TestEnrollRecoverKeepsTheRecordOnEveryRefusal(t *testing.T) {
 	const rerun = "agent-bus enroll advance --conversation " + wpConversation
 	// A test that expects the run to go on to its pinned join read counts those reads here.
 	var joins *int
@@ -367,20 +368,21 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 				}
 				return contract.HTTPStatus(contract.Code(code), 0), wpRefused("governance.acknowledge", contract.Code(code))
 			})
-			_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+			_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun, JoinScope{}, new(Reply))
 			_, missing := f.local.readAttempt(a.Ref)
 			if *acks != 2 {
 				t.Fatalf("recovery sent %d acknowledgements, want the original and one replay", *acks)
 			}
 			bearerKept(t, f)
-			if code == string(contract.CodeChoiceRequired) || code == string(contract.CodeStateConflict) {
-				if handled || err != nil || !os.IsNotExist(missing) {
-					t.Fatalf("conclusive refusal was not settled: handled=%t, record %v: %v", handled, missing, err)
-				}
-				return
-			}
 			if missing != nil {
 				t.Fatalf("a %s replay deleted the recovery record: %v", code, missing)
+			}
+			if code == string(contract.CodeChoiceRequired) || code == string(contract.CodeStateConflict) {
+				// The run goes on to its pending-join step.
+				if handled || err != nil {
+					t.Fatalf("a %s replay ended the run: handled=%t: %v", code, handled, err)
+				}
+				return
 			}
 			want := contract.Code(code)
 			if code == invented {
@@ -404,52 +406,6 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		})
 	}
 
-	// Risk: the attempt lock is released before the delete, so another process
-	// can replay the record between the refusal and the delete, and commit.
-	t.Run("lock_held_at_delete", func(t *testing.T) {
-		f, a, acks := start(t, func() (int, []byte) {
-			return 409, wpRefused("governance.acknowledge", contract.CodeStateConflict)
-		})
-		recover := func() (bool, error) {
-			_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
-			return handled, err
-		}
-		lock, err := f.local.stateFile(platform.AttemptLocksDir, a.Ref, platform.AttemptLockSuffix, true)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// settle publishes this step straight after it unlinks the record.
-		deleted, probed := false, error(nil)
-		t.Cleanup(func() { crashPoint = nil })
-		crashPoint = func(step string) {
-			if step != "settled" {
-				return
-			}
-			crashPoint, deleted = nil, true
-			var probe func() error
-			if probe, probed = platform.LockWithin(lock, false, 0); probed == nil {
-				_ = probe()
-			}
-		}
-		if handled, err := recover(); handled || err != nil {
-			t.Fatalf("refused replay was not settled: handled=%t: %v", handled, err)
-		}
-		if _, missing := f.local.readAttempt(a.Ref); !deleted || !os.IsNotExist(missing) {
-			t.Fatalf("the run did not delete the record: %v", missing)
-		}
-		if probed == nil {
-			t.Fatal("attempt lock was free at the delete: another process can replay the record after the refusal and before the delete")
-		}
-		if !errors.Is(probed, platform.ErrLockTimeout) {
-			t.Fatalf("lock probe failed: %v", probed)
-		}
-		sent := *acks
-		if handled, err := recover(); handled || err != nil || *acks != sent {
-			t.Fatalf("a later caller found a record or sent a request: handled=%t, %d sent: %v", handled, *acks-sent, err)
-		}
-		bearerKept(t, f)
-	})
-
 	// Risk: while enrolment waits for the attempt lock, a discard marks the record and stops before
 	// deleting it. Enrolment then sends the request that the discard gave up, or finishes the discard itself.
 	t.Run("record_marked_before_the_lock", func(t *testing.T) {
@@ -469,7 +425,7 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 				t.Errorf("the record was not marked: %v", err)
 			}
 		}
-		_, handled, err := c.enrollRecover(t.Context(), wpConversation, rerun)
+		_, handled, err := c.enrollRecover(t.Context(), wpConversation, rerun, JoinScope{}, new(Reply))
 		refusal, ok := errors.AsType[*contract.Refusal](err)
 		if !handled || !ok || refusal.Code != contract.CodeBusy || refusal.Command != rerun || requests != 1 || *acks != 1 {
 			t.Fatalf("enrolment did not stop with busy and the rerun command, or sent a request (%d requests): handled=%t: %v", requests, handled, err)
@@ -484,7 +440,7 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 	t.Run("usage_error_keeps_the_record", func(t *testing.T) {
 		f, a, acks := start(t, func() (int, []byte) { return 500, nil })
 		ctx := context.WithValue(t.Context(), toolReplayBinding{}, toolReplayBinding{"message.send", wpConversation})
-		_, handled, err := NewClient(f.local, nil).enrollRecover(ctx, wpConversation, rerun)
+		_, handled, err := NewClient(f.local, nil).enrollRecover(ctx, wpConversation, rerun, JoinScope{}, new(Reply))
 		refusal, ok := errors.AsType[*contract.Refusal](err)
 		if _, missing := f.local.readAttempt(a.Ref); !handled || !ok || refusal.Code != contract.CodeUsageInvalid || missing != nil || *acks != 1 {
 			t.Fatalf("usage error was not returned with the record kept: handled=%t, %d sent, record %v: %v", handled, *acks, missing, err)
@@ -500,7 +456,7 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+		_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun, JoinScope{}, new(Reply))
 		refusal, ok := errors.AsType[*contract.Refusal](err)
 		if _, missing := f.local.readAttempt(a.Ref); !handled || !ok || refusal.Code != contract.CodeCredentialMissing || refusal.Command != "" || missing != nil || *acks != 1 {
 			t.Fatalf("local refusal was not returned with the record kept: handled=%t, %d sent, record %v: %v", handled, *acks, missing, err)
@@ -518,7 +474,7 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		ctx := removeOnLookup{t.Context(), f.local.attemptFile(a.Ref)}
-		_, handled, err := NewClient(f.local, nil).enrollRecover(ctx, wpConversation, rerun)
+		_, handled, err := NewClient(f.local, nil).enrollRecover(ctx, wpConversation, rerun, JoinScope{}, new(Reply))
 		refusal, ok := errors.AsType[*contract.Refusal](err)
 		if _, missing := f.local.readAttempt(a.Ref); !os.IsNotExist(missing) || *acks != 1 {
 			t.Fatalf("the record was not removed during the replay, or a request was sent (%d): %v", *acks, missing)
@@ -528,17 +484,18 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		}
 	})
 
-	// Risk: this caller's own delete fails after the unlink. The record is gone, and the error is
-	// mistaken for another caller's settlement and dropped.
+	// Risk: the reply shows that the record's own join is over, and this caller's delete fails after
+	// the unlink. The record is gone, and the error is mistaken for another caller's settlement and dropped.
 	t.Run("own_settle_error_is_returned", func(t *testing.T) {
 		if failAttemptSync == nil {
 			t.Skip("no directory flush to fail on this platform")
 		}
 		f, a, acks := start(t, func() (int, []byte) {
-			return 409, wpRefused("governance.acknowledge", contract.CodeStateConflict)
+			return 409, contract.RefusalEnvelope("governance.acknowledge", contract.Refuse(contract.CodeStateConflict).
+				WithData(map[string]any{"intent": core.IntentView{ID: wpIntent, State: "cancelled"}}))
 		})
 		failAttemptSync(t)
-		_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+		_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun, JoinScope{}, new(Reply))
 		refusal, ok := errors.AsType[*contract.Refusal](err)
 		if _, missing := f.local.readAttempt(a.Ref); !os.IsNotExist(missing) || *acks != 2 {
 			t.Fatalf("the failed delete did not unlink the record after one replay (%d acknowledgements): %v", *acks, missing)
@@ -558,13 +515,11 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 	}
 	// Risk: two callers choose the same attempt. The first settles it and unlocks; the second
 	// then gets the lock, finds no record and ends with usage_invalid and the help command.
+	// A refused holder keeps the record, so only an ok holder leaves a waiter without one.
 	for _, tc := range []struct {
 		name  string
 		reply func() (int, []byte)
 	}{
-		{"waiter_after_refused_holder", func() (int, []byte) {
-			return 409, wpRefused("governance.acknowledge", contract.CodeStateConflict)
-		}},
 		{"waiter_after_ok_holder", func() (int, []byte) {
 			return 200, wpOK("governance.acknowledge", wpAckResult(wpSessionView(wpSession, "idle")))
 		}},
@@ -575,7 +530,7 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 				err     error
 			}
 			recover := func(f tlsFixture) outcome {
-				_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+				_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun, JoinScope{}, new(Reply))
 				return outcome{handled, err}
 			}
 			var f tlsFixture
@@ -637,16 +592,9 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 			if err != nil || result.Code != contract.CodeOK || *acks != 2 {
 				t.Fatalf("rerun did not continue (%d acknowledgements): %v", *acks, err)
 			}
-			if holder.handled {
-				if data.Session == nil || *data.Session != wpSession || read != 0 {
-					t.Fatalf("rerun did not use the saved session: %+v, %d join reads", data, read)
-				}
-				return
+			if data.Session == nil || *data.Session != wpSession || read != 0 {
+				t.Fatalf("rerun did not use the saved session: %+v, %d join reads", data, read)
 			}
-			if data.Boundary != "approval" || data.Session != nil || read != 1 {
-				t.Fatalf("rerun did not go on to its pinned read: %+v, %d join reads", data, read)
-			}
-			bearerKept(t, f)
 		})
 	}
 }
@@ -662,4 +610,121 @@ func (c removeOnLookup) Value(key any) any {
 		_ = os.Remove(c.path)
 	}
 	return c.Context.Value(key)
+}
+
+// Risk (agent-bus#298, D117): this client holds an entry for the join that is
+// current on the bus, with its own credential, and enrolment asks with the
+// credential of the older entry. The bus then refuses the client's own join.
+func TestEnrollFollowsWithTheEntryOfTheCurrentJoin(t *testing.T) {
+	bus := overStart(t)
+	entry := func(ref, intent, bearer string) pendingEntry {
+		return pendingEntry{Attempt: ref, Kind: "session", Intent: &intent, ConversationRef: optionalString(wpConversation), Scope: overScope, Bearer: strings.Repeat(bearer, 43)}
+	}
+	if err := bus.local.mutateBearers(func(st *bearerStore) (bool, error) {
+		st.Pending = append(st.Pending, entry("currentjoin", overNewer, "N"), entry("olderjoin", wpIntent, "O"))
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var pins []string
+	bus.reply = func(path string, body map[string]json.RawMessage) (int, []byte) {
+		pins = append(pins, fieldString(body, "from_intent"))
+		if fieldString(body, "from_intent") == overNewer && fieldString(body, "bearer_sha256") == sha256Hex([]byte(strings.Repeat("N", 43))) {
+			return overJoin(overNewer, "awaiting_approval", false)(path, body)
+		}
+		return overRefusal("session.join", contract.CodeChoiceRequired, overNewer, "awaiting_approval")(path, body)
+	}
+	result, err := NewClient(bus.local, nil).EnrollAdvance(t.Context(), map[string]string{"conversation": wpConversation}, nil)
+	st, loadErr := bus.local.loadBearers()
+	if err != nil || loadErr != nil || result.Code != contract.CodeOK || !slices.Equal(pins, []string{wpIntent, overNewer}) || len(st.Pending) != 1 || !sameString(st.Pending[0].Intent, &overNewer) {
+		t.Fatalf("enrolment sent %d reads and left %d entries, want 2 and the current join's only: %v, %v", len(pins), len(st.Pending), err, loadErr)
+	}
+}
+
+// laterAcknowledgement stores another command's unfinished acknowledgement of
+// a newer join, with its credential copy, as a copy of the record like.
+func laterAcknowledgement(t *testing.T, c *Client, like attemptRecord) string {
+	t.Helper()
+	like.Ref, like.Created = "newerjoin1", contract.FormatTime(time.Now().Add(time.Second))
+	like.Intent.Body = jsonValue(map[string]any{"schema_version": 1, "intent": overNewer, "digest": strings.Repeat("a", 64)})
+	like.Digest, _ = contract.IntentSHA256(like.Operation, like.Intent.Body)
+	if err := errors.Join(c.writeRecord(&like, "unknown"), c.local.mutateBearers(func(st *bearerStore) (bool, error) {
+		st.Pending = append(st.Pending, pendingEntry{Attempt: like.Ref, Kind: "session", ConversationRef: optionalString(wpConversation), Scope: overScope, Bearer: strings.Repeat("N", 43)})
+		return true, nil
+	})); err != nil {
+		t.Error(err)
+	}
+	return like.Ref
+}
+
+// Risk (agent-bus#273, D117): between two replays of one join's records,
+// another command acknowledges a newer join. The run goes on with the older
+// join's next record, and saves a session that the agent has moved on from.
+func TestEnrollRecoverStopsWhenANewerJoinAppears(t *testing.T) {
+	bus := overStart(t)
+	bus.unfinished(t)
+	time.Sleep(2 * time.Millisecond)
+	second := bus.acknowledge(t, wpIntent)
+	c, sent := NewClient(bus.local, nil), 0
+	bus.reply = func(string, map[string]json.RawMessage) (int, []byte) {
+		if sent++; sent == 1 {
+			laterAcknowledgement(t, c, second)
+		}
+		return 409, wpRefused("governance.acknowledge", contract.CodeStateConflict)
+	}
+	_, handled, err := c.enrollRecover(t.Context(), wpConversation, "rerun", JoinScope{}, new(Reply))
+	refusal, ok := errors.AsType[*contract.Refusal](err)
+	if !handled || !ok || refusal.Code != contract.CodeBusy || refusal.Command != "rerun" || sent != 1 {
+		t.Fatalf("the run did not stop with busy after one replay (%d sent): handled=%t: %v", sent, handled, err)
+	}
+}
+
+// Risk (D117): the live session's clean-up removes a record that another
+// command stored while the bus answered. The session read says nothing about
+// a join that started after it, so the store is read before the request.
+func TestEnrollSessionKeepsWhatCameAfterTheRead(t *testing.T) {
+	var a attemptRecord
+	var c *Client
+	later, bus := "", &overBus{}
+	bus.tlsFixture = wpFake(t, func(r *http.Request) (int, []byte) {
+		if r.Method == http.MethodGet {
+			later = laterAcknowledgement(t, c, a)
+			return 200, wpOK("wake.status", json.RawMessage(`{"sessions":[{"session":"`+wpSession+`","preferences":{"conduct":"headlines","wake":"off","wake_group_progress":true},`+
+				`"wakes_for":{"wake":"off","direct":[],"group":[],"source":"membership","summary":"Wake is off."},"role":"worker","state":"idle","presence":"idle","readiness":null,"last_notified_at":null}]}`))
+		}
+		return bus.reply(r.URL.Path, wpBody(t, r))
+	})
+	previous := readDial
+	readDial = writeDial
+	t.Cleanup(func() { readDial = previous })
+	wpSetBase(t, bus.local, false)
+	a, c = bus.unfinished(t), NewClient(bus.local, nil)
+	if err := bus.local.mutateBearers(func(st *bearerStore) (bool, error) {
+		st.Sessions = []sessionEntry{{ConversationRef: wpConversation, Session: wpSession, Project: "project", Role: "worker", Bearer: strings.Repeat("S", 43)}}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.EnrollAdvance(t.Context(), map[string]string{"conversation": wpConversation}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if record, _ := bus.kept(t, a.Ref); record {
+		t.Fatal("the record from before the session read stayed")
+	}
+	if record, copy := bus.kept(t, later); !record || !copy {
+		t.Fatalf("the record that came during the session read: kept %t, its copy %t, want both", record, copy)
+	}
+}
+
+// Risk (D117): the entry that enrolment chose for the check goes before the
+// request, and the writer sends the new credential that it made instead.
+func TestEnrollPinnedSendsNothingWhenItsSourceIsGone(t *testing.T) {
+	bus := overStart(t)
+	bus.reply = func(string, map[string]json.RawMessage) (int, []byte) {
+		t.Error("a request was sent")
+		return 500, nil
+	}
+	if _, err := NewClient(bus.local, nil).enrollPinned(t.Context(), wpConversation, overNewer, false, "goneentry1"); !errors.Is(err, errAttemptGone) {
+		t.Fatalf("the check returned %v", err)
+	}
 }

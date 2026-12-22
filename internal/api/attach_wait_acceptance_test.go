@@ -1689,15 +1689,22 @@ func TestAttachWaitStatus(t *testing.T) {
 		w.f.wantNotReported("after the provider closed attach", w.f.status(), contract.CodeCredentialMissing)
 	})
 
+	// A discard that can lose the session is refused, and attach waits on (D117).
 	// The record finishes as discarded, with no session and no other record
 	// for the join: attach stops waiting and ends as it did before D113.
 	t.Run("record_finished_without_session", func(t *testing.T) {
 		w := newWaitingAttach(t)
 		w.loseReply()
 		w.f.wantReported(cli.AckNeedsAction, w.file)
-		if answer := w.f.returned(w.file.command() + " --discard"); answer.Code != contract.CodeOK {
-			t.Fatalf("discarding the acknowledgement ended with %s", answer.Code)
+		if answer := w.f.returned(w.file.command() + " --discard"); answer.Code != contract.CodeStateConflict {
+			t.Fatalf("discarding the only way back to the session ended with %s, want a refusal", answer.Code)
 		}
+		w.p.outlastsGrace()
+		path, record, _ := w.f.ackRecord(w.intent)
+		record["state"] = json.RawMessage(`"discarded"`)
+		raw, err := json.Marshal(record)
+		attachMust(t, err)
+		attachMust(t, platform.WriteAtomic(path, raw, 0600))
 		end := w.p.end("attach to end once its record is gone", nil)
 		w.p.wantEnd(end, contract.CodeStateConflict, contract.NextStepText(contract.CodeStateConflict))
 		if _, found := w.f.waitFile(); found {

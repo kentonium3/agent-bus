@@ -1669,7 +1669,8 @@
                 "role_not_unique",
                 "deadline_too_far",
                 "renewal_limit",
-                "client_directory"
+                "client_directory",
+                "unfinished_join"
               ]
             },
             "latest_deadline": {

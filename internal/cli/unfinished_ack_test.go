@@ -30,7 +30,7 @@ func ackRecord(ref string) attemptRecord {
 		Created: ackCreated, Updated: ackCreated}
 }
 
-func ackIntent(a attemptRecord, intent string) attemptRecord {
+func withAckIntent(a attemptRecord, intent string) attemptRecord {
 	a.Intent.Body = jsonValue(map[string]string{"digest": strings.Repeat("a", 64), "intent": intent})
 	return a
 }
@@ -132,7 +132,7 @@ func TestUnfinishedAcknowledgementRejects(t *testing.T) {
 		"another origin":       {func(a *attemptRecord) { a.Scope.Origin = "https://other.example.test" }, true},
 		"settled":              {func(a *attemptRecord) { a.State = "settled" }, true},
 		"discarded":            {func(a *attemptRecord) { a.State = "discarded" }, true},
-		"another intent":       {func(a *attemptRecord) { *a = ackIntent(*a, ackOtherIntent) }, false},
+		"another intent":       {func(a *attemptRecord) { *a = withAckIntent(*a, ackOtherIntent) }, false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -184,7 +184,7 @@ func TestUnfinishedAcknowledgementChoosesRecord(t *testing.T) {
 		records []attemptRecord
 		want    string
 	}{
-		"older intent is the right one": {[]attemptRecord{ackRecord("aaaaaa0001"), later(ackIntent(ackRecord("zzzzzz0001"), ackOtherIntent))}, "aaaaaa0001"},
+		"older intent is the right one": {[]attemptRecord{ackRecord("aaaaaa0001"), later(withAckIntent(ackRecord("zzzzzz0001"), ackOtherIntent))}, "aaaaaa0001"},
 		"newer of two, greater name":    {[]attemptRecord{ackRecord("aaaaaa0001"), later(ackRecord("zzzzzz0001"))}, "zzzzzz0001"},
 		"newer of two, lesser name":     {[]attemptRecord{later(ackRecord("aaaaaa0001")), ackRecord("zzzzzz0001")}, "aaaaaa0001"},
 		"same time, reference decides":  {[]attemptRecord{ackRecord("aaaaaa0001"), ackRecord("zzzzzz0001")}, "zzzzzz0001"},
@@ -271,7 +271,7 @@ func TestUnfinishedAcknowledgementUnreadableRecord(t *testing.T) {
 	})
 	t.Run("no such date on another intent", func(t *testing.T) {
 		l := localFixture(t)
-		bad := ackIntent(ackRecord("aaaaaa0001"), ackOtherIntent)
+		bad := withAckIntent(ackRecord("aaaaaa0001"), ackOtherIntent)
 		bad.Created = "2026-00-10T10:00:00.000Z"
 		ackPut(t, l, bad, ackRecord("zzzzzz0001"))
 		if got, found := ackFind(t, l); !found || got.Attempt != "zzzzzz0001" {

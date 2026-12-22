@@ -566,6 +566,15 @@ func TestAttachWaitStaysUntilJournalIsFlushed(t *testing.T) {
 }
 
 func init() {
+	failRecordSync = func(t *testing.T, record string) {
+		syncAttemptDirectory = func(path string) error {
+			if _, err := os.Lstat(record); err == nil || path != filepath.Dir(record) {
+				return syncDirectory(path)
+			}
+			return errors.New("injected directory flush failure")
+		}
+		t.Cleanup(func() { syncAttemptDirectory = syncDirectory })
+	}
 	failAttemptSync = func(t *testing.T) {
 		// Only the flush that confirms a deleted record fails: the flushes before
 		// the send (the unchanged store, the saved record) must pass to reach it.
