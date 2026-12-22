@@ -879,7 +879,7 @@
             "type": "object",
             "properties": {
               "text": {
-                "const": "Ask the project lead to add this session, then send again."
+                "const": "Run next_step.command when one is given; otherwise stop and report it to the project lead."
               }
             }
           }

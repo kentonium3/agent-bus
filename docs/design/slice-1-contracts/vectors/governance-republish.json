@@ -13,7 +13,8 @@
         "FR-007",
         "R1-12",
         "D97",
-        "D99"
+        "D99",
+        "D109"
       ],
       "steps": [
         {
@@ -1062,7 +1063,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -1096,7 +1097,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -1127,53 +1128,85 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "heartbeat_stop",
             "args": {
-              "seconds": 8
-            }
-          },
-          "note": "Matches the lease-expiry timing in lx-gone."
-        },
-        {
-          "http": {
-            "actor": "reviewer",
-            "method": "POST",
-            "path": "/v1/governance/acknowledge",
-            "auth": {
-              "bearer": "reviewer.session_bearer"
-            },
-            "idempotency_key": "example-ack-gone-reviewer",
-            "body": {
-              "schema_version": 1,
-              "digest": "0000000000000000000000000000000000000000000000000000000000000000",
-              "scope": "project"
-            }
-          },
-          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
-          "subst": {
-            "/http/body/digest": "reviewer.digest"
-          },
-          "expect": {
-            "status": 401,
-            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "governance.acknowledge",
-              "status": "refused",
-              "code": "session_expired",
-              "message": "The session's lease has ended.",
-              "data": null,
-              "next_step": {
-                "text": "Join again.",
-                "command": "agent-bus session join"
-              },
-              "warnings": [],
-              "exclusions": []
-            },
-            "headers": {
-              "WWW-Authenticate": "Bearer"
+              "actor": "lead"
             }
           }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.past",
+              "offset_seconds": 259208
+            }
+          },
+          "note": "The reviewer's lease ends within 6 s of this instant, so 72 h and 8 s later it is 2 s past its held_until and 10 s short of retirement. No heartbeat runs across the crossing."
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "http": {
+                    "actor": "reviewer",
+                    "method": "POST",
+                    "path": "/v1/governance/acknowledge",
+                    "auth": {
+                      "bearer": "reviewer.session_bearer"
+                    },
+                    "idempotency_key": "example-ack-gone-reviewer",
+                    "body": {
+                      "schema_version": 1,
+                      "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "scope": "project"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+                  "subst": {
+                    "/http/body/digest": "reviewer.digest"
+                  },
+                  "expect": {
+                    "status": 401,
+                    "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "governance.acknowledge",
+                      "status": "refused",
+                      "code": "session_expired",
+                      "message": "The session's lease has ended.",
+                      "data": null,
+                      "next_step": {
+                        "text": "Join again.",
+                        "command": "agent-bus session join --conversation example-conv-reviewer"
+                      },
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "headers": {
+                      "WWW-Authenticate": "Bearer"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.past"
+          },
+          "note": "Past the lease alone the reviewer would be away and this acknowledgement would return it; the refusal needs a gone session."
         },
         {
           "cli": {
@@ -1202,7 +1235,7 @@
               "data": null,
               "next_step": {
                 "text": "Join again.",
-                "command": "agent-bus session join"
+                "command": "agent-bus session join --conversation example-conv-reviewer"
               },
               "warnings": [],
               "exclusions": []

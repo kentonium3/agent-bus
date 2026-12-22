@@ -87,12 +87,15 @@ read.
 
 `GET /v1/wake/self` serves a session its own presence and wake readiness for
 the provider's status line (agent-bus#223). It is a pure read: it renews no
-session and changes no session or lease record, so a seat whose status line
-keeps being redrawn still lapses on schedule. The shared authentication
+live session and changes no live session's session or lease record, so a seat
+whose status line keeps being redrawn still lapses on schedule. Once the
+session is `away`, the request is its first request and applies the away
+return (slice-1 D109). The shared authentication
 bookkeeping (for example, clearing an earlier failure for the same peer) and
 telemetry apply to it as to every request, so the store generation can still
-advance. A passed lease is refused with `session_expired` and the sweep owns
-the transition.
+advance. Once the away hold has also passed, the request gets the answer the
+slice-1 Sessions table gives a session-route request for the session's state
+([Sessions](../slice-1-contracts/surfaces.md#sessions)).
 
 The query is a closed empty object. There is no selector: the bearer is the
 only subject, and any query member is refused as `request_invalid` with

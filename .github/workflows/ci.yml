@@ -10,6 +10,8 @@ permissions:
 
 env:
   FORMAT2_PIN: 7e40c52ca0e811e298ecc13864478b6ed42851e0
+  # The last format-4 commit: the reader for the D109 migration and rollback vectors.
+  FORMAT4_PIN: 218db5506eb0c79b94e8ec4179a0628713f6fe15
   PRE6B_PIN: 70f03056b482ba30ddbc0edbf721338e241dd0e9
 
 concurrency:
@@ -114,6 +116,11 @@ jobs:
           ref: ${{ env.FORMAT2_PIN }}
           path: format2-source
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.FORMAT4_PIN }}
+          path: format4-source
+          persist-credentials: false
       - name: Build candidate agent-bus
         id: candidate
         shell: bash
@@ -132,6 +139,10 @@ jobs:
           SECONDS=0
           trap 'printf "seconds=%s\n" "$SECONDS" >> "$GITHUB_OUTPUT"' EXIT
           go build -o "$RUNNER_TEMP/agent-bus-format2$EXE" ./cmd/agent-bus
+      - name: Build pinned format-4 agent-bus
+        working-directory: format4-source
+        shell: bash
+        run: go build -o "$RUNNER_TEMP/agent-bus-format4$EXE" ./cmd/agent-bus
       - name: Vector gate (require zero harness gaps)
         id: gate
         shell: bash
@@ -141,7 +152,7 @@ jobs:
           SECONDS=0
           trap 'printf "seconds=%s\n" "$SECONDS" >> "$GITHUB_OUTPUT"' EXIT
           gate_status=0
-          go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --select all-ci --require-zero-gaps docs/design/slice-1-contracts 2>&1 | tee "$log" || gate_status=$?
+          go run ./internal/buildgate/vectorgate --logical-time --bin "$RUNNER_TEMP/agent-bus$EXE" --secondary-bin "$RUNNER_TEMP/agent-bus-format2$EXE" --secondary-format4-bin "$RUNNER_TEMP/agent-bus-format4$EXE" --select all-ci --require-zero-gaps docs/design/slice-1-contracts 2>&1 | tee "$log" || gate_status=$?
           if [[ -s "$log" ]]; then
             awk '
               /^passed \([0-9]+\)$/                 { group = "passed" }

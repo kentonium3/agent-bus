@@ -74,7 +74,7 @@ func TestInstallReleaseFixture(t *testing.T) {
 	if err := os.WriteFile(secondary, []byte("secondary fixture"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	x.format2 = func() (string, error) { return secondary, nil }
+	x.historical = map[string]func() (string, error){format2Selector: func() (string, error) { return secondary, nil }}
 	for _, tc := range []struct {
 		name, kind, source, overrides string
 		format                        int

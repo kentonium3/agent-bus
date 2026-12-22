@@ -14,6 +14,8 @@ import (
 
 func TestSlice4aActiveVectors(t *testing.T) {
 	wantIDs := strings.Fields(`
+		lx-away-overdue-pure-read
+		lx-away-return-pure-read
 		wake-cli-interrupted
 		wake-notify-cached-off
 		wake-notify-cached-on

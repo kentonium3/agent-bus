@@ -203,7 +203,7 @@
       ],
       "retry": false,
       "message": "The session is not a member of this conversation.",
-      "next_step": "Ask the project lead to add this session, then send again.",
+      "next_step": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
       "owner": "store"
     },
     {

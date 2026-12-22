@@ -325,8 +325,8 @@
               "minItems": 1
             },
             "secondary_executable": {
-              "const": "format_2",
-              "description": "Run the step with the separately supplied and independently probed format-2 binary."
+              "enum": ["format_2", "format_4"],
+              "description": "Run the step with the separately supplied and independently probed format-2 or format-4 binary."
             },
             "stdin_text": {
               "type": "string"
@@ -504,6 +504,7 @@
                 "file_inspect",
                 "store_record_digest",
                 "migration_snapshot_inspect",
+                "migration_snapshot_restore",
                 "load_store_fixture",
                 "server_restart_after",
                 "wait_ready",
@@ -538,6 +539,8 @@
                 "attach_restart",
                 "server_log_assert",
                 "rule_sweep_hold",
+                "relay_wait_request",
+                "relay_release_request",
                 "stderr_assert"
               ]
             },
@@ -560,6 +563,21 @@
                     "properties": {"format_version": {"const": 2}, "generation": {"type": "integer", "minimum": 1}}
                   }
                 }
+              }}}
+            },
+            {
+              "if": {"properties": {"action": {"const": "server_start"}}},
+              "then": {"properties": {"args": {
+                "type": "object", "additionalProperties": false,
+                "description": "With secondary_executable, run the separately supplied and independently probed format-4 binary as the server. It has no contract clock, so the vector runs on wall time until that server stops; every heartbeat must be stopped first.",
+                "properties": {"secondary_executable": {"const": "format_4"}}
+              }}}
+            },
+            {
+              "if": {"properties": {"action": {"const": "migration_snapshot_restore"}}},
+              "then": {"properties": {"args": {
+                "type": "object", "additionalProperties": false,
+                "description": "The operator's rollback: with the server stopped, replace store.db with the single published migration snapshot database."
               }}}
             },
             {
@@ -631,7 +649,7 @@
                     "type": "object", "additionalProperties": false, "required": ["count"],
                     "properties": {
                       "count": {"enum": [0, 1]},
-                      "format_version": {"enum": [1, 2]},
+                      "format_version": {"enum": [1, 2, 4]},
                       "generation": {"type": "integer", "minimum": 1},
                       "records": {
                         "type": "array", "minItems": 1,
@@ -982,6 +1000,7 @@
                           "forward_then_respond",
                           "hold_then_drop",
                           "hold_reply",
+                          "hold_request",
                           "partial_write"
                         ]
                       },

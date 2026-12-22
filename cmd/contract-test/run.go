@@ -18,7 +18,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/run"
 )
 
-const runUsage = "run [(--cli PATH [--listen-host HOST] [--secondary-bin PATH] [--logical-time] [--legacy-channel-meta] | --server URL)] [--only ID[,ID...]] [--json] <pkg>"
+const runUsage = "run [(--cli PATH [--listen-host HOST] [--secondary-bin PATH] [--secondary-format4-bin PATH] [--logical-time] [--legacy-channel-meta] | --server URL)] [--only ID[,ID...]] [--json] <pkg>"
 
 func init() {
 	register("run", command{Usage: runUsage, Run: runCommand})
@@ -34,6 +34,7 @@ func runCommandWithRunner(args []string, stdout, stderr io.Writer, runner func(c
 	var opts run.Options
 	flags.StringVar(&opts.CLI, "cli", "", "")
 	flags.StringVar(&opts.SecondaryCLI, "secondary-bin", "", "")
+	flags.StringVar(&opts.SecondaryFormat4CLI, "secondary-format4-bin", "", "")
 	flags.StringVar(&opts.ListenHost, "listen-host", "", "")
 	flags.StringVar(&opts.Server, "server", "", "")
 	flags.BoolVar(&opts.LogicalTime, "logical-time", false, "")
@@ -63,6 +64,8 @@ func runCommandWithRunner(args []string, stdout, stderr io.Writer, runner func(c
 		return usage("--logical-time requires --cli")
 	case given["secondary-bin"] && !given["cli"]:
 		return usage("--secondary-bin requires --cli")
+	case given["secondary-format4-bin"] && (!given["cli"] || opts.SecondaryFormat4CLI == ""):
+		return usage("--secondary-format4-bin requires --cli and a path")
 	case given["cli"] && opts.CLI == "":
 		return usage("--cli requires a path")
 	case given["secondary-bin"] && opts.SecondaryCLI == "":

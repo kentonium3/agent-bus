@@ -61,11 +61,48 @@
         "not_begun",
         "inactive",
         "assignee_gone",
+        "session_away",
         "seat_unready"
       ]
     },
     "subject": {
-      "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+      "description": "The delivery the alert is about; for session_away, the session that went away."
+    },
+    "away": {
+      "description": "The session_away record's own subject detail, captured at the lapse. held_until is since plus the away hold.",
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
+        "seat": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+            }
+          ]
+        },
+        "since": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        },
+        "held_until": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+        }
+      },
+      "required": [
+        "project",
+        "role",
+        "seat",
+        "since",
+        "held_until"
+      ],
+      "additionalProperties": false
     },
     "episode": {
       "type": "integer",
@@ -114,6 +151,31 @@
     "message"
   ],
   "additionalProperties": false,
+  "if": {
+    "properties": {
+      "rule": {
+        "const": "session_away"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "away"
+    ],
+    "properties": {
+      "subject": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "subject": {
+        "$ref": "urn:agent-bus:contract:common:1#/$defs/delivery_id"
+      },
+      "away": false
+    }
+  },
   "allOf": [
     {
       "if": {

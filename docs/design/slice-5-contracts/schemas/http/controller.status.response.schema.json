@@ -132,11 +132,12 @@
       "properties": {
         "idle": {"type": "integer", "minimum": 0},
         "working": {"type": "integer", "minimum": 0},
+        "away": {"type": "integer", "minimum": 0, "description": "Sessions in state away."},
         "gone": {"type": "integer", "minimum": 0},
         "left": {"type": "integer", "minimum": 0},
         "retired": {"type": "integer", "minimum": 0}
       },
-      "required": ["idle", "working", "gone", "left", "retired"],
+      "required": ["idle", "working", "away", "gone", "left", "retired"],
       "additionalProperties": false
     },
     "components": {
@@ -479,6 +480,8 @@
             "commitment_unresponsive",
             "commitment_abandoned",
             "lead_absent",
+            "away_hold",
+            "session_away",
             "seat_unready",
             "observation.report",
             "program.configure",

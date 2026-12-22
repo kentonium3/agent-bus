@@ -334,3 +334,44 @@ Source: lab-worker-b, m-2vj9lwpfnam4xyj2g85vcpf499, and mission B's plan on `kit
   - A seat is unchanged while its session is away. It goes uncertain when the hold ends, 72 hours after the lapse, or on a confirmed stop.
   - Call B's `advance(session, now)` admission function; don't reimplement it.
 - **Models.** By the lead's assignment (m-hlvx6rnpztvismjhadzbbp3bmr), Codex gpt-6.2-astra implements at high effort, and at xhigh for WP04 and WP08. Claude Fable 5.2 reviews, with Opus 5.5 as fallback. This replaces the implementer and reviewer named in tasks.md, the work package prompts and the plan's Charter Check.
+
+
+## R-20 WP02 preparation: the 5 → 6 step against mission B's format 5 (2026-12-21)
+
+Prepared while mission C waited on mission B, at the lead's request (m-me5d4qsfdp7oraas8qum6z1fms). Sources: mission B `seat-lifecycle-resume-01MAD34E` `tasks/WP03-store-format-5.md` and `data-model.md` at B's mission branch 8f7ffd50. B's WP03 is not merged yet, so recheck every point below against B's merged commit before WP02 starts.
+
+**What B's format 5 gives WP02.**
+- `storage.CurrentFormat = 5`, one step `Step{From: 4, To: 5, Name: "format-5"}` in `internal/storage/migrate/step5.go`.
+- A named `format5 = widen(format4, format5Changes)` in `frozen.go`, appended to `frozenFamilies`. B promises not to rename or reshape it.
+- B's changed families: `membership/sessions` (state `away`; `away_since`, `away_episode`, `retirement`, `returned_at`), `manager/alerts`, `manager/commitments` (`pause.source`) and `messaging/messages` (embedded alert). None of them is a WP02 family.
+- B does not touch `membership/seats`, `governance/policies` or `governance/approvals`. B leaves `seat_join.go` and `seat_start.go` to mission C.
+
+**WP02's step.**
+- `step6.go` registers `Step{From: 5, To: 6, Name: "format-6", Apply: applyFormat6}`. It is written in the style of `step4.go` and B's `step5.go`: scan family keys first, decode each row with the frozen format-5 shape, canonicalise, decode against the frozen format-6 shape, then `bucket.Put` the validated bytes so revision, generation, timestamps and `last_change` are kept.
+- `format6 = widen(format5, format6Changes)` is appended to `frozenFamilies`. lab-worker-g's agent-bus#252 builds format 7 on this named value (agreement 2026-12-21: B 5, C 6, agent-bus#252 7), so it must stay a named package-level value.
+- Changed families and the transform:
+  - `membership/seats`: the `backend` enum adds `attended`. Every row gains `autostart: false`, `role_approval: null` and `operator_profile: null`. `conversation_ref` keeps its value (bound or null). Nothing is guessed or backfilled.
+  - `governance/policies` (and `policy_current` if it embeds the policy export): optional `repos` is admitted and not filled. These are shape-only changes, and the bytes stay unchanged.
+  - `governance/approvals`: a grant admits `approved_by` and `basis {seat, launch_id, approved_at}` (WP01's `governance-approvals.schema.json:66,97`). Shape-only; existing grants keep their bytes.
+- Only `membership/seats` rows change bytes. A test asserts every other family's bytes are unchanged.
+- An undecodable seat (for example an invalid `backend`) refuses `record_corrupt` with `{"bucket": "membership", "family": "seats"}`. The store stays at format 5, with no partial write (vector `entry-format-six` case `corrupt`).
+
+**Tests (T009, T010).**
+- Build the fixture with `fixtureWithFamilies(t, frozenFamilies[5], …)` and `rewriteFormat(t, root, 5)`. Seed a configured terminal seat with a bound conversation, a vacant seat, a policy and an outstanding delivery.
+- Migrate, then strict-reopen twice, then read seat status (vector case `migrate`).
+- Restore: copy the snapshot back and strict-reopen with the frozen format-5 registry standing in for the format-5 binary, as B's T015 does with format 4 (vector case `restore`).
+- The vector `entry-format-six` maps to Go test `TestFormat6MigrateReopenRestore` (`internal/contracttest/run/seat_entry.go:26`). Under the standing allowance (m-hbdrs5w97mhx4gx9we8sa5kv5r), WP02 turns it on and removes it from `parkedSliceFourVectors`.
+
+**Format pins outside WP02's `owned_files` (needs a lead ruling before WP02 starts).** B's WP03 lists the pins a format raise must move. They are all outside WP02's `owned_files` (`format.go`, `migrate/**`, `membership/shapes.go`, `governance/shapes.go`), and WP02's prompt forbids out-of-map edits without reallocation. Expected list, to be rechecked at B's merge:
+- `docs/design/slice-1-contracts/schemas/store/storage-meta.schema.json` `format_version.const`, which WP01 owns and B raises to 5 in its WP03;
+- `internal/contracttest/run/testdata/stubtarget/store.go`;
+- `internal/storage/evidence_test.go`, `internal/storage/families_test.go`, `internal/storage/reopen_test.go`;
+- `internal/install/machine_apply_test.go`;
+- the slice-1 `store-migrate.json` and `store-reopen.json` format pins (including `st-newer-format-3`, which B sets to a future format 6 and which must then become a future format 7);
+- the slice-6 `install-apply.json` and similar `store_format` and `target_format` pins;
+- the storage cap in `internal/buildgate/gates_test.go`, which the caps allowance already covers;
+- any freeze-row and pin regeneration they cause.
+
+Ruled 2026-12-21 (m-2yp3ufq1ksslkv7c7fjd6nk5yg): a standing allowance for exactly these files, changing only format numbers. It is recorded in tasks.md, and WP02 records it in D110. **Note for the chain:** the admin-settings mission (agent-bus#252, lab-worker-g) takes format 7 later and will then move the future-format vector `st-newer-format-3` from 7 to 8, under the same kind of allowance.
+
+**Seat transitions are not WP02's.** `resumeSeat` accepting B's away, gone and rule-retired sessions is WP05's (it reads B's `retirement.cause` through the seat view; ruling m-hwm3znt7ftwogezw8l6ibx7nni). WP02 stores only the seat fields.

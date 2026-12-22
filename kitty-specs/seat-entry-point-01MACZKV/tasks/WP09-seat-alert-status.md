@@ -238,6 +238,7 @@ Ratchet non-seat alerts and consolidate reboot controls within WP09's contract a
 - [ ] No unrelated refactor, new dependency, compatibility reader, host script or ownership overlap.
 - [ ] Hand-in records exact checks, failures, late integration results, limitations and review subject; missing native/manual evidence stays incomplete.
 - [ ] Judgment review is by a distinct model at the author's tier or higher, preferably cross-vendor (Codex for Claude implementation). A cheaper model does not count; if unavailable park and inform the lead.
+- [ ] **Frozen shapes (lead ruling, 2026-12-22, m-dxkq1w0rrl9wjrql457me311ee):** `seat_unready` changes the live `manager/alerts` and `messaging/messages` shapes. WP09 is granted the matching edit to `internal/storage/migrate/frozen.go` (WP02's file), limited to the format-6 change set for those two families.
 
 ## Risks
 

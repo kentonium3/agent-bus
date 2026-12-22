@@ -314,6 +314,7 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - the `entry-consent` selection in ci.yml's `native-tmux-slice4` job.
   WP08 adds one test that fails if Consent is never called after terminal dispatch.
 - Pin files (lead ruling, 2026-12-21, m-a68bseva68de8azagsf2r6x8re): a package may update only the rows of a test that pins code it owns, matching its own change. The first case is `internal/cli/commands_test.go` TestCommandTable rows for the options a package registers (WP04: seat.configure, seat.start, session.stop). The orchestrator grants further cases of this exact shape and records each here. The reviewer checks that no other rows changed. Anything that edits another package's behaviour goes to the lead.
+- Format pins (lead ruling, 2026-12-21, m-2yp3ufq1ksslkv7c7fjd6nk5yg): WP02 may raise the store format pins from 5 to 6, and `st-newer-format-3`'s future format to 7, in exactly the files listed in research.md R-20 ("Format pins outside WP02's `owned_files`"), plus the freeze rows and pins they cause. Only format numbers change, and the commit lists each file. WP02 also records the allowance in its D110 clause. The reviewer checks that nothing else changed in those files.
 - WP04 one-time edits (lead ruling, 2026-12-21, m-94rga4swe1t2pljjfk9168brb9):
   - one narrow seam in `internal/cli/render.go`, routing only attended-preflight refusals to stderr, with a test that every other reply still goes to stdout;
   - `launch-dispatch-journal.schema.json`: pid and process_start required only for attended targets, boot_id for both;
@@ -329,6 +330,26 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - Explicit --new and --resume run the shared decision first on attended seats only; terminal seats keep the server's answer, as frozen vector start-attempt requires.
   - On macOS a pinned stop of a live attended provider returns unknown and signals nothing. WP12 writes this in the operator docs as a known limitation (close the terminal); follow-up kentonium3/agent-bus#276.
 - Grants under the pin-file allowance: WP04's three TestCommandTable rows; the cli and launcher caps (WP04, WP07); ci.yml passed (N) (WP04).
+- Final slice-4 count (lead ruling, 2026-12-22, m-czr4qxb86p5xgdt9mn10995vxv). After the lane-a → lane-b merge (36c026a8), the slice-4 `all-ci` selection holds 89 vectors: the 84 on main, plus 1 from mission B and 4 from WP01. The package that turns the last slice-4 vector green sets ci.yml's candidate `passed (N)` to 89 and updates the count in slice-4 contract-tests.md. If no other package gets there, WP12 checks it during the T058 reconciliation. The pinned format-3 base assertion `passed (60)` stays unchanged. Also from this ruling:
+  - Mission B's WP08 ties `refusal_data.fresh_conversation` to `not_member` with reason `session_retired`, and this mission inherits that at merge. No mission C package adds the constraint.
+  - `cl-launch-seat-workspace` (slice 1) stays with WP06.
+- WP02 rulings (lead ruling, 2026-12-22, m-dxkq1w0rrl9wjrql457me311ee):
+  - Seat-shape split accepted. Strict format-6 reopen requires `autostart`, `role_approval` and `operator_profile`, but the live root shape does not yet, under a named exception with a D110 note. WP05 closes it with a one-time grant (see WP05's definition of done; acceptance is "exception removed").
+  - The format-pin allowance is extended to "the 5→6 step's mechanical consequences in expected reports". The reviewer checks every such edit against that.
+  - The wider pin-file list is accepted, with the full list in the commit and D110.
+  - WP03 must close `repos`, which is silently dropped in plan and publish requests until then.
+  - WP09 is granted its `migrate/frozen.go` edit.
+  - Size: +141 is within the 144 allowance.
+- WP02 review round 1 (lead ruling, 2026-12-22, m-uah7qj89nzea85g2y0gvkhpzfj):
+  - `entry-format-six` is parked again, "Expected red until WP05". WP02's test reads the binding through public seat.status; WP05 serves the three members and turns the vector on.
+  - The pin allowance also covers future-format fixture inputs (current+1) and the generation operands that follow from the extra step, with their dependent expectations. The reviewer checks each such edit.
+  - `st-newer-format-3`'s note cites D110.
+- Drift from main (lead ruling, 2026-12-22, m-sxhfu5cx3g8tzvd11ifw2havjq). be47e16e already conflicts with main (59923114) in 17 files. When mission B lands on main, the orchestrator merges main into `feat/seat-entry-point` straight away, as one reviewed merge like 36c026a8. It also does one at any natural pause before then if main gets another big merge (the waits mission is next). It tells the lead each time.
+- WP04 reopened for round 5 (lead ruling, 2026-12-22, m-cdnmnexhm7cz8gz4jvxq240eui). Codex's read-only review of the lane-d → lane-e merge (6e350bfa) found defects in WP04's own code. Round 5 fixes:
+  - finding 1, WP04's side: refuse an implicit start when session history is unknown; WP05 serves the projection;
+  - findings 2, 4, 5, 6, 7, 8 and 9;
+  - finding 3: the ci.yml vector-index pin, with the slice-4 count derived from the index if that is a small change, otherwise 91.
+  Each high fix (1, 2, 4) gets a test that fails first, and 4 is proven on macOS CI. Fable 5.2 builds; Codex high plus reviewer-renata on Opus 5.5 review. One build and one review, with no sixth round without a ruling. D110 records it. WP05 cannot start until WP04 is approved again (spec-kitty dependencies_not_satisfied).
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
