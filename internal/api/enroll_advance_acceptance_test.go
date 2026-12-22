@@ -845,7 +845,8 @@ func requireRoleQuestion(t *testing.T, got enrollOutput) {
 // requireNamedRoleRefusal asserts the guard of the last named role (D107):
 // the command run from request index before sent no join and no
 // acknowledgement, no session exists, and the refusal hands back the command
-// naming lead and the one naming the pending worker join, with no single command.
+// naming lead (with the project, when the agent named one) and the one
+// naming the pending worker join, with no single command.
 func requireNamedRoleRefusal(t *testing.T, f *attachAcceptance, got enrollOutput, before int) {
 	t.Helper()
 	for _, r := range requestWindow(f, before) {
@@ -857,7 +858,8 @@ func requireNamedRoleRefusal(t *testing.T, f *attachAcceptance, got enrollOutput
 	attachMust(t, err)
 	base := "agent-bus enroll advance --conversation " + attachConversation
 	if got.Code != contract.CodeStateConflict || state.Session != "" || got.NextStep != nil && got.NextStep.Command != "" ||
-		!strings.Contains(got.stdout, `"command":"`+base+` --role lead"`) || !strings.Contains(got.stdout, `"command":"`+base+" --project "+wiringProject+` --role worker"`) {
+		!strings.Contains(got.stdout, `"command":"`+base+` --role lead"`) && !strings.Contains(got.stdout, `"command":"`+base+" --project "+wiringProject+` --role lead"`) ||
+		!strings.Contains(got.stdout, `"command":"`+base+" --project "+wiringProject+` --role worker"`) {
 		t.Fatalf("want a refusal with the lead command and the worker command, and no session: %s", got)
 	}
 }
@@ -1691,7 +1693,7 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 			return false
 		}
 		p.await("attach's answer to the saved worker scope", func() bool {
-			return sent() || strings.Contains(p.stderr.String(), base+" --role lead\n"+base+" --project "+wiringProject+" --role worker")
+			return sent() || strings.Contains(p.stderr.String(), base+" --project "+wiringProject+" --role lead\n"+base+" --project "+wiringProject+" --role worker")
 		})
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -1726,6 +1728,67 @@ func TestEnrollKeepsTheRequestedRole(t *testing.T) {
 		if shown.Data.Instructions.Role != "lead" {
 			t.Fatalf("the recovery command changed the role: %s", shown)
 		}
+	})
+	t.Run("a_refused_request_for_another_project_is_kept", func(t *testing.T) {
+		// Risk (whole-diff review D6-01): a join of one project is pending,
+		// the agent names the same role in another project and is refused,
+		// and a command that names no project completes the pending join.
+		f := newAttachAcceptance(t)
+		publishKeptRoles(t, f, 1)
+		shown := runEnrollAdvance(t, f, attachConversation, "--project", wiringProject, "--role", "worker")
+		requireEnrollBoundary(t, shown, "acknowledgement")
+		if conflict := runEnrollAdvance(t, f, attachConversation, "--project", "example-other", "--role", "worker"); conflict.Code != contract.CodeStateConflict {
+			t.Fatalf("asking for another project over the pending join: %s", conflict)
+		}
+		base := "agent-bus enroll advance --conversation " + attachConversation
+		for _, command := range []string{
+			base + " --digest " + shown.Data.Instructions.Digest,
+			"agent-bus governance acknowledge --conversation " + attachConversation + " --intent " + shown.Data.Intent.ID + " --digest " + shown.Data.Instructions.Digest,
+		} {
+			before := requestCount(f)
+			got := runBusCommand(t, f, command)
+			for _, r := range requestWindow(f, before) {
+				if r.path == "/v1/governance/acknowledge" {
+					t.Fatalf("%q acknowledged the join of %s after the agent named example-other: %s", command, wiringProject, got)
+				}
+			}
+			if got.Code != contract.CodeStateConflict || got.NextStep != nil && got.NextStep.Command != "" ||
+				!strings.Contains(got.stdout, `"command":"`+base+` --project example-other --role worker"`) ||
+				!strings.Contains(got.stdout, `"command":"`+base+" --project "+wiringProject+` --role worker"`) {
+				t.Fatalf("%q: want a refusal with the command for each project and no single command: %s", command, got)
+			}
+		}
+	})
+	t.Run("a_project_named_after_a_cancel_is_kept", func(t *testing.T) {
+		// Risk (whole-diff review D6-02): after a cancel the agent names only
+		// a project, which is full, then only the role, and is enrolled in
+		// the one other project that has an opening.
+		f := newAttachAcceptance(t)
+		publishLeadAndWorker(t, f, 1, 1)
+		pending := runEnrollAdvance(t, f, attachConversation, "--role", "worker")
+		requireEnrollBoundary(t, pending, "acknowledgement")
+		requireBusOK(t, f, "agent-bus session cancel --intent "+pending.Data.Intent.ID)
+		holdLead(t, f, "enroll-holder")
+		held := runEnrollAdvance(t, f, "enroll-cancelled", "--role", "worker")
+		requireEnrollBoundary(t, held, "acknowledgement")
+		requireEnrollBoundary(t, runBusCommand(t, f, *held.Data.Next), "channel")
+		f.ok(f.post("project/configure", wiringOperator, "kept-create-other", map[string]any{"action": "create", "project": "example-other"}), 200, nil)
+		export := map[string]any{"schema_version": 1, "source": map[string]string{"name": "spec-kitty", "revision": "1"}, "project": "example-other", "expiry": attachExpiry,
+			"roles": []core.RoleEntry{{Role: "worker", Limit: 4, Capacity: 1, Instructions: "Other worker instructions.", Grants: []string{"send", "observe"}}}}
+		var plan struct {
+			Digest string `json:"project_digest"`
+		}
+		f.ok(f.post("governance/plan", wiringOperator, "", map[string]any{"export": export}), 200, &plan)
+		f.ok(f.post("governance/publish", wiringOperator, "kept-publish-other", map[string]any{"export": export, "approved_digest": plan.Digest, "expected_revision": 0}), 200, nil)
+		requireRoleQuestion(t, runEnrollAdvance(t, f, attachConversation, "--project", wiringProject))
+		before := requestCount(f)
+		got := runEnrollAdvance(t, f, attachConversation, "--role", "worker")
+		for _, r := range requestWindow(f, before) {
+			if r.path == "/v1/session/join" && r.body.Project == "example-other" {
+				t.Fatalf("a join of example-other was sent after the agent named %s: %s", wiringProject, got)
+			}
+		}
+		requireEnrollBoundary(t, got, "role")
 	})
 }
 

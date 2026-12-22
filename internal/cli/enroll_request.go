@@ -23,15 +23,18 @@ type enrollRequest struct {
 	Conversation  string  `json:"conversation_ref"`
 	Project       *string `json:"project"`
 	Role          *string `json:"role"`
-	// Named is the role the caller last named, kept apart from the request:
-	// a refused request for another role still records it (D107).
-	Named *string `json:"named_role,omitempty"`
+	// The scope the caller last named, kept apart from the request: a refused
+	// request for another project or role still records it (D107). A file
+	// from an older client has only the role.
+	NamedProject *string `json:"named_project,omitempty"`
+	NamedRole    *string `json:"named_role,omitempty"`
 }
 
 var enrollRequestShape = versioned(object(
 	contract.RequiredMember("conversation_ref", conversationRef),
 	contract.RequiredMember("project", nullable(slugShape)),
 	contract.RequiredMember("role", nullable(slugShape)),
+	contract.Member{Name: "named_project", Shape: nullable(slugShape)},
 	contract.Member{Name: "named_role", Shape: nullable(slugShape)},
 ))
 
@@ -60,15 +63,14 @@ func (l *Local) selectEnrollRequest(conversation string) (scope JoinScope, start
 // replaced it): only the flags of this run are kept.
 func (l *Local) saveEnrollRequest(conversation string, selected, requested, flags JoinScope) (JoinScope, error) {
 	err := l.lockedEnrollRequest(func() error {
-		current, started, err := l.loadEnrollRequest(conversation)
+		current, _, err := l.loadEnrollRequest(conversation)
 		if err != nil {
 			return err
 		}
 		if current != selected {
 			requested = flags
 		}
-		// A cancel's marker stays until a role is named.
-		if requested == current || requested == (JoinScope{}) || started && current == (JoinScope{}) && requested.Role == "" {
+		if requested == current || requested == (JoinScope{}) {
 			return nil
 		}
 		return l.writeEnrollRequest(conversation, requested)
@@ -76,45 +78,71 @@ func (l *Local) saveEnrollRequest(conversation string, selected, requested, flag
 	return requested, err
 }
 
-// nameEnrollRole records role as the last one the caller named.
-func (l *Local) nameEnrollRole(conversation, role string) error {
+// nameEnrollScope records the project and role the caller named as the last
+// named scope. One that this call did not name is kept.
+func (l *Local) nameEnrollScope(conversation string, flags JoinScope) error {
 	return l.lockedEnrollRequest(func() error {
 		scope, err := l.readEnrollRequest(conversation)
-		if err != nil || l.namedEnrollRole(conversation) == role {
+		named := l.namedEnrollScope(conversation)
+		if flags.Project == "" {
+			flags.Project = named.Project
+		}
+		if flags.Role == "" {
+			flags.Role = named.Role
+		}
+		if err != nil || flags == named {
 			return err
 		}
-		return l.putEnrollRequest(conversation, scope, role)
+		return l.putEnrollRequest(conversation, scope, flags)
 	})
 }
 
-// namedEnrollRole needs the bearer-store lock.
-func (l *Local) namedEnrollRole(conversation string) string {
+// namedEnrollScope needs the bearer-store lock.
+func (l *Local) namedEnrollScope(conversation string) (named JoinScope) {
 	path, _ := l.stateFile(enrollRequestRole, conversation, ".json", false)
 	raw, _ := platform.ReadOwnerFile(path)
-	if r, ok := decodeEnrollRequest(raw); ok && r.Conversation == conversation && r.Named != nil {
-		return *r.Named
+	if r, ok := decodeEnrollRequest(raw); ok && r.Conversation == conversation {
+		if r.NamedProject != nil {
+			named.Project = *r.NamedProject
+		}
+		if r.NamedRole != nil {
+			named.Role = *r.NamedRole
+		}
 	}
-	return ""
+	return named
 }
 
-// NamedRoleConflict is the one guard of the last named role (D107): no join
-// is sent or completed in another role unless the command run names that
-// role. When pending is in another role than the last named one, it returns
-// the command naming the last named role and the one naming the pending
-// scope, with a refusal that carries both and no single command.
+// NamedRoleConflict is the one guard of the last named scope (D107): no join
+// is sent or completed in another project or role unless the command run
+// names it. A project or role that was never named matches any. When pending
+// is in another scope than the last named one, it returns the command naming
+// the last named scope and the one naming the pending scope, with a refusal
+// that carries both and no single command.
 func (l *Local) NamedRoleConflict(conversation string, pending JoinScope) (commands []string, err error) {
-	named := ""
-	if lockErr := l.lockedEnrollRequest(func() error { named = l.namedEnrollRole(conversation); return nil }); lockErr != nil {
+	var named JoinScope
+	if lockErr := l.lockedEnrollRequest(func() error { named = l.namedEnrollScope(conversation); return nil }); lockErr != nil {
 		return nil, lockErr
 	}
-	if named == "" || pending.Role == "" || named == pending.Role || !slugShape.Pattern.MatchString(pending.Role) {
+	differs := func(named, pending string) bool { return named != "" && pending != "" && named != pending }
+	if !differs(named.Project, pending.Project) && !differs(named.Role, pending.Role) ||
+		!slugShape.Pattern.MatchString(pending.Role) || pending.Project != "" && !slugShape.Pattern.MatchString(pending.Project) {
 		return nil, nil
 	}
-	commands = []string{enrollCommand(conversation, JoinScope{Role: named}), enrollCommand(conversation, pending)}
+	commands = []string{enrollCommand(conversation, named), enrollCommand(conversation, pending)}
 	return commands, contract.Refuse(contract.CodeStateConflict).WithData(map[string]any{"choices": []map[string]any{
-		{"number": 1, "approver": "agent", "command": commands[0], "label": "Enrol as " + named + ", the role last named"},
-		{"number": 2, "approver": "agent", "command": commands[1], "label": "Continue as " + pending.Role + ", the pending role"},
+		{"number": 1, "approver": "agent", "command": commands[0], "label": "Enrol " + scopeWords(named) + ", the scope last named"},
+		{"number": 2, "approver": "agent", "command": commands[1], "label": "Continue " + scopeWords(pending) + ", the pending scope"},
 	}})
+}
+
+func scopeWords(s JoinScope) string {
+	switch {
+	case s.Project == "":
+		return "as " + s.Role
+	case s.Role == "":
+		return "in " + s.Project
+	}
+	return "in " + s.Project + " as " + s.Role
 }
 
 func (l *Local) clearEnrollRequest(conversation string) error {
@@ -150,13 +178,13 @@ func (l *Local) loadEnrollRequest(conversation string) (scope JoinScope, exists 
 	return scope, true, nil
 }
 
-// writeEnrollRequest needs the bearer-store lock. It keeps the last named role.
+// writeEnrollRequest needs the bearer-store lock. It keeps the last named scope.
 func (l *Local) writeEnrollRequest(conversation string, scope JoinScope) error {
-	return l.putEnrollRequest(conversation, scope, l.namedEnrollRole(conversation))
+	return l.putEnrollRequest(conversation, scope, l.namedEnrollScope(conversation))
 }
 
-func (l *Local) putEnrollRequest(conversation string, scope JoinScope, named string) error {
-	data, err := contract.Canonical(enrollRequest{1, conversation, optionalString(scope.Project), optionalString(scope.Role), optionalString(named)})
+func (l *Local) putEnrollRequest(conversation string, scope, named JoinScope) error {
+	data, err := contract.Canonical(enrollRequest{1, conversation, optionalString(scope.Project), optionalString(scope.Role), optionalString(named.Project), optionalString(named.Role)})
 	if err != nil {
 		return err
 	}

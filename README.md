@@ -156,8 +156,9 @@ assignment, and stop on a mismatch. Continue a pending join or accept an offer o
 both its project and role are yours; if no choice matches, stop and ask the
 operator. A full role is listed with its reason and a command for the
 operator. `enroll advance`, the acknowledgement commands and the wake channel's
-first join do not join a role other than the last one named with `--role`;
-`session join` and an acknowledgement retried by `--attempt` are not checked
+first join do not join a project or role other than the last ones named with
+`--project` and `--role`, and an acknowledgement retried by `--attempt` is
+checked too; `session join` is not checked
 (see the contract's known limitations). At `approval` or `workspace`, the operator runs
 the returned command; the agent can rerun with `--wait 30` (0–30 seconds).
 At `acknowledgement`, read the shown instructions and run the returned

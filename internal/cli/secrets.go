@@ -227,7 +227,7 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 			return false, nil
 		}
 		// Every acknowledgement of a join passes the guard of the last named
-		// role (D107), whichever surface printed its command.
+		// scope (D107), whichever surface printed its command.
 		for _, p := range run.store.Pending {
 			if intent := fieldString(body, "intent"); p.Scope != nil && sameString(p.Intent, &intent) && sameString(p.ConversationRef, &w.Request.Conversation) {
 				if _, err := run.client.local.NamedRoleConflict(w.Request.Conversation, *p.Scope); err != nil {
@@ -352,8 +352,8 @@ func (run *writeRun) retainAcknowledgement() error {
 		return nil
 	}
 	intent := fieldString(body, "intent")
-	// A replay passes the guard of the last named role too (D107): the role
-	// can have been named after the acknowledgement was saved.
+	// A replay passes the guard of the last named scope too (D107): it can
+	// have been named after the acknowledgement was saved.
 	for _, p := range run.store.Pending {
 		if p.Scope != nil && a.Scope.Conversation != nil && sameString(p.ConversationRef, a.Scope.Conversation) && (p.Attempt == a.Ref || sameString(p.Intent, &intent)) {
 			if _, err := run.client.local.NamedRoleConflict(*a.Scope.Conversation, *p.Scope); err != nil {

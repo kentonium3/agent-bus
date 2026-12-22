@@ -148,9 +148,9 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 	if err != nil {
 		return contract.Result{}, err
 	}
-	if flags.Role != "" {
-		// Recorded even when this request is refused for a pending join in another role.
-		if err := c.local.nameEnrollRole(conversation, flags.Role); err != nil {
+	if flags != (JoinScope{}) {
+		// Recorded even when this request is refused for a pending join in another scope.
+		if err := c.local.nameEnrollScope(conversation, flags); err != nil {
 			return contract.Result{}, err
 		}
 	}
@@ -175,13 +175,14 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		// no join to continue, and none is started or retried in its scope.
 		state.Project, state.Role = "", ""
 	}
-	// The last named role (D107): a run that names no role neither sends nor
-	// completes a join in another one, and replays no acknowledgement for it.
+	// The last named scope (D107): a run neither sends nor completes a join in
+	// another project or role than the last named, and replays no
+	// acknowledgement for it. Naming the scope in this run has just recorded it.
 	acting := requested
 	if state.Project != "" && !offer {
 		acting = *current
 	}
-	if _, err := c.local.NamedRoleConflict(conversation, acting); err != nil && flags.Role == "" {
+	if _, err := c.local.NamedRoleConflict(conversation, acting); err != nil {
 		return contract.Result{}, err
 	}
 	// Recorded before the first request, so it survives whatever interrupts the

@@ -429,10 +429,10 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			var scope *cli.JoinScope
 			if state.Project != "" && state.Role != "" {
 				scope = &cli.JoinScope{Project: state.Project, Role: state.Role}
-				// The last named role guards attach's first join too (D107).
+				// The last named scope guards attach's first join too (D107).
 				if commands, err := s.local.NamedRoleConflict(s.conversation, *scope); err != nil {
 					if len(commands) == 2 {
-						s.log.write("the saved join is as " + state.Role + ", not the role last named. Run one of:\n" + commands[0] + "\n" + commands[1])
+						s.log.write("the saved join is in " + state.Project + " as " + state.Role + ", not the scope last named. Run one of:\n" + commands[0] + "\n" + commands[1])
 					}
 					return cli.Reply{}, err
 				}
