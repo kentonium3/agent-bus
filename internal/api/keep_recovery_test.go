@@ -10,6 +10,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -24,10 +25,19 @@ import (
 )
 
 var (
-	keepSequences = flag.Int("keep-sequences", 200, "random sequences of TestKeepRecoveryInRandomUse")
+	keepSequences = flag.Int("keep-sequences", keepDefault(), "random sequences of TestKeepRecoveryInRandomUse")
 	keepSeed      = flag.Int64("keep-seed", 1, "first seed of TestKeepRecoveryInRandomUse")
 	keepTrace     = flag.Bool("keep-trace", false, "log the steps of every sequence")
 )
+
+// keepDefault is how many sequences a plain go test runs. One takes about 2
+// seconds on Windows in CI, and the package has 10 minutes there.
+func keepDefault() int {
+	if runtime.GOOS == "windows" {
+		return 25
+	}
+	return 200
+}
 
 const joinPath = "/v1/session/join"
 
@@ -488,6 +498,8 @@ func (k *keepRun) base() *attachClock { return k.clock.base }
 // and it isn't saved (agent-bus#311). The log line prints how often.
 func TestKeepRecoveryInRandomUse(t *testing.T) {
 	reached := map[string]int{}
+	// Printed, not logged: a run that times out shows it too.
+	fmt.Printf("TestKeepRecoveryInRandomUse: seeds %d to %d\n", *keepSeed, *keepSeed+int64(*keepSequences)-1)
 	for seed := *keepSeed; seed < *keepSeed+int64(*keepSequences); seed++ {
 		t.Run(fmt.Sprintf("seed=%d", seed), func(t *testing.T) {
 			k := newKeepRun(t, seed)
