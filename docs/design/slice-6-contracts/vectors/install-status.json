@@ -11,7 +11,7 @@
       "cites": ["FR-010"],
       "steps": [
         {
-          "harness": {"action": "release_fixture", "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 5}}
+          "harness": {"action": "release_fixture", "args": {"into": "old", "binary": "primary", "version": "1.0.0", "store_format": 6}}
         },
         {
           "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
@@ -37,13 +37,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 5,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 5,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -57,7 +57,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 5,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -102,7 +102,7 @@
           }
         },
         {
-          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 5}}
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}}
         },
         {
           "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
@@ -128,7 +128,7 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 5,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
@@ -137,7 +137,7 @@
                     "release_id": "1.0.0-000000000000",
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
-                  "target_format": 5,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -151,7 +151,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 5,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -211,7 +211,7 @@
                 "current": {
                   "release_id": "1.0.0-000000000000",
                   "version": "1.1.0",
-                  "store_format": 5,
+                  "store_format": 6,
                   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                   "root": null,
                   "migration": null
@@ -219,7 +219,7 @@
                 "previous": {
                   "release_id": "1.0.0-000000000000",
                   "version": "1.0.0",
-                  "store_format": 5,
+                  "store_format": 6,
                   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                   "root": null,
                   "migration": null
@@ -272,7 +272,7 @@
           }
         },
         {
-          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 5}}
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}}
         },
         {
           "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--json"]},
@@ -295,7 +295,7 @@
                     "bus_root": "/example/path"
                   },
                   "store": {
-                    "format": 5,
+                    "format": 6,
                     "generation": 1,
                     "hat": "example-hat",
                     "bus_origin": "https://bus.example.test"
@@ -303,13 +303,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 5,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 5,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -323,7 +323,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 5,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -341,7 +341,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 5,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -409,7 +409,7 @@
                 "current": {
                   "release_id": "1.0.0-000000000000",
                   "version": "1.1.0",
-                  "store_format": 5,
+                  "store_format": 6,
                   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                   "root": "/example/path",
                   "migration": null
@@ -430,7 +430,7 @@
       "cites": ["FR-010"],
       "steps": [
         {
-          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 5}}
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}}
         },
         {
           "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
@@ -456,13 +456,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 5,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 5,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -476,7 +476,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 5,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"

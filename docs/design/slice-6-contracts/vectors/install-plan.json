@@ -41,7 +41,7 @@
           }
         },
         {
-          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 5}}
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}}
         },
         {
           "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--root", "/example/path", "--json"]},
@@ -64,7 +64,7 @@
                     "bus_root": "/example/path"
                   },
                   "store": {
-                    "format": 5,
+                    "format": 6,
                     "generation": 1,
                     "hat": "example-hat",
                     "bus_origin": "https://bus.example.test"
@@ -72,13 +72,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 5,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 5,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -92,7 +92,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 5,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -110,7 +110,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 5,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -194,7 +194,7 @@
       "cites": ["FR-003"],
       "steps": [
         {
-          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 5}}
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}}
         },
         {
           "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
@@ -230,7 +230,7 @@
       "cites": ["FR-003"],
       "steps": [
         {
-          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 5}}
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}}
         },
         {
           "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "--json"]},
@@ -266,7 +266,7 @@
       "cites": ["FR-003"],
       "steps": [
         {
-          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 5}}
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}}
         },
         {
           "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "--json"]},
@@ -302,7 +302,7 @@
       "cites": ["FR-002"],
       "steps": [
         {
-          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.invalid", "store_format": 5}}
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.invalid", "store_format": 6}}
         },
         {
           "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
@@ -338,7 +338,7 @@
       "cites": ["FR-002"],
       "steps": [
         {
-          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 5, "other_platform": true}}
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6, "other_platform": true}}
         },
         {
           "cli": {"actor": "operator", "argv": ["agent-bus", "install", "plan", "--install-root", "/example/path", "--source", "/example/path", "--sha256", "0000000000000000000000000000000000000000000000000000000000000000", "--json"]},
@@ -452,7 +452,7 @@
       "note": "The mode-setting harness step has supported reason os:windows.",
       "steps": [
         {
-          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 5}}
+          "harness": {"action": "release_fixture", "args": {"into": "new", "binary": "primary", "version": "1.1.0", "store_format": 6}}
         },
         {
           "harness": {"action": "make_dir", "args": {"path": "/example/path", "mode": "0770"}},

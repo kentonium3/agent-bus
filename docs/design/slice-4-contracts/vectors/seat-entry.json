@@ -40,7 +40,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP02 owns the candidate check. Expected red until WP02."
+      "note": "Run each named case through the public surface in an isolated fixture. WP02 owns the candidate check. Expected red until WP05."
     },
     {
       "id": "entry-configure",

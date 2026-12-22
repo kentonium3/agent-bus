@@ -30,8 +30,11 @@ var (
 	// Format 5 adds the away state (step5.go): the session's state and four
 	// members, the session_away alert and its embedded event, and the away
 	// commitment pause. A later format widens format5 in the same way.
-	format5        = widen(format4, format5Changes(format4))
-	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5}
+	format5 = widen(format4, format5Changes(format4))
+	// Format 6 (step6.go, D110) adds the attended backend, three seat members, optional
+	// policy repos and the seat grant basis. A later format widens format6 in the same way.
+	format6        = widen(format5, format6Changes(format5))
+	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5, format6}
 )
 
 func familyShape(families []storage.Family, name string) *contract.Shape {
@@ -423,6 +426,50 @@ func format5Changes(source []storage.Family) map[string]*contract.Shape {
 		"manager/commitments": change(commitments, req("pause", change(memberShape(commitments, "pause"), req("source", enum("operator", "away"))))),
 		"messaging/messages":  change(messages, req("alert", event)),
 	}
+}
+
+// format6Changes derives the format-6 shapes from the format-5 ones (D110, C-1).
+// Only membership/seats rows change bytes; the other two only admit new members.
+func format6Changes(source []storage.Family) map[string]*contract.Shape {
+	seats, policies, approvals := familyShape(source, "membership/seats"), familyShape(source, "governance/policies"), familyShape(source, "governance/approvals")
+	nativePath := &contract.Shape{Kind: contract.String, HasMaxLen: true, MaxLen: 4096,
+		Pattern: regexp.MustCompile(`^(/|[A-Za-z]:[\\/]|\\\\[^\\/\r\n\x{2028}\x{2029}]+[\\/])[^\r\n\x{2028}\x{2029}]*$`)}
+	seat := change(seats, req("backend", enum("terminal", "hosted", "attended")), req("workspace", nullable(nativePath)), req("autostart", boolean),
+		req("role_approval", nullable(object(req("by", credential), req("at", timestamp)))),
+		req("operator_profile", nullable(object(req("config_home", nativePath), req("state_home", nativePath)))))
+	// Only a terminal seat autostarts; only an attended seat has a non-POSIX workspace.
+	seat.Check = func(o *contract.Object) *contract.Refusal {
+		backend, _ := o.Get("backend")
+		autostart, _ := o.Get("autostart")
+		workspace, _ := o.Get("workspace")
+		if path, _ := workspace.(string); autostart == true && backend != "terminal" || backend != "attended" && path != "" && path[0] != '/' {
+			return invalid
+		}
+		return nil
+	}
+	export := memberShape(policies, "policy")
+	repoPath := pattern(`^(?:[A-Za-z0-9_-]|\.+[A-Za-z0-9_-])[A-Za-z0-9._-]*(?:/(?:[A-Za-z0-9_-]|\.+[A-Za-z0-9_-])[A-Za-z0-9._-]*)*$`)
+	repos := change(export, opt("repos", &contract.Shape{Kind: contract.Array, Unique: true, Items: object(
+		req("repo", pattern(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$`)), req("agents_md", repoPath), opt("charter", repoPath))}))
+	version := export.Check
+	repos.Check = func(o *contract.Object) *contract.Refusal {
+		if v, _ := o.Get("schema_version"); v == json.Number("1") && o.Has("repos") {
+			return invalid
+		}
+		return version(o)
+	}
+	grant := change(approvals, opt("basis", object(req("seat", slug), req("launch_id", launch), req("approved_at", timestamp))))
+	scoped := approvals.Check
+	// A seat grant is a scoped intent approval by an operator credential.
+	grant.Check = func(o *contract.Object) *contract.Refusal {
+		kind, _ := o.Get("kind")
+		by, _ := o.Get("approved_by")
+		if o.Has("basis") && (kind != "intent" || !o.Has("project") || by == "first_use") {
+			return invalid
+		}
+		return scoped(o)
+	}
+	return map[string]*contract.Shape{"membership/seats": seat, "governance/policies": change(policies, req("policy", repos)), "governance/approvals": grant}
 }
 
 // commitmentFamilies freezes the three additive manager families of
