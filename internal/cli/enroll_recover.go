@@ -74,22 +74,20 @@ func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string) 
 		}
 		return c.local.settle(newest.Ref, false, false)
 	})
-	// Another caller settled the attempt while this one waited for its lock, so
-	// nothing was sent for it: use the session that caller saved, or look again.
-	_, gone := c.local.readAttempt(newest.Ref)
-	waited := err != nil && errors.Is(gone, os.ErrNotExist)
-	if err != nil && !waited {
+	if err != nil {
+		// Another caller settled the attempt while this one waited for its lock, so
+		// nothing was sent for it. An error from this caller's own step is its own.
+		if _, gone := c.local.readAttempt(newest.Ref); !conclusive && errors.Is(gone, os.ErrNotExist) {
+			err = &contract.Refusal{Code: contract.CodeBusy, Command: rerun, RetryAfter: 1}
+		}
 		return contract.Result{}, true, err
 	}
-	if waited || reply.Code == contract.CodeOK {
+	if reply.Code == contract.CodeOK {
 		state, err := c.local.ReadConversation(conversation)
 		if err != nil {
 			return contract.Result{}, true, err
 		}
 		if state.Session == "" {
-			if waited {
-				return c.enrollRecover(ctx, conversation, rerun)
-			}
 			return contract.Result{}, true, contract.Refuse(contract.CodeResponseInvalid)
 		}
 		result, err := c.enrollSession(ctx, conversation, state.Session, 0)

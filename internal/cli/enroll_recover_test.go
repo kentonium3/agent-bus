@@ -14,8 +14,12 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
+
+// failAttemptSync makes the next attempt-directory flushes fail, where the platform has one.
+var failAttemptSync func(*testing.T)
 
 // Risk: enrolment replays an earlier session's uncertain acknowledgement and
 // settles the refusal, which deletes the operator's only record of it (D111).
@@ -276,13 +280,20 @@ func TestEnrollRecoverKeepsEarlierSessionAttempt(t *testing.T) {
 // request or in a gap where another process replays the same record.
 func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 	const rerun = "agent-bus enroll advance --conversation " + wpConversation
+	// A test that expects the run to go on to its pinned join read counts those reads here.
+	var joins *int
 	// start loses one first-join acknowledgement; reply answers each replay.
 	start := func(t *testing.T, reply func() (int, []byte)) (tlsFixture, attemptRecord, *int) {
 		t.Helper()
 		acks := 0
+		joins = nil
 		f := wpFake(t, func(r *http.Request) (int, []byte) {
 			if r.URL.Path == "/v1/wake/status" && r.Method == http.MethodGet {
 				return 200, wpOK("wake.status", map[string]any{"sessions": []any{}})
+			}
+			if r.URL.Path == "/v1/session/join" && joins != nil {
+				*joins++
+				return 200, wpOK("session.join", wpJoinResult("awaiting_approval", &JoinScope{Project: "project", Role: "worker"}, nil, nil))
 			}
 			if r.URL.Path != "/v1/governance/acknowledge" {
 				t.Error("enrolment recovery sent another operation")
@@ -313,7 +324,9 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 	}
 	bearerKept := func(t *testing.T, f tlsFixture) {
 		t.Helper()
-		if st, err := f.local.loadBearers(); err != nil || st.pending("waiting123") == nil {
+		// A later pinned read journals the candidate under its own attempt, so match the bearer.
+		st, err := f.local.loadBearers()
+		if err != nil || !slices.ContainsFunc(st.Pending, func(p pendingEntry) bool { return p.Bearer == strings.Repeat("C", 43) }) {
 			t.Fatalf("enrolment recovery dropped the pending bearer: %v", err)
 		}
 	}
@@ -461,6 +474,34 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		}
 	})
 
+	// Risk: this caller's own delete fails after the unlink. The record is gone, and the error is
+	// mistaken for another caller's settlement and dropped.
+	t.Run("own_settle_error_is_returned", func(t *testing.T) {
+		if failAttemptSync == nil {
+			t.Skip("no directory flush to fail on this platform")
+		}
+		f, a, acks := start(t, func() (int, []byte) {
+			return 409, wpRefused("governance.acknowledge", contract.CodeStateConflict)
+		})
+		failAttemptSync(t)
+		_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+		refusal, ok := errors.AsType[*contract.Refusal](err)
+		if _, missing := f.local.readAttempt(a.Ref); !os.IsNotExist(missing) || *acks != 2 {
+			t.Fatalf("the failed delete did not unlink the record after one replay (%d acknowledgements): %v", *acks, missing)
+		}
+		if !handled || !ok || refusal.Code != contract.CodeUnsafeLocation {
+			t.Fatalf("the caller's own settle error was not returned: handled=%t: %v", handled, err)
+		}
+	})
+
+	pkg, findings := load.Load(filepath.Join("..", "..", "docs", "design", "slice-1-contracts"))
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	output, err := load.NewCompiler(pkg).Compile("urn:agent-bus:contract:cli.enroll.advance.response:1")
+	if err != nil {
+		t.Fatal(err)
+	}
 	// Risk: two callers choose the same attempt. The first settles it and unlocks; the second
 	// then gets the lock, finds no record and ends with usage_invalid and the help command.
 	for _, tc := range []struct {
@@ -476,13 +517,12 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			type outcome struct {
-				result  contract.Result
 				handled bool
 				err     error
 			}
 			recover := func(f tlsFixture) outcome {
-				result, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
-				return outcome{result, handled, err}
+				_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+				return outcome{handled, err}
 			}
 			var f tlsFixture
 			chosen, waiter, started := make(chan struct{}), make(chan outcome, 1), false
@@ -510,19 +550,45 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 				return tc.reply()
 			})
 			holder := recover(f)
-			second := <-waiter
-			if _, missing := f.local.readAttempt(a.Ref); !os.IsNotExist(missing) || *acks != 2 {
-				t.Fatalf("holder did not settle the attempt, or the waiter sent a request (%d acknowledgements): %v", *acks, missing)
+			var second outcome
+			select {
+			case second = <-waiter:
+			case <-time.After(10 * time.Second):
+				t.Fatalf("no waiter finished: the holder returned handled=%t (%v) after %d acknowledgements", holder.handled, holder.err, *acks)
 			}
-			if second.err != nil || second.handled != holder.handled || holder.err != nil {
-				t.Fatalf("waiter ended handled=%t: %v; holder handled=%t: %v", second.handled, second.err, holder.handled, holder.err)
+			if _, missing := f.local.readAttempt(a.Ref); holder.err != nil || !os.IsNotExist(missing) || *acks != 2 {
+				t.Fatalf("holder did not settle the attempt, or the waiter sent a request (%d acknowledgements): %v: %v", *acks, missing, holder.err)
 			}
-			if data, ok := second.result.Data.(enrollData); holder.handled && (!ok || data.Session == nil || *data.Session != wpSession) {
-				t.Fatalf("waiter did not continue with the saved session: %+v", second.result)
+			refusal, ok := errors.AsType[*contract.Refusal](second.err)
+			if !second.handled || !ok || refusal.Code != contract.CodeBusy || refusal.Command != rerun {
+				t.Fatalf("waiter did not stop with busy and the rerun command: handled=%t: %v", second.handled, second.err)
 			}
-			if !holder.handled {
-				bearerKept(t, f)
+			var envelope any
+			if err := json.Unmarshal(contract.RefusalEnvelope("enroll.advance", refusal), &envelope); err != nil {
+				t.Fatal(err)
 			}
+			if err := output.Validate(envelope); err != nil {
+				t.Fatalf("the waiter's busy refusal is not valid enroll advance output: %v", err)
+			}
+
+			// The rerun the waiter was told to make.
+			read := 0
+			joins = &read
+			result, err := NewClient(f.local, nil).EnrollAdvance(t.Context(), map[string]string{"conversation": wpConversation}, nil)
+			data, _ := result.Data.(enrollData)
+			if err != nil || result.Code != contract.CodeOK || *acks != 2 {
+				t.Fatalf("rerun did not continue (%d acknowledgements): %v", *acks, err)
+			}
+			if holder.handled {
+				if data.Session == nil || *data.Session != wpSession || read != 0 {
+					t.Fatalf("rerun did not use the saved session: %+v, %d join reads", data, read)
+				}
+				return
+			}
+			if data.Boundary != "approval" || data.Session != nil || read != 1 {
+				t.Fatalf("rerun did not go on to its pinned read: %+v, %d join reads", data, read)
+			}
+			bearerKept(t, f)
 		})
 	}
 }
