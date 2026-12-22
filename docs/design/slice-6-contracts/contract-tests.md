@@ -140,3 +140,11 @@ mutations only in the service CI allocation.
 - `run_until_marker` with `phase: "binary_probe"` interrupts the real installer
   at its post-stop probe. The runner waits for both processes before querying
   status.
+
+## Seat entry point (D110)
+
+| Vector | What the test asserts | Behaviour owner |
+|---|---|---|
+| `entry-autostart-unit` | Render a one-shot unit for the client profile. | WP08 |
+| `entry-autostart-run` | Reconcile every state from observable evidence. | WP08 |
+| `entry-autostart-refusals` | Report the missing operator profile and a timed-out endpoint. | WP08 |

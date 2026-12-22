@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.seat.list.response:1",
+  "title": "seat.list result, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "seat.list"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "usage_invalid",
+            "credential_missing",
+            "forbidden",
+            "bus_unreachable",
+            "busy"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "seats": {
+                "type": "array",
+                "items": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view",
+                  "required": [
+                    "autostart",
+                    "role_approval",
+                    "operator_profile",
+                    "conversation_ref",
+                    "phase",
+                    "session_state",
+                    "questions",
+                    "reach"
+                  ],
+                  "if": {
+                    "properties": {
+                      "backend": {
+                        "const": "attended"
+                      },
+                      "reservation": {
+                        "type": "object",
+                        "required": [
+                          "process"
+                        ],
+                        "properties": {
+                          "process": {
+                            "const": "alive"
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "backend",
+                      "reservation"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "reach": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/seat_view/properties/reach/oneOf/2"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "seats"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "credential_missing"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "profile"
+            ]
+          },
+          "next_step": {
+            "type": "object",
+            "required": [
+              "command"
+            ],
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -105,6 +105,9 @@
         ],
         "additionalProperties": false
       }
+    },
+    "repos": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/repos"
     }
   },
   "required": [

@@ -76,7 +76,9 @@
                   "acknowledgement",
                   "restart",
                   "channel",
-                  "ready"
+                  "ready",
+                  "hand_polling",
+                  "awaiting_prompt"
                 ]
               },
               "actor": {
@@ -219,7 +221,30 @@
               "waited_seconds",
               "next_command"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "boundary": {
+                  "enum": [
+                    "hand_polling",
+                    "awaiting_prompt"
+                  ]
+                }
+              },
+              "required": [
+                "boundary"
+              ]
+            },
+            "then": {
+              "properties": {
+                "next_command": {
+                  "type": "null"
+                },
+                "choices": {
+                  "maxItems": 0
+                }
+              }
+            }
           }
         }
       },

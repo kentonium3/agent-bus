@@ -13,6 +13,31 @@ import (
 
 // D63, D69–D71, D74 and D79 pin the Slice 4 vectors to their exact suites.
 var sliceFourVectors = map[string]string{
+	"seat-entry.json": `
+		entry-format-six
+		entry-configure
+		entry-role-grant
+		entry-attended
+		entry-process
+		entry-mode
+		entry-pins
+		entry-provision
+		entry-profile
+		entry-policy-repos
+		entry-questions
+		entry-credential
+		entry-list
+		entry-unready
+		entry-consent
+		entry-restart
+		entry-repo-unknown
+		entry-foreign-directory
+		entry-live-adoption
+		entry-attended-preflight
+		entry-question-access
+		entry-question-busy
+		entry-seated-mismatch
+		entry-terminal-required`,
 	"hosted.json": `
 		hc-seat-configure-reopen hc-switch-disabled hc-switch-refused hc-switch-unsafe hc-status-reopen hc-hosted-preflight
 		hc-hosted-transport-pairing hc-hosted-pairing-restore hc-launch-lost-reply hc-launch-lookup-reopen hc-hosted-create-closed-control
@@ -40,7 +65,28 @@ var sliceFourVectors = map[string]string{
 	"store.json":      "st-c2 st-i",
 }
 
-var parkedSliceFourVectors []string
+var parkedSliceFourVectors = strings.Fields(`
+	entry-format-six
+	entry-configure
+	entry-role-grant
+	entry-attended
+	entry-process
+	entry-mode
+	entry-pins
+	entry-provision
+	entry-profile
+	entry-policy-repos
+	entry-questions
+	entry-credential
+	entry-list
+	entry-unready
+	entry-consent
+	entry-restart
+	entry-attended-preflight
+	entry-question-access
+	entry-question-busy
+	entry-terminal-required
+`)
 
 type vectorLocation struct {
 	path string
