@@ -276,7 +276,8 @@
         "- 2026-12-22T08:25:28Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2845854 – Implemented 67eefd12 (39 paths). Slice 1: 366 passed / 32 marked (was 347/51); no row names WP08. Lead rulings in: refusal_data if/then in envelope.schema.json (fresh_conversation requires not_member + session_retired) mirrored in wake/tools.go and tool-schema-bundles.json, negative test TestFreshConversationOnlyOnSessionRetired; D109 windows wording 'a constant ..., which agent-bus#296 makes an admin setting' (also surfaces.md, state-machines.md). Orchestrator rulings: attach-restart-expired expects incarnation 1; msg-delivery-nonparty-evidence jumps 72 h so the holder is gone; join-resume-after-removal is a product gap per WP02 A3, so membership/remove.go gives three removal effects for a rule-retired session (revocation keeps one); cli-replay-not-ok relay count 1 (WP09 marker kept). Out-of-map: membership sessions.go, api.go, remove.go(+test), identity/credentials.go BaseRevoked, wake tools.go and bundles, envelope/common schemas, slice-1 surfaces.md, state-machines.md, freeze.md, vectors cli-attach/messaging/cli.json, gate pins (freeze-rows, frozen-superseded-d109, slice4b), other owners' tests (api renew/wake_self_lease, membership sessions/helpers, install restore). Caps: membership 6048, cli 8132. MCP tools/list +5,720 bytes (961,818 of 1 MiB in this lane).",
         "Ready: 67eefd12",
         "- 2026-12-22T08:33:01Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2845854 – Out-of-map paths in 67eefd12, with reasons (supplement): docs/design/slice-1-contracts/contract-tests.md and slice-4a-contracts/contract-tests.md carry the WP08 marker removals (16 removed, 10 narrowed to WP09 or other WPs) and the four ruled row-text changes.",
-        "Round 1: Codex gpt-6.2-astra (high) REJECT (1 blocker: seated launch path rotates beside another role's away holder; 5 should-fix; 1 note); reviewer-renata on Claude Opus 5.5 APPROVE (1 should-fix, 6 notes). Orchestrator takes the blocker and the should-fixes and sets the holder rule."
+        "Round 1: Codex gpt-6.2-astra (high) REJECT (1 blocker: seated launch path rotates beside another role's away holder; 5 should-fix; 1 note); reviewer-renata on Claude Opus 5.5 APPROVE (1 should-fix, 6 notes). Orchestrator takes the blocker and the should-fixes and sets the holder rule.",
+        "- 2026-12-22T09:43:47Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1839833 – Round 2 (b37fa998): one holder rule conversationHeld (resume.go:90) used by resumeDecision, fresh join and conversationFree; boundJoinBody runs the decision before the launch dispatch, covering the seated path with seat_join.go/seat_start.go untouched; occupiedSlotsAt by effective state (choices.go); enroll returns the original fresh_conversation refusal; stale-join fallback restores the workspace and journals the body; contract prose (surfaces.md :814 holder rule, :937, cli.json:1150, contract-tests.md:315, state-machines.md:113); validate_test isolates the code check; join.go:601 comment plus re-put assertion; remove and RetireAgentSessions advance first (WP07 blocker 1). Out-of-map: choices.go, presence.go, surfaces.md, state-machines.md, freeze.md D109, cli.json, contract-tests.md, freeze-rows and frozen-superseded pins, buildgate caps (membership 6049, cli 8158). Away departure gives no HoldReturn, as WP04's approved test expects."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -290,11 +291,11 @@
       "shell_pid": 1839833,
       "shell_pid_created_at": "1797928379.62",
       "subtasks": {
-        "T033": "planned",
-        "T034": "planned",
-        "T035": "planned",
-        "T036": "planned",
-        "T037": "planned"
+        "T033": "done",
+        "T034": "done",
+        "T035": "done",
+        "T036": "done",
+        "T037": "done"
       }
     },
     "WP09": {
