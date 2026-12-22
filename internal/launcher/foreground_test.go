@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"runtime"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -38,6 +39,22 @@ func TestProviderIdentityMismatch(t *testing.T) {
 	check("denied probe", Unknown)
 	identity.Start = ""
 	check("journal without an identity", Unknown)
+}
+
+// Risk guarded (round 5, F4): "another boot proves absence" is contracted on
+// every system the seat vectors run on. An id taken from the wall clock drifts
+// and can prove nothing, so Linux and macOS must each name the boot exactly:
+// the same value on every read, and never a clock reading.
+func TestBootIdentityIsExact(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("this system has no exact boot id; the start stamp or the terminal decides")
+	}
+	first, err := systemBootID()
+	second, _ := systemBootID()
+	_, clock := strconv.ParseInt(first, 10, 64)
+	if err != nil || first == "" || first != second || clock == nil || !bootIDExact || !Rebooted("another-boot") || Rebooted(first) {
+		t.Fatalf("boot id %q then %q (%v), exact %v, another boot proves a reboot %v", first, second, err, bootIDExact, Rebooted("another-boot"))
+	}
 }
 
 // Risk guarded: the provider must run on the caller's own handles and stay

@@ -30,7 +30,7 @@ func IdentifyProcess(pid int) (ProcessIdentity, error) {
 }
 
 // Rebooted reports proof of another boot. An id derived from the wall clock
-// (macOS, Windows) drifts, so there the start stamp or the terminal decides.
+// (Windows) drifts, so there the start stamp or the terminal decides.
 func Rebooted(recorded string) bool {
 	boot := BootID()
 	return bootIDExact && recorded != "" && boot != "" && recorded != boot

@@ -56,10 +56,24 @@ type seatView struct {
 	Launch                                       *seatLaunch `json:"reservation"`
 	Bound                                        string      `json:"bound_session"`
 	// The start decision reads these. A server before format 6 sends none of them.
-	Session      string          `json:"session_state"`
+	Session      sessionState    `json:"session_state"`
 	Conversation string          `json:"conversation_ref"`
 	Reach        json.RawMessage `json:"reach"`
 }
+
+// sessionState is the seat view's session_state. Format 6 sends null for a
+// conversation that never joined. An older server sends nothing, which leaves
+// the history unknown (the empty value) and must not read as never joined.
+type sessionState string
+
+const neverJoined sessionState = "never_joined"
+
+func (s *sessionState) UnmarshalJSON(raw []byte) error {
+	*s = neverJoined // A null leaves this in place; a state replaces it.
+	return json.Unmarshal(raw, (*string)(s))
+}
+
+func (s sessionState) joined() bool { return s != "" && s != neverJoined }
 
 type seatData struct {
 	Seat   seatView

@@ -52,6 +52,20 @@ func (p launchTarget) MarshalJSON() ([]byte, error) {
 
 func (p *launchTarget) attended() bool { return p != nil && p.Backend == "attended" }
 
+// The journal schema closes these two shapes: nothing between them is a target.
+var terminalTargetShape = object(contract.RequiredMember("account", str), contract.RequiredMember("switch_program", str), contract.RequiredMember("endpoint", hostedID))
+var attendedTargetShape = object(contract.RequiredMember("backend", &contract.Shape{Kind: contract.String, Enum: []string{"attended"}}))
+
+func closedTarget(raw []byte) bool {
+	var journal struct{ Target json.RawMessage }
+	if _ = json.Unmarshal(raw, &journal); journal.Target == nil {
+		return true // A journal from before targets were recorded.
+	}
+	_, terminal := contract.Decode(journal.Target, terminalTargetShape)
+	_, attended := contract.Decode(journal.Target, attendedTargetShape)
+	return terminal == nil || attended == nil
+}
+
 func (p *launchTarget) matches(child launcher.Child) bool {
 	return p.attended() || p != nil && p.Endpoint != "" && p.Account == child.Account && p.SwitchProgram == child.SwitchProgram
 }
@@ -107,8 +121,7 @@ func readDispatchJournal(path, id string) (launchJournal, error) {
 		return journal, err
 	}
 	if bad := contract.Refuse(contract.CodeRecordCorrupt); decodeMachine(raw, launchJournalShape, &journal, bad) != nil || journal.ID != id || journal.Epoch < 0 ||
-		journal.Hosted != nil && (journal.Target != nil || journal.End != nil) ||
-		journal.Target != nil && !journal.Target.attended() && (journal.Target.Backend != "" || journal.Target.Endpoint == "") {
+		journal.Hosted != nil && (journal.Target != nil || journal.End != nil) || !closedTarget(raw) {
 		return launchJournal{}, bad
 	}
 	if journal.End != nil {

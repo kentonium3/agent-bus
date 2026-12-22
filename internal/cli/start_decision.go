@@ -51,7 +51,14 @@ func decideStart(view seatView, dispatch string, process launcher.Observation) s
 		// Unknown evidence never releases a launch.
 		return startDecision{startLeave, "evidence_unknown"}
 	case view.Session == "":
+		// No session history: a joined conversation cannot be told from a new
+		// one, so no mode is chosen (planStart refuses an implicit start).
+		return startDecision{startLeave, "evidence_unknown"}
+	case view.Session == neverJoined:
 		return startDecision{startNew, "never_joined"}
+	case view.State == "vacant" && (view.Session == "idle" || view.Session == "working"):
+		// A live adopted session: its provider still runs outside this seat.
+		return startDecision{startLeave, "process_alive"}
 	}
 	return startDecision{startResume, "session_resumable"}
 }
@@ -101,6 +108,7 @@ func (c *Client) startEvidence(ctx context.Context, child launcher.Child, view s
 func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.Child, bus ProvisioningTuple) (*seatView, Reply, error) {
 	seat := w.Options["seat"]
 	plain := "agent-bus start --seat " + seat
+	released := false // This command's own pinned stop released the launch.
 	for range 2 {
 		status, view, err := seatStatus(ctx, c, w.Request.Root, seat)
 		if err != nil || status.Code != contract.CodeOK {
@@ -118,11 +126,19 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 				return nil, Reply{}, err
 			}
 		}
-		if err := pinMismatch(w, view); err != nil {
+		if released && w.Options["launch"] != "" {
+			// This command's own stop released the pinned launch. The restart
+			// goes on only onto the seat it left vacant, with no stale pin.
+			if view.Launch != nil || strconv.Itoa(view.Epoch) != w.Options["epoch"] {
+				return nil, Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus seat status --seat " + seat)
+			}
+			delete(w.Options, "launch")
+			delete(w.Options, "epoch")
+		} else if err := pinMismatch(w, view); err != nil {
 			return nil, Reply{}, err
 		}
 		decision := startDecision{startNew, ""}
-		if view.Session != "" {
+		if view.Session.joined() {
 			decision.Action = startResume
 		}
 		// Hosted launches keep their own evidence path. An explicit mode on a
@@ -134,11 +150,14 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 		}
 		// An explicit mode is checked against the decision, never instead of it.
 		// A joined conversation refuses --new whatever the launch evidence says.
-		if w.Options["new"] != "" && view.Session != "" {
+		if w.Options["new"] != "" && view.Session.joined() {
 			return nil, Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand(plain)
 		}
 		switch decision.Reason {
 		case "process_alive":
+			if view.State == "vacant" { // Live adoption: close that provider first.
+				return nil, Reply{}, contract.Refuse(contract.CodeSessionLive).WithCommand(plain)
+			}
 			return nil, alreadyRunning(view), nil
 		case "completed_dispatch_absent":
 			stop := writeCommand{Request: Request{Operation: "session.stop", Root: w.Request.Root}, Stderr: w.Stderr,
@@ -146,9 +165,10 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			if reply, err := c.seatWrite(ctx, stop); err != nil || reply.Code != contract.CodeOK {
 				return nil, seatReplyFor(reply, "seat.start"), err
 			}
+			released = true
 			continue // Reread the released seat and apply the table again.
 		case "evidence_unknown":
-			if view.Backend == "attended" {
+			if view.Backend == "attended" && view.Launch != nil {
 				fmt.Fprintf(w.Stderr, "agent-bus: look at the terminal running %q on %s. If that terminal is gone, run the command below.\n", plain, view.Machine)
 				return nil, Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).
 					WithCommand(fmt.Sprintf("agent-bus session stop --seat %s --launch %s --epoch %d", seat, view.Launch.ID, view.Epoch))
@@ -157,10 +177,14 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 		if explicit {
 			return &view, Reply{}, nil
 		}
+		// Hosted starts keep their mode default until their callers pass one.
+		if view.Session == "" && !view.hosted() {
+			return nil, Reply{}, historyUnknown(seat)
+		}
 		// A held seat or unknown detached evidence keeps the server's own answer.
 		if decision.Action != startNew && decision.Action != startResume {
 			decision.Action = startNew
-			if view.Session != "" {
+			if view.Session.joined() {
 				decision.Action = startResume
 			}
 		}
@@ -168,6 +192,17 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 		return &view, Reply{}, nil
 	}
 	return nil, Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).WithCommand("agent-bus seat status --seat " + seat)
+}
+
+// historyUnknown is the one refusal for an implicit start on a seat whose view
+// carries no session history (lead ruling, 2026-12-22). A server before format
+// 6 omits it, so a released, previously joined seat looks like a new one, and
+// starting it new would replace its conversation. The operator chooses the
+// mode instead. Once seat.status serves session_state this is never reached.
+func historyUnknown(seat string) error {
+	resume, fresh := "agent-bus start --seat "+seat+" --resume", "agent-bus start --seat "+seat+" --new"
+	return startChoices(seat, choice("Resume the seat's conversation (this bus does not say whether it has joined before)", resume),
+		seatChoice{2, "Start new, only if the seat has never joined", &fresh, "operator"}, seatChoice{3, "Wait", nil, "agent"})
 }
 
 // attendedMachine refuses an attended start anywhere but the seat's machine:
@@ -221,7 +256,7 @@ func (c *Client) freshStart(ctx context.Context, w writeCommand) (Reply, error) 
 // resume (A-6), as the start reply relays it from the session join.
 func sessionRetired(reply Reply) bool {
 	var data struct{ Reason string }
-	return reply.Code == contract.CodeNotMember || json.Unmarshal(reply.Data, &data) == nil && data.Reason == "session_retired"
+	return reply.Code == contract.CodeNotMember && json.Unmarshal(reply.Data, &data) == nil && data.Reason == "session_retired"
 }
 
 // resumeStartsFresh is the one decision point for replacing a conversation
