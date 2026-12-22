@@ -1,6 +1,6 @@
 {
   "mission_slug": "keep-join-recovery-01MAEFH1",
-  "mission_number": "",
+  "mission_number": "30",
   "mission_type": "software-dev",
   "overall_verdict": "pass",
   "criteria": [
@@ -138,13 +138,11 @@
       "criterion_id": "FR-014",
       "description": "An attach that waits on a kept record picks up the session, and stops when the join is over",
       "proof_type": "automated_test",
-      "evidence": "First half: TestKeptRecordIsWhatAttachWaitsOn, green on Linux at 674ad255",
-      "pass_fail": "deferred",
+      "evidence": "TestAttachWaitsOnARecordThatARefusalKept (fails when a refused replay deletes the record), TestAttachWaitStatus, TestKeptRecordIsWhatAttachWaitsOn. Green on Linux at 5fea2ffd, go test ./... ; macOS and Windows follow in the PR's CI.",
+      "pass_fail": "pass",
       "verified_by": "claude:claude-opus-5-6:orchestrator",
-      "verified_at": "2026-12-22T16:34:03.488543+00:00",
-      "notes": "TODO: replace with a real acceptance criterion",
-      "deferral_reason": "The test with a waiting attach needs the fixture of agent-bus#260, which reaches this branch with the one merge of main after consolidate",
-      "deferral_follow_up": "m-ij161lrf768wlrzw4nc8upil2b"
+      "verified_at": "2026-12-22T16:45:03.189019+00:00",
+      "notes": "TODO: replace with a real acceptance criterion"
     },
     {
       "criterion_id": "FR-015",
