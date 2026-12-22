@@ -173,7 +173,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Implemented by claude-fable-5-2 at 9b3ed185; tests only. Orchestrator rerun in progress.",
-        "Round 1 fixes by claude-fable-5-2 at 9126f428; tests only. Orchestrator rerun in progress."
+        "Round 1 fixes by claude-fable-5-2 at 9126f428; tests only. Orchestrator rerun in progress.",
+        "Last test-only fix by claude-fable-5-2 at 41dc8fad (lead ruling m-fbexej3c3qd5i8sdgn9k2754g8)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
