@@ -1848,7 +1848,8 @@ There is one alert per rule, delivery and episode. An episode ends when
 the delivery leaves the condition. For `inactive` and `assignee_gone`, the
 persisted positive `episode_seq` starts at 1 on assign or migration and is
 never reset. Begin, defer, related progress from the assignee and assignee
-return each increment it. Existing rules keep their episode values:
+return each increment it, and so does a lapse to `away` that ends an active
+`inactive` stall on the holder's leased claim. Existing rules keep their episode values:
 `not_begun = claim_epoch + 1`, `delivery_stalled = claim_epoch`.
 Retained alerts publish only while their rule-specific episode remains open:
 not-begun requires pending and a current assignee; delivery-stalled requires

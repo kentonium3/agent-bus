@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -70,6 +71,29 @@ func TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt(t *testing.T) {
 	for _, phrase := range []string{"answer only the newest such prompt", "Skip older prompts", "check wake status", "answer the newest prompt once more", "stop and tell the operator"} {
 		if !strings.Contains(string(doc), phrase) {
 			t.Errorf("claude.md lacks %q", phrase)
+		}
+	}
+}
+
+// Risk guarded: the skill text states a rule the bus decides, such as the
+// away hold (72 hours) or the resume window (7 days), so an agent acts on its
+// own copy of the rule instead of the command the bus returns (C-004, NFR-001;
+// seat-lifecycle-resume D-6).
+func TestAgentInstructionsNameNoAwayRule(t *testing.T) {
+	rule := regexp.MustCompile(`(?i)\b\d+\s*-?\s*(h|hrs?|hours?|d|days?)\b|\b(seventy-two|seven)\s+(hours?|days?)\b|AwayHold|ResumeWindow|away[ _]hold|resume[ _]window|held_until|retire_deadline|returned_at`)
+	paths, err := filepath.Glob("../install/skills/agent-bus/*.md")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no skill sources: %v", err)
+	}
+	for _, path := range paths {
+		doc, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(string(doc), "\n") {
+			if match := rule.FindString(line); match != "" {
+				t.Errorf("%s:%d names a rule the bus decides (%q); point to the returned command instead", path, i+1, match)
+			}
 		}
 	}
 }

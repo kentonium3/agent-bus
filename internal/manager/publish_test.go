@@ -417,3 +417,45 @@ func TestAwayLeadOpensOneAbsenceAndGetsItsOwnNote(t *testing.T) {
 		t.Fatalf("absence after the second lapse = %+v", a)
 	}
 }
+
+// Risk (WP10, lead ruling m-z1s48k0yb0k63ukot9cqxvm62g): retained away notes
+// reach the arriving lead in random session-id order, so the lead's inbox and
+// the vectors that read it change from run to run. They are published by the
+// time each session went away, then by session id.
+func TestRetainedAwayNotesPublishBySinceThenSession(t *testing.T) {
+	var published []string
+	publisher := workPublisher{&fakePublisher{
+		DeliveryStateFunc: func(_ *storage.Tx, id string) (core.DeliveryState, error) {
+			return core.DeliveryState{}, fmt.Errorf("delivery state read for %s", id)
+		},
+		PublishAlertFunc: func(_ *storage.Tx, _, _ string, event core.AlertEvent, _ time.Time) (string, error) {
+			published = append(published, event.Session)
+			return message, nil
+		},
+	}}
+	store, service := managerStore(t, publisher, &fakeLeads{LiveLeadAtFunc: func(*storage.Tx, string, time.Time) (string, bool, error) {
+		return "", false, nil
+	}})
+	// Session ids run opposite to the lapse times, so key order is the reverse
+	// of the wanted order; the last two lapse at the same instant.
+	const n = 8
+	var want []string
+	for i := range n {
+		id := fmt.Sprintf("s-%026d", n-i)
+		since := testTime.Add(time.Duration(min(i, n-2)) * time.Minute)
+		view := awayView("example", "worker")
+		view.ID = id
+		openAwayNote(t, store, service, view, 1, since)
+		want = append(want, id)
+	}
+	want[n-2], want[n-1] = want[n-1], want[n-2] // equal times: the lower session id first
+	if err := store.Update(func(tx *storage.Tx) error {
+		tx.SetNow(testTime.Add(2 * time.Hour))
+		return service.LeadArrived(tx, "example", "successor", tx.Now())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(published, want) {
+		t.Fatalf("published order %v, want %v", published, want)
+	}
+}

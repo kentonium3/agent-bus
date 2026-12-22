@@ -3,6 +3,8 @@ package manager
 import (
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -120,6 +122,15 @@ func (s *Service) publishOpen(tx *storage.Tx, at time.Time, recipient func(proje
 	if err != nil {
 		return err
 	}
+	// Away notes go out by away time, then session id, not in random id order
+	// (WP10, lead ruling m-z1s48k0yb0k63ukot9cqxvm62g); other alerts keep scan order.
+	rank := func(record alertRecord) string {
+		if record.Away == nil {
+			return ""
+		}
+		return record.Away.Since + "/" + record.Subject // Since has a fixed width
+	}
+	slices.SortStableFunc(undelivered, func(a, b alertRecord) int { return strings.Compare(rank(a), rank(b)) })
 	for _, record := range undelivered {
 		// An away note carries its own subject and stays open until it is
 		// published, even after the session has returned (D109).

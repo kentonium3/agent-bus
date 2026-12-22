@@ -19061,7 +19061,125 @@
                       "message": "The operation completed.",
                       "data": {
                         "cursor": 0,
-                        "items": [],
+                        "items": [
+                          {
+                            "delivery": {
+                              "id": "d-example0000000000000000060",
+                              "consumption": "pending",
+                              "handover": "not_handed"
+                            },
+                            "message": {
+                              "id": "m-example0000000000000000061",
+                              "sequence": 1,
+                              "conversation": "example-project",
+                              "kind": "alert",
+                              "sender": {
+                                "kind": "system",
+                                "component": "manager"
+                              },
+                              "to": [
+                                "s-example0000000000000000096"
+                              ],
+                              "subject": "Session away",
+                              "body": "Example alert body.",
+                              "reply_to": null,
+                              "outcome": null,
+                              "work_ref": null,
+                              "alert": {
+                                "rule": "session_away",
+                                "request": null,
+                                "episode": 1,
+                                "session": "s-example0000000000000000020",
+                                "away": {
+                                  "project": "example-project",
+                                  "role": "lead",
+                                  "seat": null,
+                                  "since": "2000-01-01T00:00:00.000Z",
+                                  "held_until": "2000-01-01T00:00:00.000Z"
+                                }
+                              },
+                              "created_at": "2000-01-01T00:00:00.000Z"
+                            }
+                          },
+                          {
+                            "delivery": {
+                              "id": "d-example0000000000000000062",
+                              "consumption": "pending",
+                              "handover": "not_handed"
+                            },
+                            "message": {
+                              "id": "m-example0000000000000000063",
+                              "sequence": 2,
+                              "conversation": "example-project",
+                              "kind": "alert",
+                              "sender": {
+                                "kind": "system",
+                                "component": "manager"
+                              },
+                              "to": [
+                                "s-example0000000000000000096"
+                              ],
+                              "subject": "Session away",
+                              "body": "Example alert body.",
+                              "reply_to": null,
+                              "outcome": null,
+                              "work_ref": null,
+                              "alert": {
+                                "rule": "session_away",
+                                "request": null,
+                                "episode": 1,
+                                "session": "s-example0000000000000000026",
+                                "away": {
+                                  "project": "example-project",
+                                  "role": "reviewer",
+                                  "seat": null,
+                                  "since": "2000-01-01T00:00:00.000Z",
+                                  "held_until": "2000-01-01T00:00:00.000Z"
+                                }
+                              },
+                              "created_at": "2000-01-01T00:00:00.000Z"
+                            }
+                          },
+                          {
+                            "delivery": {
+                              "id": "d-example0000000000000000064",
+                              "consumption": "pending",
+                              "handover": "not_handed"
+                            },
+                            "message": {
+                              "id": "m-example0000000000000000065",
+                              "sequence": 3,
+                              "conversation": "example-project",
+                              "kind": "alert",
+                              "sender": {
+                                "kind": "system",
+                                "component": "manager"
+                              },
+                              "to": [
+                                "s-example0000000000000000096"
+                              ],
+                              "subject": "Session away",
+                              "body": "Example alert body.",
+                              "reply_to": null,
+                              "outcome": null,
+                              "work_ref": null,
+                              "alert": {
+                                "rule": "session_away",
+                                "request": null,
+                                "episode": 1,
+                                "session": "s-example0000000000000000023",
+                                "away": {
+                                  "project": "example-project",
+                                  "role": "worker",
+                                  "seat": null,
+                                  "since": "2000-01-01T00:00:00.000Z",
+                                  "held_until": "2000-01-01T00:00:00.000Z"
+                                }
+                              },
+                              "created_at": "2000-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ],
                         "more": false
                       },
                       "next_step": null,
@@ -19074,10 +19192,38 @@
                       }
                     },
                     "vars": {
-                      "/scope/session": "lead.session2"
+                      "/scope/session": "lead.session2",
+                      "/data/items/0/message/to/0": "lead.session2",
+                      "/data/items/0/message/alert/session": "lead.session",
+                      "/data/items/1/message/to/0": "lead.session2",
+                      "/data/items/1/message/alert/session": "reviewer.session",
+                      "/data/items/1/message/created_at": "away.published",
+                      "/data/items/2/message/to/0": "lead.session2",
+                      "/data/items/2/message/alert/session": "worker.session",
+                      "/data/items/2/message/created_at": "away.published"
+                    },
+                    "bind": {
+                      "/data/items/0/delivery/id": "away.lead.d",
+                      "/data/items/0/message/id": "away.lead.m",
+                      "/data/items/0/message/alert/away/since": "away.lead.since",
+                      "/data/items/0/message/alert/away/held_until": "away.lead.held",
+                      "/data/items/0/message/created_at": "away.published",
+                      "/data/items/1/delivery/id": "away.reviewer.d",
+                      "/data/items/1/message/id": "away.reviewer.m",
+                      "/data/items/1/message/alert/away/since": "away.reviewer.since",
+                      "/data/items/1/message/alert/away/held_until": "away.reviewer.held",
+                      "/data/items/2/delivery/id": "away.worker.d",
+                      "/data/items/2/message/id": "away.worker.m",
+                      "/data/items/2/message/alert/away/since": "away.worker.since",
+                      "/data/items/2/message/alert/away/held_until": "away.worker.held"
+                    },
+                    "templates": {
+                      "/data/items/0/message/body": "Session {lead.session} (lead, seat none) went away at {away.lead.since}; its claims are held until {away.lead.held}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed",
+                      "/data/items/1/message/body": "Session {reviewer.session} (reviewer, seat none) went away at {away.reviewer.since}; its claims are held until {away.reviewer.held}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {reviewer.session} --include-departed",
+                      "/data/items/2/message/body": "Session {worker.session} (worker, seat none) went away at {away.worker.since}; its claims are held until {away.worker.held}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {worker.session} --include-departed"
                     }
                   },
-                  "note": "The newer entry was kept: the read uses it and the new session answers."
+                  "note": "The newer entry was kept: the read uses it and the new session answers. Its inbox holds the three away notes retained while no lead was live (the old lead, the reviewer and the worker, episode 1 each), published at its arrival in the order the sessions went away (D109; WP10)."
                 }
               ]
             }
