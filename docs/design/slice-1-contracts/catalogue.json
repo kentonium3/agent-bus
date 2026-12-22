@@ -203,7 +203,7 @@
       ],
       "retry": false,
       "message": "The session is not a member of this conversation.",
-      "next_step": "Ask the project lead to add this session, then send again.",
+      "next_step": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
       "owner": "store"
     },
     {
@@ -695,6 +695,48 @@
       "message": "The seat's workspace is not an existing directory.",
       "next_step": "Restore the directory at data.path, or re-run with --workspace naming the seat's workspace.",
       "owner": "install"
+    },
+    {
+      "code": "workspace_mismatch",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The given workspace differs from the recorded seat workspace.",
+      "next_step": "Run from the seat workspace, or drop --workspace.",
+      "owner": "install"
+    },
+    {
+      "code": "workspace_exists",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The target directory already exists.",
+      "next_step": "Pass --workspace to use that directory, or remove it and rerun.",
+      "owner": "install"
+    },
+    {
+      "code": "repo_unknown",
+      "status": "refused",
+      "exit": 2,
+      "http": null,
+      "retry": false,
+      "message": "The project lists no repos and no --workspace was given, or --repo names an unlisted repo.",
+      "next_step": "Publish the repo, select a listed repo with --repo, or use --workspace instead.",
+      "owner": "install"
+    },
+    {
+      "code": "session_live",
+      "status": "refused",
+      "exit": 2,
+      "http": [
+        409
+      ],
+      "retry": false,
+      "message": "This conversation still has a live provider.",
+      "next_step": "Close the provider and rerun the start command once the session is away.",
+      "owner": "membership"
     }
   ],
   "warnings": [

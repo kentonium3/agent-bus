@@ -1,0 +1,126 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-21T19:12:08.805492Z",
+      "decision_id": "01MAD09CK573RAZ3GE9XMST0YP",
+      "final_answer": "Confirmed as sent: FR-001..FR-014, NFR-001..NFR-003, C-001..C-003; FR-008 last and dependent on mission B (Lead decision on the bus, m-i3qjk9novth8dh2jh1fndulzgk (2026-12-21); Kent can overrule on the decisions page.)",
+      "input_key": "requirement_set_confirmation",
+      "mission_id": "01MACZKV71E2B9PWKPJ726NC6S",
+      "mission_slug": "seat-entry-point-01MACZKV",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed as sent",
+        "Confirmed with corrections",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Does the extracted requirement set for mission C (FR-001..FR-014, NFR, C rows sent to the lead) match the intent of agent-bus#225 mission C?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T19:14:28.700197Z",
+      "resolved_by": null,
+      "slot_key": "specify.scope.requirement-set",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T19:12:12.849320Z",
+      "decision_id": "01MAD09GHHXYAWJMN5NWETFG64",
+      "final_answer": "Linux and macOS (tmux) only; Windows seats get the launch line only; Windows autostart filed as an issue (P3, area/install-update) (Lead decision on the bus, m-i3qjk9novth8dh2jh1fndulzgk (2026-12-21); Kent can overrule on the decisions page.)",
+      "input_key": "autostart_platforms",
+      "mission_id": "01MACZKV71E2B9PWKPJ726NC6S",
+      "mission_slug": "seat-entry-point-01MACZKV",
+      "opened_by": "cli",
+      "options": [
+        "Linux and macOS (tmux) only; Windows seats get the launch line only",
+        "Linux, macOS and Windows (logon task opening a terminal)",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Which platforms get the Go autostart component in mission C?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T19:14:32.542289Z",
+      "resolved_by": null,
+      "slot_key": "specify.autostart.platforms",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T19:12:16.948014Z",
+      "decision_id": "01MAD09MHKNVZN91J3Z9TX8PMX",
+      "final_answer": "Session shows the exact operator command; the operator runs it with the ! prefix; no path where an agent submits an operator answer (Lead decision on the bus, m-i3qjk9novth8dh2jh1fndulzgk (2026-12-21); Kent can overrule on the decisions page.)",
+      "input_key": "in_session_operator_answer",
+      "mission_id": "01MACZKV71E2B9PWKPJ726NC6S",
+      "mission_slug": "seat-entry-point-01MACZKV",
+      "opened_by": "cli",
+      "options": [
+        "Session shows the exact operator command; the operator runs it with the ! prefix (no new trust path)",
+        "The agent submits the operator typed number on the operator behalf (new trust rule)",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "How does the operator answer an operator-authority numbered question inside a seat session?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T19:14:36.329085Z",
+      "resolved_by": null,
+      "slot_key": "specify.questions.in-session-operator-answer",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T19:12:21.116158Z",
+      "decision_id": "01MAD09RKWCMVQAWD9T57FG98P",
+      "final_answer": "On the seat machine; remote add later (Lead decision on the bus, m-i3qjk9novth8dh2jh1fndulzgk (2026-12-21); Kent can overrule on the decisions page.)",
+      "input_key": "add_seat_where_run",
+      "mission_id": "01MACZKV71E2B9PWKPJ726NC6S",
+      "mission_slug": "seat-entry-point-01MACZKV",
+      "opened_by": "cli",
+      "options": [
+        "On the seat machine (local effects there; remote add later)",
+        "From any machine, with a per-machine keeper materialising requested seats",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Where does the operator run the add-seat command?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T19:14:40.273769Z",
+      "resolved_by": null,
+      "slot_key": "specify.add.where-run",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    },
+    {
+      "created_at": "2026-12-21T19:12:25.140089Z",
+      "decision_id": "01MAD09WHMKZ3KJX41WABY9NJ7",
+      "final_answer": "Default clone from the project repo list into an admin-set root (constant pending #252); --workspace uses an existing directory (Lead decision on the bus, m-i3qjk9novth8dh2jh1fndulzgk (2026-12-21); Kent can overrule on the decisions page.)",
+      "input_key": "workspace_source",
+      "mission_id": "01MACZKV71E2B9PWKPJ726NC6S",
+      "mission_slug": "seat-entry-point-01MACZKV",
+      "opened_by": "cli",
+      "options": [
+        "Default: clone a repo from the project repo list into an admin-set root; --workspace uses an existing directory",
+        "Existing directory only (operator names it)",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Where does a new seat workspace come from?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T19:14:44.488077Z",
+      "resolved_by": null,
+      "slot_key": "specify.workspace.source",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MACZKV71E2B9PWKPJ726NC6S",
+  "version": 1
+}

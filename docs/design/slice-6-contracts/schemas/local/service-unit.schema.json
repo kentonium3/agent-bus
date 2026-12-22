@@ -17,15 +17,65 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schema_version": {"const": 1},
-    "unit": {"type": "string", "pattern": "^agent-bus-(test-[a-z0-9]{6,16}-)?controller-[0-9a-f]{12}$"},
-    "manager": {"anyOf": [{"$ref": "#/$defs/real_manager"}, {"const": "none"}]},
-    "bus_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
-    "install_root": {"$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"},
+    "schema_version": {
+      "const": 1
+    },
+    "unit": {
+      "type": "string"
+    },
+    "manager": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/real_manager"
+        },
+        {
+          "const": "none"
+        }
+      ]
+    },
+    "bus_root": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+    },
+    "install_root": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+    },
     "file": {},
-    "exec": {"$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"},
+    "exec": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+    },
     "content_sha256": {},
-    "registered_at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time"}
+    "registered_at": {
+      "$ref": "urn:agent-bus:contract:common:1#/$defs/time"
+    },
+    "kind": {
+      "enum": [
+        "controller",
+        "autostart"
+      ]
+    },
+    "argv": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "environment": {
+      "type": "object",
+      "properties": {
+        "XDG_CONFIG_HOME": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+        },
+        "XDG_STATE_HOME": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+        }
+      },
+      "required": [
+        "XDG_CONFIG_HOME",
+        "XDG_STATE_HOME"
+      ],
+      "additionalProperties": false
+    }
   },
   "$defs": {
     "real_manager": {
@@ -63,6 +113,60 @@
           "content_sha256": {
             "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "autostart"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "argv",
+          "environment"
+        ],
+        "properties": {
+          "unit": {
+            "pattern": "^agent-bus-(test-[a-z0-9]{6,16}-)?autostart-[0-9a-f]{12}$"
+          },
+          "manager": {
+            "enum": [
+              "systemd",
+              "launchd"
+            ]
+          },
+          "argv": {
+            "prefixItems": [
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
+              },
+              {
+                "const": "autostart"
+              },
+              {
+                "const": "run"
+              }
+            ],
+            "minItems": 3,
+            "maxItems": 3
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "unit": {
+            "type": "string",
+            "pattern": "^agent-bus-(test-[a-z0-9]{6,16}-)?controller-[0-9a-f]{12}$"
+          },
+          "argv": false,
+          "environment": false
         }
       }
     }

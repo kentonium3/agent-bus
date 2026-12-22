@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.autostart.run.response:1",
+  "title": "autostart.run result, version 1",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "autostart.run"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "unsupported",
+            "usage_invalid",
+            "credential_missing",
+            "bus_unreachable"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "seats": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "seat": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "action": {
+                      "enum": [
+                        "leave",
+                        "new",
+                        "resume"
+                      ]
+                    },
+                    "reason": {
+                      "enum": [
+                        "held",
+                        "never_joined",
+                        "session_resumable",
+                        "resume_window_expired",
+                        "process_alive",
+                        "completed_dispatch_absent",
+                        "evidence_unknown",
+                        "session_removed_or_revoked"
+                      ]
+                    },
+                    "identity_resumed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "seat",
+                    "action",
+                    "reason",
+                    "identity_resumed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "seats"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "credential_missing"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "profile"
+            ]
+          },
+          "next_step": {
+            "type": "object",
+            "required": [
+              "command"
+            ],
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -21,6 +21,23 @@ const slice4bPinPath = "testdata/slice4b-contract-pins.txt"
 var updateSlice4bPins = flag.Bool("update-slice4b-pins", false, "regenerate the Slice 4b contract pins")
 
 var slice4bSharedArtifacts = []string{
+	sliceSix + "/schemas/cli/autostart.enable.response.schema.json",
+	sliceSix + "/schemas/cli/autostart.disable.response.schema.json",
+	sliceSix + "/schemas/cli/autostart.run.response.schema.json",
+	sliceSix + "/schemas/local/service-unit.schema.json",
+	sliceOne + "/schemas/cli/governance.inspect.response.schema.json",
+	sliceOne + "/schemas/http/governance.inspect.response.schema.json",
+	sliceOne + "/schemas/store/manager-alerts.schema.json",
+	sliceOne + "/schemas/inputs/governance-export-v2.schema.json",
+	sliceOne + "/schemas/store/governance-policies.schema.json",
+	sliceOne + "/schemas/store/governance-approvals.schema.json",
+	sliceOne + "/schemas/cli/launch.print.response.schema.json",
+	sliceOne + "/schemas/cli/enroll.advance.response.schema.json",
+	sliceFour + "/vectors/seat-entry.json",
+	sliceFourA + "/vectors/seat-entry.json",
+	sliceSix + "/vectors/seat-entry.json",
+	sliceOne + "/schemas/common.schema.json",
+	sliceOne + "/schemas/events/alert.schema.json",
 	sliceOne + "/catalogue.json",
 	sliceOne + "/coverage-delegation.json",
 	sliceOne + "/schemas/cli/controller.configure.response.schema.json",
@@ -40,8 +57,9 @@ var slice4bSharedArtifacts = []string{
 }
 
 var slice4bSharedVectors = map[string][]string{
-	sliceOne + "/vectors/cli-join.json": {"cli-join-launch-id-unsupported"},
-	sliceOne + "/vectors/join.json":     {"join-launch-and-scope", "join-unknown-launch"},
+	sliceOne + "/vectors/cli-local.json": {"cl-launch-seat-workspace"},
+	sliceOne + "/vectors/cli-join.json":  {"cli-join-launch-id-unsupported"},
+	sliceOne + "/vectors/join.json":      {"join-launch-and-scope", "join-unknown-launch"},
 }
 
 func slice4bPins(root string) ([]byte, []string) {
