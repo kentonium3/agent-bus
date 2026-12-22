@@ -680,7 +680,7 @@ func readToolCall(t *testing.T, p mcpPeer, name string, args any) rpcMessage {
 	t.Helper()
 	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
-	p.out = make(chan outputLine, 1)
+	p.out, p.calls = make(chan outputLine, 1), new(toolCalls)
 	line := toolCallJSON(t, 1, name, args)
 	p.read(ctx, strings.NewReader(line+"\n"), func(int) {})
 	return awaitEvent(t, ctx, p.out, "MCP tools/call reply").message

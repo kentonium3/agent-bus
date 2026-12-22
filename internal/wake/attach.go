@@ -91,7 +91,7 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	}
 
 	client := cli.NewClient(local, nil)
-	peer := mcpPeer{out: make(chan outputLine), ready: make(chan struct{}),
+	peer := mcpPeer{out: make(chan outputLine), ready: make(chan struct{}), calls: new(toolCalls),
 		tools: &channelTools{client: client, conversation: conversation}}
 	var workers sync.WaitGroup
 	writerDone := make(chan struct{})
@@ -99,12 +99,10 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		defer close(writerDone)
 		peer.write(ctx, stdout, exit)
 	}()
-	readerDone, callsDone := make(chan struct{}), make(chan struct{})
+	readerDone := make(chan struct{})
 	go func() {
-		defer close(callsDone)
-		calls := peer.read(ctx, stdin, exit)
-		close(readerDone)
-		calls.Wait()
+		defer close(readerDone)
+		peer.read(ctx, stdin, exit)
 	}()
 	s := supervisor{
 		local: local, client: client, conversation: conversation,
@@ -158,8 +156,13 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	// interrupted; after a short grace attach exits anyway, so the
 	// conversation lock (D92) is released (WP08 review r1). The same grace
 	// covers the wait file reset, which writes nothing once attach is ending,
-	// and the tool calls, which the cancelled context ends: a cancelled call
-	// still updates its attempt record.
+	// and the tool calls: a cancelled call still updates its attempt record. A
+	// call that is stuck for longer, say on a file lock, can outlive attach.
+	callsDone := make(chan struct{})
+	go func() {
+		defer close(callsDone)
+		peer.calls.wait()
+	}()
 	grace, stop := context.WithTimeout(context.Background(), second)
 	defer stop()
 	for _, done := range []<-chan struct{}{writerDone, reset, callsDone} {

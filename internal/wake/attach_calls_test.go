@@ -1,10 +1,14 @@
 package wake
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -13,16 +17,13 @@ import (
 func attemptFiles(t *testing.T, f *fakeBus) map[string]string {
 	t.Helper()
 	dir := filepath.Join(f.state, "attempts")
-	entries, err := os.ReadDir(dir)
+	paths, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	must(t, err)
 	files := map[string]string{}
-	for _, entry := range entries {
-		raw, err := os.ReadFile(filepath.Join(dir, entry.Name()))
-		if os.IsNotExist(err) {
-			continue // a temporary file, renamed since it was listed
-		}
+	for _, path := range paths {
+		raw, err := os.ReadFile(path)
 		must(t, err)
-		files[entry.Name()] = string(raw)
+		files[filepath.Base(path)] = string(raw)
 	}
 	return files
 }
@@ -50,17 +51,55 @@ func TestAttachWaitsForRunningToolCalls(t *testing.T) {
 	ctx, cancel := testContext(t, t.Context())
 	defer cancel()
 	awaitEvent(t, ctx, sent, "the tool call to reach the bus")
-	running := attemptFiles(t, f)
-
 	must(t, p.input.Close())
 	p.finish(0, f)
 
 	returned := attemptFiles(t, f)
-	if maps.Equal(returned, running) {
-		t.Error("attach returned before its cancelled tool call had updated the attempt record")
+	if len(returned) != 1 {
+		t.Fatalf("%d attempt records, want the call's one", len(returned))
+	}
+	for _, raw := range returned {
+		var record struct{ State string }
+		must(t, json.Unmarshal([]byte(raw), &record))
+		if record.State != "unknown" {
+			t.Errorf("attach returned with its cancelled tool call recorded as %q, want unknown", record.State)
+		}
 	}
 	time.Sleep(200 * time.Millisecond)
 	if !maps.Equal(attemptFiles(t, f), returned) {
 		t.Error("a tool call wrote to the attempts folder after attach had returned")
+	}
+}
+
+// stuckStdin gives one line and then blocks. It can't be closed, like an
+// inherited pipe that a read is blocked on.
+type stuckStdin struct {
+	line    io.Reader
+	release chan struct{}
+}
+
+func (s stuckStdin) Read(p []byte) (int, error) {
+	if n, err := s.line.Read(p); err == nil {
+		return n, nil
+	}
+	<-s.release
+	return 0, io.EOF
+}
+
+type brokenStdout struct{}
+
+func (brokenStdout) Write([]byte) (int, error) { return 0, errors.New("example: closed") }
+
+// Risk guarded: the wait for tool calls must not become a wait for the reader.
+// With none running, attach ends without using up its grace.
+func TestAttachWithoutToolCallsDoesNotWaitForStdin(t *testing.T) {
+	startLocal(t)
+	stdin := stuckStdin{strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}` + "\n"), make(chan struct{})}
+	t.Cleanup(func() { close(stdin.release) })
+	const second = 20 * time.Second // the grace
+	start := time.Now()
+	code := attachWithTiming([]string{"attach", "--conversation", conversation}, stdin, brokenStdout{}, io.Discard, second, AttachTiming{})
+	if took := time.Since(start); code != 0 || took >= second/2 {
+		t.Fatalf("attach exited %d after %v, want 0 well within its grace of %v", code, took, second)
 	}
 }

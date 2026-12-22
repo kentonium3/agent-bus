@@ -38,6 +38,29 @@ type mcpPeer struct {
 	out   chan outputLine
 	ready chan struct{}
 	tools *channelTools
+	calls *toolCalls
+}
+
+// toolCalls are the tool calls that are running. None starts once ctx has
+// ended, so wait doesn't need the reader, which can be stuck in a read.
+type toolCalls struct {
+	mu      sync.Mutex
+	running sync.WaitGroup
+}
+
+func (c *toolCalls) start(ctx context.Context, call func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if ctx.Err() == nil {
+		c.running.Go(call)
+	}
+}
+
+// wait is for after ctx has ended.
+func (c *toolCalls) wait() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.running.Wait()
 }
 
 func (p mcpPeer) send(ctx context.Context, line outputLine) bool {
@@ -93,10 +116,7 @@ func (p mcpPeer) write(ctx context.Context, stdout io.Writer, exit func(int)) {
 	}
 }
 
-// read serves stdin until it ends or ctx does. The group it returns holds the
-// tool calls that may still be running.
-func (p mcpPeer) read(ctx context.Context, stdin io.Reader, exit func(int)) *sync.WaitGroup {
-	calls := new(sync.WaitGroup)
+func (p mcpPeer) read(ctx context.Context, stdin io.Reader, exit func(int)) {
 	reader := bufio.NewReader(stdin)
 	ready := p.ready
 	for ctx.Err() == nil {
@@ -118,17 +138,16 @@ func (p mcpPeer) read(ctx context.Context, stdin io.Reader, exit func(int)) *syn
 					ready = nil
 				}
 			case request.ID != nil && request.Method == "tools/call":
-				calls.Go(func() { p.send(ctx, outputLine{message: p.respond(ctx, request)}) })
+				p.calls.start(ctx, func() { p.send(ctx, outputLine{message: p.respond(ctx, request)}) })
 			case request.ID != nil:
 				p.send(ctx, outputLine{message: p.respond(ctx, request)})
 			}
 		}
 		if err != nil {
 			exit(0)
-			break
+			return
 		}
 	}
-	return calls
 }
 
 func validID(id json.RawMessage) bool {
