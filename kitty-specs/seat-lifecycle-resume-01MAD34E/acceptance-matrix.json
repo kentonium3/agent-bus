@@ -68,13 +68,15 @@
     },
     {
       "criterion_id": "FR-007",
-      "description": "Verify FR-007 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "A removed session must receive not_member with reason session_retired and an executable fresh-enrolment command, while revocation and stale epochs must lead to credential recovery.",
+      "proof_type": "code_review",
+      "evidence": "join-resume-revoked-base and join-resume-after-removal passed in run1/vectorgate-slice1.txt:216\u2013217. TestStaleEpochRefusals belongs to the passing identity package at run1/go-test-full.txt:32. Implementation: internal/membership/remove.go:156, internal/membership/resume.go:36,63\u201368, internal/membership/shapes.go:17 and internal/cli/grammar.go:40.",
+      "pass_fail": "deferred",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:58:59.856942+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. Deliberate retirement prevents identity reuse, and the revocation case takes the credential-recovery path. A removed session whose valid conversation is --help receives `--conversation --help`; running that command prints help instead of starting enrolment.",
+      "deferral_reason": "Option-like conversation references: enrolment, leave and away-note status commands still render the space form (only expiry join uses --conversation=<C>). Fixed in the post-merge fix pass before the PR; the post-merge xhigh review re-verifies this FR.",
+      "deferral_follow_up": "lead ruling m-cxi9m3pa8gvpsj6izrggy80gnk: fixed in the post-merge fix pass before the PR"
     },
     {
       "criterion_id": "FR-008",
