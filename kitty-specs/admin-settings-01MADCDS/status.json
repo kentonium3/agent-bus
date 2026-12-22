@@ -135,7 +135,7 @@
     },
     "WP04": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -151,6 +151,7 @@
         "Implemented by Claude Fable 5.2 at 157dd7e2. gofmt, vet, build, go test ./... and contract validate for five slices pass; only gov-timer-only-republish regressed against the base, as planned until WP05."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP04-one-source-for-every-reader/review-cycle-1.md",
         "reference": "review-cycle://admin-settings-01MADCDS/WP04-one-source-for-every-reader/review-cycle-1.md",
@@ -158,14 +159,14 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 188358,
-      "shell_pid_created_at": "1797935072.71",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done",
-        "T021": "done"
+        "T017": "planned",
+        "T018": "planned",
+        "T019": "planned",
+        "T020": "planned",
+        "T021": "planned"
       }
     },
     "WP05": {
