@@ -67,7 +67,8 @@
       "last_transition_at": "2026-12-22T06:51:48.707104+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "Ready for review: 19067ef9 (Fable 5.2 build; checks and gates at baseline, entry-format-six green)"
+        "Ready for review: 19067ef9 (Fable 5.2 build; checks and gates at baseline, entry-format-six green)",
+        "Round 1 fixes: af21c579"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
