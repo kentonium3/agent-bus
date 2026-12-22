@@ -1,8 +1,10 @@
 package membership
 
 import (
+	"encoding/json"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -51,9 +53,40 @@ type fakePolicies struct {
 	ApprovalFunc        func(tx *storage.Tx, intentID string) (core.ApprovalView, bool, error)
 	ConsumeApprovalFunc func(tx *storage.Tx, id string) error
 	ProjectFunc         func(tx *storage.Tx, project string) (bool, error)
+	ExpiryFunc          func(tx *storage.Tx, project string) (core.Expiry, bool, error)
 }
 
 var _ Policies = (*fakePolicies)(nil)
+
+// Expiry is the settings read. Without ExpiryFunc it gives the built-ins,
+// with the timers CurrentFunc sets for a project it knows laid over them, so
+// a fixture that sets timers through CurrentFunc also sets what the
+// controller evaluates. A zero timer there is unset.
+func (f *fakePolicies) Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error) {
+	if f.ExpiryFunc != nil {
+		return f.ExpiryFunc(tx, project)
+	}
+	expiry := settingstest.BuiltIn()
+	if f.CurrentFunc == nil || project == "" {
+		return expiry, true, nil
+	}
+	policy, ok, err := f.CurrentFunc(tx, project)
+	if err != nil || !ok {
+		return expiry, true, err
+	}
+	var set, all map[string]int
+	raw, _ := json.Marshal(policy.Expiry)
+	_ = json.Unmarshal(raw, &set)
+	raw, _ = json.Marshal(expiry)
+	_ = json.Unmarshal(raw, &all)
+	for name, value := range set {
+		if value != 0 {
+			all[name] = value
+		}
+	}
+	raw, _ = json.Marshal(all)
+	return expiry, true, json.Unmarshal(raw, &expiry)
+}
 
 func (f *fakePolicies) Current(tx *storage.Tx, project string) (core.PolicyView, bool, error) {
 	if f.CurrentFunc != nil {

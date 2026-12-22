@@ -169,16 +169,12 @@ func (s *Service) sessionView(tx *storage.Tx, r *sessionRecord) (core.SessionVie
 	return view, nil
 }
 
+// expiryFor returns the project's effective lease and retirement from the
+// admin settings. A project with no published policy has them too.
 func (s *Service) expiryFor(tx *storage.Tx, project string) (lease, retirement time.Duration, err error) {
-	policy, ok, err := s.deps.Policies.Current(tx, project)
-	if err != nil {
-		return 0, 0, err
-	}
-	if !ok {
-		return 90 * time.Second, 7 * 24 * time.Hour, nil
-	}
-	return time.Duration(policy.Expiry.SessionLeaseSeconds) * time.Second,
-		time.Duration(policy.Expiry.RetirementSeconds) * time.Second, nil
+	expiry, _, err := s.deps.Policies.Expiry(tx, project)
+	return time.Duration(expiry.SessionLeaseSeconds) * time.Second,
+		time.Duration(expiry.RetirementSeconds) * time.Second, err
 }
 
 func (s *Service) State(tx *storage.Tx, sessionID string) (string, bool, error) {
@@ -345,28 +341,23 @@ func (s *Service) replayCurrentExpiry(c *op.Call, saved contract.Result) (contra
 	return saved, nil
 }
 
-// renewReplayed renews the session of a replayed receipt and returns it, or
+// renewReplayed renews the session of a replayed receipt and returns it. It
 // returns nil and writes nothing unless the session is the caller's own: live
-// with an unexpired lease, at the receipt's incarnation, the same agent, and
-// either the calling session itself or, for a join replayed with the agent's
-// base credential, the session of the conversation the join names.
+// with an unexpired lease, at the receipt's incarnation, the caller's agent,
+// and either the calling session itself or, for a join replayed with the
+// agent's base credential, the session of the conversation the join names.
 func (s *Service) renewReplayed(c *op.Call, id string, incarnation uint64) (*core.SessionView, error) {
 	r, ok, err := s.loadSession(c.Tx, id)
 	if err != nil || !ok || !r.live() || r.Incarnation != incarnation || r.Agent != c.Principal.AgentID {
 		return nil, err
 	}
-	if c.Principal.Kind == op.Session {
-		if c.Principal.SessionID != id {
-			return nil, nil
-		}
-	} else {
+	own := c.Principal.SessionID == id
+	if c.Principal.Kind != op.Session {
 		var body joinBody
-		if json.Unmarshal(c.Body, &body) != nil || body.ConversationRef != r.ConversationRef {
-			return nil, nil
-		}
+		own = json.Unmarshal(c.Body, &body) == nil && body.ConversationRef == r.ConversationRef
 	}
 	deadline, err := contract.ParseTime(r.LeaseDeadline)
-	if err != nil || !deadline.After(c.Now) {
+	if err != nil || !own || !deadline.After(c.Now) {
 		return nil, err
 	}
 	at, err := c.WriteRenewalTime()

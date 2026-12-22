@@ -127,9 +127,19 @@ func (s *Service) newIntent(c *op.Call, body joinBody) (intentRecord, error) {
 	}, nil
 }
 
-func (s *Service) createIntent(c *op.Call, r *intentRecord, policy core.PolicyView) error {
-	seconds := core.ExpirySeconds(policy.Expiry.JoinIntentSeconds, 1800, r.Scope != nil && policy.Expiry.JoinIntentSeconds != 0)
-	deadline := c.Now.Add(time.Duration(seconds) * time.Second)
+// createIntent saves a new intent with its deadline. The time allowed comes
+// from the admin settings: the scope's project, or the defaults for an intent
+// with no scope yet.
+func (s *Service) createIntent(c *op.Call, r *intentRecord, _ core.PolicyView) error {
+	project := ""
+	if r.Scope != nil {
+		project = r.Scope.Project
+	}
+	expiry, _, err := s.deps.Policies.Expiry(c.Tx, project)
+	if err != nil {
+		return err
+	}
+	deadline := c.Now.Add(time.Duration(expiry.JoinIntentSeconds) * time.Second)
 	r.Deadline = contract.FormatTime(deadline)
 	if err := s.saveIntent(c.Tx, r); err != nil {
 		return err

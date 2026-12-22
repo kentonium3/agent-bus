@@ -119,14 +119,6 @@ type ProgramFloors struct {
 	LeadAbsentSeconds   int `json:"lead_absent_seconds,omitempty"`
 }
 
-// ExpirySeconds selects a policy override when the caller may use it.
-func ExpirySeconds(value, fallback int, override bool) int {
-	if override {
-		return value
-	}
-	return fallback
-}
-
 type ApprovalView struct {
 	ID, Kind, BoundTo, ApprovedBy, ApprovedAt, State string
 	Project, Role                                    string

@@ -21,8 +21,12 @@ type Credentials interface {
 
 // Policies.Current returns the project's published policy and per-role digests.
 // Policies.Project distinguishes unknown projects from known projects the caller cannot access.
+// Policies.Expiry returns every timer the controller evaluates for the project,
+// from the admin settings. It needs no published policy: a project the settings
+// do not name, and the empty project, get the defaults.
 type Policies interface {
 	Current(tx *storage.Tx, project string) (core.PolicyView, bool, error)
+	Expiry(tx *storage.Tx, project string) (core.Expiry, bool, error)
 	Role(tx *storage.Tx, project, role string) (core.RoleEntry, bool, error)
 	Roles(tx *storage.Tx) ([]core.ProjectRole, error)
 	Approval(tx *storage.Tx, intentID string) (core.ApprovalView, bool, error)

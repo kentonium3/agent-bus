@@ -272,3 +272,25 @@ func TestIntentPendingTransitions(t *testing.T) {
 		})
 	}
 }
+
+// Risk (FR-012, WP04 hand-over): a join intent takes 1800 seconds from a
+// default at the point of use, so the admin's join_intent_seconds never
+// reaches it: the defaults for a join with no scope, the project's for one
+// with a scope.
+func TestJoinIntentDeadlineComesFromTheSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name, role string
+		want       time.Duration
+	}{{"unscoped", "", 700}, {"scoped", "worker", 300}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, store, p := joinStore(t)
+			s.deps.Policies.(*fakePolicies).ExpiryFunc = func(_ *storage.Tx, project string) (core.Expiry, bool, error) {
+				return core.Expiry{JoinIntentSeconds: map[string]int{"": 700, exampleProject: 300}[project]}, true, nil
+			}
+			got, _ := mustJoin(t, s, store, p, 1, joinRequest(tc.role))
+			if want := contract.FormatTime(exampleTime.Add((1 + tc.want) * time.Second)); got.Intent.Deadline != want {
+				t.Fatalf("intent deadline = %s, want %s", got.Intent.Deadline, want)
+			}
+		})
+	}
+}

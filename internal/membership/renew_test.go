@@ -299,9 +299,8 @@ func TestRenewReadLeaseWindow(t *testing.T) {
 // One case per renewal path: each fails without that path's guard.
 func TestRenewalKeepsLaterStoredDeadline(t *testing.T) {
 	const seat = "example-seat"
-	body := func(members string) json.RawMessage { return json.RawMessage(`{"schema_version":1` + members + `}`) }
 	handle := func(tx *storage.Tx, id string, at time.Time, members string, handler func(*op.Call) (contract.Result, error)) (string, error) {
-		call := &op.Call{Tx: tx, Now: at, Principal: op.Principal{Kind: op.Session, SessionID: id}, Body: body(members)}
+		call := &op.Call{Tx: tx, Now: at, Principal: op.Principal{Kind: op.Session, SessionID: id}, Body: versionedBody(members)}
 		if _, err := handler(call); err != nil {
 			return "", err
 		}
@@ -329,12 +328,8 @@ func TestRenewalKeepsLaterStoredDeadline(t *testing.T) {
 			return handle(tx, id, at, `,"wake":"off"`, s.configureWake)
 		}},
 		{"hosted renewal", func(s *Service, tx *storage.Tx, _ string, at time.Time) (string, error) {
-			result, err := s.renewHostedSeat(&op.Call{Tx: tx, Now: at, Principal: op.Principal{Kind: op.Operator, CredentialID: exampleID('c', 1)},
-				Body: body(`,"seat":"` + seat + `","launch_id":"` + exampleID('l', 1) + `","thread_id":"example-thread"`)})
-			if err != nil {
-				return "", err
-			}
-			return result.Data.(map[string]any)["lease_deadline"].(string), nil
+			deadline, _, err := renewHosted(s, tx, seat, at)
+			return deadline, err
 		}},
 		{"restart floor", func(s *Service, tx *storage.Tx, id string, at time.Time) (string, error) {
 			return readSession(t, s, tx, id).LeaseDeadline, s.RestartFloor(tx, at)
@@ -344,16 +339,7 @@ func TestRenewalKeepsLaterStoredDeadline(t *testing.T) {
 			s, store := sessionStore(t)
 			stored := exampleTime.Add(10 * time.Minute)
 			id := seedSession(t, s, store, 1, "idle", "worker", stored)
-			mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
-				record := hostedSeatRecord(seat, "ready", "outstanding")
-				record.Role, record.BoundSession = "worker", &id
-				r := readSession(t, s, tx, id)
-				r.Seat = &record.ID
-				if err := s.saveSession(tx, &r); err != nil {
-					return err
-				}
-				return s.saveSeat(tx, record)
-			})
+			bindHostedSeat(t, s, store, seat, id)
 			at := exampleTime.Add(2 * time.Second)
 			mustUpdate(t, store, at, func(tx *storage.Tx) error {
 				got, err := path.renew(s, tx, id, at)
@@ -370,4 +356,81 @@ func TestRenewalKeepsLaterStoredDeadline(t *testing.T) {
 			})
 		})
 	}
+}
+
+func versionedBody(members string) json.RawMessage {
+	return json.RawMessage(`{"schema_version":1` + members + `}`)
+}
+
+// bindHostedSeat makes the session the bound session of a ready hosted seat
+// that the example operator launched.
+func bindHostedSeat(t *testing.T, s *Service, store *storage.Store, seat, session string) {
+	t.Helper()
+	mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+		record := hostedSeatRecord(seat, "ready", "outstanding")
+		record.Role, record.BoundSession = "worker", &session
+		r := readSession(t, s, tx, session)
+		r.Seat = &record.ID
+		if err := s.saveSession(tx, &r); err != nil {
+			return err
+		}
+		return s.saveSeat(tx, record)
+	})
+}
+
+// renewHosted is the launcher's seat.renew for the seat bindHostedSeat made.
+func renewHosted(s *Service, tx *storage.Tx, seat string, at time.Time) (deadline string, heartbeat int, err error) {
+	result, err := s.renewHostedSeat(&op.Call{Tx: tx, Now: at, Principal: op.Principal{Kind: op.Operator, CredentialID: exampleID('c', 1)},
+		Body: versionedBody(`,"seat":"` + seat + `","launch_id":"` + exampleID('l', 1) + `","thread_id":"example-thread"`)})
+	if err != nil {
+		return "", 0, err
+	}
+	data := result.Data.(map[string]any)
+	return data["lease_deadline"].(string), data["heartbeat_seconds"].(int), nil
+}
+
+// Risk (FR-012, WP04 hand-over): a project with no published policy, or a
+// hosted seat's renewal, takes 90 seconds, 30 seconds or 7 days from a default
+// at the point of use, so an admin's setting never reaches it.
+func TestTimersComeFromTheSettingsWithoutAPolicy(t *testing.T) {
+	s, store := sessionStore(t)
+	s.deps.Policies.(*fakePolicies).ExpiryFunc = func(_ *storage.Tx, project string) (core.Expiry, bool, error) {
+		expiry := core.Expiry{SessionLeaseSeconds: 200, HeartbeatSeconds: 50, RetirementSeconds: 1000}
+		if project != exampleProject {
+			t.Errorf("settings read for project %q, want %q", project, exampleProject)
+		}
+		return expiry, true, nil
+	}
+	const seat = "example-seat"
+	id := seedSession(t, s, store, 1, "idle", "worker", exampleTime.Add(time.Minute))
+	bindHostedSeat(t, s, store, seat, id)
+	at := exampleTime.Add(2 * time.Second)
+	lease := contract.FormatTime(at.Add(200 * time.Second))
+	mustUpdate(t, store, at, func(tx *storage.Tx) error {
+		view, err := s.RenewRead(tx, id, at)
+		if err == nil && view.LeaseDeadline != lease {
+			t.Errorf("renewed deadline = %s, want the settings' lease %s", view.LeaseDeadline, lease)
+		}
+		return err
+	})
+	at = at.Add(time.Second)
+	lease = contract.FormatTime(at.Add(200 * time.Second))
+	mustUpdate(t, store, at, func(tx *storage.Tx) error {
+		deadline, heartbeat, err := renewHosted(s, tx, seat, at)
+		if err == nil && (deadline != lease || heartbeat != 50) {
+			t.Errorf("hosted renewal = %s with heartbeat %d, want %s with 50", deadline, heartbeat, lease)
+		}
+		return err
+	})
+	stopped := at.Add(time.Second)
+	mustUpdate(t, store, stopped, func(tx *storage.Tx) error {
+		r := readSession(t, s, tx, id)
+		if _, err := s.endLease(tx, &r, stopped, true); err != nil {
+			return err
+		}
+		if want := contract.FormatTime(stopped.Add(1000 * time.Second)); r.RetireDeadline == nil || *r.RetireDeadline != want {
+			t.Errorf("retirement deadline = %v, want the settings' %s", r.RetireDeadline, want)
+		}
+		return nil
+	})
 }
