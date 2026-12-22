@@ -240,10 +240,11 @@ func (w *walker) keyed(n node, at string, id *regexp.Regexp, visit func(name str
 	})
 }
 
-func (w *walker) roles(n node, at string, min int) map[string]int {
+func (w *walker) roles(n node, at, group string) map[string]int {
 	out := map[string]int{}
+	min, max, _ := Bounds(group)
 	w.keyed(n, at, slugID, func(role string, value node, here string) {
-		if v, ok := w.integer(value, here, min, 64); ok {
+		if v, ok := w.integer(value, here, min, max); ok {
 			out[role] = v
 		}
 	})
@@ -278,9 +279,9 @@ func (w *walker) root(n node) File {
 				var p Project
 				p.Timers = w.timers(entry, at, append(timerNames(), roleLimits, roleCapacity), func(name string, value node, at string) {
 					if name == roleLimits {
-						p.RoleLimits = w.roles(value, at, 1)
+						p.RoleLimits = w.roles(value, at, name)
 					} else {
-						p.RoleCapacity = w.roles(value, at, 0)
+						p.RoleCapacity = w.roles(value, at, name)
 					}
 				})
 				file.Projects[project] = p

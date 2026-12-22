@@ -69,6 +69,23 @@ func timerNamed(name string) (timer, bool) {
 	return timers[i], true
 }
 
+// Bounds returns the lowest and highest value of a setting: a timer or
+// threshold by its name, and one role's entry in the role limit or role
+// capacity group by the group's name. The file and the export converter both
+// read their bounds here.
+func Bounds(name string) (min, max int, ok bool) {
+	if t, found := timerNamed(name); found {
+		return t.min, t.max, true
+	}
+	switch name {
+	case roleLimits:
+		return 1, 64, true
+	case roleCapacity:
+		return 0, 64, true
+	}
+	return 0, 0, false
+}
+
 // Names lists every setting name the file can hold: the 14 timers and
 // thresholds, then the role limit, role capacity and program floor groups.
 func Names() []string { return append(timerNames(), roleLimits, roleCapacity, programFloors) }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 )
 
 // Conversion is an export converted to version 3.
@@ -62,19 +63,32 @@ func ConvertExport(raw []byte, settings *adminsettings.Settings) (Conversion, er
 	result := Conversion{Dropped: dropped, Checked: settings != nil, Differs: []string{}}
 	project, _ := export.Get("project")
 	name, _ := project.(string)
+	// An export of version 1 or 2 required its timers and each role's limit
+	// and capacity. Version 3 never did, so one that still carries some of
+	// them is only checked for what it carries.
+	version, _ := export.Get("schema_version")
+	old := version != json.Number("3")
 	// differ checks a dropped value and records one the settings file does
-	// not state. A value that is no whole number is refused where it is.
-	differ := func(at string, dropped any, effective int) *contract.Refusal {
+	// not state. A value that is no whole number, or is outside the bounds
+	// of the named setting, is refused where it is: the old export was never
+	// valid, and dropping the value would hide that.
+	differ := func(at, setting string, dropped any, effective int) *contract.Refusal {
 		number, _ := dropped.(json.Number)
-		if _, err := strconv.Atoi(string(number)); err != nil {
+		value, err := strconv.Atoi(string(number))
+		if err != nil {
 			return invalid(at, "type")
+		}
+		if min, max, _ := adminsettings.Bounds(setting); value < min || value > max {
+			return invalid(at, "format")
 		}
 		if settings != nil && string(number) != strconv.Itoa(effective) {
 			result.Differs = append(result.Differs, at)
 		}
 		return nil
 	}
-	if timers, has := export.Get("expiry"); has {
+	if timers, has := export.Get("expiry"); !has && old {
+		return Conversion{}, invalid(export.Pointer("expiry"), "missing")
+	} else if has {
 		object, _ := timers.(*contract.Object)
 		if object == nil {
 			return Conversion{}, invalid(export.Pointer("expiry"), "type")
@@ -86,8 +100,16 @@ func ConvertExport(raw []byte, settings *adminsettings.Settings) (Conversion, er
 			if at < 0 {
 				return Conversion{}, invalid(object.Pointer(timer.Name), "unknown_member")
 			}
-			if refusal := differ(object.Pointer(timer.Name), timer.Value, effective[at].Value); refusal != nil {
+			if refusal := differ(object.Pointer(timer.Name), timer.Name, timer.Value, effective[at].Value); refusal != nil {
 				return Conversion{}, refusal
+			}
+		}
+		// The members core.Expiry always writes are the ones the old schemas required.
+		required, _ := json.Marshal(core.Expiry{})
+		parsed, _ := contract.Decode(required, &contract.Shape{Kind: contract.Any})
+		for _, timer := range parsed.(*contract.Object).Fields {
+			if old && !object.Has(timer.Name) {
+				return Conversion{}, invalid(object.Pointer(timer.Name), "missing")
 			}
 		}
 	}
@@ -108,9 +130,12 @@ func ConvertExport(raw []byte, settings *adminsettings.Settings) (Conversion, er
 		id, _ := role.Get("role")
 		roleName, _ := id.(string)
 		for i, effective := range []int{settings.RoleLimit(name, roleName).Value, settings.RoleCapacity(name, roleName).Value} {
-			member := []string{"limit", "capacity"}[i]
-			if value, has := role.Get(member); has {
-				if refusal := differ(role.Pointer(member), value, effective); refusal != nil {
+			member, setting := []string{"limit", "capacity"}[i], []string{"role_limits", "role_capacity"}[i]
+			value, has := role.Get(member)
+			if !has && old {
+				return Conversion{}, invalid(role.Pointer(member), "missing")
+			} else if has {
+				if refusal := differ(role.Pointer(member), setting, value, effective); refusal != nil {
 					return Conversion{}, refusal
 				}
 			}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -126,8 +127,15 @@ func TestConvertExportRefusals(t *testing.T) {
 			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/expiry/heartbeat_seconds", "reason": "type"}},
 		{"limit that is no number", strings.Replace(string(oldExport(2, "")), `"limit": 3,`, `"limit": [3],`, 1),
 			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/roles/0/limit", "reason": "type"}},
+		// Review round 2, edit 1: the refusal names the unknown member itself,
+		// in an old export and in a version 3 one alike.
 		{"unknown member in a role", strings.Replace(string(oldExport(2, "")), `"limit": 3,`, `"limit": 3, "example_unknown": 1,`, 1),
-			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/roles/0", "reason": "unknown_member"}},
+			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/roles/0/example_unknown", "reason": "unknown_member"}},
+		{"unknown member first in the second role", strings.Replace(string(oldExport(1, "")), `{"role": "lead",`, `{"example_unknown": [], "role": "lead",`, 1),
+			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/roles/1/example_unknown", "reason": "unknown_member"}},
+		{"unknown member in a version 3 role", `{"schema_version": 3, "source": {"name": "example-charter-export", "revision": "example-rev-1"}, "project": "example-project",
+			"roles": [{"role": "lead", "needs_approval": true, "instructions": "Example lead instructions.", "grants": [], "example_unknown": 1}]}`,
+			contract.CodeRequestInvalid, map[string]any{"pointer": "/export/roles/0/example_unknown", "reason": "unknown_member"}},
 		{"member that is no setting", string(oldExport(2, `, "floors": {}`)), contract.CodeRequestInvalid, map[string]any{"pointer": "/export", "reason": "unknown_member"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -281,5 +289,141 @@ func TestObsoleteMembersAreListedTogether(t *testing.T) {
 		if want := slices.Contains([]string{"governance.plan", "governance.publish", "program.configure"}, o.Name); (o.Obsolete != nil) != want {
 			t.Errorf("%s: obsolete-member check present = %v, want %v", o.Name, o.Obsolete != nil, want)
 		}
+	}
+}
+
+// oldTimerBounds are the bounds of the expiry members in the version 1 and 2
+// export schemas as they were before D112, and oldRequiredTimers the members
+// those schemas required. They are written out here, apart from the table the
+// converter reads, so the test fails if that table moves.
+var oldTimerBounds = map[string][2]int{
+	"session_lease_seconds": {1, 31536000}, "heartbeat_seconds": {1, 3600}, "retirement_seconds": {1, 31536000},
+	"observation_interval_seconds": {1, 3600}, "handover_lease_seconds": {1, 31536000}, "join_intent_seconds": {1, 31536000},
+	"launch_join_seconds": {1, 31536000}, "stall_not_begun_seconds": {1, 31536000}, "stall_inactive_seconds": {1, 31536000},
+	"commitment_window_seconds": {1, 31536000}, "commitment_unresponsive_windows": {1, 100}, "commitment_abandoned_seconds": {1, 31536000},
+	"commitment_away_limit_seconds": {1, 31536000}, "lead_absent_seconds": {1, 31536000},
+}
+
+var oldRequiredTimers = []string{"session_lease_seconds", "heartbeat_seconds", "retirement_seconds", "observation_interval_seconds",
+	"handover_lease_seconds", "join_intent_seconds", "launch_join_seconds", "stall_not_begun_seconds"}
+
+// legacyExport is a valid old export of the given version, changed by mutate.
+func legacyExport(t *testing.T, version int, mutate func(export, timers map[string]any, roles []map[string]any)) []byte {
+	t.Helper()
+	export := decodeJSON(t, oldExport(version, ""))
+	var roles []map[string]any
+	for _, role := range export["roles"].([]any) {
+		roles = append(roles, role.(map[string]any))
+	}
+	mutate(export, export["expiry"].(map[string]any), roles)
+	raw, err := json.Marshal(export)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+// Risk (review round 2, edit 2): an old export that was never valid, because
+// a timer, limit or capacity was out of its bounds or a required one was
+// missing, converts to a version 3 export that publishes. The invalid value
+// would be dropped without a word.
+func TestConvertExportChecksOldSettings(t *testing.T) {
+	type mutation func(export, timers map[string]any, roles []map[string]any)
+	type refused struct {
+		name, pointer, reason string
+		mutate                mutation
+	}
+	cases := []refused{
+		{"heartbeat_seconds 0", "/export/expiry/heartbeat_seconds", "format", func(_, timers map[string]any, _ []map[string]any) { timers["heartbeat_seconds"] = 0 }},
+		{"role without limit", "/export/roles/0/limit", "missing", func(_, _ map[string]any, roles []map[string]any) { delete(roles[0], "limit") }},
+		{"role without capacity", "/export/roles/1/capacity", "missing", func(_, _ map[string]any, roles []map[string]any) { delete(roles[1], "capacity") }},
+		{"no timers", "/export/expiry", "missing", func(export, _ map[string]any, _ []map[string]any) { delete(export, "expiry") }},
+		{"limit 0", "/export/roles/0/limit", "format", func(_, _ map[string]any, roles []map[string]any) { roles[0]["limit"] = 0 }},
+		{"limit 65", "/export/roles/1/limit", "format", func(_, _ map[string]any, roles []map[string]any) { roles[1]["limit"] = 65 }},
+		{"capacity -1", "/export/roles/0/capacity", "format", func(_, _ map[string]any, roles []map[string]any) { roles[0]["capacity"] = -1 }},
+		{"capacity 65", "/export/roles/1/capacity", "format", func(_, _ map[string]any, roles []map[string]any) { roles[1]["capacity"] = 65 }},
+	}
+	for name, bounds := range oldTimerBounds {
+		for _, value := range []int{bounds[0] - 1, bounds[1] + 1} {
+			cases = append(cases, refused{name + " " + strconv.Itoa(value), "/export/expiry/" + name, "format",
+				func(_, timers map[string]any, _ []map[string]any) { timers[name] = value }})
+		}
+	}
+	for _, name := range oldRequiredTimers {
+		cases = append(cases, refused{"no " + name, "/export/expiry/" + name, "missing", func(_, timers map[string]any, _ []map[string]any) { delete(timers, name) }})
+	}
+	for _, version := range []int{1, 2} {
+		for _, tc := range cases {
+			t.Run("version "+strconv.Itoa(version)+", "+tc.name, func(t *testing.T) {
+				_, err := ConvertExport(legacyExport(t, version, tc.mutate), nil)
+				refusal, _ := err.(*contract.Refusal)
+				want := map[string]any{"pointer": tc.pointer, "reason": tc.reason}
+				if refusal == nil || refusal.Code != contract.CodeRequestInvalid || !reflect.DeepEqual(refusal.Data, want) {
+					t.Fatalf("err = %#v, want request_invalid with %v", err, want)
+				}
+			})
+		}
+	}
+
+	// Every export that was valid before still converts: with each value at
+	// the low end of its bounds, at the high end, and with only the members
+	// the old schemas required.
+	for _, version := range []int{1, 2} {
+		for name, mutate := range map[string]mutation{
+			"low ends": func(_, timers map[string]any, roles []map[string]any) {
+				for timer, bounds := range oldTimerBounds {
+					timers[timer] = bounds[0]
+				}
+				for _, role := range roles {
+					role["limit"], role["capacity"] = 1, 0
+				}
+			},
+			"high ends": func(_, timers map[string]any, roles []map[string]any) {
+				for timer, bounds := range oldTimerBounds {
+					timers[timer] = bounds[1]
+				}
+				for _, role := range roles {
+					role["limit"], role["capacity"] = 64, 64
+				}
+			},
+			"required members only": func(_, timers map[string]any, _ []map[string]any) {
+				if len(timers) != len(oldRequiredTimers) {
+					t.Fatalf("the fixture states %d timers, want the %d required ones", len(timers), len(oldRequiredTimers))
+				}
+			},
+		} {
+			t.Run("version "+strconv.Itoa(version)+", valid, "+name, func(t *testing.T) {
+				input := legacyExport(t, version, mutate)
+				got, err := ConvertExport(input, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := decodeJSON(t, input)
+				delete(want, "expiry")
+				want["schema_version"] = 3.0
+				for _, role := range want["roles"].([]any) {
+					delete(role.(map[string]any), "limit")
+					delete(role.(map[string]any), "capacity")
+				}
+				if converted := decodeJSON(t, got.Export); !reflect.DeepEqual(converted, want) || !slices.Equal(got.Dropped, oldExportDropped) {
+					t.Fatalf("converted export = %s, dropped %v", got.Export, got.Dropped)
+				}
+			})
+		}
+	}
+
+	// A version 3 export never required these members, so one that still
+	// carries some of them converts as before; a value it does carry is
+	// still checked.
+	partial := func(limit string) []byte {
+		return []byte(`{"schema_version": 3, "source": {"name": "example-charter-export", "revision": "example-rev-1"}, "project": "example-project",
+			"roles": [{"role": "lead", "limit": ` + limit + `, "needs_approval": true, "instructions": "Example lead instructions.", "grants": []}]}`)
+	}
+	if got, err := ConvertExport(partial("64"), nil); err != nil || !slices.Equal(got.Dropped, []string{"/export/roles/0/limit"}) {
+		t.Fatalf("version 3 with one leftover limit: dropped %v, err %v", got.Dropped, err)
+	}
+	_, err := ConvertExport(partial("65"), nil)
+	if refusal, _ := err.(*contract.Refusal); refusal == nil || !reflect.DeepEqual(refusal.Data, map[string]any{"pointer": "/export/roles/0/limit", "reason": "format"}) {
+		t.Fatalf("version 3 with a limit above its bound: err = %#v", err)
 	}
 }
