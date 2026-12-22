@@ -1,0 +1,190 @@
+---
+work_package_id: WP04
+title: The wait in attach
+dependencies:
+- WP03
+requirement_refs:
+- FR-001
+- FR-002
+- FR-003
+- FR-004
+- FR-005
+- FR-006
+- FR-007
+- FR-009
+- NFR-001
+- NFR-002
+- NFR-003
+- C-001
+- C-002
+- C-003
+- C-005
+planning_base_branch: feat/attach-adopt-race
+merge_target_branch: feat/attach-adopt-race
+branch_strategy: Planning artifacts for this mission were generated on feat/attach-adopt-race. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/attach-adopt-race unless the human explicitly redirects the landing branch.
+subtasks:
+- T013
+- T014
+- T015
+- T016
+- T017
+- T018
+history: []
+agent_profile: implementer-ivan
+authoritative_surface: internal/wake/
+create_intent:
+- internal/wake/ack_wait.go
+- internal/wake/ack_wait_test.go
+execution_mode: code_change
+model: claude-fable-5-2
+owned_files:
+- internal/wake/supervisor.go
+- internal/wake/attach.go
+- internal/wake/ack_wait.go
+- internal/wake/ack_wait_test.go
+- internal/wake/pin_test.go
+role: implementer
+tags: []
+tracker_refs: []
+---
+
+# Work Package Prompt: WP04 - The wait in attach
+
+## ⚡ Do This First: Load Agent Profile
+
+Use the `/spk-charter-profile-load` skill to load the agent profile named in the frontmatter, and follow its guidance before reading the rest of this prompt.
+
+- **Profile**: `implementer-ivan`
+- **Role**: `implementer`
+- **Agent/tool**: `claude`
+
+---
+
+## Objective
+
+When the bus reports a conflict on the first join and this conversation's own acknowledgement is unfinished, `attach` keeps waiting, picks up the saved session, and says when action is needed. Every other conflict ends as it does today (agent-bus#260).
+
+## Context
+
+Read `plan.md` section 3 in full: it gives the exact order of steps. Also `data-model.md` and `contracts/wake-wait.md`.
+
+In `internal/wake/supervisor.go`:
+
+- the `case mintConflict(reply, joined):` branch of `join` calls `waitForMint(ctx, s.second)`, a grace of about 1 second, then returns the conflict or falls through to pin adoption;
+- `mintConflict` accepts three reply forms: `state_conflict`; `choice_required` with a joined intent and no session; `forbidden` with capability `base`;
+- `promote` saves the session **before** `settle` removes the record. That is why reading the conversation again after the record disappears can't miss a session.
+
+D106 bounds only the handshake, which is over before `join` runs (C-005). Put the new code in `ack_wait.go` and keep the change to `join` small.
+
+## Rules for this work package
+
+- `spec.md`, `plan.md`, `data-model.md` and `contracts/wake-wait.md` are ruled. Don't redesign. If one is wrong or can't be built, stop and report it.
+- Lean: no new flag, no new dependency, no machinery for rare cases beyond what the plan names.
+- Test first. Show each new test failing for the intended reason before the change, and quote that failure in your report. Tests marked "guard" pass before and after.
+- Order tests by events, not sleeps. No real sleep longer than 1 second (NFR-005).
+- Stay within `owned_files`. The only out-of-map edits allowed are the ones named here; give each a one-line reason in the commit body.
+- Size caps in `internal/buildgate/gates_test.go` are measured. Run `go test ./internal/buildgate/ -count=1`, set the row to the measured number, and add a short note. Don't golf code to fit.
+- Don't edit `kitty-specs/` or `.kittify/`.
+- Never put a bearer, nonce or proof in output, logs, test failure messages or your report.
+- A live bus runs on this host. Never run the installed `agent-bus`, contact a live bus, or open real credential files. Tests use temporary fixtures.
+- Judge a test run by its exit code and every package line in a full log, never by truncated output.
+
+- `attach` never sends or replays an acknowledgement, and never writes the journal (C-002).
+- Out-of-map edit allowed: the `wake` row in `internal/buildgate/gates_test.go`.
+
+## Subtasks
+
+### T013: Which intent is the conflict about?
+
+Work out the effective intent before waiting:
+
+- **The reply names another intent that is already joined**, and this machine has both a pending join and an unfinished acknowledgement for exactly that intent: use it as the pin and wait. If either is missing, no long wait.
+- **The reply names any other intent:** no long wait. Today's 1-second grace and pin adoption run unchanged.
+- **The reply names the pin, or no intent:** read the conversation. If it has a newer pending intent, adopt it with `AdoptJoinCandidate`, as the loop already does before a poll, and use it as the pin.
+
+### T014: The wait
+
+Every quarter second (`s.second/4`), in this order:
+
+1. Read the conversation. A saved session is returned as adopted, keeping the policy and the nonce already shown.
+2. Look up the unfinished acknowledgement for the pin. If there is none, read the conversation once more and return a session if it is there. Otherwise, if a record was seen before, or 1 second has passed since the conflict, return the original reply.
+3. If the deadline has passed, end as expired.
+4. Write the wait file if the record or the deadline changed.
+5. Check for "needs action" (T016).
+
+The first look must not delay today's result: with no record, `attach` still stops about 1 second after the conflict (NFR-002). A lookup or file error ends the wait with that error; it is never "no record". No bus request is sent during the wait (NFR-003).
+
+### T015: The deadline and the file's life
+
+Use the first source available:
+
+1. the intent deadline in the conflict reply, if it names the pin;
+2. the deadline `join` already tracks, if it is for the pin;
+3. the deadline saved in the wait file for the **same record**, even if it has passed;
+4. the record's creation time plus 1800 seconds.
+
+A saved deadline never moves later for the same record.
+
+- Right after `attach` takes the conversation lock, set `waiting` to false if a file exists.
+- Set it to true while waiting, and to false when the wait ends for any reason, including a provider that closes.
+- Delete the file only when its record is finished. After an expiry or a provider exit it stays, so a restart finds the same deadline and can't start a new 1800-second wait.
+
+At expiry the code is `state_conflict`, as in `expiredJoin`. The terminal channel report and the stderr line name the replay command instead of the general next step. Other `state_conflict` exits keep today's text exactly.
+
+### T016: "Needs action" and the notification
+
+The state is "needs action" after the attempt lock is seen free on two checks at least 1 second apart. A held lock or a different record restarts the count. Read the record again just before notifying.
+
+Send the notification in `contracts/wake-wait.md` once per record in one `attach` process, from its own goroutine with a time limit, as the confirmation prompt is. A provider that stops reading must not delay the pick-up. A line the writer accepted is never sent again; only one it didn't accept is retried (`post` returns both facts). Write the same text to stderr once.
+
+### T017: A time unit for tests
+
+`MainWithTiming` always uses a real second, so moving the test clock doesn't move the grace period. Add a unit field to `AttachTiming`, where zero means one second. WP05 needs it. Fix the comment above `AttachTiming` if it is attached to the wrong declaration.
+
+### T018: Tests in `internal/wake`
+
+Use `startBus`, `startPeer` and a scaled second. For the tests that fail today, the order is: the conflict arrives; the old grace period passes and `attach` is still running; only then is the session saved.
+
+- The session is saved late, for each of the three `mintConflict` reply forms: same process, same nonce, adopted.
+- The same three with no record (guard): same code, no later than today.
+- A record for another conversation or another intent (guard). Both an old and a new intent on disk.
+- T013: the reply names joined B, with B's pending join and record, with only one of them, and with neither; the pin moves to B while a poll for A is in flight; the reply names a different, unjoined intent (guard).
+- Each of the four deadline sources. Restart after an expiry: expires at once. Restart after the provider closed: same deadline.
+- The record finishes with no session after the grace period: original reply.
+- Lock held; free once; free twice; free, held, then free; a new record after a notification; a provider that stops reading.
+- An unreadable record, and an unreadable wait file.
+- The bus request count doesn't change during the wait.
+
+## Test commands
+
+```sh
+go test ./internal/wake/ -run 'AckWait|Pin|Mint' -race -count=20
+go test ./internal/wake/ ./internal/cli/ ./internal/api/ ./internal/buildgate/ -count=1
+go vet ./... && GOOS=windows go vet ./internal/wake/ && gofmt -l internal
+```
+
+## Definition of Done
+
+- [ ] Every test marked as failing today was seen failing for the intended reason.
+- [ ] Existing wake tests pass unmodified, except where the plan changes the text at expiry.
+- [ ] Removing the second conversation read, the intent match, the saved deadline or the second lock check each makes a test fail.
+
+## Risks
+
+- Hiding a real conflict behind a long wait. Every long wait needs a matching record.
+- Blocking the wait on a provider that has stopped reading.
+
+## Reviewer guidance
+
+Two points in this mission were never checked by a plan reviewer. The lead requires them first in every review (plan, "Review brief"):
+
+1. A reply that names a different, already joined intent: `attach` waits on that intent only when this machine holds both its pending join and its unfinished acknowledgement.
+2. The saved deadline is kept until the record is finished, so a restart after expiry expires at once and never starts a second wait.
+
+For this package these are the main review. Trace each through the code and its tests. Then check that a real conflict is never slower than today, that no path sends an acknowledgement, and that a session saved at any moment is picked up.
+
+## Branch Strategy
+
+Planning ran on `kitty/mission-attach-adopt-race-01MADDFZ`. Completed changes merge into `feat/attach-adopt-race`. Each lane gets one worktree, allocated from `lanes.json`; work only in the workspace that `spec-kitty agent action implement` names. Never push, and never touch `main`.
+
+Implementation command: `spec-kitty agent action implement WP04 --agent claude --mission attach-adopt-race-01MADDFZ`

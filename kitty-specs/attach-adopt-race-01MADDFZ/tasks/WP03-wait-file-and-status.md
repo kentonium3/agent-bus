@@ -1,0 +1,148 @@
+---
+work_package_id: WP03
+title: Wait file and local wake status
+dependencies:
+- WP01
+- WP02
+requirement_refs:
+- FR-008
+- FR-009
+- NFR-004
+- C-002
+- C-003
+- C-004
+planning_base_branch: feat/attach-adopt-race
+merge_target_branch: feat/attach-adopt-race
+branch_strategy: Planning artifacts for this mission were generated on feat/attach-adopt-race. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/attach-adopt-race unless the human explicitly redirects the landing branch.
+subtasks:
+- T009
+- T010
+- T011
+- T012
+history: []
+agent_profile: implementer-ivan
+authoritative_surface: internal/cli/
+create_intent:
+- internal/cli/attach_wait.go
+- internal/cli/attach_wait_test.go
+execution_mode: code_change
+model: claude-fable-5-2
+owned_files:
+- internal/cli/attach_wait.go
+- internal/cli/attach_wait_test.go
+- internal/cli/client.go
+role: implementer
+tags: []
+tracker_refs: []
+---
+
+# Work Package Prompt: WP03 - Wait file and local wake status
+
+## ⚡ Do This First: Load Agent Profile
+
+Use the `/spk-charter-profile-load` skill to load the agent profile named in the frontmatter, and follow its guidance before reading the rest of this prompt.
+
+- **Profile**: `implementer-ivan`
+- **Role**: `implementer`
+- **Agent/tool**: `claude`
+
+---
+
+## Objective
+
+A small owner-only file records a wait, and `agent-bus wake status --conversation C` reports it. A wait that has ended is never reported.
+
+## Context
+
+Read `plan.md` section 3 ("Wait file life") and section 4, `data-model.md` and `contracts/wake-wait.md`. WP01 added the code and schemas. WP02 added the lookup and `LockHeld`. WP04 will write the file from `attach`; nothing writes it yet.
+
+Today, `wake status --conversation C` refuses with `credential_missing` when the conversation has no saved session. That refusal is made locally, in the `callUnkeyed` path of `internal/cli/client.go`, before anything is sent.
+
+## Rules for this work package
+
+- `spec.md`, `plan.md`, `data-model.md` and `contracts/wake-wait.md` are ruled. Don't redesign. If one is wrong or can't be built, stop and report it.
+- Lean: no new flag, no new dependency, no machinery for rare cases beyond what the plan names.
+- Test first. Show each new test failing for the intended reason before the change, and quote that failure in your report. Tests marked "guard" pass before and after.
+- Order tests by events, not sleeps. No real sleep longer than 1 second (NFR-005).
+- Stay within `owned_files`. The only out-of-map edits allowed are the ones named here; give each a one-line reason in the commit body.
+- Size caps in `internal/buildgate/gates_test.go` are measured. Run `go test ./internal/buildgate/ -count=1`, set the row to the measured number, and add a short note. Don't golf code to fit.
+- Don't edit `kitty-specs/` or `.kittify/`.
+- Never put a bearer, nonce or proof in output, logs, test failure messages or your report.
+- A live bus runs on this host. Never run the installed `agent-bus`, contact a live bus, or open real credential files. Tests use temporary fixtures.
+- Judge a test run by its exit code and every package line in a full log, never by truncated output.
+
+Out-of-map edit allowed: the `cli` row in `internal/buildgate/gates_test.go`.
+
+## Subtasks
+
+### T009: The file
+
+In `attach_wait.go`, add functions on `Local` to read, write and delete `attach/<C>.wait`, through `stateFile("attach", conversation, ".wait", ...)`.
+
+- Write atomically, owner-only, with the existing platform helpers.
+- Read strictly against the schema shape. The conversation in the file must match its name. A wrong shape is `record_corrupt`; an unsafe path or mode is `unsafe_location`. Neither may be read as "no wait".
+- Missing is "no wait". Deleting a missing file is not an error.
+
+### T010: The status answer
+
+Only when `wake.status` was asked for with a conversation, the profile is configured, and the request fails because this conversation has no saved session. A missing or unreadable configuration keeps its own refusal. Every other command keeps `credential_missing`.
+
+Report the wait only if **all** of these hold:
+
+1. the conversation's attach lock is held (`LockHeld`), and the wait file exists with `waiting` true;
+2. the deadline has not passed;
+3. the record named in the file is still unfinished and has this profile's bus origin;
+4. this profile's credential store has a pending join for the same conversation and intent. This keeps out another profile that shares the state directory.
+
+If any fails, return today's `credential_missing`. A read error is returned as itself.
+
+If the attempt lock is held, answer `saving`. If it is free, wait 1 second, then **repeat every condition**. Answer `needs_action` only if they all still hold and the lock is still free; answer `saving` if it is now held. If a session was saved meanwhile, make the normal request. The wait must stop at once when the context is cancelled, and tests need a way to shorten it that adds no flag or environment variable.
+
+### T011: Rendering
+
+The refusal carries the `data` and `next_step.command` in `contracts/wake-wait.md`: the replay command for `needs_action`, null for `saving`. Check the human-readable output as well as JSON. Validate both against the WP01 schema in a test.
+
+### T012: Tests
+
+Build the live wait by hand: hold the conversation lock, write the file, write the record and the pending join. Then change one thing at a time and expect today's `credential_missing`: no attach lock; `waiting` false; deadline passed; record gone; record settled; another origin; no pending join in this profile; a pending join for another intent. Each is paired with the live case on the same fixture (FR-009).
+
+Also:
+
+- lock held; free twice; free then held; free, and a session saved between the checks;
+- corrupt and unsafe wait file; corrupt record;
+- the file is owner-only on Unix;
+- no request reaches the bus for any local answer;
+- plant distinct bearer, nonce and proof values, and assert that none appears in the file, stdout or stderr (NFR-004).
+
+## Test commands
+
+```sh
+go test ./internal/cli/ ./internal/buildgate/ -count=1
+go test ./internal/cli/ -run 'AttachWait|WakeStatus' -race -count=20
+go vet ./... && GOOS=windows go vet ./internal/cli/ && gofmt -l internal
+```
+
+## Definition of Done
+
+- [ ] Both states match the contract exactly, with exit 2.
+- [ ] Removing any one of the four conditions makes a test fail.
+- [ ] `wake status` with a saved session, by project, or as operator is unchanged.
+
+## Risks
+
+- Reporting a stale file as a live wait. The lock check and `waiting` are both needed: the lock proves an `attach` runs, and the field proves it is waiting.
+
+## Reviewer guidance
+
+Two points in this mission were never checked by a plan reviewer. The lead requires them first in every review (plan, "Review brief"):
+
+1. A reply that names a different, already joined intent: `attach` waits on that intent only when this machine holds both its pending join and its unfinished acknowledgement.
+2. The saved deadline is kept until the record is finished, so a restart after expiry expires at once and never starts a second wait.
+
+For this package: point 2 depends on the file keeping its deadline, so check that no read path deletes or rewrites it. Then try to make `wake status` report a wait that has ended, belongs to another profile, or has expired.
+
+## Branch Strategy
+
+Planning ran on `kitty/mission-attach-adopt-race-01MADDFZ`. Completed changes merge into `feat/attach-adopt-race`. Each lane gets one worktree, allocated from `lanes.json`; work only in the workspace that `spec-kitty agent action implement` names. Never push, and never touch `main`.
+
+Implementation command: `spec-kitty agent action implement WP03 --agent claude --mission attach-adopt-race-01MADDFZ`
