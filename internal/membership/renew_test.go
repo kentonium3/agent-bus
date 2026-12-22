@@ -1,10 +1,12 @@
 package membership
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -285,4 +287,83 @@ func TestRenewReadLeaseWindow(t *testing.T) {
 		_, err := s.RenewRead(tx, id, at)
 		return err
 	}, "")
+}
+
+// Risk (AD-4, FR-012): after the lease is lowered, or while a session holds a
+// deadline the restart floor or a longer lease granted, a renewal moves the
+// stored deadline earlier and the session lapses sooner than it was told.
+// One case per renewal path: each fails without that path's guard.
+func TestRenewalKeepsLaterStoredDeadline(t *testing.T) {
+	const seat = "example-seat"
+	body := func(members string) json.RawMessage { return json.RawMessage(`{"schema_version":1` + members + `}`) }
+	handle := func(tx *storage.Tx, id string, at time.Time, members string, handler func(*op.Call) (contract.Result, error)) (string, error) {
+		call := &op.Call{Tx: tx, Now: at, Principal: op.Principal{Kind: op.Session, SessionID: id}, Body: body(members)}
+		if _, err := handler(call); err != nil {
+			return "", err
+		}
+		return call.Renewed.LeaseDeadline, nil
+	}
+	shown := func(view core.SessionView, err error) (string, error) { return view.LeaseDeadline, err }
+	for _, path := range []struct {
+		name  string
+		renew func(s *Service, tx *storage.Tx, id string, at time.Time) (string, error)
+	}{
+		{"ordinary read", func(s *Service, tx *storage.Tx, id string, at time.Time) (string, error) {
+			return shown(s.RenewRead(tx, id, at))
+		}},
+		{"successful write", func(s *Service, tx *storage.Tx, id string, at time.Time) (string, error) {
+			return shown(s.Renew(tx, id, at))
+		}},
+		{"refresh", func(s *Service, tx *storage.Tx, id string, at time.Time) (string, error) {
+			return handle(tx, id, at, `,"presence":"working"`, s.refresh)
+		}},
+		{"work operation", func(s *Service, tx *storage.Tx, id string, at time.Time) (string, error) {
+			working := "working"
+			return shown(s.Activity(tx, id, &working, at))
+		}},
+		{"wake.configure", func(s *Service, tx *storage.Tx, id string, at time.Time) (string, error) {
+			return handle(tx, id, at, `,"wake":"off"`, s.configureWake)
+		}},
+		{"hosted renewal", func(s *Service, tx *storage.Tx, _ string, at time.Time) (string, error) {
+			result, err := s.renewHostedSeat(&op.Call{Tx: tx, Now: at, Principal: op.Principal{Kind: op.Operator, CredentialID: exampleID('c', 1)},
+				Body: body(`,"seat":"` + seat + `","launch_id":"` + exampleID('l', 1) + `","thread_id":"example-thread"`)})
+			if err != nil {
+				return "", err
+			}
+			return result.Data.(map[string]any)["lease_deadline"].(string), nil
+		}},
+		{"restart floor", func(s *Service, tx *storage.Tx, id string, at time.Time) (string, error) {
+			return readSession(t, s, tx, id).LeaseDeadline, s.RestartFloor(tx, at)
+		}},
+	} {
+		t.Run(path.name, func(t *testing.T) {
+			s, store := sessionStore(t)
+			stored := exampleTime.Add(10 * time.Minute)
+			id := seedSession(t, s, store, 1, "idle", "worker", stored)
+			mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+				record := hostedSeatRecord(seat, "ready", "outstanding")
+				record.Role, record.BoundSession = "worker", &id
+				r := readSession(t, s, tx, id)
+				r.Seat = &record.ID
+				if err := s.saveSession(tx, &r); err != nil {
+					return err
+				}
+				return s.saveSeat(tx, record)
+			})
+			at := exampleTime.Add(2 * time.Second)
+			mustUpdate(t, store, at, func(tx *storage.Tx) error {
+				got, err := path.renew(s, tx, id, at)
+				if err == nil && got != contract.FormatTime(stored) {
+					t.Errorf("renewal shows deadline %s, want the stored %s", got, contract.FormatTime(stored))
+				}
+				return err
+			})
+			mustView(t, store, func(tx *storage.Tx) error {
+				if got := readSession(t, s, tx, id).LeaseDeadline; got != contract.FormatTime(stored) {
+					t.Errorf("stored deadline = %s, want it kept at %s", got, contract.FormatTime(stored))
+				}
+				return checkLeaseIndex(t, s, tx, id, stored)
+			})
+		})
+	}
 }

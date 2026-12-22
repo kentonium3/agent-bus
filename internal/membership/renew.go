@@ -52,7 +52,14 @@ func (s *Service) renew(tx *storage.Tx, sessionID string, presence *string, at t
 	return s.sessionView(tx, &r)
 }
 
+// writeRenewalLease is the one writer of a renewed lease. It keeps the stored
+// deadline when the new one would be earlier, so no renewal shortens a lease
+// (AD-4). A confirmed seat stop and a departure are not renewals and do not
+// come through here.
 func (s *Service) writeRenewalLease(tx *storage.Tx, r *sessionRecord, old, next time.Time, mode renewalMode) error {
+	if next.Before(old) {
+		next = old
+	}
 	r.LeaseDeadline = contract.FormatTime(next)
 	var err error
 	if mode == readRenewal {
