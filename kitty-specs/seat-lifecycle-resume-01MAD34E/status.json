@@ -339,7 +339,8 @@
       "notes": [
         "- 2026-12-22T11:59:13Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=884784 – Implemented (see commit): T038 expiredSession(conversation) and program_read; T039 wake attach/heartbeat/poll carry the bus's next_step.command, returned acknowledgement choice; T040 withAttemptHandle (withAttempt signature unchanged); T041 commandgrammar_test.go. Out-of-map: membership/sessions.go, command-text pins in expiry_test.go, program_read_test.go, api renew_test.go and wiring_test.go, 8 wake tests, four contract-tests.md, slice4b pin, buildgate caps (membership 6051, messaging 3684, cli 8167, wake 2625). st-a2 remains marked WP09: step 7 store generation differs after the first refused send (owner question).",
         "Ready",
-        "Round 1: Codex gpt-6.2-astra (high) REJECT (4 should-fix); reviewer-renata on Claude Opus 5.5 APPROVE (2 should-fix, 4 notes). Both trace st-a2 to WP04's intended advance (stale vector). Orchestrator takes Codex 1, 3, 4, deviation 1, the st-a2 vector fix and the surfaces.md sentence; Codex 2 is a known limitation."
+        "Round 1: Codex gpt-6.2-astra (high) REJECT (4 should-fix); reviewer-renata on Claude Opus 5.5 APPROVE (2 should-fix, 4 notes). Both trace st-a2 to WP04's intended advance (stale vector). Orchestrator takes Codex 1, 3, 4, deviation 1, the st-a2 vector fix and the surfaces.md sentence; Codex 2 is a known limitation.",
+        "- 2026-12-22T12:49:02Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2905803 – Round 2 (6cbb183b): core.JoinCommand (option-like ref gives --conversation=<C>) for both producers; poll worker reports session failures from held and staleReminders; grammar rows for session leave and the option-like form; Reply.AttemptCommand matches only this reply's own --attempt handle; st-a2 vector rebinds the generation after the first refused send, marker removed; surfaces.md:2518 dated D100 sentence; pin cross-references. Out-of-map: core/types.go, store.json st-a2, contract-tests.md, surfaces.md, frozen-superseded-d109.txt, buildgate caps (contract 1425, messaging 3685, cli 8176, wake 2634). Known limitation: launch-challenge read."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -353,10 +354,10 @@
       "shell_pid": 2905803,
       "shell_pid_created_at": "1797941155.49",
       "subtasks": {
-        "T038": "planned",
-        "T039": "planned",
-        "T040": "planned",
-        "T041": "planned"
+        "T038": "done",
+        "T039": "done",
+        "T040": "done",
+        "T041": "done"
       }
     },
     "WP10": {
