@@ -11,6 +11,7 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/contracttest/match"
@@ -172,6 +173,43 @@ func TestSettingsInitCreatesOnlyAnAbsentFile(t *testing.T) {
 	want := adminsettings.Encode(adminsettings.Default(settingsHat))
 	if !bytes.Equal(created.data, want) || !reflect.DeepEqual(result.Data, map[string]string{"path": path, "sha256": releaseDigest(want)}) {
 		t.Fatalf("init wrote %s and answered %v", created.data, result.Data)
+	}
+	requireOwners(t, path)
+}
+
+// Risk: init writes defaults beside a store whose format nobody established,
+// because a running controller holds it (FR-006). The format is asked of the
+// running controller: an older one is refused with the migrate command, no
+// answer is busy, and a current one lets an admin whose running controller
+// lost its file recreate it without a stop.
+func TestSettingsInitBesideARunningController(t *testing.T) {
+	root := maintenanceRoot(t, identity.Families(), settingsHat, testOrigin)
+	path := adminsettings.Path(root)
+	maintenanceOK(t, os.Remove(path))
+	unlock, err := storage.LockRoot(root)
+	maintenanceOK(t, err)
+	t.Cleanup(func() { _ = unlock() })
+	live := func(format int) {
+		useLiveReply(t, root, storeStamp{Format: format, Generation: 1, Hat: settingsHat, BusOrigin: testOrigin})
+	}
+
+	live(storage.CurrentFormat - 1)
+	_, refusal := settingsReply(t, "controller.settings.init", nil, root)
+	if refusal == nil || refusal.Code != contract.CodeMigrationRequired || refusal.Command != "agent-bus controller migrate --root "+root {
+		t.Fatalf("init beside an old running store = %+v", refusal)
+	}
+	requireMissing(t, path)
+
+	setLiveReply(t, root, cli.Reply{}, os.ErrDeadlineExceeded)
+	_, refusal = settingsReply(t, "controller.settings.init", nil, root)
+	if refusal == nil || refusal.Code != contract.CodeBusy {
+		t.Fatalf("init with no answer about the format = %+v", refusal)
+	}
+	requireMissing(t, path)
+
+	live(storage.CurrentFormat)
+	if _, refusal = settingsReply(t, "controller.settings.init", nil, root); refusal != nil {
+		t.Fatalf("init beside a current running store = %+v", refusal)
 	}
 	requireOwners(t, path)
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -101,5 +102,27 @@ func TestWithCommandQuotesAndCarriesLongCommands(t *testing.T) {
 	data := refusal.Data.(map[string]any)
 	if refusal.Command != "" || data["command"] != "agent-bus controller migrate --root "+long || data["from_version"] != 2 {
 		t.Errorf("long command: next step %q, data %v", refusal.Command, data)
+	}
+}
+
+// Risk: a start names a migrate command that cannot run. The command is
+// given only for a format the migrate command accepts.
+func TestStoreFormatNamesTheMigrateCommandOnlyWhereItRuns(t *testing.T) {
+	if err := StoreFormat(7, 7, "/srv/bus"); err != nil {
+		t.Fatalf("the current format is refused: %v", err)
+	}
+	for _, tc := range []struct {
+		format  any
+		command string
+	}{
+		{1, "agent-bus controller migrate --root /srv/bus"},
+		{6, "agent-bus controller migrate --root /srv/bus"},
+		{0, ""}, {8, ""}, {"7", ""}, {nil, ""},
+	} {
+		var refusal *contract.Refusal
+		if !errors.As(StoreFormat(tc.format, 7, "/srv/bus"), &refusal) || refusal.Code != contract.CodeMigrationRequired ||
+			refusal.Command != tc.command || !reflect.DeepEqual(refusal.Data, map[string]any{"from_version": tc.format}) {
+			t.Errorf("format %v = %+v, want command %q", tc.format, refusal, tc.command)
+		}
 	}
 }

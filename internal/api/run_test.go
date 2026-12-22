@@ -607,8 +607,11 @@ func TestRunRequiresAValidSettingsFile(t *testing.T) {
 		return refusal
 	}
 
+	// The migrate command is named for a format that command accepts, as
+	// controller start names it. No command helps a newer store.
 	setFormat(t, root, storage.CurrentFormat-1)
-	// The run names no command here, as before; controller start gives the migrate command.
+	refused(contract.CodeMigrationRequired, "agent-bus controller migrate --root "+root, "migration_required")
+	setFormat(t, root, storage.CurrentFormat+1)
 	refused(contract.CodeMigrationRequired, "", "migration_required")
 	setFormat(t, root, storage.CurrentFormat)
 

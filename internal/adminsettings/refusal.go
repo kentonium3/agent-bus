@@ -75,10 +75,19 @@ func commandLine(windows bool, words ...string) string {
 	return strings.Join(out, " ")
 }
 
-// MigrationRequired is the refusal of a store below the format this binary
-// runs, with the exact migrate command. It comes before any refusal about
-// the settings file.
-func MigrationRequired(from any, requested string) *contract.Refusal {
-	return WithCommand(contract.Refuse(contract.CodeMigrationRequired).WithData(map[string]any{"from_version": from}),
-		CommandLine("agent-bus", "controller", "migrate", "--root", requested))
+// StoreFormat refuses a store that is not at current, the format this binary
+// runs. It comes before any refusal about the settings file, and every start
+// path decides here. The migrate command is named only for a format that
+// command accepts, 1 up to current; nothing this binary runs helps a store
+// with no format or a newer one. format is as the store reports it.
+func StoreFormat(format any, current int, requested string) error {
+	number, isInt := format.(int)
+	if isInt && number == current {
+		return nil
+	}
+	refusal := contract.Refuse(contract.CodeMigrationRequired).WithData(map[string]any{"from_version": format})
+	if !isInt || number < 1 || number > current {
+		return refusal
+	}
+	return WithCommand(refusal, CommandLine("agent-bus", "controller", "migrate", "--root", requested))
 }

@@ -54,29 +54,48 @@ func endpointHat(root string) (string, error) {
 	return ep.Hat, nil
 }
 
+// commandRoot is the root a printed repair command names: the spelling the
+// admin gave, unless the settings and migrate commands would refuse it. The
+// service commands follow a symlink to the root and those do not, so a link
+// is named by the root it resolves to.
+func commandRoot(given, resolved string) string {
+	if abs, err := filepath.Abs(given); err == nil {
+		if _, err := physicalRoot(abs); err == nil {
+			return given
+		}
+	}
+	return resolved
+}
+
 // storeFormat refuses a store that is not at the format this binary runs. An
 // older one gets the exact migrate command; no migration helps a newer one.
-// running reports that another process holds the store, so nothing was read.
-func storeFormat(root, given string) (running bool, err error) {
+// A running controller holds the store, so the format is asked of it over
+// the status call the update commands already use. A format nobody can
+// establish is busy: nothing is decided on a guess.
+func storeFormat(ctx context.Context, root, given string) error {
 	stamp, err := migrate.ReadStamp(root)
-	switch {
-	case errors.Is(err, storage.ErrServerRunning):
-		return true, nil
-	case err == nil && stamp.Format < storage.CurrentFormat:
-		return false, adminsettings.MigrationRequired(stamp.Format, given)
-	case err == nil && stamp.Format > storage.CurrentFormat:
-		return false, storage.FormatRequired(stamp.Format)
+	format := stamp.Format
+	if errors.Is(err, storage.ErrServerRunning) {
+		var live storeStamp
+		if live, _, _, err = readLiveStatus(ctx, root); err != nil {
+			return installBusy("")
+		}
+		format = live.Format
 	}
-	return false, err
+	if err != nil {
+		return err
+	}
+	return adminsettings.StoreFormat(format, storage.CurrentFormat, given)
 }
 
 // requireStartSettings refuses a start the controller itself would refuse:
 // first a store that needs the migration, then a missing or invalid settings
-// file. It runs before any service action, so a refusal leaves a running
-// controller running. A running controller holds the store; only the file
-// is checked then.
-func requireStartSettings(root, given string) error {
-	if _, err := storeFormat(root, given); err != nil {
+// file. It runs before any service action, and only when the call would
+// start, stop or replace the controller, so a refusal leaves a running
+// controller running.
+func requireStartSettings(ctx context.Context, root, given string) error {
+	given = commandRoot(given, root)
+	if err := storeFormat(ctx, root, given); err != nil {
 		return err
 	}
 	hat, err := endpointHat(root)
@@ -89,8 +108,10 @@ func requireStartSettings(root, given string) error {
 
 // settingsInit creates the settings file with the built-in defaults. It never
 // replaces a file, and it writes none beside a store that still needs the
-// migration: that store's values are not the defaults.
-func settingsInit(_ context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
+// migration: that store's values are not the defaults. Beside a running
+// controller at the current format it still writes, so an admin whose file
+// was lost can put it back without a stop.
+func settingsInit(ctx context.Context, options map[string]string, _ io.Reader) (contract.Result, error) {
 	root, hat, err := settingsRoot(options["root"])
 	if err != nil {
 		return contract.Result{}, err
@@ -100,7 +121,7 @@ func settingsInit(_ context.Context, options map[string]string, _ io.Reader) (co
 	if _, err := os.Lstat(path); err == nil {
 		return contract.Result{}, exists
 	}
-	if _, err := storeFormat(root, options["root"]); err != nil {
+	if err := storeFormat(ctx, root, options["root"]); err != nil {
 		return contract.Result{}, err
 	}
 	data := adminsettings.Encode(adminsettings.Default(hat))

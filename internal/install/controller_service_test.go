@@ -82,6 +82,8 @@ func newControllerServiceFixture(t *testing.T, installed bool) *controllerFixtur
 	f.exe = filepath.Join(f.root, currentPointer, installedBinaryName())
 	f.opts = map[string]string{"install-root": f.root, "root": f.bus, "wait-seconds": "1"}
 	f.endpoint(t)
+	// A running controller holds the store and answers for its format.
+	f.live(t, storage.CurrentFormat)
 	return f
 }
 
@@ -791,8 +793,8 @@ func TestControllerStartValidatesSettingsBeforeItStops(t *testing.T) {
 			if refusal.Command != command || contract.ExitCode(code) != 2 {
 				t.Fatalf("%s: command %q, want %q", path, refusal.Command, command)
 			}
-			if f.calls != 0 || len(f.mutations) != 0 || f.state != service.Active {
-				t.Fatalf("%s: a refused start reached the service manager: %d calls, %v", path, f.calls, f.mutations)
+			if len(f.mutations) != 0 || f.state != service.Active {
+				t.Fatalf("%s: a refused start changed the service: %v", path, f.mutations)
 			}
 			validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
 			if path == "changed definition" {
@@ -840,8 +842,98 @@ func TestControllerStartRefusesAStoreThatNeedsTheMigration(t *testing.T) {
 	_, err := controllerStart(t.Context(), f.opts, nil)
 	refusal := assertReleaseRefusal(t, err, contract.CodeMigrationRequired)
 	if refusal.Command != "agent-bus controller migrate --root "+f.bus || !reflect.DeepEqual(refusal.Data, map[string]any{"from_version": 2}) ||
-		f.calls != 0 || len(f.mutations) != 0 {
-		t.Fatalf("start over an old store = %+v, %d manager calls", refusal, f.calls)
+		len(f.mutations) != 0 {
+		t.Fatalf("start over an old store = %+v, changed %v", refusal, f.mutations)
 	}
 	validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
+}
+
+// live makes the fixture's running controller answer the status probe with
+// the given store format; format 0 makes the probe fail.
+func (f *controllerFixture) live(t *testing.T, format int) {
+	t.Helper()
+	raw, err := platform.ReadOwnerFile(filepath.Join(f.bus, "endpoint.json"))
+	maintenanceOK(t, err)
+	var ep endpoint
+	maintenanceOK(t, decodeMachine(raw, endpointShape, &ep))
+	if format == 0 {
+		setLiveReply(t, f.bus, cli.Reply{}, os.ErrDeadlineExceeded)
+		return
+	}
+	useLiveReply(t, f.bus, storeStamp{Format: format, Generation: 7, Hat: ep.Hat, BusOrigin: ep.Origin})
+}
+
+// Risk: a restart stops a running controller whose store this binary cannot
+// open, and the replacement then refuses to start: the bus is down until the
+// admin migrates. The store is held, so its format is asked of the running
+// controller before anything is stopped. An older format is refused with the
+// migrate command, and a format that cannot be established is refused busy;
+// either way the controller keeps running.
+func TestControllerRestartEstablishesTheRunningStoreFormat(t *testing.T) {
+	f := newControllerFixture(t, true)
+	f.start = f.startRun(t, servicePriorRun)
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	f.opts["restart"] = "true"
+
+	f.mutations = nil
+	f.live(t, storage.CurrentFormat-1)
+	_, err = controllerStart(t.Context(), f.opts, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeMigrationRequired)
+	if refusal.Command != "agent-bus controller migrate --root "+f.bus || len(f.mutations) != 0 || f.state != service.Active {
+		t.Fatalf("restart over an old running store: command %q, mutations %v", refusal.Command, f.mutations)
+	}
+	validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
+
+	f.live(t, 0)
+	_, err = controllerStart(t.Context(), f.opts, nil)
+	refusal = assertReleaseRefusal(t, err, contract.CodeBusy)
+	if len(f.mutations) != 0 || f.state != service.Active {
+		t.Fatalf("restart with no answer about the format stopped the controller: %v", f.mutations)
+	}
+	validateControllerServiceResponse(t, "start", contract.RefusalEnvelope("controller.start", refusal))
+}
+
+// Risk: an admin's unfinished edit makes a plain start of a healthy
+// controller fail, though that start changes nothing (slice 6 promises
+// unchanged). The file is validated only when the call would start, stop or
+// replace the controller.
+func TestControllerStartOfARunningUnchangedUnitIgnoresTheFileOnDisk(t *testing.T) {
+	f := newControllerFixture(t, true)
+	f.live(t, 0)
+	f.start = f.startRun(t, servicePriorRun)
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	maintenanceOK(t, adminsettings.Replace(f.bus, []byte(`{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0}}`)))
+	f.mutations = nil
+	got, err := controllerStart(t.Context(), f.opts, nil)
+	maintenanceOK(t, err)
+	if got.Code != contract.CodeUnchanged || len(f.mutations) != 0 {
+		t.Fatalf("plain start of a running, unchanged unit = %s, %v", got.Code, f.mutations)
+	}
+}
+
+// Risk: the repair command a refusal prints is itself refused. Start accepts
+// a symlink as --root, and the settings commands refuse one, so the command
+// names the resolved root when the given spelling is a link.
+func TestControllerStartRepairCommandNamesARootTheCommandAccepts(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink fixture")
+	}
+	f := newControllerFixture(t, true)
+	maintenanceOK(t, os.Remove(adminsettings.Path(f.bus)))
+	alias := filepath.Join(filepath.Dir(f.bus), "alias")
+	maintenanceOK(t, os.Symlink(f.bus, alias))
+	f.opts["root"] = alias
+	_, err := controllerStart(t.Context(), f.opts, nil)
+	refusal := assertReleaseRefusal(t, err, contract.CodeAdminSettingsMissing)
+	if refusal.Command != "agent-bus controller settings init --root "+f.bus {
+		t.Fatalf("command = %q, want the resolved root", refusal.Command)
+	}
+	if result, err := settingsInit(t.Context(), map[string]string{"root": f.bus}, nil); err != nil || result.Code != contract.CodeOK {
+		t.Fatalf("the printed command failed: %v", err)
+	}
+	if _, err := settingsInit(t.Context(), map[string]string{"root": alias}, nil); err == nil {
+		t.Fatal("the alias is accepted by settings init: the test premise is gone")
+	}
 }
