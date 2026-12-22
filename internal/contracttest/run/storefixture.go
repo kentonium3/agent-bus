@@ -51,6 +51,9 @@ func handleLoadStoreFixture(_ context.Context, x *executor, step model.Step, _ [
 	if x.serverRunningLocked() {
 		return errors.New("server is running")
 	}
+	if err := x.historicalRoot(); err != nil {
+		return err
+	}
 
 	outside := errors.New("store root is outside the vector workspace")
 	tmp, err := filepath.EvalSymlinks(x.tmp)

@@ -249,6 +249,11 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		}
 		x.vars.now = x.clock.now
 	}
+	for _, fixture := range chain {
+		x.adminSettings = append(x.adminSettings, fixture.AdminSettings)
+	}
+	x.fixtureSettings = slices.Clone(x.adminSettings)
+	x.adminSettings, x.vectorSettings = append(x.adminSettings, v.AdminSettings), v.AdminSettings
 	x.vars.done = ctx.Done()
 	x.vars.currentFormat = format
 	var relay func()
@@ -323,6 +328,12 @@ func (x *executor) runFixture(ctx context.Context, fixture *model.Fixture) error
 	if x.cli != "" {
 		steps = fixtureHeartbeatSteps(steps)
 	}
+	if candidateServesSettingsFile {
+		var err error
+		if steps, err = setupForEffectiveSettings(steps, x.fixtureSettings, x.vectorSettings); err != nil {
+			return err
+		}
+	}
 	return x.runSteps(ctx, steps, nil, "fixture "+fixture.Name+" ")
 }
 
@@ -391,6 +402,14 @@ type executor struct {
 
 	serverMu sync.Mutex
 	server   *serverProcess
+	// Settings fixture layers, root fixture first and the vector's last, and
+	// the state of each bus
+	// root: written or historical. serverMu guards the map.
+	adminSettings []json.RawMessage
+	// The fixtures' layers and the vector's own, for setup's expectations.
+	fixtureSettings []json.RawMessage
+	vectorSettings  json.RawMessage
+	settingsRoots   map[string]string
 
 	background     sync.WaitGroup
 	foregroundDone chan struct{}

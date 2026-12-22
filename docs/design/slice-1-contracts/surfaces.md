@@ -1700,8 +1700,11 @@ name any owner; any other member only its own seat or its own role, otherwise
 `forbidden` with `capability: lead`, without saying whether the seat exists.
 The operator must name `project` (`/project` `missing`; an unknown project is
 `not_found`); a session naming it is `/project` `not_allowed`. An owner role
-must be in the project's policy (`/owner_role` `unknown`) with `limit` 1
-(`/owner_role` `role_not_unique`); an owner seat must be configured for the
+must be in the project's policy (`/owner_role` `unknown`). At creation the role's
+limit, before any hold for commitments it already owns, must be 1 and the role
+must have at most one holder, counting holders and not reservations, or the
+request is refused `role_owner_ambiguous`
+(409; see [Admin settings](#admin-settings-d112)); an owner seat must be configured for the
 project (`/owner_seat` `unknown`, also for another project's seat). The result
 is `data.commitment`, a `commitment_view`, the stored record without
 `schema_version`: id `cm-` plus 26 lowercase alphanumeric characters, the
@@ -2834,3 +2837,141 @@ cause `join_deadline`. A bound session leaving the away hold for gone or rule
 retirement has cause `absence_exhausted`. Requested, away and paused controls
 produce zero alerts. Delivery, commitment and project alerts keep their own
 subjects and clocks.
+
+## Admin settings (D112)
+
+Timers, commitment thresholds, program floors, role limits and role capacities
+are set in one file, `<bus root>/admin-settings.json`
+(`schemas/local/admin-settings.schema.json`). The bus administrator edits it.
+The controller validates it once at start and serves every reader from that
+value, so a change takes effect at the next start. Presented timers, limits
+and capacities keep their shapes: a join view still shows the effective
+`limit` and `capacity`, and `governance.acknowledge`, `session.refresh` and
+`session.join` do not change shape. The away hold (72 hours) and the resume
+window (7 days) are constants, not settings.
+
+### Surface classes and help
+
+Every command is in one of three classes.
+
+| Class | Who runs it | Examples |
+|---|---|---|
+| everyday | An agent session, with its own bearer | `session join`, `message send`, `work begin` |
+| operator | The operator, with the operator bearer or locally | `governance plan`, `governance publish`, `governance convert`, `program configure`, `controller status` |
+| admin | The bus administrator, locally on the controller's machine | `controller settings check`, `controller settings init` |
+
+There are two help lists. `agent-bus --help` lists the everyday and operator
+commands. `agent-bus --help admin` lists the admin commands, which
+`agent-bus --help` no longer shows, and also `controller status`: it is an
+operator command and is on both lists. Catalogue text for the codes below names
+no admin command and no setting, because every caller reads it; the exact
+command is in `next_step.command`.
+
+### New commands
+
+All three are local: no bearer and no HTTP.
+
+| Command | Class | Result `data` |
+|---|---|---|
+| `agent-bus controller settings check --root <R>` | admin | `valid`, `failures[]`, `projects[]` with each value and its `source` (`built_in`, `defaults`, `projects` or `program_floors`), `warnings[]`, and `store_checks`: `checked`, or `unchecked` while the controller holds the store |
+| `agent-bus controller settings init --root <R>` | admin | `path`, `sha256`. Creates the complete defaults only when the file is absent |
+| `agent-bus governance convert --export-file <F> --out <G> [--root <R>]` | operator | `dropped[]` pointers, `out`, `comparison`: `checked` or `unchecked`, `differs[]` |
+
+The first two are in the slice-5 package; `governance convert` is here
+(`schemas/cli/governance.convert.response.schema.json`).
+
+### Changed results
+
+| Surface | Change |
+|---|---|
+| `controller.status` | Gains `admin_settings {path, sha256, schema_version}`, `admin_settings_unmatched[]`, `admin_settings_constrained[]`, `combination_warnings[]`, `short_lease[] {project, seconds, reason}` and `default_limit_roles[]` |
+| `controller migrate` | Gains `admin_settings {path, sha256, superseded[]}` |
+| `controller snapshot` and the manifest | Gain `admin_settings {sha256, size}` |
+| `controller start` | Refuses `migration_required`, with the migrate command, for a store below format 7. Validates the file before any path that stops a running controller |
+| `controller restore` | Resumes a pending restore without a new confirmation, and refuses another snapshot while one is pending (`state_conflict` with `pending: "restore"`). The confirmation digest binds the source snapshot, its settings digest if any, and the live store and settings, with absence stated. `backup` is absent when there was no live store |
+| A refusal because a role is full | Gains `limit`, `occupancy` and `source: "admin_settings"`, always the three together. They are required where the outcome shows a full role: a `governance.acknowledge` that returns its intent to the `available` menu, and a seat `choice_required` whose only choice is to wait. A `session.offer` for a full role is a `state_conflict` with the three; an offer of an intent that is no longer available keeps null data. A repository choice and a stale restart pin carry none. Exception: the resume of a rule-retired session keeps `not_member` with reason `session_retired` and no comparison, on `session.join` and on the slice-4 seat start |
+| A seat launch redeemed after its deadline when the role is full (`session.join`) | `state_conflict` with `reason: "role_full"`, `seat`, the three members above and the command `agent-bus seat status --seat <S>`, where `<S>` is `data.seat`. A role that has left the policy counts as full, so `occupancy` can be 0. Nothing changes, so the same launch can be redeemed once a slot is free. No other operation sends this reason |
+
+A session that already holds a role keeps it when the limit is lowered; only
+an admission that adds a holder is compared with the limit. While a role owns
+active or paused commitments, new admissions to it are held at 1 whatever the
+file states. Raising the limit does not invalidate those commitments:
+`commitment.create` tests the limit only when a commitment is created.
+
+`controller.status` carries the six new members whenever the store is at
+format 7 or later, and `admin_settings.schema_version` is 1. `controller
+migrate` carries `admin_settings` on every run or rerun to format 7, and the
+snapshot manifest carries it from format 7 and never before.
+
+### Refusals
+
+| Code | Sent by | `data` | `next_step.command` |
+|---|---|---|---|
+| `admin_settings_invalid` | `controller run`, `controller start`, a restart, `controller settings check` | `failures[]`, each `{pointer, reason, data?}`, every failure in one answer, never an empty list | `agent-bus controller settings check --root <R>`, to run after editing the listed members. For `unsafe_mode`, the exact command for the OS that narrows the file's mode |
+| `admin_settings_missing` | `controller run`, `controller start`, on a cut-over root | `path` | `agent-bus controller settings init --root <R>` |
+| `admin_setting_in_export` | `governance.plan`, `governance.publish`, `program.configure` | `members[]`; `required_version: 3` for an export and never for `program.configure` | For an export the CLI adds the convert command from `--export-file`. An `--attempt` retry has no file name and gets the command without a path |
+| `role_owner_ambiguous` | `commitment.create` | `limit_not_one {limit}` and `occupancy_above_one {holders[]}`: at least one, each present when that condition fails | The `--owner-seat` form when a holder has a known seat, otherwise null |
+| `state_conflict` | `controller run`, `controller start`, `controller settings init`, `controller migrate` and `controller compact` while a restore is unfinished; `controller restore` when it names another snapshot | `pending: "restore"`, on these operations and this code only | The restore command, snapshot name included |
+
+- Start refusals exit 2. The first two codes are local. Only
+  `admin_setting_in_export` and `role_owner_ambiguous` are sent by the server.
+- A start checks in this order: an unfinished restore, then a store below
+  format 7 (`migration_required`), then the file. A missing file is therefore
+  reported only for a cut-over root with no restore pending.
+- `role_owner_ambiguous` goes to an everyday caller, so it never says where a
+  limit is set. Its next step says in words what clears each condition: the
+  bus administrator allows one holder for the role, or the role drops to one
+  holder.
+- `data.command`, the whole command when `next_step.command` cannot hold it
+  (more than 300 characters, as with a long root), exists only on the local
+  controller commands and on the CLI's own answer for a refused export. No
+  HTTP refusal carries it. A pending restore always names its restore command
+  in one of the two places.
+- `controller settings init` on a root that already has the file is a
+  `state_conflict` of its own: no `pending`, and `data` is null or the file's
+  `path`.
+- A `combination_warning` from `controller settings check` always lists the
+  `pointers` of the settings that caused it; `project` is absent for the
+  bus-wide defaults.
+- `admin_setting_in_export` is decided before the shape check. For an export,
+  `members` lists `/export/expiry` first, then each role's `limit` and
+  `capacity` in role order; it is empty when only the export version is old.
+  For `program.configure` it is `["/floors"]`.
+- A failure `reason` is one of `unreadable`, `unsafe_mode`, `syntax`,
+  `duplicate_member`, `case_folded_member`, `unknown_member`,
+  `missing_member`, `wrong_type`, `out_of_bounds`, `version_unsupported`,
+  `hat_mismatch` and `invalid_id`.
+
+### Fixture value
+
+A fixture or a vector may carry `admin_settings`: the `defaults`, `projects`
+and `program_floors` members of the file. The runner starts from the base
+value below, lays each value over it member by member from the root fixture to
+the vector, adds `schema_version` and the root's `hat`, and writes the file
+once for each bus root, before the candidate's first start of that root. The
+vector's own value is therefore in force from the first start. The runner
+never restarts a controller to apply a value: a restart gives every live
+session the restart floor of its lease, which would hide the lapse that a
+vector such as `lead-absent` waits for. Where a vector's value changes what
+the shared setup presents, setup expects the value in force: the runner
+replaces the limit, capacity and timers in each presented policy of setup
+with the effective ones, and nothing else. That replacement is switched on by
+the package that makes the controller serve the file; until then the
+candidate presents what the fixture exports state, and setup holds as
+written. A restart never rewrites the file, so a vector changes a setting
+midway by writing the file and restarting. The `write_file` action with `absent: true` and no content
+removes a file, which is how a vector shows a root without one. A root handed to an older store format or binary gets no
+file, and one the runner wrote there is removed. The hosted reopen vectors
+start a genuine older binary first, so their root has no runner-written file
+from its first start and through the migration, which derives it.
+
+The base value is the base timer set (`session_lease_seconds` 6,
+`heartbeat_seconds` 2, `observation_interval_seconds` 2,
+`handover_lease_seconds` 4, `join_intent_seconds` 120, `launch_join_seconds`
+4, `retirement_seconds` 12, `stall_not_begun_seconds` 8) as `defaults`, and
+for `example-project` the worker limit 3 and capacity 2. Every other role has
+limit 1 and capacity 0.
+
+Until governance exports and `program.configure` lose these members, the
+fixture exports still state them, and each `admin_settings` value repeats what
+the vector's last publication states.

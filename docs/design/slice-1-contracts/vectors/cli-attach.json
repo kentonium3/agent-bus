@@ -4427,6 +4427,19 @@
         "OI-22",
         "OI-39"
       ],
+      "admin_settings": {
+        "projects": {
+          "example-readiness-timing": {
+            "observation_interval_seconds": 4,
+            "role_limits": {
+              "worker": 3
+            },
+            "role_capacity": {
+              "worker": 2
+            }
+          }
+        }
+      },
       "steps": [
         {
           "http": {

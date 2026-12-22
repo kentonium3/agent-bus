@@ -109,7 +109,21 @@
       "else": {
         "properties": {
           "data": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data",
+            "dependentRequired": {
+              "limit": [
+                "occupancy",
+                "source"
+              ],
+              "occupancy": [
+                "limit",
+                "source"
+              ],
+              "source": [
+                "limit",
+                "occupancy"
+              ]
+            }
           }
         }
       }
@@ -170,6 +184,51 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "choice_required"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "choices": {
+                "type": "array",
+                "maxItems": 1,
+                "items": {
+                  "properties": {
+                    "command": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "choices",
+              "seat"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": [
+              "limit",
+              "occupancy",
+              "source"
+            ]
+          }
+        }
+      },
+      "description": "A refusal for a named seat whose only choice is to wait is the role's capacity refusal and states the comparison. A choice with a command, such as a repository choice, needs none, and neither does the menu shown when no seat is eligible, which names no seat."
     }
   ]
 }
