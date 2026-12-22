@@ -1,20 +1,20 @@
 {
-  "event_count": 74,
-  "last_event_id": "01MAE8MPWZXZA3D4MW43RWARV1",
-  "materialized_at": "2026-12-22T06:57:22.773303+00:00",
+  "event_count": 79,
+  "last_event_id": "01MAED91PTRFB44QN6AK78DN4K",
+  "materialized_at": "2026-12-22T08:18:23.578131+00:00",
   "mission_number": "",
   "mission_slug": "seat-entry-point-01MACZKV",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 4,
+    "approved": 3,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 1,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 7
   },
   "work_packages": {
@@ -90,31 +90,40 @@
       }
     },
     "WP03": {
-      "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
-      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MAE8MPWZXZA3D4MW43RWARV1",
-      "last_transition_at": "2026-12-22T06:57:22.773303+00:00",
-      "model": "__resolved_model_absent__",
-      "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 3496981,
-      "shell_pid_created_at": "1797922640.37"
-    },
-    "WP04": {
       "actor": "codex",
       "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 4,
+      "force_count": 0,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "approved",
-      "last_event_id": "01MADMEY54X7TWJMXN0X0D22PN",
-      "last_transition_at": "2026-12-22T01:04:42.148324+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAED91PTRFB44QN6AK78DN4K",
+      "last_transition_at": "2026-12-22T08:18:23.578131+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: 73273258"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "role": "reviewer",
+      "shell_pid": 1367782,
+      "shell_pid_created_at": "1797927493.41",
+      "subtasks": {
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done"
+      }
+    },
+    "WP04": {
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 5,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "in_progress",
+      "last_event_id": "01MAE96V8CV51JZ1KC1Z8RERHD",
+      "last_transition_at": "2026-12-22T07:07:17.058326+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Built by Fable 5.2; client side of attended start; server-side vectors wait on WP05/WP11/B",
@@ -131,21 +140,21 @@
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP04-attended-start/review-cycle-5.md",
-        "reference": "review-cycle://seat-entry-point-01MACZKV/WP04-attended-start/review-cycle-5.md",
+        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP04-attended-start/review-cycle-6.md",
+        "reference": "review-cycle://seat-entry-point-01MACZKV/WP04-attended-start/review-cycle-6.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
-        "verdict": "approved"
+        "verdict": "changes_requested"
       },
-      "role": "reviewer",
-      "shell_pid": 1713717,
-      "shell_pid_created_at": "1797901375.74",
+      "role": "implementer",
+      "shell_pid": 4017548,
+      "shell_pid_created_at": "1797923542.94",
       "subtasks": {
-        "T015": "done",
-        "T016": "done",
-        "T017": "done",
-        "T018": "done",
-        "T019": "done",
-        "T020": "done"
+        "T015": "planned",
+        "T016": "planned",
+        "T017": "planned",
+        "T018": "planned",
+        "T019": "planned",
+        "T020": "planned"
       }
     },
     "WP05": {
