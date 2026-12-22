@@ -266,7 +266,7 @@
     },
     {
       "id": "mig-plan-format-1",
-      "title": "Migration planning at format 1 lists 3 named steps without writing",
+      "title": "Migration planning at format 1 lists 4 named steps without writing",
       "cites": [
         "FR-015",
         "CR-S5-7"
@@ -350,7 +350,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 1,
-                "to_version": 4,
+                "to_version": 5,
                 "pending": [
                   {
                     "from": 1,
@@ -366,7 +366,8 @@
                     "from": 3,
                     "to": 4,
                     "name": "format-4"
-                  }
+                  },
+                  {"from": 4, "to": 5, "name": "format-5"}
                 ]
               },
               "next_step": null,
@@ -394,7 +395,7 @@
     },
     {
       "id": "mig-plan-format-2",
-      "title": "Migration planning at format 2 lists 2 named steps without writing",
+      "title": "Migration planning at format 2 lists 3 named steps without writing",
       "cites": [
         "FR-015",
         "CR-S5-7"
@@ -481,7 +482,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 4,
+                "to_version": 5,
                 "pending": [
                   {
                     "from": 2,
@@ -492,7 +493,8 @@
                     "from": 3,
                     "to": 4,
                     "name": "format-4"
-                  }
+                  },
+                  {"from": 4, "to": 5, "name": "format-5"}
                 ]
               },
               "next_step": null,
@@ -608,7 +610,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 4,
+                "to_version": 5,
                 "steps": [
                   {
                     "from": 2,
@@ -623,7 +625,8 @@
                     "name": "format-4",
                     "generation_before": 2,
                     "generation_after": 3
-                  }
+                  },
+                  {"from": 4, "to": 5, "name": "format-5", "generation_before": 3, "generation_after": 4}
                 ],
                 "snapshot": "/example/path"
               },
@@ -722,7 +725,8 @@
                     "started_at": "2000-01-01T00:00:00.000Z",
                     "finished_at": "2000-01-01T00:00:00.000Z",
                     "result": "applied"
-                  }
+                  },
+                  {"sequence": 4, "from_version": 4, "to_version": 5, "generation_before": 3, "generation_after": 4, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"}
                 ]
               },
               "next_step": null,
@@ -736,7 +740,9 @@
               "/data/rows/0/started_at",
               "/data/rows/0/finished_at",
               "/data/rows/1/started_at",
-              "/data/rows/1/finished_at"
+              "/data/rows/1/finished_at",
+              "/data/rows/2/started_at",
+              "/data/rows/2/finished_at"
             ]
           }
         },

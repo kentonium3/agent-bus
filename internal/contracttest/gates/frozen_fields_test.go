@@ -310,7 +310,9 @@ func checkFrozenSliceFive(root string) []string {
 		}
 		label := "frozen vector " + id
 		if current := after[id]; current != nil {
-			compareFrozenSliceFiveVector(id, old, current, &failures)
+			if !checkSupersededD109(id, current, &failures) {
+				compareFrozenSliceFiveVector(id, old, current, &failures)
+			}
 		} else {
 			failures = append(failures, label+": missing")
 		}
@@ -1162,6 +1164,7 @@ func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string 
 			}
 		case current == nil:
 			failures = append(failures, label+": missing")
+		case !afterIsSnapshot && checkSupersededD109(id, current, &failures):
 		default:
 			workspace := slices.Contains(frozenWorkspaceIDs, id) || slices.Contains(frozenFirstUseWorkspaceIDs, id)
 			compareFrozenDocument(label, old, current, slices.Contains(frozenReadinessIDs, id),

@@ -1334,7 +1334,8 @@
       "title": "A gone caller must recover its session before reading preferences",
       "cites": [
         "FR-006",
-        "CS-HTTP"
+        "CS-HTTP",
+        "D109"
       ],
       "ci": true,
       "steps": [
@@ -1348,12 +1349,51 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "heartbeat_stop",
             "args": {
-              "seconds": 8
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.gone",
+              "offset_seconds": 259209
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                }
+              ]
             }
           },
-          "note": "Matches the lease-expiry timing in lx-gone."
+          "subst": {
+            "/harness/args/at": "t.gone"
+          },
+          "note": "The 6 s lease lapses within 6 s of the stop and the session is away for the 72 h hold. The inline schedule moves the logical clock 259209 s, 3 to 4 s past held_until and at least 8 s before the 12 s retirement, and the zero wait runs the sweep. Every fixture heartbeat is stopped first, so the crossing replays none."
         },
         {
           "http": {
@@ -1377,7 +1417,7 @@
               "data": null,
               "next_step": {
                 "text": "Join again.",
-                "command": "agent-bus session join"
+                "command": "agent-bus session join --conversation example-conv-worker"
               },
               "warnings": [],
               "exclusions": []
@@ -1742,10 +1782,11 @@
     },
     {
       "id": "wake-self-expired",
-      "title": "A caller past its lease is refused and must join again",
+      "title": "A caller past its away hold is refused and must join again",
       "cites": [
         "status-line",
-        "CS-HTTP"
+        "CS-HTTP",
+        "D109"
       ],
       "ci": true,
       "steps": [
@@ -1759,12 +1800,51 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "heartbeat_stop",
             "args": {
-              "seconds": 8
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.gone",
+              "offset_seconds": 259209
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                }
+              ]
             }
           },
-          "note": "Matches the lease-expiry timing in lx-gone."
+          "subst": {
+            "/harness/args/at": "t.gone"
+          },
+          "note": "The 6 s lease lapses within 6 s of the stop and the session is away for the 72 h hold. The inline schedule moves the logical clock 259209 s, 3 to 4 s past held_until and at least 8 s before the 12 s retirement, and the zero wait runs the sweep. Every fixture heartbeat is stopped first, so the crossing replays none."
         },
         {
           "http": {
@@ -1788,7 +1868,7 @@
               "data": null,
               "next_step": {
                 "text": "Join again.",
-                "command": "agent-bus session join"
+                "command": "agent-bus session join --conversation example-conv-worker"
               },
               "warnings": [],
               "exclusions": []

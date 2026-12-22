@@ -1563,7 +1563,7 @@
       ]
     },
     {
-      "id": "ret-protected", "title": "Keep aged live, gone, stored-observation, leave and in-progress receipts.",
+      "id": "ret-protected", "title": "Keep aged live, gone, stored-observation, leave and in-progress receipts, with the gone session past its away hold.",
       "cites": ["FR-012"],
       "steps": [
         {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
@@ -1709,14 +1709,15 @@
         {
           "harness": {
             "action": "heartbeat",
-            "args": {"actor": "lead", "refresh": true, "readiness": null, "every_seconds": 1}
+            "args": {"actor": "lead", "refresh": true, "readiness": null, "every_seconds": 80}
           },
-          "note": "Keep the lead working while the reviewer lease expires."
+          "note": "Keep the lead working, on an 80 s beat inside its 84 s lease, while the reviewer is held and then lost."
         },
         {
-          "harness": {"action": "wait", "args": {"seconds": 7}},
-          "note": "The reviewer is gone before the retention pass and still within the retirement window."
+          "harness": {"action": "set_time", "args": {"into": "t.reviewer.gone", "offset_seconds": 259295}},
+          "note": "The reviewer's lease ends 84 s after its refresh and its hold 72 h later; this instant is past the hold and inside its 45 s retirement window."
         },
+        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"harness": {"action": "wait", "args": {"seconds": 0}}}]}}, "subst": {"/harness/args/at": "t.reviewer.gone"}, "note": "The reviewer is gone before the retention pass and still within the retirement window."},
         {"harness": {"action": "server_stop", "args": {}}},
         {
           "store": {
@@ -2033,7 +2034,7 @@
             "body": {
               "schema_version": 1, "operation": "session.refresh", "status": "refused", "code": "session_expired",
               "message": "The session's lease has ended.", "data": null,
-              "next_step": {"text": "Join again.", "command": "agent-bus session join"},
+              "next_step": {"text": "Join again.", "command": "agent-bus session join --conversation example-conv-reviewer"},
               "warnings": [],
               "exclusions": []
             },
@@ -2269,7 +2270,9 @@
             "/store/where/~1result~1data~1session~1lease_deadline": "gone.deadline"
           }
         }
-      ]
+      ],
+      "setup": "lease-expiry-team",
+      "note": "Risk: retention deletes the receipts of a session that can still return. The reviewer is held for 72 h after its lease ends, so it is gone, and its receipt protected as a gone session, only after the hold. Fixture lease-expiry-team gives the 84 s lease and 45 s retirement window that leave room for the restart and the retention pass."
     },
     {
       "id": "ret-idle", "title": "The first pass leaves store generation unchanged when no record qualifies.",

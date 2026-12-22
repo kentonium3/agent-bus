@@ -957,6 +957,10 @@
                   "project": "example-project",
                   "role": "worker",
                   "state": "retired",
+                  "retirement": {
+                    "cause": "deliberate",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  },
                   "presence": "idle",
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
@@ -987,7 +991,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/session/lease_deadline"
+              "/data/session/lease_deadline",
+              "/data/session/retirement/at"
             ],
             "vars": {
               "/data/session/id": "worker.session",
@@ -1022,10 +1027,12 @@
               "status": "refused",
               "code": "not_member",
               "message": "The session is not a member of this conversation.",
-              "data": null,
+              "data": {
+                "reason": "session_retired"
+              },
               "next_step": {
                 "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
-                "command": "agent-bus message send --attempt exampleatt"
+                "command": "agent-bus enroll advance --conversation example-conv-worker --project example-project --role worker"
               },
               "warnings": [],
               "exclusions": [],
@@ -1033,11 +1040,9 @@
             },
             "vars": {
               "/attempt": "att"
-            },
-            "templates": {
-              "/next_step/command": "agent-bus message send --attempt {att}"
             }
-          }
+          },
+          "note": "A deliberately removed session is refused with session_retired. The replay is not OK, so the CLI keeps the bus's enrol command and removes the stored entry that received it (D109)."
         },
         {
           "harness": {
@@ -3316,7 +3321,8 @@
       "title": "Destructive removal needs --confirm without a terminal (required vector 2 on the CLI)",
       "cites": [
         "CS-RV2",
-        "CS-STREAMS"
+        "CS-STREAMS",
+        "D109"
       ],
       "steps": [
         {
@@ -3468,6 +3474,10 @@
                   "project": "example-project",
                   "role": "reviewer",
                   "state": "retired",
+                  "retirement": {
+                    "cause": "deliberate",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  },
                   "presence": "idle",
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
@@ -3498,7 +3508,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/session/lease_deadline"
+              "/data/session/lease_deadline",
+              "/data/session/retirement/at"
             ],
             "vars": {
               "/data/session/id": "reviewer.session",
@@ -3507,7 +3518,8 @@
               "/data/effects/1/target": "reviewer.session",
               "/data/effects/2/target": "reviewer.session"
             }
-          }
+          },
+          "note": "The removal result shows the cause: retirement.cause deliberate (D109)."
         }
       ]
     },
@@ -3516,7 +3528,8 @@
       "title": "Uncertain removal repeats every preview entry, reporting the one it cannot verify as unknown (required vector 5, rule a)",
       "cites": [
         "CS-RV5",
-        "rule-a"
+        "rule-a",
+        "D109"
       ],
       "steps": [
         {
@@ -3599,7 +3612,7 @@
               "/next_step/command": "agent-bus session remove --attempt {att}"
             }
           },
-          "note": "The unkeyed preview completes; the keyed removal commits and its reply is lost. The CLI verifies what it can by reading the session: the record is retired and kept, so the mail is kept; it cannot test another session's bearer, so access is unknown."
+          "note": "The unkeyed preview completes; the keyed removal commits and its reply is lost. The CLI verifies what it can by reading the session with include_departed: the record is retired with retirement.cause deliberate, so the removal is verified and the mail is kept; it cannot test another session's bearer, so access is unknown. A session shown live, away, gone or retired with cause rule would leave every entry unknown (D109)."
         },
         {
           "cli": {
@@ -3633,6 +3646,10 @@
                   "project": "example-project",
                   "role": "reviewer",
                   "state": "retired",
+                  "retirement": {
+                    "cause": "deliberate",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  },
                   "presence": "idle",
                   "lease_deadline": "2000-01-01T00:00:00.000Z",
                   "retire_deadline": null,
@@ -3664,7 +3681,8 @@
               "replayed": true
             },
             "ignore": [
-              "/data/session/lease_deadline"
+              "/data/session/lease_deadline",
+              "/data/session/retirement/at"
             ],
             "vars": {
               "/data/session/id": "reviewer.session",
@@ -4210,14 +4228,15 @@
     },
     {
       "id": "cli-lost-begin",
-      "title": "A lost begin reply, then expiry: the replay returns the historical grant and the current claim; the rejoin and the replay run through the CLI",
+      "title": "A lost begin reply, then the away hold ends: the refused replay keeps the join command, and after the rejoin the replay returns the historical grant and the current claim; the rejoin and the replay run through the CLI",
       "cites": [
         "rule-b",
         "D6",
         "start-replay",
         "D6-L-04",
         "XV-08",
-        "XV-01"
+        "XV-01",
+        "D109"
       ],
       "steps": [
         {
@@ -4401,11 +4420,51 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "heartbeat_stop",
             "args": {
-              "seconds": 8
+              "actor": "lead"
             }
           }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.gone",
+              "offset_seconds": 259209
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.gone"
+          },
+          "note": "The 6 s lease lapses within 6 s of the stop and the session is away for the 72 h hold. The inline schedule moves the logical clock 259209 s, 3 to 4 s past held_until and at least 8 s before the 12 s retirement, and the zero wait runs the sweep. Every fixture heartbeat is stopped first, so the crossing replays none."
         },
         {
           "cli": {
@@ -4434,7 +4493,7 @@
               "data": null,
               "next_step": {
                 "text": "Join again.",
-                "command": "agent-bus work begin --attempt exampleatt"
+                "command": "agent-bus session join --conversation example-conv-worker"
               },
               "warnings": [],
               "exclusions": [],
@@ -4442,11 +4501,9 @@
             },
             "vars": {
               "/attempt": "att"
-            },
-            "templates": {
-              "/next_step/command": "agent-bus work begin --attempt {att}"
             }
-          }
+          },
+          "note": "Past the hold the session is gone. The refused replay keeps the bus's prerequisite command as given, with the handle in attempt (D109)."
         },
         {
           "cli": {
@@ -4457,13 +4514,7 @@
               "join",
               "--conversation",
               "example-conv-worker",
-              "--project",
-              "example-project",
-              "--role",
-              "worker",
-              "--json",
-              "--workspace-ref",
-              "example-workspace-worker"
+              "--json"
             ]
           },
           "expect": {
@@ -4529,7 +4580,7 @@
             },
             "exit": 0
           },
-          "note": "The rejoin runs through the CLI only (D6-L-04, XV-08): it authenticates with the gone session's own stored bearer, publishes the new secret as a pending entry first, and on the verified joined result installs it as the session entry. No harness write follows."
+          "note": "The command the refusal returned, run as given with --json: project, role and workspace are taken from the gone session. The rejoin runs through the CLI only (D6-L-04, XV-08): it authenticates with the gone session's own stored bearer, publishes the new secret as a pending entry first, and on the verified joined result installs it as the session entry. No harness write follows."
         },
         {
           "cli": {
