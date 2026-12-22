@@ -146,3 +146,12 @@ Lead ruling of 2026-12-22 (`m-ij161lrf768wlrzw4nc8upil2b`): WP04 and WP05 are bu
 - **Its first note**: the same gap stayed open when an entry of an earlier lost join was left. Fixed in `7128294e` by Claude Opus 5.6, with a case that fails before the change. Sonnet proposed this one-line condition and ran it in a copy. It hasn't seen the committed test case or the wording of D117 and `surfaces.md`.
 - **Codex hasn't seen** `60cf8496` or `7128294e`.
 - **Gates at `7128294e`**: gofmt, vet (Windows too), `go test ./...` and the contract validators of slices 1, 4 and 4a pass on Linux.
+- **Check of `7128294e`**: reviewer-renata on Claude Sonnet 5.6. APPROVE, two notes on rare extra steps; both are in the pull request's known limits. Sonnet had proposed the condition itself, so this check is less independent.
+
+## CI fixes on the pull request (agent-bus#314)
+
+All are test-only and by Claude Opus 5.6. By the lead's rulings of 2026-12-22 (`m-wocmbyyr84tu5396usd5cnmzc2`, `m-3xnwuwkf1qjn1vpj2cmv9u67f0`), reviewer-renata on Claude Sonnet 5.6 confirmed each: APPROVE.
+
+- **`064e6463`**: a test polled attach's wait file while attach deleted it, which can fail on Windows. The test has the same fault on `main`. The client's side of it is agent-bus#315. The cause is inferred from the log and the code.
+- **`4f99b8b8`**: the random test took `internal/api` over 10 minutes on Windows. It runs 25 sequences there and 200 elsewhere.
+- **The full random test** ran again at `4f99b8b8`: 1,000 sequences, seeds 1 to 1000, none lost a session.
