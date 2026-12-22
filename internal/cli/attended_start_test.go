@@ -32,6 +32,7 @@ type seatBus struct {
 	configures             []map[string]any
 	refuseStart            func(body map[string]any) []byte
 	loseStart              bool   // Reserve, then drop the reply to the first start.
+	dropStart              bool   // Drop the reply to the next start.
 	onAlive                func() // Runs when the bus learns the provider is alive.
 	onStop                 func() // Runs after a stop releases the seat.
 	mu                     sync.Mutex
@@ -70,6 +71,10 @@ func (bus *seatBus) serve(req *http.Request) (int, []byte) {
 			if refusal := bus.refuseStart(body); refusal != nil {
 				return 409, refusal
 			}
+		}
+		if bus.dropStart {
+			bus.dropStart = false
+			return 0, nil
 		}
 		if bus.loseStart && len(bus.starts) > 1 { // The retry finds its own outstanding reservation.
 			refusal := contract.Refuse(contract.CodeBusy).WithData(map[string]any{"seat": "desk", "launch": bus.view["reservation"], "own_reservation": true})
@@ -516,7 +521,17 @@ func TestAttendedRetryKeepsAttemptWhenUnsent(t *testing.T) {
 	if err := NewClient(bus.fixture.local, nil).record(&after, "settled"); err != nil {
 		t.Fatal(err)
 	}
-	bus.run(append(retry, "--json")...)
+	// A receipt-only replay never changes the settled record, whether the bus
+	// answers with the owned reservation (busy) or the reply is lost. Otherwise
+	// a later interactive retry would find a live attempt and dispatch.
+	for _, lost := range []bool{false, true} {
+		bus.dropStart = lost
+		bus.run(append(retry, "--json")...)
+		if replayed, err := bus.fixture.local.readAttempt(ref); err != nil || replayed.State != "settled" || spawned() {
+			t.Fatalf("replay (reply lost: %v) left attempt state %q, spawned %v, %v", lost, replayed.State, spawned(), err)
+		}
+	}
+	bus.run(retry...)
 	if spawned() || len(bus.reports) != 0 {
 		t.Fatalf("a settled attempt dispatched: spawned %v, reports %v", spawned(), bus.reports)
 	}

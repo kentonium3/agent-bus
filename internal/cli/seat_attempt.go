@@ -162,7 +162,7 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 	run.checkOnly = !hosted && (proofErr != nil || !proof.Target.matches(child) || replayOnly)
 	openHosted := hosted && (run.attempt.State == "pending_reconciliation" || run.attempt.Dispatch != nil)
 	var onSent func() error
-	if !openHosted {
+	if !openHosted && !replayOnly { // A receipt-only replay never changes its settled record.
 		onSent = func() error { return c.record(&run.attempt, "sent") }
 	}
 	reply, sent := run.transmitWithHook(ctx, run.bearer, onSent)
@@ -170,7 +170,7 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 		return withAttempt(reply, cmd, ref, false), nil
 	}
 	if reply.Code == contract.CodeOutcomeUnknown && sent {
-		if !openHosted {
+		if !openHosted && !replayOnly {
 			_ = c.record(&run.attempt, "unknown")
 		}
 		return withAttempt(reply, cmd, ref, false), nil
