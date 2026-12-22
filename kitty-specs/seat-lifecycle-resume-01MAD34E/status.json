@@ -227,7 +227,7 @@
     },
     "WP07": {
       "actor": "codex",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -239,9 +239,11 @@
       "notes": [
         "- 2026-12-22T08:58:19Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Implemented 08844b8e. commitment-away passes on the full slice-1 gate including the 72-hour tie (348 passed / 50 marked). commitment-quiet now WP06 (note) only; commitment-restart WP06 and WP08. Deviations for review: hook writes stamped by rule (session_lease pause, away_hold clear), so an in-place return logs rule_applied away_hold; member OwnerAway(tx, project, role, seat, at) judging effective state; T032 since = creation time; fixed reason 'Owner session is away.'; defaultAwayLimitSeconds left untouched (agent-bus#252 owns the setting). Out-of-map: manager helpers_test.go fakes, manager/lifecycle_test.go and membership/owner_test.go (new), slice-1 contract-tests.md markers, buildgate caps (manager 1866, membership 5879, api 2226).",
         "Ready: 08844b8e",
-        "- 2026-12-22T09:00:09Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Correction (lead m-e3xnyhmn5jk5o8zp4flddqcmna, 2026-12-22): defaultAwayLimitSeconds moves to admin settings under agent-bus#296, after agent-bus#252, not in #252 itself. Earlier notes and the 08844b8e message that name #252 for it mean #296."
+        "- 2026-12-22T09:00:09Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Correction (lead m-e3xnyhmn5jk5o8zp4flddqcmna, 2026-12-22): defaultAwayLimitSeconds moves to admin settings under agent-bus#296, after agent-bus#252, not in #252 itself. Earlier notes and the 08844b8e message that name #252 for it mean #296.",
+        "Round 1: Codex gpt-6.2-astra (high) REJECT (2 blockers, 1 should-fix); reviewer-renata on Claude Opus 5.5 APPROVE (1 should-fix, 4 notes). Orchestrator: blocker 2 and the stamp to WP07; blocker 1 (depart on stored state) to WP08 round 2, which owns the remove.go edit."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP07-commitments-away/review-cycle-1.md",
         "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP07-commitments-away/review-cycle-1.md",
@@ -249,12 +251,12 @@
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 1108866,
-      "shell_pid_created_at": "1797926799.52",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T030": "done",
-        "T031": "done",
-        "T032": "done"
+        "T030": "planned",
+        "T031": "planned",
+        "T032": "planned"
       }
     },
     "WP08": {
