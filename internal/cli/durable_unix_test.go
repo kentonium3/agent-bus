@@ -253,8 +253,9 @@ func TestSavedAttemptIsConfirmedBeforeResend(t *testing.T) {
 		{"seat start", []string{"start", "--seat", "seat", "--new"}, []string{"start", "--attempt"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			posts := 0
+			posts, requests := 0, 0
 			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				requests++
 				if r.URL.Path == "/v1/seat/status" {
 					return 200, wpOK("seat.status", map[string]any{"seat": map[string]any{
 						"id": "seat", "state": "vacant", "hold_epoch": 0, "workspace": nil, "reservation": nil}})
@@ -272,12 +273,15 @@ func TestSavedAttemptIsConfirmedBeforeResend(t *testing.T) {
 			}
 			armed := true
 			failFlush(t, filepath.Dir(f.local.attemptFile(a.Ref)), &armed)
+			// Every request counts from here, a seat status read included.
+			requests = 0
 			exit, raw, _ = wpMain(t, "", append(tc.replay, a.Ref)...)
-			if exit != 2 || !bytes.Contains(raw, []byte(`"code":"unsafe_location"`)) || !bytes.Contains(raw, []byte(`"role":"attempts"`)) {
-				t.Errorf("an unconfirmed record was not refused: exit %d, %s", exit, raw)
+			code, role := bytes.Contains(raw, []byte(`"code":"unsafe_location"`)), bytes.Contains(raw, []byte(`"role":"attempts"`))
+			if exit != 2 || requests != 0 || !code || !role {
+				t.Errorf("an unconfirmed record was not refused before any request: exit %d, %d requests, unsafe_location %t, role attempts %t", exit, requests, code, role)
 			}
-			if kept, err := f.local.readAttempt(a.Ref); posts != 1 || err != nil || kept.State != a.State {
-				t.Errorf("an unconfirmed record was sent or changed: %d requests after the first, state %q, error %v", posts-1, kept.State, err)
+			if kept, err := f.local.readAttempt(a.Ref); err != nil || kept.State != a.State {
+				t.Errorf("an unconfirmed record was changed: state %q, error %v", kept.State, err)
 			}
 		})
 	}
@@ -299,6 +303,8 @@ func TestFinishedCommandOffersNoDeletedAttempt(t *testing.T) {
 	if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--project", "project", "--role", "worker"); exit != 0 {
 		t.Fatalf("join returned exit %d", exit)
 	}
+	// The sweep must keep this entry: it has an intent, so a join can still need it.
+	wpAddPending(t, f.local, "otherjoin")
 	ref := ""
 	crashPoint = func(point string) {
 		if point == "recorded" {
@@ -326,7 +332,9 @@ func TestFinishedCommandOffersNoDeletedAttempt(t *testing.T) {
 	}
 	// A later save sweeps the copy that the failed clean-up left, and nothing else.
 	saveBearerStore = platform.WriteAtomicStrict
-	wpAddPending(t, f.local, "otherjoin")
+	if err := f.local.mutateBearers(func(*bearerStore) (bool, error) { return false, nil }); err != nil {
+		t.Fatal(err)
+	}
 	st, err = f.local.loadBearers()
 	if saved, found := st.sessionFor(wpConversation); err != nil || st.pending(ref) != nil || st.pending("otherjoin") == nil || !found || saved.Session != wpSession {
 		t.Errorf("the sweep did not drop only the copy (load error %v)", err)

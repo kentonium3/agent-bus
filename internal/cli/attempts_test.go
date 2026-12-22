@@ -16,7 +16,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -280,38 +279,31 @@ func TestConcurrentBearerSweepPreservesJoin(t *testing.T) {
 // command can delete a record the second still needs (agent-bus#283).
 func TestConcurrentAttemptWaitsForFirstCommand(t *testing.T) {
 	var requests atomic.Int32
-	var waitingAtSend atomic.Bool
-	done := make(chan struct{})
 	fixture := wpFake(t, func(*http.Request) (int, []byte) {
-		if requests.Add(1) == 1 {
-			select {
-			case <-done:
-			default:
-				waitingAtSend.Store(true)
-			}
-		}
+		requests.Add(1)
 		return 200, wpOK("session.refresh", map[string]any{"session": wpSessionView(wpSession, "idle"), "expiry": wpExpiry})
 	})
 	second := NewLocal(fixture.local.configDir, fixture.local.stateDir)
+	done := make(chan struct{})
 	var secondErr error
-	started := false
+	probed, started := error(nil), false
 	crashPoint = func(point string) {
 		if point != "recorded" || started {
 			return
 		}
 		started = true
 		a := wpSingleAttempt(t, second)
+		// The record is visible now, so the first command must already hold its lock.
+		var probe func() error
+		if probe, probed = platform.LockWithin(filepath.Join(second.stateDir, platform.AttemptLocksDir, a.Ref+platform.AttemptLockSuffix), false, 0); probed == nil {
+			_ = probe()
+		}
 		cmd, _ := commandFor(a.Operation)
 		// The second client runs in its own goroutine: in this one it would wait for itself.
 		go func() {
 			defer close(done)
 			_, secondErr = NewClient(second, nil).replay(context.Background(), a.Ref, cmd, false, nil, sessionEntry{})
 		}()
-		// Give a second client that isn't made to wait the time to finish.
-		select {
-		case <-done:
-		case <-time.After(200 * time.Millisecond):
-		}
 	}
 	t.Cleanup(func() { crashPoint = nil })
 	exit, _, _ := wpMain(t, "", "session", "refresh", "--conversation", wpConversation)
@@ -319,8 +311,8 @@ func TestConcurrentAttemptWaitsForFirstCommand(t *testing.T) {
 		t.Fatal("the command never published its record")
 	}
 	<-done
-	if exit != 0 || !waitingAtSend.Load() {
-		t.Fatalf("the first command returned exit %d; second client still waiting at the send: %t", exit, waitingAtSend.Load())
+	if exit != 0 || !errors.Is(probed, platform.ErrLockTimeout) {
+		t.Fatalf("the first command returned exit %d; its attempt lock at the visible record: %v", exit, probed)
 	}
 	// The first command settled its record, so the second finds none and sends nothing.
 	refusal, _ := errors.AsType[*contract.Refusal](secondErr)
