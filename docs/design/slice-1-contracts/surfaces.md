@@ -2030,8 +2030,8 @@ A reply offers an attempt only while its record exists and isn't
 `outcome_unknown` with the attempt. If the result is saved, the record is gone
 and only clean-up failed, the command returns its own result with no attempt.
 A later save drops a pending entry that is due for clean-up, once the
-deletion of its record is confirmed or the record is marked `discarded`. An
-entry that a waiting join needs stays.
+attempts folder confirms either the deletion of its record or its `discarded`
+marker. An entry that a waiting join needs stays.
 
 `<command> --attempt A` resends the retained intent with the retained key; it
 takes no other option except `--json` and `--discard` (another option, or an
@@ -2149,8 +2149,8 @@ sent. On the first run no attempt is recorded. On `--attempt` the attempt is
 kept (local inputs on replay, above). The check runs again just before the
 secret file is written. If it fails then, the bus may already have accepted
 the issuance, so the result is `outcome_unknown` with the attempt kept, as
-for any secret that can't be saved. An `F` that fails the owner-only check is
-also `unsafe_location` with `data.role` `output_file`.
+for any secret that can't be saved. Before sending, an `F` that fails the
+owner-only check is also `unsafe_location` with `data.role` `output_file`.
 
 Every CLI or attach process on the OS account takes an exclusive OS file
 lock on the stable sibling file `bearers.json.lock` for every read-modify-write
