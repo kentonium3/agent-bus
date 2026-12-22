@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func requireRefusal(t *testing.T, err error, code contract.Code) (*contract.Refusal, map[string]any) {
@@ -29,7 +30,7 @@ func TestRequireRefusesAMissingOrInvalidFile(t *testing.T) {
 	root := t.TempDir()
 	_, err := Require(root, "example", "bus")
 	refusal, data := requireRefusal(t, err, contract.CodeAdminSettingsMissing)
-	if refusal.Command != "agent-bus controller settings init --root bus" || data["path"] != Path(root) {
+	if refusal.Command != "agent-bus controller settings init --root bus" || data["path"] != platform.ToContractPath(Path(root)) {
 		t.Errorf("missing file: command %q, data %v", refusal.Command, data)
 	}
 

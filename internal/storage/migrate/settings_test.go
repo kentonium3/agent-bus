@@ -156,7 +156,7 @@ func TestSettingsPublishStates(t *testing.T) {
 			records := storeRows(t, root)
 			path := adminsettings.Path(root)
 			if tc.found != nil {
-				must(t, os.WriteFile(path, tc.found, 0600))
+				must(t, platform.WriteAtomic(path, tc.found, 0600))
 			}
 			if tc.stop != nil {
 				if _, err := migrate(t.Context(), root, 7, filepath.Join(root, "snapshots"), storage.CurrentFormat, registered(), *tc.stop); err == nil {
@@ -198,26 +198,25 @@ func TestSettingsPublishStates(t *testing.T) {
 // or the newest copy is dropped because an earlier one, which the admin can
 // still edit, held the same bytes.
 func TestSupersededFilesAreNeverReplacedOrDeleted(t *testing.T) {
-	root := t.TempDir()
-	must(t, os.Chmod(root, 0700))
+	root := ownerOnlyRoot(t)
 	own, other, edited, derived := []byte("one"), []byte("two"), []byte("one, edited"), []byte("derived")
 	path := adminsettings.Path(root)
 	name := filepath.Join(root, fmt.Sprintf(supersededName, sum(own)))
 	copyOf := func(n int) string { return fmt.Sprintf("%s-%d.json", strings.TrimSuffix(name, ".json"), n) }
 	want := map[string][]byte{name: other} // Holds the name with other bytes.
-	must(t, os.WriteFile(name, other, 0600))
+	must(t, platform.WriteAtomic(name, other, 0600))
 	for run, before := range []func(){
 		func() {},
 		func() {}, // The bytes are saved already: a second equal copy is kept.
 		func() { // Each earlier copy is edited between the runs.
 			for _, n := range []int{2, 3} {
-				must(t, os.WriteFile(copyOf(n), edited, 0600))
+				must(t, platform.WriteAtomic(copyOf(n), edited, 0600))
 				want[copyOf(n)] = edited
 			}
 		},
 	} {
 		before()
-		must(t, os.WriteFile(path, own, 0600))
+		must(t, platform.WriteAtomic(path, own, 0600))
 		got, err := PublishSettings(root, derived)
 		must(t, err)
 		want[copyOf(run+2)], want[path] = own, derived
@@ -256,7 +255,7 @@ func TestMigrationRefusesSettingsChangedBeforeTheCommit(t *testing.T) {
 				t.Skip("no file mode")
 			}
 			fixed, _ := format6Store(t)
-			root := filepath.Join(t.TempDir(), tc.bus)
+			root := filepath.Join(physicalTempDir(t), tc.bus)
 			must(t, os.MkdirAll(filepath.Dir(root), 0700))
 			must(t, os.Rename(fixed, root))
 			derived, before, path := extracted(t, root), storeRows(t, root), adminsettings.Path(root)
@@ -339,11 +338,10 @@ func assertMigrateReply(t *testing.T, exit int, reply, want []byte) {
 // Risk: the migration keeps a file others can write, or follows a link out of
 // the root.
 func TestFoundSettingsFileIsCheckedBeforeAdoption(t *testing.T) {
-	root := t.TempDir()
-	must(t, os.Chmod(root, 0700))
+	root := ownerOnlyRoot(t)
 	path, derived := adminsettings.Path(root), []byte("derived")
-	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
-	must(t, os.WriteFile(elsewhere, derived, 0600))
+	elsewhere := filepath.Join(physicalTempDir(t), "elsewhere")
+	must(t, platform.WriteAtomic(elsewhere, derived, 0600))
 	if err := os.Symlink(elsewhere, path); err != nil {
 		t.Skip("no symbolic links")
 	}
@@ -353,7 +351,7 @@ func TestFoundSettingsFileIsCheckedBeforeAdoption(t *testing.T) {
 	if os.PathSeparator != '/' {
 		return
 	}
-	must(t, os.WriteFile(path, derived, 0600))
+	must(t, platform.WriteAtomic(path, derived, 0600))
 	must(t, os.Chmod(path, 0644))
 	got, err := PublishSettings(root, derived)
 	must(t, err)
@@ -370,4 +368,22 @@ func TestRerunRefusesAMissingSettingsFile(t *testing.T) {
 	must(t, os.Remove(adminsettings.Path(root)))
 	_, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
 	refusal(t, err, contract.CodeAdminSettingsMissing)
+}
+
+// physicalTempDir is a test directory with its links resolved: the store and
+// settings code refuses a root reached through a symbolic link or a short
+// name, which is how macOS and Windows hand out temporary directories.
+func physicalTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	must(t, err)
+	return dir
+}
+
+// ownerOnlyRoot is an empty bus root that only the test's account can use.
+func ownerOnlyRoot(t *testing.T) string {
+	t.Helper()
+	root := filepath.Join(physicalTempDir(t), "bus")
+	must(t, platform.CreateOwnerOnlyDir(root))
+	return root
 }

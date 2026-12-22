@@ -36,7 +36,7 @@ func Load(root, hat string) (*Settings, []Failure, error) {
 			reason = ReasonUnsafeMode
 		}
 	}
-	return nil, []Failure{{Pointer: "", Reason: reason, Data: map[string]any{"path": path}}}, nil
+	return nil, []Failure{{Pointer: "", Reason: reason, Data: map[string]any{"path": platform.ToContractPath(path)}}}, nil
 }
 
 // Encode is the one encoder of the file: sorted members, two-space indent

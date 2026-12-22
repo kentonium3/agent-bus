@@ -47,7 +47,28 @@ func maintenanceOK(t testing.TB, err error) {
 
 func maintenanceRoot(t *testing.T, families []storage.Family, hat, origin string) string {
 	t.Helper()
-	parent, err := filepath.EvalSymlinks(t.TempDir())
+	return maintenanceRootIn(t, t.TempDir(), families, hat, origin)
+}
+
+// shortMaintenanceRoot is a root whose path is short on every runner, for a
+// test that expects a command naming the root twice in the next step: the
+// test directory of macOS is long enough to move such a command into the
+// data (adminsettings.WithCommand).
+func shortMaintenanceRoot(t *testing.T, families []storage.Family, hat, origin string) string {
+	t.Helper()
+	base := os.TempDir()
+	if runtime.GOOS != "windows" {
+		base = "/tmp"
+	}
+	parent, err := os.MkdirTemp(base, "ab-")
+	maintenanceOK(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(parent) })
+	return maintenanceRootIn(t, parent, families, hat, origin)
+}
+
+func maintenanceRootIn(t *testing.T, parent string, families []storage.Family, hat, origin string) string {
+	t.Helper()
+	parent, err := filepath.EvalSymlinks(parent)
 	maintenanceOK(t, err)
 	root := filepath.Join(parent, "controller")
 	opts := controllerOptions(root)

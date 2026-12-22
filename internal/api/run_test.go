@@ -613,7 +613,7 @@ func TestRunRequiresAValidSettingsFile(t *testing.T) {
 	setFormat(t, root, storage.CurrentFormat)
 
 	refusal := refused(contract.CodeAdminSettingsMissing, "agent-bus controller settings init --root "+root, "admin_settings_missing")
-	if !reflect.DeepEqual(refusal.Data, map[string]any{"path": adminsettings.Path(root)}) {
+	if !reflect.DeepEqual(refusal.Data, map[string]any{"path": platform.ToContractPath(adminsettings.Path(root))}) {
 		t.Errorf("missing data = %v", refusal.Data)
 	}
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -19,6 +18,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance"
 	"github.com/kentonium3/agent-bus/internal/membership"
+	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
 )
@@ -55,9 +55,8 @@ type sessionStanding struct {
 
 func format6Store(t *testing.T) (string, format6Expectation) {
 	t.Helper()
-	root := filepath.Join(t.TempDir(), "bus")
-	must(t, os.Mkdir(root, 0700))
-	must(t, os.WriteFile(filepath.Join(root, "store.db"), read(t, "testdata/format6/store.db"), 0600))
+	root := ownerOnlyRoot(t)
+	must(t, platform.WriteAtomic(filepath.Join(root, "store.db"), read(t, "testdata/format6/store.db"), 0600))
 	var expected format6Expectation
 	must(t, json.Unmarshal(read(t, "testdata/format6/expected.json"), &expected))
 	return root, expected
@@ -351,7 +350,7 @@ func TestFormat7RefusesACorruptRowBeforePublishing(t *testing.T) {
 	} {
 		t.Run(fmt.Sprint(tc.family, tc.key), func(t *testing.T) {
 			root, _ := format6Store(t)
-			must(t, os.WriteFile(adminsettings.Path(root), own, 0600))
+			must(t, platform.WriteAtomic(adminsettings.Path(root), own, 0600))
 			stoppedRow(t, root, tc.bucket, tc.family, tc.key) // It exists.
 			db, err := stoppedstore.Open(root, stoppedstore.ReadWrite)
 			must(t, err)
@@ -376,7 +375,7 @@ func TestFormat7RefusesACorruptRowBeforePublishing(t *testing.T) {
 func TestFormat7RefusesAnImpossibleDateBeforePublishing(t *testing.T) {
 	root, _ := format6Store(t)
 	own := []byte("{\"schema_version\": 1, \"hat\": \"example\"}\n")
-	must(t, os.WriteFile(adminsettings.Path(root), own, 0600))
+	must(t, platform.WriteAtomic(adminsettings.Path(root), own, 0600))
 	// The current policy of alpha, in the exception for the worker role.
 	key := []any{"alpha", uint64(2)}
 	policy := stoppedRow(t, root, "governance", "policies", key)

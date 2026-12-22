@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 // ownerOnly is what an unsafe_mode failure expects. It names the owner
@@ -21,7 +22,7 @@ const ownerOnly = "a regular file owned by the account that runs the controller,
 func Require(root, hat, requested string) (*Settings, error) {
 	settings, failures, err := Load(root, hat)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, WithCommand(contract.Refuse(contract.CodeAdminSettingsMissing).WithData(map[string]any{"path": Path(root)}),
+		return nil, WithCommand(contract.Refuse(contract.CodeAdminSettingsMissing).WithData(map[string]any{"path": platform.ToContractPath(Path(root))}),
 			CommandLine("agent-bus", "controller", "settings", "init", "--root", requested))
 	}
 	if err != nil || len(failures) == 0 {

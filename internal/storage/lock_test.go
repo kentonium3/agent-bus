@@ -128,7 +128,13 @@ func TestPendingRestoreLeavesReadersAlone(t *testing.T) {
 
 func closedStoreRoot(t *testing.T) string {
 	t.Helper()
-	root := filepath.Join(t.TempDir(), "root")
+	// Resolved, as macOS and Windows hand out a test directory through a
+	// link or a short name, which the store refuses for a root.
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(parent, "root")
 	if err := platform.CreateOwnerOnlyDir(root); err != nil {
 		t.Fatal(err)
 	}

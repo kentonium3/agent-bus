@@ -124,7 +124,7 @@ func TestSettingsCheckWithoutTheStoreAndWithoutTheFile(t *testing.T) {
 
 	maintenanceOK(t, os.Remove(adminsettings.Path(root)))
 	_, refusal = settingsReply(t, "controller.settings.check", noFacts, root)
-	want := map[string]any{"failures": []adminsettings.Failure{{Reason: adminsettings.ReasonUnreadable, Data: map[string]any{"path": adminsettings.Path(root)}}}}
+	want := map[string]any{"failures": []adminsettings.Failure{{Reason: adminsettings.ReasonUnreadable, Data: map[string]any{"path": platform.ToContractPath(adminsettings.Path(root))}}}}
 	if refusal == nil || refusal.Code != contract.CodeAdminSettingsInvalid || !reflect.DeepEqual(refusal.Data, want) ||
 		refusal.Command != "agent-bus controller settings init --root "+root {
 		t.Fatalf("check without a file = %+v", refusal)
@@ -187,7 +187,7 @@ func TestSettingsInitCreatesOnlyAnAbsentFile(t *testing.T) {
 // answer is busy, and a current one lets an admin whose running controller
 // lost its file recreate it without a stop.
 func TestSettingsInitBesideARunningController(t *testing.T) {
-	root := maintenanceRoot(t, identity.Families(), settingsHat, testOrigin)
+	root := shortMaintenanceRoot(t, identity.Families(), settingsHat, testOrigin)
 	path := adminsettings.Path(root)
 	maintenanceOK(t, os.Remove(path))
 	unlock, err := storage.LockRoot(root)
