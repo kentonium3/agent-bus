@@ -56,7 +56,7 @@
     },
     "WP02": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 3,
@@ -69,7 +69,8 @@
         "Implemented by claude-fable-5-2. Full suite rerun by the orchestrator: exit 0, 39 packages ok. Windows vetted, not run.",
         "Round 1 findings fixed in 0bf0a34a by claude-fable-5-2. Orchestrator reran the full suite. Windows vetted, not run.",
         "Round 2 findings fixed in f07e2965 by claude-fable-5-2. Orchestrator reran the full suite: exit 0, 39 packages ok. Limited check allowed by the lead (reply to m-qr9v8fy5iv5sey6heznno9l6wc).",
-        "Approved at f07e2965. Implementer claude-fable-5-2; reviewer Codex gpt-6.2-astra, two rounds plus a limited check allowed by the lead: both remaining findings closed, no notes. Windows code vetted, not run; CI runs it on the PR."
+        "Approved at f07e2965. Implementer claude-fable-5-2; reviewer Codex gpt-6.2-astra, two rounds plus a limited check allowed by the lead: both remaining findings closed, no notes. Windows code vetted, not run; CI runs it on the PR.",
+        "Lane A merged into lane B at e5dc407b to let consolidate land the lanes; code identical to 36ca9e3e. Merge by claude-opus-5-6. Full suite exit 0, 39 ok."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
