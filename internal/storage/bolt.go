@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"go.etcd.io/bbolt"
@@ -16,6 +17,17 @@ type Bolt struct {
 	unlock func() error
 }
 type boltTx struct{ *bbolt.Tx }
+
+// syncDisabled makes stores opened afterwards skip bbolt's per-commit flush.
+// Only test binaries set it, through the hook below (agent-bus#245).
+var syncDisabled atomic.Bool
+
+// DisableSyncForTests makes every store this process opens afterwards use
+// bbolt NoSync, so commits skip the disk flush. It exists for test binaries
+// whose tests do not assert crash durability; on Windows each flush is a
+// FlushFileBuffers call (agent-bus#245). Production code must never call it:
+// TestSyncHookCallers in this package pins its callers.
+func DisableSyncForTests() {}
 
 var _ Engine = (*Bolt)(nil)
 var _ EngineTx = (*boltTx)(nil)
