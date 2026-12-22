@@ -98,6 +98,13 @@ func ConvertExport(raw []byte, settings *adminsettings.Settings) (Conversion, er
 		if role == nil {
 			continue
 		}
+		// An unknown member is refused where it is, as among the timers.
+		for _, member := range role.Fields {
+			known := func(m contract.Member) bool { return m.Name == member.Name }
+			if member.Name != "limit" && member.Name != "capacity" && !slices.ContainsFunc(roleShape.Members, known) {
+				return Conversion{}, invalid(role.Pointer(member.Name), "unknown_member")
+			}
+		}
 		id, _ := role.Get("role")
 		roleName, _ := id.(string)
 		for i, effective := range []int{settings.RoleLimit(name, roleName).Value, settings.RoleCapacity(name, roleName).Value} {
