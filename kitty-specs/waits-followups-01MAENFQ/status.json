@@ -79,6 +79,9 @@
       "last_event_id": "01MAESPAQZP2E6NG0BB83YR0QR",
       "last_transition_at": "2026-12-22T11:55:21.727044+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: waits.json +5 steps (item 17 assignee ended-request read; item 20 stale renew and clear), each killed by its mutant. Dropped under C-006: T016 departed session (no single mutant fails it; generic pipeline refusal), T017 cross-project roster (mutant unobservable in slice 1; needs new setup), T018 seated-lead declared_by.seat (setup seated has no seated lead; needs new setup). Operator-on-request step credited. Slice-6 gate not passed locally (18 opt-in service-manager vectors). Hand-in: ~/agent-bus-work/da71c6be/i301/wp03-out.md"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 926362,
