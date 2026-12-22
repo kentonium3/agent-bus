@@ -1,7 +1,7 @@
 {
-  "event_count": 84,
-  "last_event_id": "01MAEDJGFEB5AN9TZXCDK5E16A",
-  "materialized_at": "2026-12-22T08:23:33.509321+00:00",
+  "event_count": 85,
+  "last_event_id": "01MAEDRT44EEBQJT11728WR0ZX",
+  "materialized_at": "2026-12-22T08:27:00.100905+00:00",
   "mission_number": "",
   "mission_slug": "seat-entry-point-01MACZKV",
   "mission_type": "software-dev",
@@ -14,8 +14,8 @@
     "done": 0,
     "for_review": 0,
     "in_progress": 1,
-    "in_review": 1,
-    "planned": 7
+    "in_review": 0,
+    "planned": 8
   },
   "work_packages": {
     "WP01": {
@@ -126,11 +126,11 @@
       "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 5,
+      "force_count": 6,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01MAED9KJFJZEHGGYK97WJGS1N",
-      "last_transition_at": "2026-12-22T08:18:41.871352+00:00",
+      "lane": "planned",
+      "last_event_id": "01MAEDRT44EEBQJT11728WR0ZX",
+      "last_transition_at": "2026-12-22T08:27:00.100905+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Built by Fable 5.2; client side of attended start; server-side vectors wait on WP05/WP11/B",
@@ -148,8 +148,8 @@
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP04-attended-start/review-cycle-6.md",
-        "reference": "review-cycle://seat-entry-point-01MACZKV/WP04-attended-start/review-cycle-6.md",
+        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP04-attended-start/review-cycle-7.md",
+        "reference": "review-cycle://seat-entry-point-01MACZKV/WP04-attended-start/review-cycle-7.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
