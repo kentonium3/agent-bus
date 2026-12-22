@@ -564,3 +564,73 @@ func TestInactiveBaselineIsTheLaterOfActivityAndReturn(t *testing.T) {
 		})
 	}
 }
+
+// Risk: a holder whose lease has lapsed but is not yet swept reads as live
+// (D109, review r1). A request judges the holder at its own time: the holder's
+// stalls are closed to publication and it is in no stalled-pending group. A
+// transaction applying deadlines keeps the stored state, which is the state at
+// the instant it applies. Neither read writes.
+func TestStallStateObservesTheHolderAtTheTransactionTime(t *testing.T) {
+	f := newWorkTest(t)
+	leased, pending := awayWork(f)
+	f.update(func(tx *storage.Tx) error {
+		for id, rule := range map[string]string{leased: core.RuleInactive, pending: core.RuleNotBegun} {
+			d, _, err := f.service.loadDelivery(tx, id)
+			if err != nil {
+				return err
+			}
+			d.markStalled(rule, exampleTime)
+			if err := f.service.saveDelivery(tx, &d); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	lapse := exampleTime.Add(time.Minute)
+	members := f.service.deps.Members.(*fakeMembers)
+	members.EffectiveFunc = func(tx *storage.Tx, id string, now time.Time) (core.SessionView, bool, error) {
+		view, found, err := members.Session(tx, id)
+		if id == workerID && !now.Before(lapse) {
+			view.State = "away"
+		}
+		return view, found, err
+	}
+	episode := f.delivery(leased).episode()
+	for _, tc := range []struct {
+		name          string
+		at            time.Time
+		applying      bool
+		live          bool
+		leasedEpisode uint64
+	}{
+		{"request before the lapse", lapse.Add(-time.Millisecond), false, true, episode},
+		{"request after the lapse", lapse, false, false, episode + 1},
+		{"deadlines applied after the lapse", lapse, true, true, episode},
+	} {
+		before := f.generation()
+		f.view(func(tx *storage.Tx) error {
+			tx.SetNow(tc.at)
+			if tc.applying {
+				if _, err := f.service.Due(tx, exampleTime); err != nil {
+					return err
+				}
+			}
+			gotEpisode, live, _, err := f.service.WorkStallState(tx, leased)
+			if err != nil || live != tc.live || gotEpisode != tc.leasedEpisode {
+				t.Fatalf("%s: leased stall state = episode %d, live %t, %v; want episode %d, live %t", tc.name, gotEpisode, live, err, tc.leasedEpisode, tc.live)
+			}
+			_, live, notBegun, err := f.service.WorkStallState(tx, pending)
+			if err != nil || live != tc.live || notBegun != tc.live {
+				t.Fatalf("%s: pending stall state = live %t, not begun %t, %v; want both %t", tc.name, live, notBegun, err, tc.live)
+			}
+			groups, err := f.service.PendingBefore(tx, tc.at.Add(time.Hour))
+			if err != nil || (len(groups) == 1) != tc.live {
+				t.Fatalf("%s: stalled-pending groups = %+v, %v; want a group for the worker: %t", tc.name, groups, err, tc.live)
+			}
+			return nil
+		})
+		if f.generation() != before {
+			t.Fatalf("%s: the read wrote", tc.name)
+		}
+	}
+}

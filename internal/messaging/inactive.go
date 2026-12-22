@@ -167,8 +167,29 @@ func (s *Service) WorkStallState(tx *storage.Tx, id string) (episode uint64, liv
 	if err != nil || !found {
 		return 0, false, false, err
 	}
-	member, found, err := s.deps.Members.Session(tx, d.Recipient)
+	member, found, err := s.observed(tx, d.Recipient)
 	live = found && liveSession(member)
 	notBegun = live && d.Consumption == "pending" && d.Stall != nil && d.Stall.Rule == core.RuleNotBegun
-	return d.episode(), live, notBegun, err
+	episode = d.episode()
+	if !live && d.Consumption == "leased" && d.Stall != nil && d.Stall.Rule == core.RuleInactive {
+		// The holder's lapse is due and not yet stored. It ends this stall in
+		// a new episode (HoldAway), so the stall's alert is already closed.
+		episode++
+	}
+	return episode, live, notBegun, err
+}
+
+type ruleOrderKey struct{}
+
+// observed reads a session as it stands when the transaction looks at it
+// (D109). A request sees the effective state at its own time: a lease that
+// has lapsed makes the session away before any sweep stores it. A transaction
+// that applies deadlines takes them in order, so there the stored state is
+// the state at the instant being applied; looking ahead to the sweep's own
+// time would end a stall before the lapse that follows it.
+func (s *Service) observed(tx *storage.Tx, id string) (core.SessionView, bool, error) {
+	if _, ordered := tx.Scratch()[ruleOrderKey{}]; ordered || tx.Now().IsZero() {
+		return s.deps.Members.Session(tx, id)
+	}
+	return s.deps.Members.EffectiveSession(tx, id, tx.Now())
 }

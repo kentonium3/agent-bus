@@ -118,9 +118,16 @@ func (s *Service) LiveInRole(tx *storage.Tx, project, role string) ([]string, er
 	if err != nil {
 		return nil, err
 	}
+	// Live at the transaction's time (D109): a lease that has lapsed makes the
+	// session away before any sweep stores it. Nothing is written.
 	ids := make([]string, 0, len(records))
 	for _, r := range records {
-		ids = append(ids, r.ID)
+		if _, err := s.effective(tx, &r, tx.Now()); err != nil {
+			return nil, err
+		}
+		if r.live() {
+			ids = append(ids, r.ID)
+		}
 	}
 	return ids, nil
 }

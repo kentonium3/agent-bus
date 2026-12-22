@@ -226,3 +226,36 @@ func TestAvailableAndAgent(t *testing.T) {
 		return nil
 	})
 }
+
+// Risk: role mail reaches a worker whose lease has lapsed but is not yet
+// swept (D109, review r1). LiveInRole judges each session at the
+// transaction's time and stores nothing.
+func TestLiveInRoleJudgesTheTransactionTime(t *testing.T) {
+	s, store := sessionStore(t)
+	deadline := exampleTime.Add(time.Minute)
+	lapsing := seedSession(t, s, store, 1, "idle", "worker", deadline)
+	live := seedSession(t, s, store, 2, "working", "worker", deadline.Add(time.Hour))
+	seedSession(t, s, store, 3, "away", "worker", exampleTime)
+	for _, tc := range []struct {
+		at   time.Time
+		want []string
+	}{
+		{deadline.Add(-time.Millisecond), []string{lapsing, live}},
+		{deadline, []string{live}},
+	} {
+		mustUpdate(t, store, tc.at, func(tx *storage.Tx) error {
+			ids, err := s.LiveInRole(tx, exampleProject, "worker")
+			if err == nil && !slices.Equal(ids, tc.want) {
+				t.Fatalf("live workers at %s = %v, want %v", contract.FormatTime(tc.at), ids, tc.want)
+			}
+			return err
+		})
+	}
+	mustView(t, store, func(tx *storage.Tx) error {
+		state, _, err := s.State(tx, lapsing)
+		if err == nil && state != "idle" {
+			t.Fatalf("the read stored the lapse: state %q", state)
+		}
+		return err
+	})
+}

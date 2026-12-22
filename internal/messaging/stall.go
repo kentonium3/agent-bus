@@ -225,6 +225,7 @@ func (s *Service) deleteNotBegun(tx *storage.Tx, deliveryID string) error {
 
 func (s *Service) Due(tx *storage.Tx, upTo time.Time) ([]core.Due, error) {
 	due := []core.Due{}
+	tx.Scratch()[ruleOrderKey{}] = true // only a transaction applying deadlines reads them (observed)
 	if upTo.UnixMilli() < 0 {
 		return due, nil
 	}
