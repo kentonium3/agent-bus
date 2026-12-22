@@ -27,5 +27,5 @@ No record or field is added to any stored file. The client starts to save the at
 | Confirming the store | present, unchanged | unchanged | error; run it again |
 | Marking the record | present, marked or not | unchanged | error; run it again |
 | Cleaning the store | present, marked | may remain | error; run it again |
-| Deleting the record | present, marked | dropped, or kept if it has an intent | error; run it again |
-| Confirming the deletion | absent; may reappear, marked | dropped, or kept if it has an intent | `ok` |
+| Deleting the record | present, marked | dropped, or kept (see AD-10) | error; run it again |
+| Confirming the deletion | absent; may reappear, marked | dropped, or kept (see AD-10) | `ok` |

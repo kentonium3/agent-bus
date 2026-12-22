@@ -7,8 +7,10 @@ All in `docs/design/slice-1-contracts/`, recorded as freeze row D115.
 - **Attempts, prospective secrets**: a credential, secret file or proof counts as saved only when it is confirmed on disk. A recovery confirms what an earlier attempt left in place before it settles, and confirms its record before it sends.
 - **Attempts, `--secret-out`**: a path inside the client's config or state folder, with links and letter case resolved, is `unsafe_location` (exit 2) with `data` `role` `output_file`, `path`, `reason` `client_directory` and `choices` that name an allowed place (plan AD-7). Nothing is sent. On the first run no attempt is recorded. On `--attempt` the attempt is kept, and the reply has its reference and command.
 - **Attempts, settlement**: a reply offers an attempt only while its record exists. If only clean-up fails, the command returns its own result and a later save drops the pending entry.
-- **Attempts, discard**: `--discard` confirms the credential store, saves the record as `discarded`, removes its pending entry and deletes the record. An entry that carries a join intent stays, because that join is still waiting. A record in that state is never sent. After a failure the same command can be run again.
+- **Attempts, discard**: `--discard` confirms the credential store, saves the record as `discarded`, removes its pending entry and deletes the record. An entry stays if it carries a join intent and is the only place its credential is kept, because that join is still waiting. If the bus already accepted the request, a discard can give up the only copy of the new credential. A record in that state is never sent. After a failure the same command can be run again.
 - **Attempts, locking**: an ordinary keyed write holds the attempt lock from before its record is visible until it ends, and another `--attempt` waits. Seat and hosted commands keep their own rules.
+
+- **Attempts, recovered join**: a join that recovers an older rotation returns that receipt even if its own clean-up fails.
 
 ## `schemas/common.schema.json`
 

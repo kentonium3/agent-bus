@@ -45,7 +45,7 @@ A failed folder flush means a failing disk, so an error is the right answer in e
 - **Decision**: confirm the store, save the record as `discarded`, clean the store, then delete the record (AD-10).
 - **Rationale**: the state is already in the attempt schema and in `state-machines.md`, but the client never saved it. Once the store is confirmed and the record is marked, the record isn't needed for recovery. Every failure then leaves a record that the same command can finish.
 - **Rejected in round 1**: clearing the join intent first. It left a usable record without its recovery check, and an unconfirmed deletion could be sent again.
-- **Changed in round 2**: a discard used to drop an entry that a poll had taken over from a waiting join. The bus then refuses a new join, because the live intent holds the old hash. Keeping every entry that has an intent fixes that with less code than tracking who owns the entry.
+- **Changed in round 2**: a discard used to drop an entry that a poll had taken over from a waiting join. The bus then refuses a new join, because the live intent holds the old hash. The entry now stays if it has an intent and nothing else holds its credential, see R-11.
 
 ## R-7: Recovering a record whose first save failed
 
@@ -91,3 +91,17 @@ Revision 3995bfb3. Reviewer: Codex gpt-6.2-astra (xhigh), REJECT. This was the l
 | 5. Holding the lock until the command ends would block the seat paths | Fixed: AD-11 and the contract text cover ordinary writes and enrolment only |
 | 6. Removing a lock file can let two seat starts with the same key overlap | **Accepted by the lead**, see the known limits in plan.md. It exists today. It takes a reused retry key after a choice refusal, a recovery of that old reference, and a second start, all at once. Two equal random references are too unlikely to handle |
 | Notes: passive readers, reading again under the lock, an early folder check, tests at the real failure points | Folded in |
+
+## R-11: Narrow review of AD-10, 2026-12-22
+
+Revision 2a3c7e85, AD-10 only, by order of the lead. Reviewer: Codex gpt-6.2-astra (xhigh), REJECT. The changes below haven't been reviewed.
+
+| Finding | Disposition |
+|---|---|
+| 1. A marked record's entry without an intent still supplies the next join | Fixed: a marked record counts as gone (AD-4), so the sweep drops the entry |
+| 2a. Keeping every entry with an intent can pin an outdated menu id | Fixed: the entry stays only if nothing else holds its credential |
+| 2b. Discarding an acknowledgement that the bus accepted can strand the join | Accepted: this is what a discard means today, and the contract will say so |
+| 3. `dropCancelledJoin` can delete a newer join's entry | Outside AD-10 and exists today. Filed as agent-bus issue 285 |
+| 4. The sweep of promoted entries can drop one that a live record needs | Fixed: that sweep is removed. `prepareSecret` skips an installed credential instead |
+| 5. A recovered join offers to send a refused request again | Fixed: it returns the older receipt |
+| Suggested: one owner for each waiting join, with polls borrowing its credential | Not taken. The rule in AD-10 gives the same result for a discard without a store change |
