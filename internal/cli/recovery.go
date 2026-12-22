@@ -29,7 +29,8 @@ func (c *Client) replay(
 }
 
 // errAttemptGone is replayThen's report, to a caller that passed a step, that
-// the attempt was gone when it was read under its lock. Nothing else returns it.
+// the attempt was gone or marked discarded when it was read under its lock.
+// Nothing else returns it.
 var errAttemptGone = errors.New("attempt is gone")
 
 // then runs on the replay's final reply, before the attempt lock is released.
@@ -82,7 +83,7 @@ func (c *Client) replayThen(
 			return Reply{}, contract.Refuse(contract.CodeRecordCorrupt)
 		}
 	}
-	if then != nil && errors.Is(err, os.ErrNotExist) {
+	if then != nil && (errors.Is(err, os.ErrNotExist) || marked) {
 		return Reply{}, errAttemptGone
 	}
 	if errors.Is(err, os.ErrNotExist) || err == nil && expected.operation != "" && a.Operation != expected.operation {
