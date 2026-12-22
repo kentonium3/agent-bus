@@ -89,7 +89,8 @@
         "R2-2 incomplete; lead ruled its completion (m-xbf9vm1b4bjgz5yeuv6hb3v0gf)",
         "R2-2 completed",
         "R2-2 still open on 8e6706c2 (busy for another starter); fix c0591d79 under the same ruling",
-        "R2-2: guard before every write (c0591d79)"
+        "R2-2: guard before every write (c0591d79)",
+        "Approved at c0591d79 (Codex gpt-6.2-astra reviewing Claude Fable 5.2, 2026-12-21): 2 rounds, a narrow third round (m-vjn8o9r7e0vxi2j2tu4kx8u1fp) and the completion of R2-2 (m-xbf9vm1b4bjgz5yeuv6hb3v0gf). Size +823 against 744 allowed (79 over), accepted (m-m40ymt8a1dhhs470xg5uq3gdhx) and noted in D110; trim left to WP12's lean audit. Removed vs expired: safe default (leave the seat) until WP05 serves the retirement cause (m-hwm3znt7ftwogezw8l6ibx7nni). Open: native Windows and M2 PowerShell evidence; macOS stop returns unknown (#276); held vectors entry-attended, entry-mode, entry-pins and entry-attended-preflight wait on WP05, WP11 and mission B."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
