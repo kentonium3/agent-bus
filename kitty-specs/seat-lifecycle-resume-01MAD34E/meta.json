@@ -32,6 +32,7 @@
   "purpose_context": "Mission B of agent-bus#225 (seat lifecycle), after mission A (agent-bus#251) and commitments (agent-bus#243). Covers agent-bus#231 defect 1 and agent-bus#233 items 3 and 5, under Kent's rulings of 2026-12-21: resume is automatic within 7 days and needs operator approval after that, a sleeping seat keeps its claims for 72 hours, and every lease lapse makes the session away.",
   "purpose_tldr": "A seat whose lease lapses becomes away and resumes as the same session with its claims; rule-retired seats resume instead of minting a new identity.",
   "slug": "seat-lifecycle-resume-01MAD34E",
+  "status_phase": "1",
   "target_branch": "feat/seat-lifecycle-resume",
   "topology": "lanes_with_coord",
   "topology_decision": {
