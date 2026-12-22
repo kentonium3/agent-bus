@@ -517,9 +517,17 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 		_ = run.client.record(a, state)
 		return withAttempt(reply, run.cmd, a.Ref, false), nil
 	}
+	if run.recoveredJoin {
+		// The bus refused this request, and the older receipt is the result
+		// whatever happens to the clean-up. The request is never offered again.
+		if marked, _ := run.client.discardAttempt(a); !marked && run.stderr != nil {
+			_, _ = io.WriteString(run.stderr, "agent-bus: this join's own attempt was not discarded. Run agent-bus session join --attempt "+a.Ref+" --discard\n")
+		}
+		return reply, nil
+	}
 	if err := run.client.local.settle(
 		a.Ref,
-		reply.Status != "ok" || run.recoveredJoin || a.Operation == "governance.acknowledge" && a.Scope.Session == nil,
+		reply.Status != "ok" || a.Operation == "governance.acknowledge" && a.Scope.Session == nil,
 	); err != nil && reply.Status == "ok" {
 		// The result is saved. If the record is gone, only clean-up failed: the
 		// reply names no attempt, and a later sweep drops the pending entry.
@@ -527,7 +535,7 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 			return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil
 		}
 	}
-	if reply.Status == "ok" && !run.recoveredJoin {
+	if reply.Status == "ok" {
 		run.cachePolicy(reply)
 	}
 	return reply, nil

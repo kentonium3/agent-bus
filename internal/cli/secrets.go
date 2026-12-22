@@ -260,7 +260,13 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 				return false, contract.Refuse(contract.CodeNotMember)
 			}
 			fromIntent := optionalString(fieldString(body, "from_intent"))
+			installed, _ := st.sessionFor(w.Request.Conversation)
 			for i, old := range st.Pending {
+				// The bus refuses the hash of a credential that is already the
+				// conversation's session credential, so a candidate with it is skipped.
+				if old.Bearer == installed.Bearer {
+					continue
+				}
 				matchesJoin := old.Kind == p.Kind && sameString(old.ConversationRef, p.ConversationRef) &&
 					sameString(old.ReplacesSession, p.ReplacesSession) && sameScope(old.Scope, p.Scope)
 				if fromIntent != nil {
