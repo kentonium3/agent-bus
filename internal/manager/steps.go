@@ -64,17 +64,13 @@ func loadStep(bucket *storage.Bucket, project, id string) (OperatorStep, error) 
 	return step, err
 }
 
-// deliverStep sends a step's retained lead alert to lead and fills
+// deliverStep sends a step's retained lead alert, event, to lead and fills
 // lead_message once, so a second arrival never repeats it.
-func (s *Service) deliverStep(tx *storage.Tx, project, id, lead string, at time.Time) error {
+func (s *Service) deliverStep(tx *storage.Tx, project, id, lead string, event core.AlertEvent, at time.Time) error {
 	bucket := s.owned.In(tx)
 	step, err := loadStep(bucket, project, id)
 	if err != nil || step.LeadMessage != nil {
 		return err
-	}
-	event := core.AlertEvent{Rule: step.Cause, Commitment: step.Subject, Episode: step.Episode}
-	if step.Cause == core.RuleLeadAbsent {
-		event.Commitment, event.Project = "", step.Subject
 	}
 	message, err := s.deps.Publisher.PublishAlert(tx, project, lead, event, at)
 	if step.LeadMessage = &message; err != nil {

@@ -51,7 +51,7 @@ interrupted credential_missing insecure_endpoint unauthenticated session_expired
 root_not_found not_found state_conflict retry_key_reused busy recipient_unknown role_vacant reply_target_invalid approval_stale
 prerequisite_missing disabled unsafe_location record_corrupt migration_required choice_required outcome_unknown bus_unreachable response_invalid redirect_refused response_too_large could_not_check lease_not_held operator_stopped channel_not_ready internal_error`),
 		Rules: strings.Fields(`session_lease retirement intent_deadline join_deadline not_begun delivery_stalled handover_uncertain session_lease_floor holder_gone restore superseded_observation replay_receipt settled_reservation
-inactive assignee_gone lead_absent commitment_quiet commitment_unresponsive commitment_abandoned`),
+inactive assignee_gone lead_absent commitment_quiet commitment_unresponsive commitment_abandoned wait_expired`),
 	})
 }
 

@@ -2,10 +2,12 @@ package manager
 
 import (
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -28,9 +30,9 @@ func (s *Service) lifecycleOps() []op.Op {
 	reason := contract.RequiredMember("reason", statement)
 	return []op.Op{
 		{Name: "commitment.keep", Method: "POST", Bearers: op.Session, Owner: "manager", Policy: writePolicy, OK: 200,
-			Shape: lifecycleShape(contract.RequiredMember("evidence_ref", text(1, 200))), Handle: s.keepCommitment, Replay: s.replayKeep},
+			Shape: lifecycleShape(contract.RequiredMember("evidence_ref", text(1, 200))), Handle: s.keepCommitment, Replay: s.replayKeep, Project: s.staleWarning},
 		{Name: "commitment.withdraw", Method: "POST", Bearers: op.Session | op.Operator, Owner: "manager", Policy: writePolicy, OK: 200,
-			Shape: lifecycleShape(reason), Handle: s.withdrawCommitment, Replay: s.replayWithdraw},
+			Shape: lifecycleShape(reason), Handle: s.withdrawCommitment, Replay: s.replayWithdraw, Project: s.staleWarning},
 		{Name: "commitment.pause", Method: "POST", Bearers: op.Operator, Owner: "manager", Policy: writePolicy, OK: 200,
 			Shape: lifecycleShape(reason), Handle: s.awayOp(false)},
 		{Name: "commitment.resume", Method: "POST", Bearers: op.Operator, Owner: "manager", Policy: writePolicy, OK: 200,
@@ -100,10 +102,16 @@ func (s *Service) end(c *op.Call, r commitmentRecord, err error, state string, e
 	}
 	end.At = contract.FormatTime(c.Now)
 	r.State, r.End, r.Pause = state, &end, nil
-	return s.save(c, r)
+	result, err := s.save(c, r)
+	if err == nil {
+		err = s.asOperator(c, func() error {
+			return s.endRelatedWaits(c.Tx, r.Project, waitSubject{Commitment: r.ID}, core.WaitAwaited{Kind: "commitment", Ref: r.ID}, state == "kept")
+		})
+	}
+	return result, err
 }
 
-// authorizeKeep runs membership, standing, project scope and ownership (the
+// authorizeKeep runs membership, project scope and ownership (the
 // caller holds the owner role or sits in the owner seat) for Handle and Replay.
 func (s *Service) authorizeKeep(c *op.Call) (lifecycleRequest, commitmentRecord, error) {
 	var request lifecycleRequest
@@ -115,8 +123,7 @@ func (s *Service) authorizeKeep(c *op.Call) (lifecycleRequest, commitmentRecord,
 	if err == nil {
 		r, err = findCommitment(s.owned.In(c.Tx), project, request.Commitment)
 	}
-	owns := r.Owner.Role != "" && r.Owner.Role == role || r.Owner.Seat != "" && seat != nil && *seat == r.Owner.Seat
-	if err == nil && !owns {
+	if err == nil && !ownedBy(r, role, seat) {
 		err = contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": "owner"})
 	}
 	return request, r, err
@@ -132,8 +139,8 @@ func (s *Service) replayKeep(c *op.Call, saved contract.Result) (contract.Result
 	return saved, err
 }
 
-// authorizeWithdraw admits the operator, or a member with current standing that
-// is the project's current lead, for Handle and Replay.
+// authorizeWithdraw admits the operator, or a member that is the project's
+// current lead, for Handle and Replay.
 func (s *Service) authorizeWithdraw(c *op.Call) (lifecycleRequest, commitmentRecord, string, error) {
 	var request lifecycleRequest
 	var r commitmentRecord
@@ -193,23 +200,88 @@ func (s *Service) awayOp(resume bool) func(*op.Call) (contract.Result, error) {
 	}
 }
 
-// SetAway is the one writer of a commitment's pause (FR-015). A non-nil away
-// holds the clock; nil resumes it: the clock restarts at at and the ladder
-// returns to none, keeping the episode count. It never touches work.
+// SetAway is the one writer of a commitment's pause (FR-015); keep and
+// withdraw clear it as a terminal exception. A wait's hold is derived from the
+// open waits and never written to pause (R-01). A non-nil away holds the clock,
+// from the current spell's start when open waits already hold (post-plan fold
+// 1). nil resumes: the clock restarts at at and the ladder returns to none,
+// keeping the episode count, unless an open wait still holds; then only the
+// pause is cleared (R-01). It never touches work.
 func (s *Service) SetAway(tx *storage.Tx, project, id string, away *Away, at time.Time) error {
 	bucket := s.owned.In(tx)
 	r, err := loadCommitment(bucket, project, id)
 	if err == nil && r.State != "active" {
 		err = contract.Refuse(contract.CodeStateConflict)
 	}
+	var open []waitRecord
+	if err == nil {
+		open, err = s.holds(tx, project, id)
+	}
 	if err != nil {
 		return err
 	}
-	if away != nil {
-		r.Pause = &commitmentPause{Source: away.Source, Reason: away.Reason, Since: contract.FormatTime(at)}
-	} else {
-		r.Pause = nil
+	r.Pause = nil
+	if held, spellStart := holdOf(r, open); away != nil {
+		if !held {
+			spellStart = contract.FormatTime(at)
+		}
+		r.Pause = &commitmentPause{Source: away.Source, Reason: away.Reason, Since: spellStart}
+	} else if !held {
 		r.Ladder = commitmentLadder{Stage: "none", Episode: r.Ladder.Episode, ClockStart: contract.FormatTime(at)}
 	}
 	return bucket.PutRecord(commitmentsFamily, []any{project, id}, r)
+}
+
+// commitmentAction is one operation the caller may run on a commitment now.
+// Command omits each flag in Needs, whose value only the caller can supply, so
+// running it unchanged fails the CLI's required-flag check and sends nothing.
+type commitmentAction struct {
+	Operation string   `json:"operation"`
+	Command   string   `json:"command"`
+	Needs     []string `json:"needs,omitempty"`
+}
+
+// actions lists what this caller may run on r now, with each exact command
+// (FR-016). The ops' own authorizers and bearer kinds decide; nothing here
+// restates their rules.
+func (s *Service) actions(c *op.Call, r commitmentRecord) ([]commitmentAction, error) {
+	if r.State != "active" {
+		return nil, nil
+	}
+	probe := *c
+	body, err := json.Marshal(lifecycleRequest{Commitment: r.ID})
+	if probe.Body = body; err != nil {
+		return nil, err
+	}
+	var actions []commitmentAction
+	add := func(name, command string, err error, needs ...string) error {
+		if _, refused := errors.AsType[*contract.Refusal](err); refused {
+			return nil
+		}
+		if err == nil {
+			actions = append(actions, commitmentAction{"commitment." + name, "agent-bus commitment " + name + command, needs})
+		}
+		return err
+	}
+	target := " --commitment " + r.ID
+	if c.Principal.Kind == op.Operator {
+		_, _, _, err = s.authorizeWithdraw(&probe)
+		if err = add("withdraw", target, err, "--reason"); err == nil && r.Pause == nil {
+			err = add("pause", target, nil, "--reason")
+		} else if err == nil {
+			err = add("resume", target, nil)
+		}
+		return actions, err
+	}
+	caller, _, err := s.deps.Members.Session(c.Tx, c.Principal.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	target = " --conversation " + caller.ConversationRef + target
+	_, _, err = s.authorizeKeep(&probe)
+	if err = add("keep", target, err, "--evidence-ref"); err == nil {
+		_, _, _, err = s.authorizeWithdraw(&probe)
+		err = add("withdraw", target, err, "--reason")
+	}
+	return actions, err
 }

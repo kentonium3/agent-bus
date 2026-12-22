@@ -608,3 +608,39 @@ func TestKeptRecordIsWhatAttachWaitsOn(t *testing.T) {
 		})
 	}
 }
+
+// Risk (FR-014, agent-bus#260): the bus refuses a replay, and the original
+// request creates the session while attach runs. Without the record that the
+// refusal kept, attach gives up after one second, before the session is saved.
+// The record that goes, and the deadline, are in TestAttachWaitStatus.
+func TestAttachWaitsOnARecordThatARefusalKept(t *testing.T) {
+	x := newEnrollHold(t)
+	x.publishText(1, "Text one.", false)
+	intent, digest := x.heldAcknowledgement()
+	p := x.startWait()
+	p.instructions(intent, digest)
+	// The role needs an approval for a while, so the bus refuses the replay.
+	x.publishText(2, "Text one.", true)
+	requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation), "approval")
+	x.publishText(3, "Text one.", false)
+	x.approve(intent)
+	x.post("session/join", wiringBase, "keep-present-again", map[string]any{
+		"conversation_ref": attachConversation, "from_intent": intent, "bearer_sha256": enrollJoinHash(t, x.attachAcceptance)})
+	// The original request arrives while a poll of attach is in flight.
+	polls := x.attachAcceptance.gate(true, attachRequest.read)
+	poll := x.heldBy(polls, requestCount(x.attachAcceptance), "a join poll of attach")
+	original := x.release(0)
+	if original.code != contract.CodeOK {
+		t.Fatalf("the original request returned %s", original.code)
+	}
+	polls.release()
+	conflict := p.answered(poll, plainConflict)
+	file := p.waitsOn(intent)
+	p.outlastsGrace()
+	var replay cliAnswer
+	session, _ := p.picksUp(enrollJoinHash(t, x.attachAcceptance), conflict, acknowledgement, func() { replay = x.returned(file.command()) })
+	if replay.Code != contract.CodeOK || session != original.data.Session.ID {
+		t.Fatalf("the replay returned %s, and attach didn't pick up the session that the original request created", replay.Code)
+	}
+	p.stopsClean()
+}

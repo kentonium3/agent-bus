@@ -40,6 +40,9 @@ type supervisor struct {
 	hinted         map[string]bool
 	dispatch       ProviderDispatch
 	fallbackLogged bool
+	// terminalStep, when set, takes the place of the catalogue next step in the
+	// terminal report: the replay command of an expired acknowledgement wait (D113).
+	terminalStep string
 
 	wakesForPrinted bool
 
@@ -392,9 +395,17 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 	var deadline time.Time
 	var deadlineIntent string
 	var finalPoll bool
+	// ended is the exit after a reply that is not ok, or after the poll ran out.
+	// The session can be saved after the last read: a saved session wins.
+	ended := func(reply func() cli.Reply) (sessionView, cli.Reply, *expiry, string) {
+		if current, err := s.local.ReadConversation(s.conversation); err == nil && current.Session != "" {
+			return sessionView{ID: current.Session, adopted: true}, cli.Reply{}, policy, nonce
+		}
+		return sessionView{}, reply(), nil, ""
+	}
 	for ctx.Err() == nil {
 		if !deadline.IsZero() && s.intentRemaining(deadline) <= 0 {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 		var localSession string
 		reply, retrySession := s.retryJoin(pollCtx, replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
@@ -409,14 +420,8 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				}
 				if pin == "" {
 					pin, state = current.Intent, current
-				} else if current.Intent != "" && current.Intent != pin && current.Project != "" && current.Role != "" {
-					adopted, err := s.local.AdoptJoinCandidate(s.conversation, current.Intent, "", pin)
-					if err != nil {
-						return cli.Reply{}, err
-					}
-					if adopted {
-						pin = current.Intent
-					}
+				} else if pin, err = s.adoptNewer(pin, current); err != nil {
+					return cli.Reply{}, err
 				}
 			}
 			if pin != "" {
@@ -435,7 +440,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			return sessionView{ID: localSession, adopted: true}, cli.Reply{}, policy, nonce
 		}
 		if pollCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 		var joined joinResult
 		decoded := json.Unmarshal(reply.Data, &joined) == nil
@@ -463,9 +468,11 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			s.log.write("the join was cancelled. Run session join to start a new join.")
 			return sessionView{}, reply, nil, ""
 		case mintConflict(reply, joined):
-			current, err := s.waitForMint(ctx, s.second)
-			if err != nil {
-				return sessionView{}, cli.Reply{Code: codeOf(cli.Reply{}, err)}, nil, ""
+			// The session may be saved late: wait on this conversation's unfinished
+			// acknowledgement, if there is one (D113).
+			current, code := s.awaitMint(ctx, pin, joined, deadline, deadlineIntent)
+			if code != "" {
+				return sessionView{}, cli.Reply{Code: code}, nil, ""
 			}
 			if current != "" {
 				return sessionView{ID: current, adopted: true}, cli.Reply{}, policy, nonce
@@ -506,7 +513,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			case "awaiting_acknowledgement":
 				if joined.Policy == nil {
 					if reply.Code == contract.CodeChoiceRequired {
-						return sessionView{}, reply, nil, ""
+						return ended(func() cli.Reply { return reply })
 					}
 					return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
 				}
@@ -518,10 +525,10 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				}
 			case "awaiting_approval":
 			default:
-				return sessionView{}, cli.Reply{Code: contract.CodeStateConflict}, nil, ""
+				return ended(func() cli.Reply { return cli.Reply{Code: contract.CodeStateConflict} })
 			}
 		default:
-			return sessionView{}, reply, nil, ""
+			return ended(func() cli.Reply { return reply })
 		}
 		cancellationRestart = false
 		delay := s.cachedHeartbeat()
@@ -541,7 +548,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		if !deadline.IsZero() {
 			remaining := s.intentRemaining(deadline)
 			if remaining <= 0 {
-				return sessionView{}, s.expiredJoin(), nil, ""
+				return ended(s.expiredJoin)
 			}
 			delay, finalPoll = intentPollDelay(remaining, s.second, delay, finalPoll)
 		} else {
@@ -555,7 +562,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			return sessionView{ID: session, adopted: true}, cli.Reply{}, policy, nonce
 		}
 		if ctx.Err() == nil && (stopAfterWait || pollCtx.Err() == context.DeadlineExceeded) {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 	}
 	return sessionView{}, cli.Reply{}, nil, ""

@@ -204,3 +204,41 @@ func TestWorkObligationKeys(t *testing.T) {
 		return nil
 	})
 }
+
+// Post-merge round 2: a wait refused because its awaited request has ended
+// names the work.read view that shows that request to the caller.
+func TestRequestEndedView(t *testing.T) {
+	f := newMessagingTest(t)
+	request := f.publish("request", workerID, otherID)
+	save := func(states ...string) {
+		f.update(func(tx *storage.Tx) error {
+			for i, assignee := range []string{workerID, otherID} {
+				if err := f.service.saveObligation(tx, &obligationRecord{
+					Request: request.ID, Assignee: assignee, Requester: leadID,
+					State: states[i], Delivery: request.Deliveries[i].ID,
+				}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	check := func(session string, wantEnded bool, wantView string) {
+		t.Helper()
+		f.update(func(tx *storage.Tx) error {
+			ended, view, err := f.service.RequestEnded(tx, request.ID, session)
+			if err != nil || ended != wantEnded || view != wantView {
+				t.Errorf("RequestEnded(%q) = %v, %q, %v; want %v, %q", session, ended, view, err, wantEnded, wantView)
+			}
+			return nil
+		})
+	}
+	save("completed", "open")
+	check(workerID, false, "assigned")
+	save("completed", "failed")
+	check(leadID, true, "requested")
+	check(workerID, true, "assigned")
+	check(otherID, true, "assigned")
+	check("s-example0000000000000000099", true, "")
+	check("", true, "")
+}

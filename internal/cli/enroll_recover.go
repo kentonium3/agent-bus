@@ -1,56 +1,14 @@
 package cli
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
-
-// attempts returns the journal's records that keep accepts, newest first: the
-// latest created_at, then the greater reference. A record that can't be read
-// is an error; one that is gone between listing and reading is skipped.
-func (c *Client) attempts(keep func(attemptRecord) bool) ([]attemptRecord, error) {
-	path, err := c.local.stateFile("attempts", "candidate", ".json", false)
-	if err != nil {
-		return nil, err
-	}
-	entries, err := os.ReadDir(filepath.Dir(path))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, unsafeLocation("attempts")
-	}
-	var kept []attemptRecord
-	for _, entry := range entries {
-		ref, ok := strings.CutSuffix(entry.Name(), ".json")
-		if !ok || !attemptRef.Pattern.MatchString(ref) {
-			continue
-		}
-		a, err := c.local.readAttempt(ref)
-		// Settlement can remove a journal entry between listing and reading it.
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if keep(a) {
-			kept = append(kept, a)
-		}
-	}
-	slices.SortFunc(kept, func(a, b attemptRecord) int {
-		return cmp.Or(cmp.Compare(b.Created, a.Created), cmp.Compare(b.Ref, a.Ref))
-	})
-	return kept, nil
-}
 
 // enrollRecover replays the unfinished acknowledgements of the join that this
 // client acknowledged last, newest first (D117). A newer record means that the
@@ -63,7 +21,7 @@ func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string) 
 	tried := map[string]bool{}
 	for {
 		// The list is read again each time: a reply may have removed other records.
-		records, err := c.attempts(func(a attemptRecord) bool {
+		records, err := c.local.attempts(func(a attemptRecord) bool {
 			if a.Operation != "governance.acknowledge" || a.State == "settled" || a.State == "discarded" || !sameString(a.Scope.Conversation, &conversation) {
 				return false
 			}

@@ -118,7 +118,7 @@ project digest the operator approves still covers `expiry`. Store format 4
 marks every project acknowledgement made under the old formula `stale` once,
 keeping its digest; program acknowledgements are unchanged.
 
-*(Amended 2026-12-20, seat-lifecycle defects, agent-bus#225.)* Project standing gates no messaging or work; capacity proposals are the one exception and still refuse a stale caller (agent-bus#250). Writes (`message send`,
+*(Amended 2026-12-20, seat-lifecycle defects, agent-bus#225.)* Project standing gates no messaging or work. *(Amended 2026-12-21, agent-bus#250: capacity proposals and the commitment operations follow the same rule and return the `acknowledgement_stale` warning instead of refusing.)* Writes (`message send`,
 `message reply`, `work assign`, `work begin`, `work defer`, `work finish`)
 check the effective grant from the current policy, including before releasing
 a saved receipt; a missing grant is `forbidden`, but a stale acknowledgement

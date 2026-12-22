@@ -606,7 +606,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000023"
+                  "owner_session": "s-example0000000000000000023",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -614,7 +616,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.a",
@@ -838,7 +841,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000023"
+                  "owner_session": "s-example0000000000000000023",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -846,7 +851,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.b",

@@ -37,8 +37,7 @@
             "response_too_large",
             "could_not_check",
             "prerequisite_missing",
-            "busy",
-            "acknowledgement_required"
+            "busy"
           ]
         }
       }
@@ -70,6 +69,15 @@
               "commitments"
             ],
             "additionalProperties": false
+          },
+          "warnings": {
+            "items": {
+              "properties": {
+                "code": {
+                  "const": "acknowledgement_stale"
+                }
+              }
+            }
           }
         },
         "required": [

@@ -16,6 +16,8 @@ const (
 	RuleCommitmentUnresponsive = "commitment_unresponsive"
 	RuleCommitmentAbandoned    = "commitment_abandoned"
 	RuleLeadAbsent             = "lead_absent"
+	// Manager's internal sweep key for an open wait's deadline; never stored as an alert (R-05).
+	RuleWaitExpired = "wait_expired"
 )
 
 func CompareDue(a, b Due) int {
@@ -52,6 +54,8 @@ func ruleOrder(rule string) int {
 		return 6
 	case RuleAssigneeGone:
 		return 7
+	case RuleWaitExpired: // After the commitment rules: abandonment wins a tie (R-03).
+		return 9
 	default:
 		return 8
 	}

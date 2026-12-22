@@ -7,14 +7,15 @@
   "vectors": [
     {
       "id": "commitment-end",
-      "title": "The owner keeps with evidence, the lead or the operator withdraws, and the operator pauses and resumes through the away seam; authority, state, replay, standing and project scope are enforced",
+      "title": "The owner keeps with evidence, the lead or the operator withdraws, and the operator pauses and resumes through the away seam; authority, state, replay and project scope are enforced, and a stale acknowledgement warns without refusing",
       "cites": [
         "FR-008",
         "FR-009",
         "FR-015",
         "NFR-001",
         "NFR-003",
-        "NFR-004"
+        "NFR-004",
+        "D97"
       ],
       "steps": [
         {
@@ -82,7 +83,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000026"
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -90,7 +93,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/ladder/clock_start"
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.one",
@@ -296,7 +300,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000026"
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "abandoned",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -305,7 +311,8 @@
             },
             "ignore": [
               "/data/commitment/ladder/clock_start",
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/updated_at": "cm.one.paused_at"
@@ -388,7 +395,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000026"
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "abandoned",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -397,7 +406,8 @@
             },
             "ignore": [
               "/data/commitment/ladder/clock_start",
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "vars": {
               "/data/commitment/id": "cm.one",
@@ -406,6 +416,343 @@
               "/data/commitment/owner_session": "reviewer.session",
               "/data/commitment/updated_at": "cm.one.paused_at",
               "/data/commitment/pause/since": "cm.one.paused_at"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "GET",
+            "path": "/v1/commitment/read",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "commitment": "cm-example0000000000000000001"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
+          "subst": {
+            "/http/query/commitment": "cm.one"
+          },
+          "note": "Risk (FR-016, Directive 6): the owner must work out from prose what it may do. Its read lists keep, the one lifecycle operation the bus would accept from it, with the exact command.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitments": [
+                  {
+                    "id": "cm-example0000000000000000001",
+                    "revision": 2,
+                    "generation": 1,
+                    "created_at": "2000-01-01T00:00:00.000Z",
+                    "updated_at": "2000-01-01T00:00:00.000Z",
+                    "last_change": {
+                      "by": "command",
+                      "name": "commitment.pause",
+                      "actor": "operator"
+                    },
+                    "project": "example-project",
+                    "owner": {
+                      "role": "reviewer"
+                    },
+                    "statement": "Example statement: keep the example release moving.",
+                    "tracks": [
+                      "ref-a"
+                    ],
+                    "created_by": "s-example0000000000000000020",
+                    "state": "active",
+                    "pause": {
+                      "source": "operator",
+                      "reason": "Example reason: the owner is away.",
+                      "since": "2000-01-01T00:00:00.000Z"
+                    },
+                    "last_progress_at": null,
+                    "ladder": {
+                      "stage": "none",
+                      "episode": 0,
+                      "clock_start": "2000-01-01T00:00:00.000Z",
+                      "due_at": null,
+                      "entered_at": null,
+                      "owner_prompt": null,
+                      "owner_unreachable": false,
+                      "lead_alert": null,
+                      "step": null
+                    },
+                    "end": null,
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "abandoned",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.keep",
+                        "command": "agent-bus commitment keep --conversation example-conv-reviewer --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--evidence-ref"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "ignore": [
+              "/data/commitments/0/ladder/clock_start",
+              "/data/commitments/0/generation",
+              "/data/commitments/0/next_due_at"
+            ],
+            "vars": {
+              "/data/commitments/0/id": "cm.one",
+              "/data/commitments/0/created_at": "cm.one.created_at",
+              "/data/commitments/0/created_by": "lead.session",
+              "/data/commitments/0/owner_session": "reviewer.session",
+              "/data/commitments/0/pause/since": "cm.one.paused_at",
+              "/data/commitments/0/updated_at": "cm.one.paused_at",
+              "/scope/session": "reviewer.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment keep --conversation example-conv-reviewer --commitment {cm.one}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/commitment/read",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "commitment": "cm-example0000000000000000001"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
+          "subst": {
+            "/http/query/commitment": "cm.one"
+          },
+          "note": "Risk (FR-016): the lead is offered a keep only the owner can do. Its read lists withdraw alone.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitments": [
+                  {
+                    "id": "cm-example0000000000000000001",
+                    "revision": 2,
+                    "generation": 1,
+                    "created_at": "2000-01-01T00:00:00.000Z",
+                    "updated_at": "2000-01-01T00:00:00.000Z",
+                    "last_change": {
+                      "by": "command",
+                      "name": "commitment.pause",
+                      "actor": "operator"
+                    },
+                    "project": "example-project",
+                    "owner": {
+                      "role": "reviewer"
+                    },
+                    "statement": "Example statement: keep the example release moving.",
+                    "tracks": [
+                      "ref-a"
+                    ],
+                    "created_by": "s-example0000000000000000020",
+                    "state": "active",
+                    "pause": {
+                      "source": "operator",
+                      "reason": "Example reason: the owner is away.",
+                      "since": "2000-01-01T00:00:00.000Z"
+                    },
+                    "last_progress_at": null,
+                    "ladder": {
+                      "stage": "none",
+                      "episode": 0,
+                      "clock_start": "2000-01-01T00:00:00.000Z",
+                      "due_at": null,
+                      "entered_at": null,
+                      "owner_prompt": null,
+                      "owner_unreachable": false,
+                      "lead_alert": null,
+                      "step": null
+                    },
+                    "end": null,
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "abandoned",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "ignore": [
+              "/data/commitments/0/ladder/clock_start",
+              "/data/commitments/0/generation",
+              "/data/commitments/0/next_due_at"
+            ],
+            "vars": {
+              "/data/commitments/0/id": "cm.one",
+              "/data/commitments/0/created_at": "cm.one.created_at",
+              "/data/commitments/0/created_by": "lead.session",
+              "/data/commitments/0/owner_session": "reviewer.session",
+              "/data/commitments/0/pause/since": "cm.one.paused_at",
+              "/data/commitments/0/updated_at": "cm.one.paused_at",
+              "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.one}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "GET",
+            "path": "/v1/commitment/read",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "commitment": "cm-example0000000000000000001"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
+          "subst": {
+            "/http/query/commitment": "cm.one"
+          },
+          "note": "Risk (FR-016): the operator is offered a pause on a commitment that is already paused. Its read lists withdraw and resume.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitments": [
+                  {
+                    "id": "cm-example0000000000000000001",
+                    "revision": 2,
+                    "generation": 1,
+                    "created_at": "2000-01-01T00:00:00.000Z",
+                    "updated_at": "2000-01-01T00:00:00.000Z",
+                    "last_change": {
+                      "by": "command",
+                      "name": "commitment.pause",
+                      "actor": "operator"
+                    },
+                    "project": "example-project",
+                    "owner": {
+                      "role": "reviewer"
+                    },
+                    "statement": "Example statement: keep the example release moving.",
+                    "tracks": [
+                      "ref-a"
+                    ],
+                    "created_by": "s-example0000000000000000020",
+                    "state": "active",
+                    "pause": {
+                      "source": "operator",
+                      "reason": "Example reason: the owner is away.",
+                      "since": "2000-01-01T00:00:00.000Z"
+                    },
+                    "last_progress_at": null,
+                    "ladder": {
+                      "stage": "none",
+                      "episode": 0,
+                      "clock_start": "2000-01-01T00:00:00.000Z",
+                      "due_at": null,
+                      "entered_at": null,
+                      "owner_prompt": null,
+                      "owner_unreachable": false,
+                      "lead_alert": null,
+                      "step": null
+                    },
+                    "end": null,
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "abandoned",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      },
+                      {
+                        "operation": "commitment.resume",
+                        "command": "agent-bus commitment resume --commitment cm-example0000000000000000001"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/commitments/0/ladder/clock_start",
+              "/data/commitments/0/generation",
+              "/data/commitments/0/next_due_at"
+            ],
+            "vars": {
+              "/data/commitments/0/id": "cm.one",
+              "/data/commitments/0/created_at": "cm.one.created_at",
+              "/data/commitments/0/created_by": "lead.session",
+              "/data/commitments/0/owner_session": "reviewer.session",
+              "/data/commitments/0/pause/since": "cm.one.paused_at",
+              "/data/commitments/0/updated_at": "cm.one.paused_at"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --commitment {cm.one}",
+              "/data/commitments/0/actions/1/command": "agent-bus commitment resume --commitment {cm.one}"
             }
           }
         },
@@ -473,7 +820,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000026"
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -482,7 +831,8 @@
             },
             "ignore": [
               "/data/commitment/ladder/clock_start",
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/updated_at": "cm.one.resumed_at"
@@ -559,7 +909,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000026"
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -567,7 +919,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/generation"
+              "/data/commitment/generation",
+              "/data/commitment/next_due_at"
             ],
             "vars": {
               "/data/commitment/id": "cm.one",
@@ -1013,7 +1366,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000020"
+                  "owner_session": "s-example0000000000000000020",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -1021,7 +1376,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/ladder/clock_start"
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.two",
@@ -1360,7 +1716,9 @@
                     "step": null
                   },
                   "end": null,
-                  "owner_session": "s-example0000000000000000020"
+                  "owner_session": "s-example0000000000000000020",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
                 }
               },
               "next_step": null,
@@ -1368,7 +1726,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/commitment/ladder/clock_start"
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
             ],
             "bind": {
               "/data/commitment/id": "cm.three",
@@ -2352,23 +2711,80 @@
           "subst": {
             "/http/body/commitment": "cm.two"
           },
-          "note": "Risk (must-cover 3): a session that lost its standing replays a withdraw. The replay re-runs membership, standing and lead authority; a lead that lost the lead role also loses current standing, so this is the reachable refusal.",
+          "note": "Risk (D97, agent-bus#250): a stale member is refused a commitment operation, unlike every other D97 operation. The replay of a withdraw saved before the policy changed returns the saved result with the warning; lead authority is still re-checked.",
           "expect": {
-            "status": 409,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.commitment.withdraw.response:1",
             "body": {
               "schema_version": 1,
               "operation": "commitment.withdraw",
-              "status": "refused",
-              "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this operation.",
-              "data": null,
-              "next_step": {
-                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000002",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.withdraw",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "lead"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "withdrawn",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": {
+                    "by": "s-example0000000000000000020",
+                    "at": "2000-01-01T00:00:00.000Z",
+                    "reason": "Example reason: the release was cancelled."
+                  },
+                  "owner_session": "s-example0000000000000000020"
+                }
               },
-              "warnings": [],
-              "exclusions": []
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/generation"
+            ],
+            "vars": {
+              "/data/commitment/id": "cm.two",
+              "/data/commitment/created_at": "cm.two.created_at",
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "lead.session",
+              "/data/commitment/last_change/actor": "lead.session",
+              "/data/commitment/end/by": "lead.session",
+              "/data/commitment/end/at": "cm.two.withdrawn_at",
+              "/data/commitment/updated_at": "cm.two.updated_at"
             }
           }
         },
@@ -2391,23 +2807,271 @@
           "subst": {
             "/http/body/commitment": "cm.one"
           },
-          "note": "Risk (must-cover 3): the owner replays a keep with stale standing.",
+          "note": "Risk (D97, agent-bus#250): a stale member is refused a commitment operation, unlike every other D97 operation. The owner's replay of a keep saved before the policy changed returns the saved result with the warning.",
           "expect": {
-            "status": 409,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.commitment.keep.response:1",
             "body": {
               "schema_version": 1,
               "operation": "commitment.keep",
-              "status": "refused",
-              "code": "acknowledgement_required",
-              "message": "The current instructions must be acknowledged before this operation.",
-              "data": null,
-              "next_step": {
-                "text": "Inspect the current instructions with agent-bus governance inspect, then acknowledge them.",
-                "command": null
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000001",
+                  "revision": 4,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.keep",
+                    "actor": "s-example0000000000000000026"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "reviewer"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [
+                    "ref-a"
+                  ],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "kept",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": {
+                    "by": "s-example0000000000000000026",
+                    "at": "2000-01-01T00:00:00.000Z",
+                    "evidence_ref": "example-evidence-ref-1"
+                  },
+                  "owner_session": "s-example0000000000000000026"
+                }
               },
-              "warnings": [],
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": [],
+              "replayed": true
+            },
+            "ignore": [
+              "/data/commitment/generation"
+            ],
+            "vars": {
+              "/data/commitment/id": "cm.one",
+              "/data/commitment/created_at": "cm.one.created_at",
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "reviewer.session",
+              "/data/commitment/last_change/actor": "reviewer.session",
+              "/data/commitment/end/by": "reviewer.session",
+              "/data/commitment/ladder/clock_start": "cm.one.resumed_at",
+              "/data/commitment/end/at": "cm.one.kept_at",
+              "/data/commitment/updated_at": "cm.one.kept_updated_at"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/commitment/create",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-end-23",
+            "body": {
+              "schema_version": 1,
+              "owner_role": "lead",
+              "statement": "Example statement: keep the example release moving."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.create.request:1",
+          "note": "Risk (D97, agent-bus#250): a stale member is refused a commitment operation, unlike every other D97 operation. Setup and risk: the stale lead creates a commitment owned by the lead role; it is recorded, with the warning.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.commitment.create.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.create",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000002",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.create",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "lead"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000020",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
               "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at",
+              "/data/commitment/generation"
+            ],
+            "bind": {
+              "/data/commitment/id": "cm.four",
+              "/data/commitment/created_at": "cm.four.created_at"
+            },
+            "vars": {
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "lead.session",
+              "/data/commitment/last_change/actor": "lead.session",
+              "/data/commitment/updated_at": "cm.four.created_at"
+            },
+            "differs": {
+              "/data/commitment/id": "cm.two"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/commitment/withdraw",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-end-24",
+            "body": {
+              "schema_version": 1,
+              "commitment": "cm-example0000000000000000002",
+              "reason": "Example reason: the release was cancelled."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.withdraw.request:1",
+          "subst": {
+            "/http/body/commitment": "cm.four"
+          },
+          "note": "Risk (D97, agent-bus#250): a stale member is refused a commitment operation, unlike every other D97 operation. A new withdraw by the stale lead ends the commitment, with the warning.",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.commitment.withdraw.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.withdraw",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000002",
+                  "revision": 2,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.withdraw",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "lead"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "withdrawn",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": {
+                    "by": "s-example0000000000000000020",
+                    "at": "2000-01-01T00:00:00.000Z",
+                    "reason": "Example reason: the release was cancelled."
+                  },
+                  "owner_session": "s-example0000000000000000020"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/generation",
+              "/data/commitment/end/at",
+              "/data/commitment/updated_at"
+            ],
+            "vars": {
+              "/data/commitment/id": "cm.four",
+              "/data/commitment/created_at": "cm.four.created_at",
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "lead.session",
+              "/data/commitment/last_change/actor": "lead.session",
+              "/data/commitment/end/by": "lead.session"
             }
           }
         },
