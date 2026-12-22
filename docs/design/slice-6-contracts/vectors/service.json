@@ -3247,6 +3247,890 @@
         }
       ],
       "setup": "root"
+    },
+    {
+      "id": "svc-start-settings-missing",
+      "title": "Start refuses a root with no settings file",
+      "cites": [
+        "D112",
+        "FR-003"
+      ],
+      "setup": "root",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "configure",
+              "--root",
+              "/example/path",
+              "--hat",
+              "example-hat",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--listen",
+              "localhost:1",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/other-bus",
+            "/cli/argv/10": "server.listen",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test:8443",
+                "listen": "localhost:1",
+                "trust_root_file": "/example/path",
+                "operator_bearer_file": "/example/path",
+                "endpoint_file": "/example/path",
+                "operator_id": "c-example0000000000000000001"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/listen": "server.listen"
+            },
+            "ignore": [
+              "/data/trust_root_file",
+              "/data/operator_bearer_file",
+              "/data/endpoint_file",
+              "/data/operator_id",
+              "/data/root"
+            ]
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/path",
+              "absent": true
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}/other-bus/admin-settings.json"
+          },
+          "note": "Configure writes the defaults on a new root; the file is removed to show a root without one.",
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "release_fixture",
+            "args": {
+              "into": "old",
+              "binary": "primary",
+              "version": "1.0.0",
+              "store_format": 6
+            }
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "plan",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
+                  "store": null,
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.0.0",
+                    "store_format": 6,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 6,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 6,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/plan/digest": "old.approval",
+              "/data/choices/0/command": "old.approval.command"
+            },
+            "vars": {
+              "/data/plan/release/id": "old.release_id",
+              "/data/plan/release/manifest_sha256": "old.manifest_sha256",
+              "/data/plan/release/source": "old.dir",
+              "/data/choices/0/digest": "old.approval",
+              "/data/choices/0/release/id": "old.release_id",
+              "/data/choices/0/release/manifest_sha256": "old.manifest_sha256",
+              "/data/choices/0/release/source": "old.dir"
+            },
+            "ignore": [
+              "/data/plan/install_root",
+              "/data/plan/release/artefact_sha256",
+              "/data/choices/0/release/artefact_sha256"
+            ]
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "apply",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--approve",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--yes",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256",
+            "/cli/argv/10": "old.approval",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "start",
+              "--root",
+              "/example/path",
+              "--install-root",
+              "/example/path",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/other-bus",
+            "/cli/argv/6": "template:{workspace.dir}/install",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.start",
+              "status": "refused",
+              "code": "admin_settings_missing",
+              "message": "The bus settings file does not exist.",
+              "data": {
+                "path": "/example/path"
+              },
+              "next_step": {
+                "text": "Run next_step.command.",
+                "command": "agent-bus example"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/path"
+            ],
+            "templates": {
+              "/next_step/command": "agent-bus controller settings init --root {workspace.dir}/other-bus"
+            }
+          },
+          "supported": "service:ci-only"
+        }
+      ]
+    },
+    {
+      "id": "svc-start-settings-invalid",
+      "title": "Start refuses an invalid settings file before it touches the service",
+      "cites": [
+        "D112",
+        "FR-003"
+      ],
+      "setup": "root",
+      "steps": [
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "configure",
+              "--root",
+              "/example/path",
+              "--hat",
+              "example-hat",
+              "--origin",
+              "https://bus.example.test:8443",
+              "--listen",
+              "localhost:1",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/other-bus",
+            "/cli/argv/10": "server.listen",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.controller.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "root": "/example/path",
+                "hat": "example-hat",
+                "origin": "https://bus.example.test:8443",
+                "listen": "localhost:1",
+                "trust_root_file": "/example/path",
+                "operator_bearer_file": "/example/path",
+                "endpoint_file": "/example/path",
+                "operator_id": "c-example0000000000000000001"
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/listen": "server.listen"
+            },
+            "ignore": [
+              "/data/trust_root_file",
+              "/data/operator_bearer_file",
+              "/data/endpoint_file",
+              "/data/operator_id",
+              "/data/root"
+            ]
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/path",
+              "content": "{\"schema_version\":1,\"hat\":\"example-hat\",\"defaults\":{\"session_lease_seconds\":0},\"projects\":{},\"program_floors\":{}}\n",
+              "mode": "0600"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{workspace.dir}/other-bus/admin-settings.json"
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "release_fixture",
+            "args": {
+              "into": "old",
+              "binary": "primary",
+              "version": "1.0.0",
+              "store_format": 6
+            }
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "plan",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
+                  "store": null,
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.0.0",
+                    "store_format": 6,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 6,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 6,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/plan/digest": "old.approval",
+              "/data/choices/0/command": "old.approval.command"
+            },
+            "vars": {
+              "/data/plan/release/id": "old.release_id",
+              "/data/plan/release/manifest_sha256": "old.manifest_sha256",
+              "/data/plan/release/source": "old.dir",
+              "/data/choices/0/digest": "old.approval",
+              "/data/choices/0/release/id": "old.release_id",
+              "/data/choices/0/release/manifest_sha256": "old.manifest_sha256",
+              "/data/choices/0/release/source": "old.dir"
+            },
+            "ignore": [
+              "/data/plan/install_root",
+              "/data/plan/release/artefact_sha256",
+              "/data/choices/0/release/artefact_sha256"
+            ]
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "apply",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--approve",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--yes",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256",
+            "/cli/argv/10": "old.approval",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "start",
+              "--root",
+              "/example/path",
+              "--install-root",
+              "/example/path",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/other-bus",
+            "/cli/argv/6": "template:{workspace.dir}/install",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.start",
+              "status": "refused",
+              "code": "admin_settings_invalid",
+              "message": "The bus settings file is not valid.",
+              "data": {
+                "failures": [
+                  {
+                    "pointer": "/defaults/session_lease_seconds",
+                    "reason": "out_of_bounds",
+                    "data": {
+                      "bounds": {
+                        "min": 1,
+                        "max": 31536000
+                      }
+                    }
+                  }
+                ]
+              },
+              "next_step": {
+                "text": "Correct each entry in data.failures, then run next_step.command.",
+                "command": "agent-bus example"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus controller settings check --root {workspace.dir}/other-bus"
+            }
+          },
+          "supported": "service:ci-only"
+        }
+      ]
+    },
+    {
+      "id": "svc-start-migration-required",
+      "title": "Start refuses a store from before the settings cut-over",
+      "cites": [
+        "D112",
+        "FR-003"
+      ],
+      "setup": "root",
+      "steps": [
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "configure_historical_store",
+            "args": {
+              "secondary_executable": "format_2",
+              "expect": {
+                "format_version": 2,
+                "generation": 1
+              }
+            }
+          },
+          "note": "Risk: start registers or restarts a service over a store that still needs the migration, and the refusal reaches only the service log. The store format is checked before the settings file, so the refusal is not a missing file.",
+          "supported": "service:ci-only"
+        },
+        {
+          "harness": {
+            "action": "release_fixture",
+            "args": {
+              "into": "old",
+              "binary": "primary",
+              "version": "1.0.0",
+              "store_format": 6
+            }
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "plan",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.plan.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.plan",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "plan": {
+                  "operation": "install.apply",
+                  "install_root": "/example/path",
+                  "scope": {
+                    "kind": "binary",
+                    "bus_root": null
+                  },
+                  "store": null,
+                  "release": {
+                    "id": "1.0.0-000000000000",
+                    "version": "1.0.0",
+                    "store_format": 6,
+                    "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "source": "/example/path"
+                  },
+                  "from": null,
+                  "target_format": 6,
+                  "steps": [
+                    "stage",
+                    "switch",
+                    "check"
+                  ],
+                  "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "release": {
+                      "id": "1.0.0-000000000000",
+                      "version": "1.0.0",
+                      "store_format": 6,
+                      "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                      "source": "/example/path"
+                    },
+                    "scope": {
+                      "kind": "binary",
+                      "bus_root": null
+                    },
+                    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+                    "approver": "operator",
+                    "command": "agent-bus install apply"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/plan/digest": "old.approval",
+              "/data/choices/0/command": "old.approval.command"
+            },
+            "vars": {
+              "/data/plan/release/id": "old.release_id",
+              "/data/plan/release/manifest_sha256": "old.manifest_sha256",
+              "/data/plan/release/source": "old.dir",
+              "/data/choices/0/digest": "old.approval",
+              "/data/choices/0/release/id": "old.release_id",
+              "/data/choices/0/release/manifest_sha256": "old.manifest_sha256",
+              "/data/choices/0/release/source": "old.dir"
+            },
+            "ignore": [
+              "/data/plan/install_root",
+              "/data/plan/release/artefact_sha256",
+              "/data/choices/0/release/artefact_sha256"
+            ]
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "install",
+              "apply",
+              "--install-root",
+              "/example/path",
+              "--source",
+              "/example/path",
+              "--sha256",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--approve",
+              "0000000000000000000000000000000000000000000000000000000000000000",
+              "--yes",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "template:{workspace.dir}/install",
+            "/cli/argv/6": "old.dir",
+            "/cli/argv/8": "old.manifest_sha256",
+            "/cli/argv/10": "old.approval",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.install.apply.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "install.apply",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": null,
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data"
+            ]
+          },
+          "supported": "service:ci-only"
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "start",
+              "--root",
+              "/example/path",
+              "--install-root",
+              "/example/path",
+              "--json"
+            ],
+            "env": {
+              "AGENT_BUS_TEST_UNIT_PREFIX": "agent-bus-test-fixture-",
+              "XDG_RUNTIME_DIR": "/example/path"
+            }
+          },
+          "subst": {
+            "/cli/argv/4": "root",
+            "/cli/argv/6": "template:{workspace.dir}/install",
+            "/cli/env/AGENT_BUS_TEST_UNIT_PREFIX": "unit.prefix",
+            "/cli/env/XDG_RUNTIME_DIR": "service.runtime_dir"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.start.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.start",
+              "status": "refused",
+              "code": "migration_required",
+              "message": "Stored records are at another version.",
+              "data": {
+                "from_version": 2
+              },
+              "next_step": {
+                "text": "Run the migration for data.from_version.",
+                "command": "agent-bus example"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus controller migrate --root {root}"
+            }
+          },
+          "supported": "service:ci-only"
+        }
+      ]
     }
   ]
 }

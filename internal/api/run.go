@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -36,6 +37,9 @@ type Config struct {
 	// Hosted and HostedStatus are supplied at the binary boundary (slice 4c).
 	Hosted       *HostedAdmission
 	HostedStatus func(root, hat, origin string) (setting, source, health string)
+	// settings is the admin settings value Run loaded. It is set once, before
+	// wire, and nothing changes it afterwards: a restart applies an edit.
+	settings *adminsettings.Settings
 }
 
 func (cfg Config) clock() platform.Clock {
@@ -88,6 +92,9 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	if err != nil {
 		return errors.New("cannot load server TLS key pair")
 	}
+	if cfg.settings, err = loadSettings(root.Name(), ep.Hat, cfg.Root); err != nil {
+		return err
+	}
 	app := wire(store, store.Owner("membership"), clock, ep.Origin, ep.Hat, logger, root.Name(), cfg)
 	logger.SetOperations(logOperations(app.Ops))
 	if err := app.start(store, clock); err != nil {
@@ -124,6 +131,21 @@ func Run(ctx context.Context, cfg Config) (err error) {
 	}, func(ctx context.Context) error {
 		return pollStopRequest(ctx, root, runID, logger)
 	})
+}
+
+// loadSettings reads the admin settings file of root. An invalid file refuses
+// with every failure. A missing file gives nil, the built-in values, until the
+// file becomes required at start.
+func loadSettings(root, hat, requested string) (*adminsettings.Settings, error) {
+	settings, failures, err := adminsettings.Load(root, hat)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	if len(failures) != 0 {
+		return nil, contract.Refuse(contract.CodeAdminSettingsInvalid).WithData(map[string]any{"failures": failures}).
+			WithCommand("agent-bus controller settings check --root " + requested)
+	}
+	return settings, nil
 }
 
 const (

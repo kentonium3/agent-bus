@@ -196,6 +196,82 @@
           }
         }
       ]
+    },
+    {
+      "id": "settings-check-invalid",
+      "title": "Settings check lists every failure of an invalid file",
+      "cites": [
+        "D112",
+        "FR-004"
+      ],
+      "ci": true,
+      "setup": "root",
+      "steps": [
+        {
+          "harness": {
+            "action": "write_file",
+            "args": {
+              "path": "/example/path",
+              "content": "{\"schema_version\":1,\"hat\":\"example-hat\",\"defaults\":{\"session_lease_seconds\":0},\"projects\":{},\"program_floors\":{}}\n",
+              "mode": "0600"
+            }
+          },
+          "subst": {
+            "/harness/args/path": "template:{root}/admin-settings.json"
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "controller",
+              "settings",
+              "check",
+              "--root",
+              "/example/path",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/5": "root"
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.settings.check.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.settings.check",
+              "status": "refused",
+              "code": "admin_settings_invalid",
+              "message": "The bus settings file is not valid.",
+              "data": {
+                "failures": [
+                  {
+                    "pointer": "/defaults/session_lease_seconds",
+                    "reason": "out_of_bounds",
+                    "data": {
+                      "bounds": {
+                        "min": 1,
+                        "max": 31536000
+                      }
+                    }
+                  }
+                ]
+              },
+              "next_step": {
+                "text": "Correct each entry in data.failures, then run next_step.command.",
+                "command": "agent-bus example"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus controller settings check --root {root}"
+            }
+          }
+        }
+      ]
     }
   ]
 }

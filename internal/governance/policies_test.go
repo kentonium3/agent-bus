@@ -32,22 +32,16 @@ func TestPolicyReads(t *testing.T) {
 			if exists, err := service.Project(tx, "example-unknown"); err != nil || exists {
 				t.Fatalf("unknown project exists = %v, %v", exists, err)
 			}
-			if _, exists, err := service.Expiry(tx, project); err != nil || exists {
-				t.Fatalf("unpublished expiry exists = %v, %v", exists, err)
-			}
 			return nil
 		}); err != nil {
 			t.Fatal(err)
 		}
 		invoke(t, store, "governance.publish", service.publish, map[string]any{"export": raw, "approved_digest": compiled.ProjectDigest, "expected_revision": 0}, contract.CodeOK, true)
 		if err := store.View(func(tx *storage.Tx) error {
-			if got, exists, err := service.Expiry(tx, project); err != nil || !exists || got != policy.Expiry {
-				t.Fatalf("expiry = %+v, %v, %v", got, exists, err)
-			}
 			if got, exists, err := service.Current(tx, project); err != nil || !exists || got.Digest != compiled.ProjectDigest || got.RoleDigests["lead"] != compiled.RoleDigests[0].Digest {
 				t.Fatalf("policy = %+v, %v, %v", got, exists, err)
 			}
-			if got, exists, err := service.Role(tx, project, "worker"); err != nil || !exists || !reflect.DeepEqual(got, compiled.Roles[2]) {
+			if got, exists, err := service.Role(tx, project, "worker"); err != nil || !exists || !reflect.DeepEqual(got, core.RoleEntry{Role: "worker", Limit: 1, Instructions: compiled.Roles[2].Instructions, Grants: compiled.Roles[2].Grants}) {
 				t.Fatalf("role = %+v, %v, %v", got, exists, err)
 			}
 			if _, exists, err := service.Role(tx, project, "example-unknown"); err != nil || exists {
@@ -59,7 +53,7 @@ func TestPolicyReads(t *testing.T) {
 		}
 		var roles []core.ProjectRole
 		for _, role := range compiled.Roles {
-			roles = append(roles, core.ProjectRole{Project: project, Role: role.Role, Limit: role.Limit, NeedsApproval: role.NeedsApproval})
+			roles = append(roles, core.ProjectRole{Project: project, Role: role.Role, Limit: 1, NeedsApproval: role.NeedsApproval})
 		}
 		want = append(roles, want...)
 	}

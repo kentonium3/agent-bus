@@ -47,12 +47,12 @@ const (
 )
 
 type command struct {
-	operation, method, route string
-	bearer                   bearerKind
-	okStatus                 int
-	keyed                    bool
-	options                  []option
-	oneOf                    []string
+	operation, method, route, class string
+	bearer                          bearerKind
+	okStatus                        int
+	keyed                           bool
+	options                         []option
+	oneOf                           []string
 }
 
 type option struct {
@@ -63,7 +63,7 @@ type option struct {
 // Option specs follow help order. Brackets mark optional options, ... marks
 // repetition, and : separates the name from its value placeholder.
 func define(operation, method string, bearer bearerKind, status int, keyed bool, specs, oneOf string) command {
-	c := command{operation: operation, method: method, bearer: bearer, okStatus: status, keyed: keyed}
+	c := command{operation: operation, method: method, class: classOf(operation), bearer: bearer, okStatus: status, keyed: keyed}
 	if method != "" {
 		c.route = "/v1/" + strings.NewReplacer(".", "/", "_", "-").Replace(operation)
 		specs += " [root:P]"
@@ -126,6 +126,55 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 		c.options = append(c.options, o)
 	}
 	return c
+}
+
+// Surface classes: admin commands install, configure and maintain the suite,
+// operator commands run agents and decide, and everyday commands are what a
+// session runs. Every registered command is listed under exactly one.
+const everyday, operator, admin = "everyday", "operator", "admin"
+
+var classes = map[string]string{
+	admin: "hosted.pair controller.compact controller.configure controller.migrate controller.restore controller.run controller.snapshot controller.start controller.stop " +
+		"install.configure install.plan install.apply install.register install.remove install.repair install.status install.verify install.rollback " +
+		"identity.issue identity.revoke identity.list",
+	operator: "controller.status launch.print governance.plan governance.publish project.configure program.configure " +
+		"seat.configure seat.pause seat.report seat.status seat.start session.stop commitment.pause commitment.resume",
+	everyday: "attach status.line enroll.advance identity.register identity.renew governance.acknowledge governance.inspect governance.status " +
+		"session.join session.refresh session.leave session.status session.remove session.offer session.cancel " +
+		"message.send message.reply message.read message.ack message.plan message.delivery message.reconcile " +
+		"work.assign work.begin work.defer work.finish work.cancel work.read capacity.request capacity.read " +
+		"commitment.create commitment.read commitment.keep commitment.withdraw project.roster wake.configure wake.status program.read program.status",
+}
+
+func classOf(operation string) string {
+	for class, operations := range classes {
+		if slices.Contains(strings.Fields(operations), operation) {
+			return class
+		}
+	}
+	return ""
+}
+
+// SurfaceCommand is one registered command as the everyday-surface test sees
+// it. Session says a session can call it: it is neither local nor operator-only.
+type SurfaceCommand struct {
+	Path, Operation, Class string
+	Session                bool
+}
+
+func SurfaceCommands() (list []SurfaceCommand) {
+	for _, c := range commands {
+		list = append(list, SurfaceCommand{c.path(), c.operation, c.class, c.bearer != noBearer && c.bearer != operatorBearer})
+	}
+	return list
+}
+
+// Hosted attach is dispatched outside the registry, so its two agent-facing
+// texts are named here for the everyday-surface test to read.
+const HostedAttachUsage = "agent-bus hosted attach CONVERSATION LAUNCH_ID < HANDLE_FILE"
+
+func HostedAttachInstruction(conversation, launch, handle string) string {
+	return "Run agent-bus hosted attach " + conversation + " " + launch + " with this handle on stdin:\n" + handle
 }
 
 const get, post = http.MethodGet, http.MethodPost

@@ -46,23 +46,17 @@ func TestCanonicalPolicyDigests(t *testing.T) {
 	if reordered.ProjectDigest != compiled.ProjectDigest || !slices.Equal(reordered.RoleDigests, compiled.RoleDigests) {
 		t.Fatal("role order or source affected digests")
 	}
-	// An omitted inactivity member must preserve existing digests and still monitor begun work.
+	// An omitted inactivity member must preserve existing digests.
 	for _, tc := range []struct {
 		name    string
 		seconds int
-		found   bool
-		want    int
 	}{
-		{"absent policy defaults", 0, false, 3600},
-		{"omitted member defaults without digest churn", 0, true, 3600},
-		{"explicit threshold", 90, true, 90},
+		{"omitted member keeps the digest", 0},
+		{"explicit threshold", 90},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			candidate := policy
 			candidate.Expiry.StallInactiveSeconds = tc.seconds
-			if got := core.InactiveSeconds(candidate.Expiry, tc.found); got != tc.want {
-				t.Fatalf("inactive seconds = %d, want %d", got, tc.want)
-			}
 			got := compile(t, marshal(t, candidate))
 			if (got.ProjectDigest == compiled.ProjectDigest) != (tc.seconds == 0) {
 				t.Fatal("inactivity member changed digest incorrectly")

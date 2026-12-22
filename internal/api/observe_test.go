@@ -124,7 +124,7 @@ func TestSweepLogsRepeatedRuleAtEachCommit(t *testing.T) {
 	requireStageB(t, err)
 	requireStageB(t, store.Close())
 	store = openRestoreStore(t, root)
-	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", serverLogger(&logs, clock), root, Config{})
+	app := wire(store, store.Owner("membership"), clock, testOrigin, "example", serverLogger(&logs, clock), root, Config{settings: settingsWith(t, nil)})
 	// Each lease expiry of a lead also opens a lead absence, a second distinct
 	// rule in the same commit; rule_applied is once per distinct rule per
 	// transaction (slice-5 surfaces), so count the session_lease lines.
