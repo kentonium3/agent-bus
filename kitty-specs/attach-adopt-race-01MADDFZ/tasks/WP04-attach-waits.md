@@ -132,7 +132,7 @@ Use the first source available:
 3. the deadline saved in the wait file for the **same join intent**, even if it has passed;
 4. the record's creation time plus 1800 seconds.
 
-**A saved deadline only moves earlier.** If the file holds one for the same intent, use the earlier of it and the source chosen above. A different intent starts fresh.
+**A saved deadline only moves earlier.** If the file holds one for the same intent, use the earlier of it and the source chosen above. A different intent starts fresh and replaces the file: this is an accepted limit (spec, Limits), so don't build a file per join.
 
 - Right after `attach` takes the conversation lock, set `waiting` to false if a file exists, or delete the file if no unfinished acknowledgement remains for its intent. This covers a record that was finished while no `attach` ran, and an `attach` that starts with a saved session and never enters the join loop.
 - **Start the 60-second handshake timer first, straight after the lock, as today.** The file work must not extend D106 (C-005).
@@ -164,7 +164,7 @@ Use `startBus`, `startPeer` and a scaled second. For the tests that fail today, 
 - Each of the four deadline sources. At expiry, the channel report and stderr each name the exact replay command.
 - The deadline has already passed at the first look, and the fallback would still be in the future: this `attach` and the next one both expire at once.
 - Restart after an expiry: expires at once. Restart after the provider closed: same deadline, and `waiting` is true again.
-- The file holds the fallback deadline, and a restart learns a later real one: the saved one still ends the wait. Also with a saved deadline that has already passed.
+- The file holds the fallback deadline, and a restart learns a later real one: the saved one still ends the wait. Also with a saved deadline that has already passed. And the reverse: a restart that learns an **earlier** real one uses that, so always keeping the saved value fails too.
 - Records A and B for the same intent, with A's saved deadline earlier than its fallback: B replaces A, finishes without a session, and `attach` restarts with a plain conflict. It waits on A until the saved deadline, no longer.
 - Startup with a file for which no unfinished acknowledgement remains, with and without a saved session: the file is gone. For the handshake bound (D106), hold the startup file work until after the scaled deadline: `attach` must still time out, counted from when it took the lock. A fast file read would pass even if the timer started late or nothing could act on it.
 - The record finishes with no session after the grace period: original reply.
@@ -194,10 +194,12 @@ go vet ./... && GOOS=windows go vet ./internal/wake/ && gofmt -l internal
 
 ## Reviewer guidance
 
-Two points in this mission were never checked by a plan reviewer. The lead requires them first in every review (plan, "Review brief"):
+The lead requires these four points first in every review (plan, "Review brief"):
 
 1. A reply that names a different, already joined intent: `attach` waits on that intent only when this machine holds both its pending join and its unfinished acknowledgement.
-2. The saved deadline is kept until the record is finished, so a restart after expiry expires at once and never starts a second wait.
+2. The saved deadline is kept until no unfinished acknowledgement remains for its join intent, so a restart after an expiry expires at once and never starts a second wait.
+3. A saved deadline only moves earlier, even when a restart learns a later real one.
+4. The wait belongs to the join intent. If record B replaces A and then finishes without a session, A keeps the deadline already saved.
 
 For this package these are the main review. Trace each through the code and its tests. Then check that a real conflict is never slower than today, that no path sends an acknowledgement, and that a session saved at any moment is picked up.
 

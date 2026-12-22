@@ -28,6 +28,7 @@ owned_files:
 - docs/design/slice-1-contracts/**
 - docs/design/slice-4a-contracts/**
 - docs/design/slice-4-contracts/**
+- .github/workflows/ci.yml
 - internal/contract/**
 - internal/contracttest/**
 - internal/schemacheck/**
@@ -127,7 +128,7 @@ Slice 1 declares the new code but slice 4a owns its vectors. Add it to `docs/des
 
 If a vector still can't be expressed, stop and tell the orchestrator. Don't drop it and don't add a harness action; the lead decides.
 
-Add a check that D113 and the added vectors exist, because the validators pass today without them. Update the slice 4 `contract-tests.md` (count and rows) in the same way. Update the pins and counts that then fail: `frozen-vector-ids.txt`, `slice4b-contract-pins.txt`, the exact slice 4a list in `internal/contracttest/gates/active_ids_test.go`, and the total and rows in the slice 4a `contract-tests.md`.
+Add a check that D113 and the added vectors exist, because the validators pass today without them. The slice 4 job in `.github/workflows/ci.yml` checks for exactly `passed (84)`; raise it to 85 and change nothing else in that file. Leave `passed (60)` alone: it checks a historical checkout. Search the workflow for any slice 4a count too. Update the slice 4 `contract-tests.md` (count and rows) in the same way. Update the pins and counts that then fail: `frozen-vector-ids.txt`, `slice4b-contract-pins.txt`, the exact slice 4a list in `internal/contracttest/gates/active_ids_test.go`, the exact slice 4 list that `internal/contracttest/gates/move_test.go` checks, and the total and rows in the slice 4a `contract-tests.md`.
 
 ## Test commands
 
@@ -154,12 +155,14 @@ go run ./cmd/hygiene
 
 ## Reviewer guidance
 
-Two points in this mission were never checked by a plan reviewer. The lead requires them first in every review (plan, "Review brief"):
+The lead requires these four points first in every review (plan, "Review brief"):
 
 1. A reply that names a different, already joined intent: `attach` waits on that intent only when this machine holds both its pending join and its unfinished acknowledgement.
-2. The saved deadline is kept until the record is finished, so a restart after expiry expires at once and never starts a second wait.
+2. The saved deadline is kept until no unfinished acknowledgement remains for its join intent, so a restart after an expiry expires at once and never starts a second wait.
+3. A saved deadline only moves earlier, even when a restart learns a later real one.
+4. The wait belongs to the join intent. If record B replaces A and then finishes without a session, A keeps the deadline already saved.
 
-For this package: check both points are stated in the contract text, that the schema rejects the wrong shapes, and that nothing promises remote visibility.
+For this package: check all four points are stated in the contract text, that the schema rejects the wrong shapes, and that nothing promises remote visibility.
 
 ## Branch Strategy
 

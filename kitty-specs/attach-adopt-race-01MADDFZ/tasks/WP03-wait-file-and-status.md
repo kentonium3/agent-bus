@@ -79,7 +79,7 @@ Out-of-map edit allowed: the `cli` row in `internal/buildgate/gates_test.go`.
 
 In `attach_wait.go`, add functions on `Local` to read, write and delete `attach/<C>.wait`, through `stateFile("attach", conversation, ".wait", ...)`.
 
-- Write atomically, owner-only, with the existing platform helpers.
+- Write atomically, owner-only, with the existing platform helpers. **Before the writer exists**, write a test that validates the bytes it puts on disk against WP01's published schema (P2). WP05 repeats this on the file a running `attach` wrote.
 - Read strictly against the schema shape. The conversation in the file must match its name. The file has six fields; `intent` names the join the wait and its deadline belong to. A wrong shape is `record_corrupt`; an unsafe path or mode is `unsafe_location`. Neither may be read as "no wait".
 - The decision between `saving` and `needs_action` is one shared function (P4, plan section 3), used here and by `attach` in WP04. It takes a series of observations, each a record reference, whether its lock is held, and when. It answers `needs_action` only after two free observations **of the same record** at least 1 second apart. A held lock or a different record restarts the count. Export it with the file functions.
 - Missing is "no wait". Deleting a missing file is not an error.
@@ -141,10 +141,12 @@ go vet ./... && GOOS=windows go vet ./internal/cli/ && gofmt -l internal
 
 ## Reviewer guidance
 
-Two points in this mission were never checked by a plan reviewer. The lead requires them first in every review (plan, "Review brief"):
+The lead requires these four points first in every review (plan, "Review brief"):
 
 1. A reply that names a different, already joined intent: `attach` waits on that intent only when this machine holds both its pending join and its unfinished acknowledgement.
-2. The saved deadline is kept until the record is finished, so a restart after expiry expires at once and never starts a second wait.
+2. The saved deadline is kept until no unfinished acknowledgement remains for its join intent, so a restart after an expiry expires at once and never starts a second wait.
+3. A saved deadline only moves earlier, even when a restart learns a later real one.
+4. The wait belongs to the join intent. If record B replaces A and then finishes without a session, A keeps the deadline already saved.
 
 For this package: point 2 depends on the file keeping its deadline, so check that no read path deletes or rewrites it. Then try to make `wake status` report a wait that has ended, belongs to another profile, or has expired.
 
