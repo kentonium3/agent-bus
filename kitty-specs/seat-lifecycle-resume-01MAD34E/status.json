@@ -1,7 +1,7 @@
 {
-  "event_count": 84,
-  "last_event_id": "01MAEJDXNSE02NX4RZ83QDJ5W4",
-  "materialized_at": "2026-12-22T09:48:26.049908+00:00",
+  "event_count": 92,
+  "last_event_id": "01MAEMG40VW2GMQ2V0TJ203EKZ",
+  "materialized_at": "2026-12-22T10:24:35.270149+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-resume-01MAD34E",
   "mission_type": "software-dev",
@@ -214,16 +214,34 @@
       "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
+      "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
       "lane": "in_progress",
-      "last_event_id": "01MAECKP2GXKVZB0SMNEZWZ9C5",
-      "last_transition_at": "2026-12-22T08:06:43.448974+00:00",
+      "last_event_id": "01MAEK63T024Q5M8NEDT51D49G",
+      "last_transition_at": "2026-12-22T10:01:38.798571+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-22T09:56:27Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Implemented 34e82350: OpenAwayNote (alerts.go, shared queueAlert), publication (publish.go), session_away text (messages.go); T029 guard test only. Out-of-map: membership/expiry.go AwayNotes seam and call in lapse (D-5), expiry_test.go, core/types.go (AlertEvent.Session/.Away, AwayNote), vectors work.json, work-stall.json, work-defer.json (heartbeats so no stray lapse), freeze.md D109 WP06 note and pins, contract-tests.md markers, api/reset_integration_test.go, buildgate caps (contract 1428, membership 5879, messaging 3693, manager 1864).",
+        "Ready: 34e82350",
+        "Round 1: Codex gpt-6.2-astra (high) REJECT on 1 should-fix (paired request-id assertion); reviewer-renata on Claude Opus 5.5 APPROVE (4 notes). Orchestrator takes the should-fix (WP02 carried item)."
+      ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP06-away-note/review-cycle-1.md",
+        "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP06-away-note/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "changes_requested"
+      },
       "role": "implementer",
-      "shell_pid": 1108866,
-      "shell_pid_created_at": "1797926799.52"
+      "shell_pid": 3959780,
+      "shell_pid_created_at": "1797933691.23",
+      "subtasks": {
+        "T026": "planned",
+        "T027": "planned",
+        "T028": "planned",
+        "T029": "planned"
+      }
     },
     "WP07": {
       "actor": "codex",
@@ -266,11 +284,11 @@
       "agent": "claude:claude-fable-5-2:implementer-ivan",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 2,
+      "force_count": 3,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
       "lane": "in_progress",
-      "last_event_id": "01MAEJDXNSE02NX4RZ83QDJ5W4",
-      "last_transition_at": "2026-12-22T09:48:26.049908+00:00",
+      "last_event_id": "01MAEMG40VW2GMQ2V0TJ203EKZ",
+      "last_transition_at": "2026-12-22T10:24:35.270149+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T08:25:28Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2845854 – Implemented 67eefd12 (39 paths). Slice 1: 366 passed / 32 marked (was 347/51); no row names WP08. Lead rulings in: refusal_data if/then in envelope.schema.json (fresh_conversation requires not_member + session_retired) mirrored in wake/tools.go and tool-schema-bundles.json, negative test TestFreshConversationOnlyOnSessionRetired; D109 windows wording 'a constant ..., which agent-bus#296 makes an admin setting' (also surfaces.md, state-machines.md). Orchestrator rulings: attach-restart-expired expects incarnation 1; msg-delivery-nonparty-evidence jumps 72 h so the holder is gone; join-resume-after-removal is a product gap per WP02 A3, so membership/remove.go gives three removal effects for a rule-retired session (revocation keeps one); cli-replay-not-ok relay count 1 (WP09 marker kept). Out-of-map: membership sessions.go, api.go, remove.go(+test), identity/credentials.go BaseRevoked, wake tools.go and bundles, envelope/common schemas, slice-1 surfaces.md, state-machines.md, freeze.md, vectors cli-attach/messaging/cli.json, gate pins (freeze-rows, frozen-superseded-d109, slice4b), other owners' tests (api renew/wake_self_lease, membership sessions/helpers, install restore). Caps: membership 6048, cli 8132. MCP tools/list +5,720 bytes (961,818 of 1 MiB in this lane).",
@@ -279,19 +297,22 @@
         "Round 1: Codex gpt-6.2-astra (high) REJECT (1 blocker: seated launch path rotates beside another role's away holder; 5 should-fix; 1 note); reviewer-renata on Claude Opus 5.5 APPROVE (1 should-fix, 6 notes). Orchestrator takes the blocker and the should-fixes and sets the holder rule.",
         "- 2026-12-22T09:43:47Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1839833 – Round 2 (b37fa998): one holder rule conversationHeld (resume.go:90) used by resumeDecision, fresh join and conversationFree; boundJoinBody runs the decision before the launch dispatch, covering the seated path with seat_join.go/seat_start.go untouched; occupiedSlotsAt by effective state (choices.go); enroll returns the original fresh_conversation refusal; stale-join fallback restores the workspace and journals the body; contract prose (surfaces.md :814 holder rule, :937, cli.json:1150, contract-tests.md:315, state-machines.md:113); validate_test isolates the code check; join.go:601 comment plus re-put assertion; remove and RetireAgentSessions advance first (WP07 blocker 1). Out-of-map: choices.go, presence.go, surfaces.md, state-machines.md, freeze.md D109, cli.json, contract-tests.md, freeze-rows and frozen-superseded pins, buildgate caps (membership 6049, cli 8158). Away departure gives no HoldReturn, as WP04's approved test expects.",
         "Round 2 ready: b37fa998",
-        "Round 2 confirmation: Codex gpt-6.2-astra (high) REJECT on 2 items (gone-holder scope divergence; removal preview vs confirm at held_until). Lead (m-044sicuyqzr5vi2w98iblismof): one narrow pass on items 1, 2 and surfaces.md:1041, then a Codex confirmation of those only."
+        "Round 2 confirmation: Codex gpt-6.2-astra (high) REJECT on 2 items (gone-holder scope divergence; removal preview vs confirm at held_until). Lead (m-044sicuyqzr5vi2w98iblismof): one narrow pass on items 1, 2 and surfaces.md:1041, then a Codex confirmation of those only.",
+        "- 2026-12-22T10:21:07Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=3602783 – Narrow pass (fba30dae, lead ruling m-044sicuyqzr5vi2w98iblismof): continuity join passes no scope, fresh join and the mint guard pass the destination scope (join.go:226, acknowledge.go:192); removal preview lists no claims when the judge projects gone (remove.go:80-95); surfaces.md:1041 holder rule. Membership cap 6056. Implementer reported a suspected, unreproduced wrong-holder sequence (index keyed per scope, re-put replaced by a resume beside a gone same-scope successor, limit >= 2); sent to the lead.",
+        "Narrow pass ready: fba30dae",
+        "Narrow-pass confirmation: Codex gpt-6.2-astra (high) APPROVE part A (fba30dae); part B CONFIRMED wrong-holder (two live sessions on one conversation), introduced by WP08. Lead pre-ruling m-q86qbk9w8du5qyxpbwiy4n7445: fix in WP08, red-then-green, Codex confirms that fix only."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP08-resume-through-join/review-cycle-2.md",
-        "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP08-resume-through-join/review-cycle-2.md",
+        "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP08-resume-through-join/review-cycle-3.md",
+        "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP08-resume-through-join/review-cycle-3.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
       "role": "implementer",
-      "shell_pid": 3602783,
-      "shell_pid_created_at": "1797932894.85",
+      "shell_pid": 186693,
+      "shell_pid_created_at": "1797935067.26",
       "subtasks": {
         "T033": "planned",
         "T034": "planned",
