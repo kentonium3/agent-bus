@@ -942,6 +942,55 @@ func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 		}
 		wantReset(t, f, f.status(), looks)
 	})
+	// The second pass must be clean. Here its probe sees the first record free,
+	// the reread sees another record, and the file is back before the look is
+	// repeated: the other record is never looked up, but it was the wait.
+	t.Run("free, another record seen only by the reread, free again", func(t *testing.T) {
+		f := newWaitLive(t)
+		reads, writing := 0, false
+		f.onCheck(waitPath(f.local), func(int) {
+			if writing { // a write checks the path too
+				return
+			}
+			reads++
+			writing = true
+			switch reads {
+			case 4: // the reread of the second pass
+				f.waitSwitch()
+			case 5: // the read of the repeated look
+				back(f)
+			}
+			writing = false
+		})
+		got := f.status()
+		if reads != 6 {
+			t.Fatalf("the wait file was read %d times, want 6: two looks of two reads, and one repeated", reads)
+		}
+		if got.exit != 2 || !bytes.Contains(got.stdout, []byte(reset)) || f.requests != 0 || len(f.gaps) != 1 {
+			t.Fatalf("exit %d, %d requests, pauses %v: %s\nwant saving, the current deadline and no command", got.exit, f.requests, f.gaps, got.stdout)
+		}
+	})
+	// A lookup that finds no unfinished record is not a look at a free lock. Here
+	// the record appears five seconds after that lookup and is then seen free
+	// twice, under a second apart.
+	t.Run("record not found, then seen free twice under a second apart", func(t *testing.T) {
+		f := newWaitLive(t)
+		f.elapsed = 999 * time.Millisecond
+		wait := waitFile()
+		wait.Attempt = waitOther
+		f.write(wait)
+		reads := 0
+		f.onCheck(waitPath(f.local), func(int) {
+			if reads++; reads == 2 { // the reread of the first look, whose lookup found no record
+				f.waitSwitch()
+				f.real = f.real.Add(5 * time.Second)
+			}
+		})
+		got := f.status()
+		if got.exit != 2 || !bytes.Contains(got.stdout, []byte(moved)) || f.requests != 0 || len(f.gaps) != 1 {
+			t.Fatalf("exit %d, %d requests, pauses %v: %s\nwant saving and no command", got.exit, f.requests, f.gaps, got.stdout)
+		}
+	})
 	// A slow look must not make two probes seem further apart than they were.
 	for name, slow := range map[string]int{"slow first look": 1, "slow second look": 2} {
 		t.Run(name, func(t *testing.T) {

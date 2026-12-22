@@ -151,12 +151,14 @@ type ackWaitData struct {
 	Deadline     string `json:"deadline"`
 }
 
-// ackLook is one look at the record the wait file names: what was seen, and
-// the real time just before and just after. Two probes are at least as far
-// apart as the end of the earlier look and the start of the later one.
+// ackLook is the last look of one pass at the record the wait file names, with
+// the real time just before and just after it. repeated says the file changed
+// under an earlier look of the pass.
 type ackLook struct {
-	AckObservation // At is the time just after the look.
-	from           time.Time
+	wait     AttachWait
+	ack      UnfinishedAck
+	from, to time.Time
+	repeated bool
 }
 
 // reportedWait checks every condition for reporting the conversation's wait
@@ -165,52 +167,51 @@ type ackLook struct {
 // and origin, and this profile holds the pending join. The result describes one
 // moment: once the record's lock was probed the file must still say the same,
 // and everything else is checked after that. found is false when there is no
-// wait to report. A read error is returned as itself. looks holds every look
-// at a record, also one repeated because the file changed under it.
-func (c *Client) reportedWait(conversation, origin string) (wait AttachWait, ack UnfinishedAck, looks []ackLook, found bool, err error) {
-	for range ackLooks {
-		if wait, found, err = c.local.ReadAttachWait(conversation); err != nil || !found {
-			return wait, ack, looks, false, err
+// wait to report. A read error is returned as itself.
+func (c *Client) reportedWait(conversation, origin string) (look ackLook, found bool, err error) {
+	for n := range ackLooks {
+		look.repeated = n > 0
+		if look.wait, found, err = c.local.ReadAttachWait(conversation); err != nil || !found {
+			return look, false, err
 		}
-		from := ackGap.now()
+		look.from = ackGap.now()
 		// The record the file names, never the newest match in its place.
-		ack, found, err = c.local.UnfinishedAcknowledgementAttempt(wait.Attempt, conversation, origin)
+		look.ack, _, err = c.local.UnfinishedAcknowledgementAttempt(look.wait.Attempt, conversation, origin)
 		if err != nil {
-			return wait, ack, looks, false, err
+			return look, false, err
 		}
-		looks = append(looks, ackLook{AckObservation{wait.Attempt, ack.LockHeld, ackGap.now()}, from})
+		look.to = ackGap.now()
 		// attach may have moved to another record while this one was read and probed.
 		again, exists, err := c.local.ReadAttachWait(conversation)
 		if err != nil || !exists {
-			return wait, ack, looks, false, err
+			return look, false, err
 		}
-		if again != wait {
+		if again != look.wait {
 			continue
 		}
 		lock, err := c.local.stateFile("attach", conversation, ".lock", false)
 		if err != nil {
-			return wait, ack, looks, false, err
+			return look, false, err
 		}
 		attached, err := platform.LockHeld(lock)
 		if err != nil {
-			return wait, ack, looks, false, unsafeLocation("attach")
+			return look, false, unsafeLocation("attach")
 		}
 		// A record that is gone or finished has no intent to match.
-		if ack.Intent != wait.Intent || !attached || !wait.Waiting || !c.clock.Now().Before(wait.Deadline) {
-			return wait, ack, looks, false, nil
+		if look.ack.Intent != look.wait.Intent || !attached || !look.wait.Waiting || !c.clock.Now().Before(look.wait.Deadline) {
+			return look, false, nil
 		}
 		// Another profile can share the state directory; only this one's pending join counts.
 		st, err := c.local.loadBearers()
 		if err != nil {
-			return wait, ack, looks, false, err
+			return look, false, err
 		}
-		found = slices.ContainsFunc(st.Pending, func(p pendingEntry) bool {
-			return p.Kind == "session" && sameString(p.ConversationRef, &conversation) && sameString(p.Intent, &ack.Intent)
-		})
-		return wait, ack, looks, found, nil
+		return look, slices.ContainsFunc(st.Pending, func(p pendingEntry) bool {
+			return p.Kind == "session" && sameString(p.ConversationRef, &conversation) && sameString(p.Intent, &look.ack.Intent)
+		}), nil
 	}
 	// The file changed under every look: "look again", never "no wait".
-	return wait, ack, looks, false, &contract.Refusal{Code: contract.CodeBusy, RetryAfter: 1}
+	return look, false, &contract.Refusal{Code: contract.CodeBusy, RetryAfter: 1}
 }
 
 // noSession reports whether err is the refusal wake status gives for a
@@ -234,10 +235,9 @@ func (c *Client) unsettledWait(
 	if !conversationRef.Pattern.MatchString(conversation) {
 		return writeRun{}, missing
 	}
-	var looks []ackLook
+	var first AckObservation
 	for pass := 1; ; pass++ {
-		wait, ack, looked, found, err := c.reportedWait(conversation, origin)
-		looks = append(looks, looked...)
+		look, found, err := c.reportedWait(conversation, origin)
 		// The session is read after the record: it is saved before the record is
 		// removed, so a record that finished meanwhile can't hide it.
 		run, cfg, refused := target()
@@ -246,7 +246,7 @@ func (c *Client) unsettledWait(
 		}
 		if cfg.Origin != origin {
 			// The profile now names another bus. Only an error that holds there too is its own.
-			_, _, _, _, err = c.reportedWait(conversation, cfg.Origin)
+			_, _, err = c.reportedWait(conversation, cfg.Origin)
 			found = false
 		}
 		if err == nil && !found {
@@ -255,22 +255,22 @@ func (c *Client) unsettledWait(
 		if err != nil {
 			return writeRun{}, err
 		}
-		// A free lock is checked a second time, AckFreeGap later, with every condition repeated.
-		if ack.LockHeld || pass == 2 {
-			seen := make([]AckObservation, len(looks))
-			for i, look := range looks {
-				seen[i] = look.AckObservation
+		// A free lock is checked a second time, AckFreeGap later, with every condition
+		// repeated: the earlier look counts from its end, the later from its start.
+		// A second pass that repeated its look saw the file change and proves nothing.
+		if look.ack.LockHeld || pass == 2 {
+			state := AckSaving
+			if !look.repeated {
+				state = AckWaitState(first, AckObservation{look.wait.Attempt, look.ack.LockHeld, look.from})
 			}
-			// The newest look counts from its start, every earlier one from its end.
-			seen[len(seen)-1].At = looks[len(looks)-1].from
-			state := AckWaitState(seen...)
 			answer := contract.Refuse(contract.CodeAcknowledgementUnsettled).
-				WithData(ackWaitData{conversation, state, contract.FormatTime(wait.Deadline)})
+				WithData(ackWaitData{conversation, state, contract.FormatTime(look.wait.Deadline)})
 			if state == AckNeedsAction {
-				answer.Command = ack.Command
+				answer.Command = look.ack.Command
 			}
 			return writeRun{}, answer
 		}
+		first = AckObservation{look.wait.Attempt, false, look.to}
 		select {
 		case <-ctx.Done():
 		case <-ackGap.after(AckFreeGap):
