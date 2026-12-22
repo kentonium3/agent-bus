@@ -181,7 +181,15 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 			human.WriteByte('\n')
 		}
 	}
-	if decoded.NextStep != nil {
+	var confirm struct {
+		Digest string `json:"expected_digest"`
+	}
+	if operation == "controller.restore" && reply.Code == contract.CodeConfirmationRequired &&
+		json.Unmarshal(decoded.Data, &confirm) == nil && confirm.Digest != "" {
+		// Restore has no --dry-run: its preview is this refusal. The JSON
+		// reply keeps the catalogue's sentence, which is frozen.
+		fmt.Fprintf(&human, "Rerun the same restore command with --confirm %s.\n", confirm.Digest)
+	} else if decoded.NextStep != nil {
 		fmt.Fprintln(&human, decoded.NextStep.Text)
 		if decoded.NextStep.Command != "" {
 			fmt.Fprintln(&human, decoded.NextStep.Command)

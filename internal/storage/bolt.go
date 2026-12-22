@@ -48,6 +48,11 @@ func openBolt(path string, timeout time.Duration, openFile func(string, int, os.
 		return nil, ErrServerRunning
 	}
 	if err != nil {
+		// The engine names a file that was cut short in words only. The
+		// size says it without them: nothing this short is a store.
+		if info, statErr := os.Stat(path); statErr == nil && info.Size() < minStoreBytes {
+			return nil, fmt.Errorf("%w: %d bytes", ErrNotAStore, info.Size())
+		}
 		return nil, err
 	}
 	return &Bolt{db: db}, nil

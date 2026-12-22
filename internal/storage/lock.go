@@ -3,7 +3,6 @@ package storage
 import (
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -59,15 +58,17 @@ type RestorePending struct{ Record []byte }
 func (*RestorePending) Error() string { return "a restore of this root has not finished" }
 
 // PendingRestore returns a *RestorePending when root holds the record. The
-// caller holds the root lock. Open and WithMigrationStore call it for every
+// caller holds the root lock, or reads without it when the lock is taken. Open
+// and WithMigrationStore call it for every
 // exclusive open, before the store file is opened, so a store at another
 // format, or no store, does not come first.
 func PendingRestore(root string) error {
-	path := filepath.Join(root, contract.RestorePendingFile)
-	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+	// One read decides: a record that is cleared at this moment is either
+	// read whole or not there. An entry that cannot be read still blocks.
+	record, err := platform.ReadOwnerFile(filepath.Join(root, contract.RestorePendingFile))
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	record, err := platform.ReadOwnerFile(path)
 	if err != nil {
 		record = nil
 	}

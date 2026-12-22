@@ -402,7 +402,7 @@ func migrateStaged(dir, source string, verify func(*storage.MigrationStore, int)
 	if err := migrate.Validate(); err != nil {
 		return "", err
 	}
-	return settings, storage.WithMigrationStore(dir, migrate.Families(), false, func(store *storage.MigrationStore, format int) error {
+	err = storage.WithMigrationStore(dir, migrate.Families(), false, func(store *storage.MigrationStore, format int) error {
 		if err := verify(store, format); err != nil {
 			return err
 		}
@@ -439,6 +439,7 @@ func migrateStaged(dir, source string, verify func(*storage.MigrationStore, int)
 		}
 		return store.StrictReopen(storage.CurrentFormat, nil)
 	})
+	return settings, err
 }
 
 // begin starts a restore: it verifies the source, asks for the confirmation,
@@ -627,8 +628,7 @@ func (r *restoration) build(src restoreSource, candidate *restoreCandidate, orig
 // its identity epoch. A store at the current format is opened as it is. One
 // from before the current format is read with its own frozen format: a copy in
 // the stage is brought forward by the migration's steps and then opened. Only
-// bytes that are not a store (storage.UnreadableContent, or an empty file)
-// give no intents and the epoch the metadata still shows, if any. Every other
+// bytes that are not a store (storage.UnreadableContent) give no intents and the epoch the metadata still shows, if any. Every other
 // failure, such as a directory, a copy or a write that fails, aborts the
 // restore: a full disk must not drop the join intents or reuse an old epoch.
 func (r *restoration) previous(original restoreBackup, stage string) (*storage.Store, uint64, error) {
@@ -652,11 +652,6 @@ func (r *restoration) previous(original restoreBackup, stage string) (*storage.S
 			return nil, 0, fault
 		}
 		return previous, state.identityEpoch, nil
-	}
-	if info, statErr := os.Lstat(path); statErr != nil {
-		return nil, 0, fault
-	} else if info.Size() == 0 {
-		return nil, 0, nil // An empty file holds no store.
 	}
 	if !storage.UnreadableContent(err) {
 		return nil, 0, fault

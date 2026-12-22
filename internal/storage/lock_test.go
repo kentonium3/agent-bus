@@ -2,12 +2,15 @@ package storage
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
+	"go.etcd.io/bbolt"
 )
 
 func TestProbeRootLockReturnsReleaseError(t *testing.T) {
@@ -65,6 +68,42 @@ func TestPendingRestoreRefusesEveryExclusiveOpen(t *testing.T) {
 	}
 	if err := PendingRestore(root); err != nil {
 		t.Fatalf("a root without the record is pending: %v", err)
+	}
+	// An entry that exists but cannot be read as the record still blocks: it
+	// is not known that no restore is pending.
+	if err := os.Mkdir(filepath.Join(root, contract.RestorePendingFile), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var refused *RestorePending
+	if err := PendingRestore(root); !errors.As(err, &refused) || refused.Record != nil {
+		t.Fatalf("an unreadable entry = %v, want a pending restore without a record", err)
+	}
+}
+
+// Risk: a damaged store is taken for an operational failure, or the other
+// way round. A restore replaces the first and must stop on the second, so a
+// full disk never drops join intents. A joined error is unreadable content
+// only if every member is.
+func TestUnreadableContent(t *testing.T) {
+	corrupt := contract.Refuse(contract.CodeRecordCorrupt)
+	for name, tc := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"no error":               {nil, false},
+		"engine rejects":         {bbolt.ErrInvalid, true},
+		"too short":              {fmt.Errorf("open: %w", ErrNotAStore), true},
+		"another format":         {&FormatError{Version: 2}, true},
+		"record fails its shape": {errors.Join(corrupt, nil), true},
+		"all members":            {errors.Join(corrupt, ErrPinnedInspectionPanic), true},
+		"operational":            {os.ErrPermission, false},
+		"mixed":                  {errors.Join(corrupt, os.ErrPermission), false},
+		"mixed, nested":          {fmt.Errorf("close: %w", errors.Join(ErrNotAStore, errors.Join(bbolt.ErrInvalid, fs.ErrClosed))), false},
+		"another refusal":        {contract.Refuse(contract.CodeInternalError), false},
+	} {
+		if got := UnreadableContent(tc.err); got != tc.want {
+			t.Errorf("%s: UnreadableContent = %v, want %v", name, got, tc.want)
+		}
 	}
 }
 

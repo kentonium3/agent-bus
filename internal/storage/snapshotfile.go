@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -38,15 +39,34 @@ func OpenPinned(path string, families []Family, opts Options) (*Store, string, e
 // ErrPinnedInspectionPanic reports a panic while inspecting a damaged database.
 var ErrPinnedInspectionPanic = errors.New("live database inspection panicked")
 
+// ErrNotAStore reports a file too short to hold a store: it was cut short.
+var ErrNotAStore = errors.New("file is too short to be a store")
+
+// minStoreBytes is the least a store occupies. The engine writes four pages
+// when it creates one, and no supported system has pages under 4096 bytes.
+const minStoreBytes = 4 * 4096
+
 // UnreadableContent reports whether err says that a file's bytes are not a
-// store this build can read: the engine rejects or panics on them, a record
-// fails its shape, or the format is not the current one. Any other error,
-// such as a failed open, copy or write, says nothing about the content.
+// store this build can read: the file is too short, the engine rejects or
+// panics on them, a record fails its shape, or the format is not the current
+// one. Any other error, such as a failed open, copy, write or close, says
+// nothing about the content. An error that joins several is unreadable
+// content only if every one of them is.
 func UnreadableContent(err error) bool {
-	var refusal *contract.Refusal
-	return errors.Is(err, ErrPinnedInspectionPanic) || errors.Is(err, bbolt.ErrInvalid) ||
-		errors.Is(err, bbolt.ErrVersionMismatch) || errors.Is(err, bbolt.ErrChecksum) ||
-		errors.As(err, &refusal) && (refusal.Code == contract.CodeRecordCorrupt || refusal.Code == contract.CodeMigrationRequired)
+	switch e := err.(type) {
+	case nil:
+		return false
+	case *contract.Refusal:
+		return e.Code == contract.CodeRecordCorrupt || e.Code == contract.CodeMigrationRequired
+	case interface{ Unwrap() []error }:
+		members := e.Unwrap()
+		return len(members) != 0 && !slices.ContainsFunc(members, func(member error) bool { return !UnreadableContent(member) })
+	}
+	switch err {
+	case ErrNotAStore, ErrPinnedInspectionPanic, bbolt.ErrInvalid, bbolt.ErrVersionMismatch, bbolt.ErrChecksum:
+		return true
+	}
+	return UnreadableContent(errors.Unwrap(err))
 }
 
 // InspectPinned reads the metadata and strictly validates the same pinned file.

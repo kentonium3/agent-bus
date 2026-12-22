@@ -342,8 +342,10 @@ retired, all open work is stalled (alerts kept for the next lead), and a fresh o
 3. Start the server (`agent-bus controller run --root R`).
 4. Re-provision the operator: re-run `agent-bus install configure` with the same `--origin`, `--hat`,
    `--machine` and `--trust-root-file` as the original install, plus `--operator-bearer-file R/operator.bearer`
-   (the new credential restore wrote; it is never printed). Note that the catalogue's generic next step for
-   `confirmation_required` mentions `--dry-run`; restore has none, and its preview is the refusal itself.
+   (the new credential restore wrote; it is never printed). Restore has no `--dry-run`; its preview is the refusal
+   itself. The plain-text output says to rerun the same restore command with `--confirm <digest>`. With
+   `--json`, `next_step.text` is the catalogue's generic sentence for `confirmation_required`, which mentions
+   `--dry-run`; take the digest from `data.expected_digest`.
 5. The operator republishes the policy to re-enable base-scoped allow exceptions. Base-scoped deny
    exceptions stay in force until expiry.
 6. Issue registration keys so each agent can register and join again (pre-restore bearers answer
