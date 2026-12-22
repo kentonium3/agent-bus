@@ -804,13 +804,16 @@ func TestCancelClearsOnlyTheCancelledCandidate(t *testing.T) {
 			return err
 		}
 		run := writeRun{client: NewClient(l, nil), attempt: attemptRecord{Ref: "cancel0", Operation: "session.cancel"}, store: st}
+		run.attempt.Intent.Body = jsonValue(map[string]string{"intent": cancelled})
 		over, _ := joinFacts(r)
 		_, err = run.dropCancelledJoin(r, over, "")
 		return err
 	}
-	// Not verified: a result that is not cancelled.
-	if err := cancel(reply(cancelled, "available")); err != nil || len(remaining()) != 5 {
-		t.Fatal("an unverified cancel result changed the local store")
+	// Not verified: a result that is not cancelled, or that names another intent.
+	for _, r := range []Reply{reply(cancelled, "available"), reply(newer, "cancelled")} {
+		if err := cancel(r); err != nil || len(remaining()) != 5 {
+			t.Fatal("an unverified cancel result changed the local store")
+		}
 	}
 	// An enrolment asked for lead after the worker join whose cancel is now verified.
 	if err := cancel(reply(cancelled, "cancelled")); err != nil {

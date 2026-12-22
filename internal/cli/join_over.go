@@ -28,7 +28,7 @@ func joinFacts(reply Reply) (over core.IntentView, open string) {
 	return over, open
 }
 
-// ackIntent returns the join intent that an acknowledgement's record names.
+// ackIntent returns the join intent that an acknowledgement's or a cancel's record names.
 func ackIntent(a attemptRecord) string {
 	var body struct{ Intent string }
 	_ = json.Unmarshal(a.Intent.Body, &body)

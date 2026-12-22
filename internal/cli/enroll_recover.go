@@ -34,6 +34,8 @@ func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string, 
 			if err != nil || earlier || !firstJoin {
 				return false
 			}
+			// A pending join in another scope is refused before the replays, or by the
+			// guard that every replay passes (D107).
 			intent, scope := ackIntent(a), st.pending(a.Ref).Scope
 			if scope == nil || slices.ContainsFunc(st.Pending, func(p pendingEntry) bool { return p.matchesJoin(&conversation, &intent, nil) }) {
 				return true

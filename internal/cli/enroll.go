@@ -176,9 +176,16 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		offer := state.Intent != "" && (remembered == (JoinScope{}) || scopeConflict(remembered, current))
 		// A join in the requested scope whose reply was lost can be the current one:
 		// the read below decides, or no run could continue it (D117).
-		lost := local && c.local.unansweredJoin(conversation, requested)
-		if local && !offer && !kept && !lost {
+		var lost *JoinScope
+		if local {
+			lost = c.local.unansweredJoin(conversation, requested)
+		}
+		if local && !offer && !kept && lost == nil {
 			return enrollConflict(conversation, *current, state.Intent)
+		}
+		if lost != nil && state.Intent == "" {
+			// No join has a saved intent: the run sends the lost join again, not another one.
+			state.Project, state.Role, current = lost.Project, lost.Role, lost
 		}
 		if kept {
 			// Only an acknowledgement kept for recovery names that scope: there is
@@ -189,7 +196,7 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		// another project or role than the last named, and replays no
 		// acknowledgement for it. Naming the scope in this run has just recorded it.
 		acting := requested
-		if state.Project != "" && !offer && !lost {
+		if state.Project != "" && !offer && lost == nil {
 			acting = *current
 		}
 		_, err := c.local.NamedRoleConflict(conversation, acting)

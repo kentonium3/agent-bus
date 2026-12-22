@@ -645,6 +645,30 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 		requireEnrollBoundary(t, runBusCommand(t, x.attachAcceptance, *got.Data.Choices[0].Command), "acknowledgement")
 	})
 
+	// Risk (D107, D117): the replies to two joins for different roles are lost,
+	// so no intent is saved. The run sends the older entry's role instead of the
+	// named one, and replaces the join that the agent asked for last.
+	t.Run("two lost joins for different roles", func(t *testing.T) {
+		x := newEnrollHold(t)
+		roles(x)
+		for _, role := range []string{attachRole, "lead"} {
+			x.clock.step.Add(1)
+			x.lose = joinPath
+			x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", role)
+		}
+		joins, before := enrollJoins(t, x.attachAcceptance), requestCount(x.attachAcceptance)
+		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", "lead")
+		for _, r := range requestWindow(x.attachAcceptance, before) {
+			if r.path == joinPath && r.body.Role == attachRole {
+				t.Fatalf("the run that named lead sent a join as %s: %s", attachRole, got)
+			}
+		}
+		requireEnrollBoundary(t, got, "acknowledgement")
+		if after := enrollJoins(t, x.attachAcceptance); after != joins {
+			t.Fatalf("the bus has %d joins, want %d: the run replaced the lost join", after, joins)
+		}
+	})
+
 	// The longest run: the current join is this client's menu, and the agent
 	// already has the digest of the role that enrolment then chooses.
 	t.Run("a run that follows a menu stays within 5 requests", func(t *testing.T) {
