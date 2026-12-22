@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "mission_slug": "attach-bounds-01MAD1TY",
+  "mission_id": "01MAD1TYFBJ3156J4M4K62VEA5",
+  "mission_branch": "kitty/mission-attach-bounds-01MAD1TY",
+  "target_branch": "feat/attach-bounds",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/**",
+        "internal/buildgate/gates_test.go",
+        "internal/contract/catalogue.go",
+        "internal/contract/codes.go",
+        "internal/contract/codes_test.go",
+        "internal/contracttest/**",
+        "internal/schemacheck/check_test.go",
+        "internal/wake/testdata/tool-schema-bundles.json",
+        "internal/wake/tools.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/wake/attach.go",
+        "internal/wake/attach_bound_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/cli/agent_instructions_test.go",
+        "internal/cli/answer_test.go",
+        "internal/cli/secrets.go",
+        "internal/install/skills/agent-bus/claude.md",
+        "internal/wake/answer.go",
+        "internal/wake/answer_test.go",
+        "internal/wake/confirm.go",
+        "internal/wake/confirm_test.go",
+        "internal/wake/fakes_test.go",
+        "internal/wake/launch_attach_test.go",
+        "internal/wake/supervisor.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 2
+    }
+  ],
+  "computed_at": "2026-12-21T20:05:18.216933+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "218db5506eb0c79b94e8ec4179a0628713f6fe15"
+}

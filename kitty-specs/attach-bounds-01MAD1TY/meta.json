@@ -1,0 +1,50 @@
+{
+  "accept_commit": "d764ec2d806865228661b32b0554d628829905a9",
+  "acceptance_history": [
+    {
+      "accept_commit": "d764ec2d806865228661b32b0554d628829905a9",
+      "acceptance_mode": "pr",
+      "accepted_at": "2026-12-22T00:22:12.800701+00:00",
+      "accepted_by": "claude",
+      "accepted_from_commit": "f44104eab907e801c78692df0beacaa4b92e785d",
+      "path_conventions_waived": {
+        "reason": "Go repository: code lives in cmd/ and internal/ with colocated tests, so src/ and tests/ do not exist (open-kitty/spec-kitty#2330)."
+      }
+    }
+  ],
+  "acceptance_mode": "pr",
+  "accepted_at": "2026-12-22T00:22:12.800701+00:00",
+  "accepted_by": "claude",
+  "accepted_from_commit": "f44104eab907e801c78692df0beacaa4b92e785d",
+  "coordination_branch": "kitty/mission-attach-bounds-01MAD1TY",
+  "create_return_branch": "feat/attach-bounds",
+  "created_at": "2026-12-21T19:39:13.070196+00:00",
+  "flattened": false,
+  "friendly_name": "Attach handshake bound and channel-answer report",
+  "mid8": "01MAD1TY",
+  "mission_base_sha": "d5e63b37cb2ab620bc919b9b8b7db64cfb34a29c",
+  "mission_branch": "kitty/mission-attach-bounds-01MAD1TY",
+  "mission_id": "01MAD1TYFBJ3156J4M4K62VEA5",
+  "mission_number": 27,
+  "mission_slug": "attach-bounds-01MAD1TY",
+  "mission_type": "software-dev",
+  "pr_bound": true,
+  "purpose_context": "agent-bus attach can hang with no limit when a provider sends initialize but never initialized (agent-bus#241), so a revoked seat never learns it was cut off. And attach --channel-nonce always exits 0 silently, so a seat cannot tell a stale or unconsumed answer from a good one (agent-bus#234). Both change the frozen wake contract.",
+  "purpose_tldr": "Stop attach waiting forever on a provider that never finishes the MCP handshake, and let a seat see whether its channel confirmation answer was taken.",
+  "slug": "attach-bounds-01MAD1TY",
+  "status_phase": "1",
+  "target_branch": "feat/attach-bounds",
+  "topology": "lanes_with_coord",
+  "topology_decision": {
+    "code_lane_count": 3,
+    "from": "single_branch",
+    "rule": "lanes_with_coord",
+    "target_protected": false,
+    "to": "lanes_with_coord",
+    "wp_count": 3
+  },
+  "topology_settled": true,
+  "topology_source": "default",
+  "vcs": "git",
+  "vcs_locked_at": "2026-12-21T20:07:19.024330+00:00"
+}

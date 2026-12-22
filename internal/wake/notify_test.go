@@ -245,7 +245,7 @@ func TestConfirmedQuietAttachPrintsWakesForOnce(t *testing.T) {
 	if len(f.requestsFor("wake.status", "")) != 0 {
 		t.Fatal("quiet, unconfirmed attach queried wake.status")
 	}
-	runCandidate(t, nonce)
+	runCandidate(t, nonce, accepted)
 	f.await("observation.report", "wake_readiness", 3)
 	p.input.Close()
 	log := p.finish(0, f)
