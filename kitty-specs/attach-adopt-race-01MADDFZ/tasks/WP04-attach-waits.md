@@ -22,6 +22,9 @@ requirement_refs:
 planning_base_branch: feat/attach-adopt-race
 merge_target_branch: feat/attach-adopt-race
 branch_strategy: Planning artifacts for this mission were generated on feat/attach-adopt-race. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into feat/attach-adopt-race unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-attach-adopt-race-01MADDFZ
+base_commit: 9d4af47de9e6f4d71a16f215197273e75a6e6c3f
+created_at: '2026-12-22T06:40:49.131679+00:00'
 subtasks:
 - T013
 - T014
