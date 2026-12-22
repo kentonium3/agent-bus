@@ -36,6 +36,18 @@
       "verdict": "in-mission",
       "wp": "WP02"
     },
+    "#278": {
+      "evidence_ref": "FR-003 to FR-006 (WP02), FR-011 and FR-013 (WP03), FR-012 and FR-014 (WP04)",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": null,
+      "title": "Client can delete an attempt record too early, or suggest one it already deleted, after a failed save",
+      "verdict": "in-mission",
+      "wp": "WP03"
+    },
     "#279": {
       "evidence_ref": "Merged pull request that this mission builds on (C-002).",
       "fr": null,
