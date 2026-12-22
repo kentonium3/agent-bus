@@ -74,7 +74,7 @@ func (x *executor) startHistoricalServer(ctx context.Context, selector string) e
 }
 
 func (x *executor) startServerLocked(ctx context.Context) error {
-	if err := x.writeAdminSettings(); err != nil {
+	if err := x.prepareSettings(); err != nil {
 		return err
 	}
 	return x.startServerBinaryLocked(ctx, x.cli)

@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -55,6 +56,16 @@ func mergeSettings(into, from map[string]any) {
 	}
 }
 
+// prepareSettings runs before every start through the ordinary path. The
+// hosted reopen vectors start a genuine old binary there, so their root is
+// historical from its first start and stays so through the migration.
+func (x *executor) prepareSettings() error {
+	if x.hostedBinary(x.cli) != x.cli {
+		return x.historicalRoot()
+	}
+	return x.writeAdminSettings()
+}
+
 // writeAdminSettings writes the settings file into the bus root before its
 // first start by the candidate binary. A restart never rewrites it, so an
 // edit or a restore under test survives. The caller holds serverMu.
@@ -63,6 +74,10 @@ func (x *executor) writeAdminSettings() error {
 	if root == "" || x.settingsRoots[root] != "" {
 		return nil
 	}
+	return x.putAdminSettings(root)
+}
+
+func (x *executor) putAdminSettings(root string) error {
 	endpoint, err := x.workspaceRead(filepath.Join(root, "endpoint.json"))
 	var configured struct{ Hat string }
 	if err != nil || json.Unmarshal(endpoint, &configured) != nil || configured.Hat == "" {
@@ -87,6 +102,34 @@ func (x *executor) writeAdminSettings() error {
 	}
 	x.settingsState(root, "written")
 	return nil
+}
+
+// applyVectorSettings puts the vector's own value in force after the shared
+// setup, which presents the fixtures' values. Where setup started the
+// candidate, the file is rewritten between a stop and a start. A root not
+// started yet gets every layer at its first start, and a historical root
+// keeps what the migration derives.
+func (x *executor) applyVectorSettings(ctx context.Context, layer json.RawMessage) error {
+	if len(layer) == 0 {
+		return nil
+	}
+	x.serverMu.Lock()
+	defer x.serverMu.Unlock()
+	x.adminSettings = append(x.adminSettings, layer)
+	root := x.vars.storedString("root")
+	if x.settingsRoots[root] != "written" {
+		return nil
+	}
+	running := x.serverRunningLocked()
+	if running {
+		if err := x.stopServerLocked(); err != nil {
+			return err
+		}
+	}
+	if err := x.putAdminSettings(root); err != nil || !running {
+		return err
+	}
+	return x.startServerLocked(ctx)
 }
 
 // historicalRoot records that the bus root now belongs to an old store format

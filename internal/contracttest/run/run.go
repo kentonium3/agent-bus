@@ -252,7 +252,6 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 	for _, fixture := range chain {
 		x.adminSettings = append(x.adminSettings, fixture.AdminSettings)
 	}
-	x.adminSettings = append(x.adminSettings, v.AdminSettings)
 	x.vars.done = ctx.Done()
 	x.vars.currentFormat = format
 	var relay func()
@@ -311,6 +310,9 @@ func runVector(ctx context.Context, pkg *model.Package, v *model.Vector, index i
 		if err != nil {
 			break
 		}
+	}
+	if err == nil {
+		err = x.applyVectorSettings(ctx, v.AdminSettings)
 	}
 	if err == nil {
 		err = x.runSteps(ctx, v.Steps, nil, vectorPointer(v, index))
@@ -395,7 +397,8 @@ type executor struct {
 
 	serverMu sync.Mutex
 	server   *serverProcess
-	// Settings fixture layers, root fixture first, and the state of each bus
+	// Settings fixture layers, root fixture first, then the vector's after
+	// setup, and the state of each bus
 	// root: written or historical. serverMu guards the map.
 	adminSettings []json.RawMessage
 	settingsRoots map[string]string

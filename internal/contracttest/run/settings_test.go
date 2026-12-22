@@ -202,3 +202,90 @@ func TestWriteFileAbsentRemovesOnlyWorkspaceFiles(t *testing.T) {
 		t.Error("a file outside the workspace was removed")
 	}
 }
+
+func settingsValue(t *testing.T, root string) map[string]any {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, adminSettingsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var value map[string]any
+	if err := json.Unmarshal(data, &value); err != nil {
+		t.Fatal(err)
+	}
+	return value
+}
+
+// Risk: a vector's own value is in force while the shared setup runs, so the
+// setup's join assertions, which present the fixture's values, fail on a
+// controller that reads the file correctly.
+func TestVectorSettingsApplyAfterSetup(t *testing.T) {
+	x, root := settingsExecutor(t, json.RawMessage(`{"defaults":{"session_lease_seconds":84}}`))
+	writeEndpoint(t, root)
+	if err := x.writeAdminSettings(); err != nil {
+		t.Fatal(err)
+	}
+	during := settingsValue(t, root)
+	if during["defaults"].(map[string]any)["stall_not_begun_seconds"] != 8.0 || during["defaults"].(map[string]any)["session_lease_seconds"] != 84.0 {
+		t.Fatalf("setup does not run on the fixture's values: %v", during)
+	}
+	vector := json.RawMessage(`{"projects":{"example-project":{"stall_not_begun_seconds":600,"role_limits":{"worker":1}}}}`)
+	if err := x.applyVectorSettings(t.Context(), vector); err != nil {
+		t.Fatal(err)
+	}
+	project := settingsValue(t, root)["projects"].(map[string]any)["example-project"].(map[string]any)
+	if project["stall_not_begun_seconds"] != 600.0 || project["role_limits"].(map[string]any)["worker"] != 1.0 {
+		t.Errorf("the vector's value was not applied after setup: %v", project)
+	}
+
+	// A root that setup never started gets every layer at its first start.
+	y, other := settingsExecutor(t)
+	writeEndpoint(t, other)
+	if err := y.applyVectorSettings(t.Context(), vector); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(other, adminSettingsFile)); !os.IsNotExist(err) {
+		t.Fatal("the file was written before the first start")
+	}
+	if err := y.writeAdminSettings(); err != nil {
+		t.Fatal(err)
+	}
+	if settingsValue(t, other)["projects"].(map[string]any)["example-project"].(map[string]any)["stall_not_begun_seconds"] != 600.0 {
+		t.Error("the first start left out the vector's value")
+	}
+}
+
+// Risk: the hosted reopen vectors start a genuine old binary through the
+// ordinary start path, so the runner writes the file the migration must
+// derive, or writes it again after the migration.
+func TestHostedBaseRootIsHistorical(t *testing.T) {
+	x, root := settingsExecutor(t, json.RawMessage(`{"defaults":{"session_lease_seconds":84}}`))
+	writeEndpoint(t, root)
+	x.cli, x.vectorID = "candidate", "hc-status-reopen"
+	base := "format-3-base"
+	x.hostedState().base.Store(&base)
+	path := filepath.Join(root, adminSettingsFile)
+	if err := x.prepareSettings(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("the runner wrote a settings file for the old binary's first start")
+	}
+	// The reopen step clears the base, migrates, and starts the candidate.
+	x.hostedState().base.Store(nil)
+	derived := []byte(`{"schema_version":1,"hat":"example-hat"}`)
+	if err := os.WriteFile(path, derived, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := x.prepareSettings(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := x.applyVectorSettings(t.Context(), json.RawMessage(`{"defaults":{"heartbeat_seconds":3}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != string(derived) {
+		t.Error("the runner replaced the file the migration derived")
+	}
+}
