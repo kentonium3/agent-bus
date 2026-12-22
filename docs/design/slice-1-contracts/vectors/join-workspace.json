@@ -1899,7 +1899,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -1908,8 +1908,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -1924,16 +1922,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -1945,17 +1939,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -2012,7 +1996,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -2021,8 +2005,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -2037,16 +2019,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -2058,17 +2036,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1
@@ -2396,7 +2364,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -2405,8 +2373,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -2421,16 +2387,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -2442,17 +2404,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               }
             }
           },
@@ -2509,7 +2461,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -2518,8 +2470,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -2534,16 +2484,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 3,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions. example-revision-a",
                     "grants": [
@@ -2555,17 +2501,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 12,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 8
-                }
+                ]
               },
               "approved_digest": "000000000000000000000000000000000000000000000000000000000000000d",
               "expected_revision": 1

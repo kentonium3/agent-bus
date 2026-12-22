@@ -7,7 +7,6 @@ import (
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
-	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance/admission"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
@@ -22,17 +21,25 @@ func (s *Service) Program(tx *storage.Tx, id string) (ProgramView, bool, error) 
 	return view, err == nil, err
 }
 
+// programDigestFormat tags the program digest input (D112). The input from
+// before it carried no such member, so no digest made here can equal an
+// earlier one, even for a program that never had floors. A stale
+// acknowledgement therefore cannot become current by losing them.
+const programDigestFormat = 2
+
 func (s *Service) configureProgram(c *op.Call) (contract.Result, error) {
 	var req struct {
-		Program    string              `json:"program"`
-		Projects   []string            `json:"projects"`
-		Directives []string            `json:"directives"`
-		RoleFilter []RoleFilterEntry   `json:"role_filter,omitempty"`
-		Floors     *core.ProgramFloors `json:"floors,omitempty"`
+		// Format tags the digest input; it is not a request member.
+		Format     int               `json:"format"`
+		Program    string            `json:"program"`
+		Projects   []string          `json:"projects"`
+		Directives []string          `json:"directives"`
+		RoleFilter []RoleFilterEntry `json:"role_filter,omitempty"`
 	}
 	if err := json.Unmarshal(c.Body, &req); err != nil {
 		return contract.Result{}, err
 	}
+	req.Format = programDigestFormat
 	slices.Sort(req.Projects)
 	for _, project := range req.Projects {
 		exists, err := s.Project(c.Tx, project)
@@ -61,7 +68,7 @@ func (s *Service) configureProgram(c *op.Call) (contract.Result, error) {
 	if exists && previous.Digest == digest {
 		return contract.Result{Code: contract.CodeUnchanged, Data: map[string]any{"program": previous}}, nil
 	}
-	next := ProgramView{ID: req.Program, Projects: req.Projects, Directives: req.Directives, Digest: digest, Revision: previous.Revision + 1, RoleFilter: req.RoleFilter, Floors: req.Floors}
+	next := ProgramView{ID: req.Program, Projects: req.Projects, Directives: req.Directives, Digest: digest, Revision: previous.Revision + 1, RoleFilter: req.RoleFilter}
 	if err := s.owned.In(c.Tx).PutRecord("programs", []any{req.Program}, next); err != nil {
 		return contract.Result{}, err
 	}

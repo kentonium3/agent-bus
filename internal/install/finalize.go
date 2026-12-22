@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
@@ -144,7 +145,7 @@ func (u *applySession) controllerCommand() string { return u.scopedUnit().contro
 
 func (u suiteUpdate) controllerCommand(action string) string {
 	exe, _ := platform.FromContractPath(u.journal.Resume.Executable)
-	return shellCommand(exe, []string{"controller", action, "--root", u.bus, "--install-root", u.root}, runtime.GOOS == "windows")
+	return cli.ShellCommand(exe, []string{"controller", action, "--root", u.bus, "--install-root", u.root}, runtime.GOOS == "windows")
 }
 
 func (u suiteUpdate) unverifiedUpdate(action string, observed service.Observed) *contract.Refusal {

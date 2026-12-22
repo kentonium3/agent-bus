@@ -114,7 +114,7 @@ func TestInspectBase(t *testing.T) {
 	if err := json.Unmarshal(fixtureExport(t), &policy); err != nil {
 		t.Fatal(err)
 	}
-	policy.Version = 2
+	policy.Version = 3
 	policy.Exceptions = []policyException{{
 		Name: "example-deny", Scope: "base:" + readBaseID,
 		Rule:       exceptionRuleData{Grant: "send", Effect: "deny"},

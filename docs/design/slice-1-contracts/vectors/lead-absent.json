@@ -44,7 +44,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -53,8 +53,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -69,16 +67,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 1,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -90,18 +84,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 120,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 600,
-                  "lead_absent_seconds": 4
-                }
+                ]
               }
             }
           },
@@ -159,7 +142,7 @@
             "body": {
               "schema_version": 1,
               "export": {
-                "schema_version": 1,
+                "schema_version": 3,
                 "source": {
                   "name": "example-charter-export",
                   "revision": "example-revision-a"
@@ -168,8 +151,6 @@
                 "roles": [
                   {
                     "role": "lead",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": true,
                     "instructions": "Example lead instructions.",
                     "grants": [
@@ -184,16 +165,12 @@
                   },
                   {
                     "role": "reviewer",
-                    "limit": 1,
-                    "capacity": 0,
                     "needs_approval": false,
                     "instructions": "Example reviewer instructions.",
                     "grants": []
                   },
                   {
                     "role": "worker",
-                    "limit": 1,
-                    "capacity": 2,
                     "needs_approval": false,
                     "instructions": "Example worker instructions.",
                     "grants": [
@@ -205,18 +182,7 @@
                       "reconcile"
                     ]
                   }
-                ],
-                "expiry": {
-                  "session_lease_seconds": 6,
-                  "heartbeat_seconds": 2,
-                  "retirement_seconds": 120,
-                  "observation_interval_seconds": 2,
-                  "handover_lease_seconds": 4,
-                  "join_intent_seconds": 120,
-                  "launch_join_seconds": 4,
-                  "stall_not_begun_seconds": 600,
-                  "lead_absent_seconds": 4
-                }
+                ]
               },
               "approved_digest": "0000000000000000000000000000000000000000000000000000000000000000",
               "expected_revision": 1
@@ -375,10 +341,7 @@
               ],
               "directives": [
                 "Example program instruction."
-              ],
-              "floors": {
-                "lead_absent_seconds": 10
-              }
+              ]
             }
           },
           "request_schema": "urn:agent-bus:contract:op.program.configure.request:1",
@@ -401,10 +364,7 @@
                     "Example program instruction."
                   ],
                   "digest": "0000000000000000000000000000000000000000000000000000000000000000",
-                  "revision": 1,
-                  "floors": {
-                    "lead_absent_seconds": 10
-                  }
+                  "revision": 1
                 }
               },
               "next_step": null,
@@ -415,7 +375,7 @@
               "/data/program/digest"
             ]
           },
-          "note": "Setup: a program floor of 10 s over the project's 4 s, so T is 10 s (FR-011)."
+          "note": "Setup: the project joins the program whose floor in the settings file is 10 s, over the project's 4 s, so T is 10 s (FR-011)."
         },
         {
           "harness": {

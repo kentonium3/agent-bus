@@ -416,6 +416,37 @@
         "role": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
         },
+        "needs_approval": {
+          "type": "boolean"
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768
+        },
+        "grants": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/grant"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "role",
+        "needs_approval",
+        "instructions",
+        "grants"
+      ],
+      "additionalProperties": false,
+      "description": "A role as project policy states it. Its limit and capacity are admin settings (D112) and are not part of it."
+    },
+    "presented_role": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+        },
         "limit": {
           "type": "integer",
           "minimum": 1,
@@ -450,7 +481,8 @@
         "instructions",
         "grants"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "A role as presented to a session: the published role entry with the effective limit and capacity from the admin settings (D112)."
     },
     "role_policy": {
       "type": "object",
@@ -462,7 +494,7 @@
           "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
         },
         "role": {
-          "$ref": "urn:agent-bus:contract:common:1#/$defs/role_entry"
+          "$ref": "urn:agent-bus:contract:common:1#/$defs/presented_role"
         },
         "expiry": {
           "$ref": "urn:agent-bus:contract:common:1#/$defs/expiry"
@@ -2306,24 +2338,6 @@
         ],
         "additionalProperties": false
       }
-    },
-    "program_floors": {
-      "type": "object",
-      "description": "Optional program floors on the two operator-facing thresholds. A project in several programs takes the highest floor of each kind.",
-      "properties": {
-        "commitment_unresponsive_windows": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100
-        },
-        "lead_absent_seconds": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 31536000
-        }
-      },
-      "minProperties": 1,
-      "additionalProperties": false
     },
     "program_history_item": {
       "type": "object",

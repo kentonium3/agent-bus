@@ -139,9 +139,46 @@
           }
         },
         "else": {
-          "properties": {
-            "data": {
-              "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+          "if": {
+            "properties": {
+              "code": {
+                "const": "approval_stale"
+              }
+            },
+            "required": [
+              "code"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "command": {
+                        "type": "string",
+                        "maxLength": 10000,
+                        "description": "The whole plan command when next_step.command cannot hold it. The CLI adds it; the server never sends it."
+                      }
+                    },
+                    "required": [
+                      "command"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "data": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+              }
             }
           }
         }

@@ -20,7 +20,7 @@ import (
 func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 	t.Run("a_lost_join_reply_does_not_duplicate_membership", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		var once sync.Once
 		f.intercept = func(w http.ResponseWriter, r *http.Request, record attachRequest) bool {
 			drop := false
@@ -44,7 +44,7 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 	})
 	t.Run("b_attach_resumes_pending_enrollment_without_unpinned_join", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		shown := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		before := requestCount(f)
@@ -60,7 +60,7 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 	})
 	t.Run("c_enrollment_adopts_attach_menu_without_competing_join", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		p := f.start()
 		menu := p.joinRead(1)
 		if menu.data.Intent.State != "available" {
@@ -74,7 +74,7 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 	})
 	t.Run("d_overlapping_attach_and_enrollment_share_one_join", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		type arrival struct {
 			answer        bool
 			release, done chan struct{}
@@ -187,7 +187,7 @@ func TestEnrollAdvanceOneJoinPerConversation(t *testing.T) {
 
 	t.Run("e_lost_acknowledgement_recovers_same_session_without_join", func(t *testing.T) {
 		f := newAttachAcceptance(t)
-		f.publishRole(1, 4, false)
+		f.publishRole(1, false)
 		shown := runEnrollAdvance(t, f, attachConversation)
 		requireEnrollBoundary(t, shown, "acknowledgement")
 		var session string

@@ -2,8 +2,11 @@ package wake
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,7 +27,7 @@ import (
 type surface struct{ kind, name, text string }
 
 // The kinds of surface scanned. The planted cases must find one of each.
-var surfaceKinds = []string{"skill", "default help", "everyday help", "session help", "hosted attach"}
+var surfaceKinds = []string{"skill", "default help", "everyday help", "session help", "hosted attach", "mcp tool"}
 
 const skillRoot = "../install/skills"
 
@@ -67,8 +70,8 @@ func cliHelp(t *testing.T, args ...string) string {
 }
 
 // everydaySurfaces returns every skill file, the default help, the help of
-// every everyday command and of every other command a session can call, and
-// the texts of hosted attach. A command's help prints its description and its
+// every everyday command and of every other command a session can call, the
+// texts of hosted attach, and every advertised MCP tool with its schemas. A command's help prints its description and its
 // options.
 func everydaySurfaces(t *testing.T) []surface {
 	t.Helper()
@@ -111,16 +114,54 @@ func everydaySurfaces(t *testing.T) []surface {
 	if commands == 0 {
 		t.Fatal("the registry has no everyday command")
 	}
-	// WP05 ADDS THE MCP SURFACE HERE: the advertised tool list and every
-	// schema it bundles (advertisedTools and toolSchemaDefinitions in
-	// tools.go). It is left out until then because those schemas still carry
-	// the program floors, which WP05 removes.
+	// The MCP surface is what tools/list sends: each tool's name and
+	// description and the two schemas it advertises, with every definition
+	// they bundle. Schemas no tool bundles are not agent-facing.
+	if len(advertisedTools) == 0 {
+		t.Fatal("no MCP tool is advertised")
+	}
+	for _, tool := range advertisedTools {
+		surfaces = append(surfaces, toolSurface(t, tool))
+	}
 	for _, s := range surfaces {
 		if strings.TrimSpace(s.text) == "" {
 			t.Fatalf("%s is empty", s.name)
 		}
 	}
 	return surfaces
+}
+
+// toolSurface is the text an MCP client gets for one tool: its name and
+// description, and every member name and string value of the two schemas it
+// advertises, decoded as the client decodes them and one to a line. Every
+// real tool and every planted one goes through it.
+func toolSurface(t *testing.T, tool toolDescriptor) surface {
+	t.Helper()
+	text := []string{tool.Name, tool.Operation, tool.Description}
+	var collect func(value any)
+	collect = func(value any) {
+		switch v := value.(type) {
+		case string:
+			text = append(text, v)
+		case []any:
+			for _, item := range v {
+				collect(item)
+			}
+		case map[string]any:
+			for _, key := range slices.Sorted(maps.Keys(v)) {
+				text = append(text, key)
+				collect(v[key])
+			}
+		}
+	}
+	for _, schema := range []json.RawMessage{tool.InputSchema, tool.OutputSchema} {
+		var decoded any
+		if err := json.Unmarshal(schema, &decoded); err != nil {
+			t.Fatalf("MCP tool %s: %v", tool.Name, err)
+		}
+		collect(decoded)
+	}
+	return surface{"mcp tool", "MCP tool " + tool.Name, strings.Join(text, "\n")}
 }
 
 // names reports whether text holds name as whole words in order. Words are
@@ -219,6 +260,71 @@ func TestEverydaySurfaceTestCatchesPlantedNames(t *testing.T) {
 			}
 			if !slices.Equal(got, want) {
 				t.Errorf("planting %q in %s reported %q, want %q", tc.planted, planted[at].name, got, want)
+			}
+		}
+	}
+	// The hosted attach usage text is one surface on its own, and the kind
+	// above plants only in the first hosted attach text, the instruction. A
+	// setting name planted in the usage text must fail too.
+	usage := slices.IndexFunc(surfaces, func(s surface) bool { return s.name == "hosted attach usage" })
+	if usage < 0 || surfaces[usage].text != cli.HostedAttachUsage {
+		t.Fatal("the hosted attach usage text is not scanned")
+	}
+	planted := slices.Clone(surfaces)
+	planted[usage].text += " [--retirement-seconds N]"
+	if got, want := surfaceViolations(forbidden, planted), []string{"hosted attach usage names retirement_seconds"}; !slices.Equal(got, want) {
+		t.Errorf("a setting planted in the hosted attach usage reported %q, want %q", got, want)
+	}
+	// A name inside what an MCP tool advertises fails as well. Each planted
+	// descriptor goes through the collector the real tools use, so the cases
+	// fail if that collector stops reading a description or either schema.
+	// The client decodes the schemas, so a command written with a tab between
+	// its words, which JSON carries as an escape, is two words to it.
+	for _, tool := range advertisedTools {
+		if base := surfaceViolations(forbidden, []surface{toolSurface(t, tool)}); len(base) != 0 {
+			t.Fatalf("MCP tool %s already reports %q", tool.Name, base)
+		}
+		var input, output map[string]any
+		if err := errors.Join(json.Unmarshal(tool.InputSchema, &input), json.Unmarshal(tool.OutputSchema, &output)); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(toolSurface(t, tool).text, "\nResult envelope, version 1\n") {
+			t.Errorf("MCP tool %s: the output schema does not bundle the envelope", tool.Name)
+		}
+		encode := func(schema map[string]any, plant func(map[string]any)) json.RawMessage {
+			changed := maps.Clone(schema)
+			plant(changed)
+			raw, err := json.Marshal(changed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return raw
+		}
+		for _, tc := range []struct {
+			name, caught string
+			plant        func(*toolDescriptor)
+		}{
+			{"description", "controller migrate", func(d *toolDescriptor) { d.Description += " Then run controller migrate." }},
+			{"input schema property", "lead_absent_seconds", func(d *toolDescriptor) {
+				d.InputSchema = encode(input, func(s map[string]any) {
+					s["properties"] = map[string]any{"lead_absent_seconds": map[string]any{"type": "integer"}}
+				})
+			}},
+			{"input schema text with a tab", "controller migrate", func(d *toolDescriptor) {
+				d.InputSchema = encode(input, func(s map[string]any) { s["description"] = "Use controller\tmigrate." })
+			}},
+			{"output schema member", "program_floors", func(d *toolDescriptor) {
+				d.OutputSchema = encode(output, func(s map[string]any) { s["floors"] = map[string]any{"$ref": "#/$defs/program_floors"} })
+			}},
+			{"output schema text with a tab", "identity issue", func(d *toolDescriptor) {
+				d.OutputSchema = encode(output, func(s map[string]any) { s["$comment"] = "See identity\tissue." })
+			}},
+		} {
+			planted := tool
+			tc.plant(&planted)
+			want := []string{"MCP tool " + tool.Name + " names " + tc.caught}
+			if got := surfaceViolations(forbidden, []surface{toolSurface(t, planted)}); !slices.Equal(got, want) {
+				t.Errorf("MCP tool %s: a name planted in the %s reported %q, want %q", tool.Name, tc.name, got, want)
 			}
 		}
 	}

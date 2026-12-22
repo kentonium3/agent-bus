@@ -69,7 +69,7 @@ func (s *Service) Role(tx *storage.Tx, project, role string) (core.RoleEntry, bo
 	}
 	for _, entry := range policy.Roles {
 		if entry.Role == role {
-			return s.withAdminValues(project, entry), true, nil
+			return s.withAdminValues(project, entry.entry()), true, nil
 		}
 	}
 	return core.RoleEntry{}, false, nil
@@ -82,10 +82,11 @@ func (s *Service) ProjectRoles(tx *storage.Tx, project string) ([]core.RoleEntry
 	if err != nil || !exists {
 		return []core.RoleEntry{}, err
 	}
+	roles := make([]core.RoleEntry, len(policy.Roles))
 	for i, role := range policy.Roles {
-		policy.Roles[i] = s.withAdminValues(project, role)
+		roles[i] = s.withAdminValues(project, role.entry())
 	}
-	return policy.Roles, nil
+	return roles, nil
 }
 
 func (s *Service) Roles(tx *storage.Tx) ([]core.ProjectRole, error) {
@@ -96,8 +97,8 @@ func (s *Service) Roles(tx *storage.Tx) ([]core.ProjectRole, error) {
 		if err != nil {
 			return err
 		}
-		for _, role := range policy.Roles {
-			role = s.withAdminValues(project, role)
+		for _, entry := range policy.Roles {
+			role := s.withAdminValues(project, entry.entry())
 			roles = append(roles, core.ProjectRole{Project: project, Role: role.Role, Limit: role.Limit, NeedsApproval: role.NeedsApproval})
 		}
 		return nil
