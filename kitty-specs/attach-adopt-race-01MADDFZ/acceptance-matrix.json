@@ -46,13 +46,13 @@
     },
     {
       "criterion_id": "FR-005",
-      "description": "Verify FR-005 is satisfied",
+      "description": "The wait ends at the join's expiry or an earlier saved deadline, and names the replay command",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "internal/wake TestAckWaitDeadlineSources, TestAckWaitAttachExpiryReport; internal/api TestAttachWaitRestartKeepsSavedDeadline, TestAttachWaitSavedDeadlineOnlyMovesEarlier, TestAttachWaitBelongsToTheJoinIntent",
+      "pass_fail": "pass",
+      "verified_by": "claude-opus-5-6",
+      "verified_at": "2026-12-22T12:14:16.280587+00:00",
+      "notes": "Run by the orchestrator at 41dc8fad, 2026-12-22: full suite 39 packages pass, vet clean for linux, windows and darwin. Vector gates run at 28c081ff (slice 4a 36, slice 4 85 passed); only api tests changed after that. macOS and Windows runs are pending in PR CI (NFR-005)."
     },
     {
       "criterion_id": "FR-006",
