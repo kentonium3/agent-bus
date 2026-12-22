@@ -3503,6 +3503,263 @@
         },
         {
           "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-ended-assign",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": null,
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.ended",
+              "/data/delivery/id": "d.ended"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.ended",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.ended",
+              "/data/effects/0/target": "m.ended",
+              "/data/effects/1/target": "d.ended"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.ended}/{worker.session}"
+            }
+          },
+          "note": "Setup: a second request for the worker, so a request assigned to it can end while it still holds the first."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/cancel",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-ended-cancel",
+            "body": {
+              "schema_version": 1,
+              "request": "m-example0000000000000000054",
+              "reason": "The work is no longer needed.",
+              "force": false
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.cancel.request:1",
+          "note": "Setup: the lead cancels the second request before the worker begins it, so its only obligation is closed.",
+          "subst": {
+            "/http/body/request": "m.ended"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.cancel.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.cancel",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "cancelled",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "withdrawn",
+                    "handover": "not_handed"
+                  }
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "withdrawn",
+                  "handover": "not_handed",
+                  "claim_epoch": 0,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "effects": [
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at"
+            ],
+            "vars": {
+              "/data/obligation/request": "m.ended",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.ended",
+              "/data/delivery/id": "d.ended",
+              "/data/delivery/message": "m.ended",
+              "/data/delivery/recipient": "worker.session",
+              "/data/effects/1/target": "d.ended"
+            },
+            "templates": {
+              "/data/effects/0/target": "{m.ended}/{worker.session}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-ended-assignee",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "request": "m-example0000000000000000054"
+              },
+              "awaited": {
+                "kind": "obligation",
+                "ref": "m-example0000000000000000054"
+              },
+              "reason": "Waiting for the named event.",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Risk (agent-bus#301 item 17): the assignee of an ended request is sent to the requested view, which cannot show it the request. The worker awaits the cancelled request it was assigned; the refusal names its assigned view.",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": "agent-bus work read --conversation example-conv-worker --view assigned"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          },
+          "subst": {
+            "/http/body/subject/request": "m.r",
+            "/http/body/awaited/ref": "m.ended",
+            "/http/body/deadline": "deadline.hour"
+          }
+        },
+        {
+          "http": {
             "actor": "worker",
             "method": "POST",
             "path": "/v1/work/defer",
@@ -4231,6 +4488,154 @@
               "/data/items/1/id": "wait.boundary",
               "/data/items/1/declared_at": "wait.boundary.at"
             }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/renew",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-stale-renew",
+            "body": {
+              "schema_version": 1,
+              "id": "wt-example0000000000000000001",
+              "project": "example-project",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.renew.request:1",
+          "note": "Risk (agent-bus#301 item 20): a stale acknowledgement blocks a renewal, or the renewal drops the D99 warning. The stale owner renews its own wait to the later deadline the cap refusal offered.",
+          "subst": {
+            "/http/body/id": "wait.stale",
+            "/http/body/deadline": "offered.external"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.renew",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "review:later"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 1,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/deadline": "offered.external",
+              "/data/wait/spell_start": "wait.owner.at",
+              "/data/wait/id": "wait.stale",
+              "/data/wait/declared_at": "wait.stale.at"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/clear",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-stale-clear",
+            "body": {
+              "schema_version": 1,
+              "id": "wt-example0000000000000000001",
+              "project": "example-project"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.clear.request:1",
+          "note": "Risk (agent-bus#301 item 20): a stale acknowledgement blocks a clear, or the clear drops the D99 warning. The stale owner clears the renewed wait.",
+          "subst": {
+            "/http/body/id": "wait.stale"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.wait.clear.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.clear",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "id": "wt-example0000000000000000001",
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "external",
+                    "ref": "review:later"
+                  },
+                  "reason": "Waiting for the named event.",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "renewals": 1,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "cleared",
+                  "end": {
+                    "at": "2000-01-01T00:00:00.000Z",
+                    "by": "reviewer"
+                  }
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "acknowledgement_stale",
+                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                }
+              ],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/subject/commitment": "cm.one",
+              "/data/wait/deadline": "offered.external",
+              "/data/wait/spell_start": "wait.owner.at",
+              "/data/wait/id": "wait.stale",
+              "/data/wait/declared_at": "wait.stale.at"
+            },
+            "ignore": [
+              "/data/wait/end/at"
+            ]
           }
         },
         {

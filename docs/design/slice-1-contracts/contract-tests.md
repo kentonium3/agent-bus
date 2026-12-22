@@ -715,7 +715,7 @@ File `vectors/waits.json`, surface `http`, setup `team`. The contract clock supp
 
 | Vector | Risk guarded | Results | Cites |
 |---|---|---|---|
-| `waits` | A declaration crosses project or holder boundaries, restarts a continuous hold, accepts a deadline past its cap, or stores an operator credential id. Replay must check current authority, and a stale acknowledgement must warn. Project and operator queues must return the exact open waits in order and respect the kind filter. | `ok`, `request_invalid`, `forbidden`, `not_found`, `state_conflict`, `retry_key_reused`, `busy` | FR-002, FR-003, FR-010, FR-011, NFR-003, C-003, D108 |
+| `waits` | A declaration crosses project or holder boundaries, restarts a continuous hold, accepts a deadline past its cap, or stores an operator credential id. Replay must check current authority, and a stale acknowledgement must warn. Project and operator queues must return the exact open waits in order and respect the kind filter. Coverage follow-up (2026-12-22, agent-bus#301 items 17 and 20): the assignee of an ended request is sent to the requested view, which cannot show it the request; a stale acknowledgement blocks a renewal or a clear of the caller's own wait, or either drops the warning. | `ok`, `request_invalid`, `forbidden`, `not_found`, `state_conflict`, `retry_key_reused`, `busy` | FR-002, FR-003, FR-010, FR-011, NFR-003, C-003, D108 |
 
 File `vectors/wait-end.json`, surface `http`, setup `team`.
 
