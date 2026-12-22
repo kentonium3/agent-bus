@@ -1,6 +1,9 @@
 attach-ack-out-of-band
+attach-answer-not-consumed
+attach-answer-stale
 attach-channel-unconfirmed
 attach-duplicate-refused
+attach-handshake-timeout
 attach-last-notified
 attach-muted-replacement
 attach-readiness-timing

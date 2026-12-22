@@ -526,7 +526,8 @@ func TestReplyToBus(t *testing.T) {
 			{"changed answer", contract.CodeRetryKeyReused, false},
 		}},
 		{name: "failed output", id: decision, register: true, want: contract.CodeReplyTargetInvalid},
-		{name: "project event", id: deliveryID, command: "agent-bus message reply", want: contract.CodeReplyTargetInvalid},
+		{name: "project event", id: deliveryID, want: contract.CodeReplyTargetInvalid,
+			command: "agent-bus message reply --conversation " + conversation + " --reply-to '<message>' --body-file -"},
 		{name: "unregistered", id: decision, want: contract.CodeReplyTargetInvalid},
 		{name: "rebound", id: decision, register: true, written: true, rebind: true, want: contract.CodeReplyTargetInvalid},
 		{name: "expired binding", id: decision, register: true, written: true, expired: true, want: contract.CodeNotMember},
@@ -594,6 +595,10 @@ func TestReplyToBus(t *testing.T) {
 					must(t, err)
 					if bytes.Contains(raw, []byte(wantKey)) {
 						t.Fatal("the reply result exposed the retry key")
+					}
+					// Risk: a refusal that echoes the caller's id sends caller text to a shell.
+					if tc.want == contract.CodeReplyTargetInvalid && bytes.Contains(raw, []byte(tc.id)) {
+						t.Fatal("the refusal repeated the id that was passed in")
 					}
 				}
 

@@ -7,6 +7,8 @@ Keep the hat configuration selected by the launch environment. Never change or e
 
 Replace placeholders with values from the current operation. Supply the intended message body on standard input when `--body-file` is `-`.
 
+A quoted placeholder such as `'<name>'` in a returned command is a value for you to choose: replace it with one quoted argument.
+
 | Placeholder | Value |
 | --- | --- |
 | `<C>` | Conversation reference from the launch command or attach channel |
@@ -86,7 +88,7 @@ agent-bus work read --conversation <C> --view requested
 agent-bus work begin --conversation <C> --delivery <DEL>
 ```
 
-Discuss the work with a `question`, `progress` or `blocker`. Address a role with `role:<R>` or use a session ID. Send progress on work assigned to you with `--relates-to <REQ>`, the request message ID, and no `--to`: the bus delivers it to the requester, and only this related progress restarts the assignment's inactivity timer. Use `message reply` for a correlated reply to a discussion message. To defer work, discuss the delay or arrange cancellation with the requester.
+Discuss the work with a `question`, `progress` or `blocker`. Address a role with `role:<R>` or use a session ID. Send progress on work assigned to you with `--relates-to <REQ>`, the request message ID, and no `--to`: the bus delivers it to the requester, and only this related progress restarts the assignment's inactivity timer. Use `message reply` for a correlated reply to a discussion message, never to answer a work request: `message reply` naming a request is refused by design with `reply_target_invalid` and the next step `agent-bus work finish`, so that a discussion reply can never close work by accident. To defer work, discuss the delay or arrange cancellation with the requester.
 
 ```sh
 agent-bus message send --conversation <C> --kind question --to role:<R> --subject <T> --body-file -
@@ -95,7 +97,7 @@ agent-bus message send --conversation <C> --kind blocker --to <S-ID> --subject <
 agent-bus message reply --conversation <C> --reply-to <M> --body-file -
 ```
 
-Only `work finish` completes work. Use the request message ID and report the outcome in the body. Discussion, reads, wake events and delivery acknowledgements leave work open. Use `work cancel` to withdraw an unstarted request you are authorized to cancel.
+Only `work finish` completes work, and it is also how you answer a work request: it publishes the reply threaded to the request. Use the request message ID and report the outcome in the body. Discussion, reads, wake events and delivery acknowledgements leave work open. Use `work cancel` to withdraw an unstarted request you are authorized to cancel.
 
 ```sh
 agent-bus work finish --conversation <C> --request <REQ> --outcome <O> --body-file -
@@ -170,7 +172,7 @@ agent-bus message read --conversation <C> --after <SEQ> --limit <N> --wait <S>
 agent-bus message ack --conversation <C> --delivery <DEL> --json
 ```
 
-Reply using the original message ID. The reply goes to its author. For program history, you may reply even if the message was addressed to others, provided you both remain eligible and you have the reply grant.
+For a discussion message, reply using the original message ID. The reply goes to its author. For program history, you may reply even if the message was addressed to others, provided you both remain eligible and you have the reply grant.
 
 ```sh
 agent-bus message reply --conversation <C> --reply-to <M> --body-file <F> --json
@@ -223,7 +225,7 @@ If a recipient permanently loses program access, their pending delivery remains 
 - `recipient_unknown`. Check the session ID or qualified role and use an eligible address.
 - `role_vacant`. Choose another address or wait for an eligible holder.
 - `request_invalid` with `qualified_role_required`. Use `<project>:lead` or `<project>:worker`.
-- `request_invalid` with `program_address`. Move the program ID into `--program`. Omit `--to` for a program-wide send.
+- `request_invalid` with `program_address`. Run the returned command. If there is none, don't send this message to the program.
 - `request_invalid` with `format`. Use session IDs or qualified roles, with at most 32 addresses. Use session IDs for projects named `role` or `program`.
 - `request_invalid` with `self_address`. Remove your own session ID.
 - `reply_target_invalid`. Use an accessible message from another eligible author. If your program acknowledgement went stale, inspect and acknowledge the program scope before retrying. This refusal can omit the inspection command.
@@ -241,7 +243,7 @@ agent-bus message delivery --conversation <C> --message <M> --json
 
 After a timeout, `outcome_unknown` or `interrupted`, never submit a fresh message to replace an uncertain one. Inspect delivery when you know the message ID.
 
-If attempt recovery returns `membership_changed`, preserve the attempt and stop for operator reconciliation. Do not run the offered `--discard`.
+If attempt recovery returns `membership_changed`, there is no command to run and `data.actor` is `operator`: stop and give the operator the attempt ID.
 
 If the CLI returns a replay command, use it to reuse the original intent and key. If you supplied a retry-key file on the original write, rerun the same command with that file and identical intent, including the body and addresses, only within the original session and, for a program write, the original program. You may reorder program `--to` entries and must keep every repeat (agent-bus#176). If you cannot establish the outcome or recover the attempt, stop and ask the operator.
 

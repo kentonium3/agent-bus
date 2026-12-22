@@ -100,7 +100,7 @@ func checkSendAddresses(obj *contract.Object) *contract.Refusal {
 	for i, entry := range raw.([]any) {
 		address := entry.(string)
 		project, role, qualified := strings.Cut(address, ":")
-		reason, command := "", ""
+		reason := ""
 		if program {
 			switch {
 			case project == "role":
@@ -112,7 +112,6 @@ func checkSendAddresses(obj *contract.Object) *contract.Refusal {
 			switch {
 			case project == "program":
 				reason = "program_address"
-				command = "agent-bus message send --program " + role
 			case !addressShape.Pattern.MatchString(address):
 				reason = "format"
 			case seen[address]:
@@ -121,7 +120,7 @@ func checkSendAddresses(obj *contract.Object) *contract.Refusal {
 			seen[address] = true
 		}
 		if reason != "" {
-			return contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": fmt.Sprintf("/to/%d", i), "reason": reason}).WithCommand(command)
+			return contract.Refuse(contract.CodeRequestInvalid).WithData(data{"pointer": fmt.Sprintf("/to/%d", i), "reason": reason})
 		}
 	}
 	return nil
@@ -173,7 +172,7 @@ func readPolicy(json.RawMessage, op.Principal) op.Policy {
 
 func (s *Service) messageOps() []op.Op {
 	return []op.Op{
-		{Name: "message.send", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "send", OK: 201, Shape: sendShape, Handle: s.send, Warnings: sendWarnings, Scope: s.sendRetryScope, Replay: s.replayDiscussion},
+		{Name: "message.send", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "send", OK: 201, Shape: sendShape, Handle: s.send, Explain: s.explainSend, Warnings: sendWarnings, Scope: s.sendRetryScope, Replay: s.replayDiscussion},
 		{Name: "message.reply", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, Grant: "respond", OK: 201, Shape: replyShape, Handle: s.reply, Scope: s.replyRetryScope, Replay: s.replayDiscussion},
 		{Name: "message.read", Method: "GET", Bearers: op.Session, Owner: "messaging", Policy: readPolicy, OK: 200, Shape: readShape, Handle: s.read, Wait: readWait},
 		{Name: "message.ack", Method: "POST", Bearers: op.Session, Owner: "messaging", Policy: writePolicy, OK: 200, Shape: ackShape, Handle: s.ack, Replay: s.replayAck},
@@ -368,7 +367,13 @@ func (s *Service) send(c *op.Call) (contract.Result, error) {
 		kind = "blocker"
 	}
 	if !slices.Contains(validKinds, kind) {
-		return contract.Result{}, sendKindRefusal(kind, validKinds)
+		assignee := ""
+		if kind == "request" && request.Program == "" && len(request.To) == 1 {
+			assignee = s.visibleAssignee(c.Tx, caller, request.To[0])
+		}
+		return contract.Result{}, contract.Refuse(contract.CodeRequestInvalid).WithData(data{
+			"pointer": "/kind", "reason": "kind_not_allowed", "valid_kinds": validKinds,
+		}).WithCommand(wrongKindCommand(kind, caller.ConversationRef, assignee))
 	}
 	if request.Program != "" && request.To == nil {
 		recipients, err = s.programSnapshot(c, program)
@@ -403,17 +408,63 @@ func (s *Service) send(c *op.Call) (contract.Result, error) {
 	return result, err
 }
 
-func sendKindRefusal(kind string, validKinds []string) error {
-	command := ""
+// wrongKindCommand is the command for a kind that message send never carries.
+func wrongKindCommand(kind, conversation, assignee string) string {
 	switch kind {
 	case "request":
-		command = "agent-bus work assign"
+		return contract.AssignWorkCommand(conversation, assignee)
 	case "reply", "response":
-		command = "agent-bus message reply"
+		return contract.ReplyCommand(conversation)
 	}
-	return contract.Refuse(contract.CodeRequestInvalid).WithData(data{
-		"pointer": "/kind", "reason": "kind_not_allowed", "valid_kinds": validKinds,
-	}).WithCommand(command)
+	return ""
+}
+
+// visibleAssignee returns address when it is a session that work assign would
+// accept from this caller, and "" otherwise, so that an unknown session looks
+// the same as a hidden one. A failed read also gives "": the lookup only
+// improves a hint, and an error here would tell a hidden session whose record
+// can't be read from an unknown one.
+func (s *Service) visibleAssignee(tx *storage.Tx, caller core.SessionView, address string) string {
+	if address == caller.ID || !sessionIDShape.Pattern.MatchString(address) {
+		return ""
+	}
+	assignee, found, err := s.deps.Members.Session(tx, address)
+	if err != nil || !found || assignee.Project != caller.Project || !liveSession(assignee) {
+		return ""
+	}
+	return address
+}
+
+// explainSend names the command for a project send that addressed a program
+// (D111). The decoder raises that refusal before the caller is known. It only
+// reads. With relates_to there is no command: a program send would show the
+// related message to the whole program.
+func (s *Service) explainSend(c *op.Call, refusal *contract.Refusal) error {
+	refused, _ := refusal.Data.(data)
+	pointer, _ := refused["pointer"].(string)
+	if refused["reason"] != "program_address" || !strings.HasPrefix(pointer, "/to/") {
+		return nil
+	}
+	var request sendRequest
+	if err := json.Unmarshal(c.Body, &request); err != nil || request.RelatesTo != nil {
+		return err
+	}
+	caller, err := s.caller(c)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(append([]string{"progress", "blocked"}, programSendKinds...), request.Kind) {
+		refusal.Command = wrongKindCommand(request.Kind, caller.ConversationRef, "")
+		return nil
+	}
+	// The refused entry is the first program address; an earlier fault would have been refused instead.
+	for _, address := range request.To {
+		if program, found := strings.CutPrefix(address, "program:"); found {
+			refusal.Command = contract.ProgramSendCommand(caller.ConversationRef, program, request.Kind)
+			break
+		}
+	}
+	return nil
 }
 
 func (s *Service) resolveProgramRecipients(c *op.Call, p ProgramPolicy, address, pointer string) ([]string, error) {
@@ -550,7 +601,11 @@ func (s *Service) reply(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, invalid
 		}
 		if target.Kind == "request" {
-			return contract.Result{}, invalid.WithCommand("agent-bus work finish")
+			caller, err := s.caller(c)
+			if err != nil {
+				return contract.Result{}, err
+			}
+			return contract.Result{}, invalid.WithCommand(contract.FinishWorkCommand(caller.ConversationRef, target.ID))
 		}
 		if target.Sender.Session == "" {
 			return contract.Result{}, invalid

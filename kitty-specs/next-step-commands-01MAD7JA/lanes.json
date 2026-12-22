@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "mission_slug": "next-step-commands-01MAD7JA",
+  "mission_id": "01MAD7JA1F02FPYBFAFZ82YR46",
+  "mission_branch": "kitty/mission-next-step-commands-01MAD7JA",
+  "target_branch": "feat/next-step-commands",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/contract-standard.md",
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/schemas/common.schema.json",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/slice-1-contracts/vectors/cli.json",
+        "docs/design/slice-1-contracts/vectors/governance-republish.json",
+        "docs/design/slice-1-contracts/vectors/messaging.json",
+        "docs/design/slice-1-contracts/vectors/program-messaging.json",
+        "docs/design/slice-1-contracts/vectors/session.json",
+        "docs/design/slice-4a-contracts/surfaces.md",
+        "docs/design/slice-4a-contracts/vectors/wake-notify.json",
+        "docs/design/state-machines.md",
+        "internal/contracttest/gates/frozen_fields_test.go",
+        "internal/contracttest/gates/testdata/freeze-rows.txt"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/cli/commands.go",
+        "internal/cli/returnedcommand_test.go",
+        "internal/contract/nextcommands.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering",
+        "legacy-cleanup",
+        "workspace"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-e",
+      "wp_ids": [
+        "WP05"
+      ],
+      "write_scope": [
+        "internal/cli/enroll_recover.go",
+        "internal/cli/enroll_recover_test.go",
+        "internal/cli/recovery.go",
+        "internal/cli/recovery_test.go",
+        "internal/cli/render.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "artifact-rendering"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/api/explain_refusal_test.go",
+        "internal/api/notice_episodes_test.go",
+        "internal/api/op/op.go",
+        "internal/api/pipeline.go",
+        "internal/membership/remove.go",
+        "internal/membership/remove_test.go",
+        "internal/messaging/ack.go",
+        "internal/messaging/ack_test.go",
+        "internal/messaging/instruction.go",
+        "internal/messaging/instruction_test.go",
+        "internal/messaging/messages.go",
+        "internal/messaging/messages_test.go",
+        "internal/messaging/program_access_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/wake/notify.go",
+        "internal/wake/policy_wait_test.go",
+        "internal/wake/poller_test.go",
+        "internal/wake/testdata/tool-schema-bundles.json",
+        "internal/wake/tools.go",
+        "internal/wake/tools_test.go"
+      ],
+      "predicted_surfaces": [
+        "api"
+      ],
+      "depends_on_lanes": [
+        "lane-a",
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-f",
+      "wp_ids": [
+        "WP06"
+      ],
+      "write_scope": [
+        "docs/collaboration.md",
+        "internal/install/skills/agent-bus/shared.md"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-b",
+        "lane-c",
+        "lane-d",
+        "lane-e"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2026-12-21T21:38:01.488140+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "921e81dd3aaa5ce3a839d062ae4c3178cf0e658c"
+}

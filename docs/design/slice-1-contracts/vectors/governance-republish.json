@@ -384,7 +384,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           }
         },
@@ -1688,7 +1688,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           }
         },
@@ -2039,7 +2039,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           }
         },
@@ -2330,8 +2330,8 @@
               "/data/items/1/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
-              "/data/items/1/message/body": "The instructions for project changed (digest {publish.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {publish.a.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows.",
+              "/data/items/1/message/body": "The instructions for project changed (digest {publish.b.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           }
         }
@@ -3690,7 +3690,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {worker.digest.c}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {worker.digest.c}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "note": "Exactly one notice: the timer-only publications owed none, and the instruction change owes one."
@@ -11565,7 +11565,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "note": "B differs from the acknowledged digest and delivers one notice."
@@ -11764,7 +11764,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "note": "A matches the acknowledged digest and adds no notice."
@@ -12115,8 +12115,8 @@
               "/data/items/1/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
-              "/data/items/1/message/body": "The instructions for project changed (digest {episode.c.worker}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {episode.b.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows.",
+              "/data/items/1/message/body": "The instructions for project changed (digest {episode.c.worker}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "note": "C adds one notice to the original B delivery."
@@ -12584,7 +12584,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {exception.active.digest}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {exception.active.digest}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "note": "After acknowledging, record the notice from installing the exception as the inbox baseline."
@@ -12926,7 +12926,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {exception.expired.digest}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {exception.expired.digest}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "subst": {
@@ -13147,7 +13147,7 @@
               "/data/items/0/message/created_at"
             ],
             "templates": {
-              "/data/items/0/message/body": "The instructions for project changed (digest {exception.expired.digest}). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\"."
+              "/data/items/0/message/body": "The instructions for project changed (digest {exception.expired.digest}). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows."
             }
           },
           "subst": {
@@ -13403,7 +13403,7 @@
                         "s-example0000000000000000023"
                       ],
                       "subject": "Instructions changed",
-                      "body": "The instructions for project changed (digest b0f9de4c51743a4fe56cdccaa5c0ee03399b3b306dfb8ff5ced4be278cceb237). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
+                      "body": "The instructions for project changed (digest b0f9de4c51743a4fe56cdccaa5c0ee03399b3b306dfb8ff5ced4be278cceb237). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows.",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,
@@ -13586,7 +13586,7 @@
                         "s-example0000000000000000023"
                       ],
                       "subject": "Instructions changed",
-                      "body": "The instructions for project changed (digest b0f9de4c51743a4fe56cdccaa5c0ee03399b3b306dfb8ff5ced4be278cceb237). Run \"agent-bus governance inspect\" to read them, then acknowledge with \"agent-bus governance acknowledge\".",
+                      "body": "The instructions for project changed (digest b0f9de4c51743a4fe56cdccaa5c0ee03399b3b306dfb8ff5ced4be278cceb237). Run \"agent-bus governance inspect --conversation example-conv-worker\" to read them, then acknowledge the digest that inspect shows.",
                       "reply_to": null,
                       "outcome": null,
                       "work_ref": null,

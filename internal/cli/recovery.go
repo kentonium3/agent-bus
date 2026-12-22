@@ -24,6 +24,24 @@ func (c *Client) replay(
 	rotating sessionEntry,
 	attach ...bool,
 ) (Reply, error) {
+	return c.replayThen(ctx, ref, expected, discard, stderr, rotating, nil, attach...)
+}
+
+// errAttemptGone is replayThen's report, to a caller that passed a step, that
+// the attempt was gone when it was read under its lock. Nothing else returns it.
+var errAttemptGone = errors.New("attempt is gone")
+
+// then runs on the replay's final reply, before the attempt lock is released.
+func (c *Client) replayThen(
+	ctx context.Context,
+	ref string,
+	expected command,
+	discard bool,
+	stderr io.Writer,
+	rotating sessionEntry,
+	then func(Reply) error,
+	attach ...bool,
+) (Reply, error) {
 	if !attemptRef.Pattern.MatchString(ref) {
 		return Reply{}, usage(expected)
 	}
@@ -60,6 +78,9 @@ func (c *Client) replay(
 		if err == nil && (a.Operation != "session.join" || !sameString(a.Scope.Conversation, &rotating.ConversationRef)) {
 			return Reply{}, contract.Refuse(contract.CodeRecordCorrupt)
 		}
+	}
+	if then != nil && errors.Is(err, os.ErrNotExist) {
+		return Reply{}, errAttemptGone
 	}
 	if errors.Is(err, os.ErrNotExist) || err == nil && expected.operation != "" && a.Operation != expected.operation {
 		return Reply{}, usage(expected)
@@ -101,11 +122,11 @@ func (c *Client) replay(
 		return Reply{}, contract.Refuse(contract.CodeInsecureEndpoint)
 	}
 	if !run.matchesMembership() {
-		reply := localReply(
-			a.Operation,
-			contract.Refuse(contract.CodeNotMember).WithData(map[string]string{"reason": "membership_changed"}),
-		)
-		return withAttempt(reply, cmd, a.Ref, true), c.record(&a, "pending_reconciliation")
+		// The operator reconciles this attempt, so the reply names it and offers no command (D111).
+		refusal := contract.Refuse(contract.CodeNotMember).WithData(map[string]string{"reason": "membership_changed", "actor": "operator"})
+		reply := localReply(a.Operation, refusal)
+		reply.Attempt, reply.Raw = jsonValue(a.Ref), contract.RefusalEnvelope(a.Operation, refusal, a.Ref)
+		return reply, c.record(&a, "pending_reconciliation")
 	}
 	if err != nil {
 		return Reply{}, err
@@ -156,7 +177,11 @@ func (c *Client) replay(
 			}
 		}
 	}
-	return run.finish(reply, sent, true)
+	reply, err = run.finish(reply, sent, true)
+	if err == nil && then != nil {
+		err = then(reply)
+	}
+	return reply, err
 }
 
 func (run *writeRun) verifyAttachIntent(ctx context.Context, reply Reply) Reply {

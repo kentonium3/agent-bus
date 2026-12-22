@@ -955,7 +955,7 @@ func TestAttendedRejoinsKeepOnePrompt(t *testing.T) {
 	if prompts != 1 {
 		t.Fatalf("%d rejoins emitted %d confirmation prompts, want 1", cycles, prompts)
 	}
-	runCandidate(t, first)
+	runCandidate(t, first, accepted)
 	f.await("observation.report", "wake_readiness", 1)
 	p.quiet(window)
 	p.input.Close()

@@ -128,7 +128,7 @@ func (c *Client) writeRecord(a *attemptRecord, state string) error {
 	if _, invalid := contract.Decode(raw, attemptShape); invalid != nil {
 		return invalid
 	}
-	if err := platform.WriteAtomic(c.local.attemptFile(a.Ref), raw, 0600); err != nil {
+	if err := platform.WriteAtomicStrict(c.local.attemptFile(a.Ref), raw, 0600); err != nil {
 		return unsafeLocation("attempts")
 	}
 	return nil

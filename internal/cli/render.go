@@ -185,6 +185,11 @@ func render(w io.Writer, operation string, reply Reply, err error, asJSON bool) 
 			fmt.Fprintln(&human, decoded.NextStep.Command)
 		}
 	}
+	var attempt string
+	if (decoded.NextStep == nil || decoded.NextStep.Command == "") && json.Unmarshal(decoded.Attempt, &attempt) == nil && attempt != "" {
+		// No command carries the attempt id, so print it for the operator (D111).
+		fmt.Fprintf(&human, "attempt: %s\n", attempt)
+	}
 	if reply.humanCommand != "" {
 		fmt.Fprintln(&human, reply.humanCommand)
 	}

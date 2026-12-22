@@ -1341,7 +1341,7 @@
                 "method": "GET",
                 "path": "/v1/wake/status"
               },
-              "times": 4,
+              "times": 7,
               "response": {
                 "status": 500,
                 "body": {
@@ -1595,7 +1595,7 @@
           "harness": {
             "action": "wait",
             "args": {
-              "seconds": 8
+              "seconds": 14
             }
           }
         },
@@ -3193,7 +3193,7 @@
             "args": {
               "notifications_exact": [
                 {
-                  "line": "agent-bus: new deliveries are pending; run agent-bus message read.",
+                  "line": "agent-bus: new deliveries are pending; run agent-bus message read --conversation example-conv-worker3",
                   "message": null,
                   "meta": {
                     "deliveries": "d-example0000000000000000001"
@@ -3203,6 +3203,7 @@
             }
           },
           "subst": {
+            "/harness/args/notifications_exact/0/line": "template:agent-bus: new deliveries are pending; run agent-bus message read --conversation {w3.conv}",
             "/harness/args/notifications_exact/0/meta/deliveries": "d.barrier-one.worker3"
           }
         },
@@ -4030,7 +4031,7 @@
             "args": {
               "notifications_exact": [
                 {
-                  "line": "agent-bus: new deliveries are pending; run agent-bus message read.",
+                  "line": "agent-bus: new deliveries are pending; run agent-bus message read --conversation example-conv-worker3",
                   "message": null,
                   "meta": {
                     "deliveries": "d-example0000000000000000001"
@@ -4040,6 +4041,7 @@
             }
           },
           "subst": {
+            "/harness/args/notifications_exact/0/line": "template:agent-bus: new deliveries are pending; run agent-bus message read --conversation {w3.conv}",
             "/harness/args/notifications_exact/0/meta/deliveries": "d.barrier-two.worker3"
           }
         }

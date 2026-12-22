@@ -14,7 +14,7 @@ An **obligation** is the open promise that a request will be answered. A **deliv
 |---|---|---|
 | 1 | The current lead assigns work. This publishes a `request` message and opens an obligation. Only the lead with the `assign` grant may assign, and it cannot assign to itself. | `agent-bus work assign` (`internal/messaging`) |
 | 2 | The write is committed. Every committed write wakes the held long polls to re-read; the worker's wake-channel poll returns because the request's delivery is now visible to it. There is no separate "wake hint" record. | `internal/api` |
-| 3 | The worker's wake channel sees a pending delivery and posts a channel notice into the conversation: "new deliveries are pending; run agent-bus message read." | `agent-bus attach` (`internal/wake`) |
+| 3 | The worker's wake channel sees a pending delivery and posts a channel notice into the conversation: "agent-bus: new deliveries are pending; run agent-bus message read --conversation `<C>`" | `agent-bus attach` (`internal/wake`) |
 | 4 | The worker reads the request, then claims it. The claim moves the delivery from pending to leased. | `agent-bus message read`, `agent-bus work begin` |
 | 5 | The worker sends progress related to the request. It goes to the requester, and progress from the assignee on leased work resets the inactivity clock. At 267fc8d9 this step was refused by a CLI encoding bug, since fixed; see [Replies and work](#replies-and-work). | `agent-bus message send --relates-to` |
 | (lead) | A delivery to the lead wakes the lead's own wake channel, if that delivery is pending. | `internal/wake` |
@@ -89,10 +89,10 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 
 ## Replies and work
 
-- **Only a guarded `work finish` replies to a work request.** `message reply` naming a request is refused by design with `reply_target_invalid` and a next step of `agent-bus work finish` (`internal/messaging`). Related: see [issue 191](../../../issues/191).
+- **Only a guarded `work finish` replies to a work request.** `message reply` naming a request is refused by design with `reply_target_invalid`. If the caller received the request, the next step is `agent-bus work finish --conversation <C> --request m-<id> --outcome '<outcome>' --body-file -`; otherwise there is none (`internal/messaging`). Related: see [issue 191](../../../issues/191).
 - **The finish guards.** The obligation is open; the caller holds the claim; the delivery is leased, or stalled with recovery evidence; and the outcome `cancelled` is allowed only if cancellation was requested. The finish publishes a `reply` carrying the outcome (`completed`, `failed` or `cancelled`) and marks the delivery acknowledged.
 - **`message reply` to anything else.** It answers an eligible non-request message. In project scope it refuses alerts, messages the caller did not receive, and messages with no session author. In program scope it refuses alerts, `instruction_changed`, the caller's own messages, and authors who are no longer admitted to the program; an author whose program acknowledgement has gone stale can still be answered (`internal/messaging`).
-- **No other path closes work.** Acknowledging a request with `message ack` is refused with a next step of `agent-bus work begin`. Reads, progress, questions, blockers, alerts and wake notices never close an obligation.
+- **No other path closes work.** Acknowledging a request with `message ack` is refused with a next step of `agent-bus work begin --conversation <C> --delivery d-<id>`. Reads, progress, questions, blockers, alerts and wake notices never close an obligation.
 - **Related discussion.** The server accepts a `question`, `progress` or `blocker` with `relates_to` set to a request in the same project, and routes it to the other party of that request (see [Addressing](#addressing)). The discussion never closes the obligation (`internal/messaging`).
 
 **Fixed after the pinned commit.** At 267fc8d9 the CLI's `message send --relates-to` was refused: the CLI sent a flat `relates_to.request` member, the server expects a nested `relates_to` object, and the strict decoder refused the request as `request_invalid` (`unknown_member`) ([issue 217](../../../issues/217)). This was fixed on `main` by [pull request 219](../../../issues/219) after 267fc8d9: the CLI now nests the member (`internal/cli/grammar.go`, request builder). The MCP `message_send` tool takes `relates_to` as a request's message ID too.
@@ -124,7 +124,7 @@ The store knows ten kinds (`internal/messaging`). Who may create each, and where
 **What wakes.** Every committed write calls the server's notifier, and so do the manager's deadline sweeps. That wakes every held long poll to re-read (`internal/api`, `internal/manager`). A poll returns only when there is matching data for its reader, its wait expires, or an error occurs; after an unrelated write it goes back to waiting. There is no wake-hint record.
 
 **What the channel shows.** The wake channel long-polls `message read` with a 30-second wait (`internal/wake`):
-- For project deliveries it pushes one generic notice: "agent-bus: new deliveries are pending; run agent-bus message read."
+- For project deliveries it pushes one generic notice: "agent-bus: new deliveries are pending; run agent-bus message read --conversation `<C>`", where `<C>` is the bound conversation reference. The hint line ends with the conversation reference. The bus adds no punctuation.
 - For program deliveries it pushes the message text, marked as data and not an instruction, with a `decision_id` that the `reply_to_bus` tool can answer.
 - If the session's acknowledgement is stale in any scope, the read carries `acknowledgement_stale`. The channel then reads `session status` and adds one line per stale scope to its first notification: "agent-bus: instructions for `<scope>` changed; inspect them with `<command>`, then acknowledge." The wake still goes ahead as normal.
 

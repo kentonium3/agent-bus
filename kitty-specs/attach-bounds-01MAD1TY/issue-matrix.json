@@ -1,0 +1,65 @@
+{
+  "rows": {
+    "#192": {
+      "evidence_ref": "Cited for context: the stale-answer rules this mission keeps unchanged.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "attach with a stale channel nonce exits 0 silently; readiness is not refreshed",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#231": {
+      "evidence_ref": "Cited for context: rejoin after a pause is out of scope in spec.md.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Rejoin after a pause: retired seats are a dead end, policy-only changes force re-acknowledgement, attach fails silently",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#233": {
+      "evidence_ref": "Cited for context: lid-close tolerance beyond these two fixes is out of scope in spec.md.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "Tolerate a laptop seat that sleeps with the lid closed: no prompt loop, no stalled claims, automatic resume",
+      "verdict": "not-applicable",
+      "wp": null
+    },
+    "#234": {
+      "evidence_ref": "Contract in WP01 (d204015d); behaviour in WP03 (56318fe5): stale, already-confirmed and not-consumed answers are reported. Tests and vectors passed at lane-c c5b7c12a.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "attach --channel-nonce cannot report a stale or unconsumed answer",
+      "verdict": "fixed",
+      "wp": "WP03"
+    },
+    "#241": {
+      "evidence_ref": "Contract in WP01 (d204015d); behaviour in WP02 (f17c3070): attach exits 60 s after taking the lock without a handshake. Tests and vector passed at lane-c c5b7c12a.",
+      "fr": null,
+      "nfr": null,
+      "repo": null,
+      "sc": null,
+      "scope": null,
+      "source_file": "spec.md",
+      "title": "attach waits forever for notifications/initialized; the D99 \"provider handshake bound\" is undefined",
+      "verdict": "fixed",
+      "wp": "WP02"
+    }
+  },
+  "schema_version": 1
+}

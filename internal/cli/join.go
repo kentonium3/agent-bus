@@ -414,7 +414,8 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 	err := run.client.local.mutateBearers(func(st *bearerStore) (bool, error) {
 		p := st.pending(run.attempt.Ref)
 		if p != nil && st.Base != nil && st.tuple() == run.store.tuple() && st.removeSessionIf(run.session) {
-			cleared, p.ReplacesSession, run.bearer, run.store.Base = true, nil, st.Base.Bearer, st.Base
+			// The inherited intent belonged to the cleared session; the base join supplies a new one.
+			cleared, p.Intent, p.ReplacesSession, run.bearer, run.store.Base = true, nil, nil, st.Base.Bearer, st.Base
 		}
 		return cleared, nil
 	})
@@ -443,8 +444,8 @@ func (run *writeRun) staleJoin(ctx context.Context, reply Reply) bool {
 			if run.stderr != nil && s.ID == old.Session && (s.State == "idle" || s.State == "working") {
 				fmt.Fprintf(
 					run.stderr,
-					"agent-bus: this conversation still has a live session %s; run agent-bus session leave with the same --conversation before joining another scope.\n",
-					old.Session,
+					"agent-bus: this conversation still has a live session %s; run agent-bus session leave --conversation %s before joining another scope.\n",
+					old.Session, old.ConversationRef,
 				)
 				break
 			}

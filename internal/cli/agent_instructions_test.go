@@ -60,16 +60,35 @@ func TestAgentInstructionCommandsParse(t *testing.T) {
 }
 
 // Risk guarded: the skill rule that stops the agent-bus#192 prompt loop
-// (answer only the newest confirmation prompt, then check wake status) must not
+// (answer only the newest confirmation prompt, then follow the command result) must not
 // be dropped silently; the command parse check above passes without it.
 func TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt(t *testing.T) {
 	doc, err := os.ReadFile("../install/skills/agent-bus/claude.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, phrase := range []string{"answer only the newest such prompt", "Skip older prompts", "check wake status", "answer the newest prompt once more", "stop and tell the operator"} {
+	for _, phrase := range []string{"answer only the newest such prompt", "Skip older prompts", "Exit 0 means the channel is confirmed", "On exit 2, run the next step it prints", "channel_answer_stale", "different, newer prompt", "report it to your lead", "operator if you have no lead", "channel_answer_not_consumed", "Never answer the same prompt again, except once when the command reports `busy`"} {
 		if !strings.Contains(string(doc), phrase) {
 			t.Errorf("claude.md lacks %q", phrase)
+		}
+	}
+}
+
+// Risk guarded: where the bus deliberately returns no command (D111), a skill
+// that does not say who acts, or that tells the agent to rebuild a program
+// send itself, leaves the agent stuck or publishes a related message to the
+// whole program.
+func TestAgentInstructionReturnedCommands(t *testing.T) {
+	doc, err := os.ReadFile("../install/skills/agent-bus/shared.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phrase := range []string{
+		"`data.actor` is `operator`", "give the operator the attempt ID", "replace it with one quoted argument",
+		"`request_invalid` with `program_address`. Run the returned command. If there is none, don't send this message to the program.",
+	} {
+		if !strings.Contains(string(doc), phrase) {
+			t.Errorf("shared.md lacks %q", phrase)
 		}
 	}
 }

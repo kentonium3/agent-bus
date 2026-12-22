@@ -34,12 +34,44 @@ func TestReplayMembershipBindingSendsNothing(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// Risk: the reply offers a command that deletes the only record of an uncertain write (D111).
 	exit, raw, stderr = wpMain(t, "", "session", "refresh", "--attempt", a.Ref)
-	if exit != 2 || requests != 1 || !bytes.Contains(raw, []byte("membership_changed")) ||
-		!bytes.Contains(raw, []byte("agent-bus session refresh --attempt "+a.Ref+" --discard")) {
-		t.Fatal("replay used a replacement membership")
+	var env struct {
+		Code     contract.Code
+		Attempt  string
+		Data     map[string]string
+		NextStep struct {
+			Text    string
+			Command *string
+		} `json:"next_step"`
+	}
+	if err := json.Unmarshal(raw, &env); err != nil {
+		t.Fatal(err)
+	}
+	if exit != 2 || requests != 1 || env.Code != contract.CodeNotMember || env.Attempt != a.Ref ||
+		env.NextStep.Command != nil || env.NextStep.Text != contract.NextStepText(contract.CodeNotMember) ||
+		len(env.Data) != 2 || env.Data["reason"] != "membership_changed" || env.Data["actor"] != "operator" ||
+		bytes.Contains(raw, []byte("--discard")) {
+		t.Fatalf("replay under a replacement membership returned %s", raw)
 	}
 	wpAssertRedacted(t, raw, stderr, a.Key, "example-session")
+	if kept := wpAttempt(t, f.local, raw); kept.State != "pending_reconciliation" || kept.Key != a.Key {
+		t.Fatal("refused replay did not keep the attempt pending")
+	}
+	// Risk: without a command, plain text gives the operator no attempt id to reconcile.
+	var text bytes.Buffer
+	exit = Main([]string{"session", "refresh", "--attempt", a.Ref}, strings.NewReader(""), &text, io.Discard)
+	if exit != 2 || requests != 1 || !strings.Contains(text.String(), "\nattempt: "+a.Ref+"\n") ||
+		strings.Contains(text.String(), "--discard") {
+		t.Fatalf("plain-text replay printed %q", text.String())
+	}
+	// A deliberate discard still ends the kept attempt.
+	if exit, _, _ := wpMain(t, "", "session", "refresh", "--attempt", a.Ref, "--discard"); exit != 0 || requests != 1 {
+		t.Fatal("deliberate discard failed")
+	}
+	if _, err := f.local.readAttempt(a.Ref); !os.IsNotExist(err) {
+		t.Fatal("deliberate discard kept the attempt")
+	}
 }
 
 func TestRotationRecoveryBeforeKeyedRetry(t *testing.T) {
