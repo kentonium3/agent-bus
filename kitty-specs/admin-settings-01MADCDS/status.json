@@ -122,12 +122,12 @@
       "shell_pid": 3005942,
       "shell_pid_created_at": "1797930992.53",
       "subtasks": {
-        "T011": "planned",
-        "T012": "planned",
-        "T013": "planned",
-        "T014": "planned",
-        "T015": "planned",
-        "T016": "planned"
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done"
       }
     },
     "WP04": {
@@ -137,7 +137,8 @@
       "last_event_id": "01MADERRFDJ28KDH3PY5FR914N",
       "last_transition_at": "2026-12-21T23:25:12.557147+00:00",
       "notes": [
-        "- 2026-12-21T23:41:45Z – unknown – From the WP01 review: Effective.Expiry fills all 14 timers. Derive the presented timers from the recorded sources, so that an optional member appears only when the file sets it (AD-1)."
+        "- 2026-12-21T23:41:45Z – unknown – From the WP01 review: Effective.Expiry fills all 14 timers. Derive the presented timers from the recorded sources, so that an optional member appears only when the file sets it (AD-1).",
+        "- 2026-12-22T09:32:44Z – lab-worker-g – Required hand-off from WP03 (648ba141): when the controller serves the settings file, set candidateServesSettingsFile to true in internal/contracttest/run/settings.go, and then delete the constant and its false branch. If it stays off, lead-absent, commitment-quiet, commitment-ladder, commitment-pause, commitment-restart, commitment-away, work-cancel-cooperative-finish and work-stalled-alert-lead-unpublished fail in setup. This edit is allowed outside owned_files. gov-timer-only-republish is expected red from here until WP05."
       ]
     },
     "WP05": {
