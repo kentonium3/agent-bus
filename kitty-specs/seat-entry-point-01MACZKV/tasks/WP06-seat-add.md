@@ -34,6 +34,7 @@ By lead ruling m-yoiwkxeln7liathg6ne8opn3ji (Kent's scope reset, 2026-12-22) and
 - **Vectors WP06 must turn green:** entry-repo-unknown, entry-foreign-directory and entry-seated-mismatch (slice 4), and cl-launch-seat-workspace (slice 1). Gate CI-faithfully.
 - **Review bar:** fix a finding only if normal operation reaches it, or if it loses data, kills a live provider, or overwrites a conversation or credential (m-ywlkz1akmpvh03a56882yv79wt). Everything else is a one-line known limit.
 - The original requirement_refs listed FR-013 too; it moved to spec.md's "Deferred to later slices".
+- **Grant (lead ruling m-fcgvgnb88rfkay1mje9o59vgmo, 2026-12-22):** WP06 parks entry-live-adoption (docs/design/slice-4-contracts/vectors/seat-entry.json): `ci: false` with the reason "adoption deferred to slice 2 (scope reset 12-22, FR-013)", plus the matching update to TestMoves' exact active/parked list (internal/contracttest/gates), in the same commit. This is an approved expectation change, not a test weakening.
 
 # Work Package Prompt: WP06 – Retry-safe seat add, operator rendering and launch print
 
