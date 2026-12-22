@@ -59,7 +59,7 @@
     },
     "WP02": {
       "actor": "codex",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 2,
@@ -76,7 +76,8 @@
         "Round 2 ready: 09e69701",
         "Codex gpt-6.2-astra (high) review r2: REJECT on 2 items. Lead (m-2auyzompq0nmeoot4ydb5yp5ff): narrow pass on those two, then a confirmation of those two only.",
         "- 2026-12-22T01:57:11Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=2023963 – Narrow pass (b5c96bdb): commitment-away counts commitment_abandoned in messaging/messages (shown to fail on a scratch abandoned case); work-assignee-gone accepts either alert order with per-episode store checks. Out-of-map: run/registry_test.go pending snapshot (work-assignee-gone store-pending).",
-        "Narrow pass ready: b5c96bdb"
+        "Narrow pass ready: b5c96bdb",
+        "Approved at b5c96bdb. Reviews: r1 REJECT (5 blockers, 3 should-fix), r2 REJECT (2 left), narrow pass with confirmation APPROVE, all by Codex gpt-6.2-astra at high effort, 2026-12-21. Implementer Claude Fable 5.2. Note for WP06: work-assignee-gone inbox reads ignore both alert items, so a wrong request id in a published alert would pass; assert it where the note is published."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
