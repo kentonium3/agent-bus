@@ -1,20 +1,20 @@
 {
-  "event_count": 86,
-  "last_event_id": "01MAESWXP8C2J3P76PE6VF4RTR",
-  "materialized_at": "2026-12-22T11:58:57.736720+00:00",
+  "event_count": 87,
+  "last_event_id": "01MAET0Z4RZJG0V20PBPKM469S",
+  "materialized_at": "2026-12-22T12:01:10.296597+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 4,
+    "approved": 5,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 2,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 6
   },
   "work_packages": {
@@ -217,9 +217,9 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01MAESWXP8C2J3P76PE6VF4RTR",
-      "last_transition_at": "2026-12-22T11:58:57.736720+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAET0Z4RZJG0V20PBPKM469S",
+      "last_transition_at": "2026-12-22T12:01:10.296597+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T10:24:34Z – lab-worker-g – From WP04's hand-over (157dd7e2): three defaults at the point of use remain in membership and belong here: sessions.go:178 (90 s and 7 days when the project has no policy), hosted_renew.go:57 (90 and 30), and intents.go:131 (1800 for a join intent with no scope; no package owned this file, so it is added to this one). Read them from the settings; the defaults for no project come from Effective(\"\").",
@@ -230,10 +230,10 @@
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP06-lease-guard-and-replays/review-cycle-1.md",
-        "reference": "review-cycle://admin-settings-01MADCDS/WP06-lease-guard-and-replays/review-cycle-1.md",
+        "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP06-lease-guard-and-replays/review-cycle-2.md",
+        "reference": "review-cycle://admin-settings-01MADCDS/WP06-lease-guard-and-replays/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
-        "verdict": "changes_requested"
+        "verdict": "approved"
       },
       "role": "reviewer",
       "shell_pid": 2711966,
