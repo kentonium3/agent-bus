@@ -698,14 +698,16 @@ func (s *Service) publishDiscussion(c *op.Call, operation string, m core.NewMess
 // sessionAwayChecked builds the alert event with the session_away branch of
 // events/alert.schema.json: that rule carries session and away with a null
 // request and no delivery, commitment, project or owner_unreachable; no other
-// rule carries session or away.
+// rule carries session or away, and the delivery rules require delivery.
+var deliveryRules = []any{core.RuleDeliveryStalled, core.RuleHandoverUncertain, core.RuleNotBegun, core.RuleInactive, core.RuleAssigneeGone}
+
 func sessionAwayChecked(members ...contract.Member) *contract.Shape {
 	return &contract.Shape{Kind: contract.ObjectKind, Members: members, Check: func(o *contract.Object) *contract.Refusal {
 		rule, _ := o.Get("rule")
 		request, _ := o.Get("request")
 		other := o.Has("delivery") || o.Has("commitment") || o.Has("project") || o.Has("owner_unreachable")
 		if rule == "session_away" && o.Has("session") && o.Has("away") && request == nil && !other ||
-			rule != "session_away" && !o.Has("session") && !o.Has("away") {
+			rule != "session_away" && !o.Has("session") && !o.Has("away") && (o.Has("delivery") || !slices.Contains(deliveryRules, rule)) {
 			return nil
 		}
 		return contract.Refuse(contract.CodeRequestInvalid)
