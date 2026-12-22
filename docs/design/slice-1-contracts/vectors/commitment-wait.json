@@ -9522,6 +9522,1379 @@
           "note": "Risk (FR-016): the unresponsive alert says the owner was told while owner_unreachable holds, or drops the flag. Both alerts carry owner_unreachable; the unresponsive text says the owner had no live session."
         }
       ]
+    },
+    {
+      "id": "commitment-wait-tracked",
+      "title": "Failing or cancelling tracked work that a commitment awaits records the progress time and leaves the commitment quiet, with one prompt and one alert",
+      "cites": [
+        "FR-004",
+        "FR-005",
+        "NFR-002",
+        "C-002"
+      ],
+      "steps": [
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/commitment/create",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-cwt-01",
+            "body": {
+              "schema_version": 1,
+              "owner_role": "reviewer",
+              "statement": "Example statement: keep the example release moving.",
+              "tracks": [
+                "ref-t"
+              ]
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.create.request:1",
+          "note": "Setup: commitment C, owned by the limit-one reviewer role, tracks the work ref ref-t.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.commitment.create.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.create",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitment": {
+                  "id": "cm-example0000000000000000001",
+                  "revision": 1,
+                  "generation": 1,
+                  "created_at": "2000-01-01T00:00:00.000Z",
+                  "updated_at": "2000-01-01T00:00:00.000Z",
+                  "last_change": {
+                    "by": "command",
+                    "name": "commitment.create",
+                    "actor": "s-example0000000000000000020"
+                  },
+                  "project": "example-project",
+                  "owner": {
+                    "role": "reviewer"
+                  },
+                  "statement": "Example statement: keep the example release moving.",
+                  "tracks": [
+                    "ref-t"
+                  ],
+                  "created_by": "s-example0000000000000000020",
+                  "state": "active",
+                  "pause": null,
+                  "last_progress_at": null,
+                  "ladder": {
+                    "stage": "none",
+                    "episode": 0,
+                    "clock_start": "2000-01-01T00:00:00.000Z",
+                    "due_at": null,
+                    "entered_at": null,
+                    "owner_prompt": null,
+                    "owner_unreachable": false,
+                    "lead_alert": null,
+                    "step": null
+                  },
+                  "end": null,
+                  "owner_session": "s-example0000000000000000026",
+                  "next_stage": "quiet",
+                  "next_due_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/commitment/ladder/clock_start",
+              "/data/commitment/next_due_at"
+            ],
+            "bind": {
+              "/data/commitment/id": "cm.t",
+              "/data/commitment/created_at": "cm.t.created",
+              "/data/commitment/generation": "cm.t.generation"
+            },
+            "vars": {
+              "/data/commitment/created_by": "lead.session",
+              "/data/commitment/owner_session": "reviewer.session",
+              "/data/commitment/last_change/actor": "lead.session",
+              "/data/commitment/updated_at": "cm.t.created"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-cwt-02",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work.",
+              "work_ref": "ref-t"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": "ref-t",
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.t1",
+              "/data/delivery/id": "d.t1"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.t1",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.t1",
+              "/data/effects/0/target": "m.t1",
+              "/data/effects/1/target": "d.t1"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.t1}/{worker.session}"
+            }
+          },
+          "note": "Setup: request R1 for the worker carries ref-t, so every step on it is tracked progress for C."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/begin",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-cwt-03",
+            "body": {
+              "schema_version": 1,
+              "delivery": "d-example0000000000000000055"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.begin.request:1",
+          "subst": {
+            "/http/body/delivery": "d.t1"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.begin.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.begin",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "leased",
+                  "handover": "not_handed",
+                  "claim_epoch": 1,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "working",
+                  "presence": "working",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "current": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at",
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/delivery/id": "d.t1",
+              "/data/delivery/message": "m.t1",
+              "/data/delivery/recipient": "worker.session",
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          },
+          "note": "The worker begins R1."
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "deadline.hour",
+              "offset_seconds": 3600
+            }
+          },
+          "note": "A deadline far beyond this vector."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-cwt-04",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "obligation",
+                "ref": "m-example0000000000000000054"
+              },
+              "reason": "wait.t1",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "The owner declares a wait on C for R1: C now tracks R1 and awaits it.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "obligation",
+                    "ref": "m-example0000000000000000054"
+                  },
+                  "reason": "wait.t1",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/subject/commitment": "cm.t",
+              "/data/wait/awaited/ref": "m.t1",
+              "/data/wait/spell_start": "wait.t1.at"
+            },
+            "bind": {
+              "/data/wait/id": "wait.t1",
+              "/data/wait/declared_at": "wait.t1.at"
+            }
+          },
+          "subst": {
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/subject/commitment": "cm.t",
+            "/http/body/awaited/ref": "m.t1"
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/work/finish",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-cwt-05",
+            "body": {
+              "schema_version": 1,
+              "request": "m-example0000000000000000093",
+              "outcome": "failed",
+              "body": "Example result."
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.finish.request:1",
+          "subst": {
+            "/http/body/request": "m.t1"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.finish.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.finish",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "reply": {
+                  "id": "m-example0000000000000000097",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "reply",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000008",
+                    "session": "s-example0000000000000000023",
+                    "role": "worker"
+                  },
+                  "to": [
+                    "s-example0000000000000000020"
+                  ],
+                  "subject": null,
+                  "body": "Example result.",
+                  "reply_to": "m-example0000000000000000093",
+                  "outcome": "failed",
+                  "work_ref": "ref-t",
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000093",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "failed",
+                  "reply": "m-example0000000000000000097",
+                  "delivery": {
+                    "id": "d-example0000000000000000094",
+                    "consumption": "acknowledged",
+                    "handover": "not_handed"
+                  }
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000094",
+                  "consumption": "acknowledged",
+                  "handover": "not_handed"
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/reply/sequence"
+            ],
+            "bind": {
+              "/data/reply/id": "m.t1.reply",
+              "/data/reply/created_at": "m.t1.reply.at"
+            },
+            "vars": {
+              "/data/reply/sender/agent": "worker.agent",
+              "/data/reply/sender/session": "worker.session",
+              "/data/reply/to/0": "lead.session",
+              "/data/reply/reply_to": "m.t1",
+              "/data/obligation/request": "m.t1",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/reply": "m.t1.reply",
+              "/data/obligation/delivery/id": "d.t1",
+              "/data/delivery/id": "d.t1"
+            }
+          },
+          "note": "The worker finishes R1 as failed. One transaction records the tracked step, fails the wait and enters quiet."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/commitment/read",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "commitment": "cm-example0000000000000000001"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
+          "subst": {
+            "/http/query/commitment": "cm.t"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitments": [
+                  {
+                    "id": "cm-example0000000000000000001",
+                    "revision": 1,
+                    "generation": 1,
+                    "created_at": "2000-01-01T00:00:00.000Z",
+                    "updated_at": "2000-01-01T00:00:00.000Z",
+                    "last_change": {
+                      "by": "command",
+                      "name": "commitment.create",
+                      "actor": "s-example0000000000000000020"
+                    },
+                    "project": "example-project",
+                    "owner": {
+                      "role": "reviewer"
+                    },
+                    "statement": "Example statement: keep the example release moving.",
+                    "tracks": [
+                      "ref-t"
+                    ],
+                    "created_by": "s-example0000000000000000020",
+                    "state": "active",
+                    "pause": null,
+                    "last_progress_at": "2000-01-01T00:00:00.000Z",
+                    "ladder": {
+                      "stage": "quiet",
+                      "episode": 1,
+                      "clock_start": "2000-01-01T00:00:00.000Z",
+                      "due_at": "2000-01-01T00:00:00.000Z",
+                      "entered_at": "2000-01-01T00:00:00.000Z",
+                      "owner_prompt": "m-example0000000000000000099",
+                      "owner_unreachable": false,
+                      "lead_alert": {
+                        "rule": "commitment_quiet",
+                        "message": "m-example0000000000000000099"
+                      },
+                      "step": null
+                    },
+                    "end": null,
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "ignore": [
+              "/data/commitments/0/revision",
+              "/data/commitments/0/generation",
+              "/data/commitments/0/updated_at",
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at",
+              "/data/commitments/0/ladder/clock_start"
+            ],
+            "bind": {
+              "/data/commitments/0/ladder/owner_prompt": "cm.t.prompt1",
+              "/data/commitments/0/ladder/lead_alert/message": "cm.t.lead1",
+              "/data/commitments/0/ladder/entered_at": "cm.t.quiet1"
+            },
+            "vars": {
+              "/data/commitments/0/id": "cm.t",
+              "/data/commitments/0/created_at": "cm.t.created",
+              "/data/commitments/0/created_by": "lead.session",
+              "/data/commitments/0/owner_session": "reviewer.session",
+              "/data/commitments/0/ladder/due_at": "cm.t.quiet1",
+              "/data/commitments/0/last_progress_at": "cm.t.quiet1",
+              "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.t}"
+            }
+          },
+          "note": "Risk (post-merge review, state loss): the tracked finish resets the quiet stage the failed wait raised in the same transaction, so the read contradicts the alert. C is quiet in episode 1 with both alert ids, and last_progress_at is the same instant: the progress time is recorded and the stage stands. The instant is bound here and compared, never taken from the harness."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "alert"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000098",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000099",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "alert",
+                      "sender": {
+                        "kind": "system",
+                        "component": "manager"
+                      },
+                      "to": [
+                        "s-example0000000000000000026"
+                      ],
+                      "subject": "Commitment quiet",
+                      "body": "A commitment has had no progress within its window. Its owner should send progress, a question or a blocker tagged to it.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": {
+                        "rule": "commitment_quiet",
+                        "request": null,
+                        "episode": 1,
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "owner",
+                        "command": "agent-bus commitment read --conversation example-conv-reviewer --commitment cm-example0000000000000000001"
+                      },
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000026"
+              }
+            },
+            "ignore": [
+              "/data/items/0/message/created_at",
+              "/data/items/0/delivery/id"
+            ],
+            "bind": {
+              "/data/items/0/message/sequence": "seq.reviewer.1"
+            },
+            "vars": {
+              "/data/items/0/message/id": "cm.t.prompt1",
+              "/data/items/0/message/to/0": "reviewer.session",
+              "/data/items/0/message/alert/commitment": "cm.t",
+              "/scope/session": "reviewer.session"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-reviewer --commitment {cm.t}"
+            }
+          },
+          "note": "Risk (post-merge review): the owner's prompt is missing or duplicated. Exactly one, the one the read names."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "alert"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000098",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000099",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "alert",
+                      "sender": {
+                        "kind": "system",
+                        "component": "manager"
+                      },
+                      "to": [
+                        "s-example0000000000000000020"
+                      ],
+                      "subject": "Commitment quiet",
+                      "body": "A commitment has had no progress within its window. Its owner should send progress, a question or a blocker tagged to it.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": {
+                        "rule": "commitment_quiet",
+                        "request": null,
+                        "episode": 1,
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
+                      },
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "ignore": [
+              "/data/items/0/message/created_at",
+              "/data/items/0/delivery/id"
+            ],
+            "bind": {
+              "/data/items/0/message/sequence": "seq.lead.1"
+            },
+            "vars": {
+              "/data/items/0/message/id": "cm.t.lead1",
+              "/data/items/0/message/to/0": "lead.session",
+              "/data/items/0/message/alert/commitment": "cm.t",
+              "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.t}"
+            }
+          },
+          "note": "Risk (post-merge review): the lead's alert is missing or duplicated. Exactly one, the one the read names."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/assign",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-cwt-06",
+            "body": {
+              "schema_version": 1,
+              "assignee": "s-example0000000000000000023",
+              "subject": "Example task",
+              "body": "Example work.",
+              "work_ref": "ref-t"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.assign.request:1",
+          "subst": {
+            "/http/body/assignee": "worker.session"
+          },
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.work.assign.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.assign",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "message": {
+                  "id": "m-example0000000000000000054",
+                  "sequence": 1,
+                  "conversation": "example-project",
+                  "kind": "request",
+                  "sender": {
+                    "kind": "session",
+                    "agent": "a-example0000000000000000005",
+                    "session": "s-example0000000000000000020",
+                    "role": "lead"
+                  },
+                  "to": [
+                    "s-example0000000000000000023"
+                  ],
+                  "subject": "Example task",
+                  "body": "Example work.",
+                  "reply_to": null,
+                  "outcome": null,
+                  "work_ref": "ref-t",
+                  "alert": null,
+                  "created_at": "2000-01-01T00:00:00.000Z"
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "recipient": "s-example0000000000000000023"
+                },
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "open",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "pending",
+                    "handover": "not_handed"
+                  }
+                },
+                "effects": [
+                  {
+                    "kind": "message",
+                    "target": "m-example0000000000000000054",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/message/sequence",
+              "/data/message/created_at"
+            ],
+            "bind": {
+              "/data/message/id": "m.t2",
+              "/data/delivery/id": "d.t2"
+            },
+            "vars": {
+              "/data/message/sender/agent": "lead.agent",
+              "/data/message/sender/session": "lead.session",
+              "/data/message/to/0": "worker.session",
+              "/data/delivery/recipient": "worker.session",
+              "/data/obligation/request": "m.t2",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.t2",
+              "/data/effects/0/target": "m.t2",
+              "/data/effects/1/target": "d.t2"
+            },
+            "templates": {
+              "/data/effects/2/target": "{m.t2}/{worker.session}"
+            }
+          },
+          "note": "Setup: request R2 carries ref-t too. Assigning it is tracked progress, which closes episode 1."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-cwt-07",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "obligation",
+                "ref": "m-example0000000000000000054"
+              },
+              "reason": "wait.t2",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "The owner declares a wait on C for R2, which is still pending.",
+          "expect": {
+            "status": 201,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "wait": {
+                  "project": "example-project",
+                  "subject": {
+                    "commitment": "cm-example0000000000000000001"
+                  },
+                  "awaited": {
+                    "kind": "obligation",
+                    "ref": "m-example0000000000000000054"
+                  },
+                  "reason": "wait.t2",
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "id": "wt-example0000000000000000001",
+                  "declared_by": {
+                    "role": "reviewer"
+                  },
+                  "declared_at": "2000-01-01T00:00:00.000Z",
+                  "renewals": 0,
+                  "spell_start": "2000-01-01T00:00:00.000Z",
+                  "state": "open",
+                  "end": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/wait/deadline": "deadline.hour",
+              "/data/wait/subject/commitment": "cm.t",
+              "/data/wait/awaited/ref": "m.t2",
+              "/data/wait/spell_start": "wait.t2.at"
+            },
+            "bind": {
+              "/data/wait/id": "wait.t2",
+              "/data/wait/declared_at": "wait.t2.at"
+            }
+          },
+          "subst": {
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/subject/commitment": "cm.t",
+            "/http/body/awaited/ref": "m.t2"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/work/cancel",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-cwt-08",
+            "body": {
+              "schema_version": 1,
+              "request": "m-example0000000000000000054"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.work.cancel.request:1",
+          "subst": {
+            "/http/body/request": "m.t2"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.work.cancel.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "work.cancel",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "obligation": {
+                  "request": "m-example0000000000000000054",
+                  "assignee": "s-example0000000000000000023",
+                  "requester": "s-example0000000000000000020",
+                  "state": "cancelled",
+                  "reply": null,
+                  "delivery": {
+                    "id": "d-example0000000000000000055",
+                    "consumption": "withdrawn",
+                    "handover": "not_handed"
+                  }
+                },
+                "delivery": {
+                  "id": "d-example0000000000000000055",
+                  "message": "m-example0000000000000000054",
+                  "recipient": "s-example0000000000000000023",
+                  "consumption": "withdrawn",
+                  "handover": "not_handed",
+                  "claim_epoch": 0,
+                  "handover_epoch": 0,
+                  "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
+                  "evidence": [],
+                  "external_effect": null,
+                  "updated_at": "2000-01-01T00:00:00.000Z"
+                },
+                "effects": [
+                  {
+                    "kind": "obligation",
+                    "target": "m-example/s-example",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "delivery",
+                    "target": "d-example0000000000000000055",
+                    "result": "applied"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/delivery/effect_key",
+              "/data/delivery/updated_at"
+            ],
+            "vars": {
+              "/data/obligation/request": "m.t2",
+              "/data/obligation/assignee": "worker.session",
+              "/data/obligation/requester": "lead.session",
+              "/data/obligation/delivery/id": "d.t2",
+              "/data/delivery/id": "d.t2",
+              "/data/delivery/message": "m.t2",
+              "/data/delivery/recipient": "worker.session",
+              "/data/effects/1/target": "d.t2"
+            },
+            "templates": {
+              "/data/effects/0/target": "{m.t2}/{worker.session}"
+            }
+          },
+          "note": "The lead cancels pending R2: a terminal cancel. One transaction records the tracked step, fails the wait and enters quiet."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/commitment/read",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "commitment": "cm-example0000000000000000001"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.commitment.read.request:1",
+          "subst": {
+            "/http/query/commitment": "cm.t"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.commitment.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "commitment.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "commitments": [
+                  {
+                    "id": "cm-example0000000000000000001",
+                    "revision": 1,
+                    "generation": 1,
+                    "created_at": "2000-01-01T00:00:00.000Z",
+                    "updated_at": "2000-01-01T00:00:00.000Z",
+                    "last_change": {
+                      "by": "command",
+                      "name": "commitment.create",
+                      "actor": "s-example0000000000000000020"
+                    },
+                    "project": "example-project",
+                    "owner": {
+                      "role": "reviewer"
+                    },
+                    "statement": "Example statement: keep the example release moving.",
+                    "tracks": [
+                      "ref-t"
+                    ],
+                    "created_by": "s-example0000000000000000020",
+                    "state": "active",
+                    "pause": null,
+                    "last_progress_at": "2000-01-01T00:00:00.000Z",
+                    "ladder": {
+                      "stage": "quiet",
+                      "episode": 2,
+                      "clock_start": "2000-01-01T00:00:00.000Z",
+                      "due_at": "2000-01-01T00:00:00.000Z",
+                      "entered_at": "2000-01-01T00:00:00.000Z",
+                      "owner_prompt": "m-example0000000000000000099",
+                      "owner_unreachable": false,
+                      "lead_alert": {
+                        "rule": "commitment_quiet",
+                        "message": "m-example0000000000000000099"
+                      },
+                      "step": null
+                    },
+                    "end": null,
+                    "owner_session": "s-example0000000000000000026",
+                    "next_stage": "unresponsive",
+                    "next_due_at": "2000-01-01T00:00:00.000Z",
+                    "actions": [
+                      {
+                        "operation": "commitment.withdraw",
+                        "command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment cm-example0000000000000000001",
+                        "needs": [
+                          "--reason"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "ignore": [
+              "/data/commitments/0/revision",
+              "/data/commitments/0/generation",
+              "/data/commitments/0/updated_at",
+              "/data/commitments/0/last_change",
+              "/data/commitments/0/next_due_at",
+              "/data/commitments/0/ladder/clock_start"
+            ],
+            "bind": {
+              "/data/commitments/0/ladder/owner_prompt": "cm.t.prompt2",
+              "/data/commitments/0/ladder/lead_alert/message": "cm.t.lead2",
+              "/data/commitments/0/ladder/entered_at": "cm.t.quiet2"
+            },
+            "vars": {
+              "/data/commitments/0/id": "cm.t",
+              "/data/commitments/0/created_at": "cm.t.created",
+              "/data/commitments/0/created_by": "lead.session",
+              "/data/commitments/0/owner_session": "reviewer.session",
+              "/data/commitments/0/ladder/due_at": "cm.t.quiet2",
+              "/data/commitments/0/last_progress_at": "cm.t.quiet2",
+              "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/commitments/0/actions/0/command": "agent-bus commitment withdraw --conversation example-conv-lead --commitment {cm.t}"
+            }
+          },
+          "note": "Risk (post-merge review, state loss): a terminal cancel of tracked work resets the quiet stage its failed wait raised. C is quiet in episode 2, and last_progress_at is the cancel's own instant."
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "alert",
+              "after": "1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000098",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000099",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "alert",
+                      "sender": {
+                        "kind": "system",
+                        "component": "manager"
+                      },
+                      "to": [
+                        "s-example0000000000000000026"
+                      ],
+                      "subject": "Commitment quiet",
+                      "body": "A commitment has had no progress within its window. Its owner should send progress, a question or a blocker tagged to it.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": {
+                        "rule": "commitment_quiet",
+                        "request": null,
+                        "episode": 2,
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "owner",
+                        "command": "agent-bus commitment read --conversation example-conv-reviewer --commitment cm-example0000000000000000001"
+                      },
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000026"
+              }
+            },
+            "ignore": [
+              "/data/items/0/message/created_at",
+              "/data/items/0/delivery/id"
+            ],
+            "bind": {
+              "/data/items/0/message/sequence": "seq.reviewer.2"
+            },
+            "vars": {
+              "/data/items/0/message/id": "cm.t.prompt2",
+              "/data/items/0/message/to/0": "reviewer.session",
+              "/data/items/0/message/alert/commitment": "cm.t",
+              "/scope/session": "reviewer.session"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-reviewer --commitment {cm.t}"
+            }
+          },
+          "note": "Risk (post-merge review): the cancel's prompt is missing or duplicated. One new prompt for the owner.",
+          "subst": {
+            "/http/query/after": "template:{seq.reviewer.1}"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "alert",
+              "after": "1"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000098",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000099",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "alert",
+                      "sender": {
+                        "kind": "system",
+                        "component": "manager"
+                      },
+                      "to": [
+                        "s-example0000000000000000020"
+                      ],
+                      "subject": "Commitment quiet",
+                      "body": "A commitment has had no progress within its window. Its owner should send progress, a question or a blocker tagged to it.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": {
+                        "rule": "commitment_quiet",
+                        "request": null,
+                        "episode": 2,
+                        "commitment": "cm-example0000000000000000001",
+                        "recipient_role": "lead",
+                        "command": "agent-bus commitment read --conversation example-conv-lead --commitment cm-example0000000000000000001"
+                      },
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "ignore": [
+              "/data/items/0/message/created_at",
+              "/data/items/0/delivery/id"
+            ],
+            "bind": {
+              "/data/items/0/message/sequence": "seq.lead.2"
+            },
+            "vars": {
+              "/data/items/0/message/id": "cm.t.lead2",
+              "/data/items/0/message/to/0": "lead.session",
+              "/data/items/0/message/alert/commitment": "cm.t",
+              "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/items/0/message/alert/command": "agent-bus commitment read --conversation example-conv-lead --commitment {cm.t}"
+            }
+          },
+          "note": "Risk (post-merge review): the cancel's alert is missing or duplicated. One new alert for the lead.",
+          "subst": {
+            "/http/query/after": "template:{seq.lead.1}"
+          }
+        }
+      ]
     }
   ]
 }

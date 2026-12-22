@@ -114,6 +114,17 @@ func (s *Service) RequestInProject(tx *storage.Tx, project, request string) (boo
 	return found && m.Kind == "request" && m.Conversation == project, err
 }
 
+// RequestEnded reports a request whose every obligation has closed: its end
+// has already been reported to waits and will not be reported again.
+func (s *Service) RequestEnded(tx *storage.Tx, request string) (bool, error) {
+	open, closed := false, false
+	err := s.scanObligations(tx, []any{request}, func(o obligationRecord) error {
+		open, closed = open || o.State == "open", closed || o.State != "open"
+		return nil
+	})
+	return closed && !open, err
+}
+
 // Holder resolves a session's obligation or, for an operator, the single leased open obligation.
 func (s *Service) Holder(tx *storage.Tx, request, session string) (delivery, seat string, leasedOpen bool, err error) {
 	m, found, err := s.loadMessageByID(tx, request)

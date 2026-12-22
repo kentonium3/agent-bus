@@ -197,7 +197,7 @@ Refs are opaque. The bus compares a reported ref with a wait's ref for exact equ
 
 A wait's deadline and its renewals (`agent-bus wait renew`) are limited. The limits are fixed defaults in the code until the admin configuration file of [issue 252](../../../issues/252) exists: no policy member, command or flag sets them. Only the operator can extend a wait past them. A refused declare or renew names the latest deadline or the command to run next.
 
-`agent-bus wait list` shows a project's open waits, and `wait list --kind operator` is the operator's queue of decisions that agents are waiting for. A commitment's read, a request's `work read` and the roster each show the open waits that concern them, as a fact and never as a stall or an exclusion.
+`agent-bus wait list --conversation C` shows a member its project's open waits, and `--state all` adds the ended ones. `--kind operator` narrows the list to the decisions that agents are waiting for. Without `--conversation` the command uses the operator's credential: `agent-bus wait list --kind operator` is the operator's queue across every project. A commitment's read, a request's `work read` and the roster each show the open waits that concern them, as a fact and never as a stall or an exclusion.
 
 ## Program messaging
 

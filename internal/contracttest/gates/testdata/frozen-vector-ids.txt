@@ -67,6 +67,7 @@ commitment-progress
 commitment-quiet
 commitment-restart
 commitment-wait
+commitment-wait-tracked
 controller-cli-credential-missing
 controller-cli-unreachable
 dep-leave

@@ -1507,6 +1507,14 @@
             ]
           },
           "minItems": 1
+        },
+        "waits": {
+          "type": "array",
+          "items": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/wait_id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
         }
       },
       "required": [

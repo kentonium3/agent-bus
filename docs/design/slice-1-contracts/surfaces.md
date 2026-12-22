@@ -1650,7 +1650,10 @@ the caller must supply a value. `command` is an `agent-bus` command line
 (1–300 characters) that leaves out each flag named in `needs` (`--evidence-ref`
 for keep, `--reason` for withdraw and pause): run unchanged it fails the CLI's
 required-flag check and sends nothing, so no placeholder can end a commitment.
-An action without `needs` (resume) is complete as given. Keep is listed for the
+An action without `needs` (resume) is complete as given. D111's rule for
+returned commands (every required option, quoted placeholders) governs
+`next_step.command`; an action's `command` follows this paragraph instead.
+Keep is listed for the
 owner, withdraw for the current lead or the operator, and pause or resume
 (whichever applies) for the operator; the list is decided by the authorizers
 the operations themselves run, and is omitted when it would be empty.
@@ -1692,12 +1695,19 @@ a request requires exactly one leased, open obligation. A subject or awaited
 record in another project, or a project outside the caller's membership,
 returns `not_found`. A retry rechecks the same authority.
 
+A new declaration that awaits a commitment that is no longer active, or a
+request with no open obligation left, is `state_conflict`: the bus has already
+recorded that end and applied it to the waits open at the time, so the wait
+could only expire. A retry of a saved declaration is not checked for this.
+
 When a subject or awaited commitment cannot be found or used, the refusal
 points to `agent-bus commitment read --conversation C` for a member or
 `agent-bus commitment read --project P` for the operator. For a request,
 a member can inspect its assigned deliveries with
-`agent-bus work read --conversation C --view assigned`. These commands use
-the caller's authorized scope.
+`agent-bus work read --conversation C --view assigned`. An awaited commitment
+that has ended is named: the same `commitment read` command with
+`--commitment ID`. These commands use the caller's authorized scope: a
+session's command always carries its `--conversation`.
 
 The deadline must be in the future. A member may declare up to 86400 seconds
 ahead, or 259200 for an awaited operator decision. The operator may extend
@@ -1711,11 +1721,27 @@ refs are opaque and compared exactly.
 
 `wait.renew` and `wait.clear` accept the declarer’s seat, the commitment
 owner or current lead, the delivery holder, or the operator. The wait must
-be open. One session renewal is available across all waits for the same
+be open: an ended wait is `state_conflict`, with the caller's history view
+`agent-bus wait list --conversation C --state all` (`--project P` for the
+operator). One session renewal is available across all waits for the same
 project, subject and awaited event, including ended waits. After that,
 `forbidden` with reason `renewal_limit` and `capability: operator` gives the
-operator’s renewal command.
-Operator extensions do not consume the budget. Clearing records the actor
+operator’s renewal command, `agent-bus wait renew --project P --wait ID
+--deadline D`, with the deadline that was asked for, even one past the session
+cap. That command names the operator's credential by design: it is a handoff.
+While the budget remains, a session renewal refused with `deadline_too_far`
+carries the complete command `agent-bus wait renew --conversation C --wait ID
+--deadline D`, where D is `data.latest_deadline`.
+The budget also binds `wait.declare`. A session's new declaration for the
+same project, subject and awaited event with a deadline later than the latest
+deadline already given to any of those waits, open or ended, is a renewal.
+While the budget remains it is accepted and charged: the new wait starts with
+`renewals: 1`. With the budget spent it gets the same `renewal_limit` refusal.
+Its command renews the open wait of that event with the latest deadline, to
+the deadline asked for, and is null when none is open. The first declaration
+for an event, and one with a deadline up to that latest one, are not charged.
+Operator extensions and declarations do not consume the budget and are not
+bound by it. Clearing records the actor
 and optional reason. An operator can meet an operator-decision wait by
 supplying `decision_ref`.
 
@@ -1742,6 +1768,13 @@ transaction that ends a commitment's wait applies the end to the commitment:
 | `expired`, `failed` | nothing | enters `quiet` at once: one owner prompt, one lead alert (`due_at` is the wait's deadline for `expired`, the end time for `failed`) | `entered_at` = the end time |
 
 Nothing changes at stage `abandoned`.
+
+A work step can both count as tracked progress for a commitment and end its
+wait: a finish or a closing cancel of a request whose `work_ref` the
+commitment tracks and which the commitment awaits. The tracked progress is
+applied first and the wait's end second. After a failed finish or a cancel
+the commitment therefore has `last_progress_at` at the step's time and is at
+stage `quiet`, with the prompt and alert that the failed wait raised.
 
 **Request hold.** A begun request is held while any open wait names its
 delivery; the hold is derived, as for a commitment. Declaring the wait removes
@@ -1839,6 +1872,9 @@ it holds the lease on, and a wait its seat declared. The member is omitted
 when there are none, never null. It is a fact in the same sense as
 `commitments`: no exclusion, no ordering, no alert, and never another
 project's wait.
+An `excluded` row carries `waits` by the same rule, omitted when empty: a
+member with no capacity left is the one most likely to be waiting. Its
+`reasons` and its place in the list do not change.
 
 The operator supplies `project`. Omitting it returns 400 `request_invalid`
 at `/project` with reason `missing`. The operator response data contains

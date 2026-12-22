@@ -178,6 +178,15 @@ func (s *Service) waitCaller(c *op.Call, project string) (core.SessionView, erro
 	return caller, err
 }
 
+// waitScope is the caller's own scope in a returned command (D111): a
+// session's conversation, since a bare command selects the operator's credential.
+func waitScope(caller core.SessionView) string {
+	if caller.ID == "" {
+		return " --project " + caller.Project
+	}
+	return " --conversation " + caller.ConversationRef
+}
+
 // Use only the authorized scope when directing a caller to their work.
 func waitReadStep(caller core.SessionView, err error, commitment bool) error {
 	refusal, ok := errors.AsType[*contract.Refusal](err)
@@ -185,12 +194,10 @@ func waitReadStep(caller core.SessionView, err error, commitment bool) error {
 		return err
 	}
 	switch {
-	case commitment && caller.ID == "":
-		return refusal.WithCommand("agent-bus commitment read --project " + caller.Project)
 	case commitment:
-		return refusal.WithCommand("agent-bus commitment read --conversation " + caller.ConversationRef)
+		return refusal.WithCommand("agent-bus commitment read" + waitScope(caller))
 	case caller.ID != "":
-		return refusal.WithCommand("agent-bus work read --conversation " + caller.ConversationRef + " --view assigned")
+		return refusal.WithCommand("agent-bus work read" + waitScope(caller) + " --view assigned")
 	}
 	return err
 }
@@ -246,30 +253,45 @@ func (s *Service) waitOwnerOrLead(c *op.Call, caller core.SessionView, r commitm
 	return err
 }
 
-func (s *Service) authorizeDeclare(c *op.Call, request *declareRequest) (core.SessionView, string, error) {
-	caller, err := s.waitCaller(c, request.Project)
-	if err != nil {
-		return caller, "", err
+// authorizeDeclare also reports whether the awaited commitment or request has
+// already ended. Only a fresh declaration acts on that; a replay rechecks
+// authority alone.
+func (s *Service) authorizeDeclare(c *op.Call, request *declareRequest) (caller core.SessionView, pause string, ended bool, err error) {
+	if caller, err = s.waitCaller(c, request.Project); err != nil {
+		return caller, "", false, err
 	}
-	pause, err := s.authorizeWaitSubject(c, caller, &request.Subject)
-	if err != nil {
-		return caller, "", err
+	if pause, err = s.authorizeWaitSubject(c, caller, &request.Subject); err != nil {
+		return caller, "", false, err
 	}
 	switch request.Awaited.Kind {
 	case "commitment":
+		var awaited commitmentRecord
 		if !commitmentID.Pattern.MatchString(request.Awaited.Ref) {
 			err = contract.Refuse(contract.CodeNotFound)
 		} else {
-			_, err = findCommitment(s.owned.In(c.Tx), caller.Project, request.Awaited.Ref)
+			awaited, err = findCommitment(s.owned.In(c.Tx), caller.Project, request.Awaited.Ref)
 		}
-		err = waitReadStep(caller, err, true)
+		ended, err = err == nil && awaited.State != "active", waitReadStep(caller, err, true)
 	case "obligation":
-		err = waitReadStep(caller, s.requestInProject(c.Tx, caller.Project, request.Awaited.Ref), false)
+		if err = waitReadStep(caller, s.requestInProject(c.Tx, caller.Project, request.Awaited.Ref), false); err == nil {
+			ended, err = s.deps.Work.RequestEnded(c.Tx, request.Awaited.Ref)
+		}
 	}
-	return caller, pause, err
+	return caller, pause, ended, err
 }
 
-func waitDeadline(c *op.Call, kind, requested string) (string, error) {
+// awaitedEnded refuses a wait on an event the bus has already recorded: the
+// wait could only expire and report a stall that is not one.
+func awaitedEnded(caller core.SessionView, awaited core.WaitAwaited) error {
+	refusal := contract.Refuse(contract.CodeStateConflict)
+	if awaited.Kind == "commitment" {
+		return refusal.WithCommand("agent-bus commitment read" + waitScope(caller) + " --commitment " + awaited.Ref)
+	}
+	return waitReadStep(caller, refusal, false)
+}
+
+// capped applies the session cap; the operator, and a handoff to it, have none.
+func waitDeadline(c *op.Call, kind, requested string, capped bool) (string, error) {
 	deadline, err := time.Parse(time.RFC3339Nano, requested)
 	if err != nil {
 		return "", refuseMember("/deadline", "format")
@@ -279,7 +301,7 @@ func waitDeadline(c *op.Call, kind, requested string) (string, error) {
 		seconds = waitOperatorMaxSeconds
 	}
 	latest := c.Now.Add(time.Duration(seconds) * time.Second)
-	if !deadline.Truncate(time.Millisecond).After(c.Now) || c.Principal.Kind != op.Operator && deadline.After(latest) {
+	if !deadline.Truncate(time.Millisecond).After(c.Now) || capped && deadline.After(latest) {
 		return "", contract.Refuse(contract.CodeRequestInvalid).WithData(map[string]string{
 			"pointer": "/deadline", "reason": "deadline_too_far", "latest_deadline": contract.FormatTime(latest),
 		})
@@ -287,21 +309,64 @@ func waitDeadline(c *op.Call, kind, requested string) (string, error) {
 	return contract.FormatTime(deadline), nil
 }
 
+// waitBudget reads the session renewal budget shared by every wait, open or
+// ended, with w's project, subject and awaited event: whether it is spent, the
+// latest deadline given to any of them, and the open one with the latest.
+func (s *Service) waitBudget(tx *storage.Tx, w waitRecord) (spent bool, latest, open string, err error) {
+	sum, held := 0, ""
+	err = s.scanWaits(tx, w.Project, func(other waitRecord) {
+		if other.Subject != w.Subject || other.Awaited != w.Awaited {
+			return
+		}
+		sum, latest = sum+other.Renewals, max(latest, other.Deadline)
+		if other.State == "open" && other.Deadline > held {
+			open, held = other.ID, other.Deadline
+		}
+	})
+	return sum >= waitRenewals, latest, open, err
+}
+
+// renewalLimit hands an extension to the operator, so its command names the
+// operator's credential by design. Without an open wait there is none to renew.
+func renewalLimit(project, wait, deadline string) *contract.Refusal {
+	refusal := contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"reason": "renewal_limit", "capability": "operator"})
+	if wait != "" {
+		refusal.WithCommand("agent-bus wait renew --project " + project + " --wait " + wait + " --deadline " + deadline)
+	}
+	return refusal
+}
+
 func (s *Service) declareWait(c *op.Call) (contract.Result, error) {
 	var request declareRequest
 	if err := json.Unmarshal(c.Body, &request); err != nil {
 		return contract.Result{}, err
 	}
-	caller, pause, err := s.authorizeDeclare(c, &request)
+	caller, pause, ended, err := s.authorizeDeclare(c, &request)
+	if err == nil && ended {
+		err = awaitedEnded(caller, request.Awaited)
+	}
 	if err != nil {
 		return contract.Result{}, err
 	}
-	request.Deadline, err = waitDeadline(c, request.Awaited.Kind, request.Deadline)
-	if err != nil {
+	member := c.Principal.Kind != op.Operator
+	if request.Deadline, err = waitDeadline(c, request.Awaited.Kind, request.Deadline, member); err != nil {
 		return contract.Result{}, err
 	}
 	now := contract.FormatTime(c.Now)
 	r := waitRecord{declareRequest: request, DeclaredAt: now, SpellStart: now, State: "open", DeclaredBy: operatorActor}
+	// The renewal budget binds a session's declaration too: one that holds the
+	// subject past the latest deadline already given for this event is a renewal.
+	if member {
+		spent, latest, open, err := s.waitBudget(c.Tx, r)
+		if later := latest != "" && request.Deadline > latest; err == nil && later {
+			if r.Renewals = 1; spent {
+				err = renewalLimit(request.Project, open, request.Deadline)
+			}
+		}
+		if err != nil {
+			return contract.Result{}, err
+		}
+	}
 	if caller.ID != "" {
 		r.DeclaredBy = struct {
 			Role string  `json:"role"`
@@ -338,7 +403,7 @@ func (s *Service) replayDeclare(c *op.Call, saved contract.Result) (contract.Res
 	if err := json.Unmarshal(c.Body, &request); err != nil {
 		return contract.Result{}, err
 	}
-	_, _, err := s.authorizeDeclare(c, &request)
+	_, _, _, err := s.authorizeDeclare(c, &request)
 	return saved, err
 }
 
@@ -471,14 +536,14 @@ func waitActor(caller core.SessionView) string {
 	return caller.Role
 }
 
-func (s *Service) authorizeWaitChange(c *op.Call, request *waitChangeRequest) (waitRecord, string, error) {
+func (s *Service) authorizeWaitChange(c *op.Call, request *waitChangeRequest) (waitRecord, core.SessionView, error) {
 	var w waitRecord
 	if err := json.Unmarshal(c.Body, request); err != nil {
-		return w, "", err
+		return w, core.SessionView{}, err
 	}
 	caller, err := s.waitCaller(c, request.Project)
 	if err != nil {
-		return w, "", err
+		return w, caller, err
 	}
 	raw, found, err := s.owned.In(c.Tx).Get(waitsFamily, []any{caller.Project, request.ID})
 	if err == nil && !found {
@@ -488,27 +553,27 @@ func (s *Service) authorizeWaitChange(c *op.Call, request *waitChangeRequest) (w
 		err = json.Unmarshal(raw, &w)
 	}
 	if err != nil || c.Principal.Kind == op.Operator {
-		return w, operatorActor, err
+		return w, caller, err
 	}
 	if request.DecisionRef != "" {
-		return w, "", contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": "operator"})
+		return w, caller, contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": "operator"})
 	}
 	declarer, _ := w.DeclaredBy.(map[string]any)
 	if caller.Seat != nil && declarer["seat"] == *caller.Seat {
-		return w, *caller.Seat, nil
+		return w, caller, nil
 	}
 	if w.Subject.Request != "" {
 		delivery, _, leased, err := s.deps.Requests.Holder(c.Tx, w.Subject.Request, caller.ID)
 		if err == nil && (!leased || delivery != w.Subject.Delivery) {
 			err = contract.Refuse(contract.CodeForbidden).WithData(map[string]string{"capability": "owner"})
 		}
-		return w, waitActor(caller), err
+		return w, caller, err
 	}
 	commitment, err := findCommitment(s.owned.In(c.Tx), caller.Project, w.Subject.Commitment)
 	if err == nil {
 		err = s.waitOwnerOrLead(c, caller, commitment)
 	}
-	return w, waitActor(caller), err
+	return w, caller, err
 }
 
 // Recheck authority, not the mutation preconditions that the original call consumed.
@@ -517,39 +582,43 @@ func (s *Service) replayWaitChange(c *op.Call, saved contract.Result) (contract.
 	return saved, err
 }
 
-func (s *Service) openWaitForChange(c *op.Call, request *waitChangeRequest) (waitRecord, string, error) {
-	w, actor, err := s.authorizeWaitChange(c, request)
+// An ended wait cannot change; its history is in the caller's own list.
+func (s *Service) openWaitForChange(c *op.Call, request *waitChangeRequest) (waitRecord, core.SessionView, error) {
+	w, caller, err := s.authorizeWaitChange(c, request)
 	if err == nil && w.State != "open" {
-		err = contract.Refuse(contract.CodeStateConflict)
+		err = contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus wait list" + waitScope(caller) + " --state all")
 	}
-	return w, actor, err
+	return w, caller, err
 }
 
 func (s *Service) renewWait(c *op.Call) (contract.Result, error) {
 	var request waitChangeRequest
-	w, _, err := s.openWaitForChange(c, &request)
+	w, caller, err := s.openWaitForChange(c, &request)
 	if err != nil {
 		return contract.Result{}, err
 	}
-	w.Deadline, err = waitDeadline(c, w.Awaited.Kind, request.Deadline)
-	if err != nil {
-		return contract.Result{}, err
-	}
-	if c.Principal.Kind != op.Operator {
-		sum := 0
-		err := s.scanWaits(c.Tx, w.Project, func(other waitRecord) {
-			if other.Subject == w.Subject && other.Awaited == w.Awaited {
-				sum += other.Renewals
-			}
-		})
-		if err != nil {
+	member, spent := c.Principal.Kind != op.Operator, false
+	if member {
+		if spent, _, _, err = s.waitBudget(c.Tx, w); err != nil {
 			return contract.Result{}, err
 		}
-		if sum >= waitRenewals {
-			return contract.Result{}, contract.Refuse(contract.CodeForbidden).
-				WithData(map[string]string{"reason": "renewal_limit", "capability": "operator"}).
-				WithCommand("agent-bus wait renew --project " + w.Project + " --wait " + w.ID + " --deadline " + w.Deadline)
+	}
+	// A spent budget goes to the operator with the deadline asked for, which no
+	// cap limits. With budget left, a refused deadline names the exact renewal
+	// the caller may still make (D111).
+	w.Deadline, err = waitDeadline(c, w.Awaited.Kind, request.Deadline, member && !spent)
+	if refusal, ok := errors.AsType[*contract.Refusal](err); ok && member && !spent {
+		if data, tooFar := refusal.Data.(map[string]string); tooFar {
+			refusal.WithCommand("agent-bus wait renew" + waitScope(caller) + " --wait " + w.ID + " --deadline " + data["latest_deadline"])
 		}
+	}
+	if err == nil && spent {
+		err = renewalLimit(w.Project, w.ID, w.Deadline)
+	}
+	if err != nil {
+		return contract.Result{}, err
+	}
+	if member {
 		w.Renewals++
 	}
 	err = s.asOperator(c, func() error { return s.saveWait(c.Tx, &w) })
@@ -558,7 +627,7 @@ func (s *Service) renewWait(c *op.Call) (contract.Result, error) {
 
 func (s *Service) clearWait(c *op.Call) (contract.Result, error) {
 	var request waitChangeRequest
-	w, actor, err := s.openWaitForChange(c, &request)
+	w, caller, err := s.openWaitForChange(c, &request)
 	if err != nil {
 		return contract.Result{}, err
 	}
@@ -569,7 +638,7 @@ func (s *Service) clearWait(c *op.Call) (contract.Result, error) {
 		}
 		state = "met"
 	}
-	end := waitEnd{By: actor, Reason: request.Reason, DecisionRef: request.DecisionRef}
+	end := waitEnd{By: waitActor(caller), Reason: request.Reason, DecisionRef: request.DecisionRef}
 	err = s.asOperator(c, func() error { return s.endWait(c.Tx, &w, state, end) })
 	return contract.Result{Code: contract.CodeOK, Data: map[string]any{"wait": w}}, err
 }

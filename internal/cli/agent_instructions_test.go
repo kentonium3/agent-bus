@@ -15,7 +15,7 @@ func TestAgentInstructionCommandsParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	minimum := map[string]int{"shared.md": 52, "claude.md": 1, "codex.md": 3}
+	minimum := map[string]int{"shared.md": 53, "claude.md": 1, "codex.md": 3}
 	for _, path := range paths {
 		name := filepath.Base(path)
 		want := max(1, minimum[name])
@@ -71,6 +71,28 @@ func TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt(t *testing.T) {
 		if !strings.Contains(string(doc), phrase) {
 			t.Errorf("claude.md lacks %q", phrase)
 		}
+	}
+}
+
+// Risk guarded: a wait command without --conversation selects the operator's
+// credential and lists every project. Every wait or report command the skill
+// names, fenced or inline, must carry the session's conversation.
+func TestAgentInstructionWaitCommandsAreSessionScoped(t *testing.T) {
+	doc, err := os.ReadFile("../install/skills/agent-bus/shared.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, checked := string(doc), 0
+	for _, verb := range []string{"wait list", "wait declare", "wait renew", "wait clear", "event report"} {
+		for _, after := range strings.Split(text, verb)[1:] {
+			checked++
+			if !strings.HasPrefix(after, " --conversation <C>") {
+				t.Errorf("shared.md names %q without --conversation <C>: %q", verb, verb+after[:min(len(after), 40)])
+			}
+		}
+	}
+	if checked < 10 || !strings.Contains(text, "\nagent-bus wait list --conversation <C> --state all\n") {
+		t.Errorf("shared.md names %d wait commands, want at least 10, one of them the ended-wait list", checked)
 	}
 }
 
