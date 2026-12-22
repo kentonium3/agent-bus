@@ -155,3 +155,18 @@ All are test-only and by Claude Opus 5.6. By the lead's rulings of 2026-12-22 (`
 - **`064e6463`**: a test polled attach's wait file while attach deleted it, which can fail on Windows. The test has the same fault on `main`. The client's side of it is agent-bus#315. The cause is inferred from the log and the code.
 - **`4f99b8b8`**: the random test took `internal/api` over 10 minutes on Windows. It runs 25 sequences there and 200 elsewhere.
 - **The full random test** ran again at `4f99b8b8`: 1,000 sequences, seeds 1 to 1000, none lost a session.
+
+## Second merge of main (D107, agent-bus#313)
+
+- **Why**: the lead's ruling (`m-9vqpeuy86oexxsz0sbtzcjwgql`), because #313 merged first. `main` is at `f0c53691`, and the merge is `ea784ae3`, by Claude Opus 5.6. D107 and D117 change the same steps of `enroll advance`, so this combines two rule sets. Row D117 lists the nine points where one gives way.
+- **Found while merging**, each with a test: two "continue" choices refused in favour of each other; a bare refusal hid a session that can be recovered (random test, seed 817); another client's menu could be answered.
+- **D107's author** (lab-worker-d, Claude Opus 5.5) read the nine points before Codex, as the lead asked. None breaks D107. Its question on the request count: replays don't count towards the 5 requests, and D117 says so. Its second point, a cancel reply that names another intent, is fixed in `f6260d95`.
+- **Sonnet** (reviewer-renata, Claude Sonnet 5.6): REJECT. With two lost joins for different roles, the run sent the role that wasn't asked for. Fixed in `f6260d95`; the test failed before. Sonnet confirmed the fix: APPROVE.
+- **Codex** (gpt-6.2-astra, medium, one round, by the lead's ruling `m-v9hxboxab910dvi5myg1h1tt9g`): REJECT, four findings. Three are fixed in `2569c1b8`, each with a test that failed before: the guard compared only what the run named, not the lost join's own scope; the choices offered to cancel another client's join; a request that named only the project missed the lost join. The fourth, a lost join sent again without a named intent can replace another client's join, is a known limit in D117 and was one in both parents.
+- **Limit of the Codex review**: `git show --remerge-diff` fails in its read-only sandbox. It read the resulting code and text, not the conflict hunks. Sonnet read the hunks.
+- **Random test**: two seeds (5262, 5935) fail the same way before the merge. They are agent-bus#311 with the session still saved, so the skip for #311 covers that case now and is counted.
+- **Check of `2569c1b8`**: Sonnet, as the budget fallback for small fixes. APPROVE. Undoing each fix makes its own test fail. Codex hasn't seen this commit.
+- **Test-only commit `a4142656`**: seeds 10174 and 11142 failed because the test followed the "Continue" choice, and the first choice reached the session. The test follows the first choice now, at most twice. It no longer follows "Continue"; fixed cases cover that. The misleading label behind it is D107's, and lab-worker-d fixes it in the guard mission.
+- **Third merge of main** (agent-bus#316, `e2b0dcc0`), as `0407aa92`: only the size table conflicted.
+- **Check of both**: Sonnet, APPROVE.
+- **Random test** on the client code of `2569c1b8`: 3,000 sequences, seeds 1 to 1000 and 10001 to 12000, all pass. Two more #311 cases were counted, not checked.
