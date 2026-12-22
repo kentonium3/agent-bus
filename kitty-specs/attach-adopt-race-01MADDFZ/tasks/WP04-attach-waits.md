@@ -83,6 +83,7 @@ D106 bounds only the handshake, which is over before `join` runs (C-005). Put th
 - A malformed wait file is `record_corrupt` with `data.role` `attach`; an unsafe one is `unsafe_location` with the same role.
 - The second between the two lock checks is real elapsed time. The contract harness runs with a logical clock that doesn't advance by itself, so don't measure it with the clock used for deadlines.
 - WP01's vectors `wake-status-ack-needs-action` (slice 4a) and `wake-status-ack-saving` (slice 4) must pass once this package is in. Run them with the real harness and report the result.
+- `cli.AckWaitState` needs the whole unbroken run of free observations, long enough to span a second. Keeping only the last two quarter-second polls would leave the wait in `saving` for ever. Give it real times, not the deadline clock.
 - A `state_conflict` that names the current intent as cancelled is handled before the wait, as today. Never wait on a cancelled intent.
 - At expiry the replay command takes the place of the catalogue next step, in the final notification's `next_step` and on stderr.
 
