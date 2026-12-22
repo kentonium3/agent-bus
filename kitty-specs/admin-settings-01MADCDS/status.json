@@ -1,7 +1,7 @@
 {
-  "event_count": 130,
-  "last_event_id": "01MAF6R7QZTWQ39XMCW2612CPK",
-  "materialized_at": "2026-12-22T15:43:35.596866+00:00",
+  "event_count": 132,
+  "last_event_id": "01MAF8PSQZ8T43WP70S5GKWYCA",
+  "materialized_at": "2026-12-22T16:17:45.727392+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 4
   },
   "work_packages": {
@@ -355,23 +355,31 @@
       }
     },
     "WP10": {
-      "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MAF6R7QZTWQ39XMCW2612CPK",
-      "last_transition_at": "2026-12-22T15:43:35.596866+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAF8PSQZ8T43WP70S5GKWYCA",
+      "last_transition_at": "2026-12-22T16:17:45.727392+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "- 2026-12-22T15:15:03Z – lab-worker-g – Must turn green here (red since WP09, 9ee666d3): TestOnlineSnapshot in internal/api, and in slice 5 snap-ok, snap-repeat, rs-unsafe-mode, rs-manifest-missing, -invalid, -generation, -last-sequence, -hat, -origin and -format, rs-snapshot-hash, rs-confirmation, rs-operator-after-restore, rs-old-bearers, rs-revocation-kept, rs-open-work-stalled, rs-old-attempt, rs-retired-hash-after-restore, rs-epoch-monotonic, -fallback and -overflow. All stop at POST /v1/controller/snapshot, because the manifest schema requires admin_settings from format 7. If an rs-* vector then fails later in the restore, name WP11 as its owner."
+        "- 2026-12-22T15:15:03Z – lab-worker-g – Must turn green here (red since WP09, 9ee666d3): TestOnlineSnapshot in internal/api, and in slice 5 snap-ok, snap-repeat, rs-unsafe-mode, rs-manifest-missing, -invalid, -generation, -last-sequence, -hat, -origin and -format, rs-snapshot-hash, rs-confirmation, rs-operator-after-restore, rs-old-bearers, rs-revocation-kept, rs-open-work-stalled, rs-old-attempt, rs-retired-hash-after-restore, rs-epoch-monotonic, -fallback and -overflow. All stop at POST /v1/controller/snapshot, because the manifest schema requires admin_settings from format 7. If an rs-* vector then fails later in the restore, name WP11 as its owner.",
+        "- 2026-12-22T16:05:56Z – lab-worker-g – shell_pid=2326562 – Code complete at 3a2b4312 by Claude Fable 5.2; 40 packages pass. Waiting for the lead's ruling on slice 5 contract files: the expected manifests in vectors/snapshot.json and vectors/restore.json, the snapshot description in surfaces.md, and the snapshot name (the plan's two digests or the contract's store digest).",
+        "- 2026-12-22T16:06:39Z – lab-worker-g – shell_pid=2326562 – Lead's ruling (bus m-hanq7alyc0x9nuf5yxd0lbhg7p), 2026-12-22: WP10 may change vectors/snapshot.json, vectors/restore.json and surfaces.md in slice 5, the runner's slice5.go and the matching pins, all listed in the commit and in D112. The snapshot name uses the store and settings digests together from format 7; older snapshots keep their names. Required test: settings edited, restart, store file unchanged, the snapshot succeeds with a distinct name.",
+        "Implemented by Claude Fable 5.2 at 98b2ee0b (15a2efc5, 8e77b6fc, 3a2b4312, 98b2ee0b). gofmt, vet, build, go test (40 packages), contract validate and hygiene pass; slice 5: 77 pass, 4 fail for other packages' reasons; slice 6: 56 pass. Contract files granted by the lead (m-hanq7alyc0x9nuf5yxd0lbhg7p) and listed in D112."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 2326562,
-      "shell_pid_created_at": "1797954191.0"
+      "role": "reviewer",
+      "shell_pid": 2798476,
+      "shell_pid_created_at": "1797956255.78",
+      "subtasks": {
+        "T051": "done",
+        "T052": "done",
+        "T053": "done"
+      }
     },
     "WP11": {
       "actor": "finalize-tasks",
