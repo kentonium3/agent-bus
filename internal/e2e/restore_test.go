@@ -129,6 +129,20 @@ func configureRehearsalWith(t *testing.T, bin, busHat string, settings *adminset
 
 func setupRehearsal(t *testing.T, bin, moduleRoot string, workers, capacity int) *rehearsal {
 	t.Helper()
+	return setupRehearsalRoot(t, bin, moduleRoot, workers, capacity, false)
+}
+
+// setupHistoricalRehearsal is setupRehearsal for a root that a binary from
+// before the admin settings file starts first. Such a root has no settings
+// file: the export alone carries the timers and role values, and the
+// migration has to derive the file from it.
+func setupHistoricalRehearsal(t *testing.T, bin, moduleRoot string, workers, capacity int) *rehearsal {
+	t.Helper()
+	return setupRehearsalRoot(t, bin, moduleRoot, workers, capacity, true)
+}
+
+func setupRehearsalRoot(t *testing.T, bin, moduleRoot string, workers, capacity int, historical bool) *rehearsal {
+	t.Helper()
 	export := fixtureExport(t, moduleRoot)
 	var policy struct {
 		Roles  []map[string]any
@@ -149,9 +163,13 @@ func setupRehearsal(t *testing.T, bin, moduleRoot string, workers, capacity int)
 	policy.Expiry["session_lease_seconds"], policy.Expiry["retirement_seconds"] = 3600, 7200
 	fields["roles"], fields["expiry"] = marshal(t, policy.Roles), marshal(t, policy.Expiry)
 	// The export still states these values, but the controller reads them from
-	// the admin settings file, so the root gets the same ones there.
-	r := configureRehearsalWith(t, bin, hat, &adminsettings.File{Defaults: policy.Expiry, Projects: map[string]adminsettings.Project{
-		project: {RoleLimits: map[string]int{"worker": workers}, RoleCapacity: map[string]int{"worker": capacity}}}})
+	// the admin settings file, so a current root gets the same ones there.
+	var settings *adminsettings.File
+	if !historical {
+		settings = &adminsettings.File{Defaults: policy.Expiry, Projects: map[string]adminsettings.Project{
+			project: {RoleLimits: map[string]int{"worker": workers}, RoleCapacity: map[string]int{"worker": capacity}}}}
+	}
+	r := configureRehearsalWith(t, bin, hat, settings)
 	export = ownerRehearsalFile(t, "policy.json", marshal(t, fields))
 	runOK(t, r.operator, "create project", "project", "configure", "--project", project, "--create")
 	var plan struct {
