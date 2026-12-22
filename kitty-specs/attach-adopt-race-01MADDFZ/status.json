@@ -1,7 +1,7 @@
 {
-  "event_count": 65,
-  "last_event_id": "01MAEERR67PD9TPNJW550ZTZHB",
-  "materialized_at": "2026-12-22T08:44:26.695084+00:00",
+  "event_count": 67,
+  "last_event_id": "01MAEERYAVKJX05X5XE1Z4YWN2",
+  "materialized_at": "2026-12-22T08:44:32.909948+00:00",
   "mission_number": "",
   "mission_slug": "attach-adopt-race-01MADDFZ",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 1
+    "planned": 0
   },
   "work_packages": {
     "WP01": {
@@ -161,11 +161,20 @@
       }
     },
     "WP05": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude",
+      "agent_profile": "implementer-ivan",
+      "agent_profile_version": "1.0",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MADV5C9C3PRP43VCEDFB534Z",
-      "last_transition_at": "2026-12-22T03:01:48.972841+00:00"
+      "implementer_of_record": "claude",
+      "lane": "in_progress",
+      "last_event_id": "01MAEERYAVKJX05X5XE1Z4YWN2",
+      "last_transition_at": "2026-12-22T08:44:32.909948+00:00",
+      "model": "__resolved_model_absent__",
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 2238747,
+      "shell_pid_created_at": "1797929062.47"
     }
   }
 }
