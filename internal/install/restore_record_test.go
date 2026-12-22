@@ -1073,26 +1073,32 @@ func TestRestoreBacksUpAnUnconfirmedStoreUnderItsGeneration(t *testing.T) {
 	requireRestored(t, f, 2)
 }
 
-// Risk (review round 2): a live store that was cut short cannot be replaced,
-// because the engine's complaint about its size is not taken as damage, and
-// every confirmed restore ends in internal_error. A restore replaces any
-// damaged store: its bytes are backed up as they are, and the reset starts
-// from the snapshot's epoch.
+// Risk (review round 2): a live store that was cut short cannot be replaced.
+// The engine's complaint about its size is not taken as damage, so every
+// confirmed restore ends in internal_error; or the engine reads a mapped page
+// past the end of the file and the process dies, which no recover catches. A
+// restore replaces any damaged store: its bytes are backed up as they are. The
+// store is cut at one byte, at every page boundary and 100 bytes past each. A
+// cut above the store's own high-water mark leaves a whole store.
 func TestRestoreReplacesATruncatedStore(t *testing.T) {
-	for _, size := range []string{"one byte", "one page", "two pages", "half"} {
-		t.Run(size, func(t *testing.T) {
+	const page = 4096
+	whole := snapshot(t, recoveryFixture(t).live()).data
+	if len(whole) < 8*page || len(whole)%page != 0 {
+		t.Fatalf("fixture: the store has %d bytes", len(whole))
+	}
+	cuts := []int{1}
+	for boundary := page; boundary < len(whole); boundary += page {
+		cuts = append(cuts, boundary, boundary+100)
+	}
+	for _, length := range cuts {
+		t.Run(strconv.Itoa(length), func(t *testing.T) {
 			f := recoveryFixture(t)
-			whole := snapshot(t, f.live()).data
-			length := map[string]int{"one byte": 1, "one page": os.Getpagesize(), "two pages": 2 * os.Getpagesize(), "half": len(whole) / 2}[size]
-			if length >= len(whole) {
-				t.Fatalf("fixture: the store has only %d bytes", len(whole))
-			}
-			cut := whole[:length]
+			cut := snapshot(t, f.live()).data[:length]
 			maintenanceOK(t, platform.WriteAtomic(f.live(), cut, 0600))
 			data, reset, err := runRestore(t, f, expectedConfirmation(f, cut))
 			maintenanceOK(t, err)
 			backup, _ := data["backup"].(string)
-			if reset.runs != 1 || reset.input.Previous != nil || !bytes.Equal(snapshot(t, filepath.Join(f.root, backup)).data, cut) {
+			if reset.runs != 1 || !bytes.Equal(snapshot(t, filepath.Join(f.root, backup)).data, cut) {
 				t.Fatalf("restore over a truncated store answered %v after %d resets", data, reset.runs)
 			}
 			requireRestored(t, f, 2)

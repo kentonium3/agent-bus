@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"go.etcd.io/bbolt"
@@ -41,19 +42,55 @@ func openLockedBolt(path string, timeout time.Duration, openFile databaseOpener,
 type databaseOpener = func(string, int, os.FileMode) (*os.File, error)
 
 func openBolt(path string, timeout time.Duration, openFile func(string, int, os.FileMode) (*os.File, error), readOnly bool) (*Bolt, error) {
+	// The file as it was opened, and its size then: path may be a name that
+	// only openFile knows.
+	var opened *os.File
+	size := int64(-1)
 	db, err := bbolt.Open(path, 0600, &bbolt.Options{Timeout: timeout, ReadOnly: readOnly, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
-		return openFile(name, flags&^os.O_CREATE, mode)
+		file, err := openFile(name, flags&^os.O_CREATE, mode)
+		if err != nil {
+			return nil, err
+		}
+		info, err := file.Stat()
+		if err != nil {
+			return nil, errors.Join(err, file.Close())
+		}
+		opened, size = file, info.Size()
+		return file, nil
 	}})
 	if errors.Is(err, bbolt.ErrTimeout) {
 		return nil, ErrServerRunning
 	}
 	if err != nil {
-		// The engine names a file that was cut short in words only. The
-		// size says it without them: nothing this short is a store.
-		if info, statErr := os.Stat(path); statErr == nil && info.Size() < minStoreBytes {
-			return nil, fmt.Errorf("%w: %d bytes", ErrNotAStore, info.Size())
+		// An empty file, or one the engine finds shorter than its two
+		// metadata pages, was cut short. The engine says so in words only;
+		// its version is pinned and a test holds the wording. Every other
+		// failure to open says nothing about the content.
+		if size == 0 || size > 0 && strings.HasPrefix(err.Error(), "file size too small") {
+			return nil, fmt.Errorf("%w: %d bytes", ErrNotAStore, size)
 		}
 		return nil, err
+	}
+	// The metadata pages state how far the store's pages reach. A shorter
+	// file was cut: reading a mapped page past its end would kill the
+	// process, so this comes before any data page is read.
+	tx, err := db.Begin(false)
+	if err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	used := tx.Size()
+	if err := tx.Rollback(); err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	info, err := opened.Stat() // Now: a writable open has just laid out an empty file.
+	if err != nil {
+		return nil, errors.Join(err, db.Close())
+	}
+	if info.Size() < used {
+		if err := db.Close(); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("%w: %d of %d bytes", ErrNotAStore, info.Size(), used)
 	}
 	return &Bolt{db: db}, nil
 }
