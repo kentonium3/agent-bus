@@ -61,10 +61,16 @@ func rejoinBody() map[string]any {
 // rejoin rejoins a gone session with its own bearer.
 func rejoin(t *testing.T, s *Service, store *storage.Store, session op.Principal) joinData {
 	t.Helper()
+	return rejoinAt(t, s, store, session, 90)
+}
+
+// rejoinAt is rejoin at the given second.
+func rejoinAt(t *testing.T, s *Service, store *storage.Store, session op.Principal, second int) joinData {
+	t.Helper()
 	s.deps.Credentials.(*fakeCredentials).ReplaceSessionFunc = func(*storage.Tx, string, string) (string, error) {
 		return exampleID('c', 11), nil
 	}
-	got, _ := mustJoin(t, s, store, session, 90, rejoinBody())
+	got, _ := mustJoin(t, s, store, session, second, rejoinBody())
 	return got
 }
 
@@ -218,21 +224,23 @@ func TestSessionStatusListsStaleScopes(t *testing.T) {
 }
 
 // replayed answers a committed retry as the API pipeline does
-// (internal/api/retry.go): the saved result, through the operation's hook.
-func replayed(t *testing.T, s *Service, store *storage.Store, p op.Principal, name string, saved json.RawMessage) json.RawMessage {
+// (internal/api/retry.go): the saved result, through the operation's hook, in
+// the write transaction of the retry, 20 seconds in.
+func replayed(t *testing.T, s *Service, store *storage.Store, p op.Principal, name string, body map[string]any, saved json.RawMessage) json.RawMessage {
 	t.Helper()
 	index := slices.IndexFunc(s.Ops(), func(o op.Op) bool { return o.Name == name })
 	result := contract.Result{Code: contract.CodeOK, Data: saved}
 	if hook := s.Ops()[index].Replay; hook != nil {
-		mustView(t, store, func(tx *storage.Tx) error {
-			tx.SetNow(exampleTime.Add(20 * time.Second))
+		mustUpdate(t, store, replayTime, func(tx *storage.Tx) error {
 			var err error
-			result, err = hook(&op.Call{Tx: tx, Now: tx.Now(), Principal: p, Body: json.RawMessage(`{"schema_version":1}`)}, result)
+			result, err = hook(&op.Call{Tx: tx, Now: tx.Now(), Principal: p, Body: json.RawMessage(wire(t, body))}, result)
 			return err
 		})
 	}
 	return result.Data.(json.RawMessage)
 }
+
+var replayTime = exampleTime.Add(20 * time.Second)
 
 // Risk (B2 on retry, D103): a heartbeat or continuity join whose reply was
 // lost replays the receipt's old timers, or, for a receipt saved before
@@ -243,25 +251,141 @@ func TestReplayCarriesCurrentExpiry(t *testing.T) {
 	timers := core.Expiry{JoinIntentSeconds: 100, SessionLeaseSeconds: 60, RetirementSeconds: 604800, HeartbeatSeconds: 9}
 	publish(s, func(p *core.PolicyView) { p.Expiry = timers })
 	old := core.Expiry{JoinIntentSeconds: 100, SessionLeaseSeconds: 60, RetirementSeconds: 604800, HeartbeatSeconds: 1}
+	refresh := map[string]any{"schema_version": 1}
 	for _, tc := range []struct {
 		name, op string
+		caller   op.Principal
+		body     map[string]any
 		saved    map[string]any
 	}{
-		{"refresh saved before expiry", "session.refresh", map[string]any{"session": view}},
-		{"refresh with old timers", "session.refresh", map[string]any{"session": view, "expiry": old}},
-		{"continuity join with old timers", "session.join", map[string]any{"intent": map[string]any{"id": "j-example"},
+		{"refresh saved before expiry", "session.refresh", session, refresh, map[string]any{"session": view}},
+		{"refresh with old timers", "session.refresh", session, refresh, map[string]any{"session": view, "expiry": old}},
+		{"continuity join with old timers", "session.join", base, rejoinBody(), map[string]any{"intent": map[string]any{"id": "j-example"},
 			"choices": []any{}, "policy": nil, "session": view, "expiry": old}},
 	} {
-		got := replayed(t, s, store, session, tc.op, json.RawMessage(wire(t, tc.saved)))
+		got := replayed(t, s, store, tc.caller, tc.op, tc.body, json.RawMessage(wire(t, tc.saved)))
 		if expiry, want := member(t, got, "expiry"), wire(t, timers); expiry != want {
 			t.Errorf("%s: replay expiry = %s, want the current %s", tc.name, expiry, want)
 		}
-		if saved := member(t, got, "session"); saved != wire(t, view) {
-			t.Errorf("%s: replay session = %s, want the saved %s", tc.name, saved, wire(t, view))
-		}
 	}
 	pending := json.RawMessage(wire(t, map[string]any{"intent": map[string]any{"id": "j-example"}, "choices": []any{}, "policy": nil, "session": nil}))
-	if got := replayed(t, s, store, base, "session.join", pending); string(got) != string(pending) {
+	if got := replayed(t, s, store, base, "session.join", rejoinBody(), pending); string(got) != string(pending) {
 		t.Errorf("replay of a join without a session = %s, want it unchanged", got)
+	}
+}
+
+// Risk (AD-4, FR-012, B2): a replayed heartbeat or continuity join presents
+// lengthened timers without renewing, so the client keeps a long heartbeat
+// against a short deadline and lapses; or a replay renews a session that is
+// no longer the caller's: a later incarnation, another session, or one that
+// has lapsed. The second half is the security case.
+func TestReplayRenewsOnlyTheCallersCurrentSession(t *testing.T) {
+	refresh := map[string]any{"schema_version": 1}
+	lease := 60 * time.Second // joinStore's session lease
+	for _, tc := range []struct {
+		name, op string
+		// arrange changes the store after the receipt was saved and returns the caller.
+		arrange func(t *testing.T, s *Service, store *storage.Store, base, session op.Principal, id string) op.Principal
+		body    map[string]any
+		renews  bool
+	}{
+		{"refresh by the session at the receipt's incarnation", "session.refresh",
+			func(_ *testing.T, _ *Service, _ *storage.Store, _, session op.Principal, _ string) op.Principal {
+				return session
+			}, refresh, true},
+		{"continuity join by the agent's base credential for the same conversation", "session.join",
+			func(_ *testing.T, _ *Service, _ *storage.Store, base, _ op.Principal, _ string) op.Principal {
+				return base
+			}, rejoinBody(), true},
+		{"refresh from an old incarnation", "session.refresh",
+			func(t *testing.T, s *Service, store *storage.Store, _, session op.Principal, id string) op.Principal {
+				lapse(t, s, store, id)
+				rejoinAt(t, s, store, session, 15)
+				return session
+			}, refresh, false},
+		{"continuity join from an old incarnation", "session.join",
+			func(t *testing.T, s *Service, store *storage.Store, base, session op.Principal, id string) op.Principal {
+				lapse(t, s, store, id)
+				rejoinAt(t, s, store, session, 15)
+				return base
+			}, rejoinBody(), false},
+		{"refresh by another session", "session.refresh",
+			func(_ *testing.T, _ *Service, _ *storage.Store, _, session op.Principal, _ string) op.Principal {
+				session.SessionID = exampleID('s', 99)
+				return session
+			}, refresh, false},
+		{"continuity join for another conversation", "session.join",
+			func(_ *testing.T, _ *Service, _ *storage.Store, base, _ op.Principal, _ string) op.Principal {
+				return base
+			},
+			map[string]any{"schema_version": 1, "conversation_ref": "example-second-conversation", "bearer_sha256": exampleOtherHash}, false},
+		{"continuity join by another agent", "session.join",
+			func(_ *testing.T, _ *Service, _ *storage.Store, base, _ op.Principal, _ string) op.Principal {
+				base.AgentID = exampleID('a', 99)
+				return base
+			}, rejoinBody(), false},
+		{"refresh of a lapsed session", "session.refresh",
+			func(t *testing.T, s *Service, store *storage.Store, _, session op.Principal, id string) op.Principal {
+				lapse(t, s, store, id)
+				return session
+			}, refresh, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, store, base := joinStore(t)
+			view, session := enrolledWorker(t, s, store, base)
+			saved := json.RawMessage(wire(t, map[string]any{"session": view}))
+			caller := tc.arrange(t, s, store, base, session, view.ID)
+			var before sessionRecord
+			mustView(t, store, func(tx *storage.Tx) error {
+				before = readSession(t, s, tx, view.ID)
+				return nil
+			})
+			got := replayed(t, s, store, caller, tc.op, tc.body, saved)
+			mustView(t, store, func(tx *storage.Tx) error {
+				after := readSession(t, s, tx, view.ID)
+				if !tc.renews {
+					if after.LeaseDeadline != before.LeaseDeadline || after.Revision != before.Revision {
+						t.Errorf("replay changed the session: deadline %s -> %s, revision %d -> %d",
+							before.LeaseDeadline, after.LeaseDeadline, before.Revision, after.Revision)
+					}
+					if shown := member(t, got, "session"); shown != wire(t, view) {
+						t.Errorf("replay session = %s, want the saved %s", shown, wire(t, view))
+					}
+					return nil
+				}
+				if want := contract.FormatTime(replayTime.Add(lease)); after.LeaseDeadline != want {
+					t.Errorf("stored deadline after replay = %s, want the renewed %s", after.LeaseDeadline, want)
+				}
+				var shown core.SessionView
+				if err := json.Unmarshal([]byte(member(t, got, "session")), &shown); err != nil {
+					return err
+				}
+				if shown.ID != view.ID || shown.LeaseDeadline != after.LeaseDeadline {
+					t.Errorf("replay shows session %s with deadline %s, want %s with the actual %s", shown.ID, shown.LeaseDeadline, view.ID, after.LeaseDeadline)
+				}
+				return nil
+			})
+		})
+	}
+}
+
+// Risk (AD-4): a verified replay shows the deadline a renewal would have set
+// rather than the later one the session actually holds.
+func TestReplayShowsTheActualDeadline(t *testing.T) {
+	s, store, base := joinStore(t)
+	view, session := enrolledWorker(t, s, store, base)
+	held := replayTime.Add(10 * time.Minute)
+	mustUpdate(t, store, exampleTime.Add(5*time.Second), func(tx *storage.Tx) error {
+		r := readSession(t, s, tx, view.ID)
+		old, err := contract.ParseTime(r.LeaseDeadline)
+		if err != nil {
+			return err
+		}
+		return s.writeLease(tx, &r, old, held)
+	})
+	got := replayed(t, s, store, session, "session.refresh", map[string]any{"schema_version": 1}, json.RawMessage(wire(t, map[string]any{"session": view})))
+	var shown core.SessionView
+	if err := json.Unmarshal([]byte(member(t, got, "session")), &shown); err != nil || shown.LeaseDeadline != contract.FormatTime(held) {
+		t.Fatalf("replay shows deadline %s (%v), want the held %s", shown.LeaseDeadline, err, contract.FormatTime(held))
 	}
 }

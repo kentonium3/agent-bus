@@ -360,3 +360,44 @@ func TestWriteExpiryRollsBackOperationAndCommitsTransition(t *testing.T) {
 	}
 	assertAuthFailures(t, store, app.Identity, key, false)
 }
+
+// Risk (AD-4, FR-012): through the pipeline a replayed heartbeat presents the
+// timers but leaves the lease where the first answer put it, so a client whose
+// reply was lost lapses on the old deadline; or the replay shows a deadline
+// other than the stored one.
+func TestReplayedRefreshRenewsThroughThePipeline(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	clock := &adjustableClock{at: now}
+	store, app, p := seededGate(t, clock, now.Add(time.Minute), "idle", core.RuleSessionLease)
+	h := newHandler(store, testOrigin, clock, app)
+	refresh := func() (reply struct {
+		Replayed bool
+		Data     struct{ Session core.SessionView }
+	}) {
+		t.Helper()
+		req := request("POST", "/v1/session/refresh", `{"schema_version":1}`, "example-session")
+		req.Header.Set("Idempotency-Key", exampleKey)
+		w := respond(h, req)
+		if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil || w.Code != http.StatusOK {
+			t.Fatalf("refresh HTTP %d: %s (%v)", w.Code, w.Body, err)
+		}
+		return reply
+	}
+	if first := refresh(); first.Replayed || first.Data.Session.LeaseDeadline != contract.FormatTime(now.Add(90*time.Second)) {
+		t.Fatalf("first refresh = %+v", first)
+	}
+	clock.at = now.Add(30 * time.Second)
+	second, want := refresh(), contract.FormatTime(now.Add(120*time.Second))
+	if !second.Replayed || second.Data.Session.LeaseDeadline != want {
+		t.Fatalf("replayed refresh = %+v, want a replay showing the renewed deadline %s", second, want)
+	}
+	if err := store.View(func(tx *storage.Tx) error {
+		view, _, err := app.Membership.Session(tx, p.SessionID)
+		if err == nil && view.LeaseDeadline != want {
+			t.Errorf("stored deadline after the replay = %s, want %s", view.LeaseDeadline, want)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
