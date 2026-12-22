@@ -31,7 +31,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "Ready for review: FR-001/002/003/012; D108 clauses verified byte-identical to the lead's approved text by orchestrator; wait-cli fixture adjusted (lead informed).",
-        "Cycle 2: operator replay step added (kills waitCaller mutant); clause (10) wording per lead ruling; verified by orchestrator."
+        "Cycle 2: operator replay step added (kills waitCaller mutant); clause (10) wording per lead ruling; verified by orchestrator.",
+        "Cycle 2 review passed (Codex gpt-6.2-astra high, read-only; verdict recorded by orchestrator): operator replay step kills waitCaller mutants; clause (10) wording per lead ruling."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
