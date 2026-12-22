@@ -67,3 +67,23 @@ func TestProviderHelpNamesContractValues(t *testing.T) {
 		}
 	}
 }
+
+// Risk: an operator discards an attempt whose request the bus accepted, and
+// loses the only copy of the new credential without having been told (AD-10).
+func TestDiscardWarningInCredentialHelp(t *testing.T) {
+	const warning = "--discard gives up the attempt named by --attempt and sends nothing. If the bus already accepted the request, this can delete the only copy of the new credential. To try to recover it, run --attempt without --discard first."
+	for command, want := range map[string]bool{
+		"identity issue": true, "identity register": true, "identity renew": true, "session join": true,
+		"governance acknowledge": true, "message read": false,
+	} {
+		var stdout bytes.Buffer
+		if exit := Main(append(strings.Fields(command), "--help"), nil, &stdout, io.Discard); exit != 0 {
+			t.Fatalf("%s help exit = %d", command, exit)
+		}
+		help := stdout.String()
+		options := strings.LastIndex(help, "\n  --")
+		if got := strings.Index(help, warning); (got >= 0) != want || want && (got < options || strings.Count(help, warning) != 1) {
+			t.Errorf("%s help: the discard warning after the options is %t, want %t", command, got > options, want)
+		}
+	}
+}
