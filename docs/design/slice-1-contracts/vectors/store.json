@@ -1318,7 +1318,8 @@
       "cites": [
         "V-a2",
         "A2",
-        "rule-b"
+        "rule-b",
+        "D109"
       ],
       "steps": [
         {
@@ -1431,45 +1432,12 @@
         },
         {
           "harness": {
-            "action": "wait",
-            "args": {
-              "seconds": 8
-            }
-          }
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "GET",
-            "path": "/v1/health/ready",
-            "auth": null,
-            "idempotency_key": null
+            "action": "set_time",
+            "args": {"into": "t.past", "offset_seconds": 259208}
           },
-          "expect": {
-            "status": 200,
-            "schema": "urn:agent-bus:contract:op.health.ready.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "health.ready",
-              "status": "ok",
-              "code": "ok",
-              "message": "The operation completed.",
-              "data": {
-                "store": "ready",
-                "generation": 1
-              },
-              "next_step": null,
-              "warnings": [],
-              "exclusions": [],
-              "scope": {
-                "origin": "https://bus.example.test:8443"
-              }
-            },
-            "bind": {
-              "/data/generation": "gen.before"
-            }
-          }
+          "note": "Every lease ends within 6 s of this instant, so 72 h and 8 s later the worker is 2 s past its held_until and 10 s short of retirement. No heartbeat runs across the crossing."
         },
+        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"http": {"actor": "operator", "method": "GET", "path": "/v1/health/ready", "auth": null, "idempotency_key": null}, "expect": {"status": 200, "schema": "urn:agent-bus:contract:op.health.ready.response:1", "body": {"schema_version": 1, "operation": "health.ready", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"store": "ready", "generation": 1}, "next_step": null, "warnings": [], "exclusions": [], "scope": {"origin": "https://bus.example.test:8443"}}, "bind": {"/data/generation": "gen.before"}}}]}}, "subst": {"/harness/args/at": "t.past"}, "note": "Past the lease alone the worker would be away and the replay below would return it; the refusal needs a gone session."},
         {
           "http": {
             "actor": "worker",
@@ -1507,7 +1475,7 @@
               "data": null,
               "next_step": {
                 "text": "Join again.",
-                "command": "agent-bus session join"
+                "command": "agent-bus session join --conversation example-conv-worker"
               },
               "warnings": [],
               "exclusions": []
@@ -3731,12 +3699,14 @@
     {
       "id": "st-request-expiry",
       "ci": false,
-      "title": "Request-time expiry stores the whole lease transition in the request's transaction: session gone, held claim stalled",
+      "title": "Request-time expiry applies every due transition in the request's transaction: away at the lease deadline, then gone at held_until with the held claim stalled",
       "cites": [
         "R-38",
         "XV-15",
         "session_lease",
-        "D6"
+        "away_hold",
+        "D6",
+        "D109"
       ],
       "steps": [
         {
@@ -3946,207 +3916,11 @@
             }
           }
         },
-        {
-          "harness": {
-            "action": "wait",
-            "args": {
-              "seconds": 8
-            }
-          },
-          "note": "Eight seconds is 2 s after the 6 s lease; the sweep remains held."
-        },
-        {
-          "http": {
-            "actor": "worker",
-            "method": "GET",
-            "path": "/v1/message/read",
-            "auth": {
-              "bearer": "worker.session_bearer"
-            },
-            "idempotency_key": null,
-            "query": {}
-          },
-          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
-          "expect": {
-            "status": 401,
-            "schema": "urn:agent-bus:contract:op.message.read.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "message.read",
-              "status": "refused",
-              "code": "session_expired",
-              "message": "The session's lease has ended.",
-              "data": null,
-              "next_step": {
-                "text": "Join again.",
-                "command": "agent-bus session join"
-              },
-              "warnings": [],
-              "exclusions": []
-            },
-            "headers": {
-              "WWW-Authenticate": "Bearer"
-            }
-          },
-          "note": "With the sweep held, this expired read stores the whole lease transition in its transaction."
-        },
-        {
-          "http": {
-            "actor": "operator",
-            "method": "GET",
-            "path": "/v1/session/status",
-            "auth": {
-              "bearer": "operator.bearer"
-            },
-            "idempotency_key": null,
-            "query": {
-              "project": "example-project",
-              "session": "s-example0000000000000000023"
-            }
-          },
-          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
-          "subst": {
-            "/http/query/session": "worker.session"
-          },
-          "expect": {
-            "status": 200,
-            "schema": "urn:agent-bus:contract:op.session.status.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "session.status",
-              "status": "ok",
-              "code": "ok",
-              "message": "The operation completed.",
-              "data": {
-                "sessions": [
-                  {
-                    "id": "s-example0000000000000000023",
-                    "agent": "a-example0000000000000000008",
-                    "conversation_ref": "example-conv-worker",
-                    "project": "example-project",
-                    "role": "worker",
-                    "state": "gone",
-                    "presence": "working",
-                    "lease_deadline": "2000-01-01T00:00:00.000Z",
-                    "retire_deadline": "2000-01-01T00:00:00.000Z",
-                    "incarnation": 1,
-                    "seat": null,
-                    "last_notified_at": null
-                  }
-                ]
-              },
-              "next_step": null,
-              "warnings": [],
-              "exclusions": [],
-              "scope": {
-                "origin": "https://bus.example.test:8443",
-                "project": "example-project"
-              }
-            },
-            "ignore": [
-              "/data/sessions/0/last_notified_at"
-            ],
-            "vars": {
-              "/data/sessions/0/id": "worker.session",
-              "/data/sessions/0/agent": "worker.agent"
-            },
-            "bind": {
-              "/data/sessions/0/lease_deadline": "lease.w",
-              "/data/sessions/0/retire_deadline": "retire.w"
-            }
-          }
-        },
-        {
-          "http": {
-            "actor": "lead",
-            "method": "GET",
-            "path": "/v1/message/delivery",
-            "auth": {
-              "bearer": "lead.session_bearer"
-            },
-            "idempotency_key": null,
-            "query": {
-              "message": "m-example0000000000000000054"
-            }
-          },
-          "request_schema": "urn:agent-bus:contract:op.message.delivery.request:1",
-          "subst": {
-            "/http/query/message": "m.x"
-          },
-          "expect": {
-            "status": 200,
-            "schema": "urn:agent-bus:contract:op.message.delivery.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "message.delivery",
-              "status": "ok",
-              "code": "ok",
-              "message": "The operation completed.",
-              "data": {
-                "message": {
-                  "id": "m-example0000000000000000054",
-                  "sequence": 1,
-                  "conversation": "example-project",
-                  "kind": "request",
-                  "sender": {
-                    "kind": "session",
-                    "agent": "a-example0000000000000000005",
-                    "session": "s-example0000000000000000020",
-                    "role": "lead"
-                  },
-                  "to": [
-                    "s-example0000000000000000023"
-                  ],
-                  "subject": "Example task",
-                  "body": "Example work.",
-                  "reply_to": null,
-                  "outcome": null,
-                  "work_ref": null,
-                  "alert": null,
-                  "created_at": "2000-01-01T00:00:00.000Z"
-                },
-                "deliveries": [
-                  {
-                    "id": "d-example0000000000000000055",
-                    "message": "m-example0000000000000000054",
-                    "recipient": "s-example0000000000000000023",
-                    "consumption": "stalled",
-                    "handover": "not_handed",
-                    "claim_epoch": 1,
-                    "handover_epoch": 0,
-                    "effect_key": "0000000000000000000000000000000000000000000000000000000000000038",
-                    "evidence": [],
-                    "external_effect": null,
-                    "updated_at": "2000-01-01T00:00:00.000Z"
-                  }
-                ]
-              },
-              "next_step": null,
-              "warnings": [],
-              "exclusions": [],
-              "scope": {
-                "origin": "https://bus.example.test:8443",
-                "project": "example-project"
-              }
-            },
-            "ignore": [
-              "/data/message/sequence",
-              "/data/message/created_at",
-              "/data/deliveries/0/effect_key",
-              "/data/deliveries/0/updated_at"
-            ],
-            "vars": {
-              "/data/message/id": "m.x",
-              "/data/message/sender/agent": "lead.agent",
-              "/data/message/sender/session": "lead.session",
-              "/data/message/to/0": "worker.session",
-              "/data/deliveries/0/id": "d.x",
-              "/data/deliveries/0/message": "m.x",
-              "/data/deliveries/0/recipient": "worker.session"
-            }
-          },
-          "note": "The sweep is still held. The read that found the expired lease stalled the claim."
-        },
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "lead"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {"harness": {"action": "schedule", "args": {"inline": true, "steps": [{"harness": {"action": "set_time", "args": {"into": "t.since", "offset_seconds": 6}}}, {"harness": {"action": "set_time", "args": {"into": "t.plus3", "offset_seconds": 3}}}, {"harness": {"action": "set_time", "args": {"into": "t.past", "offset_seconds": 259207}}}, {"http": {"actor": "worker", "method": "POST", "path": "/v1/session/refresh", "auth": {"bearer": "worker.session_bearer"}, "idempotency_key": "example-key-st-request-expiry-w", "body": {"schema_version": 1}}, "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1", "expect": {"status": 200, "schema": "urn:agent-bus:contract:op.session.refresh.response:1", "body": {"schema_version": 1, "operation": "session.refresh", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"session": {"id": "s-example0000000000000000023", "agent": "a-example0000000000000000008", "conversation_ref": "example-conv-worker", "project": "example-project", "role": "worker", "state": "working", "presence": "working", "lease_deadline": "2000-01-01T00:00:00.000Z", "retire_deadline": null, "incarnation": 1, "seat": null, "last_notified_at": null}, "expiry": {"session_lease_seconds": 6, "heartbeat_seconds": 2, "retirement_seconds": 12, "observation_interval_seconds": 2, "handover_lease_seconds": 4, "join_intent_seconds": 120, "launch_join_seconds": 4, "stall_not_begun_seconds": 8}}, "next_step": null, "warnings": [], "exclusions": []}, "vars": {"/data/session/id": "worker.session", "/data/session/agent": "worker.agent", "/data/session/lease_deadline": "t.since"}}}]}}, "note": "One instant: the worker's last renewal (lease 6 s) and the time one second past its held_until."},
+        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"http": {"actor": "lead", "method": "POST", "path": "/v1/session/refresh", "auth": {"bearer": "lead.session_bearer"}, "idempotency_key": "example-key-st-request-expiry-l", "body": {"schema_version": 1}}, "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1", "expect": {"status": 200, "schema": "urn:agent-bus:contract:op.session.refresh.response:1", "body": {"schema_version": 1, "operation": "session.refresh", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"session": {"id": "s-example0000000000000000020", "agent": "a-example0000000000000000005", "conversation_ref": "example-conv-lead", "project": "example-project", "role": "lead", "state": "idle", "presence": "idle", "lease_deadline": "2000-01-01T00:00:00.000Z", "retire_deadline": null, "incarnation": 1, "seat": null, "last_notified_at": null}, "expiry": {"session_lease_seconds": 6, "heartbeat_seconds": 2, "retirement_seconds": 12, "observation_interval_seconds": 2, "handover_lease_seconds": 4, "join_intent_seconds": 120, "launch_join_seconds": 4, "stall_not_begun_seconds": 8}}, "next_step": null, "warnings": [], "exclusions": []}, "ignore": ["/data/session/lease_deadline"], "vars": {"/data/session/id": "lead.session", "/data/session/agent": "lead.agent"}}}]}}, "subst": {"/harness/args/at": "t.plus3"}, "note": "The lead renews three seconds later, so its own hold ends after the worker's."},
+        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"http": {"actor": "worker", "method": "GET", "path": "/v1/message/read", "auth": {"bearer": "worker.session_bearer"}, "idempotency_key": null, "query": {}}, "request_schema": "urn:agent-bus:contract:op.message.read.request:1", "expect": {"status": 401, "schema": "urn:agent-bus:contract:op.message.read.response:1", "body": {"schema_version": 1, "operation": "message.read", "status": "refused", "code": "session_expired", "message": "The session's lease has ended.", "data": null, "next_step": {"text": "Join again.", "command": "agent-bus session join --conversation example-conv-worker"}, "warnings": [], "exclusions": []}, "headers": {"WWW-Authenticate": "Bearer"}}, "note": "With the sweep held, this read is the first request after held_until. Its transaction stores the lapse at the lease deadline and the hold's end at held_until, and the caller is refused as gone."}, {"http": {"actor": "operator", "method": "GET", "path": "/v1/session/status", "auth": {"bearer": "operator.bearer"}, "idempotency_key": null, "query": {"project": "example-project", "session": "s-example0000000000000000023"}}, "request_schema": "urn:agent-bus:contract:op.session.status.request:1", "subst": {"/http/query/session": "worker.session"}, "expect": {"status": 200, "schema": "urn:agent-bus:contract:op.session.status.response:1", "body": {"schema_version": 1, "operation": "session.status", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"sessions": [{"id": "s-example0000000000000000023", "agent": "a-example0000000000000000008", "conversation_ref": "example-conv-worker", "project": "example-project", "role": "worker", "state": "gone", "presence": "working", "lease_deadline": "2000-01-01T00:00:00.000Z", "retire_deadline": "2000-01-01T00:00:00.000Z", "incarnation": 1, "seat": null, "last_notified_at": null}]}, "next_step": null, "warnings": [], "exclusions": [], "scope": {"origin": "https://bus.example.test:8443", "project": "example-project"}}, "ignore": ["/data/sessions/0/last_notified_at"], "vars": {"/data/sessions/0/id": "worker.session", "/data/sessions/0/agent": "worker.agent", "/data/sessions/0/lease_deadline": "t.since"}, "bind": {"/data/sessions/0/retire_deadline": "retire.w"}}}, {"http": {"actor": "lead", "method": "GET", "path": "/v1/message/delivery", "auth": {"bearer": "lead.session_bearer"}, "idempotency_key": null, "query": {"message": "m-example0000000000000000054"}}, "request_schema": "urn:agent-bus:contract:op.message.delivery.request:1", "subst": {"/http/query/message": "m.x"}, "expect": {"status": 200, "schema": "urn:agent-bus:contract:op.message.delivery.response:1", "body": {"schema_version": 1, "operation": "message.delivery", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"message": {"id": "m-example0000000000000000054", "sequence": 1, "conversation": "example-project", "kind": "request", "sender": {"kind": "session", "agent": "a-example0000000000000000005", "session": "s-example0000000000000000020", "role": "lead"}, "to": ["s-example0000000000000000023"], "subject": "Example task", "body": "Example work.", "reply_to": null, "outcome": null, "work_ref": null, "alert": null, "created_at": "2000-01-01T00:00:00.000Z"}, "deliveries": [{"id": "d-example0000000000000000055", "message": "m-example0000000000000000054", "recipient": "s-example0000000000000000023", "consumption": "stalled", "handover": "not_handed", "claim_epoch": 1, "handover_epoch": 0, "effect_key": "0000000000000000000000000000000000000000000000000000000000000038", "evidence": [], "external_effect": null, "updated_at": "2000-01-01T00:00:00.000Z"}]}, "next_step": null, "warnings": [], "exclusions": [], "scope": {"origin": "https://bus.example.test:8443", "project": "example-project"}}, "ignore": ["/data/message/sequence", "/data/message/created_at", "/data/deliveries/0/effect_key", "/data/deliveries/0/updated_at"], "vars": {"/data/message/id": "m.x", "/data/message/sender/agent": "lead.agent", "/data/message/sender/session": "lead.session", "/data/message/to/0": "worker.session", "/data/deliveries/0/id": "d.x", "/data/deliveries/0/message": "m.x", "/data/deliveries/0/recipient": "worker.session"}}, "note": "The sweep is still held. The read that found the hold ended stalled the claim. The lead's own lease ended three seconds after the worker's, so this request returns the lead in place."}]}}, "subst": {"/harness/args/at": "t.past"}, "note": "No wait step runs, so nothing sweeps; the sweep remains held."},
         {
           "harness": {
             "action": "server_stop",
@@ -4174,7 +3948,7 @@
                   "updated_at": "2000-01-01T00:00:00.000Z",
                   "last_change": {
                     "by": "rule",
-                    "name": "session_lease",
+                    "name": "away_hold",
                     "actor": null
                   },
                   "agent": "a-example0000000000000000008",
@@ -4192,12 +3966,16 @@
                 "ignore": [
                   "/revision",
                   "/created_at",
-                  "/updated_at"
+                  "/updated_at",
+                  "/away_since",
+                  "/away_episode",
+                  "/retirement",
+                  "/returned_at"
                 ],
                 "vars": {
                   "/id": "worker.session",
                   "/agent": "worker.agent",
-                  "/lease_deadline": "lease.w",
+                  "/lease_deadline": "t.since",
                   "/retire_deadline": "retire.w"
                 },
                 "bind": {
@@ -4208,7 +3986,8 @@
           },
           "subst": {
             "/store/where/~1id": "worker.session"
-          }
+          },
+          "note": "The stored session is gone by rule away_hold, after one away episode; away_since is cleared on the exit from away. D-7: the four format-5 members (away_since, away_episode 1, retirement null, returned_at null) are ignored here until WP03 adds them to the stored shape; WP03 turns the ignores into assertions."
         },
         {
           "store": {
@@ -4293,6 +4072,7 @@
             "/store/key_parts/2": "worker.session"
           }
         },
+        {"store": {"bucket": "membership", "family": "deadlines", "where": {}, "count": 0, "key_parts": [null, "away_hold", "s-example0000000000000000023"], "records": []}, "subst": {"/store/key_parts/2": "worker.session"}},
         {
           "store": {
             "bucket": "membership",

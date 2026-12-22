@@ -407,11 +407,12 @@
     },
     {
       "id": "dep-revoke",
-      "title": "identity revoke: every session of the agent retires and its claims stall",
+      "title": "identity revoke: every session of the agent retires, its claims stall, and its session bearer then fails authentication",
       "cites": [
         "rule-5",
         "D6",
-        "TD-identity"
+        "TD-identity",
+        "D109"
       ],
       "steps": [
         {
@@ -801,23 +802,27 @@
           },
           "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
           "expect": {
-            "status": 403,
+            "status": 401,
             "schema": "urn:agent-bus:contract:op.message.read.response:1",
             "body": {
               "schema_version": 1,
               "operation": "message.read",
               "status": "refused",
-              "code": "not_member",
-              "message": "The session is not a member of this conversation.",
+              "code": "unauthenticated",
+              "message": "The credential is not valid for this bus.",
               "data": null,
               "next_step": {
-                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
+                "text": "Ask the operator for a current credential.",
                 "command": null
               },
               "warnings": [],
               "exclusions": []
+            },
+            "headers": {
+              "WWW-Authenticate": "Bearer"
             }
-          }
+          },
+          "note": "The base credential is revoked, so the retired session's bearer fails authentication first: unauthenticated with the Bearer challenge and the credential-recovery next step, never not_member (D109)."
         },
         {
           "http": {
