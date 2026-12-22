@@ -121,8 +121,15 @@ func (l *Local) withBearersLockedThen(fn func(*bearerStore) (bool, error), after
 		return err
 	}
 	changed, err := fn(&st)
-	if err != nil || !changed {
+	if err != nil {
 		return err
+	}
+	if !changed {
+		// The caller accepts what the store already holds, so confirm its last save.
+		if syncAttemptDirectory(l.configDir) != nil {
+			return unsafeLocation("bearer_store")
+		}
+		return nil
 	}
 	st.SchemaVersion = 1
 	if st.Sessions == nil {

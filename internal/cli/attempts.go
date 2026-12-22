@@ -414,6 +414,12 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 			body["project"], body["session"] = jsonValue(run.session.Project), jsonValue(run.session.Session)
 		}
 	}
+	if out := w.Options["secret-out"]; cmd.operation == "identity.issue" && out != "" {
+		// Check before the first client file is created for this attempt.
+		if err := c.local.checkSecretOutput(out, false); err != nil {
+			return Reply{}, err
+		}
+	}
 	a.Ref, err = c.local.newReference()
 	if err != nil {
 		return Reply{}, err
