@@ -209,7 +209,7 @@ settings with the store (D112). The third file,
 a running controller they are the bytes it loaded at start, never the file as
 it is now on disk, so the snapshot holds the settings the store ran on. For a
 stopped store they are the root's file, which must be valid; that file can
-include an edit made after the controller stopped, which was never loaded. The
+include an edit that was never loaded. The
 manifest has one more member, `admin_settings`, with the `sha256` and `size`
 of those bytes. The order of publication is the database, then the settings
 file, then the manifest, so no manifest names bytes that are not there. The

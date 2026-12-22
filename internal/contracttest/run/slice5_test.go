@@ -209,10 +209,18 @@ func TestSlice5SnapshotInspectChecksNameAndSettingsFile(t *testing.T) {
 		_ = x.bind("selected", name)
 		return runSlice5Step(t, x, fmt.Sprintf(`{"harness":{"action":"snapshot_inspect","args":{"snapshot":"selected","expect_manifest":%s,"into":"inspected"}}}`, manifest))
 	}
+	// An owner-only file is published as the product does, so that it is
+	// owner-only on every OS. Only the shared case uses a plain write.
 	write := func(content []byte, mode os.FileMode) {
 		t.Helper()
 		_ = os.Remove(member)
-		if err := os.WriteFile(member, content, mode); err != nil {
+		var err error
+		if mode == 0600 {
+			err = platform.WriteAtomic(member, content, mode)
+		} else {
+			err = os.WriteFile(member, content, mode)
+		}
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
