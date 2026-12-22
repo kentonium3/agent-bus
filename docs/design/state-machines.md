@@ -298,8 +298,8 @@ stateDiagram-v2
 | Message | none | Send transaction commits (row E3) | `committed` | Messages are immutable. Nothing in the slice edits or deletes one; retention is a later, explicit rule. |
 
 Losing the local attempt record never blocks restart or rejoin, which need
-nothing local. While the record exists, `--attempt` is the reconciliation: its
-replay returns the committed result. Losing the record itself turns an unknown
+nothing local. While the record exists and isn't `discarded`, `--attempt` is
+the reconciliation: its replay returns the committed result. Losing the record itself turns an unknown
 write into one the sender cannot look up by attempt; slice 1 has no sent-history
 read for that case (a recipient's inbox does not show the sender's message), so
 it is an open item for the contracts mission rather than a stated recovery

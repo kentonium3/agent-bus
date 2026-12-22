@@ -1090,11 +1090,13 @@ attempt as `session join --attempt` does: try the retained request and retry
 key with the stored session bearer, then retry once with the base bearer if
 the first replay answers `unauthenticated`. The base-bearer replay can return
 the saved `joined` result for the same session. On a verified `joined` result,
-promote the pending bearer, settle the rotation attempt, and proceed with the
-triggering command using the promoted bearer. A join that recovers an older
-rotation this way returns that rotation's receipt and discards its own
-attempt, which the bus refused. It returns the receipt even if that clean-up
-fails. If there is no matching
+promote the pending bearer and settle the rotation attempt. A triggering
+command that isn't a join then proceeds with the promoted bearer. A
+triggering join isn't sent again: it returns the older rotation's receipt
+unchanged and discards its own attempt, which the bus refused. It returns the
+receipt even if that clean-up fails. If its own record couldn't be marked
+`discarded`, one line on stderr gives the command `agent-bus session join
+--attempt <attempt> --discard`. If there is no matching
 pending entry or its replay is refused, a non-join command returns the
 original `unauthenticated` and keeps the stored entry. An explicit join
 can remove the stale entry and rejoin with the base bearer. Attach exits 2.
@@ -1950,7 +1952,9 @@ pending entry for the conversation, including an unscoped menu entry
 superseded by its scoped choice. On a `joined` result that carries a session
 (a continuity rejoin), the CLI replaces the conversation's stored session
 bearer in one publication.
-A later join of the same conversation and scope reuses its pending secret.
+A later join of the same conversation and scope reuses its pending secret,
+except one that is already the conversation's stored session credential: the
+bus would refuse it, so the join sends a new one.
 `--discard` also removes the attempt's pending entry, unless the entry carries
 a join intent and is the only place its credential is kept (the discard rule
 under Attempts). A rejoin whose reply was
@@ -2021,11 +2025,13 @@ An explicit discard can remove a retained attempt locally.
 | Interrupted (SIGINT or SIGTERM) before any byte was written | `interrupted` (exit 2) | removed |
 | Could not connect, before any byte was sent | `bus_unreachable` (exit 3) | removed |
 
-A reply offers an attempt only while its record exists. If a finished
-command's record can't be deleted, the result is `outcome_unknown` with the
-attempt. If the result is saved, the record is gone and only clean-up failed,
-the command returns its own result with no attempt, and a later save drops
-the pending entry.
+A reply offers an attempt only while its record exists and isn't
+`discarded`. If a finished command's record can't be deleted, the result is
+`outcome_unknown` with the attempt. If the result is saved, the record is gone
+and only clean-up failed, the command returns its own result with no attempt.
+A later save drops a pending entry that is due for clean-up, once the
+deletion of its record is confirmed or the record is marked `discarded`. An
+entry that a waiting join needs stays.
 
 `<command> --attempt A` resends the retained intent with the retained key; it
 takes no other option except `--json` and `--discard` (another option, or an
@@ -2124,16 +2130,27 @@ with owner-only access. `install configure` defaults `provider_program` to
 `claude`. A bare program name is looked up on `PATH` when used.
 
 **The `--secret-out` file.** `identity issue --secret-out F` refuses an `F`
-inside the client's config or state folder, with links and letter case
-resolved. The refusal is `unsafe_location` (exit 2) with `data` `{"role":
-"output_file", "path": F, "reason": "client_directory", "choices": [...]}`.
-The choices name an allowed place, or on `--attempt` the ways out: repair the
-folder link, or discard the attempt and issue a new secret. Each choice has a
-null command and approver `operator`. `path` is left out when it is longer
-than 4096 characters. Nothing is sent. On the first run no attempt is
-recorded. On `--attempt` the attempt is kept (local inputs on replay, above).
-An `F` that fails the owner-only check is also `unsafe_location` with
-`data.role` `output_file`.
+inside the client's config or state folder. It checks both the path as given
+and the path with links resolved, and it compares folders by identity, so
+letter case doesn't matter. Two limits are accepted: a Windows junction or a
+Linux bind mount that points to a subfolder of a client folder isn't
+detected, and a path that starts inside a client folder is refused even if a
+link there leads outside. The refusal is `unsafe_location` (exit 2) with
+`data` `{"role": "output_file", "path": F, "reason": "client_directory",
+"choices": [...]}`. Before the first send, the choice is to use a file outside
+the client's config and state folders. On `--attempt` the choices are to
+repair the folder link and run the attempt again, or to discard the attempt
+and issue a new secret to a file outside the client's config and state
+folders. Each choice has a null command and approver `operator`. `path` is
+left out when it is longer than 4096 characters.
+
+The check runs before anything is sent. When it refuses then, nothing is
+sent. On the first run no attempt is recorded. On `--attempt` the attempt is
+kept (local inputs on replay, above). The check runs again just before the
+secret file is written. If it fails then, the bus may already have accepted
+the issuance, so the result is `outcome_unknown` with the attempt kept, as
+for any secret that can't be saved. An `F` that fails the owner-only check is
+also `unsafe_location` with `data.role` `output_file`.
 
 Every CLI or attach process on the OS account takes an exclusive OS file
 lock on the stable sibling file `bearers.json.lock` for every read-modify-write
