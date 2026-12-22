@@ -1,13 +1,13 @@
 {
-  "event_count": 123,
-  "last_event_id": "01MAFFRNDYC6697FHR460WYXSM",
-  "materialized_at": "2026-12-22T18:21:06.878310+00:00",
+  "event_count": 124,
+  "last_event_id": "01MAFPZEK7NW27NHMZ964FMZ45",
+  "materialized_at": "2026-12-22T20:27:09.287347+00:00",
   "mission_number": "",
   "mission_slug": "seat-entry-point-01MACZKV",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 6,
+    "approved": 5,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
@@ -15,7 +15,7 @@
     "for_review": 0,
     "in_progress": 0,
     "in_review": 0,
-    "planned": 6
+    "planned": 7
   },
   "work_packages": {
     "WP01": {
@@ -176,11 +176,11 @@
       "agent": "claude:claude-sonnet-5-5:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 3,
+      "force_count": 4,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "approved",
-      "last_event_id": "01MAFFRNDYC6697FHR460WYXSM",
-      "last_transition_at": "2026-12-22T18:21:06.878310+00:00",
+      "lane": "planned",
+      "last_event_id": "01MAFPZEK7NW27NHMZ964FMZ45",
+      "last_transition_at": "2026-12-22T20:27:09.287347+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "317dba71: T021-T025 and all ruling DoD items incl. the three T025 must-fixes; grants m-omoqqtjiyi7f2i8foj10b0x347. Built by Claude Fable 5.2; verified by Opus 5.5.",
@@ -192,10 +192,10 @@
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP05-seat-record-approval/review-cycle-4.md",
-        "reference": "review-cycle://seat-entry-point-01MACZKV/WP05-seat-record-approval/review-cycle-4.md",
+        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP05-seat-record-approval/review-cycle-5.md",
+        "reference": "review-cycle://seat-entry-point-01MACZKV/WP05-seat-record-approval/review-cycle-5.md",
         "reviewer": "claude:claude-sonnet-5-5:reviewer-renata",
-        "verdict": "approved"
+        "verdict": "changes_requested"
       },
       "role": "reviewer",
       "shell_pid": 3869869,
