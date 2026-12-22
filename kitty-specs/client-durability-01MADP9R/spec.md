@@ -95,7 +95,7 @@ One command saves its recovery record. Before it goes on, a second command finds
 
 ### Edge Cases
 
-- Discarding an attempt that finished long ago must not remove a join that is still waiting for approval.
+- Discarding an attempt must not remove a join that is still waiting for approval, even if the attempt was a later poll of that join. *(widened 2026-12-22, plan review)*
 - Deleting the recovery record may itself be unconfirmed: the record is gone from the folder but could reappear after a power loss. The client's copy of the secret stays until the deletion is confirmed.
 - An old join candidate is retired because its recovery record is absent: the absence is confirmed first. If it can't be confirmed, the candidate is kept.
 - If a recovery is refused because its destination now leads into a client folder, that attempt can't be pointed elsewhere. The operator corrects the folder, or discards the attempt and issues a new secret.
@@ -123,7 +123,7 @@ One command saves its recovery record. Before it goes on, a second command finds
 | FR-014 | A discarded attempt can't be sent again | As an operator, I want a discard to mark the record before it removes anything, so that a record that reappears is only cleaned up and never sent. *(added 2026-12-22, plan review)* | High | Open | [build] | no |
 | FR-015 | A record can't be recovered while its command runs | As a seat, I want a command to hold its recovery record's lock from before the record is visible, so that no other process can send it and crash unnoticed. *(added 2026-12-22, agent-bus#283)* | High | Open | [build] | no |
 | FR-016 | Enrolment settles under the same lock | As a seat, I want enrolment to recover an acknowledgement and delete its record under one lock, so that it can't delete a record that another process is using. *(added 2026-12-22, plan review)* | Medium | Open | [build] | no |
-| FR-017 | New client folders are confirmed | As a seat, I want a client folder whose creation wasn't confirmed to be created again on the next run, so that the records in it can't disappear together. *(added 2026-12-22, plan review)* | Medium | Open | [build] | no |
+| FR-017 | Registration keeps a pending renewal | As a seat, I want registering again to keep the new credential of a session renewal whose reply was lost, so that the session can still be recovered. *(added 2026-12-22, plan review; lead ruling m-l0hutxoex6bmjlh2xf1swgqr26)* | High | Open | [build] | no |
 
 ### Non-Functional Requirements
 

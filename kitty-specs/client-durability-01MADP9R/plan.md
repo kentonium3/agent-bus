@@ -39,8 +39,8 @@ All code changes are in the client (`internal/cli`). *Revised 2026-12-22 after t
 - **AD-2, flush an unchanged store.** `withBearersLockedThen` returns early when the callback changes nothing. It will flush the config folder first, through the existing `syncAttemptDirectory` seam (a no-op on Windows, where a failed durable save leaves the old file). A callback error returns as it does today. This covers renewal, registration, join and acknowledgement promotion, `retainAcknowledgement` and `InstallOperator`.
 - **AD-3, confirm a record before sending it again.** `sent` is saved only after the last byte is written. If a record's first save failed at its flush, a recovery would send before the record is safe. One helper reads a saved attempt and flushes the attempts folder. `replay` and `seatWrite` both use it, under the attempt lock. If the flush fails, they refuse with `unsafe_location` (`attempts`) and send nothing.
 - **AD-4, one test for "the record is gone".** `Local.attemptGone(ref)` is true only if the record is absent (`ErrNotExist`, no other error) and the attempts folder was flushed. `sweepPending` already does this inline. `AdoptJoinCandidate` and `prepareSecret` will use the same helper. If it is false, the old candidate stays.
-- **AD-5, new folders.** On Linux and macOS, if a flush fails after `durableMkdir` creates a folder, it removes the empty folder and returns the error. The next run creates and flushes it again.
-- **AD-6, protected folders.** `Local.checkSecretOutput(path)` first compares the file's folder with the config and state folders, then applies today's owner-only check. It compares by file identity (`os.Stat`, `os.SameFile`) along two chains of parents: the path as given, and the deepest existing folder with links resolved. Identity handles letter case. A missing part of the path is skipped. Any other error is a refusal. `prepareSecret`, `replay` and `promote` call it. In `replay` it comes after the discard branch, so a refused attempt can still be discarded, and before anything is sent.
+- **AD-5, registration keeps renewals.** When a registration replaces the base credential, `promote` deletes every pending `session` entry. It will delete only join candidates, which name a conversation. A renewal's entry names none.
+- **AD-6, protected folders.** `Local.checkSecretOutput(path)` first compares the file's folder with the config and state folders, then applies today's owner-only check. It compares by file identity (`os.Stat`, `os.SameFile`) along two chains of parents: the path as given, and the deepest existing folder with links resolved. Identity handles letter case. A missing part of the path is skipped. A client folder that doesn't exist yet is compared by its path. Any other error is a refusal. The first run checks before it picks a reference, so a refusal leaves no new file. `replay` and `promote` check again. In `replay` it comes after the discard branch, so a refused attempt can still be discarded, and before anything is sent.
 - **AD-7, the refusal.** Code `unsafe_location`. The schema fixes the next-step text to "Repair or move data.path, then re-run.", so the reason and the allowed place go in `data`, which plain output also prints:
   `{"role": "output_file", "path": P, "reason": "client_directory", "choices": [...]}`. The choices use the existing `choice` shape, with a null command and approver `operator`:
   - before sending: "Use a file outside the client's config and state folders, such as one in your home folder."
@@ -49,14 +49,20 @@ All code changes are in the client (`internal/cli`). *Revised 2026-12-22 after t
   On recovery the reply also carries the attempt and its command, and the record is unchanged. `path` is left out if it is over the schema's 4096 characters.
 - **AD-8, role name.** Today's `--secret-out` refusals send `role: "secret_out"`, which the frozen schema doesn't list. They change to `output_file`, which it does. Other roles outside the list are reported separately.
 - **AD-9, failed settlement of a finished command.** `settle` keeps its order: delete the record, confirm, then drop the entry. After an error, `finish` checks the record. If it is still there, the reply is `outcome_unknown` with the attempt, as today. If it is absent, the result is saved and only clean-up is left, so the command returns its own result, and a later sweep drops the entry. A proof file left behind is harmless and stays.
-- **AD-10, discard.** One routine, used by `--discard` and for the triggering attempt of a recovered join:
-  1. save the record as `discarded`, durably;
-  2. drop its pending entry, always through the store lock, so AD-2 also confirms any credential that was already in place;
-  3. delete the record.
+- **AD-10, discard.** One routine, used by `--discard` and for the triggering attempt of a recovered join. It holds the attempt lock:
+  1. confirm the credential store (AD-2), so a credential that is already in place can't be lost once the record is marked;
+  2. save the record as `discarded`, durably;
+  3. drop the attempt's pending entry, unless the entry carries a join intent;
+  4. delete the record.
 
-  If a step fails, the discard returns an error, and the same command works again while the record exists. If only the last confirmation fails, it returns `ok`: a record that reappears is already marked. A record marked `discarded` is never sent. Any other use of it finishes the clean-up and answers as for an unknown attempt. A recovered join returns the older receipt unless step 1 failed.
-- **AD-11, lock first (agent-bus#283).** `executeWriteMode` takes the attempt lock right after it picks the reference, before `prepareSecret` or `recordIntent` makes the record visible. The re-read that followed the old lock is removed, because nothing can change the record any more. The order is attempt lock, then store lock, which `replay` and `seatWrite` already use. Nothing takes an attempt lock while holding the store lock.
-- **AD-12, enrolment.** `enrollRecover` takes the attempt lock, recovers, checks the owner and settles, all under that lock. `replay` is split so that its body can run under a lock its caller holds.
+  If step 1, 2 or 3 fails, or the record can't be deleted, the discard returns an error, and the same command starts again from step 1. If only the last confirmation fails, it returns `ok`: a record that reappears is already marked.
+  - **A marked record is never sent.** `--attempt` on it finishes the clean-up and answers as for an unknown attempt. Rotation, enrolment and handover treat it as missing, and don't change it.
+  - **An entry with an intent is a join that is waiting for approval.** It isn't the attempt's to remove, so it stays, and the next join or acknowledgement uses it. If the join has ended, `dropCancelledJoin` removes the entry on the next join, as today.
+  - **An entry that was already promoted is swept.** `sweepPending` also drops an entry with an intent if its credential is already the conversation's stored session credential. That covers a triggering join that shared the credential of the older attempt it recovered.
+  - A recovered join returns the older receipt, unless step 1 or 2 failed. Then it returns `outcome_unknown` with the triggering attempt, as today.
+
+- **AD-11, lock first (agent-bus#283).** `executeWriteMode` takes the attempt lock right after it picks the reference, before `prepareSecret` or `recordIntent` makes the record visible. The re-read that followed the old lock is removed, because nothing can change the record any more. The order is attempt lock, then store lock, which `replay` and `seatWrite` already use. Nothing takes an attempt lock while holding the store lock. The seat and hosted paths keep their own locking, including the points where they release the lock.
+- **AD-12, enrolment.** `enrollRecover` takes the attempt lock, reads the record again, checks the owner, recovers, checks the owner again and settles, all under that lock. If the record is gone by then, it goes on as if there were none. `replay` is split so that its body can run under a lock its caller holds.
 
 ## Charter Check
 
@@ -85,12 +91,13 @@ Each new test is committed before its fix and fails without it. Tests drive the 
 | `InstallOperator` reports success without a flush | One case in the same file | Linux, macOS |
 | A saved record is sent before it is confirmed | One table: `--attempt` and `seat start`; 0 requests | Linux, macOS |
 | A join candidate is retired on an unconfirmed deletion | One table with both callers | Linux, macOS |
-| An unconfirmed folder is trusted on the next run | One case added to the existing directory test | Linux, macOS |
+| Registering again deletes a pending renewal | One case: a session renewal loses its reply, the base is registered again, and the renewal is then recovered | All |
 | `--secret-out` reaches a client folder | One table: `bearers.json`, an attempt record, a new file in each folder, a link to a **subfolder with a missing part below it**, another letter case where the file system ignores case, and an outside path as the control. Checks 0 requests and unchanged files | All |
 | The refusal breaks the contract | The replies before sending and on recovery are validated against the `identity.issue` schema | All |
 | The check is skipped on recovery | One case: the folder becomes a link after the attempt is recorded. The attempt is kept and can be discarded | Linux, macOS |
 | A deleted attempt is offered | One case: a first-join acknowledgement whose store save fails after the record is deleted. It returns `ok` with no attempt, the session is saved, and a later sweep drops only the copy | Linux, macOS |
-| A discard can't be finished, or is sent again | One case with a join intent, failing at each step through the public `--discard`, then recovering a marked record: 0 requests. One row for a recovered join | Linux, macOS |
+| A discard loses a credential, can't be finished, or is sent again | One table through the public `--discard`: a failure at each step, then the same command again. Restarts from the two store images that a power loss can leave after an unconfirmed renewal. Recovering a marked record: 0 requests | Linux, macOS |
+| A discard ends a waiting join, or leaves a promoted entry | One case: poll a waiting join, discard the poll, then acknowledge the same intent. One case: a recovered join whose store clean-up fails, followed by a new join | All |
 | Another process recovers a record too early | `TestConcurrentJoinDiscardInterrupts` is replaced: a second process starts at `recorded` and must wait. One case for enrolment | All |
 
 The existing `TestAttemptUnlinkSyncsBeforeDroppingSecret` covers FR-013. It changes to a settlement without a discard. No vector is added: the harness can't make a flush fail, and the CLI table owns the folder refusal. A power loss isn't simulated.
@@ -120,7 +127,6 @@ internal/cli/attempts.go             # AD-3, AD-4, AD-9 to AD-11
 internal/cli/recovery.go             # AD-3, AD-6, AD-10, AD-12
 internal/cli/enroll_recover.go       # AD-12
 internal/cli/seat_attempt.go         # AD-3
-internal/cli/durable_unix.go         # AD-5
 internal/cli/*_test.go               # existing files, no new one
 docs/design/slice-1-contracts/       # surfaces.md, freeze.md, common.schema.json
 docs/design/state-machines.md
@@ -150,7 +156,7 @@ docs/design/state-machines.md
 
 - **Purpose**: Accept a credential, record, folder or deletion only when it is confirmed.
 - **Relevant requirements**: FR-001 to FR-006, FR-013, FR-017, NFR-001
-- **Affected surfaces**: `internal/cli/secrets.go`, `bearers.go`, `attempts.go`, `recovery.go`, `seat_attempt.go`, `durable_unix.go`
+- **Affected surfaces**: `internal/cli/secrets.go`, `bearers.go`, `attempts.go`, `recovery.go`, `seat_attempt.go`
 - **Sequencing/depends-on**: IC-02 (same files)
 - **Risks**: the flush in AD-2 is on a shared path, so a new error can reach every caller. Research R-3 lists them.
 

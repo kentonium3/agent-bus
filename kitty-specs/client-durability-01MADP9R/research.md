@@ -42,10 +42,10 @@ A failed folder flush means a failing disk, so an error is the right answer in e
 
 ## R-6: Making a discard repeatable
 
-- **Decision**: save the record as `discarded`, clean the store, then delete the record (AD-10).
-- **Rationale**: the state is already in the attempt schema and in `state-machines.md`, but the client never saved it. Once a record is marked, its secret isn't needed again, so the store can be cleaned while the record still exists. Every failure then leaves a record that the same command can finish.
-- **Rejected on review**: clearing the join intent first. It left a usable record without its recovery check, and an unconfirmed deletion could be sent again.
-- **Accepted**: a later poll of a waiting join takes over its entry. Discarding that poll also drops the entry, as today, and the seat has to join again.
+- **Decision**: confirm the store, save the record as `discarded`, clean the store, then delete the record (AD-10).
+- **Rationale**: the state is already in the attempt schema and in `state-machines.md`, but the client never saved it. Once the store is confirmed and the record is marked, the record isn't needed for recovery. Every failure then leaves a record that the same command can finish.
+- **Rejected in round 1**: clearing the join intent first. It left a usable record without its recovery check, and an unconfirmed deletion could be sent again.
+- **Changed in round 2**: a discard used to drop an entry that a poll had taken over from a waiting join. The bus then refuses a new join, because the live intent holds the old hash. Keeping every entry that has an intent fixes that with less code than tracking who owns the entry.
 
 ## R-7: Recovering a record whose first save failed
 
@@ -62,13 +62,13 @@ Plan at a30a19f4, written by Claude Opus 5.6. Reviewers: Codex gpt-6.2-astra (xh
 | A discard deletes the record before the store is confirmed | debbie 1 (proven in a copy) | Fixed: AD-10, with a row in the flush table |
 | A discard reports `ok`, and the record can be sent again | Codex 3, debbie 4, paula 2 | Fixed: the marker in AD-10 |
 | A recovered join leaves an entry that no sweep collects | Codex 6, debbie 3, paula 1 | Fixed: AD-10 is shared |
-| Clearing the intent first loses a recovery check | Codex 2 | Fixed: AD-10 replaced. The take-over by a later poll is accepted, see R-6 |
-| A folder whose creation wasn't confirmed is trusted | Codex 4 | Fixed: AD-5 |
+| Clearing the intent first loses a recovery check | Codex 2 | Fixed: AD-10 replaced |
+| A folder whose creation wasn't confirmed is trusted | Codex 4 | Proposed as a known limit, see R-10 |
 | `seatWrite` sends an unconfirmed record | Codex 5 | Fixed: AD-3 |
 | Enrolment settles outside the lock | Codex 7 | Fixed: AD-12 |
-| A link to a subfolder with a missing part passes the check | Codex 8 | Fixed: AD-6. The check still runs after the empty attempts folders are created, which changes no client file |
-| Registration deletes a pending session renewal | Codex 1 | Not in this scope. Put to the lead |
-| Launch profiles hold a credential store outside both folders | paula 3 | Not in this scope. Put to the lead |
+| A link to a subfolder with a missing part passes the check | Codex 8 | Fixed: AD-6 |
+| Registration deletes a pending session renewal | Codex 1 | Fixed: AD-5, by lead ruling |
+| Launch profiles hold a credential store outside both folders | paula 3 | Out of scope by lead ruling. Follow-up: agent-bus issue 284 |
 | The flush of an existing secret file isn't needed | debbie 5 | Removed: FR-005 is folded into FR-001 |
 | Other roles aren't in the schema either | paula 4 | Filed separately after the mission's plan is approved |
 | Tests that can't fail for the right reason, and a missing seam | Codex, debbie 7 | Fixed: test budget |
@@ -77,3 +77,17 @@ Plan at a30a19f4, written by Claude Opus 5.6. Reviewers: Codex gpt-6.2-astra (xh
 
 - **Finding**: `lockAttempt` has four callers in production code, and none of them holds the store lock. A nested recovery (`replayRotation`) takes only locks of attempts that were already in the store when this command read it, so two commands can't wait for each other.
 - **Trial**: in a scratch copy with only AD-11 applied, `go test ./internal/cli/` passed, except `TestConcurrentJoinDiscardInterrupts`, which discards inside the gap in the same process and so waits for its own lock.
+
+## R-10: Second review round, 2026-12-22
+
+Revision 3995bfb3. Reviewer: Codex gpt-6.2-astra (xhigh), REJECT. This was the last round the charter allows, so the lead decides on what follows. The changes made after this round haven't been reviewed.
+
+| Finding | Disposition |
+|---|---|
+| 1. Marking the record before an unconfirmed store is confirmed can lose a renewed credential | Fixed: step 1 of AD-10 |
+| 2. Discarding a poll can block a waiting join | Fixed: AD-10 keeps an entry that has an intent |
+| 3. A recovered join can leave an entry that the next join reuses | Fixed: the sweep rule in AD-10 |
+| 4. Removing a folder isn't enough to recover from an unconfirmed creation | **Proposed: accept.** The earlier fix is removed. It takes a crash or disk error in the moment a client folder is first created, and then a power loss before the disk writes that folder out |
+| 5. Holding the lock until the command ends would block the seat paths | Fixed: AD-11 and the contract text cover ordinary writes and enrolment only |
+| 6. Removing a lock file can let two seat starts with the same key overlap | **Proposed: accept.** It exists today. It takes a reused retry key after a choice refusal, a recovery of that old reference, and a second start, all at once. Two equal random references are too unlikely to handle |
+| Notes: passive readers, reading again under the lock, an early folder check, tests at the real failure points | Folded in |
