@@ -74,7 +74,11 @@ var familyReads = map[string]string{
 // settingsFormat is the first store format whose status shows the settings
 // file: the contract requires the six members from format 7 and the status
 // vectors of earlier formats carry none.
-var settingsFormat = 7
+const settingsFormat = 7
+
+// storedFormat is the format the open store states. Tests replace it to
+// answer as a store of another format would.
+var storedFormat = func(meta storage.Meta) int { return meta.FormatVersion }
 
 func (s *Service) Status(tx *storage.Tx, now time.Time, q StatusQuery) (data StatusData, err error) {
 	if q.Family != "" {
@@ -102,7 +106,8 @@ func (s *Service) Status(tx *storage.Tx, now time.Time, q StatusQuery) (data Sta
 	if err != nil {
 		return StatusData{}, err
 	}
-	data.Store = StatusStore{meta.FormatVersion, storage.CurrentFormat, tx.Generation(), fileBytes, s.deps.ReopenTime().Milliseconds()}
+	format := storedFormat(meta)
+	data.Store = StatusStore{format, storage.CurrentFormat, tx.Generation(), fileBytes, s.deps.ReopenTime().Milliseconds()}
 	if data.Migrations, err = s.deps.Migrations(tx); err != nil {
 		return StatusData{}, err
 	}
@@ -148,7 +153,7 @@ func (s *Service) Status(tx *storage.Tx, now time.Time, q StatusQuery) (data Sta
 	if err != nil {
 		return StatusData{}, err
 	}
-	if s.deps.Settings != nil && meta.FormatVersion >= settingsFormat {
+	if s.deps.Settings != nil && format >= settingsFormat {
 		settings, err := s.deps.Settings(tx)
 		if err != nil {
 			return StatusData{}, err

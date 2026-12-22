@@ -419,38 +419,30 @@ func TestControllerStatusHostedBackend(t *testing.T) {
 // and a controller with no settings reader keeps today's shape.
 func TestControllerStatusShowsTheLoadedSettings(t *testing.T) {
 	store, service := controllerFixture(t)
-	first := settingsFormat
-	t.Cleanup(func() { settingsFormat = first })
-	// The schema requires the members from the first settings format on. An
-	// answer without them is therefore checked against the schema only while
-	// the fixture's store is older than that; from then on only a store this
-	// binary cannot serve omits them, and the gate alone is checked.
-	encode := func(shown bool) map[string]any {
+	real := storedFormat
+	t.Cleanup(func() { storedFormat = real })
+	// Each answer is checked against the response schema, which requires
+	// the members from the first settings format on and allows none before.
+	encode := func(format int, shown bool) map[string]any {
 		t.Helper()
+		storedFormat = func(storage.Meta) int { return format }
 		data := readControllerStatus(t, store, service, StatusQuery{})
 		raw, err := json.Marshal(data)
 		requireNoStatusError(t, err)
 		value, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 		requireNoStatusError(t, err)
-		if shown || storage.CurrentFormat < first {
-			if err := statusDataSchema(t).Validate(value); err != nil {
-				t.Errorf("status data did not match the response schema: %v", err)
-			}
+		if err := statusDataSchema(t).Validate(value); err != nil {
+			t.Errorf("status data at format %d did not match the response schema: %v", format, err)
 		}
 		if _, present := value.(map[string]any)["admin_settings"]; present != shown {
-			t.Fatalf("status shows the settings members: %t, want %t", present, shown)
+			t.Fatalf("status at format %d shows the settings members: %t, want %t", format, present, shown)
 		}
 		return value.(map[string]any)
 	}
-	service.SetSettings(nil)
-	encode(false) // No reader: today's shape.
-
 	loaded := Settings{File: SettingsFile{Path: "/srv/bus/admin-settings.json", SHA256: strings.Repeat("0a", 32), SchemaVersion: 1}}
 	service.SetSettings(func(*storage.Tx) (Settings, error) { return loaded, nil })
-	settingsFormat = storage.CurrentFormat + 1
-	encode(false) // A store from before the settings file shows none.
-	settingsFormat = min(first, storage.CurrentFormat)
-	got := encode(true)
+	encode(settingsFormat-1, false) // A store from before the settings file shows none.
+	got := encode(settingsFormat, true)
 	for _, list := range []string{"admin_settings_unmatched", "admin_settings_constrained", "combination_warnings", "short_lease", "default_limit_roles"} {
 		if items, ok := got[list].([]any); !ok || len(items) != 0 {
 			t.Errorf("%s = %v, want an empty list", list, got[list])
@@ -462,7 +454,7 @@ func TestControllerStatusShowsTheLoadedSettings(t *testing.T) {
 	loaded.Combinations = []SettingsWarning{{Reason: "heartbeat_not_below_lease", Pointers: []string{"/defaults/heartbeat_seconds"}}}
 	loaded.ShortLease = []SettingsWarning{{Project: "alpha", Reason: "hosted_tick", Seconds: 30}}
 	loaded.DefaultLimit = []SettingsRole{{"alpha", "lead"}}
-	got = encode(true)
+	got = encode(settingsFormat, true)
 	want := map[string]any{
 		"admin_settings":             map[string]any{"path": "/srv/bus/admin-settings.json", "sha256": strings.Repeat("0a", 32), "schema_version": json.Number("1")},
 		"admin_settings_unmatched":   []any{map[string]any{"pointer": "/projects/gone", "kind": "project"}},
