@@ -1626,7 +1626,8 @@
                 "unknown",
                 "role_not_unique",
                 "deadline_too_far",
-                "renewal_limit"
+                "renewal_limit",
+                "client_directory"
               ]
             },
             "latest_deadline": {

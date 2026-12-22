@@ -72,11 +72,11 @@ func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string) 
 		if earlier, _ := c.acknowledgementOwner(newest); earlier {
 			return nil
 		}
-		return c.local.settle(newest.Ref, false, false)
+		return c.local.settle(newest.Ref, false)
 	})
 	if err == errAttemptGone {
-		// Another caller settled the attempt while this one waited for its lock, so
-		// nothing was sent for it. Every other error is this caller's own.
+		// Another caller settled or discarded the attempt while this one waited for
+		// its lock, so nothing was sent for it. Every other error is this caller's own.
 		err = &contract.Refusal{Code: contract.CodeBusy, Command: rerun, RetryAfter: 1}
 	}
 	if err != nil {

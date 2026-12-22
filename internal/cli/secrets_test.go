@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
+	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -15,6 +19,7 @@ import (
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/contracttest/load"
 	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
@@ -95,6 +100,275 @@ func TestIssueCrashPublications(t *testing.T) {
 				t.Fatal("settlement left local recovery state")
 			}
 		})
+	}
+}
+
+// wpClientFiles lists every entry in the client's two folders and under the
+// other roots, with its contents. It holds credentials, so compare it and
+// never print it.
+func wpClientFiles(t *testing.T, l *Local, roots ...string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	for _, root := range append(roots, l.configDir, l.stateDir) {
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || !entry.Type().IsRegular() {
+				files[path] = ""
+				return err
+			}
+			data, err := os.ReadFile(path)
+			files[path] = string(data)
+			return err
+		})
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+	}
+	return files
+}
+
+type wpOutputRefusal struct {
+	Code     string
+	Attempt  string
+	NextStep struct{ Command *string } `json:"next_step"`
+	Data     struct {
+		Role, Path, Reason string
+		Choices            []struct {
+			Label    string
+			Command  *string
+			Approver string
+		}
+	}
+}
+
+// wpIssueReply checks a reply against the frozen identity.issue schema and,
+// for a refusal, against the --secret-out refusal that D115 describes.
+func wpIssueReply(t *testing.T, raw []byte, path string, labels ...string) wpOutputRefusal {
+	t.Helper()
+	pkg, findings := load.Load(contractDir)
+	if len(findings) != 0 {
+		t.Fatal(findings)
+	}
+	schema, err := load.NewCompiler(pkg).Compile("urn:agent-bus:contract:cli.identity.issue.response:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document any
+	var reply wpOutputRefusal
+	if err := errors.Join(json.Unmarshal(raw, &document), json.Unmarshal(raw, &reply)); err != nil {
+		t.Fatal(err)
+	}
+	// A failure names the check only, never a value from the reply.
+	if schema.Validate(document) != nil {
+		t.Error("the reply breaks the identity.issue schema")
+	}
+	if len(labels) == 0 {
+		return reply
+	}
+	data := reply.Data
+	for _, check := range []struct {
+		name string
+		ok   bool
+	}{
+		{"code", reply.Code == "unsafe_location"}, {"data.role", data.Role == "output_file"},
+		{"data.reason", data.Reason == "client_directory"}, {"data.path", data.Path == path},
+		{"number of choices", len(data.Choices) == len(labels)},
+	} {
+		if !check.ok {
+			t.Fatalf("the client-folder refusal has the wrong %s", check.name)
+		}
+	}
+	for i, choice := range data.Choices {
+		if choice.Label != labels[i] || choice.Command != nil || choice.Approver != "operator" {
+			t.Errorf("choice %d has the wrong label, command or approver", i+1)
+		}
+	}
+	return reply
+}
+
+var wpIssueArgs = []string{"identity", "issue", "--max-registrations", "1", "--expires-in-seconds", "60", "--secret-out"}
+
+func wpIssued() []byte {
+	return wpOK("identity.issue", map[string]any{"registration": map[string]any{
+		"id": "r-" + strings.Repeat("3", 26), "max_registrations": 1, "uses": 0,
+		"expires_at": "2026-12-31T00:00:00.000Z", "status": "active",
+	}})
+}
+
+// Risk: --secret-out names a path inside the client's config or state folder,
+// and the new secret replaces the credentials or records that are kept there.
+func TestIssueRefusesClientFolders(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		path    func(t *testing.T, l *Local, outside string) string
+		allowed bool
+	}{
+		{name: "bearer store", path: func(_ *testing.T, l *Local, _ string) string { return l.bearerFile() }},
+		{name: "attempt record", path: func(t *testing.T, l *Local, outside string) string {
+			// The fake bus loses this reply, which leaves a real record.
+			if exit, _, _ := wpMain(t, "", append(wpIssueArgs, filepath.Join(outside, "earlier"))...); exit != 3 {
+				t.Fatalf("the earlier issuance returned exit %d", exit)
+			}
+			return l.attemptFile(wpSingleAttempt(t, l).Ref)
+		}},
+		{name: "new file in the config folder", path: func(_ *testing.T, l *Local, _ string) string {
+			return filepath.Join(l.configDir, "registration")
+		}},
+		{name: "new file in the state folder", path: func(_ *testing.T, l *Local, _ string) string {
+			return filepath.Join(l.stateDir, "registration")
+		}},
+		{name: "link to a subfolder with a missing part below it", path: func(t *testing.T, l *Local, outside string) string {
+			if _, err := l.newReference(); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(outside, "link")
+			if err := os.Symlink(filepath.Dir(l.attemptFile("")), link); err != nil {
+				t.Skip("this account can't create a symbolic link")
+			}
+			return filepath.Join(link, "missing", "registration")
+		}},
+		{name: "link to a file in a client folder", path: func(t *testing.T, l *Local, outside string) string {
+			link := filepath.Join(outside, "link")
+			if err := os.Symlink(l.bearerFile(), link); err != nil {
+				t.Skip("this account can't create a symbolic link")
+			}
+			return link
+		}},
+		{name: "another letter case", path: func(t *testing.T, l *Local, _ string) string {
+			upper := filepath.Join(filepath.Dir(l.configDir), strings.ToUpper(filepath.Base(l.configDir)))
+			if _, err := os.Stat(upper); err != nil {
+				t.Skip("this file system is case-sensitive")
+			}
+			return filepath.Join(upper, "registration")
+		}},
+		// Risk: a client folder that doesn't exist yet has no identity to
+		// compare, and its configured path reaches its parent through a link.
+		{name: "state folder that doesn't exist yet, behind a link", path: func(t *testing.T, _ *Local, outside string) string {
+			parent, link := filepath.Join(outside, "parent"), filepath.Join(outside, "link")
+			if err := os.Mkdir(parent, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(parent, link); err != nil {
+				t.Skip("this account can't create a symbolic link")
+			}
+			t.Setenv("XDG_STATE_HOME", link)
+			return filepath.Join(parent, "agent-bus", "registration")
+		}},
+		// The folder above a client folder stays allowed, as the hosted layout uses it.
+		{name: "outside path", allowed: true, path: func(_ *testing.T, l *Local, _ string) string {
+			return filepath.Join(filepath.Dir(l.configDir), "registration")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests int
+			var hash string
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				requests++
+				hash = fieldString(wpBody(t, r), "bearer_sha256")
+				if !tc.allowed {
+					return 0, nil
+				}
+				return 201, wpIssued()
+			})
+			outside := t.TempDir()
+			path := tc.path(t, f.local, outside)
+			sent, files := requests, wpClientFiles(t, f.local, outside)
+			exit, raw, _ := wpMain(t, "", append(wpIssueArgs, path)...)
+			if tc.allowed {
+				data, err := platform.ReadOwnerFile(path)
+				if exit != 0 || requests != sent+1 || err != nil || sha256Hex(bytes.TrimSuffix(data, []byte("\n"))) != hash {
+					t.Fatalf("an allowed path returned exit %d after %d requests, read error %v", exit, requests-sent, err)
+				}
+				wpIssueReply(t, raw, path)
+				return
+			}
+			if exit != 2 || requests != sent {
+				t.Fatalf("a path in a client folder returned exit %d after %d requests", exit, requests-sent)
+			}
+			wpIssueReply(t, raw, path, "Use a file outside the client's config and state folders, such as one in your home folder.")
+			if !maps.Equal(files, wpClientFiles(t, f.local, outside)) {
+				t.Error("the refusal created or changed a file")
+			}
+		})
+	}
+}
+
+// Risk: the folder of --secret-out becomes a link into a client folder after
+// the attempt is recorded, and the save or the recovery follows the link.
+func TestIssueRecoveryRefusesClientFolder(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "out")
+	var requests int
+	var local *Local
+	f := wpFake(t, func(*http.Request) (int, []byte) {
+		requests++
+		if err := errors.Join(os.Remove(dir), os.Symlink(local.configDir, dir)); err != nil {
+			t.Error(err)
+		}
+		return 201, wpIssued()
+	})
+	local = f.local
+	if err := os.Symlink(local.configDir, filepath.Join(t.TempDir(), "probe")); err != nil {
+		t.Skip("this account can't create a symbolic link")
+	}
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "registration")
+	// The bus accepts the issuance, and the check before the save refuses.
+	exit, raw, _ := wpMain(t, "", append(wpIssueArgs, path)...)
+	if exit != 3 || !bytes.Contains(raw, []byte(`"code":"outcome_unknown"`)) {
+		t.Fatalf("the first run returned exit %d, want outcome_unknown with the attempt kept", exit)
+	}
+	a := wpAttempt(t, local, raw)
+	st, err := local.loadBearers()
+	if err != nil || st.pending(a.Ref) == nil {
+		t.Fatal("the first run lost its pending secret")
+	}
+	secret := st.pending(a.Ref).Bearer
+	record, err := os.ReadFile(local.attemptFile(a.Ref))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	exit, raw, stderr := wpMain(t, "", "identity", "issue", "--attempt", a.Ref)
+	if exit != 2 || requests != 1 {
+		t.Fatalf("the recovery returned exit %d after %d requests", exit, requests-1)
+	}
+	reply := wpIssueReply(t, raw, path, "Repair the folder link, then run this attempt again.",
+		"Discard this attempt, then issue a new secret to a file outside the client's config and state folders.")
+	if command := "agent-bus identity issue --attempt " + a.Ref; reply.Attempt != a.Ref ||
+		reply.NextStep.Command == nil || *reply.NextStep.Command != command {
+		t.Error("the refusal doesn't carry the attempt and its command")
+	}
+	wpAssertRedacted(t, raw, stderr, secret, sha256Hex([]byte(secret)))
+	kept, err := os.ReadFile(local.attemptFile(a.Ref))
+	if _, statErr := os.Lstat(filepath.Join(local.configDir, "registration")); err != nil || !bytes.Equal(record, kept) ||
+		!errors.Is(statErr, os.ErrNotExist) {
+		t.Fatal("the refusal changed the attempt or wrote into the config folder")
+	}
+
+	exit, _, _ = wpMain(t, "", "identity", "issue", "--attempt", a.Ref, "--discard")
+	if _, err := os.Lstat(local.attemptFile(a.Ref)); exit != 0 || !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the discard returned exit %d", exit)
+	}
+}
+
+// Risk, on Windows only: the attempts folder is missing, its flush does
+// nothing there, and a sweep drops the only copy of a pending secret.
+func TestSweepKeepsEntryWhileAttemptsFolderIsMissing(t *testing.T) {
+	l := localFixture(t)
+	tuple := ProvisioningTuple{"https://bus.example.test", "example", strings.Repeat("9", 64)}
+	if err := l.withBearersLocked(func(st *bearerStore) (bool, error) {
+		st.Origin, st.Hat, st.TrustRootSHA256 = tuple.Origin, tuple.Hat, tuple.TrustRootSHA256
+		st.Pending = []pendingEntry{{Attempt: "exampleref", Kind: "base", Bearer: "example-pending"}}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.InstallOperator(tuple, "example-operator"); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := l.loadBearers(); err != nil || st.pending("exampleref") == nil {
+		t.Fatalf("the sweep dropped an entry whose attempts folder is missing (load error %v)", err)
 	}
 }
 
@@ -225,7 +499,7 @@ func TestAdoptJoinCandidateMatchesExactBinding(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Dir(l.attemptFile("older22")), 0700); err != nil {
+	if _, err := l.newReference(); err != nil {
 		t.Fatal(err)
 	}
 	if err := platform.WriteAtomic(l.attemptFile("older22"), []byte("{}"), 0600); err != nil {
@@ -467,5 +741,199 @@ func TestAttachContinuityVerifiesBeforePromotion(t *testing.T) {
 				t.Fatal("local promotion did not match the verified result")
 			}
 		})
+	}
+}
+
+// Risk (agent-bus#285): a late reply about an expired join deletes the
+// credential that a newer join of the same conversation uses, so the newer
+// join can't be acknowledged from this client.
+func TestLateExpiredReplyKeepsNewerJoinCredential(t *testing.T) {
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	newer := "j-" + strings.Repeat("9", 26)
+	for _, tc := range []struct {
+		name string
+		// The newer join's request that has no reply yet when the late reply arrives.
+		inFlight string
+	}{
+		{"after the newer join's reply", ""},
+		{"newer join in flight", "join"},
+		{"acknowledgement in flight", "acknowledge"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// A held request reports its arrival and then waits for its reply.
+			type gate struct{ arrived, release chan struct{} }
+			gates := map[string]gate{"poll": {make(chan struct{}), make(chan struct{})}}
+			if tc.inFlight != "" {
+				gates[tc.inFlight] = gate{make(chan struct{}), make(chan struct{})}
+			}
+			var release sync.Map
+			reply := func(name string) {
+				release.LoadOrStore(name, true)
+				close(gates[name].release)
+			}
+			defer func() {
+				for name, g := range gates {
+					if _, done := release.LoadOrStore(name, true); !done {
+						close(g.release)
+					}
+				}
+			}()
+			hold := func(name string) {
+				if g, held := gates[name]; held {
+					g.arrived <- struct{}{}
+					<-g.release
+				}
+			}
+			joins, hash := 0, ""
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				body := wpBody(t, r)
+				if r.URL.Path == "/v1/governance/acknowledge" {
+					hold("acknowledge")
+					result := wpAckResult(wpSessionView(wpSession, "idle"))
+					result["intent"] = core.IntentView{ID: newer, State: "joined"}
+					return 200, wpOK("governance.acknowledge", result)
+				}
+				if body["from_intent"] != nil {
+					// The bus read the pinned intent after it expired. This reply is the late one.
+					hold("poll")
+					return 409, contract.RefusalEnvelope("session.join", contract.Refuse(contract.CodeChoiceRequired).WithData(map[string]any{
+						"choices": []any{}, "intent": core.IntentView{ID: wpIntent, State: "expired", Scope: scope}}))
+				}
+				result := wpJoinResult("awaiting_acknowledgement", scope, nil, nil)
+				if joins++; joins == 1 {
+					hash = fieldString(body, "bearer_sha256")
+					return 200, wpOK("session.join", result)
+				}
+				if fieldString(body, "bearer_sha256") != hash {
+					t.Error("the newer join did not reuse the expired join's credential")
+				}
+				hold("join")
+				result["intent"] = core.IntentView{ID: newer, State: "awaiting_acknowledgement", Scope: scope}
+				return 200, wpOK("session.join", result)
+			})
+			wpSetBase(t, f.local, false)
+			// Each request runs as its own client, as separate commands do.
+			send := func(name string) chan contract.Code {
+				done := make(chan contract.Code, 1)
+				go func() {
+					c := NewClient(NewLocal(f.local.configDir, f.local.stateDir), nil)
+					var reply Reply
+					var err error
+					switch name {
+					case "poll":
+						var request Request
+						if request, err = AttachPollRequest(wpConversation, wpIntent); err == nil {
+							reply, err = c.Call(context.Background(), request)
+						}
+					case "join":
+						reply, err = c.Join(context.Background(), wpConversation, scope)
+					case "acknowledge":
+						reply, err = c.Acknowledge(context.Background(), wpConversation, newer, "example", nil)
+					}
+					if err != nil {
+						// A local refusal: the request was not sent.
+						reply.Code = refusalCode(err)
+					}
+					done <- reply.Code
+				}()
+				return done
+			}
+			codes := map[string]contract.Code{}
+			// sendHeld returns when the bus has the request, or with its code if it ended first.
+			sendHeld := func(name string) chan contract.Code {
+				done := send(name)
+				select {
+				case <-gates[name].arrived:
+				case codes[name] = <-done:
+					t.Fatalf("the %s ended before the bus held it: %s", name, codes[name])
+				}
+				return done
+			}
+
+			if code := <-send("join"); code != contract.CodeOK {
+				t.Fatalf("the first join returned %s", code)
+			}
+			poll := sendHeld("poll")
+			var waiting chan contract.Code
+			if tc.inFlight == "join" {
+				waiting = sendHeld("join")
+			} else {
+				codes["join"] = <-send("join")
+			}
+			if tc.inFlight == "acknowledge" {
+				waiting = sendHeld("acknowledge")
+			}
+			reply("poll")
+			codes["poll"] = <-poll
+			if waiting != nil {
+				reply(tc.inFlight)
+				codes[tc.inFlight] = <-waiting
+			}
+			if tc.inFlight != "acknowledge" {
+				codes["acknowledge"] = <-send("acknowledge")
+			}
+
+			st, err := f.local.loadBearers()
+			saved, found := st.sessionFor(wpConversation)
+			if codes["poll"] != contract.CodeChoiceRequired || codes["join"] != contract.CodeOK || codes["acknowledge"] != contract.CodeOK ||
+				err != nil || !found || saved.Session != wpSession || sha256Hex([]byte(saved.Bearer)) != hash {
+				t.Fatalf("the newer join was not acknowledged with its credential: poll %s, join %s, acknowledgement %s, session saved %t, load error %v",
+					codes["poll"], codes["join"], codes["acknowledge"], found, err)
+			}
+		})
+	}
+}
+
+// Risk (agent-bus#285, F4): enrolment can't restart after an expiry. A role
+// choice lost its reply, so its entries name only the menu's intent. When the
+// chosen intent expires, every run polls the menu's intent again.
+func TestEnrollAdvanceRestartsAfterLostChoiceExpires(t *testing.T) {
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	chosen, restarted := "j-"+strings.Repeat("9", 26), "j-"+strings.Repeat("8", 26)
+	requests, polls, hash, reused := 0, 0, "", false
+	f := wpFake(t, func(r *http.Request) (int, []byte) {
+		body := wpBody(t, r)
+		switch requests++; {
+		case requests == 1:
+			hash = fieldString(body, "bearer_sha256")
+			return 200, wpOK("session.join", wpJoinResult("available", nil, nil, nil))
+		case requests == 2:
+			// The bus creates the chosen intent, and the reply is lost.
+			return 0, nil
+		case body["from_intent"] != nil:
+			polls++
+			return 409, contract.RefusalEnvelope("session.join", contract.Refuse(contract.CodeChoiceRequired).WithData(map[string]any{
+				"choices": []any{}, "intent": core.IntentView{ID: chosen, State: "expired", Scope: scope}}))
+		}
+		reused = fieldString(body, "bearer_sha256") == hash
+		result := wpJoinResult("awaiting_approval", scope, nil, nil)
+		result["intent"] = core.IntentView{ID: restarted, State: "awaiting_approval", Scope: scope}
+		return 200, wpOK("session.join", result)
+	})
+	wpSetBase(t, f.local, false)
+	if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation); exit != 0 {
+		t.Fatalf("menu join returned exit %d", exit)
+	}
+	if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--project", "project", "--role", "worker", "--from-intent", wpIntent); exit != 3 {
+		t.Fatalf("the choice was not left uncertain: exit %d", exit)
+	}
+	advance := func(opts map[string]string) enrollData {
+		t.Helper()
+		opts["conversation"] = wpConversation
+		result, err := NewClient(f.local, nil).EnrollAdvance(t.Context(), opts, nil)
+		data, _ := result.Data.(enrollData)
+		if err != nil || result.Code != contract.CodeOK {
+			t.Fatalf("enroll advance: %s, %v", result.Code, err)
+		}
+		return data
+	}
+	const rerun = "agent-bus enroll advance --conversation " + wpConversation + " --project project --role worker"
+	if data := advance(map[string]string{}); data.Boundary != "restart" || data.Next == nil || *data.Next != rerun || polls != 1 {
+		t.Fatalf("the expired choice did not ask for a restart: boundary %s after %d polls", data.Boundary, polls)
+	}
+	// The command that the restart returned.
+	data := advance(map[string]string{"project": "project", "role": "worker"})
+	if data.Boundary != "approval" || data.Intent == nil || data.Intent.ID != restarted || polls != 1 || !reused {
+		t.Fatalf("the restart did not start a new join with the kept credential: boundary %s after %d polls, credential reused %t", data.Boundary, polls, reused)
 	}
 }

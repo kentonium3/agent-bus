@@ -4,16 +4,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 func TestReplayMembershipBindingSendsNothing(t *testing.T) {
@@ -499,6 +502,324 @@ func TestHandoverReconcileAttempt(t *testing.T) {
 			}
 			if exit, raw, _ := wpMain(t, "", "message", "reconcile", "--attempt", a.Ref); exit != 0 || requests != 2 {
 				t.Fatalf("CLI did not recover by attempt alone: exit %d, calls=%d, %s", exit, requests, raw)
+			}
+		})
+	}
+}
+
+// Risk: a discard marked its record and stopped before deleting it, and the
+// request it gave up is sent after all (AD-10). A marked record is never sent,
+// and its credential never reaches a later join.
+func TestMarkedRecordIsNeverSent(t *testing.T) {
+	// start loses the reply of a join and marks its record, as a discard does
+	// before it cleans the store. It returns the hash that the join sent.
+	start := func(t *testing.T, active bool, reply func(*http.Request) (int, []byte)) (tlsFixture, attemptRecord, string, *int) {
+		t.Helper()
+		joins, hash := 0, ""
+		var f tlsFixture
+		f = wpFake(t, func(r *http.Request) (int, []byte) {
+			if r.URL.Path != "/v1/session/join" {
+				return reply(r)
+			}
+			if joins++; joins == 1 {
+				hash = fieldString(wpBody(t, r), "bearer_sha256")
+				return 0, nil
+			}
+			return reply(r)
+		})
+		wpSetBase(t, f.local, active)
+		exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation)
+		a := wpAttempt(t, f.local, raw)
+		st, err := f.local.loadBearers()
+		if exit != 3 || err != nil || st.pending(a.Ref) == nil {
+			t.Fatalf("the join did not keep an attempt and its pending entry: exit %d, load error %v", exit, err)
+		}
+		if err := NewClient(f.local, nil).writeRecord(&a, "discarded"); err != nil {
+			t.Fatal(err)
+		}
+		return f, a, hash, &joins
+	}
+	marked := func(t *testing.T, l *Local, ref string) bool {
+		t.Helper()
+		a, err := l.readAttempt(ref)
+		return err == nil && a.State == "discarded"
+	}
+
+	t.Run("attempt", func(t *testing.T) {
+		f, a, _, joins := start(t, false, func(*http.Request) (int, []byte) {
+			t.Error("a request was sent for a marked record")
+			return 500, nil
+		})
+		exit, raw, _ := wpMain(t, "", "session", "join", "--attempt", a.Ref)
+		st, err := f.local.loadBearers()
+		_, missing := os.Lstat(f.local.attemptFile(a.Ref))
+		if exit != 2 || !bytes.Contains(raw, []byte(`"code":"usage_invalid"`)) || bytes.Contains(raw, []byte(a.Ref)) || *joins != 1 {
+			t.Errorf("--attempt on a marked record did not answer as for an unknown attempt: exit %d, %d joins sent", exit, *joins)
+		}
+		if err != nil || st.pending(a.Ref) != nil || !os.IsNotExist(missing) {
+			t.Errorf("--attempt on a marked record did not finish the clean-up: entry kept %t, record %v, load error %v", st.pending(a.Ref) != nil, missing, err)
+		}
+	})
+
+	// The entry of the marked record is still in the store.
+	t.Run("later join", func(t *testing.T) {
+		later := ""
+		_, _, hash, joins := start(t, false, func(r *http.Request) (int, []byte) {
+			later = fieldString(wpBody(t, r), "bearer_sha256")
+			return 0, nil
+		})
+		if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation); exit != 3 || *joins != 2 {
+			t.Fatalf("the later join returned exit %d after %d joins", exit, *joins)
+		}
+		if !hexDigest.Pattern.MatchString(later) || later == hash {
+			t.Error("a later join sent the credential of a marked record")
+		}
+	})
+
+	t.Run("rotation recovery", func(t *testing.T) {
+		refreshes := 0
+		f, a, _, joins := start(t, true, func(r *http.Request) (int, []byte) {
+			if r.URL.Path != "/v1/session/refresh" {
+				t.Errorf("unexpected request to %s", r.URL.Path)
+				return 500, nil
+			}
+			refreshes++
+			return 401, wpRefused("session.refresh", contract.CodeUnauthenticated)
+		})
+		before, err := os.ReadFile(f.local.attemptFile(a.Ref))
+		if err != nil {
+			t.Fatal(err)
+		}
+		exit, raw, _ := wpMain(t, "", "session", "refresh", "--conversation", wpConversation)
+		after, err := os.ReadFile(f.local.attemptFile(a.Ref))
+		if exit != 2 || !bytes.Contains(raw, []byte(`"code":"unauthenticated"`)) || *joins != 1 || refreshes != 1 {
+			t.Errorf("rotation recovery did not treat the marked record as missing: exit %d, %d joins, %d refreshes", exit, *joins, refreshes)
+		}
+		if err != nil || !bytes.Equal(before, after) || !marked(t, f.local, a.Ref) {
+			t.Errorf("rotation recovery changed the marked record: %v", err)
+		}
+	})
+}
+
+// Risk: discarding a poll ends the join it polled. The poll took over the
+// only entry that names the waiting intent, and the bus refuses a new join
+// while the live intent holds that credential's hash (AD-10). After a choice
+// from a menu, the old menu entry has the same credential under another
+// intent, and an acknowledgement can't use it.
+func TestDiscardKeepsWaitingJoinEntry(t *testing.T) {
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	session := wpSessionView(wpSession, "idle")
+	scoped := []string{"session", "join", "--conversation", wpConversation, "--project", "project", "--role", "worker"}
+	for _, tc := range []struct {
+		name string
+		// The joins that get a reply before the poll, and the intent that waits.
+		joins   [][]string
+		waiting string
+	}{
+		{"scoped join", [][]string{scoped}, wpIntent},
+		{"choice from a menu", [][]string{{"session", "join", "--conversation", wpConversation},
+			append(slices.Clone(scoped), "--from-intent", wpIntent)}, "j-" + strings.Repeat("9", 26)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			joins, hash := 0, ""
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				if r.URL.Path == "/v1/governance/acknowledge" {
+					result := wpAckResult(session)
+					result["intent"] = core.IntentView{ID: tc.waiting, State: "joined"}
+					return 200, wpOK("governance.acknowledge", result)
+				}
+				if joins++; joins > len(tc.joins) {
+					// The poll's reply is lost.
+					return 0, nil
+				}
+				hash = fieldString(wpBody(t, r), "bearer_sha256")
+				if joins < len(tc.joins) {
+					return 200, wpOK("session.join", wpJoinResult("available", nil, nil, nil))
+				}
+				result := wpJoinResult("awaiting_acknowledgement", scope, nil, nil)
+				result["intent"] = core.IntentView{ID: tc.waiting, State: "awaiting_acknowledgement", Scope: scope}
+				return 200, wpOK("session.join", result)
+			})
+			wpSetBase(t, f.local, false)
+			for _, join := range tc.joins {
+				if exit, _, _ := wpMain(t, "", join...); exit != 0 {
+					t.Fatalf("join returned exit %d", exit)
+				}
+			}
+			exit, raw, _ := wpMain(t, "", scoped...)
+			poll := wpAttempt(t, f.local, raw)
+			st, err := f.local.loadBearers()
+			if p := st.pending(poll.Ref); exit != 3 || joins != len(tc.joins)+1 || err != nil || p == nil ||
+				!sameString(p.Intent, &tc.waiting) || len(st.Pending) != len(tc.joins) {
+				t.Fatalf("the poll did not take over the waiting join's entry: exit %d, %d joins, %d entries, load error %v", exit, joins, len(st.Pending), err)
+			}
+			if exit, _, _ := wpMain(t, "", "session", "join", "--attempt", poll.Ref, "--discard"); exit != 0 || joins != len(tc.joins)+1 {
+				t.Fatalf("discard returned exit %d after %d joins", exit, joins)
+			}
+			if _, err := os.Lstat(f.local.attemptFile(poll.Ref)); !os.IsNotExist(err) {
+				t.Fatalf("the discard kept the poll's record: %v", err)
+			}
+			exit, _, _ = wpMain(t, "", "governance", "acknowledge", "--conversation", wpConversation, "--intent", tc.waiting, "--digest", "example")
+			st, err = f.local.loadBearers()
+			saved, found := st.sessionFor(wpConversation)
+			if exit != 0 || err != nil || !found || saved.Session != wpSession || sha256Hex([]byte(saved.Bearer)) != hash {
+				t.Fatalf("the waiting join could not be acknowledged after its poll was discarded: exit %d, session saved %t, load error %v", exit, found, err)
+			}
+		})
+	}
+}
+
+// Risk: the rule that keeps a waiting join's entry keeps every entry with an
+// intent, so a discarded scoped choice stays and pins the menu's intent
+// (AD-10). The menu entry holds the same credential, so the scoped entry goes.
+func TestDiscardDropsScopedChoiceAndKeepsMenu(t *testing.T) {
+	joins := 0
+	f := wpFake(t, func(*http.Request) (int, []byte) {
+		if joins++; joins == 1 {
+			return 200, wpOK("session.join", wpJoinResult("available", nil, nil, nil))
+		}
+		return 0, nil
+	})
+	wpSetBase(t, f.local, false)
+	if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation); exit != 0 {
+		t.Fatalf("menu join returned exit %d", exit)
+	}
+	st, err := f.local.loadBearers()
+	if err != nil || len(st.Pending) != 1 || !sameString(st.Pending[0].Intent, &wpIntent) {
+		t.Fatalf("the menu join left no entry with its intent: %v", err)
+	}
+	menu := st.Pending[0]
+	exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--project", "project", "--role", "worker", "--from-intent", wpIntent)
+	choice := wpAttempt(t, f.local, raw)
+	st, err = f.local.loadBearers()
+	if p := st.pending(choice.Ref); exit != 3 || err != nil || p == nil || p.Bearer != menu.Bearer || !sameString(p.Intent, &wpIntent) || st.pending(menu.Attempt) == nil {
+		t.Fatalf("the scoped choice did not get its own entry with the menu's credential and intent: exit %d, load error %v", exit, err)
+	}
+	if exit, _, _ := wpMain(t, "", "session", "join", "--attempt", choice.Ref, "--discard"); exit != 0 || joins != 2 {
+		t.Fatalf("discard returned exit %d after %d joins", exit, joins)
+	}
+	st, err = f.local.loadBearers()
+	if err != nil || st.pending(choice.Ref) != nil || st.pending(menu.Attempt) == nil || len(st.Pending) != 1 {
+		t.Fatalf("the discard did not drop the scoped entry and keep the menu entry: scoped kept %t, menu kept %t, load error %v",
+			st.pending(choice.Ref) != nil, st.pending(menu.Attempt) != nil, err)
+	}
+}
+
+// Risk: a join that recovered an older rotation fails to clean up its own
+// attempt, which the bus refused. It then hides the result, offers to send
+// the refused request again, or leaves an entry with the credential that is
+// now installed, which the next join reuses and the bus refuses (AD-10).
+func TestRecoveredJoinKeepsReceiptWhenCleanupFails(t *testing.T) {
+	failure := errors.New("simulated failure")
+	// One row for each failing step. Between them they cover both receipt codes.
+	for step, code := range map[string]contract.Code{"marking the record": contract.CodeOK, "cleaning the store": contract.CodeUnchanged} {
+		t.Run(step, func(t *testing.T) {
+			view := wpSessionView("s-"+strings.Repeat("0", 26), "idle")
+			var hashes []string
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				hashes = append(hashes, fieldString(wpBody(t, r), "bearer_sha256"))
+				switch len(hashes) {
+				case 1:
+					// The rotation's reply is lost.
+					return 0, nil
+				case 4:
+					// The rotation's replay with the base bearer returns its receipt.
+					return 200, contract.Envelope("session.join", contract.Result{
+						Code: code, Replayed: true, Data: wpJoinResult("joined", nil, &view, nil),
+					})
+				}
+				return 401, wpRefused("session.join", contract.CodeUnauthenticated)
+			})
+			wpSetBase(t, f.local, true)
+			join := []string{"session", "join", "--conversation", wpConversation}
+			exit, raw, _ := wpMain(t, "", join...)
+			rotation := wpAttempt(t, f.local, raw)
+			if exit != 3 {
+				t.Fatalf("the rotation returned exit %d", exit)
+			}
+			// The triggering join's own record, once it exists.
+			own := func() string {
+				entries, _ := os.ReadDir(filepath.Dir(f.local.attemptFile("")))
+				for _, entry := range entries {
+					if ref := strings.TrimSuffix(entry.Name(), ".json"); ref != rotation.Ref {
+						return ref
+					}
+				}
+				return ""
+			}
+			// The failure starts once the rotation is settled, so that it
+			// hits only the triggering join's clean-up.
+			var ref string
+			var saved []byte
+			t.Cleanup(func() { crashPoint, saveBearerStore = nil, platform.WriteAtomicStrict })
+			crashPoint = func(point string) {
+				if point != "settled" || ref != "" {
+					return
+				}
+				ref = own()
+				path := f.local.attemptFile(ref)
+				if step == "cleaning the store" {
+					saveBearerStore = func(string, []byte, os.FileMode) error { return failure }
+					return
+				}
+				// A folder in the record's place refuses the save of the mark.
+				var err error
+				if saved, err = os.ReadFile(path); err != nil {
+					t.Error(err)
+				}
+				if err := errors.Join(os.Remove(path), os.Mkdir(path, 0700)); err != nil {
+					t.Error(err)
+				}
+			}
+			exit, raw, stderr := wpMain(t, "", join...)
+			crashPoint, saveBearerStore = nil, platform.WriteAtomicStrict
+			var env struct {
+				Code     contract.Code
+				Replayed bool
+				Attempt  *string
+				Data     membershipView
+				NextStep *struct{ Command *string } `json:"next_step"`
+			}
+			if err := json.Unmarshal(raw, &env); err != nil {
+				t.Fatal(err)
+			}
+			if exit != 0 || len(hashes) != 4 || env.Code != code || !env.Replayed || env.Attempt != nil ||
+				env.NextStep != nil && env.NextStep.Command != nil || env.Data.Session == nil || env.Data.Session.ID != view.ID {
+				t.Fatalf("the recovered join did not return the older receipt unchanged: exit %d, code %s, replayed %t, %d requests", exit, env.Code, env.Replayed, len(hashes))
+			}
+			st, err := f.local.loadBearers()
+			if err != nil || len(st.Sessions) != 1 || sha256Hex([]byte(st.Sessions[0].Bearer)) != hashes[0] {
+				t.Fatalf("the recovered credential was not installed: %v", err)
+			}
+			wpAssertRedacted(t, raw, stderr, st.Sessions[0].Bearer, hashes[0], "example-session", "example-base")
+			// The refused request is never offered again: only its discard is.
+			discard := "agent-bus session join --attempt " + ref + " --discard"
+			if rest := strings.ReplaceAll(stderr, discard, ""); strings.Contains(rest, "--attempt") || bytes.Contains(raw, []byte("--attempt")) {
+				t.Error("the recovered join offered to send its refused request again")
+			}
+			if step == "marking the record" {
+				if strings.Count(stderr, discard) != 1 || strings.Count(stderr, "\n") != 1 {
+					t.Errorf("stderr did not give the discard command in one line: %d lines, command given %d times", strings.Count(stderr, "\n"), strings.Count(stderr, discard))
+				}
+				// Put the unmarked record back, as a failed save leaves it.
+				path := f.local.attemptFile(ref)
+				if err := errors.Join(os.Remove(path), os.WriteFile(path, saved, 0600)); err != nil {
+					t.Fatal(err)
+				}
+			} else if kept, err := f.local.readAttempt(ref); err != nil || kept.State != "discarded" || stderr != "" {
+				t.Errorf("the record was not left marked without a stderr line: state %q, error %v, %d stderr bytes", kept.State, err, len(stderr))
+			}
+			if st.pending(ref) == nil {
+				t.Fatal("the failed clean-up left no pending entry to test the next join with")
+			}
+			// The next join must not send the installed credential's hash.
+			wpMain(t, "", join...)
+			if len(hashes) < 5 || !hexDigest.Pattern.MatchString(hashes[4]) || hashes[4] == hashes[0] {
+				t.Errorf("the next join did not send a new hash (%d requests)", len(hashes))
+			}
+			// A skipped entry stays while its unmarked record can still need it.
+			if st, err := f.local.loadBearers(); step == "marking the record" && (err != nil || st.pending(ref) == nil) {
+				t.Errorf("the next join removed the entry of a record that still exists: %v", err)
 			}
 		})
 	}

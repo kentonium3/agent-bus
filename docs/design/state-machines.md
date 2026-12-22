@@ -270,6 +270,8 @@ stateDiagram-v2
         pending_reconciliation --> settled : re-run with the attempt returns ok
         unknown --> discarded : discard after checking the conversation
         pending_reconciliation --> discarded : discard after checking the conversation
+        recorded --> discarded : discard
+        sent --> discarded : discard
         settled --> [*]
         discarded --> [*]
     }
@@ -291,11 +293,13 @@ stateDiagram-v2
 | Attempt | `pending_reconciliation` | Further re-runs that are not `ok` | `pending_reconciliation` | Unchanged; every result renders the same `--attempt` next step, except the local `membership_changed` refusal two rows below. |
 | Attempt | `unknown`, `pending_reconciliation` | `--attempt` with `--discard`, after the caller has read the conversation | `discarded` | A local operation: `ok`, with the discarded attempt in `data.effects`. Nothing on the server changes. |
 | Attempt | `pending_reconciliation` | Access restored to the same membership (a rejoin with continuity), re-run with `--attempt` returns `ok` | `settled` | Same key, same intent, same scope (the session, not a session credential), so the replay finds the original. A new membership of the conversation is refused locally (`not_member`, reason `membership_changed`) and nothing is sent (WP17 XV-01). That refusal has a null command and `data.actor` `operator`, and the attempt stays `pending_reconciliation` for the operator (slice 1 D111). |
+| Attempt | `recorded`, `sent` | `--attempt` with `--discard` | `discarded` | The same local operation. A record can be left in either state by a crash or a lost reply, so the request may have arrived. |
+| Attempt | `discarded` | The discard continues, or `--attempt` names the record again | none | `discarded` is saved before the record is deleted. A record in this state is only cleaned up, never sent. |
 | Message | none | Send transaction commits (row E3) | `committed` | Messages are immutable. Nothing in the slice edits or deletes one; retention is a later, explicit rule. |
 
 Losing the local attempt record never blocks restart or rejoin, which need
-nothing local. While the record exists, `--attempt` is the reconciliation: its
-replay returns the committed result. Losing the record itself turns an unknown
+nothing local. While the record exists and isn't `discarded`, `--attempt` is
+the reconciliation: its replay returns the committed result. Losing the record itself turns an unknown
 write into one the sender cannot look up by attempt; slice 1 has no sent-history
 read for that case (a recipient's inbox does not show the sender's message), so
 it is an open item for the contracts mission rather than a stated recovery
