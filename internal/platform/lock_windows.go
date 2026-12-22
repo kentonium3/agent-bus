@@ -38,6 +38,19 @@ func lock(path string, shared bool, timeout time.Duration) (func() error, error)
 	}), nil
 }
 
+func probeShared(f *os.File) (held bool, err error) {
+	var region windows.Overlapped
+	h := windows.Handle(f.Fd())
+	err = windows.LockFileEx(h, windows.LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &region)
+	if errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return false, windows.UnlockFileEx(h, 0, 1, 0, &region)
+}
+
 const lockShare = windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE
 
 func openExistingLock(path string, shared bool) (*os.File, error) {
