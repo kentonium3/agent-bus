@@ -10,6 +10,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
@@ -69,7 +70,7 @@ func TestRenderResumeViaHostShell(t *testing.T) {
 }
 
 func TestPowerShellCallOperatorAndSingleQuotes(t *testing.T) {
-	got := shellCommand("C:\\install root\\agent-bus.exe", []string{"it's literal", "$() & ;"}, true)
+	got := cli.ShellCommand("C:\\install root\\agent-bus.exe", []string{"it's literal", "$() & ;"}, true)
 	if want := `& 'C:\install root\agent-bus.exe' 'it''s literal' '$() & ;'`; got != want {
 		t.Fatalf("PowerShell command = %q, want %q", got, want)
 	}

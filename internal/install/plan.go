@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
@@ -45,7 +46,7 @@ func buildInstallPlan(ctx context.Context, options map[string]string) (planData,
 		args := installSourceArgs("plan", root, source, "<manifest-sha256>", options["root"])
 		return data, release, contract.Refuse(contract.CodeApprovalRequired).WithData(map[string]any{
 			"choices": []map[string]any{
-				{"number": 1, "approver": operatorApprover, "command": shellCommand("agent-bus", args, runtime.GOOS == "windows")},
+				{"number": 1, "approver": operatorApprover, "command": cli.ShellCommand("agent-bus", args, runtime.GOOS == "windows")},
 			},
 		})
 	}
@@ -112,7 +113,7 @@ func (data *planData) addChoice(plan approvalPlan, installRoot, busRoot string) 
 	args = append(args, "--approve", data.Plan.approvalArg(), "--yes")
 	data.Choices = append(data.Choices, planChoice{
 		Number: len(data.Choices) + 1, Release: plan.Release, Scope: plan.Scope, Digest: digest,
-		Approver: operatorApprover, Command: shellCommand("agent-bus", args, runtime.GOOS == "windows"),
+		Approver: operatorApprover, Command: cli.ShellCommand("agent-bus", args, runtime.GOOS == "windows"),
 	})
 	return nil
 }

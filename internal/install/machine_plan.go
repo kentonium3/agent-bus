@@ -71,7 +71,7 @@ func (p *approvalPlan) machineChoices(ctx context.Context, root string, record *
 				args = append(args, "--snapshot", snapshot)
 			}
 			exe := filepath.Join(root, "releases", p.Release.ID, installedBinaryName())
-			suite.Action = map[string]string{"kind": kind, "command": shellCommand(exe, append([]string{"controller", kind}, args...), runtime.GOOS == "windows")}
+			suite.Action = map[string]string{"kind": kind, "command": cli.ShellCommand(exe, append([]string{"controller", kind}, args...), runtime.GOOS == "windows")}
 		}
 		p.Suites = append(p.Suites, suite)
 	}

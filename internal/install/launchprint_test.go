@@ -513,7 +513,7 @@ func TestLaunchPrintWorkspaceSource(t *testing.T) {
 			}
 			lines := strings.Split(strings.TrimSuffix(combined.String(), "\n"), "\n")
 			warned := len(lines) == 2 && strings.HasPrefix(lines[0], "agent-bus: workspace_unverified: ")
-			if exit != 0 || !strings.Contains(lines[len(lines)-1], strings.TrimPrefix(shellCommand(want, nil, runtime.GOOS == "windows"), "& ")) ||
+			if exit != 0 || !strings.Contains(lines[len(lines)-1], strings.TrimPrefix(cli.ShellCommand(want, nil, runtime.GOOS == "windows"), "& ")) ||
 				warned != tc.warn || !tc.warn && len(lines) != 1 {
 				t.Fatalf("exit %d, output %q, want workspace %q, warning %t", exit, combined.String(), want, tc.warn)
 			}

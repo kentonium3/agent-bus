@@ -10,7 +10,35 @@ import (
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
+
+// cliResponseSchema compiles the published schema of a command's CLI result.
+func cliResponseSchema(t *testing.T, operation string) *jsonschema.Schema {
+	t.Helper()
+	root := filepath.Join("..", "..", "docs", "design", "slice-1-contracts", "schemas")
+	compiler := jsonschema.NewCompiler()
+	for _, path := range []string{"common.schema.json", "envelope.schema.json", filepath.Join("cli", operation+".response.schema.json")} {
+		f, err := os.Open(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		doc, err := jsonschema.UnmarshalJSON(f)
+		f.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := compiler.AddResource(doc.(map[string]any)["$id"].(string), doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+	schema, err := compiler.Compile("urn:agent-bus:contract:cli." + operation + ".response:1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return schema
+}
 
 func convertStub(result ConvertedExport, err error, seen *[]string) Handlers {
 	return GovernanceConvert(func(export []byte, root string) (ConvertedExport, error) {
@@ -51,9 +79,10 @@ func TestGovernanceConvertWritesOnlyANewFile(t *testing.T) {
 		t.Fatalf("the conversion saw %q", seen)
 	}
 	written, err := os.ReadFile(out)
-	info, statErr := os.Stat(out)
-	if err != nil || statErr != nil || string(written) != string(converted.Export) || info.Mode().Perm()&0o077 != 0 {
-		t.Fatalf("output %q, %v, %v", written, err, statErr)
+	// The export holds the team's rules, so only its owner may read it. The
+	// platform check holds on Windows too, where mode bits say nothing.
+	if ownerErr := platform.CheckOwnerOnly(out); err != nil || ownerErr != nil || string(written) != string(converted.Export) {
+		t.Fatalf("output %q, %v, %v", written, err, ownerErr)
 	}
 	if input, _ := os.ReadFile(in); string(input) != `{"example":"input"}` {
 		t.Fatalf("the input changed: %s", input)
@@ -116,33 +145,51 @@ func TestRefusedExportNamesItsRepairCommand(t *testing.T) {
 	}
 	obsolete := contract.Refuse(contract.CodeAdminSettingInExport).WithData(map[string]any{"members": []string{"/export/expiry"}, "required_version": 3})
 	long := "/example/" + strings.Repeat("long-directory/", 20) + "export.json"
+	publishLong := []string{"governance", "publish", "--export-file", long, "--digest", strings.Repeat("0", 64), "--expected-revision", "0"}
 	for _, tc := range []struct {
 		name    string
 		args    []string
 		refusal *contract.Refusal
 		command any // next_step.command
 		data    any // data.command, when the command is too long for the next step
+		windows bool
 	}{
 		{"plan", []string{"governance", "plan", "--export-file", "/work/export.json"}, obsolete,
-			"agent-bus governance convert --export-file /work/export.json --out /work/export.v3.json", nil},
+			"agent-bus governance convert --export-file '/work/export.json' --out '/work/export.v3.json'", nil, false},
 		{"publish, quoted path", []string{"governance", "publish", "--export-file", "/work/it's here/export v2.json", "--digest", strings.Repeat("0", 64), "--expected-revision", "0"}, obsolete,
-			`agent-bus governance convert --export-file '/work/it'"'"'s here/export v2.json' --out '/work/it'"'"'s here/export v2.v3.json'`, nil},
+			`agent-bus governance convert --export-file '/work/it'\''s here/export v2.json' --out '/work/it'\''s here/export v2.v3.json'`, nil, false},
+		// PowerShell doubles a quote and also reads the typographic quotes as
+		// delimiters, so a path that holds one must not end the word.
+		{"plan on Windows", []string{"governance", "plan", "--export-file", `C:\work\it's ‘here’\export.json`, "--root", `C:\bus root`}, obsolete,
+			`agent-bus governance convert --export-file 'C:\work\it''s ‘‘here’’\export.json' --out 'C:\work\it''s ‘‘here’’\export.v3.json' --root 'C:\bus root'`, nil, true},
+		{"stale approval on Windows", []string{"governance", "publish", "--export-file", `C:\work\it's.json`, "--digest", strings.Repeat("0", 64), "--expected-revision", "0"},
+			contract.Refuse(contract.CodeApprovalStale), `agent-bus governance plan --export-file 'C:\work\it''s.json'`, nil, true},
 		{"path that looks like an option", []string{"governance", "plan", "--export-file=-export"}, obsolete,
-			"agent-bus governance convert --export-file '-export' --out '-export.v3.json'", nil},
+			"agent-bus governance convert --export-file '-export' --out '-export.v3.json'", nil, false},
 		{"no extension, with the root", []string{"governance", "plan", "--export-file", "export", "--root", "/example/bus root"}, obsolete,
-			"agent-bus governance convert --export-file export --out export.v3.json --root '/example/bus root'", nil},
+			"agent-bus governance convert --export-file 'export' --out 'export.v3.json' --root '/example/bus root'", nil, false},
 		{"long path", []string{"governance", "plan", "--export-file", long}, obsolete, nil,
-			"agent-bus governance convert --export-file " + long + " --out " + strings.TrimSuffix(long, ".json") + ".v3.json"},
-		{"retry by attempt", []string{"governance", "publish", "--attempt", "example1"}, obsolete, "agent-bus governance convert", nil},
+			"agent-bus governance convert --export-file '" + long + "' --out '" + strings.TrimSuffix(long, ".json") + ".v3.json'", false},
+		{"retry by attempt", []string{"governance", "publish", "--attempt", "example1"}, obsolete, "agent-bus governance convert", nil, false},
 		{"stale approval", []string{"governance", "publish", "--export-file", "/work/export.v3.json", "--digest", strings.Repeat("0", 64), "--expected-revision", "0"},
-			contract.Refuse(contract.CodeApprovalStale), "agent-bus governance plan --export-file /work/export.v3.json", nil},
+			contract.Refuse(contract.CodeApprovalStale), "agent-bus governance plan --export-file '/work/export.v3.json'", nil, false},
+		// Review round 1, item 4: a plan command too long for the next step.
+		{"stale approval, long path", publishLong, contract.Refuse(contract.CodeApprovalStale), nil, "agent-bus governance plan --export-file '" + long + "'", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			inv, refusal := parseArgs(tc.args)
 			if refusal != nil {
 				t.Fatal(refusal)
 			}
-			reply := inv.exportRepair(refused(inv.operation, tc.refusal))
+			reply := inv.exportRepair(refused(inv.operation, tc.refusal), tc.windows)
+			// What the CLI prints is a result its published schema allows.
+			var instance any
+			if err := json.Unmarshal(reply.Raw, &instance); err != nil {
+				t.Fatal(err)
+			}
+			if err := cliResponseSchema(t, inv.operation).Validate(instance); err != nil {
+				t.Fatalf("the reply does not match the command's schema: %v", err)
+			}
 			var envelope struct {
 				Data     map[string]any `json:"data"`
 				NextStep struct {
@@ -182,7 +229,7 @@ func TestRefusedExportNamesItsRepairCommand(t *testing.T) {
 	} {
 		inv, _ := parseArgs(tc.args)
 		before := refused(inv.operation, tc.refusal)
-		if after := inv.exportRepair(before); !bytes.Equal(after.Raw, before.Raw) || after.Command != "" {
+		if after := inv.exportRepair(before, false); !bytes.Equal(after.Raw, before.Raw) || after.Command != "" {
 			t.Errorf("%v with %s was changed: %s", tc.args, tc.refusal.Code, after.Raw)
 		}
 	}

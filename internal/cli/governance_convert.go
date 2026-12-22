@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -40,7 +41,7 @@ func GovernanceConvert(convert func(export []byte, root string) (ConvertedExport
 		if err != nil {
 			return contract.Result{}, err
 		}
-		out, err := os.OpenFile(opts["out"], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		out, err := platform.CreateOwnerOnly(opts["out"])
 		if errors.Is(err, fs.ErrExist) {
 			return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 		} else if err != nil {
@@ -68,8 +69,11 @@ func GovernanceConvert(convert func(export []byte, root string) (ConvertedExport
 // one whose approval no longer matches gets the plan command. A retry by
 // --attempt has no file name, so it gets the convert command without a path.
 // A command too long for next_step.command goes whole in data.command.
-func (inv invocation) exportRepair(reply Reply) Reply {
+// Paths are quoted for the shell of the operating system the CLI runs on.
+func (inv invocation) exportRepair(reply Reply, powershell bool) Reply {
 	file, root := inv.values["export-file"], inv.values["root"]
+	// The command name is a plain word, so only its values are quoted.
+	shellQuote := func(word string) string { return strings.TrimPrefix(ShellCommand(word, nil, powershell), "& ") }
 	var command string
 	switch {
 	case reply.Code == contract.CodeAdminSettingInExport && (inv.operation == "governance.plan" || inv.operation == "governance.publish"):
@@ -106,10 +110,29 @@ func (inv invocation) exportRepair(reply Reply) Reply {
 	return reply
 }
 
-// shellQuote quotes a word for a POSIX shell, leaving a plain path as it is.
-func shellQuote(word string) string {
-	if word != "" && strings.Trim(word, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-") == "" && !strings.HasPrefix(word, "-") {
-		return word
+// ShellCommand writes a command line that the operator's shell reads as
+// exactly these words: PowerShell on Windows, a POSIX shell elsewhere. Every
+// word is quoted, and PowerShell gets the call operator.
+func ShellCommand(executable string, argv []string, powershell bool) string {
+	var out strings.Builder
+	escape := `'\''`
+	if powershell {
+		out.WriteString("& ")
+		escape = "''"
 	}
-	return "'" + strings.ReplaceAll(word, "'", `'"'"'`) + "'"
+	for i, arg := range slices.Concat([]string{executable}, argv) {
+		if i != 0 {
+			out.WriteByte(' ')
+		}
+		out.WriteByte('\'')
+		if powershell {
+			// PowerShell recognizes smart single quotes as delimiters too.
+			arg = strings.NewReplacer("'", escape, "‘", "‘‘", "’", "’’", "‚", "‚‚", "‛", "‛‛").Replace(arg)
+		} else {
+			arg = strings.ReplaceAll(arg, "'", escape)
+		}
+		out.WriteString(arg)
+		out.WriteByte('\'')
+	}
+	return out.String()
 }

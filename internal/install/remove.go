@@ -156,7 +156,7 @@ func (u *applySession) approveRemoval(plan removePlan, args []string, approve st
 			removePlan
 			Digest string `json:"digest"`
 		}{plan, digest}, "choices": []any{map[string]any{"number": 1, "approver": operatorApprover,
-			"scope": plan.Scope, "digest": digest, "command": shellCommand(exe, args, runtime.GOOS == "windows")}}}
+			"scope": plan.Scope, "digest": digest, "command": cli.ShellCommand(exe, args, runtime.GOOS == "windows")}}}
 		switch {
 		case approve == "":
 			return contract.Result{Code: contract.CodeOK, Data: data}, nil

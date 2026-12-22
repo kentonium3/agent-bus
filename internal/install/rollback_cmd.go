@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/service"
@@ -37,7 +38,7 @@ type rollbackChoice struct {
 
 func rollbackChoices(root, digest string) []rollbackChoice {
 	args := rollbackArgs(root, digest)
-	return []rollbackChoice{{1, digest, operatorApprover, shellCommand("agent-bus", args, runtime.GOOS == "windows")}}
+	return []rollbackChoice{{1, digest, operatorApprover, cli.ShellCommand("agent-bus", args, runtime.GOOS == "windows")}}
 }
 
 func (p rollbackPlan) digest(root string) (string, error) {

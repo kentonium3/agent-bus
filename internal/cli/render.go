@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -60,7 +61,7 @@ func MainWithClock(args []string, stdin io.Reader, stdout, stderr io.Writer, han
 	}
 
 	reply, err := inv.call(ctx, stdin, stderr, clock)
-	reply = inv.exportRepair(reply)
+	reply = inv.exportRepair(reply, runtime.GOOS == "windows")
 	return render(stdout, inv.operation, reply, err, inv.json)
 }
 

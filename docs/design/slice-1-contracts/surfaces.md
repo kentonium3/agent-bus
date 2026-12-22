@@ -2933,8 +2933,11 @@ snapshot manifest carries it from format 7 and never before.
   holder.
 - `data.command`, the whole command when `next_step.command` cannot hold it
   (more than 300 characters, as with a long root), exists only on the local
-  controller commands and on the CLI's own answer for a refused export. No
-  HTTP refusal carries it. A pending restore always names its restore command
+  controller commands and on the CLI's own answer for a refused export or,
+  on `governance publish`, for a stale approval (the plan command). No
+  HTTP refusal carries it. The CLI quotes each path in these commands for the
+  shell of the operating system it runs on: PowerShell on Windows, a POSIX
+  shell elsewhere. A pending restore always names its restore command
   in one of the two places.
 - `controller settings init` on a root that already has the file is a
   `state_conflict` of its own: no `pending`, and `data` is null or the file's
