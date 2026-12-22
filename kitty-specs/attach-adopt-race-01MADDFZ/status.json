@@ -162,7 +162,7 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude",
+      "agent": "claude::reviewer-renata",
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 2,
@@ -174,7 +174,8 @@
       "notes": [
         "Implemented by claude-fable-5-2 at 9b3ed185; tests only. Orchestrator rerun in progress.",
         "Round 1 fixes by claude-fable-5-2 at 9126f428; tests only. Orchestrator rerun in progress.",
-        "Last test-only fix by claude-fable-5-2 at 41dc8fad (lead ruling m-fbexej3c3qd5i8sdgn9k2754g8)."
+        "Last test-only fix by claude-fable-5-2 at 41dc8fad (lead ruling m-fbexej3c3qd5i8sdgn9k2754g8).",
+        "Approved at 41dc8fad. Implementer claude-fable-5-2; final check by the orchestrator, claude-opus-5-6 (a different model, same vendor). Codex gpt-6.2-astra (high) reviewed rounds 1 (9b3ed185) and 2 (9126f428), both changes requested, tests only, no product defect; the four lead points hold end to end. Lead ruling m-fbexej3c3qd5i8sdgn9k2754g8: one last five-item test fix, checked by the orchestrator, no third Codex round. CODEX DID NOT SEE THIS FINAL FIX (41dc8fad); the whole-diff review covers it. Orchestrator rerun on 41dc8fad: full suite exit 0 (39 ok), vet linux/windows/darwin clean, race x3 and two-CPU x5 pass, wait off: 13 of 13 slow-save cases fail, 21 guards pass. Left open by the ruling, each can only miss a product bug if the machine pauses at that moment, never fail wrongly: (1) the one-second pick-up check logs and does not fail when the measurement is undecidable; (2) the uncertain-replay test can miss a repeated notice if attach never saw the lock held; (3) a bus request in the last few milliseconds before the save is not counted, and WP04 checks zero requests in virtual time. Round 1 declines are in review-cycle-1."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
