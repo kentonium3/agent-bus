@@ -357,6 +357,13 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - WP04 F1's hosted exemption is temporary. WP05's definition of done removes it, with a failing-first test.
   - WP04 at +901 against 744 is recorded in D110 for WP12's lean audit. Clear duplication a reviewer finds is trimmed in round 5.
   - F4: if an old-format macOS journal could stop or duplicate a live provider, that blocks WP04. One extra harmless resume or refusal is a known limit.
+- WP04 round 6, the last (lead ruling, 2026-12-22, m-bo2s4oqoeieattyi60b6lqgxkp). Both round-5 reviewers (Codex high and reviewer-renata on Opus) asked for changes. Round 6 scope:
+  1. F4 upgrade: compare boot ids only when the recorded one is in the current format. A failing-first test uses a substituted readBootID to feed an old-format id against a live provider and asserts no second start. A native macOS regression is added only if cheap.
+  2. The unknown-history refusal applies only to vacant, unheld seats.
+  3. The residual F2 replay gaps: dispatched but unsettled, and an unreadable proof.
+  4. Codex's epoch race between the reread and the reservation.
+  5. jq `ci != false`, and the boot-id refusal moved after checkStart.
+  F5's relay and the F9 unknown case are recorded as known test limits. The hosted exemption stays in WP05, stated explicitly in D110. Fable builds; Codex high plus renata review. If round 6 still finds a blocker (a second provider, or a lost or stopped live provider), stop and bring the lead the choices. Anything else becomes a known limitation, and WP04 is approved.
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
