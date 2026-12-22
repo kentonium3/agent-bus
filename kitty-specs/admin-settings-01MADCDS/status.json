@@ -139,7 +139,8 @@
       "last_event_id": "01MADERRRTB3VW56XQFTBQV0K4",
       "last_transition_at": "2026-12-21T23:25:12.858351+00:00",
       "notes": [
-        "- 2026-12-22T00:21:27Z – unknown – From the WP02 review: when extending internal/wake/surface_test.go, plant a name in the hosted attach usage as its own case. The planted test takes only the first surface of each kind, so today it exercises the instruction only."
+        "- 2026-12-22T00:21:27Z – unknown – From the WP02 review: when extending internal/wake/surface_test.go, plant a name in the hosted attach usage as its own case. The planted test takes only the first surface of each kind, so today it exercises the instruction only.",
+        "- 2026-12-22T08:11:57Z – lab-worker-g – From WP03's hand-over (4d6dc4be): WP03 left these because Go shape tests owned here mirror them: export version 3 (inputs/governance-export*), governance.plan and publish requests, program.configure request and response and program.status without floors, role_policy and role_entry without limit and capacity. This package also strips timers, limits, capacities and floors from policy fixtures, and rewrites gov-timer-only-republish and program-floors to edit the settings file and restart. Every fixture's admin_settings value already repeats its last publication. Frozen vectors touched need a frozen-gate rule. A scope ruling for the contract files has been asked of the lead; wait for it.\nVectors that must turn green here: gov-admin-members-refused, program-floors-refused. Order of data.members: /export/expiry, then each role's limit and capacity in role order; program.configure gives [\"/floors\"].\nThe MCP tools/list line is 1,043,993 bytes against the 1 MiB maxLine used by the fake peer (internal/wake/mcp.go, fakes_test.go). Reduce what each tool embeds here rather than raising the cap blindly."
       ]
     },
     "WP06": {
@@ -156,7 +157,8 @@
       "last_event_id": "01MADERSB6ZFRT8HE6MAMA8HCV",
       "last_transition_at": "2026-12-21T23:25:13.446672+00:00",
       "notes": [
-        "- 2026-12-22T06:18:31Z – lab-worker-g – From mission B (bus m-i7b8i9b19stje97qhvk4yqowz5, its WP04 approved at 3659894e on lane-d; recheck once on main):\n- Slot counting reuses occupiedSlots and seatSlot in internal/membership/choices.go, with no new count. Confirm that our roleOccupancy replacement covers every B caller.\n- New names: membership.Authorize(tx, sessionID, now, kind) with FirstAdmission, JoinAdmission and Recheck; EffectiveSession; conversationFree in acknowledge.go, run in the mint transaction.\n- AwayHold (72 h) and ResumeWindow (7 d) in internal/membership/windows.go stay constants, pinned by a test. Do not make them admin settings.\n- buildgate caps now: membership 5864, api 2225, contract 1416."
+        "- 2026-12-22T06:18:31Z – lab-worker-g – From mission B (bus m-i7b8i9b19stje97qhvk4yqowz5, its WP04 approved at 3659894e on lane-d; recheck once on main):\n- Slot counting reuses occupiedSlots and seatSlot in internal/membership/choices.go, with no new count. Confirm that our roleOccupancy replacement covers every B caller.\n- New names: membership.Authorize(tx, sessionID, now, kind) with FirstAdmission, JoinAdmission and Recheck; EffectiveSession; conversationFree in acknowledge.go, run in the mint transaction.\n- AwayHold (72 h) and ResumeWindow (7 d) in internal/membership/windows.go stay constants, pinned by a test. Do not make them admin settings.\n- buildgate caps now: membership 5864, api 2225, contract 1416.",
+        "- 2026-12-22T08:11:58Z – lab-worker-g – From WP03's hand-over (4d6dc4be), vectors that must turn green here: commitment-create step 7 (role_owner_ambiguous); join-slot-full, join-approval-kept-on-slot-failure, join-approval-reoffer-role, join-approval-reoffer-project and their two -http twins, join-pinned-read-slot-loss, prj-approve-replaces-scope, prj-approve-stale-role, prj-approve-stale-role-http, roster-available (slice 1); accept-resume-capacity-and-title (slice 4); join-lowered-limit (with WP04). Seven of the mint-guard vectors were not run after their expectations changed. entry-admission is parked with ci: false: add its driver to seatEntryDrivers and turn it on; it is the only cover for a reservation blocking an ordinary join and for role_full at late redemption."
       ]
     },
     "WP08": {
@@ -167,7 +169,8 @@
       "last_transition_at": "2026-12-21T23:25:13.740090+00:00",
       "notes": [
         "- 2026-12-21T23:41:46Z – unknown – From the WP01 review: evaluate warnings for every known project, including projects with no entry in the settings file (FR-004).",
-        "- 2026-12-21T23:50:41Z – unknown – Lead decision m-3ki6gg2qtx24d8ep79672ld2lc: the unsafe_mode message also names the owner check, since the permission command alone can't repair a file owned by another account. The WP01 failure data holds only the path. Don't change internal/platform for it."
+        "- 2026-12-21T23:50:41Z – unknown – Lead decision m-3ki6gg2qtx24d8ep79672ld2lc: the unsafe_mode message also names the owner check, since the permission command alone can't repair a file owned by another account. The WP01 failure data holds only the path. Don't change internal/platform for it.",
+        "- 2026-12-22T08:12:00Z – lab-worker-g – From WP03's hand-over (4d6dc4be), vectors that must turn green here: cl-run-settings-missing, cl-run-settings-invalid (with WP04), settings-check-invalid (slice 5), svc-start-settings-missing and svc-start-settings-invalid (slice 6, service:ci-only)."
       ]
     },
     "WP09": {
@@ -177,7 +180,8 @@
       "last_event_id": "01MADERSXVTQTZQFA87854AB5T",
       "last_transition_at": "2026-12-21T23:25:14.043552+00:00",
       "notes": [
-        "- 2026-12-22T01:16:33Z – unknown – Lead allowance, 2026-12-21 (m-bot19qp1sx6b00r2ium5sqo47l): when this mission takes store format 7, raise the format pins 6 to 7 in the same file set that mission C used for 5 to 6, and move the future format in st-newer-format-3 from 7 to 8. Change only numbers, and list each file in the commit. File list: research.md R-20 on kitty/mission-seat-entry-point-01MACZKV. Mission C adds format6 as a named value in internal/storage/migrate/frozen.go; format7 widens it (m-525lylx20yastyy9i0vstxo5wa). Some of these files are outside this package's owned_files; record those edits."
+        "- 2026-12-22T01:16:33Z – unknown – Lead allowance, 2026-12-21 (m-bot19qp1sx6b00r2ium5sqo47l): when this mission takes store format 7, raise the format pins 6 to 7 in the same file set that mission C used for 5 to 6, and move the future format in st-newer-format-3 from 7 to 8. Change only numbers, and list each file in the commit. File list: research.md R-20 on kitty/mission-seat-entry-point-01MACZKV. Mission C adds format6 as a named value in internal/storage/migrate/frozen.go; format7 widens it (m-525lylx20yastyy9i0vstxo5wa). Some of these files are outside this package's owned_files; record those edits.",
+        "- 2026-12-22T08:12:02Z – lab-worker-g – From WP03's hand-over (4d6dc4be), left for this package: store schemas for governance policies, roles and programs, the migration journal's settings digest, and the install apply row (migration refusal and superseded[]). A scope ruling for these contract files has been asked of the lead; wait for it."
       ]
     },
     "WP10": {
@@ -208,7 +212,8 @@
       "last_event_id": "01MADERV4S6YYB5Q6142974FW6",
       "last_transition_at": "2026-12-21T23:25:15.289414+00:00",
       "notes": [
-        "- 2026-12-22T00:11:29Z – unknown – README.md still says a capacity proposal changes nothing until the project policy is changed. Correct it with the other documentation (it isn't in owned_files; record the edit)."
+        "- 2026-12-22T00:11:29Z – unknown – README.md still says a capacity proposal changes nothing until the project policy is changed. Correct it with the other documentation (it isn't in owned_files; record the edit).",
+        "- 2026-12-22T08:11:55Z – lab-worker-g – Lead's instruction (bus m-1ydeomokt572wgqna984tqzekv): correct docs/design/admin-settings.md in this PR. In the settings table, the \"owning change\" of the away hold and resume window row (line 40) and of the #114 wait caps row becomes agent-bus#296, and the \"Groups\" sentence near line 92 changes to match. This mission does not add those windows as settings; #296 does, after this mission merges. The file is on main; edit it after main is merged in.\nAlso: slice-1 README suite and vector counts are stale (says 261); run the full vector gate for every changed slice."
       ]
     }
   }
