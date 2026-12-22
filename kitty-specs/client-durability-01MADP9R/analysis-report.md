@@ -4,7 +4,7 @@ artifact_type: spec-kitty.analysis-report
 command: /spec-kitty.analyze
 mission_slug: client-durability-01MADP9R
 mission_id: 01MADP9RNCQAAWSBJGG1H0KFPD
-generated_at: '2026-12-22T03:57:50.479984+00:00'
+generated_at: '2026-12-22T04:47:52.251882+00:00'
 analyzer_agent: unknown
 input_artifacts:
   spec.md:
@@ -12,7 +12,7 @@ input_artifacts:
     sha256: f1d83d2b594224ab123918229d04057228f8dab56bbd9d347ebb85497f7d77d8
   plan.md:
     path: .worktrees/client-durability-01MADP9R-coord/kitty-specs/client-durability-01MADP9R/plan.md
-    sha256: 3dd0b9f7a6229c45092d1f3a2db02e78d6103576d1351434e4b8bdb67a928ac6
+    sha256: 51c14f550b575db796c86cae154eb16cdb624e9129b43725a7eafc3dd93d778a
   tasks.md:
     path: .worktrees/client-durability-01MADP9R-coord/kitty-specs/client-durability-01MADP9R/tasks.md
     sha256: 62e8524b67e58221f095863b8c13bc83d0cd8bcc3277019bba52099af2563d06
@@ -21,10 +21,10 @@ input_artifacts:
     sha256: 3a47b6a5c540ca69c8052e6ace7d07666a3f5042e8eeda78794cb91f8ed75e79
 verdict: ready
 issue_counts:
-  medium: 0
-  critical: 0
   high: 0
   low: 3
+  critical: 0
+  medium: 0
   info: 0
 findings:
 - id: C2
@@ -43,7 +43,7 @@ findings:
 
 ## Specification Analysis Report
 
-Analysed by Claude Opus 5.6, which also wrote the artifacts, so this isn't an independent review. Rerun on 2026-12-22 after PR #286 merged. Two findings of the first run are settled: C1 (the issue matrix now has rows for 277, 278 and 283) and U1 (the Windows tests failed in CI without the fix and passed with it).
+Analysed by Claude Opus 5.6, which also wrote the artifacts, so this isn't an independent review. Rerun on 2026-12-22 after PR #286 merged. Rerun again the same day after the WP04 review corrected AD-10 (which entry a discard keeps); the correction conflicts with no requirement, and T018 already covers it. Two findings of the first run are settled: C1 (the issue matrix now has rows for 277, 278 and 283) and U1 (the Windows tests failed in CI without the fix and passed with it).
 
 | ID | Category | Severity | Location | Summary | Recommendation |
 |----|----------|----------|----------|---------|----------------|
@@ -77,4 +77,4 @@ Analysed by Claude Opus 5.6, which also wrote the artifacts, so this isn't an in
 
 ## Next Actions
 
-No finding blocks implementation. WP01 and WP02 are approved. WP03 is next.
+No finding blocks implementation. WP01 to WP03 are approved. WP04 is in its second round.
