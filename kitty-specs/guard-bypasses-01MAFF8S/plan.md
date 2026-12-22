@@ -197,3 +197,50 @@ No charter violations.
 - **Affected surfaces**: secrets.go (`promote`, leave), enroll.go (`enrollSession` shortcut), enroll_request.go, docs
 - **Sequencing/depends-on**: IC-01 to IC-03, and **lab-worker-f's mission**, which changes `promote` and `enrollSession`
 - **Risks**: shared edits to surfaces.md and freeze.md with f (D118/D119) and mission C. Whichever merges second re-measures the size rows.
+
+## Post-plan review, round 1 (amendments, 2026-12-22)
+
+Codex gpt-6.2-astra (high) asked for revisions with six blockers (P-01 to P-06) and two notes (P-07, P-08): `/tmp/claude-1000/s/114089230074/scratchpad/gb-plan-review-out.md`. lab-worker-f's check of the same rules against #304 (m-gtpfo7t4z5qraxx7w2rsu5l47c) agrees with P-02 and P-04 and adds two points. The amendments below take precedence over the AD text above where they differ.
+
+- **P-03, AD-1 and AD-3: partial and unscoped launch attempts.** Confirmed by reading: the guard returns no conflict for a pending scope with no valid role (`enroll_request.go:127-128`), so a project-only scope passes. The guard compares each non-empty part, and a pending scope with only one valid part is compared on that part.
+  - **Fresh launch join (AD-5):** the check runs on the scope the body actually carries, not on `p.Scope`. Bearer reuse stays separate: no `p.Scope` is set for a launch join.
+  - **Replay of a launch first join:** the recorded body must carry every currently named part, and each must match. Otherwise the replay is refused locally, the attempt is kept, and the refusal gives the guard's commands. The server would fill an omitted part from the reservation, which can differ from the named one. The FR-002 test gains a project-only row and a launch row.
+- **P-06, AD-3: a decline is not a join.** The replay check skips a body whose `choice` is `decline_offer`, and keeps `accept_offer`. This is a row in the FR-002 test.
+- **P-01, AD-4: ordering at dispatch.** The check stays atomic with the local pending record. It cannot be atomic with the network send. A run that names a scope after another run's pending record is refused by step 0, because a pending join exists in another scope. That pending join may still be sent. It cannot then be acknowledged, because D107's acknowledgement guard refuses it (D107: record-on-refusal is kept).
+  - This is a residual for two concurrent runs, and it goes in Known limitations. The lead is asked to accept it rather than add a per-conversation send lock.
+  - The FR-003 owning test moves to the existing `published("pending")` boundary. A name recorded at that point is caught, and the test asserts which scope reaches the transport.
+- **P-02 and f's point 1, Q2-B: the disclosure condition.** Reservation data is returned only when all of these hold:
+  - the request has no `attach_handle`;
+  - the launch proof compared equal;
+  - `seatPrincipal` accepted the caller.
+
+  So the check moves after `seatPrincipal` and before f's cancelled-credential check. A hosted handle request, a bad proof, or a caller rejected by `seatPrincipal` keeps the bare `state_conflict`. A real-server contract vector covers both: data on the proof-bearing form, and none on the handle form.
+- **P-04 and f's point 2, AD-6: request ownership.**
+  - **Writing.** `saveEnrollRequest` and `nameEnrollScope` recheck, inside their own locked section, that no session is saved for the conversation. If one is, they write nothing, and the run takes the live-session path. A request can therefore exist only while no session is saved.
+  - **Removal on promote.** The request is removed after `mutateBearers` has persisted the session, never inside its closure. It is removed only if, under a fresh lock, the saved session is the reply's session and that session has not ended. f's ended-session case (the reply names an ended session X) therefore keeps the request.
+  - **Leave and the shortcut** use the same helper with their own session IDs.
+  - The FR-005 test gains a same-S row: a request written while S is being installed. With the write recheck, that request is never written.
+- **P-05, AD-7: old and new names can overlap in theory.** A legacy conversation reference that is itself 64 lowercase hex characters would share a name with a new file. That needs a legacy conversation whose reference equals the SHA-256 of another reference.
+  - Disposition: rare. The in-file `conversation_ref` check stays on both read and removal; the lean-audit simplification of `removeEnrollRequest` is dropped. So a foreign file is never read as a named scope and never deleted.
+  - One line in Known limitations. The FR-006 test plants such a file and checks that it survives lookup and cleanup.
+- **f's point 3, AD-5: both attach join sends.** The named scope is added wherever attach sends a launch first join: the first send, and the fresh join f's #304 sends after a cancelled join.
+- **P-07, AD-8 and the test budget.** K-11 is a wire change. Its acceptance criteria are:
+  - the response schema's `state_conflict` refusal data admits `{project, role}`;
+  - a catalogue note;
+  - one slice-1 vector for each form.
+
+  "No vector change" in AD-8 now reads "no vector change except K-11".
+- **P-08, AD-5: the diagnostic states recovery.** attach's log gives two steps:
+  1. `agent-bus enroll advance --conversation <C> --project <P> --role <R>`, which records the name; the run itself may then be refused while the launch is unbound;
+  2. restart attach.
+
+  The FR-004 acceptance test follows both steps and observes the join succeed.
+
+Revised test budget rows: FR-002 adds the project-only, launch and decline rows. FR-003 moves to the `published("pending")` boundary. FR-004 adds the recovery steps and the two K-11 vectors. FR-005 adds the same-S and ended-session rows. FR-006 adds the planted 64-hex legacy file.
+
+**K-11 data shape (found while answering P-07).** `refusal_data` in `common.schema.json` is closed (`additionalProperties: false`) and has no `project` member. Its `role` member already means a local directory role (an enum: `enroll-request`, `attach` and others). So `{project, role}` would collide with an existing member. The refusal instead carries the existing `choices` member with one choice: `{number: 1, approver: "agent", label: "Join as this seat's reserved scope, <role> in <project>", command: "agent-bus enroll advance --conversation <C> --project <P> --role <R>"}`. Directive 6 already uses this shape for a refusal with its next step, and it needs no schema member change. attach logs that choice's command plus the restart step (P-08). It identifies the refusal by a `choices` member beside a launch join's `state_conflict`; f's cancelled-credential refusal carries `intent`. If the lead prefers explicit scope members, the alternative is a new `reserved_scope: {project, role}` member, which is a common-schema change.
+
+**Lead rulings on round 1 (m-8yubta3tomf9mig960xvvov7h0, 2026-12-22):**
+1. **P-01:** accepted as a known limitation, with no send lock. D120's limitation names the recovery for the stranded pending join: `agent-bus session cancel --intent <J>`, or let it expire. It gives the exact command.
+2. **K-11:** use the existing `choices` member, carrying one choice with the exact `enroll advance` command. No schema change.
+3. **P-05:** confirmed as a one-line limitation.
