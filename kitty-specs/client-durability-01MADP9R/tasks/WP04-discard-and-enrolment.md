@@ -16,6 +16,9 @@ requirement_refs:
 planning_base_branch: fix/client-durability
 merge_target_branch: fix/client-durability
 branch_strategy: Planning artifacts for this mission were generated on fix/client-durability. During /spec-kitty.implement this WP may branch from a dependency-specific base, but completed changes must merge back into fix/client-durability unless the human explicitly redirects the landing branch.
+base_branch: kitty/mission-client-durability-01MADP9R
+base_commit: 8b52c94577c1d10ec0fb4f759cb316e3d92d5a20
+created_at: '2026-12-22T04:20:33.196170+00:00'
 subtasks:
 - T016
 - T017
