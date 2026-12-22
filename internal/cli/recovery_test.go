@@ -503,3 +503,97 @@ func TestHandoverReconcileAttempt(t *testing.T) {
 		})
 	}
 }
+
+// Risk: a discard marked its record and stopped before deleting it, and the
+// request it gave up is sent after all (AD-10). A marked record is never sent,
+// and its credential never reaches a later join.
+func TestMarkedRecordIsNeverSent(t *testing.T) {
+	// start loses the reply of a join and marks its record, as a discard does
+	// before it cleans the store. It returns the hash that the join sent.
+	start := func(t *testing.T, active bool, reply func(*http.Request) (int, []byte)) (tlsFixture, attemptRecord, string, *int) {
+		t.Helper()
+		joins, hash := 0, ""
+		var f tlsFixture
+		f = wpFake(t, func(r *http.Request) (int, []byte) {
+			if r.URL.Path != "/v1/session/join" {
+				return reply(r)
+			}
+			if joins++; joins == 1 {
+				hash = fieldString(wpBody(t, r), "bearer_sha256")
+				return 0, nil
+			}
+			return reply(r)
+		})
+		wpSetBase(t, f.local, active)
+		exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation)
+		a := wpAttempt(t, f.local, raw)
+		st, err := f.local.loadBearers()
+		if exit != 3 || err != nil || st.pending(a.Ref) == nil {
+			t.Fatalf("the join did not keep an attempt and its pending entry: exit %d, load error %v", exit, err)
+		}
+		if err := NewClient(f.local, nil).writeRecord(&a, "discarded"); err != nil {
+			t.Fatal(err)
+		}
+		return f, a, hash, &joins
+	}
+	marked := func(t *testing.T, l *Local, ref string) bool {
+		t.Helper()
+		a, err := l.readAttempt(ref)
+		return err == nil && a.State == "discarded"
+	}
+
+	t.Run("attempt", func(t *testing.T) {
+		f, a, _, joins := start(t, false, func(*http.Request) (int, []byte) {
+			t.Error("a request was sent for a marked record")
+			return 500, nil
+		})
+		exit, raw, _ := wpMain(t, "", "session", "join", "--attempt", a.Ref)
+		st, err := f.local.loadBearers()
+		_, missing := os.Lstat(f.local.attemptFile(a.Ref))
+		if exit != 2 || !bytes.Contains(raw, []byte(`"code":"usage_invalid"`)) || bytes.Contains(raw, []byte(a.Ref)) || *joins != 1 {
+			t.Errorf("--attempt on a marked record did not answer as for an unknown attempt: exit %d, %d joins sent", exit, *joins)
+		}
+		if err != nil || st.pending(a.Ref) != nil || !os.IsNotExist(missing) {
+			t.Errorf("--attempt on a marked record did not finish the clean-up: entry kept %t, record %v, load error %v", st.pending(a.Ref) != nil, missing, err)
+		}
+	})
+
+	// The entry of the marked record is still in the store.
+	t.Run("later join", func(t *testing.T) {
+		later := ""
+		_, _, hash, joins := start(t, false, func(r *http.Request) (int, []byte) {
+			later = fieldString(wpBody(t, r), "bearer_sha256")
+			return 0, nil
+		})
+		if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation); exit != 3 || *joins != 2 {
+			t.Fatalf("the later join returned exit %d after %d joins", exit, *joins)
+		}
+		if !hexDigest.Pattern.MatchString(later) || later == hash {
+			t.Error("a later join sent the credential of a marked record")
+		}
+	})
+
+	t.Run("rotation recovery", func(t *testing.T) {
+		refreshes := 0
+		f, a, _, joins := start(t, true, func(r *http.Request) (int, []byte) {
+			if r.URL.Path != "/v1/session/refresh" {
+				t.Errorf("unexpected request to %s", r.URL.Path)
+				return 500, nil
+			}
+			refreshes++
+			return 401, wpRefused("session.refresh", contract.CodeUnauthenticated)
+		})
+		before, err := os.ReadFile(f.local.attemptFile(a.Ref))
+		if err != nil {
+			t.Fatal(err)
+		}
+		exit, raw, _ := wpMain(t, "", "session", "refresh", "--conversation", wpConversation)
+		after, err := os.ReadFile(f.local.attemptFile(a.Ref))
+		if exit != 2 || !bytes.Contains(raw, []byte(`"code":"unauthenticated"`)) || *joins != 1 || refreshes != 1 {
+			t.Errorf("rotation recovery did not treat the marked record as missing: exit %d, %d joins, %d refreshes", exit, *joins, refreshes)
+		}
+		if err != nil || !bytes.Equal(before, after) || !marked(t, f.local, a.Ref) {
+			t.Errorf("rotation recovery changed the marked record: %v", err)
+		}
+	})
+}
