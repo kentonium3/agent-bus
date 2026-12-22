@@ -51,7 +51,7 @@ func TestMutedReplacement(t *testing.T) {
 	f.policy(2, 2)
 	first := f.startPeer(t, 50*time.Millisecond)
 	first.handshake()
-	runCandidate(t, confirmation(t, first.next()))
+	runCandidate(t, confirmation(t, first.next()), accepted)
 	report := f.await("observation.report", "wake_readiness", 1)[0]
 	checkObservation(t, report, "wake_readiness", "ready", 2)
 	if report.Bearer != sessionBearer {
@@ -210,7 +210,7 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 	// readiness, and the outstanding handle still confirms (D93).
 	wrong, err := cli.GenerateSecret()
 	must(t, err)
-	runCandidate(t, wrong)
+	runCandidate(t, wrong, stale)
 	window := s.second/2 + timing.heartbeat + schedulingAllowance
 	awaitCandidateConsumed(t, state, window)
 	select {
@@ -222,7 +222,7 @@ func TestLiveWorkersWhileReadIsHeld(t *testing.T) {
 	if len(observations) != 0 {
 		t.Fatal("a wrong nonce reported readiness")
 	}
-	runCandidate(t, nonce)
+	runCandidate(t, nonce, accepted)
 	for range 2 {
 		readiness, stop := context.WithTimeout(ctx, timing.observation+schedulingAllowance)
 		defer stop()

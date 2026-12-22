@@ -60,14 +60,14 @@ func TestAgentInstructionCommandsParse(t *testing.T) {
 }
 
 // Risk guarded: the skill rule that stops the agent-bus#192 prompt loop
-// (answer only the newest confirmation prompt, then check wake status) must not
+// (answer only the newest confirmation prompt, then follow the command result) must not
 // be dropped silently; the command parse check above passes without it.
 func TestAgentInstructionClaudeAnswersOnlyNewestConfirmPrompt(t *testing.T) {
 	doc, err := os.ReadFile("../install/skills/agent-bus/claude.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, phrase := range []string{"answer only the newest such prompt", "Skip older prompts", "check wake status", "answer the newest prompt once more", "stop and tell the operator"} {
+	for _, phrase := range []string{"answer only the newest such prompt", "Skip older prompts", "Exit 0 means the channel is confirmed", "On exit 2, run the next step it prints", "channel_answer_stale", "different, newer prompt", "report it to your lead", "operator if you have no lead", "channel_answer_not_consumed", "Never answer the same prompt again, except once when the command reports `busy`"} {
 		if !strings.Contains(string(doc), phrase) {
 			t.Errorf("claude.md lacks %q", phrase)
 		}

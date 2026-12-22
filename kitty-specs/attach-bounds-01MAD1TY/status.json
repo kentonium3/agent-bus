@@ -1,0 +1,120 @@
+{
+  "event_count": 21,
+  "last_event_id": "01MADJ20704M24KV0KBRFD710B",
+  "materialized_at": "2026-12-22T00:22:41.120145+00:00",
+  "mission_number": "27",
+  "mission_slug": "attach-bounds-01MAD1TY",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 0,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 3,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 0,
+    "planned": 0
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "merge",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01MADJ1ZJAFH32QK49BJF5V1HT",
+      "last_transition_at": "2026-12-22T00:22:40.458248+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Codex gpt-6.2-astra (high). Orchestrator reran contract, schemacheck, buildgate, contracttest, wake, cli, validate and vet outside the sandbox: all pass. The three new vectors run in WP03.",
+        "Review passed: APPROVE by Fable 5.2 (claude-fable-5-2), 2026-12-21; implementer Codex gpt-6.2-astra. No blockers, 5 notes. Notes 1, 2, 3 and 5 (contract wording, readiness wait in the stale vector, D106 date) go to WP03 as a dated addition; note 4 goes in the WP02 brief."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/attach-bounds-01MAD1TY/tasks/WP01-contract-codes-vectors/review-cycle-1.md",
+        "reference": "review-cycle://attach-bounds-01MAD1TY/WP01-contract-codes-vectors/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 51224,
+      "shell_pid_created_at": "1797884575.449654",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done"
+      }
+    },
+    "WP02": {
+      "actor": "merge",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01MADJ1ZWG0QB0Y39B13343SAB",
+      "last_transition_at": "2026-12-22T00:22:40.784530+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Codex gpt-6.2-astra (high). Orchestrator ran the socket tests outside the sandbox: red without attach.go's change, green 5x with -race. wake, cli, buildgate, vet and Windows vet pass.",
+        "Review passed: APPROVE by Fable 5.2 (claude-fable-5-2), 2026-12-21; implementer Codex gpt-6.2-astra. No blockers, 5 notes: Windows console stdin Close (accepted, not the provider path), CI timing margins (accepted), 62 s ceiling left to the real-time vector, test scaffolding tidied in WP03."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/attach-bounds-01MAD1TY/tasks/WP02-handshake-bound/review-cycle-1.md",
+        "reference": "review-cycle://attach-bounds-01MAD1TY/WP02-handshake-bound/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 64058,
+      "shell_pid_created_at": "1797885863.419516",
+      "subtasks": {
+        "T006": "done",
+        "T007": "done",
+        "T008": "done"
+      }
+    },
+    "WP03": {
+      "actor": "merge",
+      "agent": "claude",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 0,
+      "implementer_of_record": "codex",
+      "lane": "done",
+      "last_event_id": "01MADJ20704M24KV0KBRFD710B",
+      "last_transition_at": "2026-12-22T00:22:41.120145+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Implemented by Codex gpt-6.2-astra (high). Orchestrator: vector gate 372 passed, 0 gaps, including the three new vectors and attach-wrong-nonce; the one failure, attach-restart-expired (load), passed alone. Packages wake, cli, contracttest/run, api and install pass on an idle machine; one cli flake (TestLaunchAccountPreflightFencesReservation) passes 3/3 with and without WP03. Race subset, vet and Windows vet pass.",
+        "APPROVE by Fable 5.2 (claude-fable-5-2), 2026-12-21; implementer Codex gpt-6.2-astra. Write order sound, all three pairwise swaps fail TestAnswerWriteOrder; NFR-003 and Directive 6 sound. 7 notes: (1) lock never taken prints 'may still be processed' - rare, accepted under C-004; (2) command-level withdrawal untested; (3) listener submission removal untested; (4) rare orphan receipts, accepted; (5) TestAnswerLockDeadline 200 ms margin; (6) receipt-publish diagnostic wording, left; (7) out-of-map attach_bound_test.go tidy-up (WP02 review item). Notes 2 and 3 to be added as test assertions in the post-merge fix pass."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review_result": {
+        "feedback_path": "kitty-specs/attach-bounds-01MAD1TY/tasks/WP03-answer-report/review-cycle-1.md",
+        "reference": "review-cycle://attach-bounds-01MAD1TY/WP03-answer-report/review-cycle-1.md",
+        "reviewer": "claude",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 81344,
+      "shell_pid_created_at": "1797892627.326672",
+      "subtasks": {
+        "T009": "done",
+        "T010": "done",
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done"
+      }
+    }
+  }
+}
