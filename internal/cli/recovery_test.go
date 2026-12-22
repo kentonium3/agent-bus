@@ -597,3 +597,81 @@ func TestMarkedRecordIsNeverSent(t *testing.T) {
 		}
 	})
 }
+
+// Risk: discarding a poll ends the join it polled. The poll took over the
+// only entry with the waiting join's credential, and the bus refuses a new
+// join while the live intent holds that credential's hash (AD-10).
+func TestDiscardKeepsWaitingJoinEntry(t *testing.T) {
+	scope := &JoinScope{Project: "project", Role: "worker"}
+	session := wpSessionView(wpSession, "idle")
+	joins, hash := 0, ""
+	f := wpFake(t, func(r *http.Request) (int, []byte) {
+		if r.URL.Path == "/v1/governance/acknowledge" {
+			return 200, wpOK("governance.acknowledge", wpAckResult(session))
+		}
+		if joins++; joins == 1 {
+			hash = fieldString(wpBody(t, r), "bearer_sha256")
+			return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", scope, nil, nil))
+		}
+		// The poll's reply is lost.
+		return 0, nil
+	})
+	wpSetBase(t, f.local, false)
+	join := []string{"session", "join", "--conversation", wpConversation, "--project", "project", "--role", "worker"}
+	if exit, _, _ := wpMain(t, "", join...); exit != 0 {
+		t.Fatalf("join returned exit %d", exit)
+	}
+	exit, raw, _ := wpMain(t, "", join...)
+	poll := wpAttempt(t, f.local, raw)
+	if exit != 3 || joins != 2 {
+		t.Fatalf("the poll returned exit %d after %d joins", exit, joins)
+	}
+	if exit, _, _ := wpMain(t, "", "session", "join", "--attempt", poll.Ref, "--discard"); exit != 0 || joins != 2 {
+		t.Fatalf("discard returned exit %d after %d joins", exit, joins)
+	}
+	if _, err := os.Lstat(f.local.attemptFile(poll.Ref)); !os.IsNotExist(err) {
+		t.Fatalf("the discard kept the poll's record: %v", err)
+	}
+	exit, _, _ = wpMain(t, "", "governance", "acknowledge", "--conversation", wpConversation, "--intent", wpIntent, "--digest", "example")
+	st, err := f.local.loadBearers()
+	saved, found := st.sessionFor(wpConversation)
+	if exit != 0 || err != nil || !found || saved.Session != wpSession || sha256Hex([]byte(saved.Bearer)) != hash {
+		t.Fatalf("the waiting join could not be acknowledged after its poll was discarded: exit %d, session saved %t, load error %v", exit, found, err)
+	}
+}
+
+// Risk: the rule that keeps a waiting join's entry keeps every entry with an
+// intent, so a discarded scoped choice stays and pins the menu's intent
+// (AD-10). The menu entry holds the same credential, so the scoped entry goes.
+func TestDiscardDropsScopedChoiceAndKeepsMenu(t *testing.T) {
+	joins := 0
+	f := wpFake(t, func(*http.Request) (int, []byte) {
+		if joins++; joins == 1 {
+			return 200, wpOK("session.join", wpJoinResult("available", nil, nil, nil))
+		}
+		return 0, nil
+	})
+	wpSetBase(t, f.local, false)
+	if exit, _, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation); exit != 0 {
+		t.Fatalf("menu join returned exit %d", exit)
+	}
+	st, err := f.local.loadBearers()
+	if err != nil || len(st.Pending) != 1 || !sameString(st.Pending[0].Intent, &wpIntent) {
+		t.Fatalf("the menu join left no entry with its intent: %v", err)
+	}
+	menu := st.Pending[0]
+	exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation, "--project", "project", "--role", "worker", "--from-intent", wpIntent)
+	choice := wpAttempt(t, f.local, raw)
+	st, err = f.local.loadBearers()
+	if p := st.pending(choice.Ref); exit != 3 || err != nil || p == nil || p.Bearer != menu.Bearer || !sameString(p.Intent, &wpIntent) || st.pending(menu.Attempt) == nil {
+		t.Fatalf("the scoped choice did not get its own entry with the menu's credential and intent: exit %d, load error %v", exit, err)
+	}
+	if exit, _, _ := wpMain(t, "", "session", "join", "--attempt", choice.Ref, "--discard"); exit != 0 || joins != 2 {
+		t.Fatalf("discard returned exit %d after %d joins", exit, joins)
+	}
+	st, err = f.local.loadBearers()
+	if err != nil || st.pending(choice.Ref) != nil || st.pending(menu.Attempt) == nil || len(st.Pending) != 1 {
+		t.Fatalf("the discard did not drop the scoped entry and keep the menu entry: scoped kept %t, menu kept %t, load error %v",
+			st.pending(choice.Ref) != nil, st.pending(menu.Attempt) != nil, err)
+	}
+}
