@@ -141,21 +141,34 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 	if !hosted {
 		proof, proofErr = c.readStartProof(ref, intent.Digest)
 	}
-	if !initial && proofErr == nil && proof.Target.attended() && run.attempt.Dispatch == nil && run.attempt.State != "settled" {
-		// This retry can still reserve or dispatch. Later ones only replay a receipt.
+	attended := proofErr == nil && proof.Target.attended() && run.attempt.Dispatch == nil
+	// A settled attended attempt only replays its receipt: it reserves and dispatches nothing.
+	replayOnly := attended && run.attempt.State == "settled"
+	if attended && !initial && !replayOnly {
+		// This retry can still reserve or dispatch, so it passes the first try's checks.
 		if err := attendedTerminal(w, "agent-bus "+cmd.path()+" --attempt "+ref); err != nil {
+			return Reply{}, err
+		}
+		status, view, err := seatStatus(ctx, c, w.Request.Root, intent.Seat)
+		if err != nil || status.Code != contract.CodeOK {
+			return seatReplyFor(status, w.Request.Operation), err
+		}
+		if err := attendedMachine(w, cfg.Machine, view); err != nil {
 			return Reply{}, err
 		}
 	}
 	// A skipped or unusable preflight can still check the seat or replay a
 	// receipt, including one from an older attempt with the same saved body.
-	run.checkOnly = !hosted && (proofErr != nil || !proof.Target.matches(child))
+	run.checkOnly = !hosted && (proofErr != nil || !proof.Target.matches(child) || replayOnly)
 	openHosted := hosted && (run.attempt.State == "pending_reconciliation" || run.attempt.Dispatch != nil)
 	var onSent func() error
 	if !openHosted {
 		onSent = func() error { return c.record(&run.attempt, "sent") }
 	}
 	reply, sent := run.transmitWithHook(ctx, run.bearer, onSent)
+	if !sent && !initial { // Nothing reached the bus, so the attempt stays as it was.
+		return withAttempt(reply, cmd, ref, false), nil
+	}
 	if reply.Code == contract.CodeOutcomeUnknown && sent {
 		if !openHosted {
 			_ = c.record(&run.attempt, "unknown")
@@ -212,7 +225,10 @@ func (c *Client) seatAttempt(ctx context.Context, w writeCommand) (Reply, error)
 	if proofErr != nil && run.attempt.Dispatch == nil {
 		return Reply{}, proofErr
 	}
-	if proof.Target.attended() && run.attempt.Dispatch == nil {
+	if replayOnly {
+		return withAttempt(reply, cmd, ref, false), nil
+	}
+	if attended {
 		return run.attendSeat(ctx, w, intent.Seat, reserved, proof, unlock)
 	}
 	result, err := run.dispatchSeat(ctx, w.Request.Root, child, reserved, intent.Seat, proof)
@@ -481,7 +497,7 @@ func (run *writeRun) attendSeat(ctx context.Context, w writeCommand, seat string
 			return err
 		}
 		defer unlock()
-		return platform.WriteAtomic(path, jsonValue(journal), 0600)
+		return writeAttendedJournal(path, jsonValue(journal), 0600)
 	}
 	// The completed journal names the provider, not this launcher, so the
 	// evidence outlives the launcher. Nothing is reported before it is durable.
@@ -489,7 +505,7 @@ func (run *writeRun) attendSeat(ctx context.Context, w writeCommand, seat string
 	process := launcher.Alive
 	if err == nil {
 		journal.PID, journal.ProcessStart, journal.BootID = provider.Identity.PID, provider.Identity.Start, provider.Identity.Boot
-		if err = publishAttended(publish); err != nil {
+		if err = publish(); err != nil {
 			provider.Abort() // No durable record names it, so it must not keep running.
 		}
 	}
@@ -526,8 +542,9 @@ func (run *writeRun) attendSeat(ctx context.Context, w writeCommand, seat string
 	return Reply{Operation: a.Operation, Code: contract.CodeOK}, run.recordSeatSettlement()
 }
 
-// Tests fail the completed-journal write, which no fixture can provoke.
-var publishAttended = func(publish func() error) error { return publish() }
+// The strict write fails where durability cannot be confirmed, so the provider
+// is ended rather than left without a durable record. Tests fail it outright.
+var writeAttendedJournal = platform.WriteAtomicStrict
 
 func (run *writeRun) waitSeat(ctx context.Context, root string, child launcher.Child, launch seatLaunch, seat string, initial bool) (Reply, error) {
 	for {

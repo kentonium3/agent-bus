@@ -110,12 +110,12 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			if err := attendedTerminal(w, plain); err != nil {
 				return nil, Reply{}, err
 			}
-			// The provider runs here, as the invoking user, in this machine's copy of the workspace.
-			if cfg, err := c.local.ReadConfig(); err != nil {
+			cfg, err := c.local.ReadConfig()
+			if err == nil {
+				err = attendedMachine(w, cfg.Machine, view)
+			}
+			if err != nil {
 				return nil, Reply{}, err
-			} else if cfg.Machine != view.Machine {
-				fmt.Fprintf(w.Stderr, "agent-bus: seat %s runs on %s; start it there.\n", seat, view.Machine)
-				return nil, Reply{}, contract.Refuse(contract.CodeInsecureEndpoint)
 			}
 		}
 		if err := pinMismatch(w, view); err != nil {
@@ -131,6 +131,11 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 		if !view.hosted() && (!explicit || view.Backend == "attended") {
 			dispatch, process := c.startEvidence(ctx, child, view, w.Request.Root, bus)
 			decision = decideStart(view, dispatch, process)
+		}
+		// An explicit mode is checked against the decision, never instead of it.
+		// A joined conversation refuses --new whatever the launch evidence says.
+		if w.Options["new"] != "" && view.Session != "" {
+			return nil, Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand(plain)
 		}
 		switch decision.Reason {
 		case "process_alive":
@@ -149,10 +154,6 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 					WithCommand(fmt.Sprintf("agent-bus session stop --seat %s --launch %s --epoch %d", seat, view.Launch.ID, view.Epoch))
 			}
 		}
-		// An explicit mode is checked against the decision, never instead of it.
-		if w.Options["new"] != "" && view.Session != "" {
-			return nil, Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand(plain)
-		}
 		if explicit {
 			return &view, Reply{}, nil
 		}
@@ -167,6 +168,16 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 		return &view, Reply{}, nil
 	}
 	return nil, Reply{}, contract.Refuse(contract.CodeCouldNotCheck).WithData(map[string]string{"seat": seat}).WithCommand("agent-bus seat status --seat " + seat)
+}
+
+// attendedMachine refuses an attended start anywhere but the seat's machine:
+// the provider runs here, as the invoking user, in this machine's workspace.
+func attendedMachine(w writeCommand, machine string, view seatView) error {
+	if machine != view.Machine {
+		fmt.Fprintf(w.Stderr, "agent-bus: seat %s runs on %s; start it there.\n", view.ID, view.Machine)
+		return contract.Refuse(contract.CodeInsecureEndpoint)
+	}
+	return nil
 }
 
 // alreadyRunning is the exit-0 result for a live provider on the current launch.
