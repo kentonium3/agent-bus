@@ -386,7 +386,7 @@ var controllerResultShapes = map[string][]*contract.Shape{
 			contract.RequiredMember("started_at", str), contract.RequiredMember("finished_at", nullable(str)), contract.RequiredMember("result", str),
 		))),
 		contract.RequiredMember("sessions", object(
-			contract.RequiredMember("idle", integer), contract.RequiredMember("working", integer), contract.RequiredMember("gone", integer),
+			contract.RequiredMember("idle", integer), contract.RequiredMember("working", integer), contract.RequiredMember("away", integer), contract.RequiredMember("gone", integer),
 			contract.RequiredMember("left", integer), contract.RequiredMember("retired", integer),
 		)),
 		contract.RequiredMember("components", array(object(

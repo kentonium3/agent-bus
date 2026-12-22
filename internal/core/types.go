@@ -15,6 +15,23 @@ type SessionView struct {
 	Incarnation     uint64  `json:"incarnation"`
 	Seat            *string `json:"seat"`
 	LastNotifiedAt  *string `json:"last_notified_at"`
+	// Away is present exactly while the session is away, and Retirement
+	// exactly while it is retired (D109).
+	Away       *AwayView          `json:"away,omitempty"`
+	Retirement *SessionRetirement `json:"retirement,omitempty"`
+}
+
+// AwayView is the away detail of a session: HeldUntil is Since plus the away hold.
+type AwayView struct {
+	Since     string `json:"since"`
+	HeldUntil string `json:"held_until"`
+}
+
+// SessionRetirement is the stored retirement of a session. Cause is "rule" or
+// "deliberate"; only a rule retirement can resume.
+type SessionRetirement struct {
+	Cause string `json:"cause"`
+	At    string `json:"at"`
 }
 type IntentScope struct {
 	Project string `json:"project"`

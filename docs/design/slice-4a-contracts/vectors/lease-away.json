@@ -1,0 +1,687 @@
+{
+  "schema_version": 1,
+  "suite": "lease-away",
+  "title": "The away return and due transitions through the wake self read",
+  "surface": "http",
+  "setup": "team",
+  "vectors": [
+    {
+      "id": "lx-away-return-pure-read",
+      "title": "The pure wake self read returns an away session in place: same session, incarnation and credential (risk: a pure read cannot resume)",
+      "cites": [
+        "status-line",
+        "SM-session",
+        "D109"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "steps": [
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.since",
+                      "offset_seconds": 6
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.lapsed",
+                      "offset_seconds": 7
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.lease2",
+                      "offset_seconds": 13
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.held",
+                      "offset_seconds": 259206
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "worker",
+                    "method": "POST",
+                    "path": "/v1/session/refresh",
+                    "auth": {
+                      "bearer": "worker.session_bearer"
+                    },
+                    "idempotency_key": "example-key-lx-away-return-pure-read-1",
+                    "body": {
+                      "schema_version": 1
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.refresh.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.refresh",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 1,
+                          "seat": null,
+                          "last_notified_at": null
+                        },
+                        "expiry": {
+                          "session_lease_seconds": 6,
+                          "heartbeat_seconds": 2,
+                          "retirement_seconds": 12,
+                          "observation_interval_seconds": 2,
+                          "handover_lease_seconds": 4,
+                          "join_intent_seconds": 120,
+                          "launch_join_seconds": 4,
+                          "stall_not_begun_seconds": 8
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session",
+                      "/data/session/agent": "worker.agent",
+                      "/data/session/lease_deadline": "t.since"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "note": "One instant: the worker's last renewal and the times derived from it (lease 6 s, hold 72 h)."
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/session/status",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "project": "example-project",
+                      "session": "s-example0000000000000000023"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+                  "subst": {
+                    "/http/query/session": "worker.session"
+                  },
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.status.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.status",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "sessions": [
+                          {
+                            "id": "s-example0000000000000000023",
+                            "agent": "a-example0000000000000000008",
+                            "conversation_ref": "example-conv-worker",
+                            "project": "example-project",
+                            "role": "worker",
+                            "state": "away",
+                            "away": {
+                              "since": "2000-01-01T00:00:00.000Z",
+                              "held_until": "2000-01-01T00:00:00.000Z"
+                            },
+                            "presence": "idle",
+                            "lease_deadline": "2000-01-01T00:00:00.000Z",
+                            "retire_deadline": null,
+                            "incarnation": 1,
+                            "seat": null,
+                            "last_notified_at": null
+                          }
+                        ]
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project"
+                      }
+                    },
+                    "vars": {
+                      "/data/sessions/0/id": "worker.session",
+                      "/data/sessions/0/agent": "worker.agent",
+                      "/data/sessions/0/lease_deadline": "t.since",
+                      "/data/sessions/0/away/since": "t.since",
+                      "/data/sessions/0/away/held_until": "t.held"
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "worker",
+                    "method": "GET",
+                    "path": "/v1/wake/self",
+                    "auth": {
+                      "bearer": "worker.session_bearer"
+                    },
+                    "idempotency_key": null
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.wake.self.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "wake.self",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "presence": "idle",
+                        "readiness": {
+                          "value": "ready",
+                          "observed_at": "2000-01-01T00:00:00.000Z",
+                          "received_at": "2000-01-01T00:00:00.000Z",
+                          "fresh": true
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project"
+                      }
+                    },
+                    "ignore": [
+                      "/data/readiness"
+                    ]
+                  },
+                  "note": "wake.self renews no live session, but as the away session's first request it applies the away return."
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/session/status",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "project": "example-project",
+                      "session": "s-example0000000000000000023"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+                  "subst": {
+                    "/http/query/session": "worker.session"
+                  },
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.status.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.status",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "sessions": [
+                          {
+                            "id": "s-example0000000000000000023",
+                            "agent": "a-example0000000000000000008",
+                            "conversation_ref": "example-conv-worker",
+                            "project": "example-project",
+                            "role": "worker",
+                            "state": "idle",
+                            "presence": "idle",
+                            "lease_deadline": "2000-01-01T00:00:00.000Z",
+                            "retire_deadline": null,
+                            "incarnation": 1,
+                            "seat": null,
+                            "last_notified_at": null
+                          }
+                        ]
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project"
+                      }
+                    },
+                    "vars": {
+                      "/data/sessions/0/id": "worker.session",
+                      "/data/sessions/0/agent": "worker.agent",
+                      "/data/sessions/0/lease_deadline": "t.lease2"
+                    }
+                  },
+                  "note": "Returned in place: idle, the same incarnation, and the lease that starts with the return."
+                },
+                {
+                  "http": {
+                    "actor": "worker",
+                    "method": "POST",
+                    "path": "/v1/session/refresh",
+                    "auth": {
+                      "bearer": "worker.session_bearer"
+                    },
+                    "idempotency_key": "example-key-lx-away-return-pure-read-2",
+                    "body": {
+                      "schema_version": 1
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.refresh.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.refresh",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 1,
+                          "seat": null,
+                          "last_notified_at": null
+                        },
+                        "expiry": {
+                          "session_lease_seconds": 6,
+                          "heartbeat_seconds": 2,
+                          "retirement_seconds": 12,
+                          "observation_interval_seconds": 2,
+                          "handover_lease_seconds": 4,
+                          "join_intent_seconds": 120,
+                          "launch_join_seconds": 4,
+                          "stall_not_begun_seconds": 8
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session",
+                      "/data/session/agent": "worker.agent",
+                      "/data/session/lease_deadline": "t.lease2"
+                    }
+                  },
+                  "note": "The credential did not rotate."
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.lapsed"
+          },
+          "note": "One second past the lease deadline, after the sweep."
+        }
+      ]
+    },
+    {
+      "id": "lx-away-overdue-pure-read",
+      "title": "A pure read that meets an overdue stored-live row applies every due transition first, each at its own time (risk: an overdue live row is misjudged, or retirement is dated from the request)",
+      "cites": [
+        "status-line",
+        "SM-session",
+        "D109"
+      ],
+      "ci": true,
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "steps": [
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.since",
+                      "offset_seconds": 6
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.held",
+                      "offset_seconds": 259206
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.retire",
+                      "offset_seconds": 259218
+                    }
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.late",
+                      "offset_seconds": 259278
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "worker",
+                    "method": "POST",
+                    "path": "/v1/session/refresh",
+                    "auth": {
+                      "bearer": "worker.session_bearer"
+                    },
+                    "idempotency_key": "example-key-lx-away-overdue-pure-read-1",
+                    "body": {
+                      "schema_version": 1
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.refresh.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.refresh",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 1,
+                          "seat": null,
+                          "last_notified_at": null
+                        },
+                        "expiry": {
+                          "session_lease_seconds": 6,
+                          "heartbeat_seconds": 2,
+                          "retirement_seconds": 12,
+                          "observation_interval_seconds": 2,
+                          "handover_lease_seconds": 4,
+                          "join_intent_seconds": 120,
+                          "launch_join_seconds": 4,
+                          "stall_not_begun_seconds": 8
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "vars": {
+                      "/data/session/id": "worker.session",
+                      "/data/session/agent": "worker.agent",
+                      "/data/session/lease_deadline": "t.since"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "note": "One instant: the worker's last renewal and the times derived from it (lease 6 s, hold 72 h, retirement 12 s). No heartbeat runs afterwards."
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "http": {
+                    "actor": "worker",
+                    "method": "GET",
+                    "path": "/v1/wake/self",
+                    "auth": {
+                      "bearer": "worker.session_bearer"
+                    },
+                    "idempotency_key": null
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.wake.self.request:1",
+                  "expect": {
+                    "status": 401,
+                    "schema": "urn:agent-bus:contract:op.wake.self.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "wake.self",
+                      "status": "refused",
+                      "code": "session_expired",
+                      "message": "The session's lease has ended.",
+                      "data": null,
+                      "next_step": {
+                        "text": "Join again.",
+                        "command": "agent-bus session join --conversation example-conv-worker"
+                      },
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "headers": {
+                      "WWW-Authenticate": "Bearer"
+                    }
+                  },
+                  "note": "The stored row still says live. The read applies the lapse, the hold's end and the retirement before it judges the caller: retired by rule inside the resume window, so the answer is session_expired with the join command."
+                },
+                {
+                  "http": {
+                    "actor": "operator",
+                    "method": "GET",
+                    "path": "/v1/session/status",
+                    "auth": {
+                      "bearer": "operator.bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "project": "example-project",
+                      "session": "s-example0000000000000000023",
+                      "include_departed": "true"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+                  "subst": {
+                    "/http/query/session": "worker.session"
+                  },
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.status.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.status",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "sessions": [
+                          {
+                            "id": "s-example0000000000000000023",
+                            "agent": "a-example0000000000000000008",
+                            "conversation_ref": "example-conv-worker",
+                            "project": "example-project",
+                            "role": "worker",
+                            "state": "retired",
+                            "retirement": {
+                              "cause": "rule",
+                              "at": "2000-01-01T00:00:00.000Z"
+                            },
+                            "presence": "idle",
+                            "lease_deadline": "2000-01-01T00:00:00.000Z",
+                            "retire_deadline": "2000-01-01T00:00:00.000Z",
+                            "incarnation": 1,
+                            "seat": null,
+                            "last_notified_at": null
+                          }
+                        ]
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project"
+                      }
+                    },
+                    "ignore": [
+                      "/data/sessions/0/last_notified_at"
+                    ],
+                    "vars": {
+                      "/data/sessions/0/id": "worker.session",
+                      "/data/sessions/0/agent": "worker.agent",
+                      "/data/sessions/0/lease_deadline": "t.since",
+                      "/data/sessions/0/retire_deadline": "t.retire",
+                      "/data/sessions/0/retirement/at": "t.retire"
+                    }
+                  },
+                  "note": "Retirement is dated held_until + retirement, the effective time, not the request time one minute later."
+                },
+                {
+                  "harness": {
+                    "action": "server_stop",
+                    "args": {}
+                  }
+                },
+                {
+                  "harness": {
+                    "action": "store_record_members",
+                    "args": {
+                      "bucket": "membership",
+                      "family": "sessions",
+                      "key": [
+                        "s-example0000000000000000023"
+                      ],
+                      "expect": {
+                        "state": "retired",
+                        "away_episode": 1,
+                        "away_since": null,
+                        "lease_deadline": "2000-01-01T00:00:00.000Z",
+                        "retirement": {
+                          "cause": "rule",
+                          "at": "2000-01-01T00:00:00.000Z"
+                        }
+                      }
+                    }
+                  },
+                  "subst": {
+                    "/harness/args/key/0": "worker.session",
+                    "/harness/args/expect/lease_deadline": "t.since",
+                    "/harness/args/expect/retirement/at": "t.retire"
+                  },
+                  "note": "The lapse was applied first: the row passed through one away episode on its way to retired."
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.late"
+          },
+          "note": "One minute past the worker's retirement deadline. No wait step runs, so nothing sweeps before the read."
+        }
+      ]
+    }
+  ]
+}

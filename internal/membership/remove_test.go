@@ -156,3 +156,63 @@ func TestRemovalValidationAndPolicy(t *testing.T) {
 		}
 	}
 }
+
+// Risk: the lead cannot end an away hold at once, a removal leaves the hold or
+// no retirement cause behind, or removing (or revoking) a rule-retired session
+// is a no-op, so a session someone removed on purpose could still resume.
+func TestRemovalEndsHoldAndSupersedesRuleRetirement(t *testing.T) {
+	for _, revoke := range []bool{false, true} {
+		s, store, rec := awayStore(t)
+		lease := exampleTime.Add(time.Minute)
+		now := lease.Add(time.Hour)
+		away := seedSession(t, s, store, 1, "away", "worker", lease)
+		ruled := seedSession(t, s, store, 2, "gone", "worker", lease.Add(-7*24*time.Hour))
+		mustUpdate(t, store, now, func(tx *storage.Tx) error {
+			return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleRetirement, Subject: ruled})
+		})
+		superseded := []contract.Effect{{Kind: "session_record", Target: ruled, Result: "applied"}}
+		mustUpdate(t, store, now, func(tx *storage.Tx) error {
+			if revoke {
+				effects, err := s.RetireAgentSessions(tx, exampleID('a', 1), now)
+				if want := append(departureEffects(away, "applied", "kept"), superseded...); err != nil || !slices.Equal(effects, want) {
+					t.Fatalf("revocation effects = %v, %v; want %v", effects, err, want)
+				}
+				return nil
+			}
+			for _, id := range []string{away, ruled} {
+				preview, err := s.remove(removeCall(tx, id, true, ""))
+				if err != nil {
+					return err
+				}
+				data := preview.Data.(map[string]any)
+				if id == ruled && !slices.Equal(data["effects"].([]contract.Effect), []contract.Effect{{Kind: "session_record", Target: ruled, Result: "will_apply"}}) {
+					t.Fatalf("preview of a rule-retired session = %#v", data)
+				}
+				for _, code := range []contract.Code{contract.CodeOK, contract.CodeUnchanged} {
+					result, err := s.remove(removeCall(tx, id, false, data["effects_sha256"].(string)))
+					if err != nil || result.Code != code {
+						t.Fatalf("removal of %s = %#v, %v; want %s", id, result, err, code)
+					}
+					got := result.Data.(map[string]any)
+					// The readback shows the cause to the authorized reader.
+					if view := got["session"].(core.SessionView); view.Retirement == nil || view.Retirement.Cause != "deliberate" || view.Away != nil ||
+						id == ruled && code == contract.CodeOK && !slices.Equal(got["effects"].([]contract.Effect), superseded) {
+						t.Fatalf("removal readback of %s = %#v", id, got)
+					}
+				}
+			}
+			return nil
+		})
+		at := contract.FormatTime
+		wantCalls(t, rec, "stall "+away+" @"+at(now), "assignee_gone "+away+" @"+at(now), "session_back(retired) "+away+" @"+at(now))
+		mustView(t, store, func(tx *storage.Tx) error {
+			for id, retiredAt := range map[string]time.Time{away: now, ruled: lease} {
+				want := core.SessionRetirement{Cause: "deliberate", At: at(retiredAt)}
+				if r := readSession(t, s, tx, id); r.State != "retired" || r.AwaySince != nil || r.Retirement == nil || *r.Retirement != want {
+					t.Fatalf("revoke=%t: session %s = %#v, retirement %+v", revoke, id, r, r.Retirement)
+				}
+			}
+			return checkDue(s, tx, now.Add(AwayHold))
+		})
+	}
+}

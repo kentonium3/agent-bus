@@ -12,6 +12,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
@@ -270,7 +271,7 @@ func TestNoticeEpisodeEndsAtGoneContinuity(t *testing.T) {
 	assertNoticeEpisodeInbox(f, bearer, digestB)
 	assertNoticeEpisodeMark(f, session, "stale")
 
-	clock.at = noticeEpisodeLeaseDeadline(f, session).Add(time.Second)
+	clock.at = noticeEpisodeLeaseDeadline(f, session).Add(membership.AwayHold + time.Second) // past the away hold (D109)
 	if err := f.h.app.Sweeper.Sweep(clock.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +321,7 @@ func noticeEpisodeLeaseDeadline(f wiringFixture, session string) time.Time {
 	f.t.Helper()
 	var deadline time.Time
 	if err := f.store.View(func(tx *storage.Tx) error {
-		view, err := f.h.app.Membership.Authorize(tx, session, f.h.clock.Now())
+		view, _, err := f.h.app.Membership.Authorize(tx, session, f.h.clock.Now(), membership.FirstAdmission)
 		if err != nil {
 			return err
 		}

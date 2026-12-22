@@ -70,6 +70,7 @@ func (f *fakeAuthenticator) Lookup(tx *storage.Tx, route op.BearerKind, bearer s
 type fakeSessionGate struct {
 	SessionGate
 	AuthorizeFunc            func(tx *storage.Tx, sessionID string, now time.Time) (core.SessionView, error)
+	Kinds                    []membership.Admission // the kind of every Authorize call, in order
 	RenewFunc                func(tx *storage.Tx, sessionID string, now time.Time) (core.SessionView, error)
 	GrantsFunc               func(tx *storage.Tx, sessionID string) ([]string, error)
 	ConversationOfIntentFunc func(tx *storage.Tx, intentID string) (agent, conv string, ok bool, err error)
@@ -78,11 +79,13 @@ type fakeSessionGate struct {
 
 var _ SessionGate = (*fakeSessionGate)(nil)
 
-func (f *fakeSessionGate) Authorize(tx *storage.Tx, sessionID string, now time.Time) (core.SessionView, error) {
+func (f *fakeSessionGate) Authorize(tx *storage.Tx, sessionID string, now time.Time, kind membership.Admission) (core.SessionView, bool, error) {
+	f.Kinds = append(f.Kinds, kind)
 	if f.AuthorizeFunc != nil {
-		return f.AuthorizeFunc(tx, sessionID, now)
+		view, err := f.AuthorizeFunc(tx, sessionID, now)
+		return view, false, err
 	}
-	return f.SessionGate.Authorize(tx, sessionID, now)
+	return f.SessionGate.Authorize(tx, sessionID, now, kind)
 }
 func (f *fakeSessionGate) Renew(tx *storage.Tx, sessionID string, now time.Time) (core.SessionView, error) {
 	if f.RenewFunc != nil {
