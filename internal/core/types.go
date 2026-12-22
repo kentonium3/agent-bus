@@ -15,6 +15,23 @@ type SessionView struct {
 	Incarnation     uint64  `json:"incarnation"`
 	Seat            *string `json:"seat"`
 	LastNotifiedAt  *string `json:"last_notified_at"`
+	// Away is present exactly while the session is away, and Retirement
+	// exactly while it is retired (D109).
+	Away       *AwayView          `json:"away,omitempty"`
+	Retirement *SessionRetirement `json:"retirement,omitempty"`
+}
+
+// AwayView is the away detail of a session: HeldUntil is Since plus the away hold.
+type AwayView struct {
+	Since     string `json:"since"`
+	HeldUntil string `json:"held_until"`
+}
+
+// SessionRetirement is the stored retirement of a session. Cause is "rule" or
+// "deliberate"; only a rule retirement can resume.
+type SessionRetirement struct {
+	Cause string `json:"cause"`
+	At    string `json:"at"`
 }
 type IntentScope struct {
 	Project string `json:"project"`
@@ -131,6 +148,18 @@ type AlertEvent struct {
 	Commitment       string  `json:"commitment,omitempty"`
 	Project          string  `json:"project,omitempty"`
 	OwnerUnreachable bool    `json:"owner_unreachable,omitempty"`
+	// session_away (D109): the session and its detail, in place of Delivery.
+	Session string    `json:"session,omitempty"`
+	Away    *AwayNote `json:"away,omitempty"`
+}
+
+// AwayNote is the subject of a session_away alert, captured at the lapse.
+type AwayNote struct {
+	Project   string  `json:"project"`
+	Role      string  `json:"role"`
+	Seat      *string `json:"seat"`
+	Since     string  `json:"since"`
+	HeldUntil string  `json:"held_until"`
 }
 type ReadinessView struct {
 	Value      *string `json:"value"`
@@ -223,4 +252,13 @@ func InactiveSeconds(e Expiry, found bool) int {
 		return 3600
 	}
 	return e.StallInactiveSeconds
+}
+
+// JoinCommand is the session_expired next step. A reference that starts with
+// "-" is attached with "=", so the CLI reads it as the value, not an option.
+func JoinCommand(conversation string) string {
+	if conversation != "" && conversation[0] == '-' {
+		return "agent-bus session join --conversation=" + conversation
+	}
+	return "agent-bus session join --conversation " + conversation
 }

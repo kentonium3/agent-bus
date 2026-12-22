@@ -17,6 +17,9 @@ type Credentials interface {
 	CreateSession(tx *storage.Tx, hash, agent, sessionID string) (string, error)
 	ReplaceSession(tx *storage.Tx, oldCredID, hash string) (string, error)
 	RevokeSession(tx *storage.Tx, credID string) error
+	// BaseRevoked reports whether the agent's base credential is revoked. A
+	// session bearer outlives that revocation, so the resume decision asks.
+	BaseRevoked(tx *storage.Tx, agent string) (bool, error)
 }
 
 // Policies.Current returns the project's published policy and per-role digests.
@@ -189,6 +192,14 @@ type sessionRecord struct {
 	Incarnation     uint64                `json:"incarnation"`
 	Seat            *string               `json:"seat"`
 	Wake            *core.WakePreferences `json:"wake,omitempty"`
+	// Store format 5 (D109). AwaySince is the lapsed lease deadline, set only
+	// while away. AwayEpisode counts lapses and is never null. Retirement is
+	// set while retired; only cause "rule" can resume. ReturnedAt is the last
+	// in-place return, the baseline for leased-claim inactivity.
+	AwaySince   *string                 `json:"away_since"`
+	AwayEpisode uint64                  `json:"away_episode"`
+	Retirement  *core.SessionRetirement `json:"retirement"`
+	ReturnedAt  *string                 `json:"returned_at"`
 }
 type acknowledgementRecord struct {
 	storage.RecordMeta

@@ -514,6 +514,10 @@
                   "retire_deadline": null,
                   "incarnation": 1,
                   "seat": null,
+                  "away_since": null,
+                  "away_episode": 0,
+                  "retirement": null,
+                  "returned_at": null,
                   "wake": {
                     "conduct": "commentary",
                     "wake": "on",

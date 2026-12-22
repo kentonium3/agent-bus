@@ -387,7 +387,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -952,7 +952,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -1395,7 +1395,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},
@@ -1563,10 +1563,10 @@
       ]
     },
     {
-      "id": "ret-protected", "title": "Keep aged live, gone, stored-observation, leave and in-progress receipts.",
+      "id": "ret-protected", "title": "Keep aged live, gone, stored-observation, leave and in-progress receipts, with the gone session past its away hold.",
       "cites": ["FR-012"],
       "steps": [
-        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat", "args": {"actor": "worker", "refresh": true, "readiness": null, "every_seconds": 80}}, "note": "seat-lifecycle-resume WP04, 2026-12-21: the worker stays live on an 80 s beat and leaves after the 72 h jump (below). A left session's unstored observation receipt is deleted by replay_receipt after 24 h, so a worker that left before the jump lost the receipt this vector ages by hand."},
         {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
         {"harness": {"action": "wait", "args": {"seconds": 0.05}}},
         {"harness": {"action": "set_time", "args": {"into": "t.current", "offset_seconds": 0}}},
@@ -1680,6 +1680,18 @@
           }
         },
         {
+          "harness": {
+            "action": "heartbeat",
+            "args": {"actor": "lead", "refresh": true, "readiness": null, "every_seconds": 80}
+          },
+          "note": "Keep the lead working, on an 80 s beat inside its 84 s lease, while the reviewer is held and then lost."
+        },
+        {
+          "harness": {"action": "set_time", "args": {"into": "t.reviewer.gone", "offset_seconds": 259295}},
+          "note": "The reviewer's lease ends 84 s after its refresh and its hold 72 h later; this instant is past the hold and inside its 45 s retirement window."
+        },
+        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"harness": {"action": "wait", "args": {"seconds": 0}}}]}}, "subst": {"/harness/args/at": "t.reviewer.gone"}, "note": "The reviewer is gone before the retention pass and still within the retirement window."},
+        {
           "http": {
             "actor": "worker", "method": "POST", "path": "/v1/session/leave",
             "auth": {"bearer": "worker.session_bearer"},
@@ -1705,17 +1717,6 @@
             ],
             "vars": {"/data/session/id": "worker.session"}
           }
-        },
-        {
-          "harness": {
-            "action": "heartbeat",
-            "args": {"actor": "lead", "refresh": true, "readiness": null, "every_seconds": 1}
-          },
-          "note": "Keep the lead working while the reviewer lease expires."
-        },
-        {
-          "harness": {"action": "wait", "args": {"seconds": 7}},
-          "note": "The reviewer is gone before the retention pass and still within the retirement window."
         },
         {"harness": {"action": "server_stop", "args": {}}},
         {
@@ -2033,7 +2034,7 @@
             "body": {
               "schema_version": 1, "operation": "session.refresh", "status": "refused", "code": "session_expired",
               "message": "The session's lease has ended.", "data": null,
-              "next_step": {"text": "Join again.", "command": "agent-bus session join"},
+              "next_step": {"text": "Join again.", "command": "agent-bus session join --conversation example-conv-reviewer"},
               "warnings": [],
               "exclusions": []
             },
@@ -2055,7 +2056,7 @@
             "body": {
               "schema_version": 1, "operation": "observation.report", "status": "refused", "code": "not_member",
               "message": "The session is not a member of this conversation.", "data": null,
-              "next_step": {"text": "Ask the project lead to add this session, then send again.", "command": null},
+              "next_step": {"text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.", "command": null},
               "warnings": [],
               "exclusions": []
             }
@@ -2269,6 +2270,32 @@
             "/store/where/~1result~1data~1session~1lease_deadline": "gone.deadline"
           }
         }
+      ],
+      "setup": "lease-expiry-team",
+      "note": "Risk: retention deletes the receipts of a session that can still return. The reviewer is held for 72 h after its lease ends, so it is gone, and its receipt protected as a gone session, only after the hold. Fixture lease-expiry-team gives the 84 s lease and 45 s retirement window that leave room for the restart and the retention pass."
+    },
+    {
+      "id": "ret-away-kept",
+      "title": "Keep the aged refresh receipt of an away session: away is not an ended state.",
+      "cites": ["FR-012", "D109"],
+      "setup": "lease-expiry-team",
+      "note": "Risk: retention deletes the receipts of a session that can still return in place. The reviewer's lease lapses and it is away, inside its 72 h hold; its committed refresh receipt is aged past the settled_reservation threshold and must survive the first retention pass.",
+      "steps": [
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "worker"}}},
+        {"harness": {"action": "heartbeat_stop", "args": {"actor": "reviewer"}}},
+        {"harness": {"action": "wait", "args": {"seconds": 0.05}}},
+        {"http": {"actor": "reviewer", "method": "POST", "path": "/v1/session/refresh", "auth": {"bearer": "reviewer.session_bearer"}, "idempotency_key": "example-ret-away-refresh", "body": {"schema_version": 1, "presence": "working"}}, "expect": {"status": 200, "schema": "urn:agent-bus:contract:envelope:1", "body": {"schema_version": 1, "operation": "session.refresh", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"session": {"id": "s-example0000000000000000023", "state": "working", "lease_deadline": "2000-01-01T00:00:00.000Z"}}, "next_step": null, "warnings": [], "exclusions": []}, "ignore": ["/data/session/agent", "/data/session/conversation_ref", "/data/session/project", "/data/session/role", "/data/session/presence", "/data/session/retire_deadline", "/data/session/incarnation", "/data/session/seat", "/data/session/last_notified_at", "/data/expiry"], "vars": {"/data/session/id": "reviewer.session"}, "bind": {"/data/session/lease_deadline": "away.deadline"}}},
+        {"harness": {"action": "heartbeat", "args": {"actor": "lead", "refresh": true, "readiness": null, "every_seconds": 80}}, "note": "Keep the lead working, on an 80 s beat inside its 84 s lease, while the reviewer is held and then lost."},
+        {"harness": {"action": "set_time", "args": {"into": "t.reviewer.away", "offset_seconds": 90}}},
+        {"harness": {"action": "schedule", "args": {"inline": true, "at": "2000-01-01T00:00:00.000Z", "steps": [{"harness": {"action": "wait", "args": {"seconds": 0}}}, {"http": {"actor": "lead", "method": "GET", "path": "/v1/session/status", "auth": {"bearer": "lead.session_bearer"}, "idempotency_key": null, "query": {"project": "example-project", "session": "s-example0000000000000000026"}}, "request_schema": "urn:agent-bus:contract:op.session.status.request:1", "subst": {"/http/query/session": "reviewer.session"}, "expect": {"status": 200, "schema": "urn:agent-bus:contract:op.session.status.response:1", "body": {"schema_version": 1, "operation": "session.status", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"sessions": [{"id": "s-example0000000000000000026", "agent": "a-example0000000000000000011", "conversation_ref": "example-conv-reviewer", "project": "example-project", "role": "reviewer", "state": "away", "presence": "working", "lease_deadline": "2000-01-01T00:00:00.000Z", "retire_deadline": null, "incarnation": 1, "seat": null, "last_notified_at": null, "away": {"since": "2000-01-01T00:00:00.000Z", "held_until": "2000-01-01T00:00:00.000Z"}}]}, "next_step": null, "warnings": [], "exclusions": [], "scope": {"origin": "https://bus.example.test:8443", "project": "example-project"}}, "ignore": ["/data/sessions/0/lease_deadline", "/data/sessions/0/away/held_until"], "vars": {"/data/sessions/0/id": "reviewer.session", "/data/sessions/0/agent": "reviewer.agent", "/data/sessions/0/away/since": "away.deadline"}}, "note": "Six seconds past its unrenewed 84 s lease the reviewer is away, not ended."}]}}, "subst": {"/harness/args/at": "t.reviewer.away"}},
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"store": {"bucket": "storage", "family": "retry_keys", "where": {"/operation": "session.refresh", "/result/data/session/id": "s-example0000000000000000023", "/result/data/session/lease_deadline": "2000-01-01T00:00:00.000Z"}, "count": 1, "records": [{"schema": "urn:agent-bus:contract:store.storage.retry_keys:1", "body": {"schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"}, "operation": "session.refresh", "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "membership", "state": "committed", "result": {"status": "ok", "code": "ok", "http_status": 200, "data": {"session": {"id": "s-example0000000000000000023"}}}, "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0}, "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session", "/result/data/expiry"], "vars": {"/last_change/actor": "reviewer.session"}, "bind": {"": "away.kept.receipt", "/id": "away.kept.receipt_id", "/intent_sha256": "away.kept.digest"}}]}, "subst": {"/store/where/~1result~1data~1session~1id": "reviewer.session", "/store/where/~1result~1data~1session~1lease_deadline": "away.deadline"}},
+        {"store_write": {"bucket": "storage", "family": "retry_keys", "key": ["0000000000000000000000000000000000000000000000000000000000000000"], "record": {"schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"}, "operation": "session.refresh", "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "membership", "state": "committed", "result": {"status": "ok", "code": "ok", "http_status": 200, "data": {"session": {"id": "s-example0000000000000000023"}}}, "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0}}, "subst": {"/store_write/key/0": "away.kept.receipt_id", "/store_write/record": "away.kept.receipt", "/store_write/record/committed_at": "ago:604860"}},
+        {"harness": {"action": "server_start", "args": {}}},
+        {"harness": {"action": "wait", "args": {"seconds": 6}}},
+        {"http": {"actor": "lead", "method": "GET", "path": "/v1/session/status", "auth": {"bearer": "lead.session_bearer"}, "idempotency_key": null, "query": {"project": "example-project", "session": "s-example0000000000000000026"}}, "request_schema": "urn:agent-bus:contract:op.session.status.request:1", "subst": {"/http/query/session": "reviewer.session"}, "expect": {"status": 200, "schema": "urn:agent-bus:contract:op.session.status.response:1", "body": {"schema_version": 1, "operation": "session.status", "status": "ok", "code": "ok", "message": "The operation completed.", "data": {"sessions": [{"id": "s-example0000000000000000026", "agent": "a-example0000000000000000011", "conversation_ref": "example-conv-reviewer", "project": "example-project", "role": "reviewer", "state": "away", "presence": "working", "lease_deadline": "2000-01-01T00:00:00.000Z", "retire_deadline": null, "incarnation": 1, "seat": null, "last_notified_at": null, "away": {"since": "2000-01-01T00:00:00.000Z", "held_until": "2000-01-01T00:00:00.000Z"}}]}, "next_step": null, "warnings": [], "exclusions": [], "scope": {"origin": "https://bus.example.test:8443", "project": "example-project"}}, "ignore": ["/data/sessions/0/lease_deadline", "/data/sessions/0/away/held_until"], "vars": {"/data/sessions/0/id": "reviewer.session", "/data/sessions/0/agent": "reviewer.agent", "/data/sessions/0/away/since": "away.deadline"}}, "note": "After the restart and the retention pass the reviewer is still away, since the lapse of the same lease."},
+        {"harness": {"action": "server_stop", "args": {}}},
+        {"store": {"bucket": "storage", "family": "retry_keys", "where": {"/operation": "session.refresh", "/result/data/session/id": "s-example0000000000000000023", "/result/data/session/lease_deadline": "2000-01-01T00:00:00.000Z"}, "count": 1, "records": [{"schema": "urn:agent-bus:contract:store.storage.retry_keys:1", "body": {"schema_version": 1, "id": "0000000000000000000000000000000000000000000000000000000000000000", "revision": 1, "generation": 1, "created_at": "2000-01-01T00:00:00.000Z", "updated_at": "2000-01-01T00:00:00.000Z", "last_change": {"by": "command", "name": "session.refresh", "actor": "s-example0000000000000000023"}, "operation": "session.refresh", "intent_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "owner": "membership", "state": "committed", "result": {"status": "ok", "code": "ok", "http_status": 200, "data": {"session": {"id": "s-example0000000000000000023"}}}, "committed_at": "2000-01-01T00:00:00.000Z", "replays": 0}, "ignore": ["/generation", "/revision", "/created_at", "/updated_at", "/committed_at", "/result/data/session", "/result/data/expiry"], "vars": {"/last_change/actor": "reviewer.session", "/id": "away.kept.receipt_id", "/intent_sha256": "away.kept.digest"}}]}, "subst": {"/store/where/~1result~1data~1session~1id": "reviewer.session", "/store/where/~1result~1data~1session~1lease_deadline": "away.deadline"}, "note": "Risk: retention treats an away session as ended. Only left and retired sessions are ended, so the away session's past-age refresh receipt survives the pass."}
       ]
     },
     {
@@ -2422,7 +2449,7 @@
                 "server": {"version": "0.0.0-dev", "started_at": "2000-01-01T00:00:00.000Z", "ready": true},
                 "store": {"format": 2, "binary_format": 2, "generation": 1, "file_bytes": 0, "last_reopen_ms": 0},
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "components": [
                   {"component": "api", "at": null, "interval_ms": 30000, "state": "unknown", "code": null},
                   {"component": "sweeper", "at": null, "interval_ms": 250, "state": "unknown", "code": null},

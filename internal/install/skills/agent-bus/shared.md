@@ -62,6 +62,10 @@ The `channel` boundary after acknowledgement means enrolment is complete. Confir
 
 Check standing and the lease deadline with `session status`. Refresh while working, including between bus operations. Successful session-authenticated reads renew the lease. Refused reads do not. Set presence to `working` or `idle` when needed. Use `session leave` when deliberately departing.
 
+If your host sleeps or loses its network, the bus marks your session away and holds your claims; while it is away, your next bus call continues the same session.
+
+If a call is refused with a `next_step.command`, run that command exactly. It resumes the same session or enrols you fresh, as the bus decides.
+
 ```sh
 agent-bus session status --project <project> --conversation <C>
 agent-bus session refresh --conversation <C>
@@ -117,7 +121,7 @@ Only tagged progress counts. Tag a question, progress or blocker with the commit
 agent-bus message send --conversation <C> --kind progress --relates-to <CM> --subject <T> --body-file -
 ```
 
-The owner keeps a commitment with an evidence reference. The current lead withdraws one with a reason. Only the operator can pause a commitment while its owner is away.
+The owner keeps a commitment with an evidence reference. The current lead withdraws one with a reason. `commitment read` shows whether a commitment is paused and who paused it; follow any command the bus returns.
 
 ```sh
 agent-bus commitment keep --conversation <C> --commitment <CM> --evidence-ref <REF>

@@ -58,8 +58,15 @@ type candidateSeat struct {
 }
 
 type exclusion struct {
-	Session string   `json:"session"`
-	Reasons []string `json:"reasons"`
+	Session string         `json:"session"`
+	Reasons []string       `json:"reasons"`
+	Away    *core.AwayView `json:"away,omitempty"`
+}
+
+type awayEntry struct {
+	Session   string `json:"session"`
+	Since     string `json:"since"`
+	HeldUntil string `json:"held_until"`
 }
 
 type waitingEntry struct {
@@ -94,12 +101,12 @@ func (s *Service) roster(c *op.Call) (contract.Result, error) {
 	if !found {
 		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 	}
-	if operator {
-		return s.waitingRoster(c, project, roleName)
-	}
-	sessions, err := s.deps.Sessions.Candidates(c.Tx, project, roleName)
+	sessions, err := s.candidates(c, project, roleName)
 	if err != nil {
 		return contract.Result{}, err
+	}
+	if operator {
+		return s.operatorRoster(c, project, roleName, sessions)
 	}
 	eligible := make([]candidate, 0)
 	excluded := make([]exclusion, 0)
@@ -111,7 +118,7 @@ func (s *Service) roster(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, err
 		}
 		if len(reasons) != 0 {
-			excluded = append(excluded, exclusion{Session: session.ID, Reasons: reasons})
+			excluded = append(excluded, exclusion{Session: session.ID, Reasons: reasons, Away: session.Away})
 			continue
 		}
 		if session.State == "idle" {
@@ -141,6 +148,47 @@ func (s *Service) roster(c *op.Call) (contract.Result, error) {
 	data["eligible"], data["excluded"] = eligible, excluded
 	if len(eligible) == 0 {
 		result.Warnings = []contract.Code{contract.WarnNoEligibleCandidate}
+	}
+	return result, nil
+}
+
+// candidates lists the role's sessions as they stand at the call time (D109):
+// an overdue session still stored live is judged away, gone or retired, and
+// the read changes none of them.
+func (s *Service) candidates(c *op.Call, project, role string) ([]core.SessionView, error) {
+	stored, err := s.deps.Sessions.Candidates(c.Tx, project, role)
+	if err != nil {
+		return nil, err
+	}
+	sessions := make([]core.SessionView, 0, len(stored))
+	for _, session := range stored {
+		view, found, err := s.deps.Sessions.EffectiveSession(c.Tx, session.ID, c.Now)
+		if err != nil {
+			return nil, err
+		}
+		if found && view.State != "left" && view.State != "retired" {
+			sessions = append(sessions, view)
+		}
+	}
+	return sessions, nil
+}
+
+// operatorRoster adds the away-only projection: an away session holds its
+// slot and is not a candidate. Live peers are not listed.
+func (s *Service) operatorRoster(c *op.Call, project, role string, sessions []core.SessionView) (contract.Result, error) {
+	result, err := s.waitingRoster(c, project, role)
+	if err != nil {
+		return contract.Result{}, err
+	}
+	var away []awayEntry
+	for _, session := range sessions {
+		if session.Away != nil {
+			away = append(away, awayEntry{Session: session.ID, Since: session.Away.Since, HeldUntil: session.Away.HeldUntil})
+		}
+	}
+	if len(away) != 0 {
+		slices.SortFunc(away, func(a, b awayEntry) int { return cmp.Compare(a.Session, b.Session) })
+		result.Data.(map[string]any)["away"] = away
 	}
 	return result, nil
 }

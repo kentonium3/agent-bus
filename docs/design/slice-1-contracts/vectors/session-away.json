@@ -1,0 +1,1716 @@
+{
+  "schema_version": 1,
+  "suite": "session-away",
+  "title": "The away note: one informational alert per away episode, retained until a lead can read it",
+  "surface": "http",
+  "setup": "lease-expiry-team",
+  "vectors": [
+    {
+      "id": "alert-session-away-note",
+      "title": "Each lapse to away sends the lead exactly one past-tense note whose last line is a runnable inspection command",
+      "cites": [
+        "D109",
+        "FR-002",
+        "FR-013",
+        "SM-session"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "lead",
+              "conversation": "example-conv-lead"
+            }
+          },
+          "note": "A lead-only profile: the lead's own client configuration and bearer store."
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.lapse1",
+              "offset_seconds": 90
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/session/status",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "project": "example-project",
+                      "session": "s-example0000000000000000023"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+                  "subst": {
+                    "/http/query/session": "worker.session"
+                  },
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.status.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.status",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "sessions": [
+                          {
+                            "id": "s-example0000000000000000023",
+                            "agent": "a-example0000000000000000008",
+                            "conversation_ref": "example-conv-worker",
+                            "project": "example-project",
+                            "role": "worker",
+                            "state": "away",
+                            "away": {
+                              "since": "2000-01-01T00:00:00.000Z",
+                              "held_until": "2000-01-01T00:00:00.000Z"
+                            },
+                            "presence": "idle",
+                            "lease_deadline": "2000-01-01T00:00:00.000Z",
+                            "retire_deadline": null,
+                            "incarnation": 1,
+                            "seat": null,
+                            "last_notified_at": null
+                          }
+                        ]
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project"
+                      }
+                    },
+                    "ignore": [
+                      "/data/sessions/0/lease_deadline"
+                    ],
+                    "bind": {
+                      "/data/sessions/0/away/since": "worker.since1",
+                      "/data/sessions/0/away/held_until": "worker.held1"
+                    },
+                    "vars": {
+                      "/data/sessions/0/id": "worker.session",
+                      "/data/sessions/0/agent": "worker.agent"
+                    }
+                  },
+                  "note": "The worker's 84 s lease lapsed with no confirmed stop: it is away, held for 72 hours."
+                },
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/message/read",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "kind": "alert"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.message.read.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "message.read",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "cursor": 0,
+                        "items": [
+                          {
+                            "delivery": {
+                              "id": "d-example0000000000000000098",
+                              "consumption": "pending",
+                              "handover": "not_handed"
+                            },
+                            "message": {
+                              "id": "m-example0000000000000000099",
+                              "sequence": 1,
+                              "conversation": "example-project",
+                              "kind": "alert",
+                              "sender": {
+                                "kind": "system",
+                                "component": "manager"
+                              },
+                              "to": [
+                                "s-example0000000000000000020"
+                              ],
+                              "subject": "Session away",
+                              "body": "Session s-example0000000000000000023 (worker, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000023 --include-departed",
+                              "reply_to": null,
+                              "outcome": null,
+                              "work_ref": null,
+                              "alert": {
+                                "rule": "session_away",
+                                "request": null,
+                                "episode": 1,
+                                "session": "s-example0000000000000000023",
+                                "away": {
+                                  "project": "example-project",
+                                  "role": "worker",
+                                  "seat": null,
+                                  "since": "2000-01-01T00:00:00.000Z",
+                                  "held_until": "2000-01-01T00:00:00.000Z"
+                                }
+                              },
+                              "created_at": "2000-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ],
+                        "more": false
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project",
+                        "session": "s-example0000000000000000020"
+                      }
+                    },
+                    "ignore": [
+                      "/data/items/0/message/sequence",
+                      "/data/items/0/message/created_at",
+                      "/data/items/0/delivery/id"
+                    ],
+                    "bind": {
+                      "/data/items/0/message/id": "note.w1"
+                    },
+                    "vars": {
+                      "/data/items/0/message/alert/away/since": "worker.since1",
+                      "/data/items/0/message/alert/away/held_until": "worker.held1",
+                      "/data/items/0/message/to/0": "lead.session",
+                      "/data/items/0/message/alert/session": "worker.session",
+                      "/scope/session": "lead.session"
+                    },
+                    "templates": {
+                      "/data/items/0/message/body": "Session {worker.session} (worker, seat none) went away at {worker.since1}; its claims are held until {worker.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {worker.session} --include-departed"
+                    }
+                  },
+                  "note": "Risk (FR-002): the note is missing, duplicated by a later sweep, or worded as an alarm. Exactly one session_away note after two sweeps, with the fixed past-tense text, the event's own subject and the inspection command alone on the last line, rendered for the receiving lead."
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.lapse1"
+          },
+          "note": "Six seconds past the unrenewed lease deadline, by logical schedule."
+        },
+        {
+          "cli": {
+            "actor": "lead",
+            "argv": [
+              "agent-bus",
+              "session",
+              "status",
+              "--project",
+              "example-project",
+              "--conversation",
+              "example-conv-lead",
+              "--session",
+              "s-example0000000000000000023",
+              "--include-departed",
+              "--json"
+            ]
+          },
+          "subst": {
+            "/cli/argv/8": "worker.session"
+          },
+          "expect": {
+            "exit": 0,
+            "schema": "urn:agent-bus:contract:cli.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "away",
+                    "away": {
+                      "since": "2000-01-01T00:00:00.000Z",
+                      "held_until": "2000-01-01T00:00:00.000Z"
+                    },
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent",
+              "/data/sessions/0/away/since": "worker.since1",
+              "/data/sessions/0/away/held_until": "worker.held1"
+            }
+          },
+          "note": "Risk (FR-013): the note's command does not run from the lead's own profile. The command asserted on the note's last line, run with the same tokens plus --json."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "POST",
+            "path": "/v1/session/refresh",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": "example-key-away-note-01",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.refresh.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.refresh",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000023",
+                  "agent": "a-example0000000000000000008",
+                  "conversation_ref": "example-conv-worker",
+                  "project": "example-project",
+                  "role": "worker",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "expiry": {
+                  "session_lease_seconds": 84,
+                  "heartbeat_seconds": 2,
+                  "retirement_seconds": 45,
+                  "observation_interval_seconds": 2,
+                  "handover_lease_seconds": 4,
+                  "join_intent_seconds": 120,
+                  "launch_join_seconds": 4,
+                  "stall_not_begun_seconds": 84
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/session/id": "worker.session",
+              "/data/session/agent": "worker.agent"
+            }
+          },
+          "note": "The worker's own request returns it in place: the first away episode ends."
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.lapse2",
+              "offset_seconds": 90
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/message/read",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "kind": "alert"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.message.read.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "message.read",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "cursor": 0,
+                        "items": [
+                          {
+                            "delivery": {
+                              "id": "d-example0000000000000000098",
+                              "consumption": "pending",
+                              "handover": "not_handed"
+                            },
+                            "message": {
+                              "id": "m-example0000000000000000099",
+                              "sequence": 1,
+                              "conversation": "example-project",
+                              "kind": "alert",
+                              "sender": {
+                                "kind": "system",
+                                "component": "manager"
+                              },
+                              "to": [
+                                "s-example0000000000000000020"
+                              ],
+                              "subject": "Session away",
+                              "body": "Session s-example0000000000000000023 (worker, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000023 --include-departed",
+                              "reply_to": null,
+                              "outcome": null,
+                              "work_ref": null,
+                              "alert": {
+                                "rule": "session_away",
+                                "request": null,
+                                "episode": 1,
+                                "session": "s-example0000000000000000023",
+                                "away": {
+                                  "project": "example-project",
+                                  "role": "worker",
+                                  "seat": null,
+                                  "since": "2000-01-01T00:00:00.000Z",
+                                  "held_until": "2000-01-01T00:00:00.000Z"
+                                }
+                              },
+                              "created_at": "2000-01-01T00:00:00.000Z"
+                            }
+                          },
+                          {
+                            "delivery": {
+                              "id": "d-example0000000000000000098",
+                              "consumption": "pending",
+                              "handover": "not_handed"
+                            },
+                            "message": {
+                              "id": "m-example0000000000000000099",
+                              "sequence": 1,
+                              "conversation": "example-project",
+                              "kind": "alert",
+                              "sender": {
+                                "kind": "system",
+                                "component": "manager"
+                              },
+                              "to": [
+                                "s-example0000000000000000020"
+                              ],
+                              "subject": "Session away",
+                              "body": "Session s-example0000000000000000023 (worker, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000023 --include-departed",
+                              "reply_to": null,
+                              "outcome": null,
+                              "work_ref": null,
+                              "alert": {
+                                "rule": "session_away",
+                                "request": null,
+                                "episode": 2,
+                                "session": "s-example0000000000000000023",
+                                "away": {
+                                  "project": "example-project",
+                                  "role": "worker",
+                                  "seat": null,
+                                  "since": "2000-01-01T00:00:00.000Z",
+                                  "held_until": "2000-01-01T00:00:00.000Z"
+                                }
+                              },
+                              "created_at": "2000-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ],
+                        "more": false
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project",
+                        "session": "s-example0000000000000000020"
+                      }
+                    },
+                    "ignore": [
+                      "/data/items/0/message/sequence",
+                      "/data/items/0/message/created_at",
+                      "/data/items/0/delivery/id",
+                      "/data/items/1/message/sequence",
+                      "/data/items/1/message/created_at",
+                      "/data/items/1/delivery/id",
+                      "/data/items/1/message/id"
+                    ],
+                    "bind": {
+                      "/data/items/1/message/alert/away/since": "worker.since2",
+                      "/data/items/1/message/alert/away/held_until": "worker.held2"
+                    },
+                    "vars": {
+                      "/data/items/0/message/id": "note.w1",
+                      "/data/items/0/message/alert/away/since": "worker.since1",
+                      "/data/items/0/message/alert/away/held_until": "worker.held1",
+                      "/data/items/0/message/to/0": "lead.session",
+                      "/data/items/0/message/alert/session": "worker.session",
+                      "/data/items/1/message/to/0": "lead.session",
+                      "/data/items/1/message/alert/session": "worker.session",
+                      "/scope/session": "lead.session"
+                    },
+                    "templates": {
+                      "/data/items/0/message/body": "Session {worker.session} (worker, seat none) went away at {worker.since1}; its claims are held until {worker.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {worker.session} --include-departed",
+                      "/data/items/1/message/body": "Session {worker.session} (worker, seat none) went away at {worker.since2}; its claims are held until {worker.held2}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {worker.session} --include-departed"
+                    }
+                  },
+                  "note": "Risk (FR-002): a second lapse raises no note, or reuses the first episode. One more note, for away_episode 2, with its own since and held_until."
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.lapse2"
+          },
+          "note": "The worker's renewed lease lapses again."
+        }
+      ]
+    },
+    {
+      "id": "alert-session-away-retained",
+      "title": "With no live lead the away note is retained and published to the next lead, even after the session returned",
+      "cites": [
+        "D109",
+        "FR-002",
+        "SM-session"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/leave",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-away-retained-01",
+            "body": {
+              "schema_version": 1
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.leave.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.leave.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.leave",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "session": {
+                  "id": "s-example0000000000000000020",
+                  "agent": "a-example0000000000000000005",
+                  "conversation_ref": "example-conv-lead",
+                  "project": "example-project",
+                  "role": "lead",
+                  "state": "left",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "effects": [
+                  {
+                    "kind": "session_record",
+                    "target": "s-example0000000000000000023",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "access",
+                    "target": "s-example0000000000000000023",
+                    "result": "applied"
+                  },
+                  {
+                    "kind": "addressed_mail",
+                    "target": "s-example0000000000000000023",
+                    "result": "kept"
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/session/lease_deadline"
+            ],
+            "vars": {
+              "/data/session/id": "lead.session",
+              "/data/session/agent": "lead.agent",
+              "/data/effects/0/target": "lead.session",
+              "/data/effects/1/target": "lead.session",
+              "/data/effects/2/target": "lead.session"
+            }
+          },
+          "note": "The lead leaves: no lead is live, and a left session raises no away note of its own."
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.lapse1",
+              "offset_seconds": 90
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "worker",
+                    "method": "POST",
+                    "path": "/v1/session/refresh",
+                    "auth": {
+                      "bearer": "worker.session_bearer"
+                    },
+                    "idempotency_key": "example-key-away-retained-02",
+                    "body": {
+                      "schema_version": 1
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.refresh.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.refresh",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 1,
+                          "seat": null,
+                          "last_notified_at": null
+                        },
+                        "expiry": {
+                          "session_lease_seconds": 84,
+                          "heartbeat_seconds": 2,
+                          "retirement_seconds": 45,
+                          "observation_interval_seconds": 2,
+                          "handover_lease_seconds": 4,
+                          "join_intent_seconds": 120,
+                          "launch_join_seconds": 4,
+                          "stall_not_begun_seconds": 84
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/session/lease_deadline"
+                    ],
+                    "vars": {
+                      "/data/session/id": "worker.session",
+                      "/data/session/agent": "worker.agent"
+                    }
+                  },
+                  "note": "The worker went away with no lead to tell, and returns in place before any lead arrives."
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.lapse1"
+          },
+          "note": "Past the worker's unrenewed 84 s lease, by logical schedule."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "lead.base_bearer"
+            },
+            "idempotency_key": "example-key-away-retained-10",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-lead2",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
+              "project": "example-project",
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead.session_bearer2"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "awaiting_approval",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Operator approves this join",
+                    "command": "agent-bus project configure --project example-project --approve-intent j-example --role lead",
+                    "approver": "operator"
+                  },
+                  {
+                    "number": 2,
+                    "label": "Wait for approval",
+                    "command": null,
+                    "approver": "agent"
+                  }
+                ],
+                "policy": null,
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/intent/id": "lead.intent2"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus project configure --project example-project --approve-intent {lead.intent2} --role lead"
+            }
+          },
+          "note": "A new lead conversation enrols for the vacant lead slot."
+        },
+        {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/project/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-away-retained-11",
+            "body": {
+              "schema_version": 1,
+              "action": "approve_intent",
+              "project": "example-project",
+              "role": "lead",
+              "intent": "j-example0000000000000000018"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.project.configure.request:1",
+          "subst": {
+            "/http/body/intent": "lead.intent2"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.project.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "project.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "approval": {
+                  "id": "p-example0000000000000000019",
+                  "intent": "j-example0000000000000000018",
+                  "state": "approved"
+                },
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "bind": {
+              "/data/approval/id": "lead.approval2"
+            },
+            "vars": {
+              "/data/approval/intent": "lead.intent2",
+              "/data/intent/id": "lead.intent2"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/session/join",
+            "auth": {
+              "bearer": "lead.base_bearer"
+            },
+            "idempotency_key": "example-key-away-retained-12",
+            "body": {
+              "schema_version": 1,
+              "conversation_ref": "example-conv-lead2",
+              "bearer_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
+              "project": "example-project",
+              "role": "lead",
+              "workspace_ref": "example-workspace-lead"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.join.request:1",
+          "subst": {
+            "/http/body/bearer_sha256": "sha256:lead.session_bearer2"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.join.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.join",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "awaiting_acknowledgement",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "choices": [
+                  {
+                    "number": 1,
+                    "label": "Acknowledge the presented instructions",
+                    "command": "agent-bus governance acknowledge --intent j-example --digest example",
+                    "approver": "agent"
+                  }
+                ],
+                "policy": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000e",
+                  "policy": {
+                    "schema_version": 1,
+                    "project": "example-project",
+                    "role": {
+                      "role": "lead",
+                      "limit": 1,
+                      "capacity": 0,
+                      "needs_approval": true,
+                      "instructions": "Example lead instructions.",
+                      "grants": [
+                        "send",
+                        "respond",
+                        "assign",
+                        "roster",
+                        "remove",
+                        "reconcile",
+                        "observe"
+                      ]
+                    },
+                    "expiry": {
+                      "session_lease_seconds": 84,
+                      "heartbeat_seconds": 2,
+                      "retirement_seconds": 45,
+                      "observation_interval_seconds": 2,
+                      "handover_lease_seconds": 4,
+                      "join_intent_seconds": 120,
+                      "launch_join_seconds": 4,
+                      "stall_not_begun_seconds": 84
+                    }
+                  }
+                },
+                "session": null
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline"
+            ],
+            "vars": {
+              "/data/intent/id": "lead.intent2",
+              "/data/policy/digest": "lead.digest"
+            },
+            "templates": {
+              "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-lead2 --intent {lead.intent2} --digest {lead.digest}"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/governance/acknowledge",
+            "auth": {
+              "bearer": "lead.base_bearer"
+            },
+            "idempotency_key": "example-key-away-retained-13",
+            "body": {
+              "schema_version": 1,
+              "intent": "j-example0000000000000000018",
+              "digest": "000000000000000000000000000000000000000000000000000000000000000e"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.governance.acknowledge.request:1",
+          "subst": {
+            "/http/body/intent": "lead.intent2",
+            "/http/body/digest": "lead.digest"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.governance.acknowledge.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "governance.acknowledge",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "intent": {
+                  "id": "j-example0000000000000000018",
+                  "state": "joined",
+                  "scope": {
+                    "project": "example-project",
+                    "role": "lead"
+                  },
+                  "deadline": "2000-01-01T00:00:00.000Z",
+                  "launch_id": null
+                },
+                "session": {
+                  "id": "s-example0000000000000000029",
+                  "agent": "a-example0000000000000000005",
+                  "conversation_ref": "example-conv-lead2",
+                  "project": "example-project",
+                  "role": "lead",
+                  "state": "idle",
+                  "presence": "idle",
+                  "lease_deadline": "2000-01-01T00:00:00.000Z",
+                  "retire_deadline": null,
+                  "incarnation": 1,
+                  "seat": null,
+                  "last_notified_at": null
+                },
+                "acknowledgement": {
+                  "digest": "000000000000000000000000000000000000000000000000000000000000000e",
+                  "state": "current",
+                  "acknowledged_at": "2000-01-01T00:00:00.000Z"
+                }
+              },
+              "next_step": null,
+              "warnings": [
+                {
+                  "code": "wake_not_observed",
+                  "message": "No wake readiness has been observed for this session yet. Check project.roster for wake readiness before assigning wake-dependent work."
+                }
+              ],
+              "exclusions": []
+            },
+            "ignore": [
+              "/data/intent/deadline",
+              "/data/session/lease_deadline",
+              "/data/acknowledgement/acknowledged_at"
+            ],
+            "bind": {
+              "/data/session/id": "lead.session2"
+            },
+            "vars": {
+              "/data/intent/id": "lead.intent2",
+              "/data/session/agent": "lead.agent",
+              "/data/acknowledgement/digest": "lead.digest"
+            }
+          },
+          "note": "The new lead's acknowledgement mints its session: lead arrival."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "lead.session_bearer2"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "alert"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000098",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000099",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "alert",
+                      "sender": {
+                        "kind": "system",
+                        "component": "manager"
+                      },
+                      "to": [
+                        "s-example0000000000000000029"
+                      ],
+                      "subject": "Session away",
+                      "body": "Session s-example0000000000000000023 (worker, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead2 --session s-example0000000000000000023 --include-departed",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": {
+                        "rule": "session_away",
+                        "request": null,
+                        "episode": 1,
+                        "session": "s-example0000000000000000023",
+                        "away": {
+                          "project": "example-project",
+                          "role": "worker",
+                          "seat": null,
+                          "since": "2000-01-01T00:00:00.000Z",
+                          "held_until": "2000-01-01T00:00:00.000Z"
+                        }
+                      },
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000029"
+              }
+            },
+            "ignore": [
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at",
+              "/data/items/0/delivery/id",
+              "/data/items/0/message/id"
+            ],
+            "bind": {
+              "/data/items/0/message/alert/away/since": "worker.since1",
+              "/data/items/0/message/alert/away/held_until": "worker.held1"
+            },
+            "vars": {
+              "/data/items/0/message/to/0": "lead.session2",
+              "/data/items/0/message/alert/session": "worker.session",
+              "/scope/session": "lead.session2"
+            },
+            "templates": {
+              "/data/items/0/message/body": "Session {worker.session} (worker, seat none) went away at {worker.since1}; its claims are held until {worker.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead2 --session {worker.session} --include-departed"
+            }
+          },
+          "note": "Risk (FR-002): a note raised with no live lead is dropped, or closed when the session returns. It was retained and is published once to the arriving lead, after the worker returned, with that lead's own conversation in the command."
+        }
+      ]
+    },
+    {
+      "id": "alert-session-away-lead-own",
+      "title": "The lead's own away note is published when it returns",
+      "cites": [
+        "D109",
+        "FR-002",
+        "SM-session"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.lapse1",
+              "offset_seconds": 90
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "POST",
+                    "path": "/v1/session/refresh",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": "example-key-away-lead-01",
+                    "body": {
+                      "schema_version": 1
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.refresh.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.refresh",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "session": {
+                          "id": "s-example0000000000000000020",
+                          "agent": "a-example0000000000000000005",
+                          "conversation_ref": "example-conv-lead",
+                          "project": "example-project",
+                          "role": "lead",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 1,
+                          "seat": null,
+                          "last_notified_at": null
+                        },
+                        "expiry": {
+                          "session_lease_seconds": 84,
+                          "heartbeat_seconds": 2,
+                          "retirement_seconds": 45,
+                          "observation_interval_seconds": 2,
+                          "handover_lease_seconds": 4,
+                          "join_intent_seconds": 120,
+                          "launch_join_seconds": 4,
+                          "stall_not_begun_seconds": 84
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/session/lease_deadline"
+                    ],
+                    "vars": {
+                      "/data/session/id": "lead.session",
+                      "/data/session/agent": "lead.agent"
+                    }
+                  },
+                  "note": "The lead's own request returns it in place: same session, same incarnation."
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/message/read",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "kind": "alert"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.message.read.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "message.read",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "cursor": 0,
+                        "items": [
+                          {
+                            "delivery": {
+                              "id": "d-example0000000000000000098",
+                              "consumption": "pending",
+                              "handover": "not_handed"
+                            },
+                            "message": {
+                              "id": "m-example0000000000000000099",
+                              "sequence": 1,
+                              "conversation": "example-project",
+                              "kind": "alert",
+                              "sender": {
+                                "kind": "system",
+                                "component": "manager"
+                              },
+                              "to": [
+                                "s-example0000000000000000020"
+                              ],
+                              "subject": "Session away",
+                              "body": "Session s-example0000000000000000020 (lead, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000020 --include-departed",
+                              "reply_to": null,
+                              "outcome": null,
+                              "work_ref": null,
+                              "alert": {
+                                "rule": "session_away",
+                                "request": null,
+                                "episode": 1,
+                                "session": "s-example0000000000000000020",
+                                "away": {
+                                  "project": "example-project",
+                                  "role": "lead",
+                                  "seat": null,
+                                  "since": "2000-01-01T00:00:00.000Z",
+                                  "held_until": "2000-01-01T00:00:00.000Z"
+                                }
+                              },
+                              "created_at": "2000-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ],
+                        "more": false
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project",
+                        "session": "s-example0000000000000000020"
+                      }
+                    },
+                    "ignore": [
+                      "/data/items/0/message/sequence",
+                      "/data/items/0/message/created_at",
+                      "/data/items/0/delivery/id",
+                      "/data/items/0/message/id"
+                    ],
+                    "bind": {
+                      "/data/items/0/message/alert/away/since": "lead.since1",
+                      "/data/items/0/message/alert/away/held_until": "lead.held1"
+                    },
+                    "vars": {
+                      "/data/items/0/message/to/0": "lead.session",
+                      "/data/items/0/message/alert/session": "lead.session",
+                      "/scope/session": "lead.session"
+                    },
+                    "templates": {
+                      "/data/items/0/message/body": "Session {lead.session} (lead, seat none) went away at {lead.since1}; its claims are held until {lead.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {lead.session} --include-departed"
+                    }
+                  },
+                  "note": "Risk (FR-002): the lead's own absence leaves no trace because no lead was live to tell. Its own note was retained and is published when it returns."
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.lapse1"
+          },
+          "note": "Past the lead's unrenewed 84 s lease, by logical schedule."
+        }
+      ]
+    },
+    {
+      "id": "alert-session-away-restart",
+      "title": "A restart raises no second away note",
+      "cites": [
+        "D109",
+        "FR-002",
+        "NFR-005",
+        "SM-session"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "worker"
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
+              "into": "t.lapse1",
+              "offset_seconds": 90
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "harness": {
+                    "action": "wait",
+                    "args": {
+                      "seconds": 0
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "lead",
+                    "method": "GET",
+                    "path": "/v1/message/read",
+                    "auth": {
+                      "bearer": "lead.session_bearer"
+                    },
+                    "idempotency_key": null,
+                    "query": {
+                      "kind": "alert"
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.message.read.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "message.read",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "cursor": 0,
+                        "items": [
+                          {
+                            "delivery": {
+                              "id": "d-example0000000000000000098",
+                              "consumption": "pending",
+                              "handover": "not_handed"
+                            },
+                            "message": {
+                              "id": "m-example0000000000000000099",
+                              "sequence": 1,
+                              "conversation": "example-project",
+                              "kind": "alert",
+                              "sender": {
+                                "kind": "system",
+                                "component": "manager"
+                              },
+                              "to": [
+                                "s-example0000000000000000020"
+                              ],
+                              "subject": "Session away",
+                              "body": "Session s-example0000000000000000023 (worker, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000023 --include-departed",
+                              "reply_to": null,
+                              "outcome": null,
+                              "work_ref": null,
+                              "alert": {
+                                "rule": "session_away",
+                                "request": null,
+                                "episode": 1,
+                                "session": "s-example0000000000000000023",
+                                "away": {
+                                  "project": "example-project",
+                                  "role": "worker",
+                                  "seat": null,
+                                  "since": "2000-01-01T00:00:00.000Z",
+                                  "held_until": "2000-01-01T00:00:00.000Z"
+                                }
+                              },
+                              "created_at": "2000-01-01T00:00:00.000Z"
+                            }
+                          }
+                        ],
+                        "more": false
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": [],
+                      "scope": {
+                        "origin": "https://bus.example.test:8443",
+                        "project": "example-project",
+                        "session": "s-example0000000000000000020"
+                      }
+                    },
+                    "ignore": [
+                      "/data/items/0/message/sequence",
+                      "/data/items/0/message/created_at",
+                      "/data/items/0/delivery/id"
+                    ],
+                    "bind": {
+                      "/data/items/0/message/id": "note.w1",
+                      "/data/items/0/message/alert/away/since": "worker.since1",
+                      "/data/items/0/message/alert/away/held_until": "worker.held1"
+                    },
+                    "vars": {
+                      "/data/items/0/message/to/0": "lead.session",
+                      "/data/items/0/message/alert/session": "worker.session",
+                      "/scope/session": "lead.session"
+                    },
+                    "templates": {
+                      "/data/items/0/message/body": "Session {worker.session} (worker, seat none) went away at {worker.since1}; its claims are held until {worker.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {worker.session} --include-departed"
+                    }
+                  },
+                  "note": "The worker went away and the live lead got its note."
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.lapse1"
+          },
+          "note": "Past the worker's unrenewed 84 s lease, by logical schedule."
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "harness": {
+            "action": "server_start",
+            "args": {}
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "kind": "alert"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000098",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000099",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "alert",
+                      "sender": {
+                        "kind": "system",
+                        "component": "manager"
+                      },
+                      "to": [
+                        "s-example0000000000000000020"
+                      ],
+                      "subject": "Session away",
+                      "body": "Session s-example0000000000000000023 (worker, seat none) went away at 2000-01-01T00:00:00.000Z; its claims are held until 2000-01-01T00:00:00.000Z.\nagent-bus session status --project example-project --conversation example-conv-lead --session s-example0000000000000000023 --include-departed",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": {
+                        "rule": "session_away",
+                        "request": null,
+                        "episode": 1,
+                        "session": "s-example0000000000000000023",
+                        "away": {
+                          "project": "example-project",
+                          "role": "worker",
+                          "seat": null,
+                          "since": "2000-01-01T00:00:00.000Z",
+                          "held_until": "2000-01-01T00:00:00.000Z"
+                        }
+                      },
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000020"
+              }
+            },
+            "ignore": [
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at",
+              "/data/items/0/delivery/id"
+            ],
+            "vars": {
+              "/data/items/0/message/id": "note.w1",
+              "/data/items/0/message/alert/away/since": "worker.since1",
+              "/data/items/0/message/alert/away/held_until": "worker.held1",
+              "/data/items/0/message/to/0": "lead.session",
+              "/data/items/0/message/alert/session": "worker.session",
+              "/scope/session": "lead.session"
+            },
+            "templates": {
+              "/data/items/0/message/body": "Session {worker.session} (worker, seat none) went away at {worker.since1}; its claims are held until {worker.held1}.\nagent-bus session status --project example-project --conversation example-conv-lead --session {worker.session} --include-departed"
+            }
+          },
+          "note": "Risk (NFR-005): startup publishes the away note again. The record is keyed by the away episode: still exactly one note."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "away",
+                    "away": {
+                      "since": "2000-01-01T00:00:00.000Z",
+                      "held_until": "2000-01-01T00:00:00.000Z"
+                    },
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent",
+              "/data/sessions/0/away/since": "worker.since1",
+              "/data/sessions/0/away/held_until": "worker.held1"
+            }
+          },
+          "note": "The stored away row keeps its since and held_until across the restart."
+        }
+      ]
+    }
+  ]
+}

@@ -216,7 +216,7 @@ func TestLaunchChallengeRefusalStopsAttach(t *testing.T) {
 			}, call: func(_ context.Context, _ cli.Request) (cli.Reply, error) {
 				return cli.Reply{Code: contract.CodeOK}, nil
 			}}}
-		if code := s.live(ctx, sessionView{ID: sessionID, launch: testLaunch}, intervals{time.Second, time.Second, 1}, ""); code != contract.CodeCouldNotCheck || attempts != 2 {
+		if code := s.live(ctx, sessionView{ID: sessionID, launch: testLaunch}, intervals{time.Second, time.Second, 1}, "").code; code != contract.CodeCouldNotCheck || attempts != 2 {
 			t.Fatalf("attach returned %s after %d challenge attempts", code, attempts)
 		}
 	})
@@ -295,7 +295,7 @@ func TestLaunchResumeRecoveryUsesFreshProof(t *testing.T) {
 		s := supervisor{local: local, client: client, conversation: conversation, launch: testLaunch,
 			second: time.Second, log: &diagnostic{out: io.Discard}, peer: mcpPeer{out: make(chan outputLine)}}
 		done := make(chan contract.Code, 1)
-		go func() { done <- s.run(ctx) }()
+		go func() { done <- s.run(ctx).code }()
 		for i := 0; i < 2; i++ {
 			select {
 			case code := <-done:
@@ -368,7 +368,7 @@ func TestOrdinaryAttachReadsHoldAfterAdoptingSeatedSession(t *testing.T) {
 	s := supervisor{local: local, client: client, conversation: conversation, second: time.Second,
 		log: &diagnostic{out: io.Discard}, peer: mcpPeer{out: make(chan outputLine)}, hinted: make(map[string]bool)}
 	done := make(chan contract.Code, 1)
-	go func() { done <- s.run(ctx) }()
+	go func() { done <- s.run(ctx).code }()
 	defer func() {
 		cancel()
 		select {
@@ -476,7 +476,7 @@ func testLaunchRestartRetriesOrdinaryContinuity(t *testing.T, retained bool) {
 	s := supervisor{local: local, client: client, conversation: conversation, launch: launch,
 		second: time.Second, log: &diagnostic{out: io.Discard}, peer: mcpPeer{out: make(chan outputLine)}}
 	done := make(chan contract.Code, 1)
-	go func() { done <- s.run(ctx) }()
+	go func() { done <- s.run(ctx).code }()
 	for {
 		select {
 		case code := <-done:

@@ -4307,7 +4307,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -6660,7 +6660,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -6698,7 +6698,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -8100,7 +8100,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -8133,7 +8133,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -9676,7 +9676,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -9716,7 +9716,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -9749,7 +9749,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -9782,7 +9782,7 @@
               "message": "The session is not a member of this conversation.",
               "data": null,
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],

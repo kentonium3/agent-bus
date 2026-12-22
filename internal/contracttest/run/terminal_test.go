@@ -113,7 +113,8 @@ func TestReleaseUncertainWithDelayedReadinessHeartbeat(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	pkg := loadIntegrationPackage(t, filepath.Join(root, "docs", "design", "slice-4-contracts"))
 	binary := filepath.Join(t.TempDir(), "agent-bus")
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./cmd/agent-bus")
+	// The vector crosses the 72 h away hold (D109), so it needs the contract clock.
+	build := exec.CommandContext(t.Context(), "go", "build", "-tags", "contractclock", "-o", binary, "./cmd/agent-bus")
 	build.Dir = root
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build native CLI: %v\n%s", err, output)
@@ -145,7 +146,7 @@ func TestReleaseUncertainWithDelayedReadinessHeartbeat(t *testing.T) {
 	}
 	reg.byName["heartbeat"] = action
 	report := runWithRegistry(t.Context(), pkg, Options{
-		CLI: binary, ListenHost: "127.0.0.1", Only: []string{"sr-release-uncertain"}, VectorTimeout: time.Minute,
+		CLI: binary, ListenHost: "127.0.0.1", Only: []string{"sr-release-uncertain"}, VectorTimeout: time.Minute, LogicalTime: true,
 	}, reg)
 	if !delayed || report.Passed != 1 {
 		t.Fatalf("release after delayed readiness heartbeat (injected=%t): %+v", delayed, report)

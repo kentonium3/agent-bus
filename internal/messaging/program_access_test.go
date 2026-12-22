@@ -62,6 +62,11 @@ func TestProgramEligibility(t *testing.T) {
 			lead.State = "gone"
 			f.sessions[leadID] = lead
 		}, false},
+		{"an away session receives program content", func(f *programAccessFixture) {
+			lead := f.sessions[leadID]
+			lead.State = "away"
+			f.sessions[leadID] = lead
+		}, false},
 		{"an expired-but-unswept holder receives or reads program content", func(f *programAccessFixture) {
 			lead := f.sessions[leadID]
 			lead.LeaseDeadline = contract.FormatTime(exampleTime)

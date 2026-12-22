@@ -1817,7 +1817,7 @@
     },
     {
       "id": "attach-restart-expired",
-      "title": "Restarting attach after expiry rejoins the same session with continuity",
+      "title": "Restarting attach after the lease lapsed returns the same session in place",
       "cites": [
         "attach",
         "ARCH-03",
@@ -2334,7 +2334,7 @@
                     "presence": "idle",
                     "lease_deadline": "2000-01-01T00:00:00.000Z",
                     "retire_deadline": null,
-                    "incarnation": 2,
+                    "incarnation": 1,
                     "seat": null,
                     "last_notified_at": "2000-01-01T00:00:00.000Z"
                   }
@@ -2357,7 +2357,8 @@
               "/data/sessions/0/agent": "worker3.agent",
               "/data/sessions/0/conversation_ref": "w3.conv"
             }
-          }
+          },
+          "note": "D109: the restart 8 s after the lapse finds the session away. Its first ordinary call returns it in place, with the same credential and incarnation 1; no rejoin and no rotation."
         }
       ]
     },

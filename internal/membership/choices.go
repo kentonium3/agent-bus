@@ -2,6 +2,7 @@ package membership
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -24,13 +25,25 @@ const (
 )
 
 func (s *Service) occupiedSlots(tx *storage.Tx) (map[core.IntentScope]int, error) {
-	records, err := s.sessions(tx, func(r sessionRecord) bool { return r.live() || r.State == "gone" })
+	return s.occupiedSlotsAt(tx, tx.Now())
+}
+
+// occupiedSlotsAt counts the sessions that hold a role slot at now. Each is
+// judged by its effective state, so one past its retirement deadline that the
+// sweep has not reached holds none.
+func (s *Service) occupiedSlotsAt(tx *storage.Tx, now time.Time) (map[core.IntentScope]int, error) {
+	records, err := s.sessions(tx, func(r sessionRecord) bool { return !r.departed() })
 	if err != nil {
 		return nil, err
 	}
 	occupied := make(map[core.IntentScope]int)
-	for _, r := range records {
-		occupied[core.IntentScope{Project: r.Project, Role: r.Role}]++
+	for i := range records {
+		if _, err := s.effective(tx, &records[i], now); err != nil {
+			return nil, err
+		}
+		if !records[i].departed() {
+			occupied[core.IntentScope{Project: records[i].Project, Role: records[i].Role}]++
+		}
 	}
 	return occupied, nil
 }

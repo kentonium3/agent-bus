@@ -35,7 +35,7 @@ func (s *Service) PendingBefore(tx *storage.Tx, before time.Time) ([]PendingGrou
 		}
 		group, seen := byRecipient[d.Recipient]
 		if !seen {
-			session, found, err := s.deps.Members.Session(tx, d.Recipient)
+			session, found, err := s.observed(tx, d.Recipient)
 			if err != nil {
 				return err
 			}

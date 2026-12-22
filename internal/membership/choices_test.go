@@ -87,6 +87,8 @@ func TestChoiceCommandsVerbatim(t *testing.T) {
 	answer["from_intent"] = menu.Intent.ID
 	stale := refuseMembership(t, store, p, s.join, answer, contract.CodeChoiceRequired, "", false).Data.(map[string]any)["choices"].([]intentChoice)
 	menuCommand := "agent-bus session join --conversation example-conversation --project example-project --role %s --from-intent " + menu.Intent.ID
+	// The acknowledgement and approval commands are parsed by cli
+	// TestReturnedCommandsParse (the choice rows).
 	ackCommand := "agent-bus governance acknowledge --conversation example-conversation --intent " + ack.Intent.ID + " --digest " + exampleJoinHash
 	for _, test := range []struct {
 		choice                   intentChoice
@@ -139,6 +141,15 @@ func TestMenuOpenSlots(t *testing.T) {
 		got.Choices[1].Label != "Join example-project as worker" || got.Choices[2].Command != nil {
 		t.Fatalf("menu with one full role: %#v, %v", got, warnings)
 	}
+	// Risk: a menu offers the slot an away session still holds (D109).
+	seedSession(t, s, store, 4, "away", "worker", lease)
+	mustView(t, store, func(tx *storage.Tx) error {
+		choices, err := s.menuChoices(tx, intentRecord{ConversationRef: "example-conversation"})
+		if err != nil || len(choices) != 2 || choices[0].Label != "Join example-project as reviewer" {
+			t.Fatalf("menu with an away worker = %#v, %v", choices, err)
+		}
+		return nil
+	})
 }
 
 func TestMaxLengthSliceTwoChoiceCommands(t *testing.T) {

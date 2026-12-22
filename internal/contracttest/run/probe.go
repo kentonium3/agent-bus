@@ -12,36 +12,44 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
-const format2Selector = "format_2"
+const (
+	format2Selector = "format_2"
+	format4Selector = "format_4"
+)
 
 func (x *executor) selectCLI(selector string) (string, error) {
 	switch selector {
 	case "":
 		return x.cli, nil
-	case format2Selector:
-		if x.format2 != nil {
-			return x.format2()
+	case format2Selector, format4Selector:
+		if probe := x.historical[selector]; probe != nil {
+			return probe()
 		}
-		return "", errors.New("format_2 requires a secondary executable")
+		return "", errors.New(selector + " requires a secondary executable")
 	default:
 		return "", errors.New("invalid secondary executable selector")
 	}
 }
 
 func probeFormat2(ctx context.Context, cli string) (string, error) {
+	return probeHistorical(ctx, cli, format2Selector, 2)
+}
+
+// probeHistorical accepts a pinned binary only when it writes the store format its selector names.
+func probeHistorical(ctx context.Context, cli, selector string, want int64) (string, error) {
 	if cli == "" {
-		return "", errors.New("format_2 requires a secondary executable")
+		return "", errors.New(selector + " requires a secondary executable")
 	}
 	path, err := filepath.Abs(cli)
 	if err != nil {
-		return "", errors.New("cannot resolve format_2 executable path")
+		return "", errors.New("cannot resolve " + selector + " executable path")
 	}
 	observed, err := probeCurrentFormat(ctx, path, os.RemoveAll)
 	if err != nil {
-		return "", fmt.Errorf("format_2 probe: %w", err)
+		return "", fmt.Errorf("%s probe: %w", selector, err)
 	}
-	if observed != 2 {
-		return "", fmt.Errorf("format_2 probe: expected store format 2, observed %d", observed)
+	if observed != want {
+		return "", fmt.Errorf("%s probe: expected store format %d, observed %d", selector, want, observed)
 	}
 	return path, nil
 }

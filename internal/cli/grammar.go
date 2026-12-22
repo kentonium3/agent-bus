@@ -178,7 +178,8 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 			return Request{}, usage(inv.command)
 		}
 	case "session.join":
-		if inv.values["workspace-ref"] == nil {
+		// A saved session's join omits the workspace unless the caller names one.
+		if inv.values["workspace-ref"] == nil && !savedSession(inv.values["conversation"]) {
 			ref, err := workspaceReference()
 			if err != nil {
 				return Request{}, err

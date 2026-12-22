@@ -25,6 +25,7 @@
             "internal_error",
             "retry_key_reused",
             "forbidden",
+            "not_member",
             "usage_invalid",
             "confirmation_required",
             "interrupted",
