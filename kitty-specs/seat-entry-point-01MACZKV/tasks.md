@@ -340,6 +340,10 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - WP03 must close `repos`, which is silently dropped in plan and publish requests until then.
   - WP09 is granted its `migrate/frozen.go` edit.
   - Size: +141 is within the 144 allowance.
+- WP02 review round 1 (lead ruling, 2026-12-22, m-uah7qj89nzea85g2y0gvkhpzfj):
+  - `entry-format-six` is parked again, "Expected red until WP05". WP02's test reads the binding through public seat.status; WP05 serves the three members and turns the vector on.
+  - The pin allowance also covers future-format fixture inputs (current+1) and the generation operands that follow from the extra step, with their dependent expectations. The reviewer checks each such edit.
+  - `st-newer-format-3`'s note cites D110.
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
