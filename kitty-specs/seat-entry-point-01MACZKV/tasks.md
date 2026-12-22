@@ -333,6 +333,13 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
 - Final slice-4 count (lead ruling, 2026-12-22, m-czr4qxb86p5xgdt9mn10995vxv). After the lane-a → lane-b merge (36c026a8), the slice-4 `all-ci` selection holds 89 vectors: the 84 on main, plus 1 from mission B and 4 from WP01. The package that turns the last slice-4 vector green sets ci.yml's candidate `passed (N)` to 89 and updates the count in slice-4 contract-tests.md. If no other package gets there, WP12 checks it during the T058 reconciliation. The pinned format-3 base assertion `passed (60)` stays unchanged. Also from this ruling:
   - Mission B's WP08 ties `refusal_data.fresh_conversation` to `not_member` with reason `session_retired`, and this mission inherits that at merge. No mission C package adds the constraint.
   - `cl-launch-seat-workspace` (slice 1) stays with WP06.
+- WP02 rulings (lead ruling, 2026-12-22, m-dxkq1w0rrl9wjrql457me311ee):
+  - Seat-shape split accepted. Strict format-6 reopen requires `autostart`, `role_approval` and `operator_profile`, but the live root shape does not yet, under a named exception with a D110 note. WP05 closes it with a one-time grant (see WP05's definition of done; acceptance is "exception removed").
+  - The format-pin allowance is extended to "the 5→6 step's mechanical consequences in expected reports". The reviewer checks every such edit against that.
+  - The wider pin-file list is accepted, with the full list in the commit and D110.
+  - WP03 must close `repos`, which is silently dropped in plan and publish requests until then.
+  - WP09 is granted its `migrate/frozen.go` edit.
+  - Size: +141 is within the 144 allowance.
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
