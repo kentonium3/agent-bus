@@ -517,7 +517,12 @@
                 "from_version": 2,
                 "to_version": 2,
                 "steps": [],
-                "snapshot": null
+                "snapshot": null,
+                "admin_settings": {
+                  "path": "/example/path/admin-settings.json",
+                  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                  "superseded": []
+                }
               },
               "next_step": null,
               "warnings": [],
@@ -527,7 +532,13 @@
               "/data/from_version": "current_format",
               "/data/to_version": "current_format",
               "/data/root": "root"
-            }
+            },
+            "templates": {
+              "/data/admin_settings/path": "{root}/admin-settings.json"
+            },
+            "ignore": [
+              "/data/admin_settings/sha256"
+            ]
           }
         }
       ]

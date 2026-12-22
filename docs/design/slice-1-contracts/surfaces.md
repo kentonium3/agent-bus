@@ -2894,7 +2894,7 @@ The first two are in the slice-5 package; `governance convert` is here
 | Surface | Change |
 |---|---|
 | `controller.status` | Gains `admin_settings {path, sha256, schema_version}`, `admin_settings_unmatched[]`, `admin_settings_constrained[]`, `combination_warnings[]`, `short_lease[] {project, seconds, reason}` and `default_limit_roles[]` |
-| `controller migrate` | Gains `admin_settings {path, sha256, superseded[]}` |
+| `controller migrate` | Gains `admin_settings {path, sha256, superseded[]}`. A rerun on a cut-over store refuses `admin_settings_missing` or `admin_settings_invalid` with the start's repair command |
 | `controller snapshot` and the manifest | Gain `admin_settings {sha256, size}` |
 | `controller start` | Refuses `migration_required`, with the migrate command, for a store below format 7. Validates the file before any path that stops a running controller |
 | `controller restore` | Resumes a pending restore without a new confirmation, and refuses another snapshot while one is pending (`state_conflict` with `pending: "restore"`). The confirmation digest binds the source snapshot, its settings digest if any, and the live store and settings, with absence stated. `backup` is absent when there was no live store |
@@ -2912,12 +2912,31 @@ format 7 or later, and `admin_settings.schema_version` is 1. `controller
 migrate` carries `admin_settings` on every run or rerun to format 7, and the
 snapshot manifest carries it from format 7 and never before.
 
+### The migration to format 7
+
+The 6 to 7 step changes no value in force. Before it, in the same run and
+under the same root lock, the migration writes every value the store holds
+into the settings file, complete, with the hat of the store.
+
+- Nothing read the file before the cutover, so the migration's file wins. An
+  identical owner-only file is adopted. Any other file is moved to
+  `admin-settings.superseded-<sha12>.json`, or to the next free `-<n>` name,
+  and is never deleted. A run that was interrupted can be repeated.
+- The step then removes the moved members from the stored roles, policies and
+  programs. An acknowledgement that was current moves to the new digest of the
+  same rules. One that was not current keeps its digest and stays stale. No
+  acknowledgement is asked for again because of the cutover.
+- Its row in `storage/migrations` records the digest of the published file in
+  `admin_settings_sha256`. No other row has the member.
+- A row that does not decode is refused `record_corrupt` before the file is
+  written. Each refusal the catalogue describes keeps its own code.
+
 ### Refusals
 
 | Code | Sent by | `data` | `next_step.command` |
 |---|---|---|---|
-| `admin_settings_invalid` | `controller run`, `controller start`, a restart, `controller settings check` | `failures[]`, each `{pointer, reason, data?}`, every failure in one answer, never an empty list | `agent-bus controller settings check --root <R>`, to run after editing the listed members. For `unsafe_mode`, the exact command for the OS that narrows the file's mode |
-| `admin_settings_missing` | `controller run`, `controller start`, on a cut-over root | `path` | `agent-bus controller settings init --root <R>` |
+| `admin_settings_invalid` | `controller run`, `controller start`, a restart, `controller settings check`, `controller migrate` on a cut-over store, `install apply` before it stops a controller | `failures[]`, each `{pointer, reason, data?}`, every failure in one answer, never an empty list | `agent-bus controller settings check --root <R>`, to run after editing the listed members. For `unsafe_mode`, the exact command for the OS that narrows the file's mode |
+| `admin_settings_missing` | `controller run`, `controller start`, `controller migrate`, `install apply` before it stops a controller, on a cut-over root | `path` | `agent-bus controller settings init --root <R>` |
 | `admin_setting_in_export` | `governance.plan`, `governance.publish`, `program.configure` | `members[]`; `required_version: 3` for an export and never for `program.configure` | For an export the CLI adds the convert command from `--export-file`. An `--attempt` retry has no file name and gets the command without a path |
 | `role_owner_ambiguous` | `commitment.create` | `limit_not_one {limit}` and `occupancy_above_one {holders[]}`: at least one, each present when that condition fails | The `--owner-seat` form when a holder has a known seat, otherwise null |
 | `state_conflict` | `controller run`, `controller start`, `controller settings init`, `controller migrate` and `controller compact` while a restore is unfinished; `controller restore` when it names another snapshot | `pending: "restore"`, on these operations and this code only | The restore command, snapshot name included |

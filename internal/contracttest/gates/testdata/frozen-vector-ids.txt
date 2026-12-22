@@ -380,6 +380,7 @@ mig-plan-format-1
 mig-plan-format-2
 mig-report-busy
 mig-root-missing
+mig-settings-missing
 mig-usage
 ret-idle
 ret-live-replay

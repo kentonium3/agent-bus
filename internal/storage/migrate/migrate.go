@@ -21,6 +21,8 @@ type Result struct {
 	ToVersion   int           `json:"to_version"`
 	Steps       []AppliedStep `json:"steps"`
 	Snapshot    *string       `json:"snapshot"`
+	// AdminSettings is set on every run that ends at format 7 or later.
+	AdminSettings *AdminSettings `json:"admin_settings,omitempty"`
 }
 
 var ErrServerRunning = storage.ErrServerRunning
@@ -57,6 +59,15 @@ func canceled(ctx context.Context) error {
 	return nil
 }
 
+// settingsFault passes a catalogued refusal through and explains any other error.
+func settingsFault(err error) error {
+	var refusal *contract.Refusal
+	if errors.As(err, &refusal) {
+		return refusal
+	}
+	return &migrationFault{message: "The admin settings file could not be written from the store. " + resume, cause: err}
+}
+
 func offline(root string, shared bool, fn func(*storage.MigrationStore, int) error) error {
 	return storage.WithMigrationStore(root, Families(), shared, fn)
 }
@@ -85,6 +96,7 @@ func MigrateContext(ctx context.Context, root string, target int, snapshotDest s
 type checkpoints struct {
 	afterDatabase, beforeCommit, afterCommit, beforeReopen func() error
 	commit                                                 func(func() error) error
+	settings                                               func(point string) error // "moved" and "published"
 }
 
 func migrate(ctx context.Context, root string, target int, snapshotDest string, current int, r registry, hooks checkpoints) (Result, error) {
@@ -101,7 +113,12 @@ func migrate(ctx context.Context, root string, target int, snapshotDest string, 
 			return storage.FormatRequired(format)
 		}
 		if format == target {
-			return store.Validate(target)
+			if err := store.Validate(target); err != nil || target < SettingsFormat {
+				return err
+			}
+			var err error
+			result.AdminSettings, err = servedSettings(store, root)
+			return err
 		}
 		manifest, path, err := snapshot(store, snapshotDest, hooks.afterDatabase)
 		if err != nil {
@@ -118,14 +135,24 @@ func migrate(ctx context.Context, root string, target int, snapshotDest string, 
 			if err := canceled(ctx); err != nil {
 				return err
 			}
-			row, err := store.Apply(step.From, step.To, path, step.Apply, storage.MigrationStepOptions{
-				Final: step.To == target, BeforeCommit: hooks.beforeCommit, Commit: hooks.commit,
-			})
+			options := storage.MigrationStepOptions{Final: step.To == target, BeforeCommit: hooks.beforeCommit, Commit: hooks.commit}
+			if step.To == SettingsFormat {
+				// The file is in place before anything leaves the store.
+				data, err := ExtractSettings(store)
+				if err == nil {
+					result.AdminSettings, err = publishSettings(root, data, hooks.settings)
+				}
+				if err != nil {
+					return settingsFault(err)
+				}
+				options.AdminSettingsSHA256 = result.AdminSettings.SHA256
+			}
+			row, err := store.Apply(step.From, step.To, path, step.Apply, options)
 			if err != nil {
 				var rollback *storage.MigrationRollbackError
 				if errors.As(err, &rollback) {
 					var refusal *contract.Refusal
-					if errors.As(rollback.Err, &refusal) && refusal.Code == contract.CodeRecordCorrupt {
+					if errors.As(rollback.Err, &refusal) && refusal.Code != contract.CodeStateConflict {
 						return refusal
 					}
 					return &StepError{Step: step, Err: rollback.Err}

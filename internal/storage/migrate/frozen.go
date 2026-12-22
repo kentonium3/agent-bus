@@ -33,8 +33,11 @@ var (
 	format5 = widen(format4, format5Changes(format4))
 	// Format 6 (step6.go, D110) adds the attended backend, three seat members, optional
 	// policy repos and the seat grant basis. A later format widens format6 in the same way.
-	format6        = widen(format5, format6Changes(format5))
-	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5, format6}
+	format6 = widen(format5, format6Changes(format5))
+	// Format 7 (step7.go, D112) takes the admin settings out of policies, roles
+	// and programs. A later format changes format7 in the same way.
+	format7        = widen(format6, format7Changes(format6))
+	frozenFamilies = [...][]storage.Family{nil, format1, format2, format3, format4, format5, format6, format7}
 )
 
 func familyShape(families []storage.Family, name string) *contract.Shape {
@@ -352,6 +355,13 @@ func change(source *contract.Shape, fields ...contract.Member) *contract.Shape {
 	return &shape
 }
 
+// without copies source and leaves the named members out.
+func without(source *contract.Shape, names ...string) *contract.Shape {
+	shape := *source
+	shape.Members = slices.DeleteFunc(slices.Clone(source.Members), func(m contract.Member) bool { return slices.Contains(names, m.Name) })
+	return &shape
+}
+
 // Derive additions from the current source shapes, preserving concurrent format-3 widening.
 func lifecycleChanges(source []storage.Family) map[string]*contract.Shape {
 	shapes := make(map[string]*contract.Shape, len(source))
@@ -470,6 +480,29 @@ func format6Changes(source []storage.Family) map[string]*contract.Shape {
 		return scoped(o)
 	}
 	return map[string]*contract.Shape{"membership/seats": seat, "governance/policies": change(policies, req("policy", repos)), "governance/approvals": grant}
+}
+
+// format7Changes derives the format-7 shapes from the format-6 ones (D112). A
+// policy is a version-3 export: no timers, and no role limit or capacity. A
+// program has no floors. Everything taken out is in the settings file.
+func format7Changes(source []storage.Family) map[string]*contract.Shape {
+	roles, policies := familyShape(source, "governance/roles"), familyShape(source, "governance/policies")
+	rule := without(memberShape(roles, "role"), "limit", "capacity")
+	export := without(memberShape(policies, "policy"), "expiry")
+	list := *memberShape(export, "roles")
+	list.Items = rule
+	export = change(export, req("roles", &list))
+	export.Check = func(o *contract.Object) *contract.Refusal {
+		if version, _ := o.Get("schema_version"); version != json.Number("3") {
+			return invalid
+		}
+		return nil
+	}
+	return map[string]*contract.Shape{
+		"governance/roles":    change(roles, req("role", rule)),
+		"governance/policies": change(policies, req("policy", export)),
+		"governance/programs": without(familyShape(source, "governance/programs"), "floors"),
+	}
 }
 
 // commitmentFamilies freezes the three additive manager families of

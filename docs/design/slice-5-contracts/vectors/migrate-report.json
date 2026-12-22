@@ -87,14 +87,24 @@
                 ],
                 "migrations": [],
                 "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
-                "stalled_pending": []
+                "stalled_pending": [],
+                "admin_settings": {"path": "/example/path/admin-settings.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "schema_version": 1},
+                "admin_settings_unmatched": [{"pointer": "/projects/example-project", "kind": "project"}],
+                "admin_settings_constrained": [],
+                "combination_warnings": [],
+                "short_lease": [],
+                "default_limit_roles": []
               },
               "next_step": null,
               "warnings": [],
               "exclusions": [],
               "scope": {"origin": "https://bus.example.test:8443"}
             },
+            "templates": {"/data/admin_settings/path": "{root}/admin-settings.json"},
             "ignore": [
+              "/data/admin_settings/sha256",
+              "/data/short_lease",
+              "/data/default_limit_roles",
               "/data/server",
               "/data/components",
               "/data/counters",
@@ -265,8 +275,44 @@
       ]
     },
     {
+      "id": "mig-settings-missing",
+      "title": "A migrate rerun on a cut-over store without its settings file refuses with the init command",
+      "cites": ["FR-006", "D112"],
+      "note": "Risk: a rerun after the cutover reports success, or writes values nobody chose, while the file the store needs is gone.",
+      "steps": [
+        {"harness": {"action": "server_stop", "args": {}}},
+        {
+          "harness": {"action": "write_file", "args": {"path": "/example/root/admin-settings.json", "absent": true}},
+          "subst": {"/harness/args/path": "template:{root}/admin-settings.json"}
+        },
+        {
+          "cli": {"actor": "operator", "argv": ["agent-bus", "controller", "migrate", "--root", "/example/root", "--json"]},
+          "subst": {"/cli/argv/4": "root"},
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.controller.migrate.response:2",
+            "body": {
+              "schema_version": 1,
+              "operation": "controller.migrate",
+              "status": "refused",
+              "code": "admin_settings_missing",
+              "message": "The bus settings file does not exist.",
+              "data": {"path": "/example/root/admin-settings.json"},
+              "next_step": {"text": "Run next_step.command.", "command": "agent-bus example"},
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/data/path": "{root}/admin-settings.json",
+              "/next_step/command": "agent-bus controller settings init --root {root}"
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "mig-plan-format-1",
-      "title": "Migration planning at format 1 lists 4 named steps without writing",
+      "title": "Migration planning at format 1 lists 6 named steps without writing",
       "cites": [
         "FR-015",
         "CR-S5-7"
@@ -350,7 +396,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 1,
-                "to_version": 6,
+                "to_version": 7,
                 "pending": [
                   {
                     "from": 1,
@@ -368,7 +414,8 @@
                     "name": "format-4"
                   },
                   {"from": 4, "to": 5, "name": "format-5"},
-                  {"from": 5, "to": 6, "name": "format-6"}
+                  {"from": 5, "to": 6, "name": "format-6"},
+                  {"from": 6, "to": 7, "name": "format-7"}
                 ]
               },
               "next_step": null,
@@ -396,7 +443,7 @@
     },
     {
       "id": "mig-plan-format-2",
-      "title": "Migration planning at format 2 lists 3 named steps without writing",
+      "title": "Migration planning at format 2 lists 5 named steps without writing",
       "cites": [
         "FR-015",
         "CR-S5-7"
@@ -483,7 +530,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 6,
+                "to_version": 7,
                 "pending": [
                   {
                     "from": 2,
@@ -496,7 +543,8 @@
                     "name": "format-4"
                   },
                   {"from": 4, "to": 5, "name": "format-5"},
-                  {"from": 5, "to": 6, "name": "format-6"}
+                  {"from": 5, "to": 6, "name": "format-6"},
+                  {"from": 6, "to": 7, "name": "format-7"}
                 ]
               },
               "next_step": null,
@@ -612,7 +660,7 @@
               "data": {
                 "root": "/example/path",
                 "from_version": 2,
-                "to_version": 6,
+                "to_version": 7,
                 "steps": [
                   {
                     "from": 2,
@@ -629,9 +677,11 @@
                     "generation_after": 3
                   },
                   {"from": 4, "to": 5, "name": "format-5", "generation_before": 3, "generation_after": 4},
-                  {"from": 5, "to": 6, "name": "format-6", "generation_before": 4, "generation_after": 5}
+                  {"from": 5, "to": 6, "name": "format-6", "generation_before": 4, "generation_after": 5},
+                  {"from": 6, "to": 7, "name": "format-7", "generation_before": 5, "generation_after": 6}
                 ],
-                "snapshot": "/example/path"
+                "snapshot": "/example/path",
+                "admin_settings": {"path": "/example/path/admin-settings.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "superseded": []}
               },
               "next_step": null,
               "warnings": [],
@@ -643,7 +693,9 @@
             },
             "bind": {
               "/data/snapshot": "migration.snapshot"
-            }
+            },
+            "templates": {"/data/admin_settings/path": "{root}/admin-settings.json"},
+            "ignore": ["/data/admin_settings/sha256"]
           }
         },
         {
@@ -730,7 +782,8 @@
                     "result": "applied"
                   },
                   {"sequence": 4, "from_version": 4, "to_version": 5, "generation_before": 3, "generation_after": 4, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"},
-                  {"sequence": 5, "from_version": 5, "to_version": 6, "generation_before": 4, "generation_after": 5, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"}
+                  {"sequence": 5, "from_version": 5, "to_version": 6, "generation_before": 4, "generation_after": 5, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"},
+                  {"sequence": 6, "from_version": 6, "to_version": 7, "generation_before": 5, "generation_after": 6, "started_at": "2000-01-01T00:00:00.000Z", "finished_at": "2000-01-01T00:00:00.000Z", "result": "applied"}
                 ]
               },
               "next_step": null,
@@ -748,7 +801,9 @@
               "/data/rows/2/started_at",
               "/data/rows/2/finished_at",
               "/data/rows/3/started_at",
-              "/data/rows/3/finished_at"
+              "/data/rows/3/finished_at",
+              "/data/rows/4/started_at",
+              "/data/rows/4/finished_at"
             ]
           }
         },
@@ -1132,6 +1187,16 @@
                     "started_at": "2000-01-01T00:00:00.000Z",
                     "finished_at": "2000-01-01T00:00:00.000Z",
                     "result": "applied"
+                  },
+                  {
+                    "sequence": 6,
+                    "from_version": 6,
+                    "to_version": 7,
+                    "generation_before": 5,
+                    "generation_after": 6,
+                    "started_at": "2000-01-01T00:00:00.000Z",
+                    "finished_at": "2000-01-01T00:00:00.000Z",
+                    "result": "applied"
                   }
                 ],
                 "sessions": {
@@ -1142,7 +1207,13 @@
                   "left": 0,
                   "retired": 0
                 },
-                "stalled_pending": []
+                "stalled_pending": [],
+                "admin_settings": {"path": "/example/path/admin-settings.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "schema_version": 1},
+                "admin_settings_unmatched": [],
+                "admin_settings_constrained": [],
+                "combination_warnings": [],
+                "short_lease": [],
+                "default_limit_roles": []
               },
               "next_step": null,
               "warnings": [],
@@ -1151,7 +1222,11 @@
                 "origin": "https://bus.example.test:8443"
               }
             },
+            "templates": {"/data/admin_settings/path": "{root}/admin-settings.json"},
             "ignore": [
+              "/data/admin_settings/sha256",
+              "/data/short_lease",
+              "/data/default_limit_roles",
               "/data/server",
               "/data/components",
               "/data/counters",
@@ -1170,7 +1245,9 @@
               "/data/migrations/2/started_at",
               "/data/migrations/2/finished_at",
               "/data/migrations/3/started_at",
-              "/data/migrations/3/finished_at"
+              "/data/migrations/3/finished_at",
+              "/data/migrations/4/started_at",
+              "/data/migrations/4/finished_at"
             ],
             "vars": {
               "/data/store/format": "current_format"

@@ -270,14 +270,24 @@
                   {"rule": "replay_receipt", "age_seconds": 86400, "last_run": null, "deleted": 0},
                   {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
                 ],
-                "stalled_pending": []
+                "stalled_pending": [],
+                "admin_settings": {"path": "/example/path/admin-settings.json", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "schema_version": 1},
+                "admin_settings_unmatched": [],
+                "admin_settings_constrained": [],
+                "combination_warnings": [],
+                "short_lease": [],
+                "default_limit_roles": []
               },
               "next_step": null,
               "warnings": [],
               "exclusions": [],
               "scope": {"origin": "https://bus.example.test:8443"}
             },
+            "templates": {"/data/admin_settings/path": "{root}/admin-settings.json"},
             "ignore": [
+              "/data/admin_settings/sha256",
+              "/data/short_lease",
+              "/data/default_limit_roles",
               "/data/server/version", "/data/server/started_at", "/data/store/generation",
               "/data/store/file_bytes", "/data/store/last_reopen_ms", "/data/families",
               "/data/components/0/at", "/data/components/0/state", "/data/components/0/code",

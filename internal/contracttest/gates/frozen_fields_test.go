@@ -1854,6 +1854,64 @@ func applyFrozenAdminSettings(id string, vector map[string]any) {
 			addFrozenField(vector, index, "/expect/body/data/"+member, value)
 		}
 	}
+	applyFrozenSettingsReports(id, vector)
+}
+
+// D112 reports the settings file of a store at format 7: controller migrate
+// names it, and controller status adds the six settings members. The file's
+// path is compared, and its digest is ignored because the file has the hat.
+func applyFrozenSettingsReports(id string, vector map[string]any) {
+	const at = "/expect/body/data/"
+	file := func(member string, value any) map[string]any {
+		return map[string]any{"path": "/example/path/admin-settings.json", "sha256": strings.Repeat("0", 64), member: value}
+	}
+	report := func(index int, ignored ...any) {
+		addFrozenField(vector, index, "/expect/templates", map[string]any{"/data/admin_settings/path": "{root}/admin-settings.json"})
+		addFrozenField(vector, index, "/expect/ignore", []any{})
+		if expect, key := frozenStepField(vector, index, "/expect/ignore"); expect != nil {
+			expect[key] = append(ignored, frozenArray(expect[key])...)
+		}
+	}
+	const digest = "/data/admin_settings/sha256"
+	if id == "cl-migrate-current" {
+		addFrozenField(vector, 1, at+"admin_settings", file("superseded", []any{}))
+		report(1, digest)
+	}
+	for _, site := range sliceFiveFamilySteps {
+		if site.id != id || id == "cmp-ok" || id == "snap-ok" {
+			continue
+		}
+		members := map[string]any{"admin_settings": file("schema_version", json.Number("1"))}
+		for _, list := range []string{"admin_settings_unmatched", "admin_settings_constrained", "combination_warnings", "short_lease", "default_limit_roles"} {
+			members[list] = []any{}
+		}
+		ignored := []any{digest, "/data/short_lease", "/data/default_limit_roles"}
+		switch id {
+		case "mig-plan-current": // Its store has no project.
+			members["admin_settings_unmatched"] = []any{map[string]any{"pointer": "/projects/example-project", "kind": "project"}}
+		case "stat-ok": // The one vector that compares every list.
+			ignored = ignored[:1]
+			var short []any
+			for _, project := range []string{"", "example-project"} {
+				for _, reason := range []string{"ordinary_clients", "hosted_tick"} {
+					entry := map[string]any{"seconds": json.Number("6"), "reason": reason}
+					if project != "" {
+						entry["project"] = project
+					}
+					short = append(short, entry)
+				}
+			}
+			members["short_lease"] = short
+			members["default_limit_roles"] = []any{
+				map[string]any{"project": "example-project", "role": "lead"},
+				map[string]any{"project": "example-project", "role": "reviewer"},
+			}
+		}
+		for member, value := range members {
+			addFrozenField(vector, site.index, at+member, value)
+		}
+		report(site.index, ignored...)
+	}
 }
 
 // D112 makes a governance export version 3: it loses its timers and each
@@ -1935,7 +1993,9 @@ func TestFrozenAdminSettingsRejectsOtherChanges(t *testing.T) {
 	if len(failures) != 0 {
 		t.Fatal(failures)
 	}
-	const settings, full = "work-assign-lead-only", "join-slot-full"
+	const settings, full, migrated = "work-assign-lead-only", "join-slot-full", "cl-migrate-current"
+	replaceFrozenField(after[migrated], 1, "/expect/body/data/admin_settings/superseded", []any{}, []any{"/example/other"})
+	compareFrozenDocument("frozen vector "+migrated, before[migrated], after[migrated], false, false, false, &failures)
 	projects := after[settings]["admin_settings"].(map[string]any)["projects"].(map[string]any)
 	projects["example-other"].(map[string]any)["role_limits"].(map[string]any)["worker"] = json.Number("4")
 	replaceFrozenField(after[full], 4, "/expect/body/data/occupancy", json.Number("1"), json.Number("2"))
@@ -1957,6 +2017,7 @@ func TestFrozenAdminSettingsRejectsOtherChanges(t *testing.T) {
 	compareFrozenDocument("frozen vector "+invalid, before[invalid], after[invalid], false, true, true, &failures)
 	slices.Sort(failures)
 	want := []string{
+		"frozen vector " + migrated + " step 1 /expect/body/data/admin_settings/superseded: value changed",
 		"frozen vector " + invalid + " step 0 /expect/body/data/reason: value changed",
 		"frozen vector " + export + " step 0 /http/body/export/roles/0/instructions: value changed",
 		"frozen vector " + export + " step 0 /http/body/export/roles/1/capacity: field added",
