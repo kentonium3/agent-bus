@@ -117,7 +117,7 @@ func (s *Store) CompactTo(path string) (err error) {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	dst, err := bbolt.Open(path, 0600, nil)
+	dst, err := bbolt.Open(path, 0600, &bbolt.Options{NoSync: true})
 	if err != nil {
 		return err
 	}

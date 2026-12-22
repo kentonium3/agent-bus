@@ -41,7 +41,7 @@ func openLockedBolt(path string, timeout time.Duration, openFile databaseOpener,
 type databaseOpener = func(string, int, os.FileMode) (*os.File, error)
 
 func openBolt(path string, timeout time.Duration, openFile func(string, int, os.FileMode) (*os.File, error), readOnly bool) (*Bolt, error) {
-	db, err := bbolt.Open(path, 0600, &bbolt.Options{Timeout: timeout, ReadOnly: readOnly, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
+	db, err := bbolt.Open(path, 0600, &bbolt.Options{NoSync: true, Timeout: timeout, ReadOnly: readOnly, OpenFile: func(name string, flags int, mode os.FileMode) (*os.File, error) {
 		return openFile(name, flags&^os.O_CREATE, mode)
 	}})
 	if errors.Is(err, bbolt.ErrTimeout) {
