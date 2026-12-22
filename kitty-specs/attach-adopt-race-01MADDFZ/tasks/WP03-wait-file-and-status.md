@@ -62,6 +62,7 @@ Today, `wake status --conversation C` refuses with `credential_missing` when the
 
 - The lookups are `(*cli.Local).UnfinishedAcknowledgement(conversation, origin, intent)` (newest match) and `(*cli.Local).UnfinishedAcknowledgementAttempt(ref, conversation, origin)` (one exact record; compare its `Intent` yourself). Both return `UnfinishedAck{Attempt, Intent, Created, LockHeld, Command}`, found, and an error. `LockHeld` false means the record was read as unfinished both before and after the probe.
 - The newest-match lookup can refuse with `busy` when records keep finishing under it. That means "look again", never "no record" and never the end of the wait.
+- **Changed (lead, 2026-12-22, reply to m-zq9trttjixg0ilcvc9cjw7j30q):** a `saving` answer carries `agent-bus wake status --conversation <C>` as its next command, never null. This replaces every earlier line that says `saving` has no command. `needs_action` keeps the replay command. If the wait file changes at all during the second check of `wake status`, the answer is `saving`.
 - A malformed wait file is `record_corrupt` with `data.role` `attach`; an unsafe one is `unsafe_location` with the same role.
 - The second between the two lock checks is real elapsed time. The contract harness runs with a logical clock that doesn't advance by itself, so don't measure it with the clock used for deadlines.
 

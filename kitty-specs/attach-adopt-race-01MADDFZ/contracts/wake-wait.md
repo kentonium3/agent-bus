@@ -31,6 +31,8 @@ Code `acknowledgement_unsettled`: refused, exit 2, retry true, no HTTP mapping.
 
 With `"state": "saving"`, `next_step.command` is null. The text is the same, because the catalogue has one text per code.
 
+**Changed (lead, 2026-12-22, reply to m-zq9trttjixg0ilcvc9cjw7j30q):** `saving` always carries a command too, `agent-bus wake status --conversation <C>`, because every answer must give the next command to run (Directive 6). This replaces the null command above. If the wait file changes at all during the second check, the answer is `saving`.
+
 ## Channel notification
 
 Sent once per unfinished acknowledgement, only in the "needs action" state.
