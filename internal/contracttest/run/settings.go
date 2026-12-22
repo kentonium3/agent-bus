@@ -107,12 +107,6 @@ func (x *executor) putAdminSettings(root string) error {
 	return nil
 }
 
-// candidateServesSettingsFile says whether the candidate presents timers,
-// limits and capacities from the settings file. Until it does, it presents
-// what the fixture exports state, and setup's assertions hold as written.
-// The package that makes the controller read the file sets this to true.
-const candidateServesSettingsFile = false
-
 // setupForEffectiveSettings returns the shared setup steps with each presented
 // policy expecting the values in force. A vector's own value is in the file
 // from the first start, so no restart interrupts a session; setup therefore

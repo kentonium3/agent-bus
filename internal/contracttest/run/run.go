@@ -328,11 +328,9 @@ func (x *executor) runFixture(ctx context.Context, fixture *model.Fixture) error
 	if x.cli != "" {
 		steps = fixtureHeartbeatSteps(steps)
 	}
-	if candidateServesSettingsFile {
-		var err error
-		if steps, err = setupForEffectiveSettings(steps, x.fixtureSettings, x.vectorSettings); err != nil {
-			return err
-		}
+	steps, err := setupForEffectiveSettings(steps, x.fixtureSettings, x.vectorSettings)
+	if err != nil {
+		return err
 	}
 	return x.runSteps(ctx, steps, nil, "fixture "+fixture.Name+" ")
 }
