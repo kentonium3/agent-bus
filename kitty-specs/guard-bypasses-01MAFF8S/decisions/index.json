@@ -23,6 +23,30 @@
       "status": "resolved",
       "step_id": null,
       "summary_json": null
+    },
+    {
+      "created_at": "2026-12-22T18:28:46.151391Z",
+      "decision_id": "01MAFG6NY7D01PGQMZCMRKJGMJ",
+      "final_answer": "Confirmed with changes (lead, m-pu5z4v5gp5szap13auweg4pz3x, 2026-12-22): AD-1 to AD-8, test plan and WP timing confirmed. Q1: no --role worker on first-call project choices. Q2: option B; joinLaunch's scope-mismatch refusal adds data {project, role} (the reservation) only after the launch proof verifies; attach logs the exact command; built on top of #304's joinLaunch change, coordinated with lab-worker-f; D120 records the data field and one vector; the ruling releases C-002 for this one change. Q4: one follow-up issue (Bug, P3, area/participation, status/needs-triage). Size allowances asked for once WPs measure real lines.",
+      "input_key": "engineering_alignment",
+      "mission_id": "01MAFF8S405MYY5EQJ9FKH1PVG",
+      "mission_slug": "guard-bypasses-01MAFF8S",
+      "opened_by": "cli",
+      "options": [
+        "Confirmed as proposed",
+        "Confirmed with changes",
+        "Other"
+      ],
+      "origin_flow": "plan",
+      "other_answer": true,
+      "question": "Does the lead confirm the guard-bypasses Engineering Alignment (AD-1 to AD-8) and rule on Q1 (role on first-call project choices), Q2 (launch refusal: client-only log vs reserved scope in the refusal) and Q4 (other per-conversation file names as a follow-up)?",
+      "rationale": null,
+      "resolved_at": "2026-12-22T18:30:12.587936Z",
+      "resolved_by": null,
+      "slot_key": "plan.alignment.confirm",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
     }
   ],
   "mission_id": "01MAFF8S405MYY5EQJ9FKH1PVG",

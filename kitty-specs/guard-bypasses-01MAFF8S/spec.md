@@ -137,7 +137,7 @@ A conversation reference that is a reserved Windows name, contains a colon, or d
 | ID | Title | Constraint | Category | Priority | Status |
 |----|-------|------------|----------|----------|--------|
 | C-001 | Use the existing guard | Fixes reuse `NamedRoleConflict` and the existing locks. No new guard framework (lead's lean ruling). | Technical | High | Open |
-| C-002 | No server change for D6-05 | `internal/membership/seat_join.go` is unchanged. A needed server change goes back to the lead first. | Technical | High | Open |
+| C-002 | No server change for D6-05 | `internal/membership/seat_join.go` is unchanged. A needed server change goes back to the lead first. *(Released 2026-12-22 for one change by the lead's Q2 ruling, m-pu5z4v5gp5szap13auweg4pz3x: `joinLaunch`'s scope-mismatch refusal carries the reserved project and role, after the launch proof verifies.)* | Technical | High | Open |
 | C-003 | No backward compatibility for the file name | No fallback to the old request-file name. A rollout note covers in-progress enrolments. | Technical | Medium | Open |
 | C-004 | Build waits for #314 | Implementation starts after agent-bus#314 (#273) merges. File ownership is agreed with the #304 mission before WPs are cut. | Business | High | Open |
 
