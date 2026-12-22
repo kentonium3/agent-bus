@@ -2,16 +2,21 @@ package manager
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/storage"
 )
 
 // Away holds a commitment's clock (FR-015). Source names the absence source
-// holding it; this slice writes only "operator".
+// holding it: "operator" for commitment.pause, "away" for the owner's absence.
 type Away struct{ Source, Reason string }
+
+// The bus's own pause while the owner's session is away (D109); fixed reason.
+const awaySource, awayReason = "away", "Owner session is away."
 
 type lifecycleRequest struct {
 	Commitment  string `json:"commitment"`
@@ -166,7 +171,9 @@ func (s *Service) replayWithdraw(c *op.Call, saved contract.Result) (contract.Re
 }
 
 // awayOp is commitment.pause (resume false) or commitment.resume, operator only;
-// both write the pause through SetAway alone.
+// both write the pause through SetAway alone. The operator takes precedence
+// over the away hook: a pause over an away pause takes the operator's source
+// and reason, and a resume clears a pause of either source (D109).
 func (s *Service) awayOp(resume bool) func(*op.Call) (contract.Result, error) {
 	return func(c *op.Call) (contract.Result, error) {
 		var request lifecycleRequest
@@ -178,7 +185,7 @@ func (s *Service) awayOp(resume bool) func(*op.Call) (contract.Result, error) {
 		if err == nil && r.State != "active" {
 			err = contract.Refuse(contract.CodeStateConflict)
 		}
-		if err != nil || (r.Pause == nil) == resume {
+		if err != nil || resume && r.Pause == nil || !resume && r.Pause != nil && r.Pause.Source == operatorActor {
 			return s.viewResult(c, contract.CodeUnchanged, r, err)
 		}
 		var away *Away
@@ -212,4 +219,52 @@ func (s *Service) SetAway(tx *storage.Tx, project, id string, away *Away, at tim
 		r.Ladder = commitmentLadder{Stage: "none", Episode: r.Ladder.Episode, ClockStart: contract.FormatTime(at)}
 	}
 	return bucket.PutRecord(commitmentsFamily, []any{project, id}, r)
+}
+
+// SessionAway pauses, from away_since, each unpaused active commitment the
+// session owns: by its seat, or by its role when no other session holds the
+// role live (FR-008). A commitment whose clock restarted at or after the lapse
+// (an operator resume before a late sweep) is already past it and stays
+// unpaused. With SessionBack it implements membership.AwayHook.
+func (s *Service) SessionAway(tx *storage.Tx, view core.SessionView, _ uint64, at time.Time) error {
+	return s.awayPauses(tx, view, at, storage.Change{By: "rule", Name: core.RuleSessionLease}, &Away{Source: awaySource, Reason: awayReason})
+}
+
+// SessionBack clears, at every exit from away, the away pauses of the
+// commitments the session owns. An operator pause is never touched, and only
+// a cleared pause restarts a ladder. The clear keeps its cause: away_hold when
+// the session is gone (the hold's end or a confirmed stop), otherwise the
+// transaction's change, with any actor that is not a session recorded as
+// "operator", never a credential id.
+func (s *Service) SessionBack(tx *storage.Tx, view core.SessionView, at time.Time) error {
+	change := tx.CurrentChange()
+	if actor := operatorActor; view.State == "gone" {
+		change = storage.Change{By: "rule", Name: core.RuleAwayHold}
+	} else if change.Actor != nil && !strings.HasPrefix(*change.Actor, "s-") {
+		change.Actor = &actor
+	}
+	return s.awayPauses(tx, view, at, change, nil)
+}
+
+func (s *Service) awayPauses(tx *storage.Tx, view core.SessionView, at time.Time, change storage.Change, away *Away) error {
+	owned, err := activeCommitments(s.owned.In(tx), view.Project, func(r commitmentRecord) bool {
+		owns := view.Seat != nil && r.Owner.Seat == *view.Seat || r.Owner.Role != "" && r.Owner.Role == view.Role
+		if away == nil {
+			return owns && r.Pause != nil && r.Pause.Source == awaySource
+		}
+		return owns && r.Pause == nil && r.Ladder.ClockStart < contract.FormatTime(at)
+	})
+	previous := tx.CurrentChange()
+	defer tx.Change(previous)
+	tx.Change(change)
+	for _, r := range owned {
+		covered := false
+		if err == nil && away != nil && r.Owner.Role != "" {
+			_, covered, _, err = s.deps.Members.OwnerSession(tx, view.Project, r.Owner.Role, "", at)
+		}
+		if err == nil && !covered {
+			err = s.SetAway(tx, view.Project, r.ID, away, at)
+		}
+	}
+	return err
 }

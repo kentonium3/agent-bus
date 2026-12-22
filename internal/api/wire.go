@@ -234,6 +234,7 @@ var (
 	_ membership.Holds            = (*messaging.Service)(nil)
 	_ membership.AssigneeHolds    = (*messaging.Service)(nil)
 	_ membership.LeadHook         = (*manager.Service)(nil)
+	_ membership.AwayHook         = (*manager.Service)(nil)
 	_ membership.Notifications    = (*status.Service)(nil)
 	_ identity.Agents             = (*membership.Service)(nil)
 	_ governance.Intents          = (*membership.Service)(nil)
