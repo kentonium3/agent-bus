@@ -790,6 +790,10 @@ func TestRecoveredJoinKeepsReceiptWhenCleanupFails(t *testing.T) {
 				if len(hashes) < 5 || !hexDigest.Pattern.MatchString(hashes[4]) || hashes[4] == hashes[0] {
 					t.Errorf("the next join did not send a new hash (%d requests)", len(hashes))
 				}
+				// A skipped entry stays while its unmarked record can still need it.
+				if st, err := f.local.loadBearers(); step == "marking the record" && (err != nil || st.pending(ref) == nil) {
+					t.Errorf("the next join removed the entry of a record that still exists: %v", err)
+				}
 			})
 		}
 	}
