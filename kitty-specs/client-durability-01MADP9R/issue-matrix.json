@@ -13,15 +13,15 @@
       "wp": null
     },
     "#273": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "Cited in C-006 as out of scope. No work owed; the issue stays open.",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
+      "title": "Keep the acknowledgement record until its session is saved",
+      "verdict": "not-applicable",
       "wp": null
     },
     "#279": {
