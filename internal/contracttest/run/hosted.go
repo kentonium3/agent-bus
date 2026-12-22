@@ -505,7 +505,7 @@ func (x *executor) runHostedTest(ctx context.Context, pkg, test, subtest string,
 		return fmt.Errorf("hosted test driver %s/%s invocation failed", test, subtest)
 	}
 	const module = "github.com/kentonium3/agent-bus/"
-	name := test + "/" + subtest
+	name := strings.TrimSuffix(test+"/"+subtest, "/")
 	for _, control := range append([]string{""}, controls...) {
 		selected := strings.TrimSuffix(name+"/"+control, "/")
 		if err := checkHostedTest(output, module+pkg, selected); err != nil {

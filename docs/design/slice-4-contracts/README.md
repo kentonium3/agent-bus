@@ -51,3 +51,40 @@ The live test requires a separate operator run.
   Before starting T3 for hosted seats, check that `command -v agent-bus` in the agent's login shell (the environment T3 will run with) names the intended install, as in r8 and r9.
   Known limit 7. The Claude pre-allow trusts the seat's PATH: a bare agent-bus runs whatever T3's environment finds first; start T3 with the intended agent-bus first on PATH. The operator's own Claude instructions or memory can also steer the seat to another agent-bus path; that command prompts (2026-12-11, item 5 B). Follow-up: kentonium3/agent-bus#164 (absolute-path pre-allow).
 - A4 still needs a live observation that work released in T3 runs cleanly in a thread the bus stopped. FR-008's offline held-queue test is indexed in [the test index](contract-tests.md).
+
+## Seat entry checkpoint
+
+D110 freezes the entry contracts before the product work. The test indexes
+name the owning work package. Parked slice-4 cases carry `ci: false`. The
+delegated codes retain literal CI assertions. Five vectors stay active and are expected red until their owners land:
+
+- WP04 owns `entry-live-adoption`.
+- WP06 owns `cl-launch-seat-workspace`, `entry-repo-unknown`,
+  `entry-foreign-directory` and `entry-seated-mismatch`.
+
+The other 26 D110 vectors are held back. A missing case never counts as a pass.
+
+The native fixture action follows the fixed-test driver used for hosted
+create. It selects the owning test by vector id, passes the candidate path
+in `AGENT_BUS_SEAT_CANDIDATE` and the case table in `AGENT_BUS_SEAT_CASES`.
+Each named subtest observes CLI, HTTP, notifications, process evidence or a
+persisted file in a scratch fixture. The driver requires a run and pass for
+the test, each named case and its package. The slice-1 launch-print vector
+reuses the public seated fixture before running the real CLI.
+
+| Package | Allocated non-test Go lines | With allowance |
+|---|---:|---:|
+| WP01 contracts | 180 | 216 |
+| WP02 store | 120 | 144 |
+| WP03 repo policy | 150 | 180 |
+| WP04 attended start | 620 | 744 |
+| WP05 membership and grant | 380 | 456 |
+| WP06 provisioning | 640 | 768 |
+| WP07 consent | 140 | 168 |
+| WP08 autostart | 420 | 504 |
+| WP09 alerts and status | 170 | 204 |
+| WP10 questions, list and wake | 400 | 480 |
+| WP11 restart | 120 | 144 |
+| WP12 provider boundary and help | 120 | 144 |
+
+Shared lines count once. WP12 reconciles measured buildgate caps.

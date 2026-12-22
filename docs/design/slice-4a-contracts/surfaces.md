@@ -237,3 +237,20 @@ original session. Neither path requests fresh channel confirmation;
 confirmation follows only the process-start rule (slice 1 D102). Apart from
 the `expiry` object a continuity join with a non-null session carries
 (slice 1 D103), the existing join and acknowledge result shapes remain frozen.
+
+## Seat notifications (D110)
+
+Append each repo, instructions path and optional charter after the quoted
+instructions. The quote and acknowledgement digest do not include the pointers.
+
+Before enrolment, relay the numbered choices from the pending join's
+`choice_required` data. After enrolment, read the bound seat's questions.
+Keep the source id, numbers, authority and rendered commands. For an operator
+choice, say “the operator runs this with `!`”. The target operation enforces
+authority. No MCP tool answers a seat question.
+
+Use the provider recorded on the join. For a launch-bound join this is the
+seat provider. Otherwise use the provider supplied at enrolment. Codex gets
+`hand_polling`, with enrolment complete. Claude Code before its first prompt
+gets `awaiting_prompt` with no command. Missing or stale readiness cannot
+change the provider boundary. Only the real attach prompt carries a command.
