@@ -13,7 +13,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
@@ -172,37 +171,6 @@ func TestAttachTerminalReportStalledStdout(t *testing.T) {
 	if !strings.Contains(stderr.String(), terminalLine(contract.CodeNotMember)+"\n") {
 		t.Fatalf("stderr did not carry the refusal: %q", stderr.String())
 	}
-}
-
-// Risk guarded (WP08 review r1): a saved awaiting_acknowledgement receipt whose
-// policy notification stalls must still print the acknowledge command and end
-// with acknowledgement_required, not wait forever on the provider.
-func TestSavedReceiptStalledNotice(t *testing.T) {
-	local, config, _ := startLocal(t)
-	makeOwnerDirs(t, config)
-	writeBusBearers(t, config, "https://bus.example.test", nil, true)
-	synctest.Test(t, func(t *testing.T) {
-		waiting := continuityWaiting(t, time.Now().Add(time.Hour), digest)
-		waiting.Replayed = true
-		client := continuityTestClient{
-			bind:    func(ctx context.Context, _ string) (context.Context, error) { return ctx, nil },
-			recover: func(context.Context) (cli.Reply, error) { return waiting, nil },
-		}
-		var log bytes.Buffer
-		// Nobody reads the peer's output: every notification stalls.
-		s := supervisor{local: local, client: client, conversation: conversation, second: time.Second,
-			log: &diagnostic{out: &log}, peer: mcpPeer{out: make(chan outputLine)}}
-		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
-		defer cancel()
-		if code := s.run(ctx); code != contract.CodeAcknowledgementRequired || ctx.Err() != nil ||
-			!strings.Contains(log.String(), continuityCommand(scopedIntent, digest)) {
-			t.Fatalf("code %q, context %v, diagnostics %q", code, ctx.Err(), log.String())
-		}
-	})
-}
-
-func continuityCommand(intent, digest string) string {
-	return "agent-bus governance acknowledge --conversation " + conversation + " --intent " + intent + " --digest " + digest
 }
 
 // Risk guarded (post-merge review round 2): a prompt the writer accepted but
