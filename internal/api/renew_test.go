@@ -40,7 +40,7 @@ func TestReadRenewalPreservesSessionLastChange(t *testing.T) {
 			"id": id, "agent": agent, "conversation_ref": "example-conversation",
 			"project": "example-project", "role": "lead", "state": "idle", "presence": "idle",
 			"restriction": "none", "lease_deadline": contract.FormatTime(deadline),
-			"retire_deadline": nil, "incarnation": 1, "seat": nil,
+			"away_since": nil, "away_episode": 0, "retirement": nil, "returned_at": nil, "retire_deadline": nil, "incarnation": 1, "seat": nil,
 		})
 		if err != nil {
 			return err
@@ -207,7 +207,7 @@ func seedGateSession(t *testing.T, tx *storage.Tx, owner *storage.Owned, at time
 	if err := owner.In(tx).PutRecord("sessions", []any{id}, map[string]any{
 		"id": id, "agent": agent, "conversation_ref": conversation, "project": "example-project",
 		"role": "lead", "state": state, "presence": "idle", "restriction": "none", "incarnation": 1,
-		"lease_deadline": contract.FormatTime(at), "retire_deadline": retirement, "seat": nil,
+		"lease_deadline": contract.FormatTime(at), "away_since": nil, "away_episode": 0, "retirement": nil, "returned_at": nil, "retire_deadline": retirement, "seat": nil,
 	}); err != nil {
 		t.Fatal(err)
 	}

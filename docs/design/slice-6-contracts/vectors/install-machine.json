@@ -275,7 +275,7 @@
               "into": "old",
               "binary": "primary",
               "version": "1.0.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -320,13 +320,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -340,7 +340,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -753,7 +753,7 @@
               "into": "new",
               "binary": "primary",
               "version": "1.1.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -798,7 +798,7 @@
                   "release": {
                     "id": "1.1.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
@@ -807,7 +807,7 @@
                     "release_id": "1.0.0-000000000000",
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "stop",
@@ -823,7 +823,7 @@
                       "manager": "systemd",
                       "state": "running",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -835,7 +835,7 @@
                       "manager": "systemd",
                       "state": "running",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -847,7 +847,7 @@
                       "manager": "none",
                       "state": "stopped",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -859,7 +859,7 @@
                       "manager": "systemd",
                       "state": "stopped",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -873,7 +873,7 @@
                     "release": {
                       "id": "1.1.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -1225,7 +1225,7 @@
               "into": "old",
               "binary": "primary",
               "version": "1.0.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -1266,13 +1266,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -1286,7 +1286,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -1437,7 +1437,7 @@
               "into": "new",
               "binary": "primary",
               "version": "1.1.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -1478,7 +1478,7 @@
                   "release": {
                     "id": "1.1.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
@@ -1487,7 +1487,7 @@
                     "release_id": "1.0.0-000000000000",
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "stop",
@@ -1520,7 +1520,7 @@
                     "release": {
                       "id": "1.1.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -1830,7 +1830,7 @@
                       "manager": "none",
                       "state": "stopped",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -1993,7 +1993,7 @@
               "root": "/example/path",
               "into": "after.switch",
               "expect": {
-                "format": 4
+                "format": 6
               }
             }
           },
@@ -2092,7 +2092,7 @@
               "into": "old",
               "binary": "primary",
               "version": "1.0.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -2133,13 +2133,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -2153,7 +2153,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -2304,7 +2304,7 @@
               "into": "new",
               "binary": "primary",
               "version": "1.1.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -2345,7 +2345,7 @@
                   "release": {
                     "id": "1.1.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
@@ -2354,7 +2354,7 @@
                     "release_id": "1.0.0-000000000000",
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "stop",
@@ -2370,7 +2370,7 @@
                       "manager": "none",
                       "state": "stopped",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -2384,7 +2384,7 @@
                     "release": {
                       "id": "1.1.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -2638,7 +2638,7 @@
                   "release": {
                     "id": "1.1.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
@@ -2647,7 +2647,7 @@
                     "release_id": "1.0.0-000000000000",
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "stop",
@@ -2663,7 +2663,7 @@
                       "manager": "none",
                       "state": "stopped",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -2677,7 +2677,7 @@
                     "release": {
                       "id": "1.1.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -2800,7 +2800,7 @@
               "into": "old",
               "binary": "primary",
               "version": "1.0.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -2841,13 +2841,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -2861,7 +2861,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -3012,7 +3012,7 @@
               "into": "new",
               "binary": "primary",
               "version": "1.1.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -3053,7 +3053,7 @@
                   "release": {
                     "id": "1.1.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
@@ -3062,7 +3062,7 @@
                     "release_id": "1.0.0-000000000000",
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "stop",
@@ -3078,7 +3078,7 @@
                       "manager": "none",
                       "state": "stopped",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -3092,7 +3092,7 @@
                     "release": {
                       "id": "1.1.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -3314,7 +3314,7 @@
                   "release": {
                     "id": "1.1.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
@@ -3323,7 +3323,7 @@
                     "release_id": "1.0.0-000000000000",
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "stop",
@@ -3339,7 +3339,7 @@
                       "manager": "none",
                       "state": "stopped",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -3351,7 +3351,7 @@
                       "manager": "none",
                       "state": "stopped",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -3365,7 +3365,7 @@
                     "release": {
                       "id": "1.1.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -3515,7 +3515,7 @@
               "into": "old",
               "binary": "primary",
               "version": "1.0.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -3560,13 +3560,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -3580,7 +3580,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -3770,7 +3770,7 @@
               "into": "new",
               "binary": "stall",
               "version": "1.1.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -3815,7 +3815,7 @@
                   "release": {
                     "id": "1.1.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
@@ -3824,7 +3824,7 @@
                     "release_id": "1.0.0-000000000000",
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "stop",
@@ -3840,7 +3840,7 @@
                       "manager": "systemd",
                       "state": "running",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -3854,7 +3854,7 @@
                     "release": {
                       "id": "1.1.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -3975,7 +3975,7 @@
                 "current": {
                   "release_id": "1.0.0-000000000000",
                   "version": "1.0.0",
-                  "store_format": 4,
+                  "store_format": 6,
                   "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                   "root": null,
                   "migration": null
@@ -4260,7 +4260,7 @@
               "into": "old",
               "binary": "primary",
               "version": "1.0.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -4305,13 +4305,13 @@
                   "release": {
                     "id": "1.0.0-000000000000",
                     "version": "1.0.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
                   },
                   "from": null,
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "switch",
@@ -4325,7 +4325,7 @@
                     "release": {
                       "id": "1.0.0-000000000000",
                       "version": "1.0.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"
@@ -4579,7 +4579,7 @@
               "into": "new",
               "binary": "wrapper",
               "version": "1.1.0",
-              "store_format": 4
+              "store_format": 6
             }
           }
         },
@@ -4639,7 +4639,7 @@
                   "release": {
                     "id": "1.1.0-000000000000",
                     "version": "1.1.0",
-                    "store_format": 4,
+                    "store_format": 6,
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                     "source": "/example/path"
@@ -4648,7 +4648,7 @@
                     "release_id": "1.0.0-000000000000",
                     "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
                   },
-                  "target_format": 4,
+                  "target_format": 6,
                   "steps": [
                     "stage",
                     "stop",
@@ -4664,7 +4664,7 @@
                       "manager": "systemd",
                       "state": "running",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -4676,7 +4676,7 @@
                       "manager": "systemd",
                       "state": "running",
                       "store": {
-                        "format": 4,
+                        "format": 6,
                         "hat": "example-hat",
                         "bus_origin": "https://bus.example.test:8443"
                       },
@@ -4690,7 +4690,7 @@
                     "release": {
                       "id": "1.1.0-000000000000",
                       "version": "1.1.0",
-                      "store_format": 4,
+                      "store_format": 6,
                       "manifest_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "artefact_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
                       "source": "/example/path"

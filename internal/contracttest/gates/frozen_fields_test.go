@@ -310,7 +310,9 @@ func checkFrozenSliceFive(root string) []string {
 		}
 		label := "frozen vector " + id
 		if current := after[id]; current != nil {
-			compareFrozenSliceFiveVector(id, old, current, &failures)
+			if !checkSupersededD109(id, current, &failures) {
+				compareFrozenSliceFiveVector(id, old, current, &failures)
+			}
 		} else {
 			failures = append(failures, label+": missing")
 		}
@@ -1162,6 +1164,7 @@ func compareFrozenPackages(before, after string, afterIsSnapshot bool) []string 
 			}
 		case current == nil:
 			failures = append(failures, label+": missing")
+		case !afterIsSnapshot && checkSupersededD109(id, current, &failures):
 		default:
 			workspace := slices.Contains(frozenWorkspaceIDs, id) || slices.Contains(frozenFirstUseWorkspaceIDs, id)
 			compareFrozenDocument(label, old, current, slices.Contains(frozenReadinessIDs, id),
@@ -1206,6 +1209,7 @@ func compareFrozenDocument(label string, old, current map[string]any, readiness,
 		applyFrozenLeaseExpiryChanges(id, old)
 		applyFrozenLaunchProofChanges(id, old)
 		applyFrozenSeatLifecycle(id, old)
+		applyFrozenAwayResume(id, old)
 	}
 	applyFrozenApprovalChanges(label, old)
 	oldSteps := frozenArray(old["steps"])
@@ -1754,5 +1758,48 @@ func applyFrozenSeatLifecycle(id string, vector map[string]any) {
 	}
 	if cites := frozenArray(vector["cites"]); !slices.Contains(cites, any("D99")) {
 		vector["cites"] = append(cites, "D99")
+	}
+}
+
+// D109 rewords the not_member next step. Every other frozen field stays compared.
+func applyFrozenAwayResume(id string, vector map[string]any) {
+	const oldText = "Ask the project lead to add this session, then send again."
+	const newText = "Run next_step.command when one is given; otherwise stop and report it to the project lead."
+	for _, index := range map[string][]int{
+		"cli-replay-not-ok": {11, 17}, "dep-leave": {3}, "dep-revoke": {6}, "hc-bearer-kind-left": {2},
+		"lx-retired": {6}, "msg-not-member": {2}, "msg-send-membership-switch": {11, 12}, "ret-protected": {26},
+		"ses-remove": {3}, "ses-status-other": {1},
+	}[id] {
+		replaceFrozenField(vector, index, "/expect/body/next_step/text", oldText, newText)
+	}
+	// Store format 5 adds four members to every stored session.
+	for _, index := range map[string][]int{"st-e": {7}, "st-c1": {10}}[id] {
+		for member, value := range map[string]any{"away_since": nil, "away_episode": json.Number("0"), "retirement": nil, "returned_at": nil} {
+			addFrozenField(vector, index, "/store/records/0/body/"+member, value)
+		}
+	}
+	applyFrozenAwayCounter(vector)
+}
+
+// D109 (K-12) adds the away count to every session counter object. The count
+// must be present, and stays compared like any other field.
+func applyFrozenAwayCounter(value any) {
+	switch node := value.(type) {
+	case map[string]any:
+		counter := len(node) == 5
+		for _, state := range []string{"idle", "working", "gone", "left", "retired"} {
+			_, present := node[state]
+			counter = counter && present
+		}
+		if counter {
+			node["away"] = json.Number("0")
+		}
+		for _, child := range node {
+			applyFrozenAwayCounter(child)
+		}
+	case []any:
+		for _, child := range node {
+			applyFrozenAwayCounter(child)
+		}
 	}
 }

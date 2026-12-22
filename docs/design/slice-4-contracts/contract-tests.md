@@ -52,7 +52,8 @@ controller request logs.
 | `sr-stale-wake` | Readiness that cannot be read fresh is could_not_check | `could_not_check` | rule-9, SM-seat |
 | `sr-hold-epoch` | Every fresh pause or release advances the epoch; a late report of an older epoch is refused (V-h) | `ok`, `operator_stopped`, `state_conflict` | V-h, rule-6, hold-epoch, SM-seat |
 | `sr-case-g` | Pause between the roster read and the assignment (case G) | `ok`, `state_conflict` | G, SEM-5, O1 |
-| `sr-release-uncertain` | Releasing a hold while the seat is uncertain clears the hold only | `ok` | rule-6, SM-seat, release-while-uncertain |
+| `sr-release-uncertain` | A seat stays bound and paused while its session is away and becomes uncertain at the hold's end; releasing the hold then clears the hold only. Expected red until WP04. | `ok` | rule-6, SM-seat, release-while-uncertain, D109 |
+| `roster-away-seated` | A seated away worker is misclassified: beside a live same-role peer, an overdue, unswept seated worker is refused as a direct assignee, excluded for the lead with `lease_expired` first and its away detail while the peer stays eligible, and shown to the operator CLI as the only away projection. Expected red until WP05. | `ok`, `state_conflict` | D109, D40, SM-session, SM-seat |
 | `sr-launch-taken` | A second conversation presenting the same launch id | `ok`, `state_conflict` | launch-binding |
 | `sr-remove-busy-seat` | A seat that is not vacant cannot be removed | `state_conflict` | SM-seat |
 | `sr-claim-paused` | No handover is claimed for a paused seat | `ok`, `operator_stopped` | H1, SM-seat |
@@ -155,7 +156,7 @@ File `vectors/seat-pipeline.json`.
 | `seat-cli-interrupt-control` | The shared CLI cancellation path emits interrupted before any request |
 | `seat-http-retry-key-conflict` | The same key with a different intent is refused |
 | `seat-status-not-member` | Seat status refuses a session without current membership |
-| `seat-status-session-expired` | Seat status refuses an expired bearer |
+| `seat-status-session-expired` | Past the away hold, seat status refuses a gone session's bearer with the join command naming its conversation. Expected red until WP04 (hold) and WP09 (command). |
 | `seat-cli-probe-unknown` | Seat status preserves could_not_check as an uncertain result |
 
 ## Fixtures
@@ -621,3 +622,32 @@ records whether the redeemed new-mode seat bound after one controller restart.
 - X1 corrected P2/T008's “identical reply” wording, which had caused a still-pending same-key retry to replay `ok`. A pending retry now returns `busy` with the same owned reservation. Settled receipts still replay.
 - WP03 excluded `TestScope` instead of fixing it. The driver's verification caught the incident and the brief now prohibits excluding a failing test.
 - Z5 records transport +34 and T3 double +19 against the planned +10 ceiling. WP06 resolves Z7 by running the re-pair vector against the `--bin` candidate.
+
+## Seat entry point (D110)
+
+| Vector | What the test asserts | Behaviour owner |
+|---|---|---|
+| `entry-format-six` | Migrate a seated store and verify rollback. | WP02 |
+| `entry-configure` | Keep authority and conversation ownership on the seat. | WP05 |
+| `entry-role-grant` | Bind an ordinary approval to the admitted join. | WP05 |
+| `entry-attended` | Run the provider in the invoking terminal. | WP04 |
+| `entry-process` | Use provider identity for evidence. | WP04 |
+| `entry-mode` | Decide start mode from conversation history. | WP04 |
+| `entry-pins` | Fence stop and resume against a newer launch. | WP04 |
+| `entry-provision` | Publish a verified local Git checkout and recover it. | WP06 |
+| `entry-profile` | Render the launch line for the recorded profile. | WP06 |
+| `entry-policy-repos` | Publish pointers without changing acknowledgements. | WP03 |
+| `entry-questions` | Return stable questions and exact commands. | WP10 |
+| `entry-credential` | Recover the operator command with an own-seat read. | WP10 |
+| `entry-list` | List phases, counts and reachable processes. | WP10 |
+| `entry-unready` | Alert once for the launch and cause. | WP09 |
+| `entry-consent` | Send keys only to the visible detached prompt. | WP07 |
+| `entry-restart` | Restart through the existing conversation join. | WP11 |
+| `entry-repo-unknown` | Refuse an unpublished repo before recording a seat. | WP06 |
+| `entry-foreign-directory` | Refuse an existing unmarked checkout. | WP06 |
+| `entry-live-adoption` | Refuse a live adopted identity. | WP04 |
+| `entry-attended-preflight` | Reject JSON and noninteractive starts before reservation. | WP04 |
+| `entry-question-access` | Only the operator and bound session can read the seat. | WP10 |
+| `entry-question-busy` | Questions respect the same authenticated lockout as status. | WP10 |
+| `entry-seated-mismatch` | Refuse the wrong existing path on a bound seat. | WP06 |
+| `entry-terminal-required` | Return the exact remedy when stdin or stdout is not a terminal. | WP04 |

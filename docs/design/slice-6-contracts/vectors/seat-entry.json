@@ -1,0 +1,231 @@
+{
+  "schema_version": 1,
+  "suite": "seat-entry",
+  "title": "Seat entry point",
+  "surface": "cli",
+  "setup": "",
+  "vectors": [
+    {
+      "id": "entry-autostart-unit",
+      "title": "Render a one-shot unit for the client profile",
+      "cites": [
+        "D110",
+        "C-14"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "systemd": {
+                  "given": "Linux with user lingering",
+                  "when": "Enable autostart",
+                  "expect": "Type=oneshot, RemainAfterExit=yes and KillMode=process. Name contains autostart. Exec runs autostart run with both XDG homes and no --root."
+                },
+                "launchd": {
+                  "given": "macOS user service manager",
+                  "when": "Enable autostart",
+                  "expect": "RunAtLoad and AbandonProcessGroup are true. Program arguments and environment select the same profile."
+                },
+                "linger": {
+                  "given": "Linux without lingering",
+                  "when": "Enable autostart",
+                  "expect": "Report the missing lingering prerequisite and its remedy."
+                },
+                "windows": {
+                  "given": "Windows service manager",
+                  "when": "Enable and disable autostart",
+                  "expect": "unsupported with #254. No unit is created or removed."
+                },
+                "controller": {
+                  "given": "Existing controller unit and record",
+                  "when": "Enable then disable autostart",
+                  "expect": "Controller name, argv, environment, record and ownership comparison are unchanged."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP08 owns the candidate check. Expected red until WP08."
+    },
+    {
+      "id": "entry-autostart-run",
+      "title": "Reconcile every state from observable evidence",
+      "cites": [
+        "D110",
+        "C-14"
+      ],
+      "ci": false,
+      "setup": "",
+      "steps": [
+        {
+          "harness": {
+            "action": "seat_entry_check",
+            "args": {
+              "cases": {
+                "held": {
+                  "given": "Held starting seat with completed absent journal",
+                  "when": "Run",
+                  "expect": "leave. No stop or start. Hold also wins for uncertain seats."
+                },
+                "new": {
+                  "given": "Vacant never-joined conversation",
+                  "when": "Run",
+                  "expect": "new, using the recorded conversation."
+                },
+                "resume": {
+                  "given": "Vacant seat, session away, gone or rule-retired within seven days",
+                  "when": "Run",
+                  "expect": "resume the same session."
+                },
+                "expired": {
+                  "given": "Vacant seat past seven days",
+                  "when": "Run",
+                  "expect": "Fresh conversation, new launch, no question. Reason says the old identity could not resume."
+                },
+                "alive": {
+                  "given": "Live process for a starting, ready or uncertain seat",
+                  "when": "Run twice",
+                  "expect": "leave both times, one process."
+                },
+                "reboot-new": {
+                  "given": "Earlier boot, completed dispatch, current lease, conversation never joined",
+                  "when": "Run",
+                  "expect": "Pinned stop with absent evidence, reread, then new using the recorded conversation."
+                },
+                "reboot-resume": {
+                  "given": "Earlier boot, completed dispatch, current lease and eligible joined session",
+                  "when": "Run",
+                  "expect": "Pinned stop, reread, then resume the same identity."
+                },
+                "same-boot": {
+                  "given": "Same boot, completed journal and absent process",
+                  "when": "Run",
+                  "expect": "Pinned stop, reread, apply the vacant-seat rule."
+                },
+                "unknown": {
+                  "given": "Missing journal, corrupt journal, denied probe or outstanding dispatch after launcher crash",
+                  "when": "Run",
+                  "expect": "leave. No release or duplicate process. The pending question gives the inspection command."
+                },
+                "removed": {
+                  "given": "Session retired by removal or revocation",
+                  "when": "Run",
+                  "expect": "leave. A session_lost question asks the operator."
+                },
+                "endpoint": {
+                  "given": "Bus unavailable for two five-second intervals",
+                  "when": "Run, then expose the endpoint",
+                  "expect": "Wait and dispatch once when reachable. Return before readiness. Stop waiting after five minutes if still unavailable."
+                }
+              }
+            }
+          }
+        }
+      ],
+      "note": "Run each named case through the public surface in an isolated fixture. WP08 owns the candidate check. Expected red until WP08."
+    },
+    {
+      "id": "entry-autostart-refusals",
+      "title": "Refuse absent authority and an unreachable endpoint",
+      "setup": "project",
+      "ci": false,
+      "cites": [
+        "C-14",
+        "D110"
+      ],
+      "steps": [
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "include": [],
+              "conversation": null
+            }
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "autostart",
+              "run",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 2,
+            "schema": "urn:agent-bus:contract:cli.autostart.run.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "autostart.run",
+              "status": "refused",
+              "code": "credential_missing",
+              "message": "No credential is provisioned for this bus.",
+              "data": {
+                "profile": null
+              },
+              "next_step": {
+                "text": "Ask the operator to provision a credential, then run setup.",
+                "command": "agent-bus autostart run"
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "write_cli_state",
+            "args": {
+              "actor": "operator",
+              "conversation": null
+            }
+          }
+        },
+        {
+          "harness": {
+            "action": "server_stop",
+            "args": {}
+          }
+        },
+        {
+          "cli": {
+            "actor": "operator",
+            "argv": [
+              "agent-bus",
+              "autostart",
+              "run",
+              "--json"
+            ]
+          },
+          "expect": {
+            "exit": 3,
+            "schema": "urn:agent-bus:contract:cli.autostart.run.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "autostart.run",
+              "status": "uncertain",
+              "code": "bus_unreachable",
+              "message": "The bus could not be reached; nothing was checked.",
+              "data": null,
+              "next_step": {
+                "text": "Check the bus is running at the configured origin, then retry.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            }
+          }
+        }
+      ],
+      "note": "Expected red until WP08."
+    }
+  ]
+}

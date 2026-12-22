@@ -22,6 +22,7 @@ import (
 // Use only built-ins so the pre-extension baseline stays valid as parts register actions.
 func TestFrozenPendingSnapshot(t *testing.T) {
 	want := map[string]string{
+		"cl-launch-seat-workspace":           "harness:seated_workspace",
 		"cl-launch-new":                      "harness:fake_provider",
 		"cl-launch-resume":                   "harness:fake_provider",
 		"cl-launch-unsafe":                   "harness:fake_provider",
@@ -127,7 +128,16 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		"st-migrate-scoped-approval":                  "harness:configure_historical_store",
 		"commitment-create":                           "harness:store_record_members", // Commitments WP02: no bearer id in the operator's record.
 		"commitment-end":                              "harness:store_record_members", // Commitments WP03: no bearer id in the operator's withdraw.
+		"commitment-away":                             "store",                        // D109: no stored commitment_abandoned alert after the 72-hour tie.
+		"work-assignee-gone":                          "store",                        // D109: one stored alert per rule and target; publication order is unspecified.
+		"work-away-no-alarm":                          "store",                        // D109: one stored alert per rule and target; publication order is unspecified.
 		"lead-absent":                                 "harness:store_record_members", // Commitments WP06: the absence record keeps its rule attribution.
+		// seat-lifecycle-resume WP02 (D109): away, resume and the 4 to 5 migration.
+		"st-migrate-format-5":                 "harness:store_record_digest",
+		"st-migrate-format-5-rollback":        "harness:store_record_digest",
+		"st-format-4-binary-refuses-format-5": "harness:store_record_members",
+		"work-force-cancel-away":              "harness:store_record_members",
+		"join-resume-retired-past-window":     "harness:relay_reset_count",
 	}
 	dir := filepath.Join("..", "..", "..", "docs", "design", "slice-1-contracts")
 	pkg, findings := load.Load(dir)
@@ -165,14 +175,15 @@ func TestFrozenPendingSnapshot(t *testing.T) {
 		}
 	}
 	wantHistogram := map[string]int{
-		"harness:relay": 23, "harness:relay_reset_count": 7, "harness:fake_provider": 17,
-		"store": 36, "harness:provider_handover": 2, "harness:proxy_start": 1,
+		"harness:seated_workspace": 1,
+		"harness:relay":            23, "harness:relay_reset_count": 8, "harness:fake_provider": 17,
+		"store": 39, "harness:provider_handover": 2, "harness:proxy_start": 1,
 		"harness:rule_sweep_hold": 2, "harness:fault_injector": 1,
 		"harness:configure_historical_store": 4, "harness:file_inspect": 1,
 		"harness:migration_snapshot_inspect": 1, "harness:store_record_replace_member": 7,
-		"harness:store_record_members": 3,
+		"harness:store_record_members": 5, "harness:store_record_digest": 2,
 	}
-	if len(got) != 105 || !maps.Equal(histogram, wantHistogram) {
+	if len(got) != 114 || !maps.Equal(histogram, wantHistogram) {
 		t.Errorf("pending count %d, reason counts %v", len(got), histogram)
 	}
 }

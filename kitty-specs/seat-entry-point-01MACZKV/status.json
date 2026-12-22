@@ -1,0 +1,228 @@
+{
+  "event_count": 71,
+  "last_event_id": "01MAE8AMBB3BVTWZHHYCSV7PMR",
+  "materialized_at": "2026-12-22T06:51:52.555199+00:00",
+  "mission_number": "",
+  "mission_slug": "seat-entry-point-01MACZKV",
+  "mission_type": "software-dev",
+  "schema_version": 2,
+  "summary": {
+    "approved": 3,
+    "blocked": 0,
+    "canceled": 0,
+    "claimed": 0,
+    "done": 0,
+    "for_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
+    "planned": 8
+  },
+  "work_packages": {
+    "WP01": {
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "codex:gpt-6.2-astra:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MADDD33YYPJHQ7JF6ZRJZP7A",
+      "last_transition_at": "2026-12-21T23:01:21.662171+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Contracts C-1 to C-17 and D110 at ba16d1d9. Five vectors are active with 'Expected red until WPnn.' notes for the coverage gate; 26 are held back with ci: false. Two out-of-map edits approved by the lead.",
+        "Changes requested, round 1 (Fable 5.2): R1-1 slice-5 enums, R1-2 literal; notes R1-3 to R1-10",
+        "Round 2 at e6edd175: R1-1 to R1-10 folded, slice-5 enums per lead ruling",
+        "Approved with notes, round 2 (Claude Fable 5.2 reviewing Codex gpt-6.2-astra, 2026-12-21). Carried: WP05 defines 'bound' conversation_ref in one clause, and its clear-role test asserts that a role change with role_approval true still clears approval; WP08 adds one known-limitation line (a pinned-stop reread landing on past-window reports completed_dispatch_absent)."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP01-contracts/review-cycle-2.md",
+        "reference": "review-cycle://seat-entry-point-01MACZKV/WP01-contracts/review-cycle-2.md",
+        "reviewer": "claude:claude-fable-5-2:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 3211088,
+      "shell_pid_created_at": "1797893801.14",
+      "subtasks": {
+        "T001": "done",
+        "T002": "done",
+        "T003": "done",
+        "T004": "done",
+        "T005": "done",
+        "T006": "done"
+      }
+    },
+    "WP02": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "in_review",
+      "last_event_id": "01MAE8AMBB3BVTWZHHYCSV7PMR",
+      "last_transition_at": "2026-12-22T06:51:52.555199+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Ready for review: 19067ef9 (Fable 5.2 build; checks and gates at baseline, entry-format-six green)",
+        "Round 1 fixes: af21c579"
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP02-store-format-6/review-cycle-1.md",
+        "reference": "review-cycle://seat-entry-point-01MACZKV/WP02-store-format-6/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "changes_requested"
+      },
+      "role": "reviewer",
+      "shell_pid": 3352535,
+      "shell_pid_created_at": "1797922302.32",
+      "subtasks": {
+        "T007": "done",
+        "T008": "done",
+        "T009": "done",
+        "T010": "done"
+      }
+    },
+    "WP03": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAD4P8B8F8Q9AJQWDHE4K059",
+      "last_transition_at": "2026-12-21T20:29:04.744257+00:00"
+    },
+    "WP04": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 4,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MADMEY54X7TWJMXN0X0D22PN",
+      "last_transition_at": "2026-12-22T01:04:42.148324+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Built by Fable 5.2; client side of attended start; server-side vectors wait on WP05/WP11/B",
+        "Changes requested, round 1 (Codex gpt-6.2-astra): 8 blockers; R1-1 pending lead ruling on retirement cause",
+        "Round 2: R1-1 to R1-8 and N1-N4",
+        "Changes requested, round 2 (Codex): 5 narrow items; lead approved a third round (m-vjn8o9r7e0vxi2j2tu4kx8u1fp)",
+        "Round 3 (narrow): R2-1 to R2-5",
+        "R2-2 incomplete; lead ruled its completion (m-xbf9vm1b4bjgz5yeuv6hb3v0gf)",
+        "R2-2 completed",
+        "R2-2 still open on 8e6706c2 (busy for another starter); fix c0591d79 under the same ruling",
+        "R2-2: guard before every write (c0591d79)",
+        "Approved at c0591d79 (Codex gpt-6.2-astra reviewing Claude Fable 5.2, 2026-12-21): 2 rounds, a narrow third round (m-vjn8o9r7e0vxi2j2tu4kx8u1fp) and the completion of R2-2 (m-xbf9vm1b4bjgz5yeuv6hb3v0gf). Size +823 against 744 allowed (79 over), accepted (m-m40ymt8a1dhhs470xg5uq3gdhx) and noted in D110; trim left to WP12's lean audit. Removed vs expired: safe default (leave the seat) until WP05 serves the retirement cause (m-hwm3znt7ftwogezw8l6ibx7nni). Open: native Windows and M2 PowerShell evidence; macOS stop returns unknown (#276); held vectors entry-attended, entry-mode, entry-pins and entry-attended-preflight wait on WP05, WP11 and mission B."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP04-attended-start/review-cycle-5.md",
+        "reference": "review-cycle://seat-entry-point-01MACZKV/WP04-attended-start/review-cycle-5.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 1713717,
+      "shell_pid_created_at": "1797901375.74",
+      "subtasks": {
+        "T015": "done",
+        "T016": "done",
+        "T017": "done",
+        "T018": "done",
+        "T019": "done",
+        "T020": "done"
+      }
+    },
+    "WP05": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAD4PWX27X09YH3XS8KHX34P",
+      "last_transition_at": "2026-12-21T20:29:25.794853+00:00"
+    },
+    "WP06": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAD4Q73R0XA4CGQM94C4APNJ",
+      "last_transition_at": "2026-12-21T20:29:36.248894+00:00"
+    },
+    "WP07": {
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 2,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "approved",
+      "last_event_id": "01MADFJJTXCF0YBSQAS4GN4040",
+      "last_transition_at": "2026-12-21T23:39:18.749977+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "Built by Fable 5.2; consent helper and fake screen; entry-consent parked until WP08 per lead ruling",
+        "Changes requested, round 1 (Codex gpt-6.2-astra): R1-1 pane id, R1-2 two predicates, R1-3 whole-operation deadline",
+        "Round 2: R1-1 to R1-5 folded",
+        "Changes requested, round 2 (Codex): R2-1 stalled capture returns not_seen; lead ruled a narrow fix (m-wj1z78lfxgs3qryi2juiq58o70)",
+        "Narrow R2-1 fix per lead ruling",
+        "Approved (Codex gpt-6.2-astra reviewing Claude Fable 5.2, 2026-12-21; 2 rounds plus a narrow R2-1 pass by lead ruling m-wj1z78lfxgs3qryi2juiq58o70). Size: 170 non-test lines against 140 allocated and 168 allowed, 2 over; the overrun is the review-round safety fixes (+27 pane id/two predicates/one deadline, +4 stalled capture), recorded for the WP12 lean audit. FR-007 is built and not yet live-verified: M3 is run by the lead at acceptance. entry-consent stays parked until WP08, which wires the call."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/seat-entry-point-01MACZKV/tasks/WP07-tmux-consent/review-cycle-3.md",
+        "reference": "review-cycle://seat-entry-point-01MACZKV/WP07-tmux-consent/review-cycle-3.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "approved"
+      },
+      "role": "reviewer",
+      "shell_pid": 4117217,
+      "shell_pid_created_at": "1797896312.01",
+      "subtasks": {
+        "T032": "done",
+        "T033": "done",
+        "T034": "done",
+        "T035": "done"
+      }
+    },
+    "WP08": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAD4QVR74SDPS1GD80V3Z2C9",
+      "last_transition_at": "2026-12-21T20:29:57.383077+00:00"
+    },
+    "WP09": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAD4R64MYRQNFJACR36X77B2",
+      "last_transition_at": "2026-12-21T20:30:08.020157+00:00"
+    },
+    "WP10": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAD4RGH88VHWJK94YSW8Y20X",
+      "last_transition_at": "2026-12-21T20:30:18.664375+00:00"
+    },
+    "WP11": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAD4RTPMSBND3VFTF82WDXYE",
+      "last_transition_at": "2026-12-21T20:30:29.076557+00:00"
+    },
+    "WP12": {
+      "actor": "finalize-tasks",
+      "force_count": 0,
+      "lane": "planned",
+      "last_event_id": "01MAD4S4WS80W7RRHK6D8ZSF2R",
+      "last_transition_at": "2026-12-21T20:30:39.513134+00:00"
+    }
+  }
+}

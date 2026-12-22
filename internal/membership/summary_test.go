@@ -17,10 +17,12 @@ func TestSessionSummaryAndScope(t *testing.T) {
 	seedSession(t, s, store, 3, "idle", "worker", deadline)
 	seedSession(t, s, store, 2, "gone", "worker", deadline)
 	retired := seedSession(t, s, store, 1, "retired", "worker", deadline)
+	// Risk: an away session breaks every status read, or counts as ended and loses its receipts.
+	seedSession(t, s, store, 6, "away", "worker", deadline)
 
 	mustView(t, store, func(tx *storage.Tx) error {
 		summary, err := s.Summary(tx)
-		if err != nil || summary != (Summary{Idle: 1, Working: 1, Gone: 1, Left: 1, Retired: 1}) {
+		if err != nil || summary != (Summary{Idle: 1, Working: 1, Away: 1, Gone: 1, Left: 1, Retired: 1}) {
 			t.Fatalf("summary = %+v, %v", summary, err)
 		}
 		ended, err := s.EndedSessions(tx)
@@ -31,7 +33,7 @@ func TestSessionSummaryAndScope(t *testing.T) {
 		if err != nil || !found || project != exampleProject || role != "lead" || state != "working" {
 			t.Fatal("incorrect scope for existing session")
 		}
-		project, role, state, found, err = s.SessionScope(tx, exampleID('s', 6))
+		project, role, state, found, err = s.SessionScope(tx, exampleID('s', 7))
 		if err != nil || found || project != "" || role != "" || state != "" {
 			t.Fatal("missing session returned a scope or an error")
 		}
