@@ -1,19 +1,19 @@
 {
-  "event_count": 113,
-  "last_event_id": "01MAF3YKN8A1NC601XP7E3JE1F",
-  "materialized_at": "2026-12-22T14:54:38.673404+00:00",
+  "event_count": 126,
+  "last_event_id": "01MAF74M4FNEWT2DSKFDH8J2MQ",
+  "materialized_at": "2026-12-22T15:50:21.583975+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-resume-01MAD34E",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 9,
+    "approved": 10,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
+    "in_progress": 0,
     "in_review": 0,
     "planned": 0
   },
@@ -362,36 +362,38 @@
       }
     },
     "WP10": {
-      "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MAF3YKN8A1NC601XP7E3JE1F",
-      "last_transition_at": "2026-12-22T14:54:38.673404+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAF74M4FNEWT2DSKFDH8J2MQ",
+      "last_transition_at": "2026-12-22T15:50:21.583975+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T14:49:31Z – claude:claude-opus-5-5:implementer-ivan – shell_pid=713045 – Implemented cef5dbea (builder Claude Opus 5.5 during the Fable limit; lane merges 407e1711..630805b6 by Claude Fable 5.2, verified). T042 skill lines + no-rule assertion; T043 concepts/README; T044 quickstart rows 1-23, M-1 handoff, rollout notes, agent-bus#257 open. Out-of-map: manager/publish.go + test (away notes publish by away.since then session id, lead ruling m-z1s48k0yb0k63ukot9cqxvm62g), slice-1 join.json and contract-tests.md (join-resume-retired-past-window names the three retained notes), freeze.md D109 + freeze-rows.txt, surfaces.md episode_seq, cli/agent_instructions_test.go, membership/windows.go comment, buildgate manager cap 1938.",
         "Ready: cef5dbea",
-        "Round 1: Codex gpt-6.2-astra (high) REJECT (2 blockers, 5 should-fix); reviewer-renata on Claude Sonnet 5.5 APPROVE (3 should-fix). Builder was Claude Opus 5.5. Round 2 goes to Claude Fable 5.2."
+        "Round 1: Codex gpt-6.2-astra (high) REJECT (2 blockers, 5 should-fix); reviewer-renata on Claude Sonnet 5.5 APPROVE (3 should-fix). Builder was Claude Opus 5.5. Round 2 goes to Claude Fable 5.2.",
+        "- 2026-12-22T15:44:43Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1609829 – Round 2 (e9c5c932, builder Claude Fable 5.2; round 1 Claude Opus 5.5): ci.yml slice-4 passed (85); runnable M-1 handoff with isolated XDG dirs; one publish order for every waiting alert (publish.go waiting/publishWaiting, ladder.go, absence.go; lead rulings m-z1s48k0yb0k63ukot9cqxvm62g and m-oxnb97be7bnymzmg9wfr97hwbr); enrolment wording in concepts, README, diagram footer, rollout; broader skill no-rule test; diagram stop/leave/retire routes; rehearsal markers reworded; shared.md:65; quickstart row 9. Out-of-map: manager publish/ladder/absence + test, ci.yml, contract-tests.md, freeze.md D109 + freeze-rows.txt, agent_instructions_test.go, buildgate manager cap 1953.",
+        "Round 2 ready: e9c5c932",
+        "Approved at e9c5c932 (lead ruling m-hygi8cb6mebgid8kxi88954rfe). Round 1 (builder Claude Opus 5.5): Codex gpt-6.2-astra (high) REJECT; reviewer-renata on Claude Sonnet 5.5 APPROVE. Round 2 (builder Claude Fable 5.2): Codex gpt-6.2-astra (high) passed 9/10; the remaining blocker is the M-1 handoff hand-in doc (outside the repo), fixed separately and confirmed by Codex before the PR body."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP10-skill-docs-acceptance/review-cycle-1.md",
-        "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP10-skill-docs-acceptance/review-cycle-1.md",
+        "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP10-skill-docs-acceptance/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
-        "verdict": "changes_requested"
+        "verdict": "approved"
       },
-      "role": "implementer",
+      "role": "reviewer",
       "shell_pid": 1609829,
       "shell_pid_created_at": "1797951270.94",
       "subtasks": {
-        "T042": "planned",
-        "T043": "planned",
-        "T044": "planned"
+        "T042": "done",
+        "T043": "done",
+        "T044": "done"
       }
     }
   }
