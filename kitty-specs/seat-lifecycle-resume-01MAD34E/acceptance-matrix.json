@@ -80,13 +80,15 @@
     },
     {
       "criterion_id": "FR-008",
-      "description": "Verify FR-008 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "An active role- or seat-owned commitment without another live holder pauses for its owner's absence and clears its away pause on return or transition to gone.",
+      "proof_type": "code_review",
+      "evidence": "commitment-away passed in run1/vectorgate-slice1.txt:77. TestAwayHookPausesAndClearsOnlyItsOwnAwayPauses and TestLapseAlreadyCoveredByAResumeDoesNotPauseAgain belong to the passing manager package at run1/go-test-full.txt:35. Implementation: internal/messaging/related.go:99, internal/manager/progress.go:41 and internal/manager/lifecycle.go:249\u2013265.",
+      "pass_fail": "deferred",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:59:01.916533+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. If another member posts tagged progress after the owner's lease deadline but before the sweep, the progress advances ClockStart. The lapse handler then skips the commitment for that away episode even though no live holder or operator resume justifies leaving it unpaused.",
+      "deferral_reason": "Accepted known limitation (lead ruling); not fixed in this mission. If another member posts tagged progress after the owner's lease deadline but before the sweep, the progress advances ClockStart. The lapse handler then skips the commitment for that away episode even though no live holder or operator resume justifies leaving it unpaused.",
+      "deferral_follow_up": "https://github.com/kentonium3/agent-bus/issues/308"
     },
     {
       "criterion_id": "FR-009",
