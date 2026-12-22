@@ -1,7 +1,7 @@
 {
-  "event_count": 72,
-  "last_event_id": "01MAENTN6RMCM8YDWFF4BGRQZA",
-  "materialized_at": "2026-12-22T10:47:49.116104+00:00",
+  "event_count": 76,
+  "last_event_id": "01MAES0Y76B41CD5K65MCBGBM3",
+  "materialized_at": "2026-12-22T11:43:40.774400+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -14,8 +14,8 @@
     "done": 0,
     "for_review": 0,
     "in_progress": 2,
-    "in_review": 0,
-    "planned": 7
+    "in_review": 1,
+    "planned": 6
   },
   "work_packages": {
     "WP01": {
@@ -195,23 +195,32 @@
       "shell_pid_created_at": "1797936450.95"
     },
     "WP06": {
-      "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MAENTN6RMCM8YDWFF4BGRQZA",
-      "last_transition_at": "2026-12-22T10:47:49.116104+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAES0Y76B41CD5K65MCBGBM3",
+      "last_transition_at": "2026-12-22T11:43:40.774400+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
-        "- 2026-12-22T10:24:34Z – lab-worker-g – From WP04's hand-over (157dd7e2): three defaults at the point of use remain in membership and belong here: sessions.go:178 (90 s and 7 days when the project has no policy), hosted_renew.go:57 (90 and 30), and intents.go:131 (1800 for a join intent with no scope; no package owned this file, so it is added to this one). Read them from the settings; the defaults for no project come from Effective(\"\")."
+        "- 2026-12-22T10:24:34Z – lab-worker-g – From WP04's hand-over (157dd7e2): three defaults at the point of use remain in membership and belong here: sessions.go:178 (90 s and 7 days when the project has no policy), hosted_renew.go:57 (90 and 30), and intents.go:131 (1800 for a join intent with no scope; no package owned this file, so it is added to this one). Read them from the settings; the defaults for no project come from Effective(\"\").",
+        "- 2026-12-22T11:43:31Z – lab-worker-g – shell_pid=657369 – Files changed outside owned_files: internal/membership/api.go (one method on Policies), intents.go and its test (assigned default), helpers_test.go (the fake's Expiry), internal/core/types.go (ExpirySeconds removed), internal/buildgate/gates_test.go (two measured budgets). Orchestrator's decision: the 90-second floor stays, as AD-4 says; WP13 retimes the affected vectors.",
+        "Implemented by Claude Fable 5.2 at 0b0acc1b. gofmt, vet, build, go test ./... and contract validate for five slices pass; no vector turned from green to red."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 657369,
-      "shell_pid_created_at": "1797936450.95"
+      "role": "reviewer",
+      "shell_pid": 2179134,
+      "shell_pid_created_at": "1797939808.5",
+      "subtasks": {
+        "T027": "done",
+        "T028": "done",
+        "T029": "done",
+        "T030": "done",
+        "T031": "done"
+      }
     },
     "WP07": {
       "actor": "finalize-tasks",
@@ -222,22 +231,33 @@
       "notes": [
         "- 2026-12-22T06:18:31Z – lab-worker-g – From mission B (bus m-i7b8i9b19stje97qhvk4yqowz5, its WP04 approved at 3659894e on lane-d; recheck once on main):\n- Slot counting reuses occupiedSlots and seatSlot in internal/membership/choices.go, with no new count. Confirm that our roleOccupancy replacement covers every B caller.\n- New names: membership.Authorize(tx, sessionID, now, kind) with FirstAdmission, JoinAdmission and Recheck; EffectiveSession; conversationFree in acknowledge.go, run in the mint transaction.\n- AwayHold (72 h) and ResumeWindow (7 d) in internal/membership/windows.go stay constants, pinned by a test. Do not make them admin settings.\n- buildgate caps now: membership 5864, api 2225, contract 1416.",
         "- 2026-12-22T08:11:58Z – lab-worker-g – From WP03's hand-over (4d6dc4be), vectors that must turn green here: commitment-create step 7 (role_owner_ambiguous); join-slot-full, join-approval-kept-on-slot-failure, join-approval-reoffer-role, join-approval-reoffer-project and their two -http twins, join-pinned-read-slot-loss, prj-approve-replaces-scope, prj-approve-stale-role, prj-approve-stale-role-http, roster-available (slice 1); accept-resume-capacity-and-title (slice 4); join-lowered-limit (with WP04). Seven of the mint-guard vectors were not run after their expectations changed. entry-admission is parked with ci: false: add its driver to seatEntryDrivers and turn it on; it is the only cover for a reservation blocking an ordinary join and for role_full at late redemption.",
-        "- 2026-12-22T08:18:29Z – lab-worker-g – Acceptance conditions from WP03's review: the slice-4 vector entry-admission runs in CI (ci: true) and passes, and its entry is gone from the parked list in internal/contracttest/gates/move_test.go. It includes a role with two holders whose limit is lowered to 1: both can still rejoin, refresh and resume. role_owner_ambiguous carries no settings pointer (C-001)."
+        "- 2026-12-22T08:18:29Z – lab-worker-g – Acceptance conditions from WP03's review: the slice-4 vector entry-admission runs in CI (ci: true) and passes, and its entry is gone from the parked list in internal/contracttest/gates/move_test.go. It includes a role with two holders whose limit is lowered to 1: both can still rejoin, refresh and resume. role_owner_ambiguous carries no settings pointer (C-001).",
+        "- 2026-12-22T11:01:33Z – lab-worker-g – Mission B's WP08 is approved at 341aafb8 on kitty/mission-seat-lifecycle-resume-01MAD34E-lane-h (bus m-c8oay3lkcgz2q34s01ijh8cp51); it includes B's WP04. Read it before starting: conversationHeld is the one holder rule and scans sessions instead of the session_by_conversation index, before the launch dispatch; occupiedSlots counts by effective state; removal and revocation apply due transitions first; seat_join.go and seat_start.go are untouched. The occupancy function must keep these semantics, or it will undo them at the merge. Decide before starting whether to build on that commit, since both change choices.go, join.go and acknowledge.go.",
+        "- 2026-12-22T11:02:29Z – lab-worker-g – HOLD, ruled by the lead (bus m-4itq9bn87u0sqwt8oj0x8m91qo): don't start until mission B is on main and the lead says so. Don't merge B's lane commits. Then, with no package open, merge main into the mission branch (one exception to the rule about open lanes) and write this package on B's rules. WP09 to WP11 go on meanwhile. If B isn't on main when WP11 is done, tell the lead."
       ]
     },
     "WP08": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MADERSMCKGC70PGX55CH292E",
-      "last_transition_at": "2026-12-21T23:25:13.740090+00:00",
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "in_progress",
+      "last_event_id": "01MAENTYFEDMTTA8SMSD54WCZS",
+      "last_transition_at": "2026-12-22T10:47:58.628012+00:00",
+      "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-21T23:41:46Z – unknown – From the WP01 review: evaluate warnings for every known project, including projects with no entry in the settings file (FR-004).",
         "- 2026-12-21T23:50:41Z – unknown – Lead decision m-3ki6gg2qtx24d8ep79672ld2lc: the unsafe_mode message also names the owner check, since the permission command alone can't repair a file owned by another account. The WP01 failure data holds only the path. Don't change internal/platform for it.",
         "- 2026-12-22T08:12:00Z – lab-worker-g – From WP03's hand-over (4d6dc4be), vectors that must turn green here: cl-run-settings-missing, cl-run-settings-invalid (with WP04), settings-check-invalid (slice 5), svc-start-settings-missing and svc-start-settings-invalid (slice 6, service:ci-only).",
         "- 2026-12-22T08:18:31Z – lab-worker-g – From WP03's review: the fixture runner writes the settings file itself, so no vector proves that a fresh configure creates the defaults. Test the file the product created, before any fixture injection.",
         "- 2026-12-22T10:24:35Z – lab-worker-g – From WP04's hand-over (157dd7e2): the start refusal's repair command isn't shell-quoted, the refusal isn't written to the service log, and the store opens before the settings load. AD-10 decides all three here."
-      ]
+      ],
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 657369,
+      "shell_pid_created_at": "1797936450.95"
     },
     "WP09": {
       "actor": "finalize-tasks",
@@ -284,7 +304,8 @@
       "notes": [
         "- 2026-12-22T00:11:29Z – unknown – README.md still says a capacity proposal changes nothing until the project policy is changed. Correct it with the other documentation (it isn't in owned_files; record the edit).",
         "- 2026-12-22T08:11:55Z – lab-worker-g – Lead's instruction (bus m-1ydeomokt572wgqna984tqzekv): correct docs/design/admin-settings.md in this PR. In the settings table, the \"owning change\" of the away hold and resume window row (line 40) and of the #114 wait caps row becomes agent-bus#296, and the \"Groups\" sentence near line 92 changes to match. This mission does not add those windows as settings; #296 does, after this mission merges. The file is on main; edit it after main is merged in.\nAlso: slice-1 README suite and vector counts are stale (says 261); run the full vector gate for every changed slice.",
-        "- 2026-12-22T10:38:31Z – lab-worker-g – Lead's instruction (bus m-m81urmx17kfakwoouuipn5aeba): main is merged once, into feat/admin-settings, after consolidate and before the whole-diff review; then every gate is rerun. docs/design/admin-settings.md exists only on main, so its agent-bus#296 corrections are made after that merge, not in this package. Main now includes the declared-wait caps (#302, row D108): they stay constants, which #296 moves later."
+        "- 2026-12-22T10:38:31Z – lab-worker-g – Lead's instruction (bus m-m81urmx17kfakwoouuipn5aeba): main is merged once, into feat/admin-settings, after consolidate and before the whole-diff review; then every gate is rerun. docs/design/admin-settings.md exists only on main, so its agent-bus#296 corrections are made after that merge, not in this package. Main now includes the declared-wait caps (#302, row D108): they stay constants, which #296 moves later.",
+        "- 2026-12-22T11:43:29Z – lab-worker-g – From WP06 (0b0acc1b): the restart floor is now the larger of the effective lease and 90 seconds (AD-4), so vectors that restart the controller and then expect a lapse on a short fixture lease need new times once mission B is on this base. Known: lx-restart-floor, lx-restart-floor-live (R + 84 becomes R + 90) and msg-work-related. Examine too: alert-session-away-restart, commitment-restart, join-lowered-limit, lead-absent, lx-away-restart, prj-approve-replaces-scope, work-inactive, work-read-facts, ret-away-kept, ret-protected, rs-away-retired, in6c-remove-foreign. Change times only, never an assertion."
       ]
     }
   }
