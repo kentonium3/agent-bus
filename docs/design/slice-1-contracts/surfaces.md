@@ -969,7 +969,7 @@ Every join uses the shared first-join writer `Client.EnrollJoin(ctx, C, scope, f
 
 0. **Scope check (F-05).** Read `ReadConversation(C)`. If `--project` or `--role` is given and differs from the session's scope or from a pending entry's scope (a scoped intent), refuse with `state_conflict`. `next_step.command` is `agent-bus enroll advance --conversation C` without the scope flags. Nothing is sent. A pending unscoped (menu) entry matches any requested scope.
 1. **Session present:** no join write. Read `wake.status --conversation C` and return `channel` or `ready`.
-2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. Only a first-join acknowledgement qualifies (D111). One that belongs to an earlier session is skipped before the newest is chosen, and is left for the operator: its journal scope names a session, it has a continuity predecessor file (one that can't be read counts), or the pending join candidate for its intent replaces a session. One with no candidate left for its intent is skipped too. If one exists, replay it with `ReplayAttempt` before sending any join or new acknowledgement. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, the replay settles the attempt, as in the attempt row "Re-run with `--attempt` and the server returns `ok`" of [`state-machines.md`](../state-machines.md); go to step 1. Only a `choice_required` or `state_conflict` refusal settles the attempt (D114): the server's handler sends these after it found no saved receipt, so the original request minted no session (it may have committed a `choice_required`). The attempt is kept if it has gained one of those marks since it was chosen. Either way the run continues at step 3. Every other reply to the replay that isn't `ok` keeps the attempt, ends the run with that reply and sends no join. For `busy`, `interrupted` and `outcome_unknown`, `next_step.command` is the same `enroll advance` command; any other such reply, including `bus_unreachable` and `internal_error`, carries the replay's `--attempt` command. A code this client doesn't know is reported as `outcome_unknown`, and the attempt is kept. Only a check that fails before the replay is dispatched, for example `credential_missing`, carries its own command, if any; it keeps the attempt too. The attempt lock is held from the replay until the attempt is settled, so no other process replays it in between. A settlement that fails ends the run with that caller's error, even if the record was already unlinked. A caller that waited for that lock and finds that another caller has settled the attempt sends nothing: it stops with `busy`, and `next_step.command` is the same `enroll advance` command. One case stays open. The server can still run the original request after the client has gone, so a session minted after such a refusal is lost (agent-bus#272).
+2. **Retained acknowledgement (F-01):** with no session entry, look in the attempt journal for an unsettled `governance.acknowledge` attempt whose `scope.conversation_ref` is `C`. Only a first-join acknowledgement qualifies (D111). One that belongs to an earlier session is skipped before the newest is chosen, and is left for the operator: its journal scope names a session, it has a continuity predecessor file (one that can't be read counts), or the pending join candidate for its intent replaces a session. One with no candidate left for its intent is skipped too, and so is a `discarded` record. If one exists, replay it with `ReplayAttempt` before sending any join or new acknowledgement. Replay is the only path that can recover a committed acknowledgement, because the minted bearer hash refuses every later join (`checkJoinHash`). On `ok`, the replay settles the attempt, as in the attempt row "Re-run with `--attempt` and the server returns `ok`" of [`state-machines.md`](../state-machines.md); go to step 1. Only a `choice_required` or `state_conflict` refusal settles the attempt (D114): the server's handler sends these after it found no saved receipt, so the original request minted no session (it may have committed a `choice_required`). The attempt is kept if it has gained one of those marks since it was chosen. Either way the run continues at step 3. Every other reply to the replay that isn't `ok` keeps the attempt, ends the run with that reply and sends no join. For `busy`, `interrupted` and `outcome_unknown`, `next_step.command` is the same `enroll advance` command; any other such reply, including `bus_unreachable` and `internal_error`, carries the replay's `--attempt` command. A code this client doesn't know is reported as `outcome_unknown`, and the attempt is kept. Only a check that fails before the replay is dispatched, for example `credential_missing`, carries its own command, if any; it keeps the attempt too. The attempt lock is held from the replay until the attempt is settled, so no other process replays it in between. A settlement that fails ends the run with that caller's error, even if the record was already unlinked. A caller that waited for that lock and finds that another caller has settled or discarded the attempt sends nothing: it stops with `busy`, and `next_step.command` is the same `enroll advance` command. One case stays open. The server can still run the original request after the client has gone, so a session minted after such a refusal is lost (agent-bus#272).
 3. **No pending entry:** send the **unscoped** first join `EnrollJoin(C, nil, "")`. This is the same request attach's first join sends. It is never scoped, even when `--project` and `--role` are both given (F-04). Under the bearer-store lock, `prepareSecret` reuses an existing unscoped entry's prospective bearer for `C`. So whichever of attach and `enroll advance` prepares second carries the same bearer hash, and the server returns the existing pending menu intent for that hash.
 4. **Pending entry and its intent:** send the pinned read. **Pending entry with no intent** (lost reply): re-send `EnrollJoin` with the entry's scope, which reuses its bearer.
 5. Loop while the boundary is automatic (at most 5 requests per run):
@@ -1943,21 +1943,24 @@ a secret file or a recovery proof counts as saved only when it is confirmed on
 disk. A recovery confirms what an earlier attempt left in place before it
 settles. On a verified
 result the CLI promotes `registration` to the file named by
-`local.secret_out` and `base` to the store's base entry. A verified join
+`local.secret_out` and `base` to the store's base entry. Registering again
+makes a new agent, so promoting its `base` gives up the joins that are still
+waiting, including one whose acknowledgement lost its reply. Recover those
+first with `agent-bus enroll advance --conversation C`. A verified join
 records the returned intent id and scope on its pending `session` entry.
 The successful join settles its attempt record. When acknowledgement mints
 the session, promotion removes the pending entry in the same publication.
 When a verified newer join supersedes an intent, remove that intent's
 pending entry for the conversation, including an unscoped menu entry
-superseded by its scoped choice. On a `joined` result that carries a session
+superseded by its scoped choice. Only attach does this today
+(agent-bus#291). On a `joined` result that carries a session
 (a continuity rejoin), the CLI replaces the conversation's stored session
 bearer in one publication.
 A later join of the same conversation and scope reuses its pending secret,
 except one that is already the conversation's stored session credential: the
 bus would refuse it, so the join sends a new one.
-`--discard` also removes the attempt's pending entry, unless the entry carries
-a join intent and is the only entry with that intent and credential (the
-discard rule under Attempts). A rejoin whose reply was
+`--discard` also removes the attempt's pending entry, as the discard rule
+under Attempts says. A rejoin whose reply was
 lost uses the bearer sequence under [Sessions](#sessions) on `--attempt`.
 `session join --launch-id L` sends `launch_id` without `launch_proof`, so
 the server's `unsupported` refusal ([Join flow](#join-flow)) reaches the
@@ -2026,9 +2029,12 @@ An explicit discard can remove a retained attempt locally.
 | Could not connect, before any byte was sent | `bus_unreachable` (exit 3) | removed |
 
 A reply offers an attempt only while its record exists and isn't
-`discarded`. If a finished command's record can't be deleted, the result is
-`outcome_unknown` with the attempt. If the result is saved, the record is gone
-and only clean-up failed, the command returns its own result with no attempt.
+`discarded`. If a command's result is `ok` and its record can't be deleted,
+the result is `outcome_unknown` with the attempt. If the result is saved, the
+record is gone and only clean-up failed, the command returns its own result
+with no attempt. A first send that is refused returns that refusal and names
+no attempt, even if its record can't be deleted. Enrolment keeps its own rule
+for a settlement that fails (D114).
 A later save drops a pending entry that is due for clean-up, once the
 attempts folder confirms either the deletion of its record or its `discarded`
 marker. An entry that a waiting join needs stays. A client state folder on an
