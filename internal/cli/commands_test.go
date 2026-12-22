@@ -100,6 +100,7 @@ func TestCommandTable(t *testing.T) {
 		"seat.status seat conversation",
 		"seat.start seat project role new resume launch epoch",
 		"session.stop seat launch epoch",
+		"seat.add project role seat repo workspace attended",
 	}
 	if len(rows) != len(commands) {
 		t.Fatalf("got %d commands, want %d", len(commands), len(rows))

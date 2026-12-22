@@ -126,9 +126,14 @@ func launchPrint(ctx context.Context, opts map[string]string, _ io.Reader) (cont
 func chooseWorkspace(ctx context.Context, local *cli.Local, p wakePublication, explicit string) (string, []contract.Code, error) {
 	workspace, recorded := explicit, p.cfg.Workspace
 	var warnings []contract.Code
-	if workspace == "" && !p.fresh {
-		seat, known := busSeatWorkspace(ctx, local, p.ref)
+	if !p.fresh {
+		// The seat's workspace is authoritative even against an explicit path (#238).
+		seat, known := lookupSeatWorkspace(ctx, local, p.ref)
 		switch {
+		case explicit != "" && seat != "" && !sameDirectory(explicit, seat):
+			return "", nil, contract.Refuse(contract.CodeWorkspaceMismatch).WithData(map[string]string{
+				"path": platform.ToContractPath(explicit), "seat_workspace": platform.ToContractPath(seat)})
+		case explicit != "":
 		case seat != "":
 			workspace = seat
 		case !known && recorded != "":
@@ -148,6 +153,8 @@ func chooseWorkspace(ctx context.Context, local *cli.Local, p wakePublication, e
 	}
 	return workspace, warnings, nil
 }
+
+var lookupSeatWorkspace = busSeatWorkspace
 
 // busSeatWorkspace asks the bus for the conversation's seat workspace with the
 // conversation's own session bearer. known is false when the bus could not be
@@ -197,6 +204,18 @@ func sessionSeat(reply cli.Reply, err error, session string) (seat string, known
 		}
 	}
 	return "", false
+}
+
+// sameDirectory compares two paths after normalisation; a path that cannot be
+// resolved is compared as written.
+func sameDirectory(a, b string) bool {
+	resolve := func(path string) string {
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			return real
+		}
+		return filepath.Clean(path)
+	}
+	return resolve(a) == resolve(b)
 }
 
 func launchLineBreak(path string) bool { return strings.ContainsAny(path, "\r\n\u2028\u2029") }

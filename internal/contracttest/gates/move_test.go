@@ -33,6 +33,7 @@ var sliceFourVectors = map[string]string{
 		entry-repo-unknown
 		entry-foreign-directory
 		entry-live-adoption
+		entry-live-new
 		entry-attended-preflight
 		entry-question-access
 		entry-question-busy
@@ -77,6 +78,7 @@ var parkedSliceFourVectors = strings.Fields(`
 	entry-unready
 	entry-consent
 	entry-restart
+	entry-live-adoption
 	entry-attended-preflight
 	entry-question-access
 	entry-question-busy

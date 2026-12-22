@@ -481,6 +481,9 @@ func TestLaunchPrintWorkspaceSource(t *testing.T) {
 				case "no-seat", "refused":
 					want = []string{"/v1/session/status example-session"}
 				}
+				if tc.explicit { // An explicit path is checked against the seat too (#238).
+					want = []string{"/v1/session/status example-session"}
+				}
 				if !slices.Equal(seen, want) {
 					t.Errorf("bus requests %q, want %q", seen, want)
 				}
@@ -613,5 +616,39 @@ func TestLaunchPrintRelativeRecordRefuses(t *testing.T) {
 	var refusal *contract.Refusal
 	if !errors.As(err, &refusal) || refusal.Code != contract.CodeWorkspaceMissing {
 		t.Fatalf("recorded relative workspace: got %v, want %s", err, contract.CodeWorkspaceMissing)
+	}
+}
+
+// Risk: an explicit --workspace launches a seated conversation outside the
+// seat's recorded workspace (#238, FR-011), or the check refuses the seat's own
+// path when it is spelled through a link (the positive control).
+func TestLaunchPrintSeatWorkspaceMismatch(t *testing.T) {
+	seat, err := filepath.EvalSymlinks(t.TempDir())
+	maintenanceOK(t, err)
+	other := t.TempDir()
+	asked := 0
+	lookupSeatWorkspace = func(context.Context, *cli.Local, string) (string, bool) { asked++; return seat, true }
+	t.Cleanup(func() { lookupSeatWorkspace = busSeatWorkspace })
+	joined := wakePublication{ref: "00000000-0000-4000-8000-000000000999"}
+
+	_, _, err = chooseWorkspace(t.Context(), nil, joined, other)
+	var refusal *contract.Refusal
+	want := map[string]string{"path": platform.ToContractPath(other), "seat_workspace": platform.ToContractPath(seat)}
+	if !errors.As(err, &refusal) || refusal.Code != contract.CodeWorkspaceMismatch || !reflect.DeepEqual(refusal.Data, want) {
+		t.Fatalf("a different explicit workspace: got %v (%v), want workspace_mismatch %v", err, refusal, want)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	spellings := []string{seat, seat + string(filepath.Separator)}
+	if os.Symlink(seat, link) == nil {
+		spellings = append(spellings, link)
+	}
+	for _, same := range spellings {
+		if got, warnings, err := chooseWorkspace(t.Context(), nil, joined, same); err != nil || got != same || len(warnings) != 0 {
+			t.Errorf("the seat's own workspace %q: got %q, %v, %v", same, got, warnings, err)
+		}
+	}
+	asked = 0
+	if got, _, err := chooseWorkspace(t.Context(), nil, wakePublication{fresh: true}, other); err != nil || got != other || asked != 0 {
+		t.Errorf("a new conversation has no seat to ask: got %q, %v after %d lookups", got, err, asked)
 	}
 }

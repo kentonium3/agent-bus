@@ -1,0 +1,383 @@
+package install
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"crypto/tls"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/cli"
+	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/platform"
+)
+
+// seatBus is a scratch bus for seat add: the project's repo list, the seat
+// read and the keyed seat write, with every request recorded.
+type seatBus struct {
+	t       *testing.T
+	local   *cli.Local
+	cfg     cli.Config
+	home    string // the operator's home; the seats root lives under it
+	remotes string // local Git fixtures, reached through the clone URL
+	mu      sync.Mutex
+	repos   []map[string]string
+	seat    map[string]any // the stored seat, nil until configured
+	reads   []string
+	writes  []seatWrite
+	onWrite func(n int, body map[string]any)
+}
+
+type seatWrite struct {
+	key  string
+	body map[string]any
+}
+
+type seatAddReply struct {
+	Code     contract.Code
+	Data     map[string]any
+	NextStep struct{ Command *string } `json:"next_step"`
+}
+
+func seatAddFixture(t *testing.T, repos ...string) *seatBus {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("seat add clones with git")
+	}
+	opts, _ := installOptions(t)
+	bus := &seatBus{t: t, remotes: t.TempDir()}
+	var err error
+	bus.home, err = filepath.EvalSymlinks(t.TempDir())
+	maintenanceOK(t, err)
+	t.Setenv("HOME", bus.home)
+	t.Setenv("USERPROFILE", bus.home)
+	// Without a terminal program the default backend is attended on every host.
+	opts["terminal-program"] = filepath.Join(bus.home, "no-terminal")
+	runConfigure(t, opts, contract.CodeOK)
+	bus.local, err = cli.DefaultLocal()
+	maintenanceOK(t, err)
+	bus.cfg, err = bus.local.ReadConfig()
+	maintenanceOK(t, err)
+
+	// The clone URL is a constant; Git's own rewrite points it at the fixtures.
+	gitConfig := filepath.Join(t.TempDir(), "gitconfig")
+	t.Setenv("GIT_CONFIG_GLOBAL", gitConfig)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	bus.git("", "config", "--file", gitConfig, "url."+filepath.ToSlash(bus.remotes)+"/.insteadOf", cloneURLBase)
+	bus.git("", "config", "--file", gitConfig, "user.name", "Example")
+	bus.git("", "config", "--file", gitConfig, "user.email", "example@example.invalid")
+	for _, repo := range repos {
+		bus.repos = append(bus.repos, map[string]string{"repo": repo, "agents_md": "AGENTS.md"})
+		bus.remote(repo)
+	}
+
+	server := httptest.NewUnstartedServer(http.HandlerFunc(bus.serve))
+	ca, cert, key, err := certificates(bus.cfg.Hat, bus.cfg.Origin)
+	maintenanceOK(t, err)
+	pair, err := tls.X509KeyPair(cert, key)
+	maintenanceOK(t, err)
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{pair}}
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	maintenanceOK(t, os.WriteFile(bus.cfg.TrustRootFile, ca, 0600))
+	address := server.Listener.Addr().String()
+	bus.cfg.Connect, bus.cfg.ResponseTimeoutSeconds = &address, 5
+	maintenanceOK(t, bus.local.WriteConfig(bus.cfg, nil))
+	sum := sha256.Sum256(ca)
+	_, err = bus.local.InstallOperator(cli.ProvisioningTuple{Origin: bus.cfg.Origin, Hat: bus.cfg.Hat, TrustRootSHA256: hex.EncodeToString(sum[:])}, "example-operator-bearer")
+	maintenanceOK(t, err)
+	return bus
+}
+
+func (b *seatBus) git(dir string, args ...string) string {
+	b.t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		b.t.Fatalf("git %v: %v: %s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// remote creates the local Git fixture behind a listed repo and returns its HEAD.
+func (b *seatBus) remote(repo string) string {
+	b.t.Helper()
+	dir := filepath.Join(b.remotes, filepath.FromSlash(repo)+".git")
+	maintenanceOK(b.t, os.MkdirAll(dir, 0700))
+	b.git(dir, "init", "-q", "-b", "main")
+	maintenanceOK(b.t, os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("example\n"), 0600))
+	b.git(dir, "add", "AGENTS.md")
+	b.git(dir, "commit", "-q", "-m", "example")
+	return b.git(dir, "rev-parse", "HEAD")
+}
+
+func (b *seatBus) serve(w http.ResponseWriter, r *http.Request) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if r.Header.Get("Authorization") != "Bearer example-operator-bearer" {
+		w.WriteHeader(http.StatusUnauthorized)
+		w.Write(contract.RefusalEnvelope("http.unresolved", contract.Refuse(contract.CodeUnauthenticated)))
+		return
+	}
+	scope := &contract.Scope{Origin: b.cfg.Origin}
+	view := func() map[string]any { return map[string]any{"seat": b.seat} }
+	switch r.URL.Path {
+	case "/v1/governance/inspect":
+		b.reads = append(b.reads, "governance.inspect")
+		data := map[string]any{"project": r.URL.Query().Get("project"), "role": r.URL.Query().Get("role"), "scope": "project",
+			"digest": strings.Repeat("0", 64), "directives": []string{"Example instructions."}, "grants": []string{}}
+		if len(b.repos) != 0 {
+			data["repos"] = b.repos
+		}
+		w.Write(contract.Envelope("governance.inspect", contract.Result{Code: contract.CodeOK, Scope: scope, Data: data}))
+	case "/v1/seat/status":
+		b.reads = append(b.reads, "seat.status")
+		if b.seat == nil {
+			w.WriteHeader(http.StatusNotFound)
+			w.Write(contract.RefusalEnvelope("seat.status", contract.Refuse(contract.CodeNotFound)))
+			return
+		}
+		w.Write(contract.Envelope("seat.status", contract.Result{Code: contract.CodeOK, Scope: scope, Data: view()}))
+	case "/v1/seat/configure":
+		var body map[string]any
+		maintenanceOK(b.t, json.NewDecoder(r.Body).Decode(&body))
+		b.writes = append(b.writes, seatWrite{r.Header.Get("Idempotency-Key"), body})
+		if b.onWrite != nil {
+			b.onWrite(len(b.writes), body)
+		}
+		if b.seat == nil {
+			b.seat = map[string]any{"id": body["seat"], "state": "vacant", "hold_epoch": 0, "session_state": nil, "workspace": nil}
+		}
+		for _, member := range []string{"workspace", "conversation_ref"} {
+			if value, sent := body[member]; sent {
+				b.seat[member] = value
+			}
+		}
+		w.Write(contract.Envelope("seat.configure", contract.Result{Code: contract.CodeOK, Scope: scope, Data: view()}))
+	default:
+		w.WriteHeader(http.StatusInternalServerError)
+	}
+}
+
+// add runs the command through the CLI grammar and its local handler.
+func (b *seatBus) add(want contract.Code, args ...string) seatAddReply {
+	b.t.Helper()
+	var out, stderr bytes.Buffer
+	exit := cli.MainWithHandlers(append([]string{"seat", "add", "--json"}, args...), nil, &out, &stderr, Handlers())
+	var reply seatAddReply
+	maintenanceOK(b.t, json.Unmarshal(out.Bytes(), &reply))
+	if reply.Code != want || (exit == 0) != (contract.Status(want) == "ok") {
+		b.t.Fatalf("seat add %v: exit %d, want %s: %s %s", args, exit, want, &out, &stderr)
+	}
+	return reply
+}
+
+func (b *seatBus) final(project, seat string) string {
+	return filepath.Join(b.home, seatsRootName, project, seat)
+}
+
+func (b *seatBus) checkpoint(seat string) (seatProvision, []byte) {
+	b.t.Helper()
+	raw, err := os.ReadFile(filepath.Join(b.local.SeatDir(seat), "provision.json"))
+	maintenanceOK(b.t, err)
+	var p seatProvision
+	maintenanceOK(b.t, json.Unmarshal(raw, &p))
+	return p, raw
+}
+
+// requireWorkspace checks a published clone: the listed repo at its head, this
+// seat's marker kept out of Git's view, and no staging left behind.
+func (b *seatBus) requireWorkspace(final, repo, head, seat string) {
+	b.t.Helper()
+	if got := b.git(final, "rev-parse", "HEAD"); got != head {
+		b.t.Errorf("clone HEAD %s, want %s", got, head)
+	}
+	if got := b.git(final, "config", "--get", "remote.origin.url"); got != cloneURLBase+repo+".git" {
+		b.t.Errorf("clone origin %q", got)
+	}
+	var marker map[string]string
+	raw, err := os.ReadFile(filepath.Join(final, seatMarker))
+	maintenanceOK(b.t, err)
+	maintenanceOK(b.t, json.Unmarshal(raw, &marker))
+	if !reflect.DeepEqual(marker, map[string]string{"seat": seat, "bus": b.cfg.Origin}) {
+		b.t.Errorf("workspace marker %v", marker)
+	}
+	if status := b.git(final, "status", "--porcelain"); status != "" {
+		b.t.Errorf("the marker is not excluded from Git: %q", status)
+	}
+	requireMissing(b.t, filepath.Join(filepath.Dir(final), "."+seat+".staging"))
+}
+
+// Risk (Quickstart 1, FR-001, SC-001): one command does not leave a complete
+// seat: a field of the requested seat is missing, the workspace is approved
+// before the clone is verified, the wake config is missing or readable by
+// others, more than one line is printed, or a repeat run makes a second seat,
+// conversation, clone or pair of retry keys.
+func TestSeatAddLocalRepoAndRetry(t *testing.T) {
+	bus := seatAddFixture(t, "owner/name")
+	head := bus.git(filepath.Join(bus.remotes, "owner", "name.git"), "rev-parse", "HEAD")
+	final := bus.final("sample", "desk")
+	bus.onWrite = func(n int, _ map[string]any) {
+		if _, err := os.Lstat(final); (err == nil) != (n == 2) {
+			t.Errorf("at seat write %d the workspace exists: %t", n, err == nil)
+		}
+	}
+	profile := bus.local.OperatorProfile()
+	line := cli.OperatorCommand(profile, "agent-bus start --seat desk")
+	if profile == nil || !strings.HasSuffix(line, " agent-bus start --seat desk") {
+		t.Fatalf("the fixture profile is not the default one, so the line carries its prefix: %q", line)
+	}
+	args := []string{"--project", "sample", "--role", "worker", "--seat", "desk"}
+	first := bus.add(contract.CodeOK, args...)
+	want := map[string]any{"seat": "desk", "workspace": final, "backend": "attended", "autostart": false,
+		"launch_line": line, "conversation": first.Data["conversation"], "machine": "example-machine"}
+	if !reflect.DeepEqual(first.Data, want) || !conversationShape.Pattern.MatchString(first.Data["conversation"].(string)) {
+		t.Fatalf("seat add data %v, want %v", first.Data, want)
+	}
+	requested := map[string]any{"schema_version": 1.0, "seat": "desk", "project": "sample", "role": "worker", "machine": "example-machine",
+		"backend": "attended", "provider": "claude_code", "autostart": false, "role_approval": true, "conversation_ref": first.Data["conversation"],
+		"operator_profile": map[string]any{"config_home": profile.ConfigHome, "state_home": profile.StateHome}}
+	if len(bus.writes) != 2 || !reflect.DeepEqual(bus.writes[0].body, requested) {
+		t.Fatalf("the requested seat: %+v, want one write of %v before the workspace", bus.writes, requested)
+	}
+	requested["workspace"] = final
+	if !reflect.DeepEqual(bus.writes[1].body, requested) || bus.writes[0].key == bus.writes[1].key {
+		t.Errorf("the workspace approval: %+v", bus.writes[1])
+	}
+	bus.requireWorkspace(final, "owner/name", head, "desk")
+	saved, _ := bus.checkpoint("desk")
+	if saved.Step != "approved" || saved.RetryKeys != [2]string{bus.writes[0].key, bus.writes[1].key} || saved.Repo != "owner/name" || saved.Workspace != "" {
+		t.Errorf("checkpoint %+v", saved)
+	}
+	wake := filepath.Join(bus.local.SeatDir("desk"), "wake.json")
+	raw, err := platform.ReadOwnerFile(wake) // refuses a file others can read
+	maintenanceOK(t, err)
+	var cfg wakeConfig
+	maintenanceOK(t, json.Unmarshal(raw, &cfg))
+	if !reflect.DeepEqual(cfg.Servers.AgentBus.Args, []string{"attach", "--conversation", saved.Conversation}) {
+		t.Errorf("wake config %s", raw)
+	}
+
+	// The identical command resumes the finished checkpoint and asks the bus nothing.
+	reads, again := len(bus.reads), bus.add(contract.CodeUnchanged, args...)
+	if !reflect.DeepEqual(again.Data, first.Data) || len(bus.writes) != 2 || len(bus.reads) != reads {
+		t.Errorf("repeat run: %v after %d writes and %d reads", again.Data, len(bus.writes), len(bus.reads)-reads)
+	}
+	// A finished add repeats its answer even after the workspace was cleaned of ignored files.
+	maintenanceOK(t, os.Remove(filepath.Join(final, seatMarker)))
+	var out, stderr bytes.Buffer
+	if exit := cli.MainWithHandlers(append([]string{"seat", "add"}, args...), nil, &out, &stderr, Handlers()); exit != 0 || out.String() != line+"\n" || stderr.Len() != 0 {
+		t.Errorf("plain output: exit %d, %q, %q; want the one launch line", exit, &out, &stderr)
+	}
+}
+
+// Risk (Quickstart 3): a prerequisite refusal leaves a checkpoint or a seat
+// behind, so the prescribed retry with --repo or --workspace is refused as a
+// changed recipe; a foreign directory is adopted or deleted; or an explicit
+// workspace is cloned over.
+func TestSeatAddResolveRefusals(t *testing.T) {
+	base := []string{"--project", "sample", "--role", "worker", "--seat", "desk"}
+	for _, tc := range []struct {
+		name  string
+		repos []string
+		args  []string
+		setup func(*seatBus) string // returns the path the refusal must name
+		want  contract.Code
+	}{
+		{name: "no-repos", want: contract.CodeRepoUnknown},
+		{name: "unlisted-repo", repos: []string{"owner/name"}, args: []string{"--repo", "owner/other"}, want: contract.CodeRepoUnknown},
+		{name: "two-repos", repos: []string{"owner/a", "owner/b"}, want: contract.CodeChoiceRequired},
+		{name: "foreign-directory", repos: []string{"owner/name"}, want: contract.CodeWorkspaceExists, setup: func(b *seatBus) string {
+			maintenanceOK(t, os.MkdirAll(b.final("sample", "desk"), 0700))
+			return b.final("sample", "desk")
+		}},
+		{name: "foreign-staging", repos: []string{"owner/name"}, want: contract.CodeWorkspaceExists, setup: func(b *seatBus) string {
+			staging := filepath.Join(filepath.Dir(b.final("sample", "desk")), ".desk.staging")
+			maintenanceOK(t, os.MkdirAll(filepath.Join(staging, "keep"), 0700))
+			return staging
+		}},
+		{name: "launch-account", repos: []string{"owner/name"}, want: contract.CodeUnsupported, setup: func(b *seatBus) string {
+			account := "example-account"
+			b.cfg.LaunchAccount = &account
+			maintenanceOK(t, b.local.WriteConfig(b.cfg, nil))
+			return ""
+		}},
+		{name: "joined-seat", repos: []string{"owner/name"}, want: contract.CodeStateConflict, setup: func(b *seatBus) string {
+			b.seat = map[string]any{"id": "desk", "state": "vacant", "hold_epoch": 0, "session_state": "away", "conversation_ref": "00000000-0000-4000-8000-000000000001"}
+			return ""
+		}},
+		{name: "repo-and-workspace", repos: []string{"owner/name"}, args: []string{"--repo", "owner/name", "--workspace", t.TempDir()}, want: contract.CodeUsageInvalid},
+		{name: "missing-workspace", args: []string{"--workspace", filepath.Join(t.TempDir(), "absent")}, want: contract.CodeUnsafeLocation},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := seatAddFixture(t, tc.repos...)
+			var path string
+			if tc.setup != nil {
+				path = tc.setup(bus)
+			}
+			reply := bus.add(tc.want, append(base, tc.args...)...)
+			requireMissing(t, filepath.Join(bus.local.SeatDir("desk"), "provision.json"))
+			if len(bus.writes) != 0 {
+				t.Errorf("a refusal wrote the seat: %+v", bus.writes)
+			}
+			if path != "" {
+				if reply.Data["path"] != platform.ToContractPath(path) {
+					t.Errorf("refusal data %v, want path %s", reply.Data, path)
+				}
+				if _, err := os.Stat(path); err != nil {
+					t.Errorf("the foreign directory was removed: %v", err)
+				}
+			}
+			switch tc.name {
+			case "two-repos":
+				choices, _ := reply.Data["choices"].([]any)
+				if len(choices) != 2 {
+					t.Fatalf("choices %v, want two", reply.Data)
+				}
+				second := choices[1].(map[string]any)
+				command, _ := second["command"].(string)
+				if second["number"] != 2.0 || second["label"] != "owner/b" || second["approver"] != "operator" ||
+					!strings.HasSuffix(command, "agent-bus seat add --project sample --role worker --seat desk --attended --repo owner/b") {
+					t.Errorf("second choice %v", second)
+				}
+				// Running the second numbered choice is a fresh run that clones the named repo.
+				bus.add(contract.CodeOK, append(base, "--attended", "--repo", "owner/b")...)
+				if saved, _ := bus.checkpoint("desk"); saved.Repo != "owner/b" {
+					t.Errorf("checkpoint repo %q", saved.Repo)
+				}
+			case "launch-account":
+				if reply.NextStep.Command == nil || !strings.HasSuffix(*reply.NextStep.Command, "--seat desk --attended --workspace <DIR>") {
+					t.Errorf("next step %v, want the command with --workspace", reply.NextStep.Command)
+				}
+			}
+		})
+	}
+
+	// The positive control: an explicit existing workspace is used as it is.
+	bus := seatAddFixture(t)
+	workspace, err := filepath.EvalSymlinks(t.TempDir())
+	maintenanceOK(t, err)
+	reply := bus.add(contract.CodeOK, append(base, "--workspace", workspace)...)
+	entries, err := os.ReadDir(workspace)
+	maintenanceOK(t, err)
+	if reply.Data["workspace"] != workspace || len(bus.writes) != 2 || bus.writes[1].body["workspace"] != workspace || len(entries) != 0 {
+		t.Errorf("explicit workspace: data %v, writes %+v, %d entries", reply.Data, bus.writes, len(entries))
+	}
+	requireMissing(t, filepath.Join(bus.home, seatsRootName))
+	if strings.Join(bus.reads, " ") != "seat.status" {
+		t.Errorf("an explicit workspace needs no repo list: read %v", bus.reads)
+	}
+}
