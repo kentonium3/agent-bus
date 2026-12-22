@@ -383,9 +383,9 @@
       "shell_pid": 2855188,
       "shell_pid_created_at": "1797956456.34",
       "subtasks": {
-        "T051": "planned",
-        "T052": "planned",
-        "T053": "planned"
+        "T051": "done",
+        "T052": "done",
+        "T053": "done"
       }
     },
     "WP11": {
@@ -397,7 +397,8 @@
       "notes": [
         "- 2026-12-22T09:37:47Z – lab-worker-g – From WP03's review: the schemas require only that a pending-restore refusal carries a repair command. This package's vectors pin the exact text: controller restore with --root and the snapshot name, shell-quoted, and the data.command fallback when it exceeds 300 characters. The restore success schema can't require backup when a live store existed, so a behaviour test covers that.",
         "- 2026-12-22T15:15:05Z – lab-worker-g – From WP09: ExtractSettings, PublishSettings, applyFormat7 (through Steps()), SupersededSettings and SettingsFormat can be called separately, for migrating a staged copy of a pre-cutover snapshot. Some rs-* vectors that WP10 unblocks may show later failures that belong here.",
-        "- 2026-12-22T16:20:31Z – lab-worker-g – Codex budget ruling from Kent, relayed by the lead (bus m-v92oj95zakxu3ahyq8zoxvl9e8), 2026-12-22, for new dispatches until Thursday's reset. Work package and fix-round reviews: medium, not high. Post-merge review of the whole diff: high, not xhigh; earlier notes that say xhigh are replaced by this. No Codex for doc-only checks, test-only rounds, or confirming one small fix: reviewer-renata on Sonnet 5.5, recorded as the budget fallback. Give Codex the diff and the exact files. One round per dispatch. Record the effort used."
+        "- 2026-12-22T16:20:31Z – lab-worker-g – Codex budget ruling from Kent, relayed by the lead (bus m-v92oj95zakxu3ahyq8zoxvl9e8), 2026-12-22, for new dispatches until Thursday's reset. Work package and fix-round reviews: medium, not high. Post-merge review of the whole diff: high, not xhigh; earlier notes that say xhigh are replaced by this. No Codex for doc-only checks, test-only rounds, or confirming one small fix: reviewer-renata on Sonnet 5.5, recorded as the budget fallback. Give Codex the diff and the exact files. One round per dispatch. Record the effort used.",
+        "- 2026-12-22T16:21:07Z – lab-worker-g – From WP10's review. migrate.ReadSnapshot verifies the settings file but not the database, and restore.go:60 still uses ReadManifest. In this package, staging must be one step that copies the opened database, hashes it as it is copied, compares it with the manifest, verifies the settings bytes, and succeeds only when both match. Test a changed database with intact settings, and a missing settings file. A snapshot of a stopped store can hold a settings edit that was never loaded; that is allowed."
       ]
     },
     "WP12": {
