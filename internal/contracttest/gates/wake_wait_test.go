@@ -23,13 +23,13 @@ const wakeWaitRow = "D113"
 type wakeWaitVector struct {
 	pkg, id     string
 	code, state string
-	command     bool // The answer gives a replay command.
+	command     string // What the answer's command starts with; empty for none.
 }
 
 var wakeWaitVectors = []wakeWaitVector{
-	{sliceFourA, "wake-status-ack-needs-action", "acknowledgement_unsettled", "needs_action", true},
-	{sliceFourA, "wake-status-ack-record-corrupt", "record_corrupt", "", false},
-	{sliceFour, "wake-status-ack-saving", "acknowledgement_unsettled", "saving", false},
+	{sliceFourA, "wake-status-ack-needs-action", "acknowledgement_unsettled", "needs_action", "agent-bus governance acknowledge --attempt "},
+	{sliceFourA, "wake-status-ack-record-corrupt", "record_corrupt", "", ""},
+	{sliceFour, "wake-status-ack-saving", "acknowledgement_unsettled", "saving", "agent-bus wake status --conversation "},
 }
 
 type wakeWaitAnswer struct {
@@ -43,8 +43,13 @@ func (want wakeWaitVector) matches(step model.Step) bool {
 	if step.CLI == nil || step.Expect == nil || json.Unmarshal(step.Expect.Body, &got) != nil {
 		return false
 	}
-	return got.Operation == "wake.status" && got.Code == want.code && got.Data.State == want.state &&
-		got.NextStep != nil && (got.NextStep.Command != nil) == want.command
+	if got.Operation != "wake.status" || got.Code != want.code || got.Data.State != want.state || got.NextStep == nil {
+		return false
+	}
+	if command := got.NextStep.Command; want.command == "" || command == nil {
+		return want.command == "" && command == nil
+	}
+	return strings.HasPrefix(*got.NextStep.Command, want.command)
 }
 
 func harnessStep(step model.Step, action, args string) bool {
@@ -207,7 +212,8 @@ func TestWakeWaitSchemas(t *testing.T) {
 		text   = `"next_step":{"text":"Run the command if one is given. Otherwise wait. attach continues by itself.","command":`
 		replay = `"agent-bus governance acknowledge --attempt exampleatt"}`
 		data   = `"data":{"conversation_ref":"example-conv","deadline":"2026-12-21T23:30:00.000Z","state":`
-		saving = answer + data + `"saving"},` + text + `null}}`
+		again  = `"agent-bus wake status --conversation example-conv"}`
+		saving = answer + data + `"saving"},` + text + again + `}`
 		other  = `{"schema_version":1,"operation":"wake.status","status":"refused","code":"credential_missing",
 			"message":"No credential is provisioned for this bus.","warnings":[],"exclusions":[],"data":null,
 			"next_step":{"text":"Ask the operator to provision a credential, then run setup.","command":null}}`
@@ -243,21 +249,26 @@ func TestWakeWaitSchemas(t *testing.T) {
 		{"urn:agent-bus:contract:envelope:1", append(bound[:len(bound):len(bound)], struct {
 			name, instance string
 			valid          bool
-		}{"the envelope leaves the command free", answer + data + `"saving"},` + text + replay + `}`, true})},
+		}{"the envelope leaves the command free", change(saving, again, replay), true})},
 		{"urn:agent-bus:contract:cli.wake.status.response:1", append(bound[:len(bound):len(bound)], []struct {
 			name, instance string
 			valid          bool
 		}{
 			{"needs action", answer + data + `"needs_action"},` + text + replay + `}`, true},
-			{"command on saving", answer + data + `"saving"},` + text + replay + `}`, false},
+			{"replay command on saving", change(saving, again, replay), false},
+			{"no command on saving", change(saving, again, `null}`), false},
+			{"another command on saving", change(saving, again, `"agent-bus enroll advance --conversation example-conv"}`), false},
+			{"saving command without a conversation", change(saving, again, `"agent-bus wake status"}`), false},
+			{"saving command with more options", change(saving, again, `"agent-bus wake status --conversation example-conv --json"}`), false},
 			{"no command on needs action", answer + data + `"needs_action"},` + text + `null}}`, false},
 			{"another command", answer + data + `"needs_action"},` + text + `"agent-bus enroll advance"}}`, false},
-			{"extra field", answer + data + `"saving","attempt":"exampleatt"},` + text + `null}}`, false},
-			{"missing deadline", answer + `"data":{"conversation_ref":"example-conv","state":"saving"},` + text + `null}}`, false},
-			{"missing conversation", answer + `"data":{"deadline":"2026-12-21T23:30:00.000Z","state":"saving"},` + text + `null}}`, false},
-			{"missing state", answer + `"data":{"conversation_ref":"example-conv","deadline":"2026-12-21T23:30:00.000Z"},` + text + `null}}`, false},
-			{"unknown state", answer + data + `"none"},` + text + `null}}`, false},
-			{"null data", answer + `"data":null,` + text + `null}}`, false},
+			{"status command on needs action", answer + data + `"needs_action"},` + text + again + `}`, false},
+			{"extra field", change(saving, `"saving"}`, `"saving","attempt":"exampleatt"}`), false},
+			{"missing deadline", change(saving, `"deadline":"2026-12-21T23:30:00.000Z",`, ``), false},
+			{"missing conversation", change(saving, `"conversation_ref":"example-conv",`, ``), false},
+			{"missing state", change(saving, `,"state":"saving"`, ``), false},
+			{"unknown state", change(saving, `"saving"`, `"none"`), false},
+			{"null data", change(saving, data+`"saving"}`, `"data":null`), false},
 			{"no next step", answer + data + `"saving"},"next_step":null}`, false},
 			{"corrupt wait file", `{"schema_version":1,"operation":"wake.status","status":"refused","code":"record_corrupt",
 				"message":"A stored record failed validation at its own version.","warnings":[],"exclusions":[],"data":{"role":"attach"},

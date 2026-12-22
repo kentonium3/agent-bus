@@ -136,7 +136,8 @@
               "next_step": {
                 "properties": {
                   "command": {
-                    "type": "null"
+                    "type": "string",
+                    "pattern": "^agent-bus wake status --conversation [A-Za-z0-9._:-]{1,128}$"
                   }
                 }
               }

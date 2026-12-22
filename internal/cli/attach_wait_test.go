@@ -510,7 +510,7 @@ func (f *waitLive) status(args ...string) waitAnswer {
 // wantWait checks the local answer for a wait in the state given, exactly as the contract has it.
 func (f *waitLive) wantWait(got waitAnswer, state, ref string) {
 	f.t.Helper()
-	command := "null"
+	command := waitAgain // A saving answer says to ask again; it is never null.
 	if state == AckNeedsAction {
 		command = `"agent-bus governance acknowledge --attempt ` + ref + `"`
 	}
@@ -526,6 +526,8 @@ func (f *waitLive) wantWait(got waitAnswer, state, ref string) {
 		f.t.Fatalf("a local answer sent %d requests to the bus", f.requests)
 	}
 }
+
+const waitAgain = `"agent-bus wake status --conversation ` + wpConversation + `"`
 
 // wantRefused checks a refusal made on this machine: today's credential_missing, or a read error.
 func (f *waitLive) wantRefused(got waitAnswer, code contract.Code, data string) {
@@ -779,11 +781,11 @@ func (f *waitLive) waitSwitch() {
 // although B is the wait.
 func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 	const moved = `"data":{"conversation_ref":"` + wpConversation + `","state":"saving","deadline":"2026-12-21T10:25:00.000Z"},` +
-		`"next_step":{"text":"Run the command if one is given. Otherwise wait. attach continues by itself.","command":null}`
+		`"next_step":{"text":"Run the command if one is given. Otherwise wait. attach continues by itself.","command":` + waitAgain + `}`
 	wantMoved := func(t *testing.T, f *waitLive, got waitAnswer) {
 		t.Helper()
 		if got.exit != 2 || got.Code != contract.CodeAcknowledgementUnsettled || !bytes.Contains(got.stdout, []byte(moved)) || f.requests != 0 {
-			t.Fatalf("exit %d, %d requests: %s\nwant saving, the new record's deadline and no command", got.exit, f.requests, got.stdout)
+			t.Fatalf("exit %d, %d requests: %s\nwant saving, the new record's deadline and the status command", got.exit, f.requests, got.stdout)
 		}
 	}
 	for name, pass := range map[string]int{"first check": 1, "second check": 2} {
@@ -798,7 +800,7 @@ func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 			if pass == 1 {
 				// The first check looked again and saw the new record free; the second saw it free a second later.
 				want := strings.Replace(strings.Replace(moved, "saving", AckNeedsAction, 1),
-					"null", `"agent-bus governance acknowledge --attempt `+waitOther+`"`, 1)
+					waitAgain, `"agent-bus governance acknowledge --attempt `+waitOther+`"`, 1)
 				if got.exit != 2 || !bytes.Contains(got.stdout, []byte(want)) || f.requests != 0 {
 					t.Fatalf("exit %d, %d requests: %s\nwant needs_action for the new record", got.exit, f.requests, got.stdout)
 				}
@@ -879,7 +881,7 @@ func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 	// it saw restarts the count. Each sequence ends on the first record seen free
 	// again, which is one free check since the reset.
 	const reset = `"data":{"conversation_ref":"` + wpConversation + `","state":"saving","deadline":"2026-12-21T10:28:00.000Z"},` +
-		`"next_step":{"text":"Run the command if one is given. Otherwise wait. attach continues by itself.","command":null}`
+		`"next_step":{"text":"Run the command if one is given. Otherwise wait. attach continues by itself.","command":` + waitAgain + `}`
 	back := func(f *waitLive) {
 		wait := waitFile()
 		wait.Deadline = waitDeadline.Add(-2 * time.Minute)
@@ -888,7 +890,7 @@ func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 	wantReset := func(t *testing.T, f *waitLive, got waitAnswer, looks int) {
 		t.Helper()
 		if got.exit != 2 || !bytes.Contains(got.stdout, []byte(reset)) || f.requests != 0 || len(f.gaps) != 1 || looks != 3 {
-			t.Fatalf("exit %d after %d looks, %d requests, pauses %v: %s\nwant saving, the current deadline and no command after 3 looks",
+			t.Fatalf("exit %d after %d looks, %d requests, pauses %v: %s\nwant saving, the current deadline and the status command after 3 looks",
 				got.exit, looks, f.requests, f.gaps, got.stdout)
 		}
 	}
@@ -967,7 +969,7 @@ func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 			t.Fatalf("the wait file was read %d times, want 6: two looks of two reads, and one repeated", reads)
 		}
 		if got.exit != 2 || !bytes.Contains(got.stdout, []byte(reset)) || f.requests != 0 || len(f.gaps) != 1 {
-			t.Fatalf("exit %d, %d requests, pauses %v: %s\nwant saving, the current deadline and no command", got.exit, f.requests, f.gaps, got.stdout)
+			t.Fatalf("exit %d, %d requests, pauses %v: %s\nwant saving, the current deadline and the status command", got.exit, f.requests, f.gaps, got.stdout)
 		}
 	})
 	// A lookup that finds no unfinished record is not a look at a free lock. Here
@@ -988,7 +990,7 @@ func TestWakeStatusWaitObservationIsOneMoment(t *testing.T) {
 		})
 		got := f.status()
 		if got.exit != 2 || !bytes.Contains(got.stdout, []byte(moved)) || f.requests != 0 || len(f.gaps) != 1 {
-			t.Fatalf("exit %d, %d requests, pauses %v: %s\nwant saving and no command", got.exit, f.requests, f.gaps, got.stdout)
+			t.Fatalf("exit %d, %d requests, pauses %v: %s\nwant saving and the status command", got.exit, f.requests, f.gaps, got.stdout)
 		}
 	})
 	// A slow look must not make two probes seem further apart than they were.
@@ -1487,7 +1489,7 @@ func TestWakeStatusWaitText(t *testing.T) {
 		f := newWaitLive(t)
 		defer f.lock(waitRef)()
 		got := f.status(text...)
-		want := strings.Replace(head, "%s", AckSaving, 1)
+		want := strings.Replace(head, "%s", AckSaving, 1) + "agent-bus wake status --conversation " + wpConversation + "\n"
 		if got.exit != 2 || string(got.stdout) != want || f.requests != 0 {
 			t.Fatalf("exit %d, %d requests\n got %q\nwant %q", got.exit, f.requests, got.stdout, want)
 		}

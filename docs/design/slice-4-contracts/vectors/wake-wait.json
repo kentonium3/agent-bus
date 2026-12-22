@@ -525,7 +525,7 @@
               },
               "next_step": {
                 "text": "Run the command if one is given. Otherwise wait. attach continues by itself.",
-                "command": null
+                "command": "agent-bus wake status --conversation 00000000-0000-4000-8000-000000000122"
               },
               "warnings": [],
               "exclusions": []
@@ -533,9 +533,12 @@
             "vars": {
               "/data/conversation_ref": "w3.conv",
               "/data/deadline": "w3.deadline"
+            },
+            "templates": {
+              "/next_step/command": "agent-bus wake status --conversation {w3.conv}"
             }
           },
-          "note": "The lock is held, so the answer is saving and gives no command."
+          "note": "The lock is held, so the answer is saving and its command is the same status read."
         },
         {
           "harness": {

@@ -122,9 +122,10 @@ HTTP status). `data` has exactly `conversation_ref`, `state` and `deadline`.
 
 | `state` | When | `next_step.command` |
 |---|---|---|
-| `saving` | A process holds the record's lock, or the lock has been seen free only once. | null |
+| `saving` | A process holds the record's lock, or the lock has been seen free only once. | `agent-bus wake status --conversation <C>`, the same read again |
 | `needs_action` | The record's lock was free on two checks of the same record at least 1 second apart. | `agent-bus governance acknowledge --attempt <ref>`, with the record's reference |
 
+`next_step.command` is never null in this answer (lead's ruling, 2026-12-22).
 `next_step.text` is the catalogue text in both states, because the catalogue
 has one text per code. When the lock looks free, the command checks it again 1
 second later and then repeats every condition above, reading the wait file

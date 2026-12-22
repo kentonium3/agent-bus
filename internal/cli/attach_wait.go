@@ -265,6 +265,7 @@ func (c *Client) unsettledWait(
 			}
 			answer := contract.Refuse(contract.CodeAcknowledgementUnsettled).
 				WithData(ackWaitData{conversation, state, contract.FormatTime(look.wait.Deadline)})
+			answer.Command = "agent-bus wake status --conversation " + conversation // saving: ask again
 			if state == AckNeedsAction {
 				answer.Command = look.ack.Command
 			}
