@@ -756,7 +756,7 @@ func TestReadOfferAndRunDisplayedAnswer(t *testing.T) {
 	for _, choice := range []string{"accept_offer", "decline_offer", "different_intent", "same_intent_conflict"} {
 		t.Run(choice, func(t *testing.T) {
 			const operation = "session.join"
-			command := "agent-bus session join --conversation " + wpConversation + " --from-intent " + wpIntent + " --choice "
+			command := "agent-bus session join --conversation " + wpConversation + " --project project --role worker --from-intent " + wpIntent + " --choice "
 			scope := &JoinScope{Project: "project", Role: "worker"}
 			offer := wpJoinResult("offered", scope, nil, nil)
 			offer["choices"] = []map[string]any{
@@ -783,7 +783,8 @@ func TestReadOfferAndRunDisplayedAnswer(t *testing.T) {
 				if choice == "same_intent_conflict" {
 					wantChoice = "accept_offer"
 				}
-				if requestHash != hash || fieldString(body, "choice") != wantChoice || fieldString(body, "from_intent") != wpIntent {
+				if requestHash != hash || fieldString(body, "choice") != wantChoice || fieldString(body, "from_intent") != wpIntent ||
+					fieldString(body, "project") != scope.Project || fieldString(body, "role") != scope.Role {
 					return 409, wpRefused(operation, contract.CodeStateConflict)
 				}
 				switch choice {

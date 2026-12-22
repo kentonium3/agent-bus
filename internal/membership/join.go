@@ -172,13 +172,13 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 					newest.Session == nil && newest.BearerSHA256 == body.BearerSHA256 &&
 					(newest.State == intentAck || newest.State == intentApproval) {
 					if body.WorkspaceRef != "" && newest.Workspace != nil && newest.Workspace.Reference != body.WorkspaceRef {
-						return contract.Result{}, choiceConflict(newest)
+						return contract.Result{}, s.staleAnswer(c.Tx, contract.CodeStateConflict, newest)
 					}
 					return s.pendingJoinResult(c, newest)
 				}
 			}
 		}
-		if err := checkMenuAnswer(intents, body); err != nil {
+		if err := s.checkMenuAnswer(c.Tx, intents, body); err != nil {
 			return contract.Result{}, err
 		}
 		answer = newestIntent(intents)
@@ -221,7 +221,7 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 					return s.chooseWorkspace(c, r, body.WorkspaceRef)
 				}
 				if r.Workspace != nil && r.Workspace.Reference != body.WorkspaceRef {
-					return contract.Result{}, choiceConflict(r)
+					return contract.Result{}, s.staleAnswer(c.Tx, contract.CodeStateConflict, r)
 				}
 				if r.State == intentAvailable && r.Scope == nil && r.Workspace == nil {
 					r.Workspace = &intentWorkspaceRecord{Reference: body.WorkspaceRef}
@@ -241,32 +241,34 @@ func cancelledJoin(r intentRecord) *contract.Refusal {
 		WithCommand("agent-bus session join --conversation " + r.ConversationRef)
 }
 
-func checkMenuAnswer(intents []intentRecord, body joinBody) error {
+func (s *Service) checkMenuAnswer(tx *storage.Tx, intents []intentRecord, body joinBody) error {
 	id := body.FromIntent
 	for _, r := range intents {
 		if r.ID == id {
 			newest := newestIntent(intents)
 			if newest.ID != id {
 				if body.Choice != "" {
-					return choiceConflict(newest)
+					return s.staleAnswer(tx, contract.CodeStateConflict, newest)
 				}
-				return choiceRequired(newest, staleChoices(newest))
+				return s.staleAnswer(tx, contract.CodeChoiceRequired, newest)
 			}
 			switch {
 			case newest.State == intentAvailable && body.Choice == "":
 				return nil
 			case newest.State == intentOffered && (body.Choice == "accept_offer" || body.Choice == "decline_offer"),
 				newest.State == intentWorkspace && body.Choice == "use_approved_clone":
-				if body.Project == "" || *newest.Scope == (core.IntentScope{Project: body.Project, Role: body.Role}) {
+				// An offer answer must name the offered project and role
+				// (K-16); one that names none could accept any later offer.
+				if body.Project == "" && newest.State == intentWorkspace || *newest.Scope == (core.IntentScope{Project: body.Project, Role: body.Role}) {
 					return nil
 				}
-				return choiceConflict(newest)
+				return s.staleAnswer(tx, contract.CodeStateConflict, newest)
 			}
-			return choiceRequired(newest, staleChoices(newest))
+			return s.staleAnswer(tx, contract.CodeChoiceRequired, newest)
 		}
 	}
 	if body.Choice != "" {
-		return choiceConflict(newestIntent(intents))
+		return s.staleAnswer(tx, contract.CodeStateConflict, newestIntent(intents))
 	}
 	return contract.Refuse(contract.CodeNotFound)
 }
@@ -309,6 +311,7 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 		}
 	}
 	var policy core.PolicyView
+	var full []fullRole
 	if open {
 		r.Scope = &core.IntentScope{Project: body.Project, Role: body.Role}
 		policy, err = s.intentPolicy(c.Tx, r)
@@ -334,7 +337,7 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 		if body.WorkspaceRef != "" {
 			r.Workspace = &intentWorkspaceRecord{Reference: body.WorkspaceRef}
 		}
-		r.Choices, err = s.menuChoices(c.Tx, r)
+		r.Choices, full, err = s.joinMenu(c.Tx, r)
 		if err != nil {
 			return contract.Result{}, err
 		}
@@ -344,6 +347,9 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 	}
 	if err := s.createIntent(c, &r, policy); err != nil {
 		return contract.Result{}, err
+	}
+	if !open {
+		return menuResult(c, r, full), nil
 	}
 	return joinResult(c, r, presentedPolicy(r, policy), nil), nil
 }
@@ -361,7 +367,19 @@ func (s *Service) joinRoleOpen(tx *storage.Tx, body joinBody) (bool, error) {
 }
 
 func (s *Service) pendingJoinResult(c *op.Call, r intentRecord) (contract.Result, error) {
+	if r.State == intentAvailable {
+		// Computed for this reply only; the read saves nothing.
+		choices, full, err := s.joinMenu(c.Tx, r)
+		if err != nil {
+			return contract.Result{}, err
+		}
+		r.Choices = choices
+		return menuResult(c, r, full), nil
+	}
 	if r.State != intentApproval && r.State != intentAck {
+		if r.State == intentOffered {
+			r.Choices = offerChoices(r)
+		}
 		return joinResult(c, r, nil, nil), nil
 	}
 	policy, err := s.intentPolicy(c.Tx, r)
@@ -414,6 +432,7 @@ func presentedPolicy(r intentRecord, policy core.PolicyView) any {
 type joinData struct {
 	Intent             core.IntentView   `json:"intent"`
 	Choices            []intentChoice    `json:"choices"`
+	FullRoles          []fullRole        `json:"full_roles,omitzero"`
 	Policy             any               `json:"policy"`
 	Session            *core.SessionView `json:"session"`
 	ReadinessChallenge string            `json:"readiness_challenge,omitempty"`
@@ -422,6 +441,12 @@ type joinData struct {
 
 func joinResult(c *op.Call, r intentRecord, policy any, session *core.SessionView) contract.Result {
 	data := joinData{Intent: r.view(), Choices: r.Choices, Policy: policy, Session: session}
+	return contract.Result{Code: contract.CodeOK, Data: data, Warnings: joinWarnings(c.Body, data)}
+}
+
+// menuResult answers with a menu that was computed in this transaction.
+func menuResult(c *op.Call, r intentRecord, full []fullRole) contract.Result {
+	data := joinData{Intent: r.view(), Choices: r.Choices, FullRoles: full}
 	return contract.Result{Code: contract.CodeOK, Data: data, Warnings: joinWarnings(c.Body, data)}
 }
 
@@ -437,9 +462,10 @@ func (s *Service) joinedResult(c *op.Call, r intentRecord, view core.SessionView
 	return result, err
 }
 
-func joinWarnings(raw json.RawMessage, saved any) []contract.Code {
+func joinWarnings(raw json.RawMessage, saved any) []contract.Warning {
 	var body joinBody
-	if json.Unmarshal(raw, &body) != nil || body.Project == "" || body.Role == "" {
+	// An offer answer names the offer's scope, not a scope the caller asked for.
+	if json.Unmarshal(raw, &body) != nil || body.Project == "" || body.Role == "" || body.Choice == "accept_offer" || body.Choice == "decline_offer" {
 		return nil
 	}
 	data, ok := saved.(joinData)
@@ -450,7 +476,7 @@ func joinWarnings(raw json.RawMessage, saved any) []contract.Code {
 		}
 	}
 	if data.Intent.ID != "" && data.Intent.Scope == nil {
-		return []contract.Code{contract.WarnScopeNotFound}
+		return []contract.Warning{{Code: contract.WarnScopeNotFound}}
 	}
 	return nil
 }

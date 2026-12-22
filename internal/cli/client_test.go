@@ -332,29 +332,37 @@ func TestReplySettlement(t *testing.T) {
 	}
 }
 
-// Risk guarded (FR-004, D99, D101): the CLI rejects a reply whose warning is
-// not in its closed list, so a stale session's every read, and launch print's
-// workspace fallback, would fail as response_invalid. Accepted warnings must
-// render their fixed text in human output and leave --json one document.
+// A client must accept the previous server's warning and preserve what it read
+// even when rebuilding a reply. A malformed command or unknown code still fails.
 func TestReplyWarnings(t *testing.T) {
 	cmd, _ := commandFor("work.read")
-	withWarning := func(code contract.Code) []byte {
-		return contract.Envelope(cmd.operation, contract.Result{Code: contract.CodeOK,
-			Data: json.RawMessage(`{"obligations":[]}`), Warnings: []contract.Code{code}})
-	}
-	stale := withWarning(contract.WarnAcknowledgementStale)
+	const oldMessage = "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+	const inspect = "agent-bus governance inspect --conversation example-conversation"
+	stale := contract.WarnAcknowledgementStale
 	for _, tc := range []struct {
-		name  string
-		body  []byte
-		valid bool
+		name    string
+		code    contract.Code
+		message string
+		command json.RawMessage
+		valid   bool
 	}{
-		{"acknowledgement_stale", stale, true},
-		{"workspace_unverified", withWarning(contract.WarnWorkspaceUnverified), true},
-		{"uncatalogued code", bytes.Replace(stale, []byte(`"acknowledgement_stale"`), []byte(`"future_warning"`), 1), false},
-		{"changed message", bytes.Replace(stale, []byte("Some of your"), []byte("All of your"), 1), false},
+		{"acknowledgement_stale", stale, contract.Message(stale), jsonValue(inspect), true},
+		{"workspace_unverified", contract.WarnWorkspaceUnverified, contract.Message(contract.WarnWorkspaceUnverified), nil, true},
+		{"uncatalogued code", "future_warning", oldMessage, nil, false},
+		{"changed message", stale, "A changed warning message.", nil, true},
+		{"old server", stale, oldMessage, nil, true},
+		{"null command", stale, oldMessage, json.RawMessage("null"), false},
+		{"empty command", stale, oldMessage, jsonValue(""), false},
+		{"overlong command", stale, oldMessage, jsonValue(strings.Repeat("a", 301)), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reply, err := acceptReply(cmd, transportReply{outcome: completeReply, status: 200, body: tc.body})
+			warning := map[string]any{"code": tc.code, "message": tc.message}
+			if tc.command != nil {
+				warning["command"] = tc.command
+			}
+			body := contract.Envelope(cmd.operation, contract.Result{Code: contract.CodeOK, Data: json.RawMessage(`{"obligations":[]}`)})
+			body = bytes.Replace(body, []byte(`"warnings":[]`), append([]byte(`"warnings":`), jsonValue([]any{warning})...), 1)
+			reply, err := acceptReply(cmd, transportReply{outcome: completeReply, status: 200, body: body})
 			if !tc.valid {
 				wantRefusal(t, err, contract.CodeResponseInvalid, "")
 				return
@@ -363,14 +371,18 @@ func TestReplyWarnings(t *testing.T) {
 				t.Fatalf("reply with a catalogued warning rejected: %v", err)
 			}
 			var out bytes.Buffer
-			if render(&out, cmd.operation, reply, nil, true) != 0 || !bytes.Equal(out.Bytes(), append(bytes.Clone(tc.body), '\n')) {
+			if render(&out, cmd.operation, reply, nil, true) != 0 || !bytes.Equal(out.Bytes(), append(bytes.Clone(body), '\n')) {
 				t.Fatal("--json did not write the envelope as one document")
 			}
+			want := "agent-bus: " + string(tc.code) + ": " + tc.message + "\n"
+			if tc.command != nil {
+				want += inspect + "\n"
+			}
+			// Rebuilding the envelope exercises the client's retained warning.
+			reply.Raw = nil
 			out.Reset()
-			warning := contract.Code(tc.name)
-			if render(&out, cmd.operation, reply, nil, false) != 0 ||
-				!strings.Contains(out.String(), "agent-bus: "+tc.name+": "+contract.Message(warning)+"\n") {
-				t.Fatalf("human output did not render the warning text: %q", out.String())
+			if render(&out, cmd.operation, reply, nil, false) != 0 || !strings.Contains(out.String(), want) {
+				t.Errorf("human output lost the received warning: %q", out.String())
 			}
 		})
 	}

@@ -41,7 +41,9 @@ func enrollRetained(t *testing.T) []string {
 // Risk (agent-bus#270): a refused replay that says nothing about the original
 // request deletes the only record that recovers a committed session.
 func TestEnrollAdvanceKeepsRecoveryRecord(t *testing.T) {
-	rerun := "agent-bus enroll advance --conversation " + attachConversation
+	// The first bare call defaulted to worker in the only project; D107 names that
+	// default on every command it hands back.
+	rerun := "agent-bus enroll advance --conversation " + attachConversation + " --project example-project --role worker"
 	refuse := func(w http.ResponseWriter, refusal *contract.Refusal) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(contract.HTTPStatus(refusal.Code, 0))

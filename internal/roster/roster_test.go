@@ -161,7 +161,7 @@ func TestRosterSnapshot(t *testing.T) {
 				excluded := payload["excluded"].([]exclusion)
 				if len(payload["eligible"].([]candidate)) != 0 || len(excluded) != 7 ||
 					!slices.Equal(excluded[0].Reasons, []string{"requirement_unmet"}) ||
-					!slices.Equal(result.Warnings, []contract.Code{contract.WarnNoEligibleCandidate}) {
+					!slices.Equal(result.Warnings, []contract.Warning{{Code: contract.WarnNoEligibleCandidate}}) {
 					t.Fatalf("wrong filtered roster or warning: %+v", result)
 				}
 				assertRosterResponse(t, schema, result)

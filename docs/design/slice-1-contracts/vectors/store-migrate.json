@@ -2070,7 +2070,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-lead"
                 }
               ],
               "exclusions": [],
@@ -2155,7 +2156,8 @@
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -2214,13 +2216,15 @@
                   "observe",
                   "wake",
                   "reconcile"
-                ]
+                ],
+                "acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest 0000000000000000000000000000000000000000000000000000000000000000"
               },
               "next_step": null,
               "warnings": [
                 {
                   "code": "acknowledgement_stale",
-                  "message": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
+                  "message": "Some of your instructions changed. Run the command to read them, then acknowledge the digest it shows.",
+                  "command": "agent-bus governance inspect --conversation example-conv-worker"
                 }
               ],
               "exclusions": [],
@@ -2233,6 +2237,9 @@
             "vars": {
               "/scope/session": "worker.session",
               "/data/digest": "worker.digest"
+            },
+            "templates": {
+              "/data/acknowledge_command": "agent-bus governance acknowledge --conversation example-conv-worker --scope project --digest {worker.digest}"
             }
           }
         },

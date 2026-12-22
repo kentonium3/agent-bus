@@ -123,6 +123,9 @@ File `vectors/join.json`, surface `http`, setup `project`.
 | `join-pinned-read-other-base` | Another base sharing the conversation text gets not_found even with the target hash | `ok`, `not_found` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
 | `join-pinned-read-older-id` | An older pin returns only the newest intent choices while a newest pin returns policy | `ok`, `choice_required` | D38, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
 | `join-pinned-read-continuity` | A pinned read returns choices without policy during initial enrolment, and a continuity rejoin with only a stale acknowledgement resumes without a waiting intent. | `ok`, `session_expired` | D38, D97, attach-pinned-read-01M8QGPS FR-001, attach-pinned-read-01M8QGPS FR-002, attach-pinned-read-01M8QGPS FR-006 |
+| `join-full-role-reason` | A join for a full role returns the menu with the role's limit, its holders, the admin-setting sentence and the command that lists the holders | `ok` | SM-join, d6-foundations-01MAD2JM FR-006, d6-foundations-01MAD2JM FR-007 |
+| `join-slot-opens-same-intent` | After a holder leaves, the next read of the same waiting intent offers the freed role and lists no full role | `ok` | SM-join, d6-foundations-01MAD2JM FR-008 |
+| `join-outdated-answer-current-menu` | An answer to a superseded menu returns the newest menu as it is now, including a role freed after that menu was saved | `ok`, `choice_required` | SM-join, D6-L-01, d6-foundations-01MAD2JM FR-008 |
 
 ## Join from the command line
 
@@ -132,6 +135,8 @@ File `vectors/cli-join.json`, surface `cli`, setup `team_cli`.
 |---|---|---|---|
 | `cli-join-menu-verbatim` | A fresh base runs the displayed join command verbatim with its derived first-use workspace reference and receives the policy | `ok` | D6-L-01, R-13 |
 | `cli-join-launch-id-unsupported` | A CLI join with a launch id reaches the server refusal | `unsupported` | F2, FR-018 |
+| `cli-enroll-keeps-requested-role` | Enrolment for a full role stays at the role choice with the full role's reason and the waiting choice; its next command repeats the requested role and, run verbatim, starts no other join | `ok` | SM-join, d6-foundations-01MAD2JM FR-006, d6-foundations-01MAD2JM FR-009 |
+| `cli-enroll-scope-conflict` | Asking for another role while a join is pending starts no join and refuses with two numbered choices, continue the named join or cancel it, and no single command | `ok`, `state_conflict` | SM-join, d6-foundations-01MAD2JM FR-009 |
 
 ## Session refresh, status and removal
 

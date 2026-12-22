@@ -255,7 +255,7 @@ func testPolicyWaitOnStartupReplay(t *testing.T) {
 				"items": []object{itemFixture(deliveryID, "pending", 1)}}}
 			// The seat previously acknowledged A. A fresh join on B leaves that standing stale.
 			if savedDigest != currentDigest {
-				result.Warnings = []contract.Code{contract.WarnAcknowledgementStale}
+				result.Warnings = []contract.Warning{{Code: contract.WarnAcknowledgementStale, Command: inspect}}
 			}
 			f.receipt(w, req, result)
 		case "session.status":
@@ -287,7 +287,7 @@ func testPolicyWaitOnStartupReplay(t *testing.T) {
 	awaitEvent(t, ctx, liveRefresh, "refresh of original session with the promoted bearer")
 	hint := peer.next()
 	want := "agent-bus: new deliveries are pending; run agent-bus message read --conversation " + conversation + "\n" +
-		"agent-bus: instructions for project changed; inspect them with " + inspect + ", then acknowledge."
+		contract.Message(contract.WarnAcknowledgementStale) + "\n" + inspect
 	if hint.Method != launcher.ClaudeChannelMethod || hint.Params.Content != want || !reflect.DeepEqual(hint.Params.Meta, object{"deliveries": deliveryID}) {
 		t.Fatalf("unexpected stale delivery reminder: %q %v", hint.Params.Content, hint.Params.Meta)
 	}
