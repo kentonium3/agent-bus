@@ -14,7 +14,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -273,27 +275,57 @@ func TestConcurrentBearerSweepPreservesJoin(t *testing.T) {
 	}
 }
 
-func TestConcurrentJoinDiscardInterrupts(t *testing.T) {
+// Risk: a second process replays an attempt between the first command's save
+// of the record and its send, so the request goes out twice and the first
+// command can delete a record the second still needs (agent-bus#283).
+func TestConcurrentAttemptWaitsForFirstCommand(t *testing.T) {
+	var requests atomic.Int32
+	var waitingAtSend atomic.Bool
+	done := make(chan struct{})
 	fixture := wpFake(t, func(*http.Request) (int, []byte) {
-		t.Fatal("discarded join sent a request")
-		return 0, nil
-	})
-	wpSetBase(t, fixture.local, false)
-	second := NewLocal(fixture.local.configDir, fixture.local.stateDir)
-	crashPoint = func(point string) {
-		if point == "recorded" {
-			a := wpSingleAttempt(t, second)
-			cmd, _ := commandFor(a.Operation)
-			reply, err := NewClient(second, nil).replay(context.Background(), a.Ref, cmd, true, nil, sessionEntry{})
-			if err != nil || reply.Code != contract.CodeOK {
-				t.Fatal("concurrent discard failed")
+		if requests.Add(1) == 1 {
+			select {
+			case <-done:
+			default:
+				waitingAtSend.Store(true)
 			}
+		}
+		return 200, wpOK("session.refresh", map[string]any{"session": wpSessionView(wpSession, "idle"), "expiry": wpExpiry})
+	})
+	second := NewLocal(fixture.local.configDir, fixture.local.stateDir)
+	var secondErr error
+	started := false
+	crashPoint = func(point string) {
+		if point != "recorded" || started {
+			return
+		}
+		started = true
+		a := wpSingleAttempt(t, second)
+		cmd, _ := commandFor(a.Operation)
+		// The second client runs in its own goroutine: in this one it would wait for itself.
+		go func() {
+			defer close(done)
+			_, secondErr = NewClient(second, nil).replay(context.Background(), a.Ref, cmd, false, nil, sessionEntry{})
+		}()
+		// Give a second client that isn't made to wait the time to finish.
+		select {
+		case <-done:
+		case <-time.After(200 * time.Millisecond):
 		}
 	}
 	t.Cleanup(func() { crashPoint = nil })
-	exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation)
-	if exit != 2 || !bytes.Contains(raw, []byte(`"code":"interrupted"`)) {
-		t.Fatal("discarded join did not report interruption")
+	exit, _, _ := wpMain(t, "", "session", "refresh", "--conversation", wpConversation)
+	if !started {
+		t.Fatal("the command never published its record")
+	}
+	<-done
+	if exit != 0 || !waitingAtSend.Load() {
+		t.Fatalf("the first command returned exit %d; second client still waiting at the send: %t", exit, waitingAtSend.Load())
+	}
+	// The first command settled its record, so the second finds none and sends nothing.
+	refusal, _ := errors.AsType[*contract.Refusal](secondErr)
+	if refusal == nil || refusal.Code != contract.CodeUsageInvalid || requests.Load() != 1 {
+		t.Fatalf("the second client did not run after the first ended: %d requests, error %v", requests.Load(), secondErr)
 	}
 }
 
