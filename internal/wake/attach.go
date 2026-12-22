@@ -99,10 +99,12 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		defer close(writerDone)
 		peer.write(ctx, stdout, exit)
 	}()
-	readerDone := make(chan struct{})
+	readerDone, callsDone := make(chan struct{}), make(chan struct{})
 	go func() {
-		defer close(readerDone)
-		peer.read(ctx, stdin, exit)
+		defer close(callsDone)
+		calls := peer.read(ctx, stdin, exit)
+		close(readerDone)
+		calls.Wait()
 	}()
 	s := supervisor{
 		local: local, client: client, conversation: conversation,
@@ -155,10 +157,12 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	// A writer blocked in a stdout write the provider never reads cannot be
 	// interrupted; after a short grace attach exits anyway, so the
 	// conversation lock (D92) is released (WP08 review r1). The same grace
-	// covers the wait file reset, which writes nothing once attach is ending.
+	// covers the wait file reset, which writes nothing once attach is ending,
+	// and the tool calls, which the cancelled context ends: a cancelled call
+	// still updates its attempt record.
 	grace, stop := context.WithTimeout(context.Background(), second)
 	defer stop()
-	for _, done := range []<-chan struct{}{writerDone, reset} {
+	for _, done := range []<-chan struct{}{writerDone, reset, callsDone} {
 		select {
 		case <-done:
 		case <-grace.Done():

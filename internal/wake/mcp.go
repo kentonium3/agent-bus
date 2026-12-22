@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"sync"
 
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/launcher"
@@ -92,7 +93,10 @@ func (p mcpPeer) write(ctx context.Context, stdout io.Writer, exit func(int)) {
 	}
 }
 
-func (p mcpPeer) read(ctx context.Context, stdin io.Reader, exit func(int)) {
+// read serves stdin until it ends or ctx does. The group it returns holds the
+// tool calls that may still be running.
+func (p mcpPeer) read(ctx context.Context, stdin io.Reader, exit func(int)) *sync.WaitGroup {
+	calls := new(sync.WaitGroup)
 	reader := bufio.NewReader(stdin)
 	ready := p.ready
 	for ctx.Err() == nil {
@@ -114,16 +118,17 @@ func (p mcpPeer) read(ctx context.Context, stdin io.Reader, exit func(int)) {
 					ready = nil
 				}
 			case request.ID != nil && request.Method == "tools/call":
-				go func() { p.send(ctx, outputLine{message: p.respond(ctx, request)}) }()
+				calls.Go(func() { p.send(ctx, outputLine{message: p.respond(ctx, request)}) })
 			case request.ID != nil:
 				p.send(ctx, outputLine{message: p.respond(ctx, request)})
 			}
 		}
 		if err != nil {
 			exit(0)
-			return
+			break
 		}
 	}
+	return calls
 }
 
 func validID(id json.RawMessage) bool {
