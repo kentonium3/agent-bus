@@ -1,7 +1,7 @@
 {
-  "event_count": 40,
-  "last_event_id": "01MAE97D7MSGDPE7T3K9VNYN3H",
-  "materialized_at": "2026-12-22T07:07:35.470844+00:00",
+  "event_count": 42,
+  "last_event_id": "01MAECW8Z36C9A9AGGF9CC4KK5",
+  "materialized_at": "2026-12-22T08:11:25.027741+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 10
   },
   "work_packages": {
@@ -94,24 +94,33 @@
       }
     },
     "WP03": {
-      "actor": "claude",
-      "agent": "claude",
+      "actor": "codex",
+      "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
       "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MAE97D7MSGDPE7T3K9VNYN3H",
-      "last_transition_at": "2026-12-22T07:07:35.470844+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAECW8Z36C9A9AGGF9CC4KK5",
+      "last_transition_at": "2026-12-22T08:11:25.027741+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-21T23:41:43Z – unknown – From the WP01 review: the contract for settings values has a fourth source, program_floors, and the failure reasons include invalid_id.",
-        "- 2026-12-22T07:06:38Z – lab-worker-g – Hold lifted by the project lead (bus m-w4vtyqx8ehn6zk5ez2ybnc1p5k, 2026-12-22): build on mission C's approved format 6. This mission keeps format 7. Base be47e16e (mission C with mission B's format 5) is merged into feat/admin-settings, the mission branch and lanes a and b; main is not merged beyond 921e81dd.\nConditions agreed with mission C (m-cd6y0taoai7dz8bz26qrstyvxj): re-merge after its WP09 and again at its mission merge. Do not edit rows D105, D109 or D110. Regenerate freeze rows and slice-4b pins with `go test ./internal/contracttest/gates -update-freeze-rows -update-slice4b-pins`. These have no generator: the schema map in internal/wake/tools.go (rebuild from the schema files), internal/wake/testdata/tool-schema-bundles.json and frozen-vector-ids.txt. Recompute counts, never pick a side.\nThe away hold (72 h) and resume window (7 d) are constants, not admin settings. Mission B corrects row D109's wording itself."
+        "- 2026-12-22T07:06:38Z – lab-worker-g – Hold lifted by the project lead (bus m-w4vtyqx8ehn6zk5ez2ybnc1p5k, 2026-12-22): build on mission C's approved format 6. This mission keeps format 7. Base be47e16e (mission C with mission B's format 5) is merged into feat/admin-settings, the mission branch and lanes a and b; main is not merged beyond 921e81dd.\nConditions agreed with mission C (m-cd6y0taoai7dz8bz26qrstyvxj): re-merge after its WP09 and again at its mission merge. Do not edit rows D105, D109 or D110. Regenerate freeze rows and slice-4b pins with `go test ./internal/contracttest/gates -update-freeze-rows -update-slice4b-pins`. These have no generator: the schema map in internal/wake/tools.go (rebuild from the schema files), internal/wake/testdata/tool-schema-bundles.json and frozen-vector-ids.txt. Recompute counts, never pick a side.\nThe away hold (72 h) and resume window (7 d) are constants, not admin settings. Mission B corrects row D109's wording itself.",
+        "Implemented by Claude Fable 5.2 at 4d6dc4be. gofmt, vet, build, 40 test packages and contract validate for five slices pass. Export v3, floors and store schemas are left to WP05 and WP09, whose Go mirrors own them."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 3850375,
-      "shell_pid_created_at": "1797923202.78"
+      "role": "reviewer",
+      "shell_pid": 1204404,
+      "shell_pid_created_at": "1797927074.83",
+      "subtasks": {
+        "T011": "done",
+        "T012": "done",
+        "T013": "done",
+        "T014": "done",
+        "T015": "done",
+        "T016": "done"
+      }
     },
     "WP04": {
       "actor": "finalize-tasks",
