@@ -523,21 +523,19 @@ func (l *Local) forgetCancelledRequest(conversation string, cancelled *JoinScope
 	}
 }
 
-// unansweredJoin returns the scope of a first join for the requested role that
-// has no reply yet, or nil: the bus may have opened it (D117).
-func (l *Local) unansweredJoin(conversation string, requested JoinScope) *JoinScope {
-	st, err := l.loadBearers()
-	if err != nil || requested.Role == "" {
-		return nil
-	}
+// unansweredJoin returns the scope of the newest first join in the requested
+// scope that has no reply yet, or nil: the bus may have opened it (D117).
+func (l *Local) unansweredJoin(conversation string, requested JoinScope) (scope *JoinScope) {
+	st, _ := l.loadBearers()
+	newest := ""
 	for _, p := range st.Pending {
 		if p.Intent == nil && p.Scope != nil && !scopeConflict(requested, p.Scope) && p.matchesJoin(&conversation, nil, nil) {
-			if a, err := l.readAttempt(p.Attempt); err == nil && a.Operation == "session.join" {
-				return p.Scope
+			if a, err := l.readAttempt(p.Attempt); err == nil && a.Operation == "session.join" && a.Created >= newest {
+				scope, newest = p.Scope, a.Created
 			}
 		}
 	}
-	return nil
+	return scope
 }
 
 // keptAcknowledgementOnly reports whether the conversation's pending entries

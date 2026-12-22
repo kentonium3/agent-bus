@@ -196,7 +196,9 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		// another project or role than the last named, and replays no
 		// acknowledgement for it. Naming the scope in this run has just recorded it.
 		acting := requested
-		if state.Project != "" && !offer && lost == nil {
+		if lost != nil {
+			acting = *lost
+		} else if state.Project != "" && !offer {
 			acting = *current
 		}
 		_, err := c.local.NamedRoleConflict(conversation, acting)
@@ -306,7 +308,11 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 			if joined.Intent.State == "joined" {
 				return contract.Result{}, contract.Refuse(contract.CodeStateConflict)
 			}
-			return contract.Result{}, enrollConflict(conversation, *joined.Intent.Scope, joined.Intent.ID)
+			id := joined.Intent.ID
+			if contract.Status(reply.Code) != "ok" && id != own {
+				id = "" // It can be another client's join: no command to cancel it (D117).
+			}
+			return contract.Result{}, enrollConflict(conversation, *joined.Intent.Scope, id)
 		}
 		if joined.Intent != nil && contract.Status(reply.Code) == "ok" {
 			own = joined.Intent.ID

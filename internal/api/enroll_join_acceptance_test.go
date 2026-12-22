@@ -579,7 +579,9 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 				if made != nil && made.state != "available" && x.before == nil {
 					want = contract.CodeStateConflict
 				}
-				if got.Code != want || !strings.Contains(got.stdout, named) {
+				// It never offers to cancel a join that isn't known to be ours.
+				cancels := strings.Contains(got.stdout, "session cancel --intent "+named)
+				if got.Code != want || want == contract.CodeStateConflict && cancels || want == contract.CodeChoiceRequired && !strings.Contains(got.stdout, named) {
 					t.Fatalf("the run did not return the first refusal: %s", got)
 				}
 			} else {
@@ -667,6 +669,37 @@ func TestEnrollAdvanceFollowsTheCurrentJoin(t *testing.T) {
 		if after := enrollJoins(t, x.attachAcceptance); after != joins {
 			t.Fatalf("the bus has %d joins, want %d: the run replaced the lost join", after, joins)
 		}
+	})
+
+	// Risk (D107): the agent named another project last. The guard compares only
+	// the role that this run names, and the lost join goes out in its own project.
+	t.Run("a lost join outside the last named project", func(t *testing.T) {
+		x := newEnrollHold(t)
+		roles(x)
+		for _, role := range []string{attachRole, "lead"} {
+			x.clock.step.Add(1)
+			x.lose = joinPath
+			x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", role)
+		}
+		runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--project", "example-other")
+		before := requestCount(x.attachAcceptance)
+		got := runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--role", "lead")
+		if n := requestCount(x.attachAcceptance) - before; got.Code != contract.CodeStateConflict || len(got.Data.Choices) != 2 || n != 0 {
+			t.Fatalf("the run sent %d requests, want the guard's refusal and none: %s", n, got)
+		}
+	})
+
+	// Risk (D117): a run that names only the project doesn't find the lost join
+	// there, and offers only the join in the other project.
+	t.Run("a lost join in the only named project", func(t *testing.T) {
+		x := newEnrollHold(t)
+		roles(x)
+		x.hold = joinPath
+		x.command("session", "join", "--conversation", attachConversation, "--project", "example-other", "--role", attachRole)
+		x.clock.step.Add(1)
+		x.hold, x.lose = "", joinPath
+		x.command("session", "join", "--conversation", attachConversation, "--project", wiringProject, "--role", attachRole)
+		requireEnrollBoundary(t, runEnrollAdvance(t, x.attachAcceptance, attachConversation, "--project", wiringProject), "acknowledgement")
 	})
 
 	// The longest run: the current join is this client's menu, and the agent
