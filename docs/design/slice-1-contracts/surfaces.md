@@ -1956,8 +1956,8 @@ A later join of the same conversation and scope reuses its pending secret,
 except one that is already the conversation's stored session credential: the
 bus would refuse it, so the join sends a new one.
 `--discard` also removes the attempt's pending entry, unless the entry carries
-a join intent and is the only place its credential is kept (the discard rule
-under Attempts). A rejoin whose reply was
+a join intent and is the only entry with that intent and credential (the
+discard rule under Attempts). A rejoin whose reply was
 lost uses the bearer sequence under [Sessions](#sessions) on `--attempt`.
 `session join --launch-id L` sends `launch_id` without `launch_proof`, so
 the server's `unsupported` refusal ([Join flow](#join-flow)) reaches the
@@ -2079,9 +2079,9 @@ with `data` `{"attempt": A, "effects": [{"kind": "attempt", "target": A,
 1. Confirm the bearer store on disk.
 2. Save the record as `discarded`.
 3. Remove the attempt's pending entry. The entry stays if it carries a join
-   intent and is the only place its credential is kept, because that join is
-   still waiting. Another place is a second pending entry with an intent and
-   the same credential, or the conversation's stored session.
+   intent and is the only entry with that intent and credential, because that
+   join is still waiting. It doesn't stay if the credential is the
+   conversation's stored session credential.
 4. Delete the record.
 
 If a step fails, the discard doesn't return `ok`, and the same command can be

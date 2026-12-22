@@ -220,14 +220,14 @@ func (c *Client) discardAttempt(a *attemptRecord) (marked bool, err error) {
 		return false, err
 	}
 	// 3. Drop the pending entry. An entry with an intent is a join that waits
-	// for approval, so it stays unless its credential is also kept by another
-	// entry with an intent or by the conversation's stored session.
+	// for approval, so it stays unless another entry has the same intent and
+	// credential, or the credential is the conversation's stored session's.
 	if err := l.mutateBearers(func(st *bearerStore) (bool, error) {
 		if p := st.pending(a.Ref); p != nil && p.Intent != nil &&
 			!slices.ContainsFunc(st.Sessions, func(s sessionEntry) bool {
 				return s.Bearer == p.Bearer && sameString(p.ConversationRef, &s.ConversationRef)
 			}) && !slices.ContainsFunc(st.Pending, func(other pendingEntry) bool {
-			return other.Attempt != p.Attempt && other.Intent != nil && other.Bearer == p.Bearer
+			return other.Attempt != p.Attempt && sameString(other.Intent, p.Intent) && other.Bearer == p.Bearer
 		}) {
 			return false, nil
 		}
