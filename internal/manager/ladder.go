@@ -11,8 +11,8 @@ import (
 )
 
 // The absence ladder (FR-005 to FR-008): manager is the sweeper's third rule
-// source. Deadlines are computed from the records at Due time, so a policy
-// change applies at the next check. The ladder records and alerts only; it
+// source. Deadlines are computed from the records at Due time, so a changed
+// threshold applies at the first check after the restart that loads it. The ladder records and alerts only; it
 // never assigns, reassigns or changes work (C-002).
 
 type thresholds struct{ window, unresponsive, abandoned, awayLimit, leadAbsent time.Duration }
