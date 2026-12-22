@@ -221,6 +221,9 @@
       "last_event_id": "01MAFZSWPC5FD0CB3ZHGNKE08S",
       "last_transition_at": "2026-12-22T23:01:24.300927+00:00",
       "model": "__resolved_model_absent__",
+      "notes": [
+        "d4437a47 (Fable 5.2), slice-1 cut; grants m-fcgvgnb88rfkay1mje9o59vgmo, m-m3br9y6gz8wz476di5i4ptf4v6"
+      ],
       "provider": "__resolved_provider_absent__",
       "role": "implementer",
       "shell_pid": 2021345,
