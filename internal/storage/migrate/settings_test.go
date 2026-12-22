@@ -6,15 +6,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
 	"github.com/kentonium3/agent-bus/internal/storage"
+	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
 )
 
 func values(change map[string]int) adminsettings.Values {
@@ -101,16 +104,11 @@ func TestExtractSettingsIsCompleteAndRepeatable(t *testing.T) {
 	// A project that has never published runs on the built-in values, so it
 	// keeps the other projects' common launch deadline out of the defaults.
 	unpublished, _ := format6Store(t)
-	must(t, offline(unpublished, false, func(store *storage.MigrationStore, format int) error {
-		must(t, store.OpenWritable(format, storeGeneration(t, store)))
-		_, err := store.Apply(6, 7, "example", func(tx *storage.Tx) error {
-			bucket, err := tx.MigrationBucket("governance")
-			must(t, err)
-			must(t, bucket.PutRecord("projects", []any{"delta"}, map[string]any{"id": "delta", "enabled": true}))
-			return nil
-		}, storage.MigrationStepOptions{})
-		return err
-	}))
+	delta := bytes.ReplaceAll(stoppedRow(t, unpublished, "governance", "projects", []any{"alpha"}), []byte(`"alpha"`), []byte(`"delta"`))
+	db, err := stoppedstore.Open(unpublished, stoppedstore.ReadWrite)
+	must(t, err)
+	must(t, db.Put("governance", "projects", []any{"delta"}, delta))
+	must(t, db.Close())
 	settings, _ = adminsettings.Parse(extracted(t, unpublished), "example")
 	if got := settings.Effective("delta", nil).Expiry.LaunchJoinSeconds; got != 120 {
 		t.Errorf("a project that never published gets launch deadline %d, had 120", got)
@@ -191,28 +189,80 @@ func TestSettingsPublishStates(t *testing.T) {
 	}
 }
 
-// Risk: a file already saved is overwritten by another one with the same name.
-func TestSupersededNamesNeverCollide(t *testing.T) {
+// Risk: a file already saved is overwritten by another one with the same name,
+// or the newest copy is dropped because an earlier one, which the admin can
+// still edit, held the same bytes.
+func TestSupersededFilesAreNeverReplacedOrDeleted(t *testing.T) {
 	root := t.TempDir()
 	must(t, os.Chmod(root, 0700))
-	own, other, derived := []byte("one"), []byte("two"), []byte("derived")
+	own, other, edited, derived := []byte("one"), []byte("two"), []byte("one, edited"), []byte("derived")
 	path := adminsettings.Path(root)
 	name := filepath.Join(root, fmt.Sprintf(supersededName, sum(own)))
-	second := name[:len(name)-len(".json")] + "-2.json"
-	must(t, os.WriteFile(name, other, 0600)) // Holds the name with other bytes.
-	for run := range 2 {
+	copyOf := func(n int) string { return fmt.Sprintf("%s-%d.json", strings.TrimSuffix(name, ".json"), n) }
+	want := map[string][]byte{name: other} // Holds the name with other bytes.
+	must(t, os.WriteFile(name, other, 0600))
+	for run, before := range []func(){
+		func() {},
+		func() {}, // The bytes are saved already: a second equal copy is kept.
+		func() { // Each earlier copy is edited between the runs.
+			for _, n := range []int{2, 3} {
+				must(t, os.WriteFile(copyOf(n), edited, 0600))
+				want[copyOf(n)] = edited
+			}
+		},
+	} {
+		before()
 		must(t, os.WriteFile(path, own, 0600))
 		got, err := PublishSettings(root, derived)
 		must(t, err)
-		// The second run finds its bytes already saved and adds no copy.
-		if want := []string{platform.ToContractPath(second), platform.ToContractPath(name)}; !slices.Equal(got.Superseded, want) {
-			t.Errorf("run %d: superseded = %v, want %v", run, got.Superseded, want)
-		}
-		for file, want := range map[string][]byte{name: other, second: own, path: derived} {
-			if got := read(t, file); !bytes.Equal(got, want) {
-				t.Errorf("run %d: %s holds %q, want %q", run, filepath.Base(file), got, want)
+		want[copyOf(run+2)], want[path] = own, derived
+		reported := []string{}
+		for file, data := range want {
+			if saved, err := os.ReadFile(file); err != nil || !bytes.Equal(saved, data) {
+				t.Errorf("run %d: %s holds %q (%v), want %q", run, filepath.Base(file), saved, err, data)
+			}
+			if file != path {
+				reported = append(reported, platform.ToContractPath(file))
 			}
 		}
+		if slices.Sort(reported); !slices.Equal(slices.Sorted(slices.Values(got.Superseded)), reported) {
+			t.Errorf("run %d: superseded = %v, want %v", run, got.Superseded, reported)
+		}
+	}
+}
+
+// Risk: the admin's editor replaces the settings file while the migration runs,
+// and the store moves to format 7 on values that nobody checked against it.
+func TestMigrationRefusesSettingsChangedBeforeTheCommit(t *testing.T) {
+	for name, change := range map[string]func(path string) error{
+		"edited":   func(path string) error { return os.WriteFile(path, []byte("{}"), 0600) },
+		"removed":  os.Remove,
+		"unsafe":   func(path string) error { return os.Chmod(path, 0644) },
+		"replaced": func(path string) error { return errors.Join(os.Remove(path), os.Mkdir(path, 0700)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			if name == "unsafe" && os.PathSeparator != '/' {
+				t.Skip("no file mode")
+			}
+			root, _ := format6Store(t)
+			derived, before, path := extracted(t, root), storeRows(t, root), adminsettings.Path(root)
+			_, err := migrate(t.Context(), root, 7, filepath.Join(root, "snapshots"), storage.CurrentFormat, registered(),
+				checkpoints{beforeCommit: func() error { return change(path) }})
+			var refused *contract.Refusal
+			if !errors.As(err, &refused) || refused.Code != contract.CodeStateConflict {
+				t.Errorf("migrate = %v, want %s", err, contract.CodeStateConflict)
+			}
+			assertFormat(t, root, 6)
+			if after := storeRows(t, root); !maps.EqualFunc(after, before, bytes.Equal) {
+				t.Error("the refused migration changed the store")
+			}
+			if name == "replaced" {
+				must(t, os.Remove(path))
+			}
+			if got := migrateToCurrent(t, root); got.ToVersion != 7 || !bytes.Equal(read(t, path), derived) {
+				t.Errorf("the rerun ends with %+v", got)
+			}
+		})
 	}
 }
 

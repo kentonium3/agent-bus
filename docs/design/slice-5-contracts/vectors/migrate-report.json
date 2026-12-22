@@ -104,7 +104,6 @@
             "ignore": [
               "/data/admin_settings/sha256",
               "/data/short_lease",
-              "/data/default_limit_roles",
               "/data/server",
               "/data/components",
               "/data/counters",

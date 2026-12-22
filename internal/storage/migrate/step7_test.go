@@ -3,6 +3,7 @@ package migrate
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/governance"
 	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
@@ -140,6 +142,43 @@ func TestFormat7ChangesNoValueInForceAndNoStanding(t *testing.T) {
 			return nil
 		}))
 	}
+}
+
+// Risk: the timers a session is shown change value at the cutover. The old
+// build replied with the stored timers, so it left out an optional one that ran
+// on its built-in value. The new reply states it, with that same value.
+func TestFormat7PresentsOptionalTimersAtTheValueInForce(t *testing.T) {
+	root, expected := format6Store(t)
+	var row struct{ Policy struct{ Expiry core.Expiry } }
+	must(t, json.Unmarshal(stoppedRow(t, root, "governance", "policies", []any{"alpha", uint64(2)}), &row))
+	presented := func(expiry core.Expiry) map[string]int {
+		raw, err := json.Marshal(expiry)
+		must(t, err)
+		var timers map[string]int
+		must(t, json.Unmarshal(raw, &timers))
+		return timers
+	}
+	const optional = "stall_inactive_seconds"
+	old := presented(row.Policy.Expiry)
+	if seconds, shown := old[optional]; shown {
+		t.Fatalf("the old reply shows %s = %d; the fixture must leave it out", optional, seconds)
+	}
+	migrateToCurrent(t, root)
+	store, policies, _ := servedStore(t, root)
+	must(t, store.View(func(tx *storage.Tx) error {
+		view, _, err := policies.Current(tx, "alpha")
+		must(t, err)
+		reply := presented(view.Expiry)
+		if want := expected.Projects["alpha"].Timers[optional]; reply[optional] != want || want == 0 {
+			t.Errorf("%s = %d, was %d in force", optional, reply[optional], want)
+		}
+		for name, seconds := range old {
+			if reply[name] != seconds {
+				t.Errorf("%s = %d, the old reply had %d", name, reply[name], seconds)
+			}
+		}
+		return nil
+	}))
 }
 
 // Risk: a session already told of the present instructions is told again, or a
@@ -298,17 +337,38 @@ func TestFormat7CarriesReposInTheApprovalDigestOnly(t *testing.T) {
 }
 
 // Risk: a catalogued refusal reaches the admin as a bare state_conflict, or a
-// store the step cannot read leaves a settings file behind.
-func TestFormat7RefusesACorruptPolicyBeforePublishing(t *testing.T) {
-	root, _ := format6Store(t)
-	db, err := stoppedstore.Open(root, stoppedstore.ReadWrite)
-	must(t, err)
-	must(t, db.Put("governance", "policies", []any{"alpha", uint64(2)}, []byte(`{"policy":1}`)))
-	must(t, db.Close())
-	_, err = Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
-	refusal(t, err, contract.CodeRecordCorrupt)
-	assertFormat(t, root, 6)
-	assertAbsent(t, adminsettings.Path(root))
+// store the step cannot convert is found only after the admin's own file was
+// moved aside. The extraction reads neither an old revision nor a session.
+func TestFormat7RefusesACorruptRowBeforePublishing(t *testing.T) {
+	own := []byte("{\"schema_version\": 1, \"hat\": \"example\"}\n")
+	for _, tc := range []struct {
+		bucket, family string
+		key            []any
+	}{
+		{"governance", "policies", []any{"alpha", uint64(2)}},
+		{"governance", "policies", []any{"alpha", uint64(1)}},
+		{"membership", "sessions", []any{preRestoreAck}},
+	} {
+		t.Run(fmt.Sprint(tc.family, tc.key), func(t *testing.T) {
+			root, _ := format6Store(t)
+			must(t, os.WriteFile(adminsettings.Path(root), own, 0600))
+			stoppedRow(t, root, tc.bucket, tc.family, tc.key) // It exists.
+			db, err := stoppedstore.Open(root, stoppedstore.ReadWrite)
+			must(t, err)
+			must(t, db.Put(tc.bucket, tc.family, tc.key, []byte(`{"policy":1}`)))
+			must(t, db.Close())
+			_, err = Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+			refusal(t, err, contract.CodeRecordCorrupt)
+			assertFormat(t, root, 6)
+			if got := read(t, adminsettings.Path(root)); !bytes.Equal(got, own) {
+				t.Errorf("the admin's file now holds %s", got)
+			}
+			moved, err := SupersededSettings(root)
+			if err != nil || len(moved) != 0 {
+				t.Errorf("superseded = %v, %v; want none", moved, err)
+			}
+		})
+	}
 }
 
 // Risk: the live reader and the strict reopen disagree on a rule the member

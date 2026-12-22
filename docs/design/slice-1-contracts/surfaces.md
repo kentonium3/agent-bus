@@ -2920,16 +2920,25 @@ into the settings file, complete, with the hat of the store.
 
 - Nothing read the file before the cutover, so the migration's file wins. An
   identical owner-only file is adopted. Any other file is moved to
-  `admin-settings.superseded-<sha12>.json`, or to the next free `-<n>` name,
-  and is never deleted. A run that was interrupted can be repeated.
+  `admin-settings.superseded-<sha12>.json`, or to the next free `-<n>` name.
+  No copy is ever replaced or deleted, not even one equal to an earlier copy.
+  A run that was interrupted can be repeated.
+- Just before the store commits format 7, the migration checks that the file is
+  still owner-only and still holds what it published. If not, it refuses
+  `state_conflict` with the step, and the store stays at format 6, so the same
+  command can be run again. An editor takes no lock: an edit in the instant
+  between that check and the commit is not detected.
 - The step then removes the moved members from the stored roles, policies and
   programs. An acknowledgement that was current moves to the new digest of the
   same rules. One that was not current keeps its digest and stays stale. No
   acknowledgement is asked for again because of the cutover.
+- A session reply that carries `expiry` can now show an optional timer it left
+  out before, because the file states every timer. It shows the value that was
+  already in force.
 - Its row in `storage/migrations` records the digest of the published file in
   `admin_settings_sha256`. No other row has the member.
-- A row that does not decode is refused `record_corrupt` before the file is
-  written. Each refusal the catalogue describes keeps its own code.
+- Every row of the format-6 store is checked first. One that does not decode is
+  refused `record_corrupt` before the file is written or moved. Each refusal the catalogue describes keeps its own code.
 
 ### Refusals
 

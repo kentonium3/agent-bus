@@ -33,8 +33,12 @@ type AdminSettings struct {
 
 // ExtractSettings returns the settings file that keeps every value in force of
 // a format-6 store. It only reads, and the same store always gives the same
-// bytes.
+// bytes. Every row is validated first, so a store that the step would refuse
+// is refused before the caller publishes anything.
 func ExtractSettings(store *storage.MigrationStore) (data []byte, err error) {
+	if err := store.Validate(SettingsFormat - 1); err != nil {
+		return nil, err
+	}
 	err = store.View(func(tx *storage.Tx) error {
 		meta, err := tx.Meta()
 		if err != nil {
@@ -219,8 +223,8 @@ func publishSettings(root string, data []byte, reached func(string) error) (*Adm
 }
 
 // moveSettingsAside renames the settings file to a free name that states its
-// digest. The rename never replaces a file. When the same bytes are already
-// saved under such a name, the second copy goes once it is known to be equal.
+// digest. The rename never replaces a file, and no copy is ever deleted: the
+// admin can edit an equal earlier one at any time.
 func moveSettingsAside(root string) error {
 	dir, err := platform.OpenPublicationDir(root)
 	if err != nil {
@@ -237,33 +241,26 @@ func moveSettingsAside(root string) error {
 	if err != nil {
 		return err
 	}
-	saved := false
 	for n := 1; ; n++ {
 		name := supersededPrefix + digestHex(found)[:12] + ".json"
 		if n > 1 {
 			name = strings.TrimSuffix(name, ".json") + fmt.Sprintf("-%d.json", n)
 		}
-		info, err := dir.Lstat(name)
-		if err == nil {
-			if info.Mode().IsRegular() {
-				other, err := dir.ReadFile(name)
-				saved = saved || err == nil && bytes.Equal(other, found)
-			}
-			continue
-		}
-		if !errors.Is(err, fs.ErrNotExist) {
+		if err := dir.MoveNew(adminsettings.FileName, name); !errors.Is(err, fs.ErrExist) {
 			return err
 		}
-		if err := dir.MoveNew(adminsettings.FileName, name); errors.Is(err, fs.ErrExist) {
-			continue
-		} else if err != nil || !saved {
-			return err
-		}
-		if moved, err := dir.ReadFile(name); err != nil || !bytes.Equal(moved, found) {
-			return err
-		}
-		return dir.RemoveDurably(name)
 	}
+}
+
+// settingsInPlace is the last check before the store leaves format 6: the
+// settings file is still owner-only and holds data. An editor takes no lock, so
+// a change in the instant after this check goes undetected. The caller reports
+// the refusal as the step's own, and a rerun publishes the file again.
+func settingsInPlace(root string, data []byte) error {
+	if found, err := platform.ReadOwnerFile(adminsettings.Path(root)); err != nil || !bytes.Equal(found, data) {
+		return contract.Refuse(contract.CodeStateConflict)
+	}
+	return nil
 }
 
 func digestHex(data []byte) string {

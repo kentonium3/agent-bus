@@ -146,6 +146,14 @@ func migrate(ctx context.Context, root string, target int, snapshotDest string, 
 					return settingsFault(err)
 				}
 				options.AdminSettingsSHA256 = result.AdminSettings.SHA256
+				options.BeforeCommit = func() error {
+					if hooks.beforeCommit != nil {
+						if err := hooks.beforeCommit(); err != nil {
+							return err
+						}
+					}
+					return settingsInPlace(root, data)
+				}
 			}
 			row, err := store.Apply(step.From, step.To, path, step.Apply, options)
 			if err != nil {

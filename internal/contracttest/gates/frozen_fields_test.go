@@ -1887,7 +1887,8 @@ func applyFrozenSettingsReports(id string, vector map[string]any) {
 		}
 		ignored := []any{digest, "/data/short_lease", "/data/default_limit_roles"}
 		switch id {
-		case "mig-plan-current": // Its store has no project.
+		case "mig-plan-current": // Its store has no project, so no role either.
+			ignored = ignored[:2]
 			members["admin_settings_unmatched"] = []any{map[string]any{"pointer": "/projects/example-project", "kind": "project"}}
 		case "stat-ok": // The one vector that compares every list.
 			ignored = ignored[:1]
