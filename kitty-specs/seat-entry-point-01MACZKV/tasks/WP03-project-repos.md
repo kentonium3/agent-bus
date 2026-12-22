@@ -238,6 +238,7 @@ Serve pointers after quoted instructions at attach within WP03's contract and ow
 - [ ] No unrelated refactor, new dependency, compatibility reader, host script or ownership overlap.
 - [ ] Hand-in records exact checks, failures, late integration results, limitations and review subject; missing native/manual evidence stays incomplete.
 - [ ] Judgment review is by a distinct model at the author's tier or higher, preferably cross-vendor (Codex for Claude implementation). A cheaper model does not count; if unavailable park and inform the lead.
+- [ ] **Policy `repos` in requests (lead ruling, 2026-12-22, m-dxkq1w0rrl9wjrql457me311ee):** since WP02, governance plan and publish requests admit `repos` and drop it, because `exportShape` is shared with the stored policy. WP03 closes this: requests either accept and store `repos`, or refuse it. It may not stay silently dropped.
 
 ## Risks
 
