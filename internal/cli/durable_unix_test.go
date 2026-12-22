@@ -72,3 +72,10 @@ func TestAttemptUnlinkSyncsBeforeDroppingSecret(t *testing.T) {
 		t.Fatal("durable unlink did not drop the secret")
 	}
 }
+
+func init() {
+	failAttemptSync = func(t *testing.T) {
+		syncAttemptDirectory = func(string) error { return errors.New("injected directory flush failure") }
+		t.Cleanup(func() { syncAttemptDirectory = syncDirectory })
+	}
+}
