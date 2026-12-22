@@ -43,8 +43,12 @@ func TestRecoveryFlushesUnchangedStore(t *testing.T) {
 		status     int
 		replies    map[string][]byte
 		afterReply bool
+		discard    bool
 	}{
 		{name: "base renewal", args: []string{"identity", "renew"}, active: true, status: 200,
+			replies: map[string][]byte{"/v1/identity/renew": renewOK("base", wpBase)}},
+		// A discard must not delete or mark the record of a renewal whose store save is unconfirmed (AD-10 step 1).
+		{name: "discard of a base renewal", args: []string{"identity", "renew"}, active: true, status: 200, discard: true,
 			replies: map[string][]byte{"/v1/identity/renew": renewOK("base", wpBase)}},
 		{name: "session renewal", args: []string{"identity", "renew", "--conversation", wpConversation}, active: true, status: 200,
 			replies: map[string][]byte{"/v1/identity/renew": renewOK("session", "c-"+strings.Repeat("5", 26))}},
@@ -91,7 +95,11 @@ func TestRecoveryFlushesUnchangedStore(t *testing.T) {
 			a := wpSingleAttempt(t, f.local)
 			recoverAttempt := func() (int, []byte) {
 				t.Helper()
-				exit, raw, stderr := wpMain(t, "", args[0], args[1], "--attempt", a.Ref)
+				replay := []string{args[0], args[1], "--attempt", a.Ref}
+				if tc.discard {
+					replay = append(replay, "--discard")
+				}
+				exit, raw, stderr := wpMain(t, "", replay...)
 				st, err := f.local.loadBearers()
 				if err != nil || st.Base == nil {
 					t.Fatal("the promoted credential left the store")
@@ -106,8 +114,12 @@ func TestRecoveryFlushesUnchangedStore(t *testing.T) {
 
 			failing, armed = true, !tc.afterReply
 			exit, raw := recoverAttempt()
-			if _, err := f.local.readAttempt(a.Ref); exit != 3 || !bytes.Contains(raw, []byte(`"code":"outcome_unknown"`)) || err != nil {
-				t.Fatalf("recovery accepted the stored credential without a flush: exit %d, record error %v", exit, err)
+			wantExit, wantCode := 3, `"code":"outcome_unknown"`
+			if tc.discard {
+				wantExit, wantCode = 2, `"code":"unsafe_location"`
+			}
+			if kept, err := f.local.readAttempt(a.Ref); exit != wantExit || !bytes.Contains(raw, []byte(wantCode)) || err != nil || tc.discard && kept.State != a.State {
+				t.Fatalf("recovery accepted the stored credential without a flush: exit %d, record state %q, error %v", exit, kept.State, err)
 			}
 
 			failing, armed = false, false
@@ -339,6 +351,186 @@ func TestFinishedCommandOffersNoDeletedAttempt(t *testing.T) {
 	if saved, found := st.sessionFor(wpConversation); err != nil || st.pending(ref) != nil || st.pending("otherjoin") == nil || !found || saved.Session != wpSession {
 		t.Errorf("the sweep did not drop only the copy (load error %v)", err)
 	}
+}
+
+// Risk: a discard that fails part-way loses a credential, can't be finished,
+// or returns ok for a record that can still be sent (AD-10). Each row fails
+// one step of the public --discard, then runs the same command again. The
+// expected record, pending entry and reply are the discard table's.
+func TestDiscardFailsSafeAtEachStep(t *testing.T) {
+	failure := errors.New("simulated failure")
+	for _, tc := range []struct {
+		name string
+		// fail arms the failure of one step.
+		fail func(t *testing.T, l *Local, attempts string)
+		// The state after the failed run: the record's state ("" if absent),
+		// whether its pending entry is still there, and whether the reply is ok.
+		record string
+		entry  bool
+		ok     bool
+	}{
+		{"confirming the store", func(_ *testing.T, l *Local, _ string) {
+			syncAttemptDirectory = func(path string) error {
+				if path == l.configDir {
+					return failure
+				}
+				return syncDirectory(path)
+			}
+		}, "unknown", true, false},
+		// The store is confirmed first; the record's folder then refuses the save.
+		{"marking the record", func(t *testing.T, l *Local, attempts string) {
+			syncAttemptDirectory = func(path string) error {
+				if path == l.configDir {
+					if err := os.Chmod(attempts, 0500); err != nil {
+						t.Error(err)
+					}
+				}
+				return syncDirectory(path)
+			}
+		}, "unknown", true, false},
+		{"cleaning the store", func(*testing.T, *Local, string) {
+			saveBearerStore = func(string, []byte, os.FileMode) error { return failure }
+		}, "discarded", true, false},
+		// The store clean-up is saved; the record's folder then refuses the delete.
+		{"deleting the record", func(t *testing.T, _ *Local, attempts string) {
+			saveBearerStore = func(path string, data []byte, mode os.FileMode) error {
+				if err := os.Chmod(attempts, 0500); err != nil {
+					t.Error(err)
+				}
+				return platform.WriteAtomicStrict(path, data, mode)
+			}
+		}, "discarded", false, false},
+		{"confirming the deletion", func(t *testing.T, _ *Local, _ string) { failAttemptSync(t) }, "", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requests := 0
+			f := wpFake(t, func(*http.Request) (int, []byte) {
+				requests++
+				return 0, nil
+			})
+			wpSetBase(t, f.local, false)
+			exit, raw, _ := wpMain(t, "", "session", "join", "--conversation", wpConversation)
+			a := wpAttempt(t, f.local, raw)
+			attempts := filepath.Dir(f.local.attemptFile(a.Ref))
+			st, err := f.local.loadBearers()
+			if exit != 3 || requests != 1 || a.State != "unknown" || err != nil || st.pending(a.Ref) == nil {
+				t.Fatalf("the join did not keep an attempt and its pending entry: exit %d, %d requests, state %q, load error %v", exit, requests, a.State, err)
+			}
+			candidate := st.pending(a.Ref).Bearer
+			restore := func() {
+				syncAttemptDirectory, saveBearerStore = syncDirectory, platform.WriteAtomicStrict
+				if err := os.Chmod(attempts, 0700); err != nil {
+					t.Error(err)
+				}
+			}
+			t.Cleanup(restore)
+			discard := func() (int, bool) {
+				t.Helper()
+				exit, raw, stderr := wpMain(t, "", "session", "join", "--attempt", a.Ref, "--discard")
+				wpAssertRedacted(t, raw, stderr, candidate, sha256Hex([]byte(candidate)), a.Key)
+				return exit, bytes.Contains(raw, []byte(`"code":"ok"`))
+			}
+			state := func() (string, bool) {
+				t.Helper()
+				st, err := f.local.loadBearers()
+				if err != nil {
+					t.Fatal(err)
+				}
+				kept, err := f.local.readAttempt(a.Ref)
+				if errors.Is(err, os.ErrNotExist) {
+					return "", st.pending(a.Ref) != nil
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				return kept.State, st.pending(a.Ref) != nil
+			}
+
+			tc.fail(t, f.local, attempts)
+			exit, ok := discard()
+			restore()
+			record, entry := state()
+			if (exit == 0) != tc.ok || ok != tc.ok || record != tc.record || entry != tc.entry || requests != 1 {
+				t.Fatalf("after the failed step: exit %d, ok %t, record %q, entry %t, %d requests; want ok %t, record %q, entry %t and no request",
+					exit, ok, record, entry, requests-1, tc.ok, tc.record, tc.entry)
+			}
+			if tc.ok {
+				return
+			}
+			exit, ok = discard()
+			record, entry = state()
+			if exit != 0 || !ok || record != "" || entry || requests != 1 {
+				t.Fatalf("the same command did not finish the discard: exit %d, ok %t, record %q, entry %t, %d requests", exit, ok, record, entry, requests-1)
+			}
+		})
+	}
+}
+
+// Risk: the bus accepted a renewal, the store save that installed the new
+// credential was never confirmed, and a discard marks or deletes the record.
+// After a power loss the store can be either image, and only an unmarked
+// record recovers the credential from the older one (AD-10 step 1).
+func TestDiscardConfirmsRenewedCredentialFirst(t *testing.T) {
+	// start stops a base renewal at its promotion. It returns the store images
+	// from before and after the renewal, and the hash that the bus accepted.
+	start := func(t *testing.T) (f tlsFixture, a attemptRecord, images [2][]byte, hash string) {
+		t.Helper()
+		f = wpFake(t, func(r *http.Request) (int, []byte) {
+			hash = fieldString(wpBody(t, r), "bearer_sha256")
+			images[0], _ = os.ReadFile(f.local.bearerFile())
+			return 200, renewOK("base", wpBase)
+		})
+		wpSetBase(t, f.local, true)
+		crashWP12At(t, "promoted", func() { wpMain(t, "", "identity", "renew") })
+		images[1], _ = os.ReadFile(f.local.bearerFile())
+		if len(images[0]) == 0 || len(images[1]) == 0 || bytes.Equal(images[0], images[1]) {
+			t.Fatal("the renewal left no two store images")
+		}
+		return f, wpSingleAttempt(t, f.local), images, hash
+	}
+	holdsRenewed := func(l *Local, hash string) bool {
+		st, err := l.loadBearers()
+		return err == nil && st.Base != nil && sha256Hex([]byte(st.Base.Bearer)) == hash
+	}
+	for i, name := range []string{"older store image", "newer store image"} {
+		t.Run(name, func(t *testing.T) {
+			f, a, images, hash := start(t)
+			armed := true
+			failFlush(t, f.local.configDir, &armed)
+			exit, _, _ := wpMain(t, "", "identity", "renew", "--attempt", a.Ref, "--discard")
+			if kept, err := f.local.readAttempt(a.Ref); exit == 0 || err != nil || kept.State != a.State {
+				t.Fatalf("a discard changed the record before the store was confirmed: exit %d, state %q, error %v", exit, kept.State, err)
+			}
+			// The power loss: the disk has this image and the unmarked record.
+			armed = false
+			if err := os.WriteFile(f.local.bearerFile(), images[i], 0600); err != nil {
+				t.Fatal(err)
+			}
+			exit, _, _ = wpMain(t, "", "identity", "renew", "--attempt", a.Ref)
+			if _, err := os.Stat(f.local.attemptFile(a.Ref)); exit != 0 || !holdsRenewed(f.local, hash) || !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the unmarked record did not recover the renewed credential: exit %d, installed %t, record error %v", exit, holdsRenewed(f.local, hash), err)
+			}
+		})
+	}
+	t.Run("marked record", func(t *testing.T) {
+		f, a, _, hash := start(t)
+		flushes, confirmedFirst := 0, false
+		syncAttemptDirectory = func(path string) error {
+			if path == f.local.configDir {
+				if flushes++; flushes == 1 {
+					kept, err := f.local.readAttempt(a.Ref)
+					confirmedFirst = err == nil && kept.State != "discarded" && holdsRenewed(f.local, hash)
+				}
+			}
+			return syncDirectory(path)
+		}
+		t.Cleanup(func() { syncAttemptDirectory = syncDirectory })
+		exit, _, _ := wpMain(t, "", "identity", "renew", "--attempt", a.Ref, "--discard")
+		if _, err := os.Stat(f.local.attemptFile(a.Ref)); exit != 0 || !confirmedFirst || !holdsRenewed(f.local, hash) || !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("the store was not confirmed with the renewed credential before the record was marked: exit %d, confirmed first %t, installed %t, record error %v",
+				exit, confirmedFirst, holdsRenewed(f.local, hash), err)
+		}
+	})
 }
 
 func init() {
