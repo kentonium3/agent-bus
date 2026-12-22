@@ -103,7 +103,8 @@
       "notes": [
         "Ready for review: 73273258",
         "Round 2 (e51db637): vectors drive the candidate; duplicate refusal stated; acknowledge_test.go granted; slice-4a row restored",
-        "Round 3: inbox assertion, self-contained cases, digest precondition, call timeouts (test-only)"
+        "Round 3: inbox assertion, self-contained cases, digest precondition, call timeouts (test-only)",
+        "Codex gpt-6.2-astra high, round 3, 2026-12-22: APPROVE on 94ad2227..3486e1bc (built by Claude Fable 5.2). Builder's file-level ci.yml revert accepted per m-yqiipxlhdx20lrcjo37b47t4uf. Accepted limits: duplicated test bus fixture, listener bind race."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
