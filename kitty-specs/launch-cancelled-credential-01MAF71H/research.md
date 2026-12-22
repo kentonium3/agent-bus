@@ -67,7 +67,7 @@ From the code, `cancellationRestart` needs a saved join ID, although the contrac
 | # | Finding | Disposition |
 |---|---|---|
 | 1 | The open-join exception lets another join open with the dead credential | Accepted: the guard where an intent is created |
-| 2 | Another conversation or a new registration escapes the check | Declined. It is the same for an ordinary join, and the client makes a credential for one conversation only. A bare refusal there would never make the client drop the credential, so a client that registers again would be stuck. The invariant's wording is now limited to one conversation and agent |
+| 2 | Another conversation or a new registration escapes the check | Declined. It is the same for an ordinary join, and the client makes a credential for one conversation only. The invariant's wording is now limited to one conversation and agent |
 | 3 | The named refusal comes before the handle and the resumed session are checked | The order stays; the plan's wording was wrong and is fixed. The bus names the join only to the identity that opened it, as for an ordinary join, and the credential is dead in any case |
 | 4 | Attach with a saved session doesn't restart by itself | Out of scope: the contract's promise is for the first join. Stated as a limit in the spec and in D118 |
 | 5 | The command can't be used from a shell, and a refused acknowledgement still gives the ordinary command | Accepted: text, test through the real attach, and one function for both refusals |
@@ -76,3 +76,16 @@ From the code, `cancellationRestart` needs a saved join ID, although the contrac
 | 8 | D117 can keep a pending entry, and a replay replaces the command | Accepted: R2, the plan and a test |
 | 9 | Split the open-join test at the release of the launch | Accepted |
 | 10 | The hosted test's setup and the secrecy check | Accepted |
+
+## R10. Post-plan review, round 2 (Codex, GPT-6, xhigh, 2026-12-22)
+
+| # | Finding | Disposition |
+|---|---|---|
+| 1 | By the data model, a poll of the cancelled join could name it while an open join has the credential | Accepted: the table, the text and a test |
+| 2 | The guard at the start of `rejoin` would refuse a resumed launch that waits for approval | Accepted: the guard comes after the loop |
+| 3 | An acknowledgement after its launch was released or replaced never gets the command | Accepted: the cancelled check comes first |
+| 4 | Attach with a saved session sends no `from_intent`, so with two cancelled joins on one credential the older one can be named, and attach ends with `not_member` | Not changed. It needs a saved session and two cancelled joins from before this fix; attach ends either way, and the credential is dropped |
+| 5 | Attach with a saved session drops the reply's command | Accepted, and the wording of NFR-002 and SC-001 |
+| 6 | Declines 2 and 3 of round 1 hold; the reason given for 2 was wrong | The wrong sentence in R9 is removed: agent-bus#273's client clears its pending joins when it registers again |
+| 7 | The promises for ordinary joins and after a release are too wide | Accepted |
+| 8 | Name the build tag, and check the refusal and the receipt for secrets | Accepted |

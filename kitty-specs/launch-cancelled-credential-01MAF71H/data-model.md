@@ -10,8 +10,8 @@ The first row that matches decides.
 |---|---|---|
 | a session or another live credential | `state_conflict` | nothing |
 | a join that a restore cancelled | `state_conflict` | nothing |
-| an open join of the conversation, and the request continues that join | the join goes on, with the existing checks | that join, on `ok` |
-| an open join and a cancelled join of the conversation, and the request would open another join | `state_conflict`; the open join is unchanged | nothing |
+| an open join of the conversation, and the request continues it | the join goes on, with the existing checks | that join, on `ok` |
+| an open join and a cancelled join of the conversation, and the request does anything else: it polls the cancelled join or would open another join | `state_conflict`; the open join is unchanged | nothing |
 | a cancelled join of the conversation, opened with the caller's base, or any if the caller is a session | `state_conflict` | the cancelled join; the one in `from_intent` first |
 | a cancelled join of the conversation, opened with another base | `state_conflict` | nothing |
 | anything else, including an expired join | the join goes on, with the existing checks | the new join, on `ok` |

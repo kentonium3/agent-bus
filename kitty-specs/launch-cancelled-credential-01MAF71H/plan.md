@@ -41,12 +41,12 @@ Checked again after the design: no change.
 
 **The refusal.** A helper takes the call, the conversation's intents, the credential hash and `from_intent`, and returns the cancelled intent to name, if any:
 
-- If any **open** intent of the conversation has the hash, there is none.
+- If any **open** intent of the conversation has the hash, there is none, whatever the request asks for. A poll of the cancelled join then gets a bare `state_conflict`, because the named refusal would make the client delete the open join's credential.
 - Otherwise it is an intent in state `cancelled` with the hash, when the caller is a session or the intent was opened with the caller's base. This is today's ordinary condition. If several match, the one that `from_intent` names comes first, so that a poll gets its own join back.
 
 `join` uses it in place of its own loop.
 
-**The guard.** The open-join exception only lets the open join go on. Every place that creates an intent (`newJoin` and `rejoin`) first checks the conversation's intents: if a cancelled one has the hash, the request gets a bare `state_conflict` and nothing is created or superseded. Without the guard, a request for another role would skip the open join, supersede it, and open a third join with the dead credential.
+**The guard.** The open-join exception only lets the open join go on. Before an intent is created, the conversation's intents are checked: if a cancelled one has the hash, the request gets a bare `state_conflict` and nothing is created, changed or superseded. In `newJoin` this is at the start. In `rejoin` it comes right after the loop that looks for an open intent to continue, and only if the loop found none; at the start it would also refuse a resumed launch that waits for approval. Without the guard, a request for another role would skip the open join, supersede it, and open a third join with the dead credential.
 
 ### 2. The check in the launch join (`internal/membership/seat_join.go`)
 
@@ -60,7 +60,7 @@ The bus names a cancelled join only to the identity that opened it, as in an ord
 
 ### 3. The next command
 
-One function gives the command of `cancelledJoin`, for joins and for acknowledgements. It reads the launch that waits for a join in the conversation now (`unboundLaunch`):
+One function gives the command of `cancelledJoin`, for joins and for acknowledgements. `acknowledge` checks for a cancelled intent right after it has checked that the agent and the base own it, and before it looks up the intent's own launch. Today a launch that was released or replaced ends in a bare `state_conflict` there. It reads the launch that waits for a join in the conversation now (`unboundLaunch`):
 
 - **None**: `agent-bus session join --conversation <C>`, as today.
 - **A terminal seat's**: `agent-bus attach --launch-id <L> --conversation <C>`, with that launch's ID. A resumed launch keeps the conversation and has a new launch ID, so the cancelled join's own launch ID can be old.
@@ -77,7 +77,7 @@ This is for attach without a saved session.
 - It restarts only if no pending entry is left, as today. If one is still there, attach ends, so it can't loop on a dead credential. D117 can keep an entry, for example while another process holds an acknowledgement's record.
 - When attach ends here, its final message gives the reply's command if there is one, and the log line no longer tells a launch to run `session join`.
 
-With a saved session, attach goes through its rejoin path, which this mission doesn't change: it ends on the refusal, and its next start joins with a new credential.
+With a saved session, attach goes through its rejoin path. It still ends on the refusal, and its next start joins with a new credential. The only change there is that its final message gives the reply's command.
 
 ```mermaid
 flowchart TD
@@ -103,13 +103,16 @@ The text in [contracts/launch-join-refusal.md](contracts/launch-join-refusal.md)
 | After the launch is released, an ordinary join for another role with that credential: bare `state_conflict`; the stored IDs, states and hashes are unchanged | `internal/membership` | FR-003 |
 | A session's credential: refused, with no cancelled join named | `internal/membership` | FR-004 |
 | Another base's cancelled join isn't named | `internal/membership` | FR-001 |
-| The command of a refused join and of a refused acknowledgement: terminal, hosted, released launch, ordinary | `internal/membership` | FR-006, FR-007 |
-| A resumed hosted launch whose earlier resume was cancelled while it waited for approval: refused, and the same handle then joins with a new credential | `internal/membership` (Linux, macOS; the fixture's build tag) | FR-005 |
+| With an open and a cancelled join on one credential: a poll of the cancelled join gets a bare `state_conflict`, and the open join can still be finished | `internal/membership` | FR-003 |
+| A resumed launch that waits for approval, with an older cancelled join on the same credential: polls go on, and after the approval the same intent finishes | `internal/membership` | FR-003 |
+| The command of a refused join and of a refused acknowledgement: terminal, hosted, ordinary; and an acknowledgement after its launch was released or replaced | `internal/membership` | FR-006, FR-007 |
+| A resumed hosted launch whose earlier resume was cancelled while it waited for approval: refused, and the same handle then joins with a new credential | `internal/membership` (Linux, macOS; build tag `hostedintegration`); the refusal and the stored receipt hold no secret | FR-005, NFR-001 |
 | Real client: lost reply, cancel, one refusal, new credential, session | `internal/api` | FR-002, SC-001 |
 | Real client: the state left by today's bus, then the open join is acknowledged while its launch still waits | `internal/api` | FR-003, SC-002 |
 | Real client: the acknowledgement's reply is lost, a launch join with that credential is refused, and the saved acknowledgement still recovers the session | `internal/api` | FR-004 |
 | Real attach after a lost reply and a cancel, for a launch and an ordinary join: one refusal, one fresh join, session | `internal/api` | FR-008, NFR-002 |
 | Real attach: the fresh join is cancelled too, and attach ends with the right command on stderr and in the final notification | `internal/api` | FR-006, FR-009 |
+| Attach with a saved session: the refusal ends it, and the command is on stderr and in the final notification | `internal/wake` | FR-006 |
 | Real attach: a pending entry is still there after the refusal, and attach ends | `internal/wake` | FR-009 |
 | Attach started through `wake.MainWithTiming` with exactly the refusal's arguments, with the handshake: the fresh join appears | `internal/api` | FR-006, SC-003 |
 
