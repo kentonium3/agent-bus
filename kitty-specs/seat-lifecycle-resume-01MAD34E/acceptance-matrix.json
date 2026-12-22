@@ -102,13 +102,13 @@
     },
     {
       "criterion_id": "FR-010",
-      "description": "Verify FR-010 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "The lead can immediately force-cancel an away holder's work or deliberately remove the session without waiting for the hold to expire.",
+      "proof_type": "vector",
+      "evidence": "work-force-cancel-away and ses-remove-away passed in run1/vectorgate-slice1.txt:367,333. Implementation: internal/messaging/cancel.go:71\u201390 and internal/membership/remove.go:117\u2013131,156\u2013178.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:59:06.057413+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. Forced cancellation withdraws the named delivery and closes its obligation. Confirmed removal ends the hold, records deliberate retirement and stalls the session's held claims."
     },
     {
       "criterion_id": "FR-011",
