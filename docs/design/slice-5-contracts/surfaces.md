@@ -414,3 +414,13 @@ snapshot manifest carries the file's digest and size; `controller restore`
 resumes a pending restore; and `controller migrate`, `controller compact` and
 `controller settings init` refuse `state_conflict` with `pending: "restore"`
 while a restore is unfinished.
+
+The schemas bind these to the store format: from format 7 `controller.status`
+requires the six settings members, a `controller migrate` run or rerun
+requires `admin_settings`, and the manifest requires the digest and size; below
+format 7 the migrate result and the manifest carry none. `controller settings
+check` names only the closed list of settings, each warning kind has its own
+members, and while `store_checks` is `unchecked` it reports no finding that
+needs the store. The restore confirmation digest binds the source snapshot,
+its settings digest if any, and the live store and settings, with absence
+stated; `backup` is absent when there was no live store.

@@ -45,7 +45,8 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "maxLength": 400
+                  "maxLength": 400,
+                  "pattern": "^/"
                 }
               },
               "out": {
@@ -62,7 +63,8 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "maxLength": 400
+                  "maxLength": 400,
+                  "pattern": "^/"
                 }
               }
             },
@@ -72,7 +74,24 @@
               "comparison",
               "differs"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "comparison": {
+                  "const": "unchecked"
+                }
+              },
+              "required": [
+                "comparison"
+              ]
+            },
+            "then": {
+              "properties": {
+                "differs": {
+                  "maxItems": 0
+                }
+              }
+            }
           }
         }
       },

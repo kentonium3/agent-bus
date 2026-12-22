@@ -736,5 +736,6 @@ gov-admin-members-refused
 join-lowered-limit
 program-floors-refused
 settings-check-invalid
+svc-start-migration-required
 svc-start-settings-invalid
 svc-start-settings-missing

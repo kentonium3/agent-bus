@@ -182,11 +182,31 @@
             "superseded"
           ],
           "additionalProperties": false,
-          "description": "Present when the store is at format 7 or later: the settings file the migration published or adopted."
+          "description": "Required on every run or rerun whose to_version is 7 or later, absent below it: the settings file the migration published or adopted."
         }
       },
       "required": ["root", "from_version", "to_version", "steps", "snapshot"],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "to_version": {
+            "minimum": 7
+          }
+        },
+        "required": [
+          "to_version"
+        ]
+      },
+      "then": {
+        "required": [
+          "admin_settings"
+        ]
+      },
+      "else": {
+        "properties": {
+          "admin_settings": false
+        }
+      }
     },
     "plan": {
       "type": "object",

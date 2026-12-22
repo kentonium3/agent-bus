@@ -99,9 +99,39 @@
         }
       },
       "else": {
-        "properties": {
-          "data": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+        "if": {
+          "properties": {
+            "code": {
+              "const": "admin_setting_in_export"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "type": "object",
+              "properties": {
+                "members": {
+                  "const": [
+                    "/floors"
+                  ]
+                }
+              },
+              "required": [
+                "members"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            }
           }
         }
       }

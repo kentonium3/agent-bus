@@ -2614,7 +2614,7 @@
             "type": "object",
             "properties": {
               "text": {
-                "const": "Clear each condition in data, or run next_step.command when one is given."
+                "const": "Ask the bus administrator to allow one holder for the role, or wait until the role has one holder, as data shows; run next_step.command when one is given."
               }
             }
           }

@@ -24,7 +24,8 @@
             "internal_error",
             "admin_settings_invalid",
             "admin_settings_missing",
-            "state_conflict"
+            "state_conflict",
+            "migration_required"
           ]
         }
       }
@@ -115,28 +116,76 @@
       }
     },
     {
-      "if": {"properties": {"code": {"enum": ["busy", "root_not_found", "unsupported", "internal_error", "admin_settings_invalid", "admin_settings_missing", "state_conflict"]}}},
-      "then": {"properties": {"data": {"anyOf": [{"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"}, {"$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data"}]}}}
+      "if": {"properties": {"code": {"enum": ["busy", "root_not_found", "unsupported", "internal_error", "migration_required"]}}},
+      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}
     },
     {
-      "if": {"properties": {"code": {"const": "unsafe_location"}}},
+      "if": {"properties": {"code": {"const": "admin_settings_invalid"}}},
       "then": {
         "properties": {
-          "data": {"$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/unsafe_install_root"}
+          "data": {"$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data", "required": ["failures"], "properties": {"pending": false}}
         }
       }
     },
     {
-      "if": {"properties": {"code": {"const": "update_incomplete"}}},
+      "if": {"properties": {"code": {"const": "admin_settings_missing"}}},
       "then": {
         "properties": {
-          "data": {"$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/update_incomplete"}
+          "data": {"type": "object", "properties": {"path": {"type": "string", "minLength": 1, "maxLength": 4096}}, "required": ["path"], "additionalProperties": false}
         }
       }
     },
     {
-      "if": {"properties": {"code": {"const": "release_invalid"}}},
-      "then": {"properties": {"data": {"type": "null"}}}
+      "if": {"properties": {"code": {"const": "state_conflict"}}},
+      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data", "required": ["pending"], "properties": {"failures": false}}}}
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "unsafe_location"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:cli.install.plan.response:1#/$defs/unsafe_install_root"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "update_incomplete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "$ref": "urn:agent-bus:contract:cli.install.apply.response:1#/$defs/update_incomplete"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "release_invalid"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "null"
+          }
+        }
+      }
     }
   ],
   "$defs": {

@@ -56,16 +56,89 @@
         }
       },
       "else": {
-        "properties": {
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
-              },
-              {
-                "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data"
+        "if": {
+          "properties": {
+            "code": {
+              "const": "admin_settings_invalid"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data",
+              "required": [
+                "failures"
+              ],
+              "properties": {
+                "pending": false
               }
+            }
+          }
+        },
+        "else": {
+          "if": {
+            "properties": {
+              "code": {
+                "const": "admin_settings_missing"
+              }
+            },
+            "required": [
+              "code"
             ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "code": {
+                  "const": "state_conflict"
+                }
+              },
+              "required": [
+                "code"
+              ]
+            },
+            "then": {
+              "properties": {
+                "data": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data",
+                  "required": [
+                    "pending"
+                  ],
+                  "properties": {
+                    "failures": false
+                  }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "data": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+                }
+              }
+            }
           }
         }
       }

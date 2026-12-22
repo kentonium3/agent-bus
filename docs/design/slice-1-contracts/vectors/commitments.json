@@ -390,7 +390,7 @@
             }
           },
           "request_schema": "urn:agent-bus:contract:op.commitment.create.request:1",
-          "note": "Risk: a role that allows several holders owns a commitment, so its owner is ambiguous. The refusal names the limit and where the bus administrator sets it.",
+          "note": "Risk: a role that allows several holders owns a commitment, so its owner is ambiguous; or the refusal shows a worker where a setting lives. The refusal carries the limit only, and the next step says in words what clears it.",
           "expect": {
             "status": 409,
             "schema": "urn:agent-bus:contract:op.commitment.create.response:1",
@@ -402,12 +402,11 @@
               "message": "A role can own a commitment only while it allows one holder and has at most one.",
               "data": {
                 "limit_not_one": {
-                  "limit": 3,
-                  "pointer": "/projects/example-project/role_limits/worker"
+                  "limit": 3
                 }
               },
               "next_step": {
-                "text": "Clear each condition in data, or run next_step.command when one is given.",
+                "text": "Ask the bus administrator to allow one holder for the role, or wait until the role has one holder, as data shows; run next_step.command when one is given.",
                 "command": null
               },
               "warnings": [],

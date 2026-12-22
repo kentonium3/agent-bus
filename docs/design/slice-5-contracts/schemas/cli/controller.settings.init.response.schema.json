@@ -58,16 +58,34 @@
         }
       },
       "else": {
-        "properties": {
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
-              },
-              {
-                "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data"
+        "if": {
+          "properties": {
+            "code": {
+              "const": "state_conflict"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data",
+              "required": [
+                "pending"
+              ],
+              "properties": {
+                "failures": false
               }
-            ]
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            }
           }
         }
       }

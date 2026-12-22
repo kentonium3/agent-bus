@@ -779,7 +779,7 @@
       ],
       "retry": false,
       "message": "A role can own a commitment only while it allows one holder and has at most one.",
-      "next_step": "Clear each condition in data, or run next_step.command when one is given.",
+      "next_step": "Ask the bus administrator to allow one holder for the role, or wait until the role has one holder, as data shows; run next_step.command when one is given.",
       "owner": "store"
     }
   ],

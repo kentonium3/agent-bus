@@ -74,6 +74,7 @@ register the allocated unit before reaching the listener check.
 | `svc-run-listen-taken` | [service](vectors/service.json) | `ok`, `internal_error` | WP03 | Local |
 | `svc-start-settings-missing` | [service](vectors/service.json) | `admin_settings_missing` | Admin settings WP08. Expected red until then. | PR CI |
 | `svc-start-settings-invalid` | [service](vectors/service.json) | `admin_settings_invalid` | Admin settings WP08. Expected red until then. | PR CI |
+| `svc-start-migration-required` | [service](vectors/service.json) | `migration_required` | Admin settings WP08: a store below format 7 is refused before the settings file is looked for, with the migrate command. Expected red until then. | PR CI |
 | `in-plan-live` | [install-service](vectors/install-service.json) | `ok` | WP10 | proven on PR CI (WP12) |
 | `in-apply-service-restart` | [install-service](vectors/install-service.json) | `ok` | WP10 | proven on PR CI (WP12) |
 | `in-apply-service-unmanaged` | [install-service](vectors/install-service.json) | `busy` | WP10 | Local |

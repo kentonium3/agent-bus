@@ -97,9 +97,52 @@
         }
       },
       "else": {
-        "properties": {
-          "data": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+        "if": {
+          "properties": {
+            "code": {
+              "const": "admin_setting_in_export"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "type": "object",
+              "properties": {
+                "members": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^/",
+                    "maxLength": 400
+                  },
+                  "description": "The pointer of every member to remove: /export/expiry first, then each role's limit and capacity in role order; empty when only the version is old."
+                },
+                "required_version": {
+                  "const": 3
+                },
+                "command": {
+                  "type": "string",
+                  "maxLength": 10000,
+                  "description": "The whole conversion command when next_step.command cannot hold it. The CLI adds it; the server never sends it."
+                }
+              },
+              "required": [
+                "members",
+                "required_version"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            }
           }
         }
       }

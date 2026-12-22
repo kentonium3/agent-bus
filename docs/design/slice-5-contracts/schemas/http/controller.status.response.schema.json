@@ -92,8 +92,7 @@
               "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
             },
             "schema_version": {
-              "type": "integer",
-              "minimum": 1
+              "const": 1
             }
           },
           "required": [
@@ -235,7 +234,34 @@
         }
       },
       "required": ["server", "store", "migrations", "sessions", "components", "counters", "families", "retention", "stalled_pending"],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "store": {
+            "properties": {
+              "format": {
+                "minimum": 7
+              }
+            },
+            "required": [
+              "format"
+            ]
+          }
+        },
+        "required": [
+          "store"
+        ]
+      },
+      "then": {
+        "required": [
+          "admin_settings",
+          "admin_settings_unmatched",
+          "admin_settings_constrained",
+          "combination_warnings",
+          "short_lease",
+          "default_limit_roles"
+        ]
+      }
     },
     "server": {
       "type": "object",

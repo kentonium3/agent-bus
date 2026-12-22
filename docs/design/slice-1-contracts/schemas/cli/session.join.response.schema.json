@@ -133,9 +133,125 @@
         }
       },
       "else": {
+        "if": {
+          "properties": {
+            "code": {
+              "const": "state_conflict"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "properties": {
+            "data": {
+              "anyOf": [
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data",
+                  "dependentRequired": {
+                    "limit": [
+                      "occupancy",
+                      "source"
+                    ],
+                    "occupancy": [
+                      "limit",
+                      "source"
+                    ],
+                    "source": [
+                      "limit",
+                      "occupancy"
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "description": "A seat launch redeemed after its deadline when the role has no room. Nothing changes, so the same launch can be redeemed once a slot is free.",
+                  "properties": {
+                    "reason": {
+                      "const": "role_full"
+                    },
+                    "seat": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 64
+                    },
+                    "occupancy": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "source": {
+                      "const": "admin_settings"
+                    }
+                  },
+                  "required": [
+                    "reason",
+                    "seat",
+                    "limit",
+                    "occupancy",
+                    "source"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "data": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data",
+              "dependentRequired": {
+                "limit": [
+                  "occupancy",
+                  "source"
+                ],
+                "occupancy": [
+                  "limit",
+                  "source"
+                ],
+                "source": [
+                  "limit",
+                  "occupancy"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
         "properties": {
           "data": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            "type": "object",
+            "properties": {
+              "reason": {
+                "const": "role_full"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "pattern": "seat status --seat "
+              }
+            }
           }
         }
       }

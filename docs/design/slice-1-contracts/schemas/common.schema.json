@@ -1924,8 +1924,7 @@
                 "qualified_role_required",
                 "unknown",
                 "session_retired",
-                "terminal_required",
-                "role_full"
+                "terminal_required"
               ]
             },
             "fresh_conversation": {
@@ -2101,22 +2100,11 @@
             "seat_workspace": {
               "$ref": "urn:agent-bus:contract:common:1#/$defs/native_abs_path"
             },
-            "members": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "maxLength": 400
-              },
-              "description": "On admin_setting_in_export: the pointer of every member to remove. For an export, /export/expiry first, then each role's limit and capacity in role order; empty when only the version is old."
-            },
-            "required_version": {
-              "const": 3
-            },
             "limit": {
               "type": "integer",
               "minimum": 0,
               "maximum": 64,
-              "description": "With occupancy and source when a role is full."
+              "description": "With occupancy and source on an over-limit refusal; each operation that sends them requires the three together."
             },
             "occupancy": {
               "type": "integer",
@@ -2124,46 +2112,6 @@
             },
             "source": {
               "const": "admin_settings"
-            },
-            "limit_not_one": {
-              "type": "object",
-              "properties": {
-                "limit": {
-                  "type": "integer",
-                  "minimum": 2,
-                  "maximum": 64
-                },
-                "pointer": {
-                  "type": "string",
-                  "maxLength": 400
-                }
-              },
-              "required": [
-                "limit"
-              ],
-              "additionalProperties": false,
-              "description": "On role_owner_ambiguous, with occupancy_above_one: each is present when that condition fails."
-            },
-            "occupancy_above_one": {
-              "type": "object",
-              "properties": {
-                "holders": {
-                  "type": "array",
-                  "minItems": 2,
-                  "items": {
-                    "$ref": "urn:agent-bus:contract:common:1#/$defs/session_id"
-                  }
-                }
-              },
-              "required": [
-                "holders"
-              ],
-              "additionalProperties": false
-            },
-            "command": {
-              "type": "string",
-              "maxLength": 10000,
-              "description": "The whole next command when next_step.command cannot hold it."
             }
           },
           "required": [],

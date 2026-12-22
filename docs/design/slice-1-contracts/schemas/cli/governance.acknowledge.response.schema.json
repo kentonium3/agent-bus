@@ -132,7 +132,21 @@
       "else": {
         "properties": {
           "data": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data",
+            "dependentRequired": {
+              "limit": [
+                "occupancy",
+                "source"
+              ],
+              "occupancy": [
+                "limit",
+                "source"
+              ],
+              "source": [
+                "limit",
+                "occupancy"
+              ]
+            }
           }
         }
       }
