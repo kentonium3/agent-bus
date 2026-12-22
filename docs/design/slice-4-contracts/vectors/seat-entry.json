@@ -12,7 +12,7 @@
         "D110",
         "C-1"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -39,8 +39,7 @@
             }
           }
         }
-      ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP02 owns the candidate check. Expected red until WP05."
+      ]
     },
     {
       "id": "entry-configure",
@@ -50,7 +49,7 @@
         "C-2",
         "C-3"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -98,7 +97,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP05 owns the candidate check. Expected red until WP05."
+      "note": "Run each named case through the public surface in an isolated fixture. WP05 owns the candidate check."
     },
     {
       "id": "entry-role-grant",
@@ -107,7 +106,7 @@
         "D110",
         "C-3"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -140,7 +139,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP05 owns the candidate check. Expected red until WP05."
+      "note": "Run each named case through the public surface in an isolated fixture. WP05 owns the candidate check."
     },
     {
       "id": "entry-attended",
@@ -186,7 +185,7 @@
         "D110",
         "C-3"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -214,7 +213,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check."
     },
     {
       "id": "entry-mode",
@@ -248,9 +247,14 @@
                   "expect": "Resume through session join --conversation C. Session id is unchanged."
                 },
                 "expired": {
-                  "given": "Rule retirement older than seven days",
+                  "given": "The seat view serves session_retirement with cause rule, older than seven days",
                   "when": "Start without flags",
                   "expect": "New conversation on the same seat. No question. Report that the old identity could not resume."
+                },
+                "removed": {
+                  "given": "The session was deliberately removed, or is retired with no retirement served",
+                  "when": "Start without flags",
+                  "expect": "state_conflict. Next command is agent-bus seat questions --seat desk. No new conversation and no dispatch."
                 }
               }
             }
@@ -1124,7 +1128,7 @@
                   "operator_profile": null,
                   "conversation_ref": "example-conv-worker",
                   "phase": "requested",
-                  "session_state": null
+                  "session_state": "idle"
                 }
               },
               "next_step": null,
@@ -1835,7 +1839,7 @@
         "D110",
         "C-3"
       ],
-      "ci": false,
+      "ci": true,
       "setup": "",
       "steps": [
         {
@@ -1853,7 +1857,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check. Expected red until WP04."
+      "note": "Run each named case through the public surface in an isolated fixture. WP04 owns the candidate check."
     }
   ]
 }

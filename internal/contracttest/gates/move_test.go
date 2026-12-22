@@ -66,11 +66,7 @@ var sliceFourVectors = map[string]string{
 }
 
 var parkedSliceFourVectors = strings.Fields(`
-	entry-format-six
-	entry-configure
-	entry-role-grant
 	entry-attended
-	entry-process
 	entry-mode
 	entry-pins
 	entry-provision
@@ -84,7 +80,6 @@ var parkedSliceFourVectors = strings.Fields(`
 	entry-attended-preflight
 	entry-question-access
 	entry-question-busy
-	entry-terminal-required
 `)
 
 type vectorLocation struct {

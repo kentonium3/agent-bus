@@ -1510,6 +1510,17 @@
             "retired"
           ]
         },
+        "session_retirement": {
+          "description": "The retirement of the session whose state is served, to operator readers. Null or absent when it is not retired. A rule retirement past the resume window starts fresh; a deliberate one, or a retired session with none, leaves the seat.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/session_retirement"
+            }
+          ]
+        },
         "conversation_ref": {
           "oneOf": [
             {

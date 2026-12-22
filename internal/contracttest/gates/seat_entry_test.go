@@ -44,7 +44,8 @@ func TestSeatEntryRecordCompatibility(t *testing.T) {
 		"backend": "terminal", "workspace": nil, "state": "vacant", "hold": false, "hold_epoch": 1,
 		"reservation": nil, "bound_session": nil, "conversation_ref": nil,
 	}
-	check("existing format", seatSchema, legacy, true)
+	// Since WP05 the stored seat root requires the three members too.
+	check("a seat without the three members", seatSchema, legacy, false)
 	current := maps.Clone(legacy)
 	current["autostart"], current["operator_profile"], current["role_approval"] = false, nil, nil
 	check("migrated defaults", seatSchema+"#/$defs/format6", current, true)

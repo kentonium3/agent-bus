@@ -153,9 +153,10 @@ func seedTerminalBinding(f *hostedWiringFixture, launch testSeatLaunch, bearer s
 func seedHostedResume(f *hostedWiringFixture, provider string) {
 	f.t.Helper()
 	launch := seedTerminalLaunch(f, "example-seat", "seed")
-	seedTerminalBinding(f, launch, "example-seat-session")
+	session := seedTerminalBinding(f, launch, "example-seat-session")
 	f.ok(f.post("session/stop", wiringOperator, "stop-seed", map[string]any{
 		"seat": "example-seat", "launch_id": launch.ID, "hold_epoch": 0, "dispatch": "completed", "process": "absent",
+		"bound_session": session,
 	}), 200, nil)
 	hostedSeatEdit(f, "example-seat", func(row map[string]any) { row["backend"], row["provider"] = "hosted", provider })
 	if provider == "codex" {
