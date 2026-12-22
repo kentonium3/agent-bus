@@ -7,10 +7,13 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
+	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
 const renewOp = "identity.renew"
@@ -155,6 +158,45 @@ func TestRenewReplay(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Risk: registering the base again deletes the pending secret of a session
+// renewal whose reply was lost, so the renewed session can't be recovered.
+func TestRegisterKeepsPendingSessionRenewal(t *testing.T) {
+	var renewed string
+	f := wpFake(t, func(r *http.Request) (int, []byte) {
+		if r.URL.Path == "/v1/identity/register" {
+			return http.StatusCreated, wpOK("identity.register", map[string]any{
+				"agent": core.AgentView{ID: wpAgent, CapabilitiesDeclared: []string{}},
+				"base":  map[string]any{"id": "c-" + strings.Repeat("6", 26), "audience": map[string]string{"origin": "example", "hat": "example"}},
+			})
+		}
+		if renewed == "" {
+			renewed = fieldString(wpBody(t, r), "bearer_sha256")
+			return 0, nil
+		}
+		return http.StatusOK, renewOK("session", "c-"+strings.Repeat("5", 26))
+	})
+	wpSetBase(t, f.local, true)
+	exit, raw, _ := wpMain(t, "", "identity", "renew", "--conversation", wpConversation)
+	if exit != 3 {
+		t.Fatalf("renewal with a lost reply returned exit %d", exit)
+	}
+	a := wpAttempt(t, f.local, raw)
+	path := filepath.Join(t.TempDir(), "registration")
+	if err := platform.WriteAtomic(path, []byte(strings.Repeat("R", 43)+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if exit, _, _ := wpMain(t, "", "identity", "register", "--registration-secret-file", path, "--provider", "example", "--model", "example"); exit != 0 {
+		t.Fatalf("registration returned exit %d", exit)
+	}
+	exit, raw, stderr := wpMain(t, "", "identity", "renew", "--attempt", a.Ref)
+	st, err := f.local.loadBearers()
+	session, _ := st.sessionFor(wpConversation)
+	if exit != 0 || err != nil || sha256Hex([]byte(session.Bearer)) != renewed {
+		t.Fatalf("the renewal's new credential was lost: exit %d, load error %v", exit, err)
+	}
+	wpAssertRedacted(t, raw, stderr, session.Bearer, renewed)
 }
 
 func TestRenewRejectsMismatchedReply(t *testing.T) {
