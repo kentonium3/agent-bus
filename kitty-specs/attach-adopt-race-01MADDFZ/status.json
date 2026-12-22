@@ -162,7 +162,7 @@
     },
     "WP05": {
       "actor": "codex",
-      "agent": "codex",
+      "agent": null,
       "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 1,
@@ -175,6 +175,7 @@
         "Implemented by claude-fable-5-2 at 9b3ed185; tests only. Orchestrator rerun in progress."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP05-acceptance/review-cycle-1.md",
         "reference": "review-cycle://attach-adopt-race-01MADDFZ/WP05-acceptance/review-cycle-1.md",
@@ -182,13 +183,13 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 3993804,
-      "shell_pid_created_at": "1797933773.45",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T019": "done",
-        "T020": "done",
-        "T021": "done",
-        "T022": "done"
+        "T019": "planned",
+        "T020": "planned",
+        "T021": "planned",
+        "T022": "planned"
       }
     }
   }
