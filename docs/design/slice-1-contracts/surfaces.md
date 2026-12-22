@@ -966,7 +966,9 @@ an acknowledgement's entry, stay as they are. So a late reply about an
 expired join doesn't remove the credential of a newer join. This relies on
 the order of the intents' creation times: if the bus's clock moves back to
 before the expired intent was created, the CLI can still drop the newer
-join's credential (agent-bus#170). Cancel that join and join again.
+join's credential (agent-bus#170). Cancel that join, join
+again and acknowledge the new join directly; until the clock catches up,
+`enroll advance` keeps answering `restart`.
 
 ## Enrollment: agent-bus enroll advance
 
