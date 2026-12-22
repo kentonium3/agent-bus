@@ -3,8 +3,13 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -29,6 +34,8 @@ var durableSaves = []struct {
 }{
 	{"attempt record", attemptRecordSave},
 	{"credential store", credentialStoreSave},
+	{"issued secret file", issuedSecretSave},
+	{"acknowledgement proof", acknowledgementProofSave},
 }
 
 func durableLocal(t *testing.T) *Local {
@@ -92,6 +99,92 @@ func credentialStoreSave(t *testing.T) durableSave {
 	}
 }
 
+// issuedSecretSave saves through a real identity issue. The read reports
+// "before" only while the pending entry still holds the secret that was sent.
+func issuedSecretSave(t *testing.T) durableSave {
+	t.Helper()
+	var hash string
+	f := wpFake(t, func(r *http.Request) (int, []byte) {
+		hash = fieldString(wpBody(t, r), "bearer_sha256")
+		return 201, wpOK("identity.issue", map[string]any{"registration": map[string]any{
+			"id": wpBase, "max_registrations": 1, "uses": 0, "expires_at": "example", "status": "active",
+		}})
+	})
+	path := filepath.Join(t.TempDir(), "registration")
+	const old = "example-registration"
+	if err := platform.WriteAtomic(path, []byte(old+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return durableSave{
+		path: path, before: "before", after: "after",
+		save: func() error {
+			var stdout, stderr bytes.Buffer
+			args := []string{"identity", "issue", "--max-registrations", "1", "--expires-in-seconds", "60", "--secret-out", path, "--json"}
+			if exit := Main(args, strings.NewReader(""), &stdout, &stderr); exit != 0 {
+				return fmt.Errorf("identity issue returned exit %d", exit)
+			}
+			return nil
+		},
+		read: func() (string, error) {
+			raw, err := platform.ReadOwnerFile(path)
+			st, loadErr := f.local.loadBearers()
+			if err != nil || loadErr != nil {
+				return "", errors.Join(err, loadErr)
+			}
+			secret := strings.TrimSuffix(string(raw), "\n")
+			pending := slices.ContainsFunc(st.Pending, func(p pendingEntry) bool { return sha256Hex([]byte(p.Bearer)) == hash })
+			switch {
+			case hash != "" && sha256Hex([]byte(secret)) == hash:
+				return "after", nil
+			case secret == old && (hash == "" || pending):
+				return "before", nil
+			}
+			return "the issued secret is in neither the file nor the store", nil
+		},
+	}
+}
+
+// acknowledgementProofSave saves through writeRun.retainAcknowledgement, as a
+// retried recovery does when its proof is already on disk.
+func acknowledgementProofSave(t *testing.T) durableSave {
+	t.Helper()
+	local := durableLocal(t)
+	conversation, stale := wpConversation, "s-"+strings.Repeat("0", 26)
+	candidate := pendingEntry{Attempt: "examplejoin", Kind: "session", Intent: &wpIntent, ConversationRef: &conversation,
+		Scope: &JoinScope{Project: "project", Role: "worker"}, Bearer: "example-candidate", ReplacesSession: &wpSession}
+	if err := local.withBearersLocked(func(st *bearerStore) (bool, error) {
+		st.Origin, st.Hat, st.TrustRootSHA256 = "https://bus.example.test", "example", strings.Repeat("0", 64)
+		st.Sessions = []sessionEntry{{conversation, wpSession, "project", "worker", "example-session", ""}}
+		st.Pending = []pendingEntry{candidate}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := local.newReference()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := platform.WriteAtomic(local.predecessor(ref), []byte(stale), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run := writeRun{client: NewClient(local, nil), bearer: "example-session", attempt: attemptRecord{
+		Ref: ref, Scope: attemptScope{Conversation: &conversation},
+		Intent: attemptIntent{Body: jsonValue(map[string]string{"intent": wpIntent})},
+	}}
+	return durableSave{
+		path: local.predecessor(ref), before: stale, after: wpSession,
+		save: run.retainAcknowledgement,
+		read: func() (string, error) {
+			raw, err := platform.ReadOwnerFile(local.predecessor(ref))
+			st, loadErr := local.loadBearers()
+			if err == nil && loadErr == nil && st.pending(candidate.Attempt) == nil {
+				return "the join candidate left the store", nil
+			}
+			return string(raw), errors.Join(err, loadErr)
+		},
+	}
+}
+
 func (s durableSave) requireContents(t *testing.T, want string) {
 	t.Helper()
 	if got, err := s.read(); err != nil || got != want {
@@ -111,8 +204,12 @@ func TestWindowsSaveRefusesOpenDestination(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer reader.Close()
+			start := time.Now()
 			if err := s.save(); err == nil {
 				t.Error("save succeeded while the destination was open, so it used the fallback")
+			}
+			if waited := time.Since(start); waited > 3*time.Second {
+				t.Errorf("save gave up after %s, want at most 3s", waited)
 			}
 			s.requireContents(t, s.before)
 		})
