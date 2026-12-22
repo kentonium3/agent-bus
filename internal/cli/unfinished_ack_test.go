@@ -376,19 +376,23 @@ func onAttemptCheck(t *testing.T, step func(path string)) {
 // A, record B is then published for the same intent, and A finishes before it
 // is read. A record was unfinished throughout, so the answer is never "none".
 func TestUnfinishedAcknowledgementScanSeesReplacement(t *testing.T) {
-	// Each of the first `times` reads of the newest record is preceded by the
-	// publication of the next record and the end of the one about to be read.
+	// In each of the first `times` scans, the read of the newest record is
+	// preceded by the publication of the next record and the end of that one.
 	for name, times := range map[string]int{"once": 1, "every look": ackLooks} {
 		t.Run(name, func(t *testing.T) {
 			l := localFixture(t)
 			refs := []string{"aaaaaa0001", "bbbbbb0001", "cccccc0001", "dddddd0001", "eeeeee0001"}
 			ackPut(t, l, ackRecord(refs[0]))
-			n := 0
+			n, checks := 0, 0
 			onAttemptCheck(t, func(path string) {
 				if n == times || path != l.attemptFile(refs[n]) {
 					return
 				}
-				n++
+				// A record published under a scan is first read by that look's check of new records.
+				if checks++; n > 0 && checks == 1 {
+					return
+				}
+				n, checks = n+1, 0
 				ackPut(t, l, ackRecord(refs[n]))
 				if err := os.Remove(l.attemptFile(refs[n-1])); err != nil {
 					t.Error(err)
@@ -402,11 +406,37 @@ func TestUnfinishedAcknowledgementScanSeesReplacement(t *testing.T) {
 				return
 			}
 			// It never settles: "look again", never "none".
-			if found {
-				t.Fatalf("a record that finished was returned: %+v", got)
+			if found || n != times {
+				t.Fatalf("a record that finished was returned, or a look was not disturbed (%d of %d): %+v", n, times, got)
 			}
 			wantRefusal(t, err, contract.CodeBusy, "")
 		})
+	}
+}
+
+// Whole-diff review of agent-bus#260, round 2, finding 1. Risk: another
+// conversation publishes a record during every scan. That record can't hide an
+// acknowledgement of this join, so the answer is "none", never busy: attach
+// with no record of its own must end.
+func TestUnfinishedAcknowledgementScanIgnoresUnrelatedRecord(t *testing.T) {
+	l := localFixture(t)
+	other := "other-conversation"
+	unrelated := func(ref string) attemptRecord {
+		a := ackRecord(ref)
+		a.Scope.Conversation = &other
+		return a
+	}
+	ackPut(t, l, unrelated("aaaaaa0001"))
+	n := 0
+	onAttemptCheck(t, func(path string) {
+		if path == l.attemptFile("aaaaaa0001") {
+			n++
+			ackPut(t, l, unrelated("bbbbbb000"+string(rune('0'+n))))
+		}
+	})
+	got, found, err := l.UnfinishedAcknowledgement(wpConversation, ackOrigin, wpIntent)
+	if err != nil || found || n != 1 {
+		t.Fatalf("an unrelated record published under the scan: found=%t %+v, %v, after %d scans", found, got, err, n)
 	}
 }
 

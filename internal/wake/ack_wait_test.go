@@ -587,11 +587,14 @@ func TestAckWaitOnAnotherJoinedIntent(t *testing.T) {
 	for _, test := range []struct {
 		name            string
 		pending, record bool
+		replaces        any // the session the pending join replaces
 	}{
-		{"pending join and record", true, true}, // fails before D113
-		{"pending join only", true, false},      // guard
-		{"record only", false, true},            // fails if the pending join is not required
-		{"neither", false, false},               // guard
+		{"pending join and record", true, true, nil}, // fails before D113
+		{"pending join only", true, false, nil},      // guard
+		{"record only", false, true, nil},            // fails if the pending join is not required
+		{"neither", false, false, nil},               // guard
+		// Round 2, finding 2: a join that replaces an earlier session is not a first join.
+		{"pending rejoin and record", true, true, sessionID},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			p := newAckProfile(t, false)
@@ -599,6 +602,10 @@ func TestAckWaitOnAnotherJoinedIntent(t *testing.T) {
 			p.record(ackA, conversation, intentID, ackBase)
 			if test.pending {
 				p.pendingJoin(scopedIntent, "pendingb01")
+				p.bearers(func(store object) {
+					pending := store["pending"].([]any)
+					pending[len(pending)-1].(object)["replaces_session"] = test.replaces
+				})
 			}
 			if test.record {
 				p.record(ackB, conversation, scopedIntent, ackBase)
@@ -615,7 +622,7 @@ func TestAckWaitOnAnotherJoinedIntent(t *testing.T) {
 				if _, err := os.Lstat(lock); !os.IsNotExist(err) {
 					t.Fatalf("attach took the store lock to look for the pending join: %v", err)
 				}
-				if !test.pending || !test.record {
+				if !test.pending || !test.record || test.replaces != nil {
 					if end := j.mustEnd("at the end of the grace period"); end.session != "" || end.code != contract.CodeChoiceRequired {
 						t.Fatalf("join ended with session %q and code %q", end.session, end.code)
 					}
@@ -1218,6 +1225,46 @@ func TestAckWaitNeedsThePendingJoin(t *testing.T) {
 			p.wantFile("while the record remains", kept)
 		})
 	})
+}
+
+// Whole-diff review, round 2, finding 3. Risk guarded (rule 1): the pending
+// join goes while the journal is read, on the tick that would report expiry or
+// send the notification. The read just before either sees it gone, and the
+// wait ends the ordinary way: no replay command and no notification.
+func TestAckWaitPendingJoinGoesDuringLookup(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		look  int32 // the lookup under which the pending join goes
+		at    time.Duration
+		reply ackReply
+	}{
+		{"expiry tick", 1, 0, namesIntent(contract.CodeStateConflict, intentID, "awaiting_acknowledgement", ackBase.Add(-time.Second))},
+		{"needs_action tick", 5, time.Second, plainConflict},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			p := newAckProfile(t, false)
+			p.record(ackA, conversation, intentID, ackBase)
+			var looks atomic.Int32
+			real := findUnfinishedAck
+			seam(t, &findUnfinishedAck, func(l *cli.Local, conv, origin, intent string) (cli.UnfinishedAck, bool, error) {
+				ack, found, err := real(l, conv, origin, intent)
+				if origin != "" && looks.Add(1) == test.look {
+					p.endIntent("pendinga01")
+				}
+				return ack, found, err
+			})
+			synctest.Test(t, func(t *testing.T) {
+				j := p.start(t, pinned, &ackClock{at: ackBase}, true, test.reply)
+				defer j.stop()
+				j.at(test.at)
+				end := j.mustEnd("in the look that finds the pending join gone")
+				if end.session != "" || end.code != contract.CodeStateConflict || j.s.terminalStep != "" || len(j.notices()) != 0 || j.stderr.String() != "" {
+					t.Fatalf("join ended with session %q, code %q, step %q, %d notifications and stderr %q",
+						end.session, end.code, j.s.terminalStep, len(j.notices()), j.stderr.String())
+				}
+			})
+		})
+	}
 }
 
 // Fails before D113. Risk guarded (FR-006, FR-007): attach reports "needs

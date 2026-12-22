@@ -201,8 +201,9 @@ func (w *ackWait) look(ctx context.Context, ack cli.UnfinishedAck, from, to time
 	next := cli.AttachWait{Conversation: s.conversation, Intent: w.intent, Attempt: ack.Attempt, Deadline: w.deadline(ack)}
 	next.Waiting = s.domainNow().Before(next.Deadline)
 	if !next.Waiting {
-		// The session may have been saved since the loop last read: it wins over expiry.
-		if session, _, code, done := w.saved(); done {
+		// The session may have been saved since the loop last read: it wins over
+		// expiry. Without the pending join the wait ends as "no wait".
+		if session, held, code, done := w.saved(); done || !held {
 			return session, code, true
 		}
 	}
@@ -234,7 +235,8 @@ func (w *ackWait) look(ctx context.Context, ack cli.UnfinishedAck, from, to time
 		return "", "", false
 	}
 	// Read the record again just before notifying, then the conversation: a
-	// saved session always wins over the record.
+	// saved session always wins over the record, and a pending join that is
+	// gone ends the wait.
 	again, found, err := s.local.UnfinishedAcknowledgementAttempt(ack.Attempt, s.conversation, w.origin)
 	if err != nil {
 		return "", codeOf(cli.Reply{}, err), true
@@ -243,7 +245,7 @@ func (w *ackWait) look(ctx context.Context, ack cli.UnfinishedAck, from, to time
 		w.free = nil
 		return "", "", false
 	}
-	if session, _, code, done := w.saved(); done {
+	if session, held, code, done := w.saved(); done || !held {
 		return session, code, true
 	}
 	w.notify(ctx, again, next.Deadline)

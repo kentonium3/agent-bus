@@ -105,9 +105,22 @@ func (l *Local) UnfinishedAcknowledgement(conversation, origin, intent string) (
 		if !found {
 			// The scan misses a record published after it listed the journal, and
 			// the record that one replaces can finish before it is read. So "none"
-			// counts only when the journal gained no record meanwhile.
+			// counts only when the journal gained no record for this join meanwhile.
+			// A new record that is already gone may have been one, replaced in turn.
 			after, err := l.journalRefs()
-			if err != nil || !slices.ContainsFunc(after, func(ref string) bool { return !slices.Contains(before, ref) }) {
+			for _, ref := range after {
+				if err != nil || slices.Contains(before, ref) {
+					continue
+				}
+				var a attemptRecord
+				if a, err = l.readAttempt(ref); errors.Is(err, os.ErrNotExist) {
+					found, err = true, nil
+				}
+				a.State = "" // a finished record of this join counts too
+				named, ok := unfinishedAck(a, conversation, origin)
+				found = found || err == nil && ok && named == intent
+			}
+			if err != nil || !found {
 				return UnfinishedAck{}, false, err
 			}
 			continue

@@ -118,7 +118,8 @@ func (l *Local) DeleteAttachWait(conversation string) error {
 }
 
 // JoinHeld reads the conversation's saved session, and whether this profile
-// holds the pending join of intent. Both come from one read of the store:
+// holds the pending first join of intent: one that replaces no session. Both
+// come from one read of the store:
 // saving a session drops the pending join, so two reads could miss both. It
 // writes nothing.
 func (l *Local) JoinHeld(conversation, intent string) (session string, held bool, err error) {
@@ -130,7 +131,7 @@ func (l *Local) JoinHeld(conversation, intent string) (session string, held bool
 		session = saved.Session
 	}
 	return session, slices.ContainsFunc(st.Pending, func(p pendingEntry) bool {
-		return p.Kind == "session" && sameString(p.ConversationRef, &conversation) && sameString(p.Intent, &intent)
+		return p.matchesJoin(&conversation, &intent, nil)
 	}), nil
 }
 
