@@ -1,7 +1,7 @@
 {
-  "event_count": 76,
-  "last_event_id": "01MAES0Y76B41CD5K65MCBGBM3",
-  "materialized_at": "2026-12-22T11:43:40.774400+00:00",
+  "event_count": 81,
+  "last_event_id": "01MAES73B7X330TBC3NVAV3QRA",
+  "materialized_at": "2026-12-22T11:47:02.553685+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -172,29 +172,6 @@
       }
     },
     "WP05": {
-      "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
-      "agent_profile": "__resolved_profile_absent__",
-      "agent_profile_version": "__resolved_profile_version_absent__",
-      "force_count": 0,
-      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MAENTC9SBD88A9HT7SF5BPS2",
-      "last_transition_at": "2026-12-22T10:47:40.012464+00:00",
-      "model": "__resolved_model_absent__",
-      "notes": [
-        "- 2026-12-22T00:21:27Z – unknown – From the WP02 review: when extending internal/wake/surface_test.go, plant a name in the hosted attach usage as its own case. The planted test takes only the first surface of each kind, so today it exercises the instruction only.",
-        "- 2026-12-22T08:11:57Z – lab-worker-g – From WP03's hand-over (4d6dc4be): WP03 left these because Go shape tests owned here mirror them: export version 3 (inputs/governance-export*), governance.plan and publish requests, program.configure request and response and program.status without floors, role_policy and role_entry without limit and capacity. This package also strips timers, limits, capacities and floors from policy fixtures, and rewrites gov-timer-only-republish and program-floors to edit the settings file and restart. Every fixture's admin_settings value already repeats its last publication. Frozen vectors touched need a frozen-gate rule. A scope ruling for the contract files has been asked of the lead; wait for it.\nVectors that must turn green here: gov-admin-members-refused, program-floors-refused. Order of data.members: /export/expiry, then each role's limit and capacity in role order; program.configure gives [\"/floors\"].\nThe MCP tools/list line is 1,043,993 bytes against the 1 MiB maxLine used by the fake peer (internal/wake/mcp.go, fakes_test.go). Reduce what each tool embeds here rather than raising the cap blindly.",
-        "- 2026-12-22T08:13:33Z – lab-worker-g – Scope ruling granted by the lead (bus m-md287esfd4nc2sfpfev6d4eq7h). WP05 may edit the governance and program schemas, their fixtures and vectors under docs/design/slice-*-contracts, and the matching pins and frozen-field allowances, for its listed changes only. WP09 may do the same for the store schemas, the migration journal and the install apply row. Each lists every such file in its commit message and in row D112, and the reviewer checks the list. WP05 also trims the MCP tools/list size.",
-        "- 2026-12-22T08:18:27Z – lab-worker-g – From WP03's review: removing floors alone can't make the MCP surface scan pass. All 22 tool schemas embed the shared envelope, whose clauses name `hosted pair`, `install.apply` and `install.rollback` (envelope.schema.json near lines 1242, 1722 and 2198). Leave operation-specific admin and operator clauses out of what the MCP tools advertise. The envelope is 63% of the list, so this is also the size trim (structural issue: agent-bus#297). Also: rewrite gov-timer-only-republish (red from WP04 until here), keeping its acknowledgement and no-notice assertions, and give the old successful program-floors vector an explicit outcome.",
-        "- 2026-12-22T08:27:31Z – lab-worker-g – Lead's update (bus m-rvwbhgfqsqbxlv3qt8x99idx8u) replaces the earlier size instruction: don't trim the MCP tool list to fit the 1 MiB cap. That cap is only the test peer's; a small PR to main raises it with a 2 MiB budget test, and agent-bus#297 does the structural fix after this mission. Still required here for C-001 and FR-027: the MCP tools name no admin command or setting, so the floors and the shared envelope's admin clauses (hosted pair, install.apply, install.rollback) must not be advertised to agents."
-      ],
-      "provider": "__resolved_provider_absent__",
-      "role": "implementer",
-      "shell_pid": 657369,
-      "shell_pid_created_at": "1797936450.95"
-    },
-    "WP06": {
       "actor": "codex",
       "agent": "codex:gpt-6.2-astra:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
@@ -202,8 +179,40 @@
       "force_count": 0,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
       "lane": "in_review",
-      "last_event_id": "01MAES0Y76B41CD5K65MCBGBM3",
-      "last_transition_at": "2026-12-22T11:43:40.774400+00:00",
+      "last_event_id": "01MAES4T7M0YHJJHV30J0NPZJ7",
+      "last_transition_at": "2026-12-22T11:45:47.764633+00:00",
+      "model": "__resolved_model_absent__",
+      "notes": [
+        "- 2026-12-22T00:21:27Z – unknown – From the WP02 review: when extending internal/wake/surface_test.go, plant a name in the hosted attach usage as its own case. The planted test takes only the first surface of each kind, so today it exercises the instruction only.",
+        "- 2026-12-22T08:11:57Z – lab-worker-g – From WP03's hand-over (4d6dc4be): WP03 left these because Go shape tests owned here mirror them: export version 3 (inputs/governance-export*), governance.plan and publish requests, program.configure request and response and program.status without floors, role_policy and role_entry without limit and capacity. This package also strips timers, limits, capacities and floors from policy fixtures, and rewrites gov-timer-only-republish and program-floors to edit the settings file and restart. Every fixture's admin_settings value already repeats its last publication. Frozen vectors touched need a frozen-gate rule. A scope ruling for the contract files has been asked of the lead; wait for it.\nVectors that must turn green here: gov-admin-members-refused, program-floors-refused. Order of data.members: /export/expiry, then each role's limit and capacity in role order; program.configure gives [\"/floors\"].\nThe MCP tools/list line is 1,043,993 bytes against the 1 MiB maxLine used by the fake peer (internal/wake/mcp.go, fakes_test.go). Reduce what each tool embeds here rather than raising the cap blindly.",
+        "- 2026-12-22T08:13:33Z – lab-worker-g – Scope ruling granted by the lead (bus m-md287esfd4nc2sfpfev6d4eq7h). WP05 may edit the governance and program schemas, their fixtures and vectors under docs/design/slice-*-contracts, and the matching pins and frozen-field allowances, for its listed changes only. WP09 may do the same for the store schemas, the migration journal and the install apply row. Each lists every such file in its commit message and in row D112, and the reviewer checks the list. WP05 also trims the MCP tools/list size.",
+        "- 2026-12-22T08:18:27Z – lab-worker-g – From WP03's review: removing floors alone can't make the MCP surface scan pass. All 22 tool schemas embed the shared envelope, whose clauses name `hosted pair`, `install.apply` and `install.rollback` (envelope.schema.json near lines 1242, 1722 and 2198). Leave operation-specific admin and operator clauses out of what the MCP tools advertise. The envelope is 63% of the list, so this is also the size trim (structural issue: agent-bus#297). Also: rewrite gov-timer-only-republish (red from WP04 until here), keeping its acknowledgement and no-notice assertions, and give the old successful program-floors vector an explicit outcome.",
+        "- 2026-12-22T08:27:31Z – lab-worker-g – Lead's update (bus m-rvwbhgfqsqbxlv3qt8x99idx8u) replaces the earlier size instruction: don't trim the MCP tool list to fit the 1 MiB cap. That cap is only the test peer's; a small PR to main raises it with a 2 MiB budget test, and agent-bus#297 does the structural fix after this mission. Still required here for C-001 and FR-027: the MCP tools name no admin command or setting, so the floors and the shared envelope's admin clauses (hosted pair, install.apply, install.rollback) must not be advertised to agents.",
+        "- 2026-12-22T11:45:35Z – lab-worker-g – shell_pid=657369 – Known exception, for the reviewer and WP09: at 15efd8b9 three tests in internal/storage/migrate are red (TestFrozenCurrentFormatMatchesLiveFamilies, TestFormat6MigrateReopenRestore, TestFormat6ShapeAgreement), and so are the st-migrate vectors slice1, format-5, format-5-rollback and format-4-acknowledgements. The live stored shapes changed here, and freezing format 6 with the 6-to-7 step is WP09. They must be green when WP09 is handed over. Files changed outside owned_files are listed in the implementer's commits and in D112.",
+        "Implemented by Claude Fable 5.2 at 15efd8b9. gofmt, vet, build and contract validate pass. go test: all packages pass except three tests in internal/storage/migrate, which need WP09's format step."
+      ],
+      "provider": "__resolved_provider_absent__",
+      "role": "reviewer",
+      "shell_pid": 2228818,
+      "shell_pid_created_at": "1797939934.22",
+      "subtasks": {
+        "T022": "done",
+        "T023": "done",
+        "T024": "done",
+        "T025": "done",
+        "T026": "done"
+      }
+    },
+    "WP06": {
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
+      "force_count": 1,
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "in_progress",
+      "last_event_id": "01MAES73B7X330TBC3NVAV3QRA",
+      "last_transition_at": "2026-12-22T11:47:02.553685+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T10:24:34Z – lab-worker-g – From WP04's hand-over (157dd7e2): three defaults at the point of use remain in membership and belong here: sessions.go:178 (90 s and 7 days when the project has no policy), hosted_renew.go:57 (90 and 30), and intents.go:131 (1800 for a join intent with no scope; no package owned this file, so it is added to this one). Read them from the settings; the defaults for no project come from Effective(\"\").",
@@ -211,15 +220,22 @@
         "Implemented by Claude Fable 5.2 at 0b0acc1b. gofmt, vet, build, go test ./... and contract validate for five slices pass; no vector turned from green to red."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "reviewer",
-      "shell_pid": 2179134,
-      "shell_pid_created_at": "1797939808.5",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP06-lease-guard-and-replays/review-cycle-1.md",
+        "reference": "review-cycle://admin-settings-01MADCDS/WP06-lease-guard-and-replays/review-cycle-1.md",
+        "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
+        "verdict": "changes_requested"
+      },
+      "role": "implementer",
+      "shell_pid": 2258146,
+      "shell_pid_created_at": "1797940015.43",
       "subtasks": {
-        "T027": "done",
-        "T028": "done",
-        "T029": "done",
-        "T030": "done",
-        "T031": "done"
+        "T027": "planned",
+        "T028": "planned",
+        "T029": "planned",
+        "T030": "planned",
+        "T031": "planned"
       }
     },
     "WP07": {
@@ -268,7 +284,8 @@
       "notes": [
         "- 2026-12-22T01:16:33Z – unknown – Lead allowance, 2026-12-21 (m-bot19qp1sx6b00r2ium5sqo47l): when this mission takes store format 7, raise the format pins 6 to 7 in the same file set that mission C used for 5 to 6, and move the future format in st-newer-format-3 from 7 to 8. Change only numbers, and list each file in the commit. File list: research.md R-20 on kitty/mission-seat-entry-point-01MACZKV. Mission C adds format6 as a named value in internal/storage/migrate/frozen.go; format7 widens it (m-525lylx20yastyy9i0vstxo5wa). Some of these files are outside this package's owned_files; record those edits.",
         "- 2026-12-22T08:12:02Z – lab-worker-g – From WP03's hand-over (4d6dc4be), left for this package: store schemas for governance policies, roles and programs, the migration journal's settings digest, and the install apply row (migration refusal and superseded[]). A scope ruling for these contract files has been asked of the lead; wait for it.",
-        "- 2026-12-22T08:13:34Z – lab-worker-g – Scope ruling granted by the lead (bus m-md287esfd4nc2sfpfev6d4eq7h). WP05 may edit the governance and program schemas, their fixtures and vectors under docs/design/slice-*-contracts, and the matching pins and frozen-field allowances, for its listed changes only. WP09 may do the same for the store schemas, the migration journal and the install apply row. Each lists every such file in its commit message and in row D112, and the reviewer checks the list. WP05 also trims the MCP tools/list size."
+        "- 2026-12-22T08:13:34Z – lab-worker-g – Scope ruling granted by the lead (bus m-md287esfd4nc2sfpfev6d4eq7h). WP05 may edit the governance and program schemas, their fixtures and vectors under docs/design/slice-*-contracts, and the matching pins and frozen-field allowances, for its listed changes only. WP09 may do the same for the store schemas, the migration journal and the install apply row. Each lists every such file in its commit message and in row D112, and the reviewer checks the list. WP05 also trims the MCP tools/list size.",
+        "- 2026-12-22T11:45:37Z – lab-worker-g – Must turn green here (red since WP05, 15efd8b9): TestFrozenCurrentFormatMatchesLiveFamilies, TestFormat6MigrateReopenRestore and TestFormat6ShapeAgreement in internal/storage/migrate, and the vectors st-migrate-slice1, st-migrate-format-5, st-migrate-format-5-rollback and st-migrate-format-4-acknowledgements. The last also failed before WP05 for a mission B reason: state that reason if it remains. Confirm the servers' own start error, which WP05 did not see. WP05 already changed schemas/store/governance-policies and governance-programs."
       ]
     },
     "WP10": {
@@ -305,7 +322,8 @@
         "- 2026-12-22T00:11:29Z – unknown – README.md still says a capacity proposal changes nothing until the project policy is changed. Correct it with the other documentation (it isn't in owned_files; record the edit).",
         "- 2026-12-22T08:11:55Z – lab-worker-g – Lead's instruction (bus m-1ydeomokt572wgqna984tqzekv): correct docs/design/admin-settings.md in this PR. In the settings table, the \"owning change\" of the away hold and resume window row (line 40) and of the #114 wait caps row becomes agent-bus#296, and the \"Groups\" sentence near line 92 changes to match. This mission does not add those windows as settings; #296 does, after this mission merges. The file is on main; edit it after main is merged in.\nAlso: slice-1 README suite and vector counts are stale (says 261); run the full vector gate for every changed slice.",
         "- 2026-12-22T10:38:31Z – lab-worker-g – Lead's instruction (bus m-m81urmx17kfakwoouuipn5aeba): main is merged once, into feat/admin-settings, after consolidate and before the whole-diff review; then every gate is rerun. docs/design/admin-settings.md exists only on main, so its agent-bus#296 corrections are made after that merge, not in this package. Main now includes the declared-wait caps (#302, row D108): they stay constants, which #296 moves later.",
-        "- 2026-12-22T11:43:29Z – lab-worker-g – From WP06 (0b0acc1b): the restart floor is now the larger of the effective lease and 90 seconds (AD-4), so vectors that restart the controller and then expect a lapse on a short fixture lease need new times once mission B is on this base. Known: lx-restart-floor, lx-restart-floor-live (R + 84 becomes R + 90) and msg-work-related. Examine too: alert-session-away-restart, commitment-restart, join-lowered-limit, lead-absent, lx-away-restart, prj-approve-replaces-scope, work-inactive, work-read-facts, ret-away-kept, ret-protected, rs-away-retired, in6c-remove-foreign. Change times only, never an assertion."
+        "- 2026-12-22T11:43:29Z – lab-worker-g – From WP06 (0b0acc1b): the restart floor is now the larger of the effective lease and 90 seconds (AD-4), so vectors that restart the controller and then expect a lapse on a short fixture lease need new times once mission B is on this base. Known: lx-restart-floor, lx-restart-floor-live (R + 84 becomes R + 90) and msg-work-related. Examine too: alert-session-away-restart, commitment-restart, join-lowered-limit, lead-absent, lx-away-restart, prj-approve-replaces-scope, work-inactive, work-read-facts, ret-away-kept, ret-protected, rs-away-retired, in6c-remove-foreign. Change times only, never an assertion.",
+        "- 2026-12-22T11:45:38Z – lab-worker-g – From WP05: T022 keeps mission C's project repo list in the approval digest only. This base has no repos in policyExport; mission C's later package adds them. Check it after main (with mission C) is merged: the repo list is in the approval digest and in no acknowledgement digest."
       ]
     }
   }
