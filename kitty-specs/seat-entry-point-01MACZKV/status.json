@@ -147,7 +147,8 @@
         "R2-2: guard before every write (c0591d79)",
         "Approved at c0591d79 (Codex gpt-6.2-astra reviewing Claude Fable 5.2, 2026-12-21): 2 rounds, a narrow third round (m-vjn8o9r7e0vxi2j2tu4kx8u1fp) and the completion of R2-2 (m-xbf9vm1b4bjgz5yeuv6hb3v0gf). Size +823 against 744 allowed (79 over), accepted (m-m40ymt8a1dhhs470xg5uq3gdhx) and noted in D110; trim left to WP12's lean audit. Removed vs expired: safe default (leave the seat) until WP05 serves the retirement cause (m-hwm3znt7ftwogezw8l6ibx7nni). Open: native Windows and M2 PowerShell evidence; macOS stop returns unknown (#276); held vectors entry-attended, entry-mode, entry-pins and entry-attended-preflight wait on WP05, WP11 and mission B.",
         "Round 5: 60bb61a8",
-        "Round 6 (last): old-format boot ids, held-seat history, replay and epoch gaps, lows, D110"
+        "Round 6 (last): old-format boot ids, held-seat history, replay and epoch gaps, lows, D110",
+        "Round 7: explicit stop only without a live session (ruling m-rmfn07trkg87jtos3naq4np1sl)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
