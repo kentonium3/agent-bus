@@ -88,7 +88,7 @@ func TestMigrationRollbackRehearsal(t *testing.T) {
 	stopRehearsal(t, r.server)
 	migratedHash := r.storeHash(t)
 
-	r.operator.bin = format2
+	r.operator.bin, r.twoValueConfirmation = format2, true
 	restored := r.activate(t, snap, r.confirmation(t, snap), 1, 1)
 	if fileHash(t, r.backupPath(t, restored.Backup)) != migratedHash {
 		t.Fatal("rollback did not back up the stopped format-3 store")

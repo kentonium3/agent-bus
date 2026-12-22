@@ -100,6 +100,9 @@ type rehearsal struct {
 	root, listen, hat string
 	trust, bearer     string
 	roleDigests       map[string]string
+	// twoValueConfirmation is set while a binary from before the settings
+	// file runs the restore.
+	twoValueConfirmation bool
 }
 
 func configureRehearsal(t *testing.T, bin, busHat string) *rehearsal {
@@ -295,8 +298,13 @@ type rehearsalSnapshot struct {
 
 // restoreDigest is what a restore confirmation binds: the snapshot, its
 // settings, the live store and the live settings file. An absent one is null.
+// A binary from before the settings file binds two values, the snapshot and
+// the live store: the expectation follows the binary that runs the restore.
 func (r *rehearsal) restoreDigest(t *testing.T, snap rehearsalSnapshot) string {
 	t.Helper()
+	if r.twoValueConfirmation {
+		return fmt.Sprintf("%x", sha256.Sum256(marshal(t, [2]string{snap.Manifest.SHA256, fmt.Sprintf("%x", r.storeHash(t))})))
+	}
 	digest := func(name string) *string {
 		raw, err := os.ReadFile(filepath.Join(r.root, name))
 		if errors.Is(err, os.ErrNotExist) {

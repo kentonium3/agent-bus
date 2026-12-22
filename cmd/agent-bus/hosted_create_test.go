@@ -31,6 +31,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kentonium3/agent-bus/internal/adminsettings"
+	"github.com/kentonium3/agent-bus/internal/adminsettings/settingstest"
 	"github.com/kentonium3/agent-bus/internal/api"
 	"github.com/kentonium3/agent-bus/internal/cli"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -566,6 +568,13 @@ func (s *hostedSuite) provision(host string, err error) *hostedSuite {
 	must(t, fixture.InstallOperator(cli.NewLocal(s.state, s.state), s.origin, managedHat, managedMachine, trustPath, strict, s.bearer, trust) == nil, "operator install")
 	s.client = hostedValue(fixture.HostedClient(trust))(t)
 	t.Cleanup(s.client.CloseIdleConnections)
+	// The seat's role has the limit and capacity its export stated before
+	// these became admin settings. Built in, a role takes one session, and a
+	// new start beside the seat's earlier session would be told to wait.
+	settings := adminsettings.Default(managedHat)
+	settings.Projects = map[string]adminsettings.Project{managedProject: {
+		RoleLimits: map[string]int{managedRole: 4}, RoleCapacity: map[string]int{managedRole: 2}}}
+	settingstest.Write(t, s.root, settings)
 	must(t, s.hostedSeat().ApplyTimers(s.root) == nil, "hosted test timers")
 	s.start(s.candidate)
 	must(t, s.hostedSeat().Provision(func(path, key string, body map[string]any) []byte {

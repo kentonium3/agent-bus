@@ -234,31 +234,73 @@ runs locally with the server stopped. Restore holds the non-blocking
 `LockRoot` through validation, confirmation and publication. A successful
 command exits 0.
 
+A restore replaces three live files as one set: `store.db`,
+`admin-settings.json` and `operator.bearer`. Once confirmed, it is recorded in
+the owner-only file `restore.pending.json` in the root before any of them is
+replaced, and that record stays until all three are in place.
+
 | Check, in order | Failure code | Refusal data |
 |---|---|---|
+| Root is not an owner-only directory | `unsafe_location` | `role` `root` |
 | Root lock is held by another opener | `busy` | `retry_after_seconds` 1 |
+| `restore.pending.json` exists and cannot be read as an owner-only file, or is not exactly its shape | `internal_error` | None. Nothing is removed or replaced. |
+| `restore.pending.json` names another snapshot | `state_conflict` | `pending` `restore`, and the restore command with the recorded snapshot name. The pending restore stays intact. |
 | Snapshot name fails the plain-basename check or is absent | `not_found` | None. The name is never echoed. |
 | Snapshot or snapshots directory fails the owner-only check | `unsafe_location` | `role` `snapshot` |
 | Manifest is missing or invalid | `record_corrupt` | `role` `snapshot_manifest` |
 | Manifest hat or origin differs from the root endpoint | `state_conflict` | `member` `hat` or `origin` |
-| Manifest format differs from the binary's | `migration_required` | `from_version` |
-| Candidate bytes differ from the manifest hash | `record_corrupt` | `role` `snapshot`, `member` `sha256` |
-| Strictly opened store differs from the manifest | `record_corrupt` | `role` `snapshot`, `member` `format_version`, `generation`, `last_sequence`, `hat` or `origin`, as applicable |
+| Manifest format is newer than the binary's | `migration_required` | `from_version` |
+| The snapshot's settings file is absent or differs from the manifest's digest or size | `record_corrupt` | `role` `snapshot`, `member` `sha256` |
+| Staged bytes differ from the manifest hash | `record_corrupt` | `role` `snapshot`, `member` `sha256` |
+| Strictly opened staged store differs from the manifest | `record_corrupt` | `role` `snapshot`, `member` `format_version`, `generation`, `last_sequence`, `hat` or `origin`, as applicable |
+| Live `admin-settings.json` exists and is not a readable regular file | `internal_error` | None |
 | Confirmation is absent or differs | `confirmation_required` | `expected_digest` |
 | The next identity epoch would exceed the maximum JSON safe integer | `internal_error` | None |
 
-Compute `expected_digest` under the lock as lowercase hex SHA-256 of the
-UTF-8 JSON array `["<manifest sha256>","<live store.db sha256>"]` with no
-spaces. A refusal before publication leaves live `store.db` byte-for-byte
-unchanged.
+With a record that names the same snapshot, the checks from the snapshot name
+onward do not run: the command finishes the recorded restore (see "Rerun"
+below).
 
-Restore performs an identity epoch reset in one transaction on the
-candidate. Read the live epoch from `storage/meta` even if other live records
-are unreadable. Set the epoch to `max(readable live epoch, snapshot epoch) + 1`
-and retain that baseline if reset retries after corrupt live join intents.
-If the live epoch is unreadable, use the snapshot epoch plus one and report
+A snapshot whose manifest states an older format is restored. Its staged copy
+is opened with the definitions of its own format for the comparison with the
+manifest, and then brought to the binary's format in the stage with the steps
+of `controller migrate`. A manifest from format 7 on carries the settings the
+snapshot ran with, and those bytes are staged as they are. Below format 7 the
+manifest carries none, and the migration in the stage derives the settings
+from the staged store.
+
+Compute `expected_digest` under the lock as lowercase hex SHA-256 of the
+UTF-8 JSON array, with no spaces, of these four values in this order:
+
+1. the manifest's `sha256`;
+2. the manifest's `admin_settings.sha256`;
+3. the SHA-256 of live `store.db`;
+4. the SHA-256 of live `admin-settings.json`.
+
+Each is a string of 64 lowercase hex characters, or JSON `null` when it is
+absent: `["<1>","<2>","<3>","<4>"]`, for example `["<1>",null,"<3>",null]`.
+Value 2 is `null` exactly when the manifest has no `admin_settings` member,
+which is the case below format 7. Value 3 is `null` when the root has no
+`store.db`; an unreadable store still has the digest of its bytes. Value 4 is
+`null` when the root has no `admin-settings.json`. A refusal up to and
+including the confirmation leaves live `store.db`, `admin-settings.json` and
+`operator.bearer` byte-for-byte unchanged.
+
+Restore performs an identity epoch reset in one transaction on the staged
+store. The epoch and the join intents of the store being replaced are read
+from its backup, so a rebuilt stage starts from the same ones. A backup at an
+older format is read through a private migrated copy in the stage. Read the
+live epoch from `storage/meta` even if other live records are unreadable. Set
+the epoch to `max(readable live epoch, snapshot epoch) + 1` and retain that
+baseline if reset retries after corrupt live join intents. If no live epoch
+was read, because the backup's bytes are not a readable store or because the
+root had no `store.db`, use the snapshot epoch plus one and report
 `data.identity_epoch_fallback: true` in the restore result (otherwise the
-member is absent). Credentials issued only on the lost live store are absent
+member is absent). Only content that is not a store gives this fallback. If
+the backup cannot be prepared for reading for any other reason, such as a
+failed copy or write, or if it is no longer the store that was confirmed, the
+restore aborts with `internal_error` before the record is written, and
+nothing is replaced. Credentials issued only on the lost live store are absent
 from the restored index. Refuse overflow with `internal_error` before
 publication. Revoke every base, session and operator credential and every
 registration key. Then stall every open obligation's delivery by rule
@@ -266,23 +308,54 @@ registration key. Then stall every open obligation's delivery by rule
 `delivery_stalled` alert for the next lead. Next retire every non-terminal
 session. Finally mint a fresh operator credential in the new epoch. Every record written by
 the reset carries rule `restore`. The secret is written only to owner-only
-`operator.bearer` via its publication file. The command result names the file.
+`operator.bearer`, first in the stage and then in the root. The command result
+names the file.
 
 Publication, under the root lock:
 
-1. Verify the snapshot and confirmation. Copy live `store.db` to the unique
-   owner-only backup `store.db.replaced-<generation>-<utc time>` using exclusive
-   create. Sync the backup and directory.
-2. Copy the snapshot to owner-only `store.db.candidate`. Hash and strictly open
-   the same candidate bytes and cross-check the manifest and destination.
-3. Run the reset transaction on the candidate, then strictly reopen the result.
-4. Durably publish the new operator secret to owner-only `operator.bearer.next`.
-5. Atomically replace `store.db` with the candidate and then atomically replace
-   `operator.bearer` with `operator.bearer.next`.
+1. Read the record. Without one, remove every stage directory left in the
+   root: nothing it held was in force.
+2. Create the owner-only stage directory `restore.stage-<random>` in the
+   root. Copy the snapshot to `store.db` in the stage. Hash and strictly open
+   the same staged bytes and cross-check the manifest and destination. Put the
+   snapshot's settings, or for an older snapshot the derived ones, in the
+   stage as `admin-settings.json`.
+3. Verify the confirmation.
+4. Back up what the restore replaces, each as a new owner-only file created
+   exclusively: live `store.db` as
+   `store.db.replaced-<generation>-<utc time>`, with generation 0 for a store
+   that cannot be read, and live `admin-settings.json` as
+   `admin-settings.json.replaced-<utc time>`. A file that is absent has no
+   backup.
+5. Run the reset transaction on the staged store, then strictly reopen the
+   result. Write the new operator secret to owner-only `operator.bearer` in
+   the stage.
+6. Sync the stage, check that its three files are the ones about to be
+   recorded, and publish `restore.pending.json` in one step. The record names
+   the snapshot and its digests, each backup with the digest of its original
+   (or `null` where there was none), the stage directory with the digests of
+   its three files, and the counts of the result. It holds no secret.
+7. Replace the live files in this order, skipping each that is already the
+   staged one: atomically replace `store.db`; replace `admin-settings.json`;
+   atomically replace `operator.bearer`. The settings file is never written
+   over: the live file is moved to a new `admin-settings.json.replaced-<utc
+   time>` name, whatever it holds at that moment, and the staged one is
+   created where no file is.
+8. When all three live files match the record, remove the record and sync
+   the root. Then discard the stage.
 
-An interruption leaves either the old or the new database at `store.db`.
-Re-run the same restore to complete it. If the live database was already
-replaced, its hash changed and the re-run requires a new confirmation.
+Rerun. An interruption before the record leaves the live files untouched, and
+the next restore starts again and asks for its confirmation. From the record
+on, re-run the same restore to complete it: it finishes the recorded restore
+from the stage and needs no new confirmation, and `--confirm` is not read.
+A live `store.db` that is neither the staged one nor the recorded original
+with its backup is backed up first. Only when a staged file that is still
+needed is missing or is not the file the record names does the rerun ask for
+a confirmation again, bound to the same snapshot and to the live files as
+they now are. With it, the snapshot is checked again as above, a complete stage is built
+from it and the recorded backups, and the record is replaced in one step. If the snapshot
+or its settings digest is no longer what the record names, that rerun refuses
+`record_corrupt` with `role` `snapshot`, `member` `sha256`.
 
 ## Controller compact
 
