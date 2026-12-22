@@ -242,6 +242,47 @@ func TestCandidateStaysUntilRecordDeletionIsFlushed(t *testing.T) {
 	}
 }
 
+// Risk: a record whose first save was never confirmed is sent again. After a
+// power loss the request is on the bus and no record of it is on disk (AD-3).
+func TestSavedAttemptIsConfirmedBeforeResend(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		first, replay []string
+	}{
+		{"--attempt", []string{"session", "refresh", "--conversation", wpConversation}, []string{"session", "refresh", "--attempt"}},
+		{"seat start", []string{"start", "--seat", "seat", "--new"}, []string{"start", "--attempt"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			posts := 0
+			f := wpFake(t, func(r *http.Request) (int, []byte) {
+				if r.URL.Path == "/v1/seat/status" {
+					return 200, wpOK("seat.status", map[string]any{"seat": map[string]any{
+						"id": "seat", "state": "vacant", "hold_epoch": 0, "workspace": nil, "reservation": nil}})
+				}
+				posts++
+				return 0, nil
+			})
+			previous := readDial
+			readDial = writeDial
+			t.Cleanup(func() { readDial = previous })
+			exit, raw, _ := wpMain(t, "", tc.first...)
+			a := wpAttempt(t, f.local, raw)
+			if exit != 3 || posts != 1 {
+				t.Fatalf("the first run returned exit %d after %d requests", exit, posts)
+			}
+			armed := true
+			failFlush(t, filepath.Dir(f.local.attemptFile(a.Ref)), &armed)
+			exit, raw, _ = wpMain(t, "", append(tc.replay, a.Ref)...)
+			if exit != 2 || !bytes.Contains(raw, []byte(`"code":"unsafe_location"`)) || !bytes.Contains(raw, []byte(`"role":"attempts"`)) {
+				t.Errorf("an unconfirmed record was not refused: exit %d, %s", exit, raw)
+			}
+			if kept, err := f.local.readAttempt(a.Ref); posts != 1 || err != nil || kept.State != a.State {
+				t.Errorf("an unconfirmed record was sent or changed: %d requests after the first, state %q, error %v", posts-1, kept.State, err)
+			}
+		})
+	}
+}
+
 func init() {
 	failAttemptSync = func(t *testing.T) {
 		// Only the flush that confirms a deleted record fails: the flushes before
