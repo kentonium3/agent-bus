@@ -18,6 +18,16 @@ func applyFormat6(tx *storage.Tx) error {
 	const family = "seats"
 	corrupt := contract.Refuse(contract.CodeRecordCorrupt).WithData(map[string]any{"bucket": "membership", "family": family})
 	source, target := familyShape(format5, "membership/"+family), familyShape(format6, "membership/"+family)
+	// Policies and grants keep their bytes, so the step never decodes them: check
+	// them against format 5 here, or the rollback snapshot could hold a row the
+	// format-5 reader refuses.
+	for _, widened := range format5 {
+		if widened.Name == "governance/policies" || widened.Name == "governance/approvals" {
+			if err := tx.ValidateMigrationSource([]storage.Family{widened}); err != nil {
+				return err
+			}
+		}
+	}
 	bucket, err := tx.MigrationBucket("membership")
 	if err != nil {
 		return err

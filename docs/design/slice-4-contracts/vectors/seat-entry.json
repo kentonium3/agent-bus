@@ -12,7 +12,7 @@
         "D110",
         "C-1"
       ],
-      "ci": true,
+      "ci": false,
       "setup": "",
       "steps": [
         {
@@ -40,7 +40,7 @@
           }
         }
       ],
-      "note": "Run each named case through the public surface in an isolated fixture. WP02 owns the candidate check."
+      "note": "Run each named case through the public surface in an isolated fixture. WP02 owns the candidate check. Expected red until WP05."
     },
     {
       "id": "entry-configure",

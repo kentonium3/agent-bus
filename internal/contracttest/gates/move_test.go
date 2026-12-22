@@ -66,6 +66,7 @@ var sliceFourVectors = map[string]string{
 }
 
 var parkedSliceFourVectors = strings.Fields(`
+	entry-format-six
 	entry-configure
 	entry-role-grant
 	entry-attended

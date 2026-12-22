@@ -5,10 +5,13 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/membership"
 	"github.com/kentonium3/agent-bus/internal/storage"
 	"github.com/kentonium3/agent-bus/internal/storage/stoppedstore"
 )
@@ -19,7 +22,7 @@ const (
 	boundSeat        = "desk"
 	boundRef         = "conversation-1"
 	seatLaunch       = "l-00000000000000000000000001"
-	seatCredential   = "c-00000000000000000000000001"
+	seatLauncher     = "c-00000000000000000000000001"
 	approvalID       = "p-00000000000000000000000001"
 	seatWorkspace    = "/srv/example"
 	policyKeyProject = "example"
@@ -58,7 +61,7 @@ func format5SeatFixture(t *testing.T, extra func(*storage.Bucket) error) string 
 			seat(boundSeat, "terminal", "ready", seatWorkspace, nil, assignee, boundRef),
 			// A launch in flight: its reservation must survive untouched.
 			seat("launching", "terminal", "starting", seatWorkspace, map[string]any{
-				"launch_id": seatLaunch, "conversation_ref": "conversation-2", "launcher": seatCredential,
+				"launch_id": seatLaunch, "conversation_ref": "conversation-2", "launcher": seatLauncher,
 				"launch_proof_sha256": strings.Repeat("0", 64), "mode": "new", "reserved_at": fixtureTime, "join_deadline": leaseDeadline,
 				"dispatch": "outstanding", "process": "unknown",
 			}, nil, nil),
@@ -85,7 +88,7 @@ func format5SeatFixture(t *testing.T, extra func(*storage.Bucket) error) string 
 			return err
 		}
 		if err := g.PutRecord("approvals", []any{approvalID}, map[string]any{
-			"id": approvalID, "kind": "intent", "bound_to": "j-00000000000000000000000001", "approved_by": seatCredential,
+			"id": approvalID, "kind": "intent", "bound_to": "j-00000000000000000000000001", "approved_by": seatLauncher,
 			"approved_at": fixtureTime, "state": "approved", "project": "example", "role": "worker",
 		}); err != nil {
 			return err
@@ -198,6 +201,38 @@ func liveSeat(t *testing.T, root, id string) map[string]any {
 	return seat
 }
 
+// seatStatus runs the production seat.status handler as the operator on a
+// strictly reopened store and returns the served seat.
+func seatStatus(t *testing.T, root, id string) map[string]any {
+	t.Helper()
+	store, err := storage.Open(root, Families(), storage.Options{ReadOnly: true})
+	must(t, err)
+	defer func() { must(t, store.Close()) }()
+	ops := membership.New(store.Owner("membership"), nil, membership.Deps{}).Ops()
+	i := slices.IndexFunc(ops, func(o op.Op) bool { return o.Name == "seat.status" })
+	if i < 0 {
+		t.Fatal("membership registers no seat.status operation")
+	}
+	var served struct {
+		Seat map[string]any `json:"seat"`
+	}
+	must(t, store.View(func(tx *storage.Tx) error {
+		result, err := ops[i].Handle(&op.Call{Tx: tx, Now: tx.Now(), Principal: op.Principal{Kind: op.Operator}, Query: map[string]string{"seat": id}})
+		if err != nil {
+			return err
+		}
+		if result.Code != contract.CodeOK || result.Scope == nil || result.Scope.Seat != id {
+			t.Fatalf("seat.status result = %+v", result)
+		}
+		raw, err := json.Marshal(result.Data)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(raw, &served)
+	}))
+	return served.Seat
+}
+
 // Risk: a migrated store does not reopen strictly, loses a seat's binding, or
 // cannot be put back to format 5 before the first format-6 write (P15; quickstart 18).
 func TestFormat6MigrateReopenRestore(t *testing.T) {
@@ -230,6 +265,12 @@ func TestFormat6MigrateReopenRestore(t *testing.T) {
 					t.Errorf("seat %s = %v (present: %t), want %v", member, got, present, value)
 				}
 			}
+		}
+		// The public seat.status operation still serves the binding. WP05 adds
+		// the three members to that response and asserts them there.
+		status := seatStatus(t, root, boundSeat)
+		if status["bound_session"] != assignee || status["state"] != "ready" || status["workspace"] != seatWorkspace || status["backend"] != "terminal" {
+			t.Errorf("seat.status = %v", status)
 		}
 		// Rerunning is a no-op, and the format-5 reader no longer opens the store.
 		upgraded := read(t, storePath)
@@ -323,19 +364,19 @@ func TestFormat6ShapeAgreement(t *testing.T) {
 		{name: "terminal with a Windows workspace", family: "membership/seats", fields: seat + `"backend":"terminal","workspace":"C:\\work\\example",` + defaults, format5: false, format6: false},
 		{name: "autostart terminal", family: "membership/seats", fields: seat + `"backend":"terminal","workspace":null,"autostart":true,"role_approval":null,"operator_profile":null`, format5: false, format6: true},
 		{name: "autostart attended", family: "membership/seats", fields: seat + `"backend":"attended","workspace":null,"autostart":true,"role_approval":null,"operator_profile":null`, format5: false, format6: false},
-		{name: "approval and profile", family: "membership/seats", fields: seat + `"backend":"hosted","workspace":null,"autostart":false,"role_approval":{"by":"` + seatCredential +
+		{name: "approval and profile", family: "membership/seats", fields: seat + `"backend":"hosted","workspace":null,"autostart":false,"role_approval":{"by":"` + seatLauncher +
 			`","at":"` + fixtureTime + `"},"operator_profile":` + profile, format5: false, format6: true},
-		{name: "approval without a time", family: "membership/seats", fields: seat + `"backend":"hosted","workspace":null,"autostart":false,"role_approval":{"by":"` + seatCredential +
+		{name: "approval without a time", family: "membership/seats", fields: seat + `"backend":"hosted","workspace":null,"autostart":false,"role_approval":{"by":"` + seatLauncher +
 			`"},"operator_profile":null`, format5: false, format6: false},
 		{name: "null autostart", family: "membership/seats", fields: seat + `"backend":"terminal","workspace":null,"autostart":null,"role_approval":null,"operator_profile":null`, format5: false, format6: false},
 		{name: "no operator_profile", family: "membership/seats", fields: seat + `"backend":"terminal","workspace":null,"autostart":false,"role_approval":null`, legacy: true},
 
-		{name: "scoped grant", family: "governance/approvals", fields: grant + `"approved_by":"` + seatCredential + `","project":"example","role":"worker"`, format5: true, format6: true},
-		{name: "seat grant", family: "governance/approvals", fields: grant + `"approved_by":"` + seatCredential + `","project":"example","role":"worker",` + basis, format5: false, format6: true},
+		{name: "scoped grant", family: "governance/approvals", fields: grant + `"approved_by":"` + seatLauncher + `","project":"example","role":"worker"`, format5: true, format6: true},
+		{name: "seat grant", family: "governance/approvals", fields: grant + `"approved_by":"` + seatLauncher + `","project":"example","role":"worker",` + basis, format5: false, format6: true},
 		{name: "seat grant by first use", family: "governance/approvals", fields: grant + `"approved_by":"first_use","project":"example","role":"worker",` + basis, format5: false, format6: false},
-		{name: "seat grant without a scope", family: "governance/approvals", fields: grant + `"approved_by":"` + seatCredential + `",` + basis, format5: false, format6: false},
+		{name: "seat grant without a scope", family: "governance/approvals", fields: grant + `"approved_by":"` + seatLauncher + `",` + basis, format5: false, format6: false},
 		{name: "workspace mapping with a basis", family: "governance/approvals", fields: `"kind":"workspace_mapping","bound_to":"j-00000000000000000000000001","approved_at":"` + fixtureTime +
-			`","state":"approved","approved_by":"` + seatCredential + `","base":"` + seatCredential + `","project":"example","workspace_ref":"example",` + basis, format5: false, format6: false},
+			`","state":"approved","approved_by":"` + seatLauncher + `","base":"` + seatLauncher + `","project":"example","workspace_ref":"example",` + basis, format5: false, format6: false},
 
 		{name: "policy", family: "governance/policies", fields: export("2", ""), format5: true, format6: true},
 		{name: "policy with repos", family: "governance/policies", fields: export("2", repos), format5: false, format6: true},
@@ -384,4 +425,49 @@ func TestFormat5StepValidatesItsTargetBeforeFormat6(t *testing.T) {
 	}
 	assertFormat(t, root, 4)
 	journal(t, root, 0)
+}
+
+// Risk: a format-5 store already holds a policy with repos or a grant with a
+// basis, which only format 6 admits. The step would succeed and leave a
+// rollback snapshot the format-5 reader refuses (P15).
+func TestFormat6RefusesFormat6MembersInTheFormat5Source(t *testing.T) {
+	for _, tc := range []struct {
+		family string
+		key    []any
+		member string
+	}{
+		{"policies", []any{policyKeyProject, uint64(1)}, `"repos":[{"repo":"example/alpha","agents_md":"AGENTS.md"}]`},
+		{"approvals", []any{approvalID}, `"basis":{"seat":"desk","launch_id":"` + seatLaunch + `","approved_at":"` + fixtureTime + `"}`},
+	} {
+		t.Run(tc.family, func(t *testing.T) {
+			root := format5SeatFixture(t, nil)
+			raw := stoppedRow(t, root, "governance", tc.family, tc.key)
+			if tc.family == "policies" {
+				// repos belongs inside the stored export.
+				raw = bytes.Replace(raw, []byte(`"policy":{`), []byte(`"policy":{`+tc.member+`,`), 1)
+			} else {
+				raw = append(bytes.Clone(raw[:len(raw)-1]), `,`+tc.member+`}`...)
+			}
+			if _, refused := contract.Decode(raw, frozenShape(t, 6, "governance/"+tc.family)); refused != nil {
+				t.Fatalf("the fixture row is not a valid format-6 row: %v", refused)
+			}
+			db, err := stoppedstore.Open(root, stoppedstore.ReadWrite)
+			must(t, err)
+			must(t, db.Put("governance", tc.family, tc.key, raw))
+			must(t, db.Close())
+			storePath := filepath.Join(root, "store.db")
+			source := read(t, storePath)
+
+			result, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+			got := refusal(t, err, contract.CodeRecordCorrupt)
+			if want := map[string]any{"bucket": "governance", "family": tc.family}; !reflect.DeepEqual(got.Data, want) {
+				t.Fatalf("refusal data = %v, want %v", got.Data, want)
+			}
+			if result.ToVersion != 5 || len(result.Steps) != 0 || !bytes.Equal(read(t, storePath), source) {
+				t.Fatalf("a format-6 member in the source changed the store: %+v", result)
+			}
+			assertFormat(t, root, 5)
+			journal(t, root, 0)
+		})
+	}
 }
