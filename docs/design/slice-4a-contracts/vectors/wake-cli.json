@@ -1138,6 +1138,18 @@
           }
         },
         {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notifications_mark": true
+            }
+          },
+          "subst": {
+            "/note": "template:attach has shown the instructions for {w3.intent}. The stream is marked here, before the acknowledgement is sent, so the mark cannot skip the needs-action notification."
+          },
+          "note": "attach has shown the instructions. The stream is marked here, before the acknowledgement is sent, so the mark cannot skip the needs-action notification."
+        },
+        {
           "cli": {
             "actor": "worker3",
             "argv": [
@@ -1186,16 +1198,7 @@
               "/next_step/command": "agent-bus governance acknowledge --attempt {att}"
             }
           },
-          "note": "The bus commits the acknowledgement and the reply is lost, so the record stays unfinished and its lock is free. The command waits for the instructions notification, because it uses the nonce attach displayed."
-        },
-        {
-          "harness": {
-            "action": "fake_provider_assert",
-            "args": {
-              "notifications_mark": true
-            }
-          },
-          "note": "The command above still held the record's lock when it exited, and attach needs two free checks at least 1 second apart, so no notification can come before this mark."
+          "note": "The bus commits the acknowledgement and the reply is lost, so the record stays unfinished and its lock is free."
         },
         {
           "harness": {
@@ -1221,7 +1224,13 @@
             "/harness/args/notifications_exact/0/meta/deadline": "w3.deadline",
             "/harness/args/notifications_exact/0/meta/command": "template:agent-bus governance acknowledge --attempt {att}"
           },
-          "note": "Wait for the one needs-action notification. The command's exit alone does not show that attach has begun to wait."
+          "note": "The one needs-action notification, and no other frame since the mark. The command's exit alone does not show that attach has begun to wait."
+        },
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
         },
         {
           "cli": {
@@ -1267,7 +1276,16 @@
               "/next_step/command": "agent-bus governance acknowledge --attempt {att}"
             }
           },
-          "note": "The record is unfinished and its lock is free on both checks. Nothing is sent to the bus."
+          "note": "The record is unfinished and its lock is free on both checks."
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 0
+            }
+          },
+          "note": "Neither wake status nor the waiting attach sent anything to the bus."
         }
       ]
     },

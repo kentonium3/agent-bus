@@ -97,15 +97,24 @@ The command reports a wait only if all of these hold:
 - the attach lock for `C` is held, and the wait file `attach/<C>.wait` exists
   with `waiting` true;
 - the deadline in the file has not passed;
-- the acknowledgement record the file names is unfinished and has this
-  profile's bus origin;
+- the exact acknowledgement record the file names is unfinished, is for
+  conversation `C`, has the join intent in the file and has this profile's bus
+  origin. The command reads that record by its reference. It never takes the
+  newest match in its place, so a file that names another conversation's or
+  another intent's record reports no wait and gives no command;
 - this profile's bearer store has a pending join for the same conversation and
-  the same join intent. This excludes another profile that shares the state
-  directory.
+  that record's join intent. This excludes another profile that shares the
+  state directory.
 
 If any condition fails, there is no wait to report and the command refuses
-with `credential_missing` as before. A wait that has ended, has passed its
-deadline or has lost its `attach` process is never reported.
+with `credential_missing` as before. A wait that has ended or has passed its
+deadline is not reported, and neither is one whose `attach` process is gone
+and has not been replaced.
+
+One interval is accepted. When an `attach` replaces one that died while
+waiting, the command can still show the old wait for the few milliseconds
+between the new `attach` taking the conversation lock and resetting `waiting`.
+The record is unfinished in that case, so the advice is still right.
 
 The answer is the refusal `acknowledgement_unsettled` (exit 2, retry true, no
 HTTP status). `data` has exactly `conversation_ref`, `state` and `deadline`.
@@ -118,9 +127,11 @@ HTTP status). `data` has exactly `conversation_ref`, `state` and `deadline`.
 
 `next_step.text` is the catalogue text in both states, because the catalogue
 has one text per code. When the lock looks free, the command checks it again 1
-second later and then repeats every condition above before it answers
-`needs_action`. If a session was saved meanwhile, it sends the normal request
-instead. Every other refusal of this command keeps `refusal_data`.
+second later and then repeats every condition above, reading the wait file
+again, before it answers `needs_action`. The record's conversation and join
+intent are compared on both reads. If the lock is now held, or the file now
+names a different record, the answer is `saving`. If a session was saved
+meanwhile, it sends the normal request instead. Every other refusal of this command keeps `refusal_data`.
 
 A wait file or acknowledgement record that cannot be read is an error, never
 "no wait". A malformed wait file is `record_corrupt` with `data.role`

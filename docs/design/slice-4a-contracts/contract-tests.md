@@ -57,7 +57,7 @@ Surface `cli`, default setup `team_cli`.
 | `wake-status-cli-trust` | An untrusted endpoint receives no wake status request. | `insecure_endpoint` | CS-HTTP |
 | `wake-prefs-cli-unsafe` | The write refuses an unsafe retry-key file through the standard CLI path. | `unsafe_location` | CS-RETRY |
 | `wake-cli-interrupted` | The shared CLI cancellation path emits interrupted before any request. | `interrupted` | CS-HTTP |
-| `wake-status-ack-needs-action` | While `attach` waits on an unfinished acknowledgement that nobody is working on, it sends one notification with the replay command, and the status read reports `needs_action`, the deadline and the same command without a bus request. The `saving` state is `wake-status-ack-saving` in [slice 4](../slice-4-contracts/contract-tests.md#attach-waits-on-an-unfinished-acknowledgement). | `acknowledgement_unsettled`, `outcome_unknown` | D113 |
+| `wake-status-ack-needs-action` | While `attach` waits on an unfinished acknowledgement that nobody is working on, it sends one notification with the replay command, and the status read reports `needs_action`, the deadline and the same command. The relay counts no bus request across the read. The notification stream is marked before the acknowledgement is sent, so exactly one frame is expected. The `saving` state is `wake-status-ack-saving` in [slice 4](../slice-4-contracts/contract-tests.md#attach-waits-on-an-unfinished-acknowledgement). | `acknowledgement_unsettled`, `outcome_unknown` | D113 |
 | `wake-status-ack-record-corrupt` | A malformed wait file beside a running `attach` is reported as a corrupt record with `data.role` `attach`, never as no wait. | `record_corrupt` | D113 |
 
 ## Wake notifications

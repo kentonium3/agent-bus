@@ -104,7 +104,7 @@ only this package's vector schema allows `relay_wait_request` and
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `wake-status-ack-saving` | After a lost acknowledgement reply, `attach` waits and reports needs action. While the replay holds the record's lock at the relay barrier, the status read reports `saving` with no command. Once released, the replay saves the session. | `acknowledgement_unsettled`, `outcome_unknown`, `ok` | D113 |
+| `wake-status-ack-saving` | After a lost acknowledgement reply, `attach` waits and reports needs action. While the replay holds the record's lock at the relay barrier, the status read reports `saving` with no command, and the relay counts no bus request across the read. Once released, the replay ends `ok`. The vector does not show `attach` picking the session up. | `acknowledgement_unsettled`, `outcome_unknown`, `ok` | D113 |
 
 ## Persisted seat vectors
 

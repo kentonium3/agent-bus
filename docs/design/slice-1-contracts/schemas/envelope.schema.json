@@ -2261,6 +2261,36 @@
       "if": {
         "properties": {
           "code": {
+            "const": "acknowledgement_unsettled"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The acknowledgement for this conversation is not finished on this machine."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Run the command if one is given. Otherwise wait. attach continues by itself."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
             "const": "busy"
           }
         },

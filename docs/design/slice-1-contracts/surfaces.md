@@ -2412,8 +2412,9 @@ the new session on this machine. A join read in that gap gets a conflict.
 Attach then decides from a stored fact, never from elapsed time alone.
 
 **What makes attach wait.** A first join gets one of the three conflict
-replies: `state_conflict`; `choice_required` naming a `joined` intent with no
-session; or `forbidden` with `data.capability` `base`. Attach waits only if
+replies: `state_conflict`, except the cancelled current intent described
+below; `choice_required` naming a `joined` intent with no session; or
+`forbidden` with `data.capability` `base`. Attach waits only if
 this machine holds an **unfinished acknowledgement** for the same conversation
 and the same join intent. That is a record in the attempt journal
 (`attempts/<ref>.json`, `local.attempt`) with operation
@@ -2425,6 +2426,15 @@ session to be saved, then adopts a newer intent the reply names or ends with
 the reply's code. A record for another conversation or another intent never
 makes it wait. Only the first join is covered, because a reconnecting session
 already has a saved session.
+
+One conflict is handled before all of this and keeps its behaviour: a
+`state_conflict` that names the current intent as `cancelled`. Attach picks up
+a saved session if there is one. If the cancelled join was the one pending
+when attach started and no join is pending now, attach starts a new join,
+once. Otherwise it ends with the reply's code. It never waits on a cancelled
+intent, even when a record for that intent remains. Two more outcomes come
+before any conflict is handled and also keep their behaviour: a session found
+saved before the read, and a join that expires while attach polls.
 
 **Which intent.** Attach first finds the intent the conflict is about:
 
@@ -2441,9 +2451,12 @@ already has a saved session.
 acknowledgement, and it never uses another conversation's session or
 credential. Every quarter second it reads the local state:
 
-1. If a session is saved, attach picks it up in the same process, keeps the
-   nonce it displayed and continues at step 4. A saved session always wins
-   over the record.
+1. If a session is saved, attach picks it up in the same process and keeps
+   the nonce it displayed. The normal confirmation of the live session then
+   applies, as in step 3: the candidate nonce is compared with the one this
+   process displayed, and a process that displayed none, such as one that
+   restarted during the wait, sends a new challenge. Steps 4 and 5 follow as
+   for any live session. A saved session always wins over the record.
 2. If no unfinished acknowledgement remains for the intent, attach reads the
    conversation once more and picks up a session saved meanwhile. Otherwise
    the wait ends as "no session" and the original reply is handled as
@@ -2503,8 +2516,10 @@ agent-bus: the acknowledgement for this conversation is not finished on this mac
 `params.meta` is `{"code": "acknowledgement_unsettled", "conversation": <C>,
 "deadline": <deadline>, "command": "agent-bus governance acknowledge
 --attempt <ref>"}`, all strings. Attach writes the same line to stderr once.
-Running the command is the only way to recover a committed acknowledgement
-whose process died. Attach then picks up the session without a restart. If
+A committed acknowledgement whose process died is recovered only by
+replaying that record. The command does that, and so does
+`agent-bus enroll advance` for the conversation. Attach then picks up the
+session without a restart. If
 the replay is slow or ends with an unknown outcome, the state moves between
 `saving` and `needs_action`, and the notification is not repeated for the
 same record.

@@ -7,7 +7,8 @@
   "vectors": [
     {
       "id": "wake-status-ack-saving",
-      "title": "A waiting attach whose acknowledgement is being replayed reports saving, then picks up the session",
+      "title": "A waiting attach reports saving while a replay of the acknowledgement holds the record's lock",
+      "setup": "team_cli",
       "cites": [
         "D113"
       ],
@@ -287,6 +288,18 @@
           }
         },
         {
+          "harness": {
+            "action": "fake_provider_assert",
+            "args": {
+              "notifications_mark": true
+            }
+          },
+          "subst": {
+            "/note": "template:attach has shown the instructions for {w3.intent}. The stream is marked here, before the acknowledgement is sent, so the mark cannot skip the needs-action notification."
+          },
+          "note": "attach has shown the instructions. The stream is marked here, before the acknowledgement is sent, so the mark cannot skip the needs-action notification."
+        },
+        {
           "cli": {
             "actor": "worker3",
             "argv": [
@@ -335,16 +348,7 @@
               "/next_step/command": "agent-bus governance acknowledge --attempt {att}"
             }
           },
-          "note": "The bus commits the acknowledgement and the reply is lost, so the record stays unfinished and its lock is free. The command waits for the instructions notification, because it uses the nonce attach displayed."
-        },
-        {
-          "harness": {
-            "action": "fake_provider_assert",
-            "args": {
-              "notifications_mark": true
-            }
-          },
-          "note": "The command above still held the record's lock when it exited, and attach needs two free checks at least 1 second apart, so no notification can come before this mark."
+          "note": "The bus commits the acknowledgement and the reply is lost, so the record stays unfinished and its lock is free."
         },
         {
           "harness": {
@@ -370,7 +374,7 @@
             "/harness/args/notifications_exact/0/meta/deadline": "w3.deadline",
             "/harness/args/notifications_exact/0/meta/command": "template:agent-bus governance acknowledge --attempt {att}"
           },
-          "note": "Wait for the one needs-action notification. The command's exit alone does not show that attach has begun to wait."
+          "note": "The one needs-action notification, and no other frame since the mark. The command's exit alone does not show that attach has begun to wait."
         },
         {
           "harness": {
@@ -482,7 +486,13 @@
             "action": "relay_wait_request",
             "args": {}
           },
-          "note": "The replay took the record's lock before it sent this request, and holds it until the reply is saved."
+          "note": "The replay took the record's lock before it sent this request, and holds it until the reply is saved. The held request is counted before the count is reset."
+        },
+        {
+          "harness": {
+            "action": "relay_reset_count",
+            "args": {}
+          }
         },
         {
           "cli": {
@@ -526,6 +536,15 @@
             }
           },
           "note": "The lock is held, so the answer is saving and gives no command."
+        },
+        {
+          "harness": {
+            "action": "relay_assert",
+            "args": {
+              "requests": 0
+            }
+          },
+          "note": "Neither wake status nor the waiting attach sent anything to the bus."
         },
         {
           "harness": {
