@@ -1,0 +1,105 @@
+package adminsettings
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/kentonium3/agent-bus/internal/contract"
+)
+
+func requireRefusal(t *testing.T, err error, code contract.Code) (*contract.Refusal, map[string]any) {
+	t.Helper()
+	var refusal *contract.Refusal
+	if !errors.As(err, &refusal) || refusal.Code != code {
+		t.Fatalf("error = %v, want %s", err, code)
+	}
+	data, _ := refusal.Data.(map[string]any)
+	return refusal, data
+}
+
+// Risk: a start runs on values the admin did not choose, or a refusal names a
+// repair that does not work (FR-005, SC-005). A missing file names the command
+// that creates it, an invalid one the command that checks it again.
+func TestRequireRefusesAMissingOrInvalidFile(t *testing.T) {
+	root := t.TempDir()
+	_, err := Require(root, "example", "bus")
+	refusal, data := requireRefusal(t, err, contract.CodeAdminSettingsMissing)
+	if refusal.Command != "agent-bus controller settings init --root bus" || data["path"] != Path(root) {
+		t.Errorf("missing file: command %q, data %v", refusal.Command, data)
+	}
+
+	if err := Replace(root, []byte(`{"schema_version":1,"hat":"example","defaults":{"session_lease_seconds":0,"heartbeat_seconds":0}}`)); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Require(root, "example", "bus")
+	refusal, data = requireRefusal(t, err, contract.CodeAdminSettingsInvalid)
+	if failures, _ := data["failures"].([]Failure); len(failures) != 2 || refusal.Command != "agent-bus controller settings check --root bus" {
+		t.Errorf("invalid file: command %q, data %v", refusal.Command, data)
+	}
+
+	if err := Replace(root, Encode(Default("example"))); err != nil {
+		t.Fatal(err)
+	}
+	if settings, err := Require(root, "example", "bus"); err != nil || settings == nil {
+		t.Fatalf("valid file: %v", err)
+	}
+}
+
+// Risk: an editor replaces the file with a wider mode and the refusal sends
+// the admin to edit members that are fine. The command narrows the mode, and
+// the failure names the owner check, which no mode change repairs.
+func TestRequireNamesTheModeRepair(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX file mode")
+	}
+	root := t.TempDir()
+	if err := Replace(root, Encode(Default("example"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(Path(root), 0644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Require(root, "example", root)
+	refusal, data := requireRefusal(t, err, contract.CodeAdminSettingsInvalid)
+	failures, _ := data["failures"].([]Failure)
+	if len(failures) != 1 || failures[0].Reason != ReasonUnsafeMode || !strings.Contains(failures[0].Data["expected"].(string), "owned by") {
+		t.Fatalf("failures = %+v", failures)
+	}
+	if want := "chmod 600 " + Path(root); refusal.Command != want {
+		t.Errorf("command = %q, want %q", refusal.Command, want)
+	}
+}
+
+// Risk: a pasted repair command runs something else, or is cut off at the
+// envelope's 300 characters. Arguments are quoted only where a shell needs
+// it, and a long command moves whole into data.command.
+func TestWithCommandQuotesAndCarriesLongCommands(t *testing.T) {
+	for _, tc := range []struct {
+		arg, posix, windows string
+	}{
+		{"/srv/bus-1/root", "/srv/bus-1/root", "/srv/bus-1/root"},
+		{`C:\Users\example\bus`, `'C:\Users\example\bus'`, `C:\Users\example\bus`},
+		{"/srv/my bus", "'/srv/my bus'", "'/srv/my bus'"},
+		{"/srv/it's; rm -rf ~", `'/srv/it'\''s; rm -rf ~'`, "'/srv/it''s; rm -rf ~'"},
+		{"$(id)", "'$(id)'", "'$(id)'"},
+		{"", "''", "''"},
+	} {
+		if got := commandLine(false, "agent-bus", tc.arg); got != "agent-bus "+tc.posix {
+			t.Errorf("posix %q = %q", tc.arg, got)
+		}
+		if got := commandLine(true, "agent-bus", tc.arg); got != "agent-bus "+tc.windows {
+			t.Errorf("windows %q = %q", tc.arg, got)
+		}
+	}
+	long := filepath.Join("/srv", strings.Repeat("a", 300))
+	refusal := WithCommand(contract.Refuse(contract.CodeMigrationRequired).WithData(map[string]any{"from_version": 2}),
+		CommandLine("agent-bus", "controller", "migrate", "--root", long))
+	data := refusal.Data.(map[string]any)
+	if refusal.Command != "" || data["command"] != "agent-bus controller migrate --root "+long || data["from_version"] != 2 {
+		t.Errorf("long command: next step %q, data %v", refusal.Command, data)
+	}
+}
