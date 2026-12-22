@@ -73,7 +73,7 @@
       "wp": null
     },
     "#298": {
-      "evidence_ref": "WP04, T020",
+      "evidence_ref": "WP04, TestEnrollAdvanceFollowsTheCurrentJoin",
       "fr": null,
       "nfr": null,
       "repo": null,
@@ -81,7 +81,7 @@
       "scope": null,
       "source_file": "spec.md",
       "title": "<fill at WP-implementation time>",
-      "verdict": "in-mission",
+      "verdict": "fixed",
       "wp": null
     }
   },
