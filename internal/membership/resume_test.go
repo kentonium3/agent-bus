@@ -475,3 +475,130 @@ func TestRedemptionRefusedByGoneHolderInItsOwnScope(t *testing.T) {
 		})
 	}
 }
+
+// displacedSuccessor builds the state the conversation index cannot describe
+// (Codex r3 part B): with two worker slots, a rule-retired session resumes
+// beside its gone successor in the same scope and takes over the one index
+// entry the two share. It returns both ids and the resumed session's lease end.
+func displacedSuccessor(t *testing.T, s *Service, store *storage.Store, base op.Principal) (resumed, successor string, lease time.Time) {
+	t.Helper()
+	retired := exampleTime.Add(time.Hour)
+	policies := s.deps.Policies.(*fakePolicies)
+	role := policies.RoleFunc
+	policies.RoleFunc = func(tx *storage.Tx, project, name string) (core.RoleEntry, bool, error) {
+		entry, ok, err := role(tx, project, name)
+		entry.Limit = 2
+		return entry, ok, err
+	}
+	n := 10
+	s.deps.Credentials.(*fakeCredentials).ReplaceSessionFunc = func(*storage.Tx, string, string) (string, error) {
+		n++
+		return exampleID('c', n), nil
+	}
+	resumed = seedResumeSession(t, s, store, 1, base.AgentID, "worker", exampleConversation, "retired", "rule", retired)
+	successor = seedResumeSession(t, s, store, 2, base.AgentID, "worker", exampleConversation, "gone", "", retired)
+	result, err := callMembership(t, store, continuityPrincipal(base, resumed), retired.Add(time.Hour), s.join, continuityJoin(exampleConversation))
+	if err != nil {
+		t.Fatalf("resume beside the gone successor: %v", err)
+	}
+	lease, err = contract.ParseTime(result.Data.(joinData).Session.LeaseDeadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resumed, successor, lease
+}
+
+func liveSessions(t *testing.T, s *Service, store *storage.Store) (n int) {
+	t.Helper()
+	mustView(t, store, func(tx *storage.Tx) error {
+		records, err := s.sessions(tx, func(r sessionRecord) bool { return r.live() })
+		n = len(records)
+		return err
+	})
+	return n
+}
+
+// Risk (Codex r3 part B, wrong holder): the holder rule reads the conversation
+// index, which keeps one session per scope, so a session whose entry another
+// displaced is invisible. After the displaced successor rejoins with its own
+// bearer, a fresh join into another role and its redemption mint a second live
+// session on the conversation.
+// The rule judges every session of the agent on the conversation, so the join
+// and the mint guard both see the live successor.
+func TestHolderRuleSeesSessionDisplacedFromTheIndex(t *testing.T) {
+	leave := fmt.Sprintf(leaveCommand, exampleConversation)
+	for _, c := range []struct {
+		name   string
+		redeem bool // the fresh intent exists before the successor rejoins
+	}{{"fresh join", false}, {"mint guard", true}} {
+		t.Run(c.name, func(t *testing.T) {
+			s, store, base := joinStore(t)
+			enableMint(s)
+			s.deps.LeadHook = &fakeLeadHook{LeadArrivedFunc: func(*storage.Tx, string, string, time.Time) error { return nil }}
+			resumed, successor, lease := displacedSuccessor(t, s, store, base)
+			at := lease.Add(AwayHold + time.Second)
+			mustUpdate(t, store, at, func(tx *storage.Tx) error { return lapseToGone(tx, s, resumed, lease) })
+			fresh := joinRequest("reviewer")
+			fresh["bearer_sha256"] = exampleOtherHash
+			var pending joinData
+			if c.redeem {
+				// Both sessions are gone in another scope: the intent opens.
+				result, err := callMembership(t, store, base, at, s.join, fresh)
+				if err != nil {
+					t.Fatalf("fresh join beside gone sessions in another scope: %v", err)
+				}
+				pending = result.Data.(joinData)
+			}
+			result, err := callMembership(t, store, continuityPrincipal(base, successor), at.Add(time.Second), s.join, continuityJoin(exampleConversation))
+			if err != nil || result.Data.(joinData).Session.ID != successor {
+				t.Fatalf("the successor's own rejoin = %#v, %v", result.Data, err)
+			}
+			if c.redeem {
+				// The rejoin superseded the open intent, so acknowledge cannot
+				// reach the mint guard for it; the guard is asked directly.
+				mustView(t, store, func(tx *storage.Tx) error {
+					if r, _, err := s.loadIntent(tx, pending.Intent.ID); err != nil || r.State != "superseded" {
+						t.Fatalf("open intent after the rejoin = %q, %v", r.State, err)
+					}
+					err = s.conversationFree(tx, base.AgentID, exampleConversation, &core.IntentScope{Project: exampleProject, Role: "reviewer"}, at.Add(2*time.Second))
+					return nil
+				})
+			} else {
+				_, err = callMembership(t, store, base, at.Add(2*time.Second), s.join, fresh)
+			}
+			if r := requireRefusal(t, err, contract.CodeStateConflict, false); r.Command != leave {
+				t.Fatalf("command = %q", r.Command)
+			}
+			if n := liveSessions(t, s, store); n != 1 {
+				t.Fatalf("live sessions on the conversation = %d", n)
+			}
+		})
+	}
+}
+
+// Risk (Codex r3 part B): a gone session whose index entry a resume displaced
+// stops blocking a fresh join into its own scope once the session that
+// displaced it is retired, so the conversation it may still bring back is
+// taken. The gone clause judges the session itself.
+func TestGoneClauseSeesSessionDisplacedFromTheIndex(t *testing.T) {
+	s, store, base := joinStore(t)
+	resumed, successor, lease := displacedSuccessor(t, s, store, base)
+	at := lease.Add(-time.Second)
+	mustUpdate(t, store, at, func(tx *storage.Tx) error {
+		r := readSession(t, s, tx, resumed)
+		_, err := s.depart(tx, &r, "retired", at)
+		return err
+	})
+	fresh := joinRequest("worker")
+	fresh["bearer_sha256"] = exampleOtherHash
+	_, err := callMembership(t, store, base, at.Add(time.Second), s.join, fresh)
+	if r := requireRefusal(t, err, contract.CodeStateConflict, false); r.Command != "" {
+		t.Fatalf("command = %q", r.Command)
+	}
+	mustView(t, store, func(tx *storage.Tx) error {
+		if r := readSession(t, s, tx, successor); r.State != "gone" || r.Incarnation != 1 {
+			t.Fatalf("successor = %#v", r)
+		}
+		return nil
+	})
+}

@@ -605,8 +605,8 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 		if !gone {
 			// Rule retirement does not release the conversation, but a later
 			// session in the same scope may have replaced this one's index
-			// entry. Putting it again keeps the resumed session visible to
-			// the holder rule.
+			// entry. Putting it again points the entry at the scope's
+			// current session; the holder rule reads the sessions, not it.
 			if err := s.putSessionByConversation(c.Tx, session.Agent, session.ConversationRef, session.ID); err != nil {
 				return contract.Result{}, err
 			}

@@ -1,7 +1,6 @@
 package membership
 
 import (
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -87,22 +86,18 @@ func (s *Service) slotFree(tx *storage.Tx, scope core.IntentScope, now time.Time
 // where its own bearer is the continuity proof. Holders are judged by their
 // effective state and nothing is written; self is never a holder. A live
 // holder answers with the leave command, any other plainly.
+//
+// It reads the sessions themselves. The conversation index keeps one session
+// per scope, so it cannot show a session whose entry another displaced.
 func (s *Service) conversationHeld(tx *storage.Tx, agent, conversation, self string, fresh *core.IntentScope, now time.Time) (*contract.Refusal, error) {
+	records, err := s.sessions(tx, func(r sessionRecord) bool {
+		return r.Agent == agent && r.ConversationRef == conversation && r.ID != self && !r.departed()
+	})
 	var held *contract.Refusal
-	err := s.owned.In(tx).Scan("session_by_conversation", []any{agent, conversation}, func(_ []any, raw []byte) error {
-		var index sessionByConversationRecord
-		if err := json.Unmarshal(raw, &index); err != nil || index.Target == self {
-			return err
-		}
-		r, ok, err := s.loadSession(tx, index.Target)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return fmt.Errorf("conversation index target %q missing", index.Target)
-		}
-		if _, err := s.effective(tx, &r, now); err != nil {
-			return err
+	for i := range records {
+		r := &records[i]
+		if _, err := s.effective(tx, r, now); err != nil {
+			return nil, err
 		}
 		switch {
 		case r.live():
@@ -110,7 +105,6 @@ func (s *Service) conversationHeld(tx *storage.Tx, agent, conversation, self str
 		case held == nil && (r.State == "away" || r.State == "gone" && fresh != nil && r.Project == fresh.Project && r.Role == fresh.Role):
 			held = contract.Refuse(contract.CodeStateConflict)
 		}
-		return nil
-	})
+	}
 	return held, err
 }
