@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/core"
@@ -99,6 +100,67 @@ func (l *Local) InstallOperator(tuple ProvisioningTuple, bearer string) (bool, e
 	return changed && err == nil, err
 }
 
+// checkSecretOutput refuses a --secret-out file inside the client's config or
+// state folder, then applies the owner-only check. It compares folders by
+// identity along two chains of parents: the path as given, and the deepest
+// existing folder with links resolved. Not detected: a Windows junction or a
+// Linux bind mount that points to a subfolder of a client folder.
+func (l *Local) checkSecretOutput(path string, recovery bool) error {
+	bad := unsafeLocation("output_file")
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return bad
+	}
+	resolved := filepath.Dir(path)
+	for {
+		real, err := filepath.EvalSymlinks(resolved)
+		if err == nil {
+			resolved = real
+			break
+		}
+		if !errors.Is(err, os.ErrNotExist) || resolved == filepath.Dir(resolved) {
+			return bad
+		}
+		resolved = filepath.Dir(resolved)
+	}
+	for _, client := range []string{l.configDir, l.stateDir} {
+		// A client folder that doesn't exist yet is compared by its path.
+		folder, err := os.Stat(client)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return bad
+		}
+		for _, dir := range []string{filepath.Dir(path), resolved} {
+			for parent := ""; dir != parent; dir, parent = filepath.Dir(dir), dir {
+				info, err := os.Stat(dir)
+				if err != nil && !errors.Is(err, os.ErrNotExist) {
+					return bad
+				}
+				if dir == filepath.Clean(client) || err == nil && folder != nil && os.SameFile(folder, info) {
+					return clientDirectory(path, recovery)
+				}
+			}
+		}
+	}
+	return checkProvisioningPath(path, "output_file", false)
+}
+
+func clientDirectory(path string, recovery bool) *contract.Refusal {
+	labels := []string{"Use a file outside the client's config and state folders, such as one in your home folder."}
+	if recovery {
+		labels = []string{"Repair the folder link, then run this attempt again.",
+			"Discard this attempt, then issue a new secret to a file outside the client's config and state folders."}
+	}
+	choices := make([]map[string]any, len(labels))
+	for i, label := range labels {
+		choices[i] = map[string]any{"number": i + 1, "label": label, "command": nil, "approver": "operator"}
+	}
+	data := map[string]any{"role": "output_file", "reason": "client_directory", "choices": choices}
+	if utf8.RuneCountInString(path) <= 4096 {
+		data["path"] = path
+	}
+	return contract.Refuse(contract.CodeUnsafeLocation).WithData(data)
+}
+
 func registrationCredential(path string, expected *string) (string, string, error) {
 	raw, err := platform.ReadOwnerFile(path)
 	digest := sha256Hex(raw)
@@ -118,9 +180,6 @@ func (run *writeRun) prepareSecret(w writeCommand, cfg Config, body map[string]j
 		path, err := filepath.Abs(w.Options["secret-out"])
 		if err != nil || w.Options["secret-out"] == "" {
 			return false, usage(run.cmd)
-		}
-		if err := checkProvisioningPath(path, "secret_out", false); err != nil {
-			return false, err
 		}
 		a.Local.Output = &path
 	case "identity.register":
@@ -362,7 +421,7 @@ func (run *writeRun) promote(reply Reply) error {
 		if !matches(p.Bearer) {
 			return invalid
 		}
-		if err := checkProvisioningPath(path, "secret_out", false); err != nil {
+		if err := l.checkSecretOutput(path, true); err != nil {
 			return err
 		}
 		if err := platform.WriteAtomicStrict(path, []byte(p.Bearer+"\n"), 0600); err != nil {

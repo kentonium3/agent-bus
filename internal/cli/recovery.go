@@ -83,6 +83,12 @@ func (c *Client) replay(
 	}
 
 	cmd, _ := commandFor(a.Operation)
+	if a.Local.Output != nil {
+		// The folder can have changed since the attempt was recorded.
+		if refusal, _ := errors.AsType[*contract.Refusal](c.local.checkSecretOutput(*a.Local.Output, true)); refusal != nil {
+			return withAttempt(localReply(a.Operation, refusal), cmd, ref, false), nil
+		}
+	}
 	conversation := ""
 	if a.Scope.Conversation != nil {
 		conversation = *a.Scope.Conversation
