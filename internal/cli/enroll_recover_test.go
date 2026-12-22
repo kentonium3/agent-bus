@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -280,14 +281,22 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		t.Helper()
 		acks := 0
 		f := wpFake(t, func(r *http.Request) (int, []byte) {
+			if r.URL.Path == "/v1/wake/status" && r.Method == http.MethodGet {
+				return 200, wpOK("wake.status", map[string]any{"sessions": []any{}})
+			}
 			if r.URL.Path != "/v1/governance/acknowledge" {
-				t.Fatal("enrolment recovery sent another operation")
+				t.Error("enrolment recovery sent another operation")
+				return 500, nil
 			}
 			if acks++; acks == 1 {
 				return 0, nil
 			}
 			return reply()
 		})
+		// Reads use the fake too; nothing in this test may reach the network.
+		previous := readDial
+		readDial = writeDial
+		t.Cleanup(func() { readDial = previous })
 		wpSetBase(t, f.local, false)
 		if err := f.local.mutateBearers(func(st *bearerStore) (bool, error) {
 			st.Pending = append(st.Pending, pendingEntry{Attempt: "waiting123", Kind: "session", Intent: &wpIntent,
@@ -325,7 +334,8 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 	for _, part := range schema.AllOf {
 		codes = append(codes, part.Properties.Code.Enum...)
 	}
-	// Codes the schema may list later: one the catalogue has today, and one that no client knows.
+	// Codes the schema may list later: one the catalogue has today, and one that no client knows. Only
+	// the kept record is checked for them; the enroll.advance response schema lists neither.
 	const later, invented = "approval_stale", "invented_later"
 	if len(codes) < 20 || slices.Contains(codes, later) {
 		t.Fatalf("acknowledge CLI schema codes were not read, or already list %s: %v", later, codes)
@@ -378,14 +388,10 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		})
 	}
 
-	// Risk: the attempt lock is released between the replay and the delete. Approval arrives in the
-	// gap, a second process replays the record and commits, and the first deletes the record.
-	t.Run("lock_held_until_deleted", func(t *testing.T) {
-		approved := false
+	// Risk: the attempt lock is released before the delete, so another process
+	// can replay the record between the refusal and the delete, and commit.
+	t.Run("lock_held_at_delete", func(t *testing.T) {
 		f, a, acks := start(t, func() (int, []byte) {
-			if approved {
-				return 0, nil // committed; the reply is lost
-			}
 			return 409, wpRefused("governance.acknowledge", contract.CodeStateConflict)
 		})
 		recover := func() (bool, error) {
@@ -396,37 +402,127 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		held := true
+		// settle publishes this step straight after it unlinks the record.
+		deleted, probed := false, error(nil)
 		t.Cleanup(func() { crashPoint = nil })
 		crashPoint = func(step string) {
-			if step != "refused" {
+			if step != "settled" {
 				return
 			}
-			crashPoint = nil
-			probe, err := platform.LockWithin(lock, false, 0)
-			if err != nil {
-				return
-			}
-			held = false
-			_ = probe()
-			approved = true
-			if handled, err := recover(); !handled || err == nil {
-				t.Errorf("second caller did not replay in the gap: handled=%t: %v", handled, err)
+			crashPoint, deleted = nil, true
+			var probe func() error
+			if probe, probed = platform.LockWithin(lock, false, 0); probed == nil {
+				_ = probe()
 			}
 		}
 		if handled, err := recover(); handled || err != nil {
 			t.Fatalf("refused replay was not settled: handled=%t: %v", handled, err)
 		}
-		if crashPoint != nil {
-			t.Fatal("the run never reached the point before its delete")
+		if _, missing := f.local.readAttempt(a.Ref); !deleted || !os.IsNotExist(missing) {
+			t.Fatalf("the run did not delete the record: %v", missing)
 		}
-		if _, missing := f.local.readAttempt(a.Ref); !held {
-			t.Fatalf("attempt lock was free before the delete: a second caller sent acknowledgement %d and committed, and its record is gone (%v)", *acks, missing)
+		if probed == nil {
+			t.Fatal("attempt lock was free at the delete: another process can replay the record after the refusal and before the delete")
+		}
+		if !errors.Is(probed, platform.ErrLockTimeout) {
+			t.Fatalf("lock probe failed: %v", probed)
 		}
 		sent := *acks
 		if handled, err := recover(); handled || err != nil || *acks != sent {
-			t.Fatalf("second caller found a record or sent a request: handled=%t, %d sent: %v", handled, *acks-sent, err)
+			t.Fatalf("a later caller found a record or sent a request: handled=%t, %d sent: %v", handled, *acks-sent, err)
 		}
 		bearerKept(t, f)
 	})
+
+	// Guard: a usage error from the replay while the record exists is not a record that another caller settled.
+	t.Run("usage_error_keeps_the_record", func(t *testing.T) {
+		f, a, acks := start(t, func() (int, []byte) { return 500, nil })
+		ctx := context.WithValue(t.Context(), toolReplayBinding{}, toolReplayBinding{"message.send", wpConversation})
+		_, handled, err := NewClient(f.local, nil).enrollRecover(ctx, wpConversation, rerun)
+		refusal, ok := errors.AsType[*contract.Refusal](err)
+		if _, missing := f.local.readAttempt(a.Ref); !handled || !ok || refusal.Code != contract.CodeUsageInvalid || missing != nil || *acks != 1 {
+			t.Fatalf("usage error was not returned with the record kept: handled=%t, %d sent, record %v: %v", handled, *acks, missing, err)
+		}
+	})
+
+	// Guard: a local refusal before the send keeps the record and carries its own command, here none.
+	t.Run("local_refusal_keeps_the_record", func(t *testing.T) {
+		f, a, acks := start(t, func() (int, []byte) { return 500, nil })
+		if err := f.local.mutateBearers(func(st *bearerStore) (bool, error) {
+			st.Base = nil
+			return true, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		_, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+		refusal, ok := errors.AsType[*contract.Refusal](err)
+		if _, missing := f.local.readAttempt(a.Ref); !handled || !ok || refusal.Code != contract.CodeCredentialMissing || refusal.Command != "" || missing != nil || *acks != 1 {
+			t.Fatalf("local refusal was not returned with the record kept: handled=%t, %d sent, record %v: %v", handled, *acks, missing, err)
+		}
+	})
+
+	// Risk: two callers choose the same attempt. The first settles it and unlocks; the second
+	// then gets the lock, finds no record and ends with usage_invalid and the help command.
+	for _, tc := range []struct {
+		name  string
+		reply func() (int, []byte)
+	}{
+		{"waiter_after_refused_holder", func() (int, []byte) {
+			return 409, wpRefused("governance.acknowledge", contract.CodeStateConflict)
+		}},
+		{"waiter_after_ok_holder", func() (int, []byte) {
+			return 200, wpOK("governance.acknowledge", wpAckResult(wpSessionView(wpSession, "idle")))
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			type outcome struct {
+				result  contract.Result
+				handled bool
+				err     error
+			}
+			recover := func(f tlsFixture) outcome {
+				result, handled, err := NewClient(f.local, nil).enrollRecover(t.Context(), wpConversation, rerun)
+				return outcome{result, handled, err}
+			}
+			var f tlsFixture
+			chosen, waiter, started := make(chan struct{}), make(chan outcome, 1), false
+			t.Cleanup(func() { crashPoint = nil })
+			f, a, acks := start(t, func() (int, []byte) {
+				if started {
+					return tc.reply()
+				}
+				// The holder's replay is at the server and its lock is held. The waiter
+				// starts now, and the holder gets its reply once the waiter has chosen
+				// the same attempt, so the waiter can take the lock only after the delete.
+				started = true
+				crashPoint = func(step string) {
+					if step == "chosen" {
+						crashPoint = nil
+						close(chosen)
+					}
+				}
+				go func() { waiter <- recover(f) }()
+				select {
+				case <-chosen:
+				case <-time.After(10 * time.Second):
+					t.Error("the waiter never chose the attempt")
+				}
+				return tc.reply()
+			})
+			holder := recover(f)
+			second := <-waiter
+			if _, missing := f.local.readAttempt(a.Ref); !os.IsNotExist(missing) || *acks != 2 {
+				t.Fatalf("holder did not settle the attempt, or the waiter sent a request (%d acknowledgements): %v", *acks, missing)
+			}
+			if second.err != nil || second.handled != holder.handled || holder.err != nil {
+				t.Fatalf("waiter ended handled=%t: %v; holder handled=%t: %v", second.handled, second.err, holder.handled, holder.err)
+			}
+			if data, ok := second.result.Data.(enrollData); holder.handled && (!ok || data.Session == nil || *data.Session != wpSession) {
+				t.Fatalf("waiter did not continue with the saved session: %+v", second.result)
+			}
+			if !holder.handled {
+				bearerKept(t, f)
+			}
+		})
+	}
 }

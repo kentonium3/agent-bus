@@ -56,32 +56,40 @@ func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string) 
 	}
 	// Only choice_required and state_conflict settle the attempt: the server's
 	// handler sends them after it found no saved receipt, so the original request
-	// did not commit. Any other refusal says nothing about that request and keeps
-	// the only record that recovers a committed session. The replay holds the
-	// attempt lock through the check and the delete, so that no other process
-	// replays the record in between (agent-bus#270).
+	// minted no session (it may have committed a choice_required). Any other
+	// reply says nothing about that request and keeps the only record that
+	// recovers a minted session. The replay holds the attempt lock through the
+	// check and the delete, so that no other process replays the record in
+	// between (agent-bus#270).
+	published("chosen")
 	conclusive := false
 	reply, err := c.replayThen(ctx, newest.Ref, command{}, false, nil, sessionEntry{}, func(reply Reply) error {
 		if reply.Code != contract.CodeChoiceRequired && reply.Code != contract.CodeStateConflict {
 			return nil
 		}
 		conclusive = true
-		published("refused")
 		// A writer that overlapped the scan has published its marks by now.
 		if earlier, _ := c.acknowledgementOwner(newest); earlier {
 			return nil
 		}
 		return c.local.settle(newest.Ref, false, false)
 	})
-	if err != nil {
+	// Another caller settled the attempt while this one waited for its lock, so
+	// nothing was sent for it: use the session that caller saved, or look again.
+	_, gone := c.local.readAttempt(newest.Ref)
+	waited := err != nil && errors.Is(gone, os.ErrNotExist)
+	if err != nil && !waited {
 		return contract.Result{}, true, err
 	}
-	if reply.Code == contract.CodeOK {
+	if waited || reply.Code == contract.CodeOK {
 		state, err := c.local.ReadConversation(conversation)
 		if err != nil {
 			return contract.Result{}, true, err
 		}
 		if state.Session == "" {
+			if waited {
+				return c.enrollRecover(ctx, conversation, rerun)
+			}
 			return contract.Result{}, true, contract.Refuse(contract.CodeResponseInvalid)
 		}
 		result, err := c.enrollSession(ctx, conversation, state.Session, 0)
