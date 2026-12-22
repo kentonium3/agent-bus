@@ -45,7 +45,8 @@
             "response_too_large",
             "prerequisite_missing",
             "session_live",
-            "unsupported"
+            "unsupported",
+            "not_member"
           ]
         }
       }
@@ -282,6 +283,81 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "choice_required"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "choices": {
+                "type": "array",
+                "maxItems": 1,
+                "items": {
+                  "properties": {
+                    "command": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "choices"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": [
+              "limit",
+              "occupancy",
+              "source"
+            ]
+          }
+        }
+      },
+      "description": "A refusal whose only choice is to wait is the role's capacity refusal and states the comparison. A choice with a command, such as a repository choice, needs none."
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "not_member"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "const": "session_retired"
+              },
+              "limit": false,
+              "occupancy": false,
+              "source": false
+            }
+          }
+        }
+      },
+      "description": "The resume of a rule-retired session whose released slot has been taken keeps the seat lifecycle mission's refusal: reason session_retired, with fresh_conversation when the old conversation is held, and no limit comparison."
     }
   ]
 }

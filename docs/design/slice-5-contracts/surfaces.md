@@ -420,7 +420,11 @@ requires the six settings members, a `controller migrate` run or rerun
 requires `admin_settings`, and the manifest requires the digest and size; below
 format 7 the migrate result and the manifest carry none. `controller settings
 check` names only the closed list of settings, each warning kind has its own
-members, and while `store_checks` is `unchecked` it reports no finding that
+members (a `combination_warning` always has non-empty `pointers`), and while `store_checks` is `unchecked` it reports no finding that
 needs the store. The restore confirmation digest binds the source snapshot,
 its settings digest if any, and the live store and settings, with absence
-stated; `backup` is absent when there was no live store.
+stated; `backup` is absent when there was no live store. `pending: "restore"`
+appears only with `state_conflict`, and that refusal names the restore
+command with the snapshot name, in `next_step.command` or, when it is longer
+than 300 characters, in `data.command`. `controller settings init` on an
+existing file is a separate `state_conflict` without `pending`.

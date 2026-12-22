@@ -181,7 +181,8 @@
                       },
                       "then": {
                         "required": [
-                          "reason"
+                          "reason",
+                          "pointers"
                         ],
                         "properties": {
                           "reason": {
@@ -189,6 +190,9 @@
                               "heartbeat_not_below_lease",
                               "observation_above_heartbeat"
                             ]
+                          },
+                          "pointers": {
+                            "minItems": 1
                           }
                         }
                       }

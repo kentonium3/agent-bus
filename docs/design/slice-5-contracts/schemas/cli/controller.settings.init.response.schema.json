@@ -71,13 +71,35 @@
         "then": {
           "properties": {
             "data": {
-              "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data",
-              "required": [
-                "pending"
-              ],
-              "properties": {
-                "failures": false
-              }
+              "description": "Two conflicts: a restore is unfinished, or the file already exists. The second carries the file's path or nothing.",
+              "oneOf": [
+                {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data",
+                  "required": [
+                    "pending"
+                  ],
+                  "properties": {
+                    "failures": false
+                  }
+                },
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 4096
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
             }
           }
         },
@@ -88,6 +110,78 @@
             }
           }
         }
+      }
+    },
+    {
+      "description": "An unfinished restore is a state_conflict whose repair is the restore command with the snapshot name: in next_step.command, or whole in data.command when it is longer than 300 characters.",
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "pending": {
+                "const": "restore"
+              }
+            },
+            "required": [
+              "pending"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "state_conflict"
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "pattern": "controller restore .*--snapshot [^ ]+"
+                  }
+                }
+              },
+              "data": {
+                "properties": {
+                  "command": false
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "null"
+                  }
+                }
+              },
+              "data": {
+                "required": [
+                  "command"
+                ],
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 301,
+                    "pattern": "controller restore .*--snapshot [^ ]+"
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     }
   ]

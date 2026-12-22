@@ -651,4 +651,4 @@ records whether the redeemed new-mode seat bound after one controller restart.
 | `entry-question-busy` | Questions respect the same authenticated lockout as status. | WP10 |
 | `entry-seated-mismatch` | Refuse the wrong existing path on a bound seat. | WP06 |
 | `entry-terminal-required` | Return the exact remedy when stdin or stdout is not a terminal. | WP04 |
-| `entry-admission` | Count reservations and late redemptions against the role limit; a retained slot is never compared with it (admin settings, D112). | WP07 of the admin settings mission |
+| `entry-admission` | Count reservations and late redemptions against the role limit; a retained slot is never compared with it; a role removed from the policy is full with no holder; the resume of a rule-retired session whose slot was taken keeps `not_member` with reason `session_retired`; the late-redemption command names the returned seat (admin settings, D112). | WP07 of the admin settings mission |

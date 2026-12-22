@@ -735,6 +735,7 @@ entry-admission
 gov-admin-members-refused
 join-lowered-limit
 program-floors-refused
+session-offer-role-full
 settings-check-invalid
 svc-start-migration-required
 svc-start-settings-invalid

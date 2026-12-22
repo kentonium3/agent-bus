@@ -611,6 +611,7 @@ File `vectors/session-offer.json`, surface `http`, default setup `team`.
 | `session-cancel-offered` | Cancel an offered intent | `ok` | FR-005 |
 | `session-cancel-workspace` | Cancel a choosing_workspace intent | `ok` | FR-005 |
 | `session-offer-guards` | Unknown selection is refused and an offered intent cannot be offered again | `not_found`, `ok`, `state_conflict` | FR-004 |
+| `session-offer-role-full` | An offer for a role with no room is refused like an already offered intent, so the lead cannot tell a full role from a stale selection. The refusal states `limit`, `occupancy` and `source`. Expected red until WP07 of the admin settings mission. | `ok`, `state_conflict` | D112, FR-014 |
 | `session-cancel-guards` | Unknown and terminal intents cannot be cancelled | `ok`, `not_found`, `state_conflict` | FR-005 |
 | `session-offer-issuer-removed-accept` | The recipient can accept an outstanding offer after the issuer's lead role is removed while the target role has an open slot | `ok` | FR-004, FR-007, R2-5 |
 | `session-offer-removed-lead` | A former lead is forbidden from making a fresh offer after the published role is removed | `ok`, `forbidden` | FR-007, R2-5 |

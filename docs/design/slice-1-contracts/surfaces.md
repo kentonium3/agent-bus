@@ -2889,8 +2889,8 @@ The first two are in the slice-5 package; `governance convert` is here
 | `controller snapshot` and the manifest | Gain `admin_settings {sha256, size}` |
 | `controller start` | Refuses `migration_required`, with the migrate command, for a store below format 7. Validates the file before any path that stops a running controller |
 | `controller restore` | Resumes a pending restore without a new confirmation, and refuses another snapshot while one is pending (`state_conflict` with `pending: "restore"`). The confirmation digest binds the source snapshot, its settings digest if any, and the live store and settings, with absence stated. `backup` is absent when there was no live store |
-| A refusal because a role is full | Gains `limit`, `occupancy` and `source: "admin_settings"`, always the three together. Exception: the resume of a rule-retired session keeps `not_member` with reason `session_retired` |
-| A seat launch redeemed after its deadline when the role is full (`session.join`) | `state_conflict` with `reason: "role_full"`, `seat`, the three members above and the command `agent-bus seat status --seat <S>`. Nothing changes, so the same launch can be redeemed once a slot is free. No other operation sends this reason |
+| A refusal because a role is full | Gains `limit`, `occupancy` and `source: "admin_settings"`, always the three together. They are required where the outcome shows a full role: a `governance.acknowledge` that returns its intent to the `available` menu, and a seat `choice_required` whose only choice is to wait. A `session.offer` for a full role is a `state_conflict` with the three; an offer of an intent that is no longer available keeps null data. A repository choice and a stale restart pin carry none. Exception: the resume of a rule-retired session keeps `not_member` with reason `session_retired` and no comparison, on `session.join` and on the slice-4 seat start |
+| A seat launch redeemed after its deadline when the role is full (`session.join`) | `state_conflict` with `reason: "role_full"`, `seat`, the three members above and the command `agent-bus seat status --seat <S>`, where `<S>` is `data.seat`. A role that has left the policy counts as full, so `occupancy` can be 0. Nothing changes, so the same launch can be redeemed once a slot is free. No other operation sends this reason |
 
 A session that already holds a role keeps it when the limit is lowered; only
 an admission that adds a holder is compared with the limit. While a role owns
@@ -2911,7 +2911,7 @@ snapshot manifest carries it from format 7 and never before.
 | `admin_settings_missing` | `controller run`, `controller start`, on a cut-over root | `path` | `agent-bus controller settings init --root <R>` |
 | `admin_setting_in_export` | `governance.plan`, `governance.publish`, `program.configure` | `members[]`; `required_version: 3` for an export and never for `program.configure` | For an export the CLI adds the convert command from `--export-file`. An `--attempt` retry has no file name and gets the command without a path |
 | `role_owner_ambiguous` | `commitment.create` | `limit_not_one {limit}` and `occupancy_above_one {holders[]}`: at least one, each present when that condition fails | The `--owner-seat` form when a holder has a known seat, otherwise null |
-| `state_conflict` | `controller run`, `controller start`, `controller settings init`, `controller migrate` and `controller compact` while a restore is unfinished; `controller restore` when it names another snapshot | `pending: "restore"`, on these operations only | The restore command, snapshot name included |
+| `state_conflict` | `controller run`, `controller start`, `controller settings init`, `controller migrate` and `controller compact` while a restore is unfinished; `controller restore` when it names another snapshot | `pending: "restore"`, on these operations and this code only | The restore command, snapshot name included |
 
 - Start refusals exit 2. The first two codes are local. Only
   `admin_setting_in_export` and `role_owner_ambiguous` are sent by the server.
@@ -2922,9 +2922,17 @@ snapshot manifest carries it from format 7 and never before.
   limit is set. Its next step says in words what clears each condition: the
   bus administrator allows one holder for the role, or the role drops to one
   holder.
-- `data.command`, the whole command when `next_step.command` cannot hold it,
-  exists only on the local controller commands and on the CLI's own answer
-  for a refused export. No HTTP refusal carries it.
+- `data.command`, the whole command when `next_step.command` cannot hold it
+  (more than 300 characters, as with a long root), exists only on the local
+  controller commands and on the CLI's own answer for a refused export. No
+  HTTP refusal carries it. A pending restore always names its restore command
+  in one of the two places.
+- `controller settings init` on a root that already has the file is a
+  `state_conflict` of its own: no `pending`, and `data` is null or the file's
+  `path`.
+- A `combination_warning` from `controller settings check` always lists the
+  `pointers` of the settings that caused it; `project` is absent for the
+  bus-wide defaults.
 - `admin_setting_in_export` is decided before the shape check. For an export,
   `members` lists `/export/expiry` first, then each role's `limit` and
   `capacity` in role order; it is empty when only the export version is old.
@@ -2939,13 +2947,19 @@ snapshot manifest carries it from format 7 and never before.
 A fixture or a vector may carry `admin_settings`: the `defaults`, `projects`
 and `program_floors` members of the file. The runner starts from the base
 value below, lays each value over it member by member from the root fixture to
-the last fixture, adds `schema_version` and the root's `hat`, and writes the
-file once for each bus root, before the candidate's first start of that root.
-The shared setup therefore presents the fixtures' values. The vector's own
-value is laid over them after setup: the runner stops the controller, rewrites
-the file and starts it again before the vector's first step. A restart never
-rewrites the file, so a vector changes a setting later by writing the file
-and restarting. The `write_file` action with `absent: true` and no content
+the vector, adds `schema_version` and the root's `hat`, and writes the file
+once for each bus root, before the candidate's first start of that root. The
+vector's own value is therefore in force from the first start. The runner
+never restarts a controller to apply a value: a restart gives every live
+session the restart floor of its lease, which would hide the lapse that a
+vector such as `lead-absent` waits for. Where a vector's value changes what
+the shared setup presents, setup expects the value in force: the runner
+replaces the limit, capacity and timers in each presented policy of setup
+with the effective ones, and nothing else. That replacement is switched on by
+the package that makes the controller serve the file; until then the
+candidate presents what the fixture exports state, and setup holds as
+written. A restart never rewrites the file, so a vector changes a setting
+midway by writing the file and restarting. The `write_file` action with `absent: true` and no content
 removes a file, which is how a vector shows a root without one. A root handed to an older store format or binary gets no
 file, and one the runner wrote there is removed. The hosted reopen vectors
 start a genuine older binary first, so their root has no runner-written file

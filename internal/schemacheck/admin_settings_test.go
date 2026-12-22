@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -49,6 +50,21 @@ func TestAdminSettingsResultSchemas(t *testing.T) {
 		t.Run(address, func(t *testing.T) { checkInstances(t, compileSchema(t, compiler, contractID+address), cases) })
 	}
 	const run, restore = `"agent-bus controller example"`, `{"pending":"restore"}`
+	const resume = `"agent-bus controller restore --root /bus --snapshot store-f7-g1-000000000001.db"`
+	longRoot := "/" + strings.Repeat("b", 300)
+	longResume := `"agent-bus controller restore --root ` + longRoot + ` --snapshot store-f7-g1-000000000001.db"`
+	// pending lists the rows every operation that meets an unfinished restore shares.
+	pending := func(operation string) []instanceCase {
+		return []instanceCase{
+			{"pending restore", reply(operation, "state_conflict", resume, restore), true},
+			{"pending restore, command too long for next_step", reply(operation, "state_conflict", `null`, `{"pending":"restore","command":`+longResume+`}`), true},
+			{"pending restore without a command", reply(operation, "state_conflict", `null`, restore), false},
+			{"pending restore with another command", reply(operation, "state_conflict", run, restore), false},
+			{"pending restore without the snapshot name", reply(operation, "state_conflict", `"agent-bus controller restore --root /bus"`, restore), false},
+			{"short command in the fallback", reply(operation, "state_conflict", `null`, `{"pending":"restore","command":`+resume+`}`), false},
+			{"pending restore on another code", reply(operation, "internal_error", resume, restore), false},
+		}
+	}
 	const failures = `{"failures":[{"pointer":"/defaults/heartbeat_seconds","reason":"out_of_bounds","data":{"bounds":{"min":1,"max":3600}}}]}`
 	const missing = `{"path":"/bus/admin-settings.json"}`
 	local := func(operation string) []instanceCase {
@@ -60,20 +76,23 @@ func TestAdminSettingsResultSchemas(t *testing.T) {
 			{"missing with path", reply(operation, "admin_settings_missing", run, missing), true},
 			{"missing with null data", reply(operation, "admin_settings_missing", run, `null`), false},
 			{"missing with failures", reply(operation, "admin_settings_missing", run, failures), false},
-			{"pending restore", reply(operation, "state_conflict", run, restore), true},
+			{"missing with the whole command in data", reply(operation, "admin_settings_missing", `null`, `{"path":"`+longRoot+`/admin-settings.json","command":"agent-bus controller settings init --root `+longRoot+`"}`), true},
 			{"conflict with null data", reply(operation, "state_conflict", run, `null`), false},
 			{"conflict with failures", reply(operation, "state_conflict", run, failures), false},
-			{"pending restore on another code", reply(operation, "root_not_found", `null`, restore), false},
+			{"pending restore on a code of its own", reply(operation, "root_not_found", `null`, restore), false},
 		}
 	}
-	check("cli.controller.run.response:1", local("controller.run")...)
-	check("cli.controller.start.response:1", append(local("controller.start"),
+	check("cli.controller.run.response:1", append(local("controller.run"), pending("controller.run")...)...)
+	check("cli.controller.start.response:1", append(append(local("controller.start"), pending("controller.start")...),
 		instanceCase{"store before the cut-over", reply("controller.start", "migration_required", run, `{"from_version":6}`), true})...)
-	check("cli.controller.settings.init.response:1",
-		instanceCase{"pending restore", reply("controller.settings.init", "state_conflict", run, restore), true},
-		instanceCase{"conflict with failures", reply("controller.settings.init", "state_conflict", run, failures), false})
-	check("cli.controller.restore.response:1",
-		instanceCase{"another snapshot while one is pending", reply("controller.restore", "state_conflict", run, restore), true})
+	check("cli.controller.settings.init.response:1", append(pending("controller.settings.init"),
+		instanceCase{"file already exists", reply("controller.settings.init", "state_conflict", `null`, `null`), true},
+		instanceCase{"file already exists, with its path", reply("controller.settings.init", "state_conflict", `null`, missing), true},
+		instanceCase{"conflict with failures", reply("controller.settings.init", "state_conflict", run, failures), false})...)
+	check("cli.controller.restore.response:1", pending("controller.restore")...)
+	check("cli.controller.compact.response:1", pending("controller.compact")...)
+	check("cli.controller.migrate.response:1", pending("controller.migrate")...)
+	check("cli.controller.migrate.response:2", pending("controller.migrate")...)
 
 	const checked = `{"valid":true,"failures":[],"projects":[{"project":"example-project","values":[%s]}],"warnings":[%s],"store_checks":%q}`
 	const lease = `{"name":"session_lease_seconds","value":84,"source":"defaults","pointer":"/defaults/session_lease_seconds"}`
@@ -87,7 +106,10 @@ func TestAdminSettingsResultSchemas(t *testing.T) {
 		instanceCase{"unchecked with file findings", ok(lease, short, "unchecked"), true},
 		instanceCase{"name outside the closed list", ok(`{"name":"away_hold_seconds","value":1,"source":"built_in"}`, "", "checked"), false},
 		instanceCase{"short lease without seconds", ok(lease, `{"kind":"short_lease","reason":"ordinary_clients"}`, "checked"), false},
-		instanceCase{"combination without reason", ok(lease, `{"kind":"combination_warning"}`, "checked"), false},
+		instanceCase{"combination without reason", ok(lease, `{"kind":"combination_warning","pointers":["/defaults/heartbeat_seconds"]}`, "checked"), false},
+		instanceCase{"combination for the defaults", ok(lease, `{"kind":"combination_warning","reason":"heartbeat_not_below_lease","pointers":["/defaults/heartbeat_seconds"]}`, "checked"), true},
+		instanceCase{"combination without the settings that caused it", ok(lease, `{"kind":"combination_warning","reason":"heartbeat_not_below_lease"}`, "checked"), false},
+		instanceCase{"combination with no pointer", ok(lease, `{"kind":"combination_warning","reason":"heartbeat_not_below_lease","pointers":[]}`, "checked"), false},
 		instanceCase{"unmatched without pointers", ok(lease, `{"kind":"admin_settings_unmatched"}`, "checked"), false},
 		instanceCase{"constrained without commitments", ok(lease, `{"kind":"admin_settings_constrained","project":"example-project","role":"worker"}`, "checked"), false},
 		instanceCase{"store finding while unchecked", ok(lease, constrained, "unchecked"), false},
@@ -148,14 +170,51 @@ func TestAdminSettingsResultSchemas(t *testing.T) {
 			instanceCase{"full role without the command", reply("session.join", "state_conflict", `null`, full), false},
 			instanceCase{"full role with another command", reply("session.join", "state_conflict", run, full), false},
 			instanceCase{"full role on another code", reply("session.join", "forbidden", status, full), false},
+			instanceCase{"role removed from the policy, with no holder", reply("session.join", "state_conflict", status, `{"reason":"role_full","seat":"example-seat","limit":0,"occupancy":0,"source":"admin_settings"}`), true},
 			instanceCase{"limit without occupancy", reply("session.join", "state_conflict", `null`, `{"limit":1}`), false})
 	}
+	const intent = `"intent":{"id":"j-example0000000000000000022","state":%q,"scope":null,"deadline":"2000-01-01T00:00:00.000Z","launch_id":null}`
+	menu := func(state, more string) string {
+		return reply("governance.acknowledge", "choice_required", `null`, `{"choices":[],`+fmt.Sprintf(intent, state)+more+`}`)
+	}
+	const triplet = `,"limit":1,"occupancy":1,"source":"admin_settings"`
 	for _, schema := range []string{"op.governance.acknowledge.response:1", "cli.governance.acknowledge.response:1"} {
 		check(schema,
+			instanceCase{"full role returns to the menu", menu("available", triplet), true},
+			instanceCase{"return to the menu without the comparison", menu("available", ""), false},
+			instanceCase{"awaiting approval needs none", menu("awaiting_approval", ""), true},
 			instanceCase{"over limit", reply("governance.acknowledge", "choice_required", `null`, `{"choices":[],"limit":1,"occupancy":1,"source":"admin_settings"}`), true},
 			instanceCase{"limit without source", reply("governance.acknowledge", "choice_required", `null`, `{"choices":[],"limit":1,"occupancy":1}`), false},
 			instanceCase{"source alone", reply("governance.acknowledge", "choice_required", `null`, `{"choices":[],"source":"admin_settings"}`), false},
 			instanceCase{"full role outside late redemption", reply("governance.acknowledge", "state_conflict", `null`, full), false})
+	}
+
+	const wait = `{"number":1,"label":"Wait","command":null,"approver":"agent"}`
+	const repo = `{"number":1,"label":"Use the first repository","command":"agent-bus seat add --seat example-seat --repo first","approver":"operator"}`
+	seat := func(operation, code, data string) string { return reply(operation, code, `null`, data) }
+	for _, target := range []struct{ schema, operation string }{
+		{"op.seat.start.response:1", "seat.start"}, {"cli.seat.start.response:1", "seat.start"},
+		{"cli.seat.add.response:1", "seat.add"}, {"cli.seat.restart.response:1", "seat.restart"},
+	} {
+		check(target.schema,
+			instanceCase{"wait-only capacity refusal", seat(target.operation, "choice_required", `{"seat":"example-seat","choices":[`+wait+`]`+triplet+`}`), true},
+			instanceCase{"wait-only refusal without the comparison", seat(target.operation, "choice_required", `{"seat":"example-seat","choices":[`+wait+`]}`), false},
+			instanceCase{"wait-only refusal with the limit alone", seat(target.operation, "choice_required", `{"seat":"example-seat","choices":[`+wait+`],"limit":1}`), false},
+			instanceCase{"repository choice needs none", seat(target.operation, "choice_required", `{"seat":"example-seat","choices":[`+repo+`,`+wait+`]}`), true},
+			instanceCase{"stale restart pin needs none", seat(target.operation, "state_conflict", `{"seat":"example-seat"}`), true})
+	}
+	for _, schema := range []string{"op.seat.start.response:1", "cli.seat.start.response:1"} {
+		check(schema,
+			instanceCase{"rule-retired resume, slot taken", seat("seat.start", "not_member", `{"reason":"session_retired"}`), true},
+			instanceCase{"rule-retired resume, conversation held", seat("seat.start", "not_member", `{"reason":"session_retired","fresh_conversation":true}`), true},
+			instanceCase{"rule-retired resume with a comparison", seat("seat.start", "not_member", `{"reason":"session_retired"`+triplet+`}`), false},
+			instanceCase{"not a member for another reason", seat("seat.start", "not_member", `null`), false})
+	}
+	for _, schema := range []string{"op.session.offer.response:1", "cli.session.offer.response:1"} {
+		check(schema,
+			instanceCase{"full role", seat("session.offer", "state_conflict", `{"limit":1,"occupancy":1,"source":"admin_settings"}`), true},
+			instanceCase{"intent already offered", seat("session.offer", "state_conflict", `null`), true},
+			instanceCase{"limit alone", seat("session.offer", "state_conflict", `{"limit":1}`), false})
 	}
 
 	const sha = `"0000000000000000000000000000000000000000000000000000000000000001"`

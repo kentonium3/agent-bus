@@ -170,6 +170,7 @@ func checkFrozenPinnedReadTwins(root string) []string {
 		}
 		if twin.site.id == "prj-approve-stale-role-http" {
 			removeFrozenRoleFull(vector, 8, &failures)
+			removeFrozenRoleFull(vector, 19, &failures)
 		}
 		canonical, err := json.Marshal(vector)
 		if err != nil || fmt.Sprintf("%x", sha256.Sum256(canonical)) != twin.baseline {

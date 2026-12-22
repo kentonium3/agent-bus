@@ -184,6 +184,50 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "choice_required"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "choices": {
+                "type": "array",
+                "maxItems": 1,
+                "items": {
+                  "properties": {
+                    "command": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            },
+            "required": [
+              "choices"
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "required": [
+              "limit",
+              "occupancy",
+              "source"
+            ]
+          }
+        }
+      },
+      "description": "A refusal whose only choice is to wait is the role's capacity refusal and states the comparison. A choice with a command, such as a repository choice, needs none."
     }
   ]
 }

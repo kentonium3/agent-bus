@@ -99,6 +99,12 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 4096
+                  },
+                  "command": {
+                    "type": "string",
+                    "minLength": 301,
+                    "maxLength": 10000,
+                    "description": "The whole repair command when next_step.command cannot hold it."
                   }
                 },
                 "required": [
@@ -141,6 +147,78 @@
             }
           }
         }
+      }
+    },
+    {
+      "description": "An unfinished restore is a state_conflict whose repair is the restore command with the snapshot name: in next_step.command, or whole in data.command when it is longer than 300 characters.",
+      "if": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "pending": {
+                "const": "restore"
+              }
+            },
+            "required": [
+              "pending"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "state_conflict"
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "pattern": "controller restore .*--snapshot [^ ]+"
+                  }
+                }
+              },
+              "data": {
+                "properties": {
+                  "command": false
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "next_step": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "null"
+                  }
+                }
+              },
+              "data": {
+                "required": [
+                  "command"
+                ],
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 301,
+                    "pattern": "controller restore .*--snapshot [^ ]+"
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     }
   ]

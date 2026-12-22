@@ -1884,7 +1884,7 @@
                 "late-redemption-full": {
                   "given": "A launch whose join deadline passed, and another conversation now holding the role's only slot",
                   "when": "The launched conversation joins with its launch id",
-                  "expect": "state_conflict with reason role_full, the seat, limit 1, occupancy 1, source admin_settings and the command agent-bus seat status --seat <seat>. Seat, launch and sessions are unchanged."
+                  "expect": "state_conflict with reason role_full, the seat, limit 1, occupancy 1 and source admin_settings. next_step.command is agent-bus seat status --seat <S>, where S is the seat in data.seat and no other. Seat, launch and sessions are unchanged."
                 },
                 "late-redemption-room": {
                   "given": "The same refused launch, after the holder leaves",
@@ -1895,6 +1895,16 @@
                   "given": "Two sessions hold a role whose limit is then lowered to 1",
                   "when": "One of them resumes its seat and the other rejoins from its own conversation",
                   "expect": "ok for both. Neither is compared with the limit."
+                },
+                "late-redemption-removed-role": {
+                  "given": "A launch whose join deadline passed, for a role that has since left the published policy and has no holder",
+                  "when": "The launched conversation joins with its launch id",
+                  "expect": "state_conflict with reason role_full, the seat, occupancy 0 and source admin_settings: a role that left the policy counts as full. The command names the returned seat."
+                },
+                "retired-resume-slot-taken": {
+                  "given": "A rule-retired session whose released slot another session has taken, in a role with limit 1",
+                  "when": "The operator starts the seat to resume the retired session",
+                  "expect": "seat.start refuses not_member with reason session_retired, as the seat lifecycle mission ships it, with no limit, occupancy or source. Nothing is reserved."
                 }
               }
             }
