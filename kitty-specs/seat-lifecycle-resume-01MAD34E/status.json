@@ -1,20 +1,20 @@
 {
-  "event_count": 94,
-  "last_event_id": "01MAENCS9F1RKMYRSAGKB6EX2P",
-  "materialized_at": "2026-12-22T10:40:14.639084+00:00",
+  "event_count": 95,
+  "last_event_id": "01MAENCTV7R56WPDKRRX8GX8FR",
+  "materialized_at": "2026-12-22T10:40:16.231067+00:00",
   "mission_number": "",
   "mission_slug": "seat-lifecycle-resume-01MAD34E",
   "mission_type": "software-dev",
   "schema_version": 2,
   "summary": {
-    "approved": 6,
+    "approved": 7,
     "blocked": 0,
     "canceled": 0,
     "claimed": 0,
     "done": 0,
     "for_review": 0,
     "in_progress": 1,
-    "in_review": 1,
+    "in_review": 0,
     "planned": 2
   },
   "work_packages": {
@@ -216,9 +216,9 @@
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_review",
-      "last_event_id": "01MAENCS9F1RKMYRSAGKB6EX2P",
-      "last_transition_at": "2026-12-22T10:40:14.639084+00:00",
+      "lane": "approved",
+      "last_event_id": "01MAENCTV7R56WPDKRRX8GX8FR",
+      "last_transition_at": "2026-12-22T10:40:16.231067+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-22T09:56:27Z – claude:claude-fable-5-2:implementer-ivan – shell_pid=1108866 – Implemented 34e82350: OpenAwayNote (alerts.go, shared queueAlert), publication (publish.go), session_away text (messages.go); T029 guard test only. Out-of-map: membership/expiry.go AwayNotes seam and call in lapse (D-5), expiry_test.go, core/types.go (AlertEvent.Session/.Away, AwayNote), vectors work.json, work-stall.json, work-defer.json (heartbeats so no stray lapse), freeze.md D109 WP06 note and pins, contract-tests.md markers, api/reset_integration_test.go, buildgate caps (contract 1428, membership 5879, messaging 3693, manager 1864).",
@@ -230,10 +230,9 @@
       "provider": "__resolved_provider_absent__",
       "review": null,
       "review_result": {
-        "feedback_path": "kitty-specs/seat-lifecycle-resume-01MAD34E/tasks/WP06-away-note/review-cycle-1.md",
-        "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP06-away-note/review-cycle-1.md",
+        "reference": "review-cycle://seat-lifecycle-resume-01MAD34E/WP06-away-note/review-cycle-2.md",
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
-        "verdict": "changes_requested"
+        "verdict": "approved"
       },
       "role": "reviewer",
       "shell_pid": 3959780,
