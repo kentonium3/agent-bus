@@ -1,7 +1,7 @@
 {
-  "event_count": 21,
-  "last_event_id": "01MADYZAX4CXKFZ6SP3FK40H5S",
-  "materialized_at": "2026-12-22T04:08:25.170566+00:00",
+  "event_count": 26,
+  "last_event_id": "01MADZKBCDK51G2FGYXQGH77F1",
+  "materialized_at": "2026-12-22T04:19:21.101849+00:00",
   "mission_number": "",
   "mission_slug": "attach-adopt-race-01MADDFZ",
   "mission_type": "software-dev",
@@ -19,45 +19,53 @@
   },
   "work_packages": {
     "WP01": {
-      "actor": "codex",
-      "agent": "codex",
-      "agent_profile": "reviewer-renata",
+      "actor": "claude",
+      "agent": "claude",
+      "agent_profile": "implementer-ivan",
       "agent_profile_version": "1.0",
-      "force_count": 0,
+      "force_count": 1,
       "implementer_of_record": "claude",
-      "lane": "in_review",
-      "last_event_id": "01MADYYAJ70P4GF5BZ7HGFHFZC",
-      "last_transition_at": "2026-12-22T04:07:52.135535+00:00",
+      "lane": "in_progress",
+      "last_event_id": "01MADZ5A90GWCVA32HYE5M6QW2",
+      "last_transition_at": "2026-12-22T04:11:41.134495+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Implemented by claude-fable-5-2 in d443ae65. Orchestrator reran the full suite (exit 0, 39 packages ok) and the three validators. Three new vectors fail until WP03/WP04 add the behaviour."
       ],
       "provider": "__resolved_provider_absent__",
-      "role": "reviewer",
-      "shell_pid": 311952,
-      "shell_pid_created_at": "1797912464.7",
+      "review": null,
+      "review_result": {
+        "feedback_path": "kitty-specs/attach-adopt-race-01MADDFZ/tasks/WP01-contract-wait-code/review-cycle-1.md",
+        "reference": "review-cycle://attach-adopt-race-01MADDFZ/WP01-contract-wait-code/review-cycle-1.md",
+        "reviewer": "codex::reviewer-renata",
+        "verdict": "changes_requested"
+      },
+      "role": "implementer",
+      "shell_pid": 423461,
+      "shell_pid_created_at": "1797912693.76",
       "subtasks": {
-        "T001": "done",
-        "T002": "done",
-        "T003": "done",
-        "T004": "done",
-        "T005": "done"
+        "T001": "planned",
+        "T002": "planned",
+        "T003": "planned",
+        "T004": "planned",
+        "T005": "planned"
       }
     },
     "WP02": {
-      "actor": "claude",
-      "agent": "claude",
-      "agent_profile": "implementer-ivan",
+      "actor": "codex",
+      "agent": "codex",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 2,
       "implementer_of_record": "claude",
-      "lane": "in_progress",
-      "last_event_id": "01MADYZAX4CXKFZ6SP3FK40H5S",
-      "last_transition_at": "2026-12-22T04:08:25.170566+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MADZKBCDK51G2FGYXQGH77F1",
+      "last_transition_at": "2026-12-22T04:19:21.101849+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Implemented by claude-fable-5-2. Full suite rerun by the orchestrator: exit 0, 39 packages ok. Windows vetted, not run.",
-        "Round 1 findings fixed in 0bf0a34a by claude-fable-5-2. Orchestrator reran the full suite. Windows vetted, not run."
+        "Round 1 findings fixed in 0bf0a34a by claude-fable-5-2. Orchestrator reran the full suite. Windows vetted, not run.",
+        "Round 2 findings fixed in f07e2965 by claude-fable-5-2. Orchestrator reran the full suite: exit 0, 39 packages ok. Limited check allowed by the lead (reply to m-qr9v8fy5iv5sey6heznno9l6wc)."
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -67,13 +75,13 @@
         "reviewer": "codex::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 331626,
-      "shell_pid_created_at": "1797912496.91",
+      "role": "reviewer",
+      "shell_pid": 580464,
+      "shell_pid_created_at": "1797913153.45",
       "subtasks": {
-        "T006": "planned",
-        "T007": "planned",
-        "T008": "planned"
+        "T006": "done",
+        "T007": "done",
+        "T008": "done"
       }
     },
     "WP03": {
