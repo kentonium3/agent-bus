@@ -34,7 +34,7 @@ It does not store saving or needs action, because that could be out of date.
 | `saving` | record unfinished, attempt lock held |
 | `needs_action` | record unfinished, attempt lock free |
 
-`attach` requires two free checks at least 1 second apart before it notifies. `wake status` does the same, then repeats every condition before it answers `needs_action`.
+`attach` requires two free checks of the same record, at least 1 second apart, before it notifies. A held lock or a different record restarts the count. `wake status` does the same, then repeats every condition before it answers `needs_action`. One shared function makes this decision for both.
 
 ```mermaid
 stateDiagram-v2

@@ -37,6 +37,18 @@ When the bus reports a conflict on the first join, `attach` looks for this conve
 
 No violations. Rechecked after the design: unchanged.
 
+**Agent-facing steps (P1)**, added 2026-12-21. Token costs are estimates.
+
+| Step | Class | Decided by | Cost |
+|---|---|---|---|
+| Notice the wait: one channel notification, only when action is needed | read | client | about 100 tokens, once per stuck record |
+| Read `wake status` (optional) | mechanical | client | about 200 tokens per call |
+| Run the replay command it was given | mechanical; no choice to make | client gives the exact command | about 250 tokens, call and reply |
+
+When the save is only slow, the agent does nothing and the cost is zero. Today the same case costs a session restart.
+
+**Deletion budget (P16)**: zero. Nothing in the predecessor Python system corresponds to this wait, and the change adds no transitional code.
+
 ## Design
 
 ### 1. Lock probe (`internal/platform`)
@@ -64,8 +76,8 @@ Only the `mintConflict` branch of `join` changes.
 1. Read the conversation. If a session is saved, return it.
 2. Look up the unfinished acknowledgement for the pin.
    - None: read the conversation once more and return the session if it is there. Otherwise, if a record was seen before, or 1 second has passed since the conflict, return "no session" with the original reply.
-3. If the deadline has passed, return "expired".
-4. Write the wait file if the record or the deadline changed.
+3. If the deadline has passed, save it in the wait file with `waiting` false if it isn't there yet, then return "expired". (Clarified 2026-12-21: without this, a restart could start a second wait.)
+4. Write the wait file if the record, the deadline or `waiting` changed.
 5. If the lock is free on two checks at least 1 second apart, the state is "needs action". A held lock or a different record restarts the count. Read the record again before notifying.
 
 The two checks matter because the client writes the record just before it takes the lock. The session is saved before the record is removed (`promote`, then `settle`), so reading the conversation again after the record disappears cannot miss a session.
@@ -203,7 +215,7 @@ No charter violations.
 
 - **Purpose**: One function that finds the record and says whether anyone is working on it.
 - **Relevant requirements**: FR-004, FR-006
-- **Affected surfaces**: `internal/platform/`, `internal/cli/enroll_recover.go`, `internal/cli/attempts.go`
+- **Affected surfaces**: `internal/platform/`, `internal/cli/enroll_recover.go`, new file in `internal/cli/`
 - **Sequencing/depends-on**: none
 - **Risks**: `enroll advance` recovery must not change.
 
@@ -212,13 +224,13 @@ No charter violations.
 - **Purpose**: Wait, adopt, notify and expire.
 - **Relevant requirements**: FR-001, FR-002, FR-003, FR-005, FR-007
 - **Affected surfaces**: `internal/wake/supervisor.go`, `internal/wake/attach.go`, new file in `internal/wake/`, `internal/api/attach_acceptance_test.go`, `internal/wake/pin_test.go`
-- **Sequencing/depends-on**: IC-02
+- **Sequencing/depends-on**: IC-02, IC-04
 - **Risks**: attach-bounds changes nearby code in the same file.
 
 ### IC-04 — Showing the wait
 
-- **Purpose**: The wait file and the local `wake status` answer.
+- **Purpose**: The wait file, the shared state decision and the local `wake status` answer. IC-03 uses the first two.
 - **Relevant requirements**: FR-008, FR-009
 - **Affected surfaces**: `internal/cli/client.go`, new file in `internal/cli/`
-- **Sequencing/depends-on**: IC-01, IC-02, IC-03
+- **Sequencing/depends-on**: IC-01, IC-02
 - **Risks**: a stale file must never be reported as a live wait.

@@ -145,7 +145,7 @@ When the acknowledging process died before saving, nothing will finish the save 
 ### Key Entities
 
 - **Unfinished acknowledgement record**: already exists. Holds the conversation, the join intent and a reference used by the replay command.
-- **Wait record**: new and local. Holds the conversation, the state (saving or needs action), the deadline and the record reference. Written and removed only by `attach`.
+- **Wait record**: new and local. Holds the conversation, the record reference, the deadline and whether an `attach` is waiting now. The state (saving or needs action) is computed when it is read and never stored. Written and removed only by `attach`. (Corrected 2026-12-21 to match the data model.)
 
 ## Success Criteria *(mandatory)*
 
@@ -161,7 +161,7 @@ When the acknowledging process died before saving, nothing will finish the save 
 - The intent expiry is 1800 seconds (30 minutes): the code default, and the value in the local-agent-bus policy on 2026-12-21. It runs from the intent's creation, so the wait is always shorter than that. Flagged to the lead, who accepted it with the "needs action" state.
 - When `attach` does not know the intent expiry, the fallback limit can end later than the real expiry by the age of the intent when the acknowledgement was recorded, or earlier if a policy sets more than 1800 seconds.
 - The attach-bounds owner confirmed the reading of D106 in C-005 on 2026-12-21, against that branch at `c5b7c12a` (bus message `m-wdi1qwjjm6n8xlys7ylu62s8uk`): the timer ends when the handshake completes, and the join loop starts only after that.
-- A committed acknowledgement keeps its record until the session is saved. `enroll advance` breaks this today when a replay is busy or interrupted: https://github.com/kentonium3/agent-bus/issues/270. That fix must be in place before this mission is accepted.
+- A committed acknowledgement keeps its record until the session is saved. The bug that broke this when a replay was busy or interrupted (https://github.com/kentonium3/agent-bus/issues/270) was fixed on 2026-12-21. A rarer older case remains: https://github.com/kentonium3/agent-bus/issues/283.
 
 ## Limits
 
