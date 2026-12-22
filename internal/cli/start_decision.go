@@ -24,7 +24,8 @@ const (
 
 // decidedOption marks a mode chosen by the decision, not by the operator.
 // witnessedOption marks a stop whose caller saw the provider exit.
-const decidedOption, witnessedOption = "decided", "witnessed"
+// boundOption carries the bound session a stop was decided on, or none.
+const decidedOption, witnessedOption, boundOption = "decided", "witnessed", "bound"
 
 // A startDecision is one row of the AD-6 table. The reason comes from the
 // autostart run result's closed list, so both callers report alike.
@@ -48,8 +49,10 @@ func decideStart(view seatView, dispatch string, process launcher.Observation, r
 		case process == launcher.Absent && dispatch == "completed":
 			// A probe can read absent while the provider runs (a tmux socket
 			// file can vanish), and the stop would end even a current lease. So
-			// a bound session that is live, or not known to be otherwise, is
-			// left alone unless another boot proves the provider gone.
+			// a bound session that is live is left alone unless another boot
+			// proves the provider gone. So is one whose state an older server
+			// does not serve. A served state that is not live (away, or gone
+			// once the lease has lapsed) is released by the stop below.
 			if !rebooted && view.Bound != "" && (view.Session == "" || view.Session == "idle" || view.Session == "working") {
 				return startDecision{startLeave, "evidence_unknown"}
 			}
@@ -171,7 +174,7 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			return nil, alreadyRunning(view), nil
 		case "completed_dispatch_absent":
 			stop := writeCommand{Request: Request{Operation: "session.stop", Root: w.Request.Root}, Stderr: w.Stderr,
-				Options: map[string]string{"seat": seat, "launch": view.Launch.ID, "epoch": strconv.Itoa(view.Epoch)}}
+				Options: map[string]string{"seat": seat, "launch": view.Launch.ID, "epoch": strconv.Itoa(view.Epoch), boundOption: view.Bound}}
 			if reply, err := c.seatWrite(ctx, stop); err != nil || reply.Code != contract.CodeOK {
 				return nil, seatReplyFor(reply, "seat.start"), err
 			}
@@ -193,8 +196,8 @@ func (c *Client) planStart(ctx context.Context, w writeCommand, child launcher.C
 			return &view, Reply{}, nil
 		}
 		// Only a vacant, unheld seat is asked: a held or occupied seat keeps its
-		// own answer. Hosted starts keep their mode default until WP05.
-		if view.Session == "" && !view.hosted() && view.State == "vacant" && !view.Hold {
+		// own answer. No backend is exempt.
+		if view.Session == "" && view.State == "vacant" && !view.Hold {
 			return nil, Reply{}, historyUnknown(seat)
 		}
 		// A held seat or unknown detached evidence keeps the server's own answer.
@@ -278,14 +281,22 @@ func sessionRetired(reply Reply) bool {
 // resumeStartsFresh is the one decision point for replacing a conversation
 // whose session cannot resume. B's refusal is the same for a deliberate
 // removal and for a session past its window, and a removed session must never
-// be re-enrolled, so today nothing is replaced. When the seat view serves the
-// retirement cause, return true for a rule retirement past the window only.
-var resumeStartsFresh = func(Reply) bool { return false }
+// be re-enrolled. The seat view's session_retirement tells them apart: only a
+// rule retirement, which B refuses once it is past the window, starts fresh.
+// A deliberate one, or a retired session with no retirement served, does not.
+func resumeStartsFresh(status Reply) bool {
+	var data struct {
+		Seat struct {
+			Retirement *struct{ Cause string } `json:"session_retirement"`
+		}
+	}
+	return status.Code == contract.CodeOK && json.Unmarshal(status.Data, &data) == nil && data.Seat.Retirement != nil && data.Seat.Retirement.Cause == "rule"
+}
 
 // refusedResume settles a decided resume that the session cannot take.
 // Unless a fresh start is allowed, the seat is left for the operator.
 func (c *Client) refusedResume(ctx context.Context, w writeCommand, reply Reply) (Reply, error) {
-	if resumeStartsFresh(reply) {
+	if status, _, err := seatStatus(ctx, c, w.Request.Root, w.Options["seat"]); err == nil && resumeStartsFresh(status) {
 		return c.freshStart(ctx, w)
 	}
 	return Reply{}, contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus seat questions --seat " + w.Options["seat"])

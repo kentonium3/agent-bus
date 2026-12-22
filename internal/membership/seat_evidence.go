@@ -15,10 +15,13 @@ import (
 func seatEvidenceShape(stop bool) *contract.Shape {
 	process := contract.Member{Name: "process", Shape: strEnum("alive", "absent", "unknown"), Required: stop}
 	dispatch := contract.Member{Name: "dispatch", Shape: strEnum("outstanding", "completed", "abandoned")}
+	shape := versioned(seatMember, contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape), dispatch, process)
 	if stop {
 		dispatch.Shape, dispatch.Required = strEnum("completed", "abandoned", "unknown"), true
+		// The binding an unwitnessed stop decided on: a session, or none.
+		shape = versioned(seatMember, contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape), dispatch, process,
+			contract.Member{Name: "bound_session", Shape: nullable(sessionIDShape)})
 	}
-	shape := versioned(seatMember, contract.RequiredMember("launch_id", launchIDShape), contract.RequiredMember("hold_epoch", epochShape), dispatch, process)
 	shape.Check = func(obj *contract.Object) *contract.Refusal {
 		if !obj.Has("dispatch") && !obj.Has("process") {
 			return invalidSeatField("/dispatch", "missing")
@@ -40,6 +43,7 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 	var body struct {
 		Seat string
 		core.SeatReport
+		Bound given[*string] `json:"bound_session"`
 	}
 	if err := json.Unmarshal(c.Body, &body); err != nil {
 		return contract.Result{}, err
@@ -59,7 +63,10 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 		}
 	}
 	launch := r.Reservation
-	body.Applied = launch != nil && launch.ID == body.LaunchID && r.HoldEpoch == body.HoldEpoch
+	// A stop that names its expected binding is refused once the binding has
+	// changed. A witnessed foreground exit names none and stops a live session.
+	body.Applied = launch != nil && launch.ID == body.LaunchID && r.HoldEpoch == body.HoldEpoch &&
+		(!body.Bound.Set || sameString(body.Bound.Value, r.BoundSession))
 	// The seat report format has no "unknown" dispatch enum. A stop without
 	// dispatch-end evidence records no dispatch fact.
 	report := body.SeatReport
@@ -84,7 +91,7 @@ func (s *Service) applySeatEvidence(c *op.Call, stop bool) (contract.Result, err
 		launch.Process = process
 	}
 	if lostHandle || (process == "absent" && (dispatch == "completed" || dispatch == "abandoned") &&
-		(stop || r.State == "starting" || r.State == "uncertain" || !s.seatLeaseCurrent(c, r))) {
+		(stop || r.State == "starting" || !s.seatLeaseCurrent(c, r))) {
 		if err := s.releaseLaunch(c, &r, launch); err != nil {
 			return contract.Result{}, err
 		}

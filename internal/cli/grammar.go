@@ -177,6 +177,11 @@ func (inv invocation) request(stdin io.Reader) (Request, error) {
 		}
 	case "seat.pause":
 		body["release"] = inv.values["release"] != nil
+	case "seat.configure":
+		// Only a terminal seat autostarts. Refused here, before any request.
+		if backend := inv.values["backend"]; inv.values["autostart"] != nil && (len(backend) == 0 || backend[0] != "terminal") {
+			return Request{}, usage(inv.command)
+		}
 	case "seat.start":
 		if inv.values["seat"] != nil && (inv.values["project"] != nil || inv.values["role"] != nil) {
 			return Request{}, usage(inv.command)

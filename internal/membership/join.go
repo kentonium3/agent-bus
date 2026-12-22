@@ -316,7 +316,9 @@ func (s *Service) newJoin(c *op.Call, body joinBody, intents []intentRecord) (co
 			return contract.Result{}, err
 		}
 		if r.LaunchID != nil {
-			err = s.afterWorkspace(c.Tx, &r, policy)
+			if err = s.seatGrant(c, &r, policy); err == nil {
+				err = s.afterWorkspace(c.Tx, &r, policy)
+			}
 		} else {
 			reference := body.WorkspaceRef
 			menu := newestIntent(intents)
@@ -696,4 +698,21 @@ func (s *Service) presentContinuity(c *op.Call, r intentRecord, sessionID string
 
 func sameString(a, b *string) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+// seatGrant asks governance for the seat's grant on a new launch-bound join to
+// a role that needs approval. Without a grant the join waits as before.
+func (s *Service) seatGrant(c *op.Call, r *intentRecord, policy core.PolicyView) error {
+	if !policy.Role.NeedsApproval || s.deps.SeatGrants == nil {
+		return nil
+	}
+	seat, launch, err := s.unboundLaunch(c.Tx, *r.LaunchID, r.ConversationRef)
+	if err != nil {
+		return err
+	}
+	id, err := s.deps.SeatGrants.IssueSeatGrant(c.Tx, r.ID, seat.ID, launch.ID, r.ConversationRef, *r.Scope, c.Now)
+	if id != "" {
+		r.Approval = &id
+	}
+	return err
 }

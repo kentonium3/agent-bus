@@ -285,6 +285,18 @@ func (run *writeRun) prepareSeatWrite(ctx context.Context, w writeCommand, child
 		dispatch, process := "unknown", launcher.Unknown
 		if w.Options[witnessedOption] != "" { // The caller saw the exit: send that, with no probe.
 			dispatch, process = "completed", launcher.Absent
+		} else {
+			// No one saw the provider exit, so the stop names the binding it was
+			// decided on. The server refuses it once the binding has changed.
+			bound, decided := w.Options[boundOption]
+			if !decided {
+				bound = view.Bound
+			}
+			var expected *string
+			if bound != "" {
+				expected = &bound
+			}
+			body["bound_session"] = jsonValue(expected)
 		}
 		addSeatEvidence(body, view, dispatch, process)
 		if err := run.recordIntent(body); err != nil || dispatch == "unknown" {

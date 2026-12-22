@@ -91,7 +91,8 @@ type hostedFixture struct {
 func newHostedFixture(t *testing.T, driver, receipt string, inputs ...hostedCreateInputs) *hostedFixture {
 	provider := map[string]string{"codex": "codex", "claude": "claude_code"}[driver]
 	f := &hostedFixture{T: t, receipt: receipt,
-		view: map[string]any{"id": "seat", "backend": "hosted", "provider": provider, "hold_epoch": 3, "state": "vacant", "project": "project", "role": "worker", "machine": "machine"},
+		view: map[string]any{"id": "seat", "backend": "hosted", "provider": provider, "hold_epoch": 3, "state": "vacant", "project": "project", "role": "worker", "machine": "machine",
+			"session_state": nil}, // A format-6 server: the conversation never joined.
 		launch: fmt.Appendf(nil, `{"launch_id":%q,"conversation_ref":%q,"mode":"new","dispatch":"outstanding","join_deadline":%q}`,
 			evidenceLaunch, wpConversation, contract.FormatTime(time.Now().Truncate(time.Second).Add(time.Minute)))}
 	intent := jsonValue(map[string]any{"schema_version": 1, "seat": "seat", "mode": "new", "launch_proof_sha256": hostedStartDigest})

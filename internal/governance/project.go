@@ -20,6 +20,8 @@ type approvalRecord struct {
 	Project    string `json:"project,omitempty"`
 	Role       string `json:"role,omitempty"`
 	Reference  string `json:"workspace_ref,omitempty"`
+	// Set on a seat grant only: the seat, the launch and the operator's approval time.
+	Basis *seatGrantBasis `json:"basis,omitempty"`
 }
 
 func (s *Service) configure(c *op.Call) (contract.Result, error) {

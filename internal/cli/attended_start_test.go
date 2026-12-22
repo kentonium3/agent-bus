@@ -297,6 +297,10 @@ func TestAttendedSeatLifecycle(t *testing.T) {
 			bus.stops[0]["dispatch"] != "completed" || bus.stops[0]["process"] != "absent" {
 			t.Fatalf("stops = %v", bus.stops)
 		}
+		// The launcher saw the exit, so the stop names no expected binding.
+		if _, named := bus.stops[0]["bound_session"]; named {
+			t.Fatalf("the witnessed stop names a binding: %v", bus.stops[0])
+		}
 		// C-3: plain output after the provider exits is exactly one result line.
 		if exit != 0 || bus.view["state"] != "vacant" || stdout != "ok: The operation completed.\n" {
 			t.Fatalf("exit %d, seat %v, output %q", exit, bus.view["state"], stdout)

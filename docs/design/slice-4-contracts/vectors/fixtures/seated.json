@@ -534,7 +534,13 @@
                 "observed_at": "2000-01-01T00:00:00.000Z",
                 "received_at": "2000-01-01T00:00:00.000Z",
                 "fresh": true
-              }
+              },
+              "autostart": false,
+              "role_approval": null,
+              "operator_profile": null,
+              "phase": "enrolled",
+              "conversation_ref": null,
+              "session_state": null
             }
           },
           "next_step": null,
@@ -549,7 +555,9 @@
           "/data/seat/reservation/reserved_at",
           "/data/seat/reservation/join_deadline",
           "/data/seat/readiness/observed_at",
-          "/data/seat/readiness/received_at"
+          "/data/seat/readiness/received_at",
+          "/data/seat/conversation_ref",
+          "/data/seat/session_state"
         ],
         "vars": {
           "/data/seat/workspace": "workspace.dir",

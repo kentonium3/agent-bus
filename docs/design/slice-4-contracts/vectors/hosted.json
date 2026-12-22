@@ -181,7 +181,13 @@
                   "hold_epoch": 0,
                   "reservation": null,
                   "bound_session": null,
-                  "readiness": null
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "requested",
+                  "conversation_ref": null,
+                  "session_state": null
                 }
               },
               "next_step": null,
@@ -194,7 +200,11 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            }
+            },
+            "ignore": [
+              "/data/seat/conversation_ref",
+              "/data/seat/session_state"
+            ]
           }
         },
         {
@@ -488,7 +498,13 @@
                   "hold_epoch": 0,
                   "reservation": null,
                   "bound_session": null,
-                  "readiness": null
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "requested",
+                  "conversation_ref": null,
+                  "session_state": null
                 }
               },
               "next_step": null,
@@ -501,7 +517,11 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            }
+            },
+            "ignore": [
+              "/data/seat/conversation_ref",
+              "/data/seat/session_state"
+            ]
           }
         },
         {
@@ -541,7 +561,13 @@
                   "hold_epoch": 0,
                   "reservation": null,
                   "bound_session": null,
-                  "readiness": null
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "requested",
+                  "conversation_ref": null,
+                  "session_state": null
                 }
               },
               "next_step": null,
@@ -554,7 +580,11 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            }
+            },
+            "ignore": [
+              "/data/seat/conversation_ref",
+              "/data/seat/session_state"
+            ]
           }
         },
         {
@@ -600,7 +630,13 @@
                       "hold_epoch": 0,
                       "reservation": null,
                       "bound_session": null,
-                      "readiness": null
+                      "readiness": null,
+                      "autostart": false,
+                      "role_approval": null,
+                      "operator_profile": null,
+                      "phase": "requested",
+                      "conversation_ref": null,
+                      "session_state": null
                     }
                   },
                   {
@@ -618,7 +654,13 @@
                       "hold_epoch": 0,
                       "reservation": null,
                       "bound_session": null,
-                      "readiness": null
+                      "readiness": null,
+                      "autostart": false,
+                      "role_approval": null,
+                      "operator_profile": null,
+                      "phase": "requested",
+                      "conversation_ref": null,
+                      "session_state": null
                     }
                   },
                   {
@@ -636,7 +678,13 @@
                       "hold_epoch": 0,
                       "reservation": null,
                       "bound_session": null,
-                      "readiness": null
+                      "readiness": null,
+                      "autostart": false,
+                      "role_approval": null,
+                      "operator_profile": null,
+                      "phase": "requested",
+                      "conversation_ref": null,
+                      "session_state": null
                     }
                   }
                 ]
@@ -649,7 +697,15 @@
               "/data/choices/0/seat/workspace": "workspace.dir",
               "/data/choices/1/seat/workspace": "workspace.dir",
               "/data/choices/2/seat/workspace": "workspace.dir"
-            }
+            },
+            "ignore": [
+              "/data/choices/0/seat/conversation_ref",
+              "/data/choices/0/seat/session_state",
+              "/data/choices/1/seat/conversation_ref",
+              "/data/choices/1/seat/session_state",
+              "/data/choices/2/seat/conversation_ref",
+              "/data/choices/2/seat/session_state"
+            ]
           }
         },
         {
@@ -870,13 +926,73 @@
           }
         },
         {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-4c-new-seat",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-new",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker2",
+              "backend": "hosted",
+              "provider": "claude_code",
+              "workspace": "/example/path"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {
+            "/http/body/workspace": "workspace.dir"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat-new",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "hosted",
+                  "provider": "claude_code",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          },
+          "note": "A hosted seat with no conversation yet, for the CLI's new start: example-seat's conversation has joined, and a joined conversation refuses --new before the backend is asked."
+        },
+        {
           "cli": {
             "actor": "operator",
             "argv": [
               "agent-bus",
               "start",
               "--seat",
-              "example-seat",
+              "example-seat-new",
               "--new",
               "--json"
             ]
@@ -1004,7 +1120,13 @@
                   "hold_epoch": 0,
                   "reservation": null,
                   "bound_session": null,
-                  "readiness": null
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "requested",
+                  "conversation_ref": null,
+                  "session_state": null
                 }
               },
               "next_step": null,
@@ -1017,7 +1139,11 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            }
+            },
+            "ignore": [
+              "/data/seat/conversation_ref",
+              "/data/seat/session_state"
+            ]
           }
         },
         {
@@ -1078,13 +1204,73 @@
           }
         },
         {
+          "http": {
+            "actor": "operator",
+            "method": "POST",
+            "path": "/v1/seat/configure",
+            "auth": {
+              "bearer": "operator.bearer"
+            },
+            "idempotency_key": "example-key-4c-new-seat-codex",
+            "body": {
+              "schema_version": 1,
+              "seat": "example-seat-new-codex",
+              "project": "example-project",
+              "role": "worker",
+              "machine": "example-machine-worker2",
+              "backend": "hosted",
+              "provider": "codex",
+              "workspace": "/example/path"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.seat.configure.request:1",
+          "subst": {
+            "/http/body/workspace": "workspace.dir"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.seat.configure.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "seat.configure",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "seat": {
+                  "id": "example-seat-new-codex",
+                  "project": "example-project",
+                  "role": "worker",
+                  "machine": "example-machine-worker2",
+                  "backend": "hosted",
+                  "provider": "codex",
+                  "workspace": "/example/path",
+                  "state": "vacant",
+                  "hold": false,
+                  "hold_epoch": 0,
+                  "reservation": null,
+                  "bound_session": null,
+                  "readiness": null
+                }
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": []
+            },
+            "vars": {
+              "/data/seat/workspace": "workspace.dir"
+            }
+          },
+          "note": "A hosted seat with no conversation yet, for the CLI's new start: example-seat's conversation has joined, and a joined conversation refuses --new before the backend is asked."
+        },
+        {
           "cli": {
             "actor": "operator",
             "argv": [
               "agent-bus",
               "start",
               "--seat",
-              "example-seat",
+              "example-seat-new-codex",
               "--new",
               "--json"
             ]
@@ -1212,7 +1398,13 @@
                   "hold_epoch": 0,
                   "reservation": null,
                   "bound_session": null,
-                  "readiness": null
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "requested",
+                  "conversation_ref": null,
+                  "session_state": null
                 }
               },
               "next_step": null,
@@ -1225,7 +1417,11 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            }
+            },
+            "ignore": [
+              "/data/seat/conversation_ref",
+              "/data/seat/session_state"
+            ]
           }
         },
         {
@@ -1376,7 +1572,7 @@
               "agent-bus",
               "start",
               "--seat",
-              "example-seat",
+              "example-seat-new",
               "--new",
               "--json"
             ]
@@ -1504,7 +1700,13 @@
                   "hold_epoch": 0,
                   "reservation": null,
                   "bound_session": null,
-                  "readiness": null
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "requested",
+                  "conversation_ref": null,
+                  "session_state": null
                 }
               },
               "next_step": null,
@@ -1517,7 +1719,11 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            }
+            },
+            "ignore": [
+              "/data/seat/conversation_ref",
+              "/data/seat/session_state"
+            ]
           }
         },
         {
@@ -1584,7 +1790,7 @@
               "agent-bus",
               "start",
               "--seat",
-              "example-seat",
+              "example-seat-new-codex",
               "--new",
               "--json"
             ]
@@ -1712,7 +1918,13 @@
                   "hold_epoch": 0,
                   "reservation": null,
                   "bound_session": null,
-                  "readiness": null
+                  "readiness": null,
+                  "autostart": false,
+                  "role_approval": null,
+                  "operator_profile": null,
+                  "phase": "requested",
+                  "conversation_ref": null,
+                  "session_state": null
                 }
               },
               "next_step": null,
@@ -1725,7 +1937,11 @@
             },
             "vars": {
               "/data/seat/workspace": "workspace.dir"
-            }
+            },
+            "ignore": [
+              "/data/seat/conversation_ref",
+              "/data/seat/session_state"
+            ]
           }
         },
         {

@@ -105,14 +105,15 @@ func TestStartSeatModeDecision(t *testing.T) {
 	})
 	// Mission B refuses every session that cannot resume in the same words
 	// (A-6): a deliberate removal, a taken place and a session past its
-	// window. A removed session must never be re-enrolled, so each is left
-	// alone with the questions command. "expired" switches to the fresh start
-	// when the seat view serves the retirement cause (resumeStartsFresh).
+	// window. The seat view's session_retirement tells them apart (lead ruling,
+	// 2026-12-21). A removed session must never be re-enrolled: a deliberate
+	// retirement, or a retired session with no cause served, leaves the seat
+	// alone with the questions command.
 	retired, left := joinRefusals(t)
-	for _, name := range []string{"removed", "expired"} {
+	for name, retirement := range map[string]any{"removed": map[string]any{"cause": "deliberate", "at": "2026-01-01T00:00:00.000Z"}, "removed-uncaused": nil} {
 		t.Run(name, func(t *testing.T) {
 			bus := newSeatBus(t, "terminal")
-			bus.view["session_state"] = "retired"
+			bus.view["session_state"], bus.view["session_retirement"] = "retired", retirement
 			bus.refuseStart = retired
 			dispatched := detachedChild(t)
 			exit, stdout := bus.run("start", "--seat", "desk", "--json")
@@ -122,13 +123,11 @@ func TestStartSeatModeDecision(t *testing.T) {
 			}
 		})
 	}
-	// The fresh-start effect itself, kept ready behind its one decision point.
-	t.Run("fresh-effect", func(t *testing.T) {
-		previous := resumeStartsFresh
-		resumeStartsFresh = func(Reply) bool { return true }
-		t.Cleanup(func() { resumeStartsFresh = previous })
+	// A rule retirement that B refuses is past its window: the same seat starts
+	// a fresh conversation, with no question, and says the old identity is gone.
+	t.Run("expired", func(t *testing.T) {
 		bus := newSeatBus(t, "terminal")
-		bus.view["session_state"] = "retired"
+		bus.view["session_state"], bus.view["session_retirement"] = "retired", map[string]any{"cause": "rule", "at": "2026-01-01T00:00:00.000Z"}
 		bus.refuseStart = retired
 		dispatched := detachedChild(t)
 		bus.run("start", "--seat", "desk", "--json")
@@ -174,6 +173,18 @@ func TestStartSeatModeDecision(t *testing.T) {
 		bus.run("start", "--seat", "desk", "--resume", "--json")
 		if len(bus.starts) == 0 || bus.starts[0]["mode"] != "resume" {
 			t.Fatalf("explicit resume: starts = %v", bus.starts)
+		}
+	})
+	// Risk guarded (lead ruling, 2026-12-22, m-yqiipxlhdx20lrcjo37b47t4uf): no
+	// backend is exempt. A hosted seat whose history is unknown must not default
+	// an implicit start to new either.
+	t.Run("history-unknown-hosted", func(t *testing.T) {
+		bus := newSeatBus(t, "hosted")
+		delete(bus.view, "session_state")
+		exit, stdout := bus.run("start", "--seat", "desk", "--json")
+		if exit != 2 || len(bus.starts) != 0 || !strings.Contains(stdout, `"code":"choice_required"`) ||
+			!strings.Contains(stdout, `"command":"agent-bus start --seat desk --resume"`) {
+			t.Fatalf("exit %d, starts %v, output %s", exit, bus.starts, stdout)
 		}
 	})
 	// Risk guarded (round 6): the history question is for a vacant, unheld seat
@@ -365,16 +376,26 @@ func TestStartKeepsLiveSessionOnAbsentProbe(t *testing.T) {
 		refused(t, bus, dispatched, "ready")
 	})
 	// The controls: the round-3 release still happens, and the start goes on.
-	for name, mode := range map[string]string{"away": "resume", "unbound": "new"} {
+	// "gone" is what the server serves for a ready seat whose lease has lapsed
+	// (lead ruling, 2026-12-22, m-w0j6s0gvzpqstegtox7la5g0l0): the start releases
+	// it without the operator running seat status. The stop is unwitnessed, so
+	// it names the binding it was decided on, a session or none, and the server
+	// refuses it if that has changed (m-sctk3mp9fdeabejfta9ahz7120).
+	for name, mode := range map[string]string{"away": "resume", "gone": "resume", "unbound": "new"} {
 		t.Run(name, func(t *testing.T) {
 			bus, _ := absentSeat(t, "ready")
-			if name == "away" {
-				bus.view["session_state"], bus.view["bound_session"] = "away", bound
+			var decided any
+			if name != "unbound" {
+				bus.view["session_state"], bus.view["bound_session"] = name, bound
+				decided = bound
 			}
 			started := len(bus.starts)
 			exit, stdout := bus.run("start", "--seat", "desk", "--json")
 			if len(bus.stops) != 1 || bus.stops[0]["process"] != "absent" || len(bus.starts) == started || bus.starts[started]["mode"] != mode {
 				t.Fatalf("exit %d, stops %v, starts %v (were %d), output %s", exit, bus.stops, bus.starts, started, stdout)
+			}
+			if expected, named := bus.stops[0]["bound_session"]; !named || expected != decided {
+				t.Fatalf("the stop names binding %v (named %t), decided on %v", expected, named, decided)
 			}
 		})
 	}

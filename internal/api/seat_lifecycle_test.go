@@ -482,7 +482,9 @@ func testSeatLifecycleReopensAndFences(t *testing.T, releasePath, dispatch strin
 				fixture.storeSeed["operator"] = map[string]any{"id": nil, "bearer": wiringOperator}
 				fixture.seedPending()
 				var out bytes.Buffer
-				exit := cli.Main([]string{"start", "--seat", "first", "--new", "--json"}, nil, &out, io.Discard)
+				// The seat's conversation has joined, so --new would be refused before
+				// the readiness read. A resume reaches it.
+				exit := cli.Main([]string{"start", "--seat", "first", "--resume", "--json"}, nil, &out, io.Discard)
 				var got struct{ Code, Operation string }
 				if json.Unmarshal(out.Bytes(), &got) != nil || exit != 3 || got.Code != "could_not_check" || got.Operation != "seat.start" {
 					t.Fatalf("start with unreadable readiness exited %d: %s", exit, &out)

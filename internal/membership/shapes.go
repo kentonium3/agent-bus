@@ -127,11 +127,10 @@ func membershipFamilies() []storage.Family {
 			contract.RequiredMember("state", strEnum("vacant", "starting", "ready", "paused", "uncertain", "retired")), contract.RequiredMember("hold", boolShape),
 			contract.RequiredMember("hold_epoch", &contract.Shape{Kind: contract.Integer, HasMin: true}), contract.RequiredMember("reservation", nullable(reservation)),
 			contract.RequiredMember("bound_session", nullable(sessionIDShape)), contract.RequiredMember("conversation_ref", nullable(conv)),
-			// Store format 6 (D110). The stored seat schema's root keeps these three
-			// optional; strict format-6 reopen requires them (migrate/frozen.go).
-			contract.Member{Name: "autostart", Shape: boolShape},
-			contract.Member{Name: "role_approval", Shape: nullable(object(contract.RequiredMember("by", bearer), contract.RequiredMember("at", ts)))},
-			contract.Member{Name: "operator_profile", Shape: nullable(object(contract.RequiredMember("config_home", nativePath), contract.RequiredMember("state_home", nativePath)))}))},
+			// Store format 6 (D110): every seat carries these three.
+			contract.RequiredMember("autostart", boolShape),
+			contract.RequiredMember("role_approval", nullable(object(contract.RequiredMember("by", bearer), contract.RequiredMember("at", ts)))),
+			contract.RequiredMember("operator_profile", nullable(object(contract.RequiredMember("config_home", nativePath), contract.RequiredMember("state_home", nativePath))))))},
 		{Name: "membership/sessions", Kind: storage.Record, Shape: storage.RecordShape(nil,
 			contract.RequiredMember("agent", agent), contract.RequiredMember("conversation_ref", conv), contract.RequiredMember("project", slugShape), contract.RequiredMember("role", slugShape),
 			contract.RequiredMember("state", strEnum("idle", "working", "away", "gone", "left", "retired")), contract.RequiredMember("presence", presenceShape),
