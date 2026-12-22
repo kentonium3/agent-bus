@@ -46,13 +46,13 @@
     },
     {
       "criterion_id": "FR-005",
-      "description": "Verify FR-005 is satisfied",
+      "description": "An accepted answer exits 0 with no output",
       "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "evidence": "internal/wake TestWrongNonce (final answer) and TestLaunchReadinessKeepsChallengePrivate. Run on Linux at lane-c c5b7c12a, 2026-12-21; macOS and Windows run in PR CI.",
+      "pass_fail": "pass",
+      "verified_by": "claude",
+      "verified_at": "2026-12-22T00:21:48.888751+00:00",
+      "notes": ""
     },
     {
       "criterion_id": "FR-006",
