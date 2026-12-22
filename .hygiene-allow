@@ -1,6 +1,3 @@
 # Path-scoped hygiene exemptions: one path glob and one detector per line.
 # Secret-value detectors and the private pattern list still run on these files.
 kitty-specs/slice-4d-hosted-transport-01M8YJG8/spec.md credential_path
-# TEMPORARY (agent-bus#310): a fixture-id false positive in mission commits 88f3d97 and 7021dca (`credential = "cm-..."`).
-# The identifier is renamed in 6ef2f668. Remove this line in the post-merge pass, after the squash merge of agent-bus#310.
-internal/manager/lifecycle_test.go api_token
