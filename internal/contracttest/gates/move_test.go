@@ -38,6 +38,7 @@ var sliceFourVectors = map[string]string{
 		seat-configure seat-decisions seat-workspace-approval seat-overlap seat-late-dispatch seat-report-guards seat-stale-launch-ack`,
 	"store-seat.json": "st-h",
 	"store.json":      "st-c2 st-i",
+	"wake-wait.json":  "wake-status-ack-saving", // D113: the saving state needs the relay request barrier, which only this slice's vector schema allows.
 }
 
 var parkedSliceFourVectors []string

@@ -18,18 +18,21 @@ import (
 )
 
 func TestDelayedJoinKeepsOtherCandidate(t *testing.T) {
-	f := wpFake(t, func(*http.Request) (int, []byte) {
+	other := "j-" + strings.Repeat("3", 26)
+	var f tlsFixture
+	f = wpFake(t, func(*http.Request) (int, []byte) {
+		// The other candidate is stored while the join waits for its reply. Its
+		// reply says nothing about an entry stored after the request (D117).
+		if err := f.local.updateBearers(func(st *bearerStore) error {
+			st.Pending = append(st.Pending, pendingEntry{Attempt: "otherjoin", Kind: "session", Intent: &other,
+				ConversationRef: optionalString(wpConversation), Scope: &JoinScope{Project: "project", Role: "other"}, Bearer: "example-pending"})
+			return nil
+		}); err != nil {
+			t.Error(err)
+		}
 		return 200, wpOK("session.join", wpJoinResult("awaiting_acknowledgement", nil, nil, nil))
 	})
 	wpSetBase(t, f.local, false)
-	other := "j-" + strings.Repeat("3", 26)
-	if err := f.local.updateBearers(func(st *bearerStore) error {
-		st.Pending = append(st.Pending, pendingEntry{Attempt: "otherjoin", Kind: "session", Intent: &other,
-			ConversationRef: optionalString(wpConversation), Scope: &JoinScope{Project: "project", Role: "other"}, Bearer: "example-pending"})
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
 	reply, err := NewClient(f.local, nil).Join(t.Context(), wpConversation, nil)
 	st, loadErr := f.local.loadBearers()
 	if err != nil || reply.Code != contract.CodeOK || loadErr != nil || st.pending("otherjoin") == nil {

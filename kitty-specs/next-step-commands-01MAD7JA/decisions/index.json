@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-21T21:19:35.120315Z",
+      "decision_id": "01MAD7JQPG4NPAANK007G6NBQD",
+      "final_answer": "Fill known ids, --body-file -, and a named placeholder for the rest",
+      "input_key": "caller_supplied_values",
+      "mission_id": "01MAD7JA1F02FPYBFAFZ82YR46",
+      "mission_slug": "next-step-commands-01MAD7JA",
+      "opened_by": "cli",
+      "options": [
+        "Fill known ids, --body-file -, and a named placeholder for the rest",
+        "Return no command when a value is missing",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "How should a returned command show a required value that only the agent can supply, such as an outcome or a subject?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T21:20:07.477173Z",
+      "resolved_by": null,
+      "slot_key": "specify.commands.caller-supplied-values",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAD7JA1F02FPYBFAFZ82YR46",
+  "version": 1
+}

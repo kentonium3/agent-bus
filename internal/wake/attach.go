@@ -1,6 +1,7 @@
 package wake
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +14,9 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
+// The contract fixes the provider handshake bound; it is not a setting.
+const handshakeBoundSeconds = 60
+
 var (
 	conversationRef = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 	nonceForm       = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
@@ -24,14 +28,16 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return MainWithTiming(args, stdin, stdout, stderr, AttachTiming{})
 }
 
-// AttachTiming lets acceptance tests control intent deadlines and observe
-// continuity poll dispatches. Zero values use normal CLI timing.
 // holdConversation is a seam for tests that must observe an attach waiting
 // for the conversation lock.
 var holdConversation = (*cli.Local).HoldConversation
 
+// AttachTiming lets acceptance tests control intent deadlines and observe
+// continuity poll dispatches. Zero values use normal CLI timing.
 type AttachTiming struct {
-	Now                 func() time.Time
+	Now func() time.Time
+	// Unit is the length of one attach second. Zero means one second.
+	Unit                time.Duration
 	ContinuityPollFloor time.Duration
 	OnContinuityPoll    func(final bool)
 	OnRefresh           func(time.Time)
@@ -39,10 +45,11 @@ type AttachTiming struct {
 }
 
 func MainWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, timing AttachTiming) int {
-	return attachWithTiming(args, stdin, stdout, stderr, time.Second, timing)
+	return attachWithTiming(args, stdin, stdout, stderr, cmp.Or(timing.Unit, time.Second), timing)
 }
 
 func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, second time.Duration, timing AttachTiming) int {
+	answerDeadline := time.Now().Add(2 * second)
 	log := diagnostic{out: stderr}
 	conversation, launch, candidate, ok := attachArgs(args)
 	if !ok {
@@ -55,11 +62,7 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		return 2
 	}
 	if candidate != "" {
-		if err := local.WriteNonce(conversation, candidate); err != nil {
-			log.write(string(codeOf(cli.Reply{}, err)))
-			return 2
-		}
-		return 0
+		return reportAnswer(local, conversation, candidate, answerDeadline, second, &log)
 	}
 	// One listener per conversation (D92): hold the lock before any MCP or bus
 	// traffic, and keep it until attach returns.
@@ -73,19 +76,22 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		return 2
 	}
 	defer func() { _ = release() }()
+	handshakeTimer := time.NewTimer(handshakeBoundSeconds * second)
+	defer handshakeTimer.Stop()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	result := make(chan int, 1)
 	var exitOnce sync.Once
+	finish := func(code int) {
+		cancel()
+		result <- code
+	}
 	exit := func(code int) {
-		exitOnce.Do(func() {
-			cancel()
-			result <- code
-		})
+		exitOnce.Do(func() { finish(code) })
 	}
 
 	client := cli.NewClient(local, nil)
-	peer := mcpPeer{out: make(chan outputLine), ready: make(chan struct{}),
+	peer := mcpPeer{out: make(chan outputLine), ready: make(chan struct{}), calls: new(toolCalls),
 		tools: &channelTools{client: client, conversation: conversation}}
 	var workers sync.WaitGroup
 	writerDone := make(chan struct{})
@@ -104,17 +110,33 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 		continuityPollFloor: timing.ContinuityPollFloor, onContinuityPoll: timing.OnContinuityPoll, onRefresh: timing.OnRefresh,
 		hinted: make(map[string]bool), dispatch: timing.Dispatch,
 	}
+	// The wait file is reset beside the handshake, never ahead of it: the
+	// handshake bound counts from the lock (D106, D113).
+	reset := make(chan struct{})
+	go func() {
+		defer close(reset)
+		s.settleAckWait(ctx)
+	}()
 	workers.Go(func() {
 		select {
 		case <-peer.ready:
-			if end := s.run(ctx); end.code != "" {
-				exitOnce.Do(func() {
-					reportTerminal(ctx, peer, &log, end, second)
-					cancel()
-					result <- 2
-				})
+		case <-handshakeTimer.C:
+			if peer.handshakeExpired(&exitOnce, &log, finish) {
+				return
 			}
 		case <-ctx.Done():
+			return
+		}
+		select {
+		case <-reset:
+		case <-ctx.Done():
+			return
+		}
+		if end := s.run(ctx); end.code != "" {
+			exitOnce.Do(func() {
+				reportTerminal(ctx, peer, &log, end, s.terminalStep, second)
+				finish(2)
+			})
 		}
 	})
 
@@ -132,12 +154,38 @@ func attachWithTiming(args []string, stdin io.Reader, stdout, stderr io.Writer, 
 	workers.Wait()
 	// A writer blocked in a stdout write the provider never reads cannot be
 	// interrupted; after a short grace attach exits anyway, so the
-	// conversation lock (D92) is released (WP08 review r1).
-	select {
-	case <-writerDone:
-	case <-time.After(second):
+	// conversation lock (D92) is released (WP08 review r1). The same grace
+	// covers the wait file reset, which writes nothing once attach is ending,
+	// and the tool calls: a cancelled call still updates its attempt record. A
+	// call that is stuck for longer, say on a file lock, can outlive attach.
+	callsDone := make(chan struct{})
+	go func() {
+		defer close(callsDone)
+		peer.calls.wait()
+	}()
+	grace, stop := context.WithTimeout(context.Background(), second)
+	defer stop()
+	for _, done := range []<-chan struct{}{writerDone, reset, callsDone} {
+		select {
+		case <-done:
+		case <-grace.Done():
+		}
 	}
 	return code
+}
+
+// handshakeExpired handles the timer arm when ready may also have fired.
+func (p mcpPeer) handshakeExpired(exitOnce *sync.Once, log *diagnostic, finish func(int)) bool {
+	select {
+	case <-p.ready:
+		return false
+	default:
+	}
+	exitOnce.Do(func() {
+		log.write(terminalText(contract.CodeHandshakeTimeout))
+		finish(2)
+	})
+	return true
 }
 
 func attachArgs(args []string) (conversation, launch, nonce string, valid bool) {
@@ -183,19 +231,21 @@ func stopped(reply cli.Reply, err error) terminal {
 // reportTerminal sends the D100 terminal report: one final channel
 // notification with the catalogue code, message and next step, then the same
 // text on stderr. The next step is the bus's command when the refusal carried
-// one, else the catalogue text. The supervisor runs only after the MCP
-// handshake, so the channel is ready here. A failed notification leaves the
-// stderr line.
-func reportTerminal(ctx context.Context, peer mcpPeer, log *diagnostic, end terminal, second time.Duration) {
-	code, message, next := end.code, contract.Message(end.code), contract.NextStepText(end.code)
-	if end.command != "" {
-		next = end.command
-	}
-	text := string(code) + ": " + message + " Next: " + next
+// one, else the replay command of an expired acknowledgement wait (D113), else
+// the catalogue text. The supervisor runs only after the MCP handshake, so the
+// channel is ready here. A failed notification leaves the stderr line.
+func reportTerminal(ctx context.Context, peer mcpPeer, log *diagnostic, end terminal, step string, second time.Duration) {
+	code := end.code
+	step = cmp.Or(end.command, step, contract.NextStepText(code))
+	text := string(code) + ": " + contract.Message(code) + " Next: " + step
 	ctx, cancel := context.WithTimeout(ctx, terminalNoticeSeconds*second)
 	defer cancel()
-	peer.notify(ctx, "agent-bus: "+text, map[string]string{"code": string(code), "message": message, "next_step": next})
+	peer.notify(ctx, "agent-bus: "+text, map[string]string{"code": string(code), "message": contract.Message(code), "next_step": step})
 	log.write(text)
+}
+
+func terminalText(code contract.Code) string {
+	return string(code) + ": " + contract.Message(code) + " Next: " + contract.NextStepText(code)
 }
 
 type diagnostic struct {

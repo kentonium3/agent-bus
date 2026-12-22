@@ -478,6 +478,7 @@ func TestWaitingAlertsPublishInOneFixedOrder(t *testing.T) {
 	store, service := managerStore(t, publisher, &fakeLeads{LiveLeadAtFunc: func(*storage.Tx, string, time.Time) (string, bool, error) {
 		return "", false, nil
 	}})
+	service.deps.Members = &fakeMembers{} // a ladder alert reads its recipient's session for the command (D108)
 	// Ids run opposite to the times, so key order is the reverse of the wanted
 	// order; in each family the last two share an instant.
 	const n = 4

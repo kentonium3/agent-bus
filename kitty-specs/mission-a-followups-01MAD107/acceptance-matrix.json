@@ -1,0 +1,103 @@
+{
+  "mission_slug": "mission-a-followups-01MAD107",
+  "mission_number": "",
+  "mission_type": "software-dev",
+  "overall_verdict": "pass",
+  "criteria": [
+    {
+      "criterion_id": "FR-001",
+      "description": "A replayed saved wait resumes the session with no exit and no manual step",
+      "proof_type": "automated_test",
+      "evidence": "internal/wake/policy_wait_test.go TestAttachPolicyWait/startup_replay, TestContinuitySavedWait/loop_replay; commit 60e49df0",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-fable-5-2:reviewer-renata",
+      "verified_at": "2026-12-21T20:19:51.387695+00:00",
+      "notes": "Reviewed by Claude Fable 5.2, 2026-12-21; implementer Codex gpt-6.2-astra."
+    },
+    {
+      "criterion_id": "FR-002",
+      "description": "The saved digest reaches no notification, diagnostic or request",
+      "proof_type": "automated_test",
+      "evidence": "TestAttachPolicyWait/startup_replay digest checks; TestContinuitySavedWait/startup_then_live_wait",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-fable-5-2:reviewer-renata",
+      "verified_at": "2026-12-21T20:19:52.601383+00:00",
+      "notes": "Reviewed by Claude Fable 5.2, 2026-12-21; implementer Codex gpt-6.2-astra."
+    },
+    {
+      "criterion_id": "FR-003",
+      "description": "Resuming records no acknowledgement and the stale reminder appears",
+      "proof_type": "automated_test",
+      "evidence": "TestAttachPolicyWait/startup_replay (no governance.acknowledge, reminder on the delivery); internal/membership TestContinuityResumesOnStaleAcknowledgement",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-fable-5-2:reviewer-renata",
+      "verified_at": "2026-12-21T20:19:53.856444+00:00",
+      "notes": "Reviewed by Claude Fable 5.2, 2026-12-21; implementer Codex gpt-6.2-astra."
+    },
+    {
+      "criterion_id": "FR-004",
+      "description": "The live waiting notice is unchanged",
+      "proof_type": "automated_test",
+      "evidence": "TestAttachPolicyWait/expiry; TestContinuitySavedWait/startup_then_live_wait",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-fable-5-2:reviewer-renata",
+      "verified_at": "2026-12-21T20:19:55.096246+00:00",
+      "notes": "Reviewed by Claude Fable 5.2, 2026-12-21; implementer Codex gpt-6.2-astra."
+    },
+    {
+      "criterion_id": "FR-005",
+      "description": "Verify FR-005 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": null,
+      "pass_fail": "deferred",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-21T20:20:00.246406+00:00",
+      "notes": "See the Amendments section of spec.md.",
+      "deferral_reason": "Withdrawn from this mission by the lead's ruling m-z034cd3iyiuf79fvqgpumhjeag, 2026-12-21; moved to the D6 foundations mission",
+      "deferral_follow_up": "https://github.com/kentonium3/agent-bus/issues/248"
+    },
+    {
+      "criterion_id": "FR-006",
+      "description": "Verify FR-006 is satisfied",
+      "proof_type": "automated_test",
+      "evidence": null,
+      "pass_fail": "deferred",
+      "verified_by": "claude:claude-opus-5-5:orchestrator",
+      "verified_at": "2026-12-21T20:20:01.496018+00:00",
+      "notes": "See the Amendments section of spec.md.",
+      "deferral_reason": "Withdrawn from this mission by the lead's ruling m-z034cd3iyiuf79fvqgpumhjeag, 2026-12-21; moved to the D6 foundations mission",
+      "deferral_follow_up": "https://github.com/kentonium3/agent-bus/issues/248"
+    },
+    {
+      "criterion_id": "FR-007",
+      "description": "One decision row records the resume rule and the vector numbers",
+      "proof_type": "automated_test",
+      "evidence": "freeze.md D105; TestFreezeRows; commit 7ae59a9b",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-fable-5-2:reviewer-renata",
+      "verified_at": "2026-12-21T20:19:56.425614+00:00",
+      "notes": "Reviewed by Claude Fable 5.2, 2026-12-21; implementer Codex gpt-6.2-astra."
+    },
+    {
+      "criterion_id": "FR-008",
+      "description": "The wake vector tolerates 4 seconds of added delay",
+      "proof_type": "automated_test",
+      "evidence": "wake-notify-no-cache passes with step 6 at 4 s and at 8 s; scheduled margin 6 to 8 s",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-fable-5-2:reviewer-renata",
+      "verified_at": "2026-12-21T20:19:57.753902+00:00",
+      "notes": "Reviewed by Claude Fable 5.2, 2026-12-21; implementer Codex gpt-6.2-astra."
+    },
+    {
+      "criterion_id": "FR-009",
+      "description": "The vector still proves suppression and then the hint for the same delivery",
+      "proof_type": "automated_test",
+      "evidence": "wake-notify.json steps 7 and 9; a binary without fail-closed preferences fails step 7",
+      "pass_fail": "pass",
+      "verified_by": "claude:claude-fable-5-2:reviewer-renata",
+      "verified_at": "2026-12-21T20:19:58.969233+00:00",
+      "notes": "Reviewed by Claude Fable 5.2, 2026-12-21; implementer Codex gpt-6.2-astra."
+    }
+  ],
+  "negative_invariants": []
+}

@@ -1,12 +1,12 @@
 # Slice 4 contract tests
 
 Run `go run ./cmd/contract-test validate docs/design/slice-4-contracts` from
-the repository root. There are 84 active cases on Linux and macOS. The 66
+the repository root. There are 85 active cases on Linux and macOS. The 66
 Slice 4c cases include 60 inherited cases. D74 adds five hosted transport cases.
 D75 activates the five `ho-*` cases, `st-i` and `sr-claim-paused`.
 WP03 added `hc-hosted-re-pair-required` (80). WP05 adds
 `hc-hosted-create-open-control` (81), superseding the enabled-policy tails
-under their existing IDs. D84 adds `ho-program-excluded` (82). Commitments WP02 adds `commitment-create-seat` (83). Commitments WP07 adds `roster-commitments` (84). `ho-guards` owns literal coverage of
+under their existing IDs. D84 adds `ho-program-excluded` (82). Commitments WP02 adds `commitment-create-seat` (83). Commitments WP07 adds `roster-commitments` (84). D113 adds `wake-status-ack-saving` (85). `ho-guards` owns literal coverage of
 `lease_not_held`. See the
 [freeze decisions D69–D75](../slice-1-contracts/freeze.md#phase-5-contract-changes-slice-2).
 
@@ -33,8 +33,8 @@ the one with a roster-eligible owner (commitments WP07).
 
 | Vector | What the test asserts | Codes asserted | Cites |
 |---|---|---|---|
-| `commitment-create-seat` | The lead and the seated member itself create commitments owned by a configured seat, and the owner's live session is the seat's bound session in create and read, with the stored record metadata; a seat configured for another project, named by the lead or by the operator, is the same `/owner_seat` `unknown` refusal as an absent seat | `ok`, `request_invalid` | FR-002, FR-012, D104 |
-| `roster-commitments` | The lead's roster shows the seated worker2 with `commitments` holding the active commitment its seat owns, the unseated worker with no `commitments` member, and no member on any candidate after the owner keeps it | `ok` | FR-013, D104 |
+| `commitment-create-seat` | The lead and the seated member itself create commitments owned by a configured seat, and the owner's live session is the seat's bound session in create and read, with the stored record metadata; a seat configured for another project, named by the lead or by the operator, is the same `/owner_seat` `unknown` refusal as an absent seat. Keep's seat-owner branch (agent-bus#244, declared-waits WP06): a member with no seat that holds the same role is `forbidden` with `capability: owner`, and the session in the owner seat keeps the commitment | `ok`, `request_invalid`, `forbidden` | FR-002, FR-012, D104 |
+| `roster-commitments` | The lead's roster shows the seated worker2 with `commitments` holding the active commitment its seat owns, the unseated worker with no `commitments` member, and no member on any candidate after the owner keeps it. A wait the lead declares on that commitment shows as `waits` on worker2 alone and disappears with the keep (declared-waits WP06) | `ok` | FR-013, D104, D108 |
 
 ## A seat-launched worker: readiness, hold epochs and case G
 
@@ -93,6 +93,19 @@ File `vectors/cli-start.json`, surface `cli`, setup `team_cli`.
 | `start-consent-pending` | A provider waiting at its channel consent prompt makes start return a typed operator choice, not a silent wait | `ok`, `choice_required` | SM-seat, channel, D6-L-13 |
 | `start-hint-held` | An operator hold suppresses the wake hint; the delivery stays pending and is hinted after release | `ok` | TD-wake, SM-seat, E5, s3 |
 | `start-attempt-competing` | A competing start whose reply was lost never dispatches the other start's launch | `ok`, `outcome_unknown`, `busy` | CS-RV6, SM-seat, rule-c, s4 |
+
+## Attach waits on an unfinished acknowledgement
+
+File `vectors/wake-wait.json`, surface `cli`, setup `team_cli`. The wait and
+the `wake status` answer are defined in [slice 1](../slice-1-contracts/surfaces.md#the-wake-channel-agent-bus-attach)
+and [slice 4a](../slice-4a-contracts/surfaces.md#wake-status) under D113. The
+vector is here because it holds the replay at the relay's request barrier, and
+only this package's vector schema allows `relay_wait_request` and
+`relay_release_request`.
+
+| Vector | What the test asserts | Codes asserted | Cites |
+|---|---|---|---|
+| `wake-status-ack-saving` | After a lost acknowledgement reply, `attach` waits and reports needs action. While the replay holds the record's lock at the relay barrier, the status read reports `saving` with the command for the same read, and the relay counts no bus request across the read. Once released, the replay ends `ok`. The vector does not show `attach` picking the session up. | `acknowledgement_unsettled`, `outcome_unknown`, `ok` | D113 |
 
 ## Persisted seat vectors
 

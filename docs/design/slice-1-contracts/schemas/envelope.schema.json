@@ -91,6 +91,10 @@
         "operator_stopped",
         "channel_not_ready",
         "conversation_held",
+        "handshake_timeout",
+        "channel_answer_stale",
+        "channel_answer_not_consumed",
+        "acknowledgement_unsettled",
         "workspace_unknown",
         "workspace_missing",
         "internal_error"
@@ -152,6 +156,11 @@
           },
           "message": {
             "type": "string",
+            "maxLength": 300
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1,
             "maxLength": 300
           }
         },
@@ -237,22 +246,6 @@
               "properties": {
                 "message": {
                   "const": "No candidate is eligible; refresh the roster, recruit, or defer the work."
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "code": {
-                  "const": "acknowledgement_stale"
-                }
-              }
-            },
-            "then": {
-              "properties": {
-                "message": {
-                  "const": "Some of your instructions changed. Run agent-bus session status to see which to inspect and acknowledge."
                 }
               }
             }
@@ -2247,6 +2240,36 @@
             "properties": {
               "text": {
                 "const": "Restore the directory at data.path, or re-run with --workspace naming the seat's workspace."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "code": {
+            "const": "acknowledgement_unsettled"
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": "refused"
+          },
+          "message": {
+            "const": "The acknowledgement for this conversation is not finished on this machine."
+          },
+          "next_step": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "const": "Run the command if one is given. Otherwise wait. attach continues by itself."
               }
             }
           }

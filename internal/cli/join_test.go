@@ -329,7 +329,7 @@ func TestJoinN6TLS(t *testing.T) {
 			defer mu.Unlock()
 			line := ""
 			if tc.name == "live" {
-				line = "agent-bus: this conversation still has a live session " + old + "; run agent-bus session leave with the same --conversation before joining another scope.\n"
+				line = "agent-bus: this conversation still has a live session " + old + "; run agent-bus session leave --conversation " + wpConversation + " before joining another scope.\n"
 			}
 			if stderr != line || !tc.departed && (exit != 2 || !bytes.Equal(bytes.TrimSpace(raw), forbidden) || len(sequence) != 2) ||
 				tc.departed && (exit != 0 || len(sequence) != 3) {
@@ -559,7 +559,7 @@ func TestJoinWorkspaceReference(t *testing.T) {
 
 func joinWorkspaceReference(t *testing.T) string {
 	t.Helper()
-	request, err := joinRequest(wpConversation, nil, "", "", "", true)
+	request, err := joinRequest(wpConversation, nil, "", "", "", true, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -844,7 +844,7 @@ func TestReadOfferAndRunDisplayedAnswer(t *testing.T) {
 	for _, choice := range []string{"accept_offer", "decline_offer", "different_intent", "same_intent_conflict"} {
 		t.Run(choice, func(t *testing.T) {
 			const operation = "session.join"
-			command := "agent-bus session join --conversation " + wpConversation + " --from-intent " + wpIntent + " --choice "
+			command := "agent-bus session join --conversation " + wpConversation + " --project project --role worker --from-intent " + wpIntent + " --choice "
 			scope := &JoinScope{Project: "project", Role: "worker"}
 			offer := wpJoinResult("offered", scope, nil, nil)
 			offer["choices"] = []map[string]any{
@@ -871,7 +871,8 @@ func TestReadOfferAndRunDisplayedAnswer(t *testing.T) {
 				if choice == "same_intent_conflict" {
 					wantChoice = "accept_offer"
 				}
-				if requestHash != hash || fieldString(body, "choice") != wantChoice || fieldString(body, "from_intent") != wpIntent {
+				if requestHash != hash || fieldString(body, "choice") != wantChoice || fieldString(body, "from_intent") != wpIntent ||
+					fieldString(body, "project") != scope.Project || fieldString(body, "role") != scope.Role {
 					return 409, wpRefused(operation, contract.CodeStateConflict)
 				}
 				switch choice {
@@ -916,8 +917,13 @@ func TestReadOfferAndRunDisplayedAnswer(t *testing.T) {
 
 func TestJoinConflictKeepsOrDropsPendingBearer(t *testing.T) {
 	for _, form := range []string{"join", "acknowledge"} {
-		for _, state := range []string{"cancelled", "awaiting_acknowledgement", "other_cancelled_intent"} {
+		// other_cancelled_intent names the newest join, with choices, as the bus
+		// does for a request with from_intent. cancelled_credential is the bus's
+		// refusal of the credential that was sent: it has no choices, and the
+		// entry may name another join, for example a menu whose answer was lost.
+		for _, state := range []string{"cancelled", "awaiting_acknowledgement", "other_cancelled_intent", "cancelled_credential"} {
 			t.Run(form+"/"+state, func(t *testing.T) {
+				wantGuidance := state == "cancelled" || state == "cancelled_credential" && form == "join"
 				const join = "session.join"
 				requests := 0
 				var hash string
@@ -936,13 +942,16 @@ func TestJoinConflictKeepsOrDropsPendingBearer(t *testing.T) {
 							t.Error("conflicted join did not use the pending bearer")
 						}
 						intent := core.IntentView{ID: wpIntent, State: state}
-						if state == "other_cancelled_intent" {
+						data := map[string]any{"intent": &intent}
+						if state == "other_cancelled_intent" || state == "cancelled_credential" {
 							intent.ID, intent.State = "j-"+strings.Repeat("8", 26), "cancelled"
 						}
-						return 409, contract.RefusalEnvelope(operation, contract.Refuse(contract.CodeStateConflict).
-							WithData(map[string]any{"intent": intent}))
+						if state == "other_cancelled_intent" {
+							data["choices"] = nil // the bus sends null when the join has no choices
+						}
+						return 409, contract.RefusalEnvelope(operation, contract.Refuse(contract.CodeStateConflict).WithData(data))
 					default:
-						if reused := fieldString(body, "bearer_sha256") == hash; reused != (state != "cancelled") {
+						if reused := fieldString(body, "bearer_sha256") == hash; reused == wantGuidance {
 							t.Errorf("restarted attach reused pending bearer: %t", reused)
 						}
 						return 200, wpOK(join, wpJoinResult("available", nil, nil, nil))
@@ -959,9 +968,11 @@ func TestJoinConflictKeepsOrDropsPendingBearer(t *testing.T) {
 						"--digest", strings.Repeat("a", 64)}
 				}
 				exit, _, stderr := wpMain(t, "", args...)
-				wantGuidance := state == "cancelled"
-				if exit != 2 || strings.Contains(stderr, "cancelled") != wantGuidance ||
-					strings.Contains(stderr, "start a new join") != wantGuidance {
+				guidance := ""
+				if wantGuidance {
+					guidance = "agent-bus: the join ended (cancelled or expired). Run agent-bus session join --conversation " + wpConversation + " to start a new join.\n"
+				}
+				if exit != 2 || stderr != guidance {
 					t.Fatalf("conflict: exit %d, stderr %q", exit, stderr)
 				}
 				pending, err := f.local.ReadConversation(wpConversation)

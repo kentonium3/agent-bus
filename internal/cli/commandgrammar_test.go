@@ -10,9 +10,9 @@ import (
 	"github.com/kentonium3/agent-bus/internal/contract"
 )
 
-// parseReturnedCommand parses a command the bus returned with the CLI's own
+// parseBusCommand parses a command the bus returned with the CLI's own
 // grammar, as an agent running it would.
-func parseReturnedCommand(command string) (invocation, *contract.Refusal) {
+func parseBusCommand(command string) (invocation, *contract.Refusal) {
 	args := strings.Fields(command)
 	if len(args) == 0 || args[0] != "agent-bus" {
 		return invocation{}, contract.Refuse(contract.CodeUsageInvalid)
@@ -63,7 +63,7 @@ func TestReturnedCommandsParse(t *testing.T) {
 		{replay, "message.send", map[string]string{"attempt": ref}},
 		{discard, "message.send", map[string]string{"attempt": ref, "discard": "true"}},
 	} {
-		inv, refusal := parseReturnedCommand(tc.command)
+		inv, refusal := parseBusCommand(tc.command)
 		if refusal != nil || inv.help || inv.operation != tc.operation || len(inv.values) != len(tc.values) {
 			t.Errorf("%q: operation %q, values %v, refusal %v", tc.command, inv.operation, inv.values, refusal)
 			continue
@@ -75,7 +75,7 @@ func TestReturnedCommandsParse(t *testing.T) {
 		}
 	}
 	// Positive control: the old session_expired command, with no conversation.
-	if _, refusal := parseReturnedCommand("agent-bus session join"); refusal == nil || refusal.Code != contract.CodeUsageInvalid {
+	if _, refusal := parseBusCommand("agent-bus session join"); refusal == nil || refusal.Code != contract.CodeUsageInvalid {
 		t.Errorf("the bare session join parsed: %v", refusal)
 	}
 }

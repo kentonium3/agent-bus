@@ -40,8 +40,7 @@
             "response_too_large",
             "could_not_check",
             "prerequisite_missing",
-            "busy",
-            "acknowledgement_required"
+            "busy"
           ]
         }
       }
@@ -77,6 +76,15 @@
                 "$ref": "urn:agent-bus:contract:common:1#/$defs/discard_result"
               }
             ]
+          },
+          "warnings": {
+            "items": {
+              "properties": {
+                "code": {
+                  "const": "acknowledgement_stale"
+                }
+              }
+            }
           }
         }
       },

@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "mission_slug": "client-durability-01MADP9R",
+  "mission_id": "01MADP9RNCQAAWSBJGG1H0KFPD",
+  "mission_branch": "kitty/mission-client-durability-01MADP9R",
+  "target_branch": "fix/client-durability",
+  "lanes": [
+    {
+      "lane_id": "lane-a",
+      "wp_ids": [
+        "WP01"
+      ],
+      "write_scope": [
+        "docs/design/slice-1-contracts/freeze.md",
+        "docs/design/slice-1-contracts/schemas/common.schema.json",
+        "docs/design/slice-1-contracts/surfaces.md",
+        "docs/design/state-machines.md",
+        "internal/contracttest/gates/testdata/freeze-rows.txt",
+        "internal/wake/testdata/tool-schema-bundles.json"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [],
+      "parallel_group": 0
+    },
+    {
+      "lane_id": "lane-b",
+      "wp_ids": [
+        "WP02"
+      ],
+      "write_scope": [
+        "internal/cli/bearers.go",
+        "internal/cli/durable_unix_test.go",
+        "internal/cli/durable_windows_test.go",
+        "internal/cli/renew_test.go",
+        "internal/cli/secrets.go",
+        "internal/cli/secrets_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-a"
+      ],
+      "parallel_group": 1
+    },
+    {
+      "lane_id": "lane-c",
+      "wp_ids": [
+        "WP03"
+      ],
+      "write_scope": [
+        "internal/cli/attempts.go",
+        "internal/cli/attempts_test.go",
+        "internal/cli/join_test.go",
+        "internal/cli/seat_attempt.go",
+        "internal/cli/seat_start_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup",
+        "tracker-integration"
+      ],
+      "depends_on_lanes": [
+        "lane-b"
+      ],
+      "parallel_group": 2
+    },
+    {
+      "lane_id": "lane-d",
+      "wp_ids": [
+        "WP04"
+      ],
+      "write_scope": [
+        "internal/cli/enroll_recover.go",
+        "internal/cli/enroll_recover_test.go",
+        "internal/cli/help.go",
+        "internal/cli/help_test.go",
+        "internal/cli/recovery.go",
+        "internal/cli/recovery_test.go"
+      ],
+      "predicted_surfaces": [
+        "api",
+        "legacy-cleanup"
+      ],
+      "depends_on_lanes": [
+        "lane-c"
+      ],
+      "parallel_group": 3
+    }
+  ],
+  "computed_at": "2026-12-22T02:08:29.428507+00:00",
+  "computed_from": "dependency_graph+ownership",
+  "planning_artifact_wps": [],
+  "planning_commit_sha": "421ecfd3df1863dcccd076e2272a4c0b5ca5f697"
+}

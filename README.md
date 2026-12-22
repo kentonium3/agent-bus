@@ -73,6 +73,14 @@ work step touches a tracked ref. Without it the commitment goes quiet, then
 unresponsive, then abandoned; the bus alerts and never reassigns
 ([collaboration](docs/collaboration.md#commitments-and-the-absence-ladder)).
 
+A *wait* records that a begun request or a commitment is blocked on something
+the bus cannot see: `wait declare (--request M|--commitment ID) --on KIND --ref R
+--reason T --deadline RFC3339|+DURATION`, `event report --ref R`, `wait renew`,
+`wait clear` and `wait list [--kind operator]`. While a wait is open the request
+raises no `inactive` alert and the commitment does not go quiet; the bus never
+polls an outside system and never changes work because of a wait
+([collaboration](docs/collaboration.md#declared-waits)).
+
 ### Known limitations
 
 These are maintainer notes on the current release, in the project's own shorthand.
@@ -97,6 +105,12 @@ These are maintainer notes on the current release, in the project's own shorthan
 - A wake handover that expires while its session is away can still raise `handover_uncertain`.
 - A retirement window shorter than the away hold changes nothing: the hold runs to its end first, and retirement counts from there.
 - A resumed session may find that retention removed receipts it could otherwise have replayed while it was gone or retired.
+- An `event report` made before any wait names its ref is not stored: a wait declared afterwards stays open until the event is reported again.
+- On a request with several assignees, the first assignee to close decides a wait that awaits that request (`--on obligation`): met if it completed, otherwise failed.
+- The operator cannot declare a wait on a request that several assignees have begun (`state_conflict`); each holder declares its own.
+- No wait holds a commitment past the away limit (`commitment_away_limit_seconds`), even one the operator extends: the limit spans the whole held spell, and abandonment wins when a deadline and the limit fall due together.
+- The wait deadline caps and the renewal limit are fixed code defaults until the admin configuration of [#252](../../issues/252) exists.
+- The copy of a wait-raised `inactive` alert sent to the holder is sent once and not retained; the lead's copy keeps its retention.
 
 ## Windows attended participation
 
@@ -125,22 +139,43 @@ line or attach channel supplies the conversation reference `<C>`.
 
 Inside Claude, run the following, reading the instructions before acknowledging
 the displayed digest. Take the confirmation nonce only from the channel prompt.
+After the first call, run the commands the bus returns unchanged; they carry
+the scope you asked for or the bus remembered: both project and role after a
+selected first-call worker default, and no project added to a role-only
+request. Always pass `--project` when the operator gave you one
+(agent-bus#303): without it, enrolment can pick the only open project when
+yours is full.
 
 ```text
-agent-bus enroll advance --conversation <C>
-agent-bus enroll advance --conversation <C> --digest <digest shown>
+agent-bus enroll advance --conversation <C> --project <project> --role <role>
+agent-bus enroll advance --conversation <C> --project <project> --role <role> --digest <digest shown>
 agent-bus attach --conversation <C> --channel-nonce <nonce from the channel prompt>
 ```
 
-At `project` or `role`, rerun with the chosen `--project` or `--role`; lead
-requires explicit `--role lead`. At `approval` or `workspace`, the operator runs
+Lead requires explicit `--role lead`. A first call without `--role` defaults to
+worker, but once the wake channel has started the join, a call at the unscoped
+menu asks instead: for the project when none was named and none or several
+are open, else for the role. At `project`, run the returned choice for the
+project you were given; at `role`, the one for your role. At a role choice and
+before acknowledging, check the shown project and role against your
+assignment, and stop on a mismatch. Continue a pending join or accept an offer only when
+both its project and role are yours; if no choice matches, stop and ask the
+operator. A full role is listed with its reason and a command for the
+operator. `enroll advance`, the acknowledgement commands and the wake channel's
+first join do not join a project or role other than the last ones named with
+`--project` and `--role`, and an acknowledgement retried by `--attempt` is
+checked too; `session join` is not checked
+(see the contract's known limitations). At `approval` or `workspace`, the operator runs
 the returned command; the agent can rerun with `--wait 30` (0–30 seconds).
-At `acknowledgement`, read and acknowledge the shown instructions;
+At `acknowledgement`, read the shown instructions and run the returned
+acknowledgement command;
 `acknowledgement_required` means read the current instructions and use their
 digest. At `channel`, confirm from the channel prompt; `ready` completes enrollment.
 At `restart`, follow the returned enrollment command, subject to the limitation
-below. To re-show the menu after choosing a scope, cancel the pending intent or
-pass the new scope explicitly; an unscoped rerun returns the pending choice.
+below. To re-show the menu after choosing a scope, cancel the pending intent
+and rerun with your `--role`, and `--project` when you were given one. Asking
+for another scope while a join is pending returns the choice to continue, and
+to cancel when the intent ID is known, and does neither for you.
 
 For a restart, type `/exit`, run
 `agent-bus launch print --wake-config 'C:\<private dir>\worker.json' --workspace '<repo>' --resume`,

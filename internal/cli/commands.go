@@ -19,7 +19,7 @@ func HostedPairMain(args []string, stdin io.Reader, stdout io.Writer, pair Hoste
 		return printHelp(stdout, inv.command)
 	}
 	if refusal == nil && len(inv.values["root"]) == 0 && len(inv.values["model"]) == 0 {
-		refusal = contract.Refuse(contract.CodeUsageInvalid).WithCommand("agent-bus hosted pair --root <root> [--model <provider>=<model>] or agent-bus hosted pair --model <provider>=<model>")
+		refusal = contract.Refuse(contract.CodeUsageInvalid).WithCommand("agent-bus hosted pair --help")
 	}
 	if refusal == nil {
 		code := contract.CodeUnsupported
@@ -109,12 +109,25 @@ func define(operation, method string, bearer bearerKind, status int, keyed bool,
 			}
 		case "relates-to":
 			o.member = "relates_to.request"
+		case "commitment", "request":
+			if operation == "wait.declare" {
+				o.member = "subject." + name
+			}
+		case "ref":
+			if operation == "wait.declare" {
+				o.member = "awaited.ref"
+			}
+		case "on":
+			o.member = "awaited.kind"
 		case "body-file":
 			o.member = "body"
 		case "export-file":
 			o.member = "export"
 		case "wait":
 			o.member = "wait_seconds"
+			if operation == "wait.renew" || operation == "wait.clear" {
+				o.member = "id"
+			}
 		case "effect-key", "reference", "evidence":
 			o.member = "evidence." + o.member
 			if name == "evidence" {
@@ -263,6 +276,11 @@ var commands = slices.Concat([]command{
 	define("commitment.withdraw", post, sessionOrOperatorBearer, 200, true, "[conversation:C] commitment:ID reason:T", ""),
 	define("commitment.pause", post, operatorBearer, 200, true, "commitment:ID reason:T", ""),
 	define("commitment.resume", post, operatorBearer, 200, true, "commitment:ID", ""),
+	define("wait.declare", post, sessionOrOperatorBearer, 201, true, "[conversation:C] [project:P] [commitment:ID] [request:M] on:operator|commitment|obligation|external ref:R reason:T deadline:RFC3339|+DURATION", "commitment request"),
+	define("wait.renew", post, sessionOrOperatorBearer, 200, true, "[conversation:C] [project:P] wait:ID deadline:RFC3339|+DURATION", "conversation project"),
+	define("wait.clear", post, sessionOrOperatorBearer, 200, true, "[conversation:C] [project:P] wait:ID [reason:T] [decision-ref:D]", "conversation project"),
+	define("wait.list", get, sessionOrOperatorBearer, 200, false, "[conversation:C] [project:P] [state:open|all] [kind:operator|commitment|obligation|external]", ""),
+	define("event.report", post, sessionBearer, 200, true, "conversation:C ref:R", ""),
 	define(
 		"project.roster",
 		get,

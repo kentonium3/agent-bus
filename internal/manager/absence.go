@@ -133,7 +133,7 @@ func (s *Service) absentSteps(tx *storage.Tx, prefix []any, at time.Time, recipi
 				if err != nil || !live {
 					return err
 				}
-				return s.deliverStep(tx, step.Project, step.ID, lead, at)
+				return s.deliverStep(tx, step.Project, step.ID, lead, core.AlertEvent{Rule: step.Cause, Project: step.Subject, Episode: step.Episode}, at)
 			}})
 		}
 		return err

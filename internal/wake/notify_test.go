@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -246,7 +248,7 @@ func TestConfirmedQuietAttachPrintsWakesForOnce(t *testing.T) {
 	if len(f.requestsFor("wake.status", "")) != 0 {
 		t.Fatal("quiet, unconfirmed attach queried wake.status")
 	}
-	runCandidate(t, nonce)
+	runCandidate(t, nonce, accepted)
 	f.await("observation.report", "wake_readiness", 3)
 	p.input.Close()
 	log := p.finish(0, f)
@@ -312,13 +314,14 @@ func TestReadinessStatusSeedsOnlyItsBoundCache(t *testing.T) {
 	}
 }
 
-// Risk guarded (WP09 review, Codex 3): a seat or status read the poll worker
-// makes before a wake is refused because the session ended, and the worker
-// treats it as a held seat or an empty reminder and polls on, so attach never
-// stops and never shows the bus's command. Both reads end the binding with
-// the reply's command, like the inbox read.
+// Risk guarded (WP09 review, Codex 3): the seat read the poll worker makes
+// before a wake is refused because the session ended, and the worker treats it
+// as a held seat and polls on, so attach never stops and never shows the bus's
+// command. The read ends the binding with the reply's command, like the inbox
+// read. Since D107 the reminder comes from the inbox read's warnings, so the
+// poll makes no session.status read.
 func TestPollSideReadSessionFailureEndsPoll(t *testing.T) {
-	for _, operation := range []string{"seat.status", "session.status"} {
+	for _, operation := range []string{"seat.status"} {
 		t.Run(operation, func(t *testing.T) {
 			local, _, _ := startLocal(t)
 			inbox, err := json.Marshal(object{"items": []object{itemFixture(deliveryID, "pending", 1)}})
@@ -333,7 +336,7 @@ func TestPollSideReadSessionFailureEndsPoll(t *testing.T) {
 			client := wakeTestClient{call: func(_ context.Context, req cli.Request) (cli.Reply, error) {
 				switch req.Operation {
 				case "message.read":
-					return cli.Reply{Code: contract.CodeOK, Data: inbox, Warnings: []contract.Code{contract.WarnAcknowledgementStale}}, nil
+					return cli.Reply{Code: contract.CodeOK, Data: inbox, Warnings: []cli.Warning{{Code: contract.WarnAcknowledgementStale}}}, nil
 				case "wake.status":
 					return cli.Reply{Code: contract.CodeOK, Data: status}, nil
 				case operation:
@@ -387,5 +390,19 @@ func TestStoppedDropsOnlyTheAttemptCommand(t *testing.T) {
 		if got := stopped(reply, nil); got.code != contract.CodeNotMember || got.command != tc.want {
 			t.Errorf("%s: %+v, want command %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+// D113: the local wait answer belongs to the wake status command. The
+// supervisor's own read keeps credential_missing when no session is saved,
+// also beside a wait file that can't be read.
+func TestReadWakeStatusKeepsCredentialMissingBesideWaitFile(t *testing.T) {
+	bus := startBus(t, false)
+	dir := filepath.Join(bus.state, "attach")
+	must(t, os.MkdirAll(dir, 0700))
+	must(t, os.WriteFile(filepath.Join(dir, conversation+".wait"), []byte(`{"schema_version":1`), 0600))
+	s := supervisor{client: cli.NewClient(bus.local, nil), conversation: conversation, log: &diagnostic{out: io.Discard}}
+	if _, end := s.readWakeStatus(t.Context(), sessionID); end.code != contract.CodeCredentialMissing {
+		t.Fatalf("readWakeStatus gave %s, want credential_missing", end.code)
 	}
 }

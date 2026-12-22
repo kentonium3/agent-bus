@@ -109,7 +109,7 @@ func TestAcknowledgeGuards(t *testing.T) {
 						stored.Approval == nil || approval.State != "approved" || len(stored.Choices) != 3 {
 						t.Fatalf("slot refusal stored intent/approval: %#v, %#v", stored, approval)
 					}
-					if !reflect.DeepEqual(r.Data, map[string]any{"intent": stored.view(), "choices": stored.Choices}) {
+					if !reflect.DeepEqual(r.Data, map[string]any{"intent": stored.view(), "choices": stored.Choices, "full_roles": []fullRole{wantFullRole("lead", 1, 1)}}) {
 						t.Fatalf("slot refusal data = %#v", r.Data)
 					}
 					return checkDeadline(t, s, tx, core.RuleIntentDeadline, stored.ID, stored.Deadline, true)
@@ -180,7 +180,7 @@ func TestAcknowledgeMint(t *testing.T) {
 				view.Role != role || view.Project != exampleProject || view.State != "idle" || view.Presence != "idle" ||
 				view.Incarnation != 1 || view.Seat != nil || view.RetireDeadline != nil || view.LastNotifiedAt != nil ||
 				view.LeaseDeadline != contract.FormatTime(at.Add(time.Minute)) ||
-				!slices.Equal(result.Warnings, []contract.Code{contract.WarnWakeNotObserved}) ||
+				!slices.Equal(result.Warnings, []contract.Warning{{Code: contract.WarnWakeNotObserved}}) ||
 				!slices.Equal(result.Warnings, acknowledgementWarnings(nil, data)) {
 				t.Fatalf("mint result: %#v", result)
 			}

@@ -1,0 +1,30 @@
+{
+  "entries": [
+    {
+      "created_at": "2026-12-21T19:25:08.843260Z",
+      "decision_id": "01MAD116BB01WNA4T35YQ6HRQC",
+      "final_answer": "confirmed (lead, m-y6ms5w5y9qpddn1pys8d8nnpds, 2026-12-21): all four items as written, amend D99 and cite D95; keep the warning a const with <project> and <conversation> spelled literally; verify the read command in planning and report before building if it does not present the current digest",
+      "input_key": "intent_confirmation",
+      "mission_id": "01MAD1074828RHT2ACQEAK5DYM",
+      "mission_slug": "mission-a-followups-01MAD107",
+      "opened_by": "cli",
+      "options": [
+        "confirmed",
+        "corrections",
+        "Other"
+      ],
+      "origin_flow": "specify",
+      "other_answer": false,
+      "question": "Does the extracted requirement set for #247, #248 and #246 match the lead's intent?",
+      "rationale": null,
+      "resolved_at": "2026-12-21T19:25:59.510774Z",
+      "resolved_by": null,
+      "slot_key": "specify.intent.confirmation",
+      "status": "resolved",
+      "step_id": null,
+      "summary_json": null
+    }
+  ],
+  "mission_id": "01MAD1074828RHT2ACQEAK5DYM",
+  "version": 1
+}

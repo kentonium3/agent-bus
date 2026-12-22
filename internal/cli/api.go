@@ -52,6 +52,14 @@ type Request struct {
 	Body                                    json.RawMessage
 	Query                                   map[string]string
 }
+
+// Warning carries the message and optional command received from the server.
+type Warning struct {
+	Code    contract.Code `json:"code"`
+	Message string        `json:"message"`
+	Command string        `json:"command,omitempty"`
+}
+
 type Reply struct {
 	Raw               json.RawMessage // Original validated server envelope for JSON output.
 	Attempt           json.RawMessage // Retained attempt reference as a JSON string, when present.
@@ -59,7 +67,7 @@ type Reply struct {
 	Code              contract.Code
 	Data              json.RawMessage
 	Scope             *contract.Scope
-	Warnings          []contract.Code
+	Warnings          []Warning
 	Replayed          bool
 	RetryAfter        int
 	Command           string

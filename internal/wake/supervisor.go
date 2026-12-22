@@ -3,6 +3,7 @@ package wake
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -39,6 +40,9 @@ type supervisor struct {
 	hinted         map[string]bool
 	dispatch       ProviderDispatch
 	fallbackLogged bool
+	// terminalStep, when set, takes the place of the catalogue next step in the
+	// terminal report: the replay command of an expired acknowledgement wait (D113).
+	terminalStep string
 
 	wakesForPrinted bool
 
@@ -57,11 +61,15 @@ type joinResult struct {
 		Scope     *cli.JoinScope
 	}
 	Choices []struct {
+		Number   int
+		Label    string
 		Command  *string
 		Approver string
 	}
-	Session *sessionView
-	Policy  *struct {
+	// FullRoles is absent from an older server and outside a menu: read as empty.
+	FullRoles []struct{ Message, Command, Approver string } `json:"full_roles"`
+	Session   *sessionView
+	Policy    *struct {
 		Digest string
 		Policy struct {
 			Project string
@@ -136,20 +144,23 @@ func (s *supervisor) run(ctx context.Context) terminal {
 			rejoin := func(ctx context.Context) (cli.Reply, error) {
 				return s.client.AttachRejoin(ctx, s.conversation)
 			}
-			reply = s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
-			if s.reconnectHint(reply) {
+			next := s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
+			if s.reconnectHint(next) {
 				joinCtx = cli.WithSeatedReconnect(liveCtx)
-				reply = s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
+				next = s.retry(joinCtx, s.cachedHeartbeat(), rejoin)
 			}
 			original := session.ID
 			if original == "" {
 				original = state.Session
 			}
-			var end terminal
-			reply, end = s.resumeContinuity(ctx, joinCtx, original, reply)
+			next, end := s.resumeContinuity(ctx, joinCtx, original, next)
 			if end.code != "" || ctx.Err() != nil {
 				return end
 			}
+			if next.Code == "" {
+				continue // The saved wait is settled. Rejoin the expired session.
+			}
+			reply = next
 			session, policy, nonce, needsBind = sessionView{}, nil, "", true
 			useCurrentChallenge = true
 		}
@@ -235,18 +246,12 @@ func (s *supervisor) resumeContinuity(parent, bound context.Context, sessionID s
 		return reply, terminal{}
 	}
 	if reply.Replayed && joined.Intent.State == "awaiting_acknowledgement" {
-		// A waiting receipt saved before D97: the replay settled it and kept
-		// the pending bearer. Present it once and exit 2 (acknowledge, then
-		// restart attach to complete the rotation). The notice is bounded like
-		// the terminal report; if it stalls, stderr still gets the command.
-		ctx, cancel := context.WithTimeout(parent, terminalNoticeSeconds*s.second)
-		defer cancel()
-		code := s.continuityWait(ctx, reply)
-		if code == "" && parent.Err() == nil {
-			s.log.write("the project policy changed. Acknowledge it, then restart attach." + acknowledgeLine(joined))
-			code = contract.CodeAcknowledgementRequired
+		if !validContinuityWait(joined) {
+			return cli.Reply{}, terminal{code: contract.CodeResponseInvalid}
 		}
-		return cli.Reply{}, terminal{code: code}
+		// Replay kept the pending bearer. Resume under D97 without presenting
+		// the saved digest (D105).
+		return cli.Reply{}, terminal{}
 	}
 	deadline, err := contract.ParseTime(joined.Intent.Deadline)
 	if err != nil || !s.continuityPending(joined) || joined.Intent.Scope == nil {
@@ -392,7 +397,7 @@ func (s *supervisor) continuityWait(ctx context.Context, reply cli.Reply) contra
 
 func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionView, cli.Reply, *expiry, string) {
 	var policy *expiry
-	var nonce, lastMenu, lastMenuIntent string
+	var nonce, lastMenu string
 	var currentPresentation [2]string
 	defer s.peer.tools.clearPresentation()
 	pin := state.Intent
@@ -403,9 +408,17 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 	var deadline time.Time
 	var deadlineIntent string
 	var finalPoll bool
+	// ended is the exit after a reply that is not ok, or after the poll ran out.
+	// The session can be saved after the last read: a saved session wins.
+	ended := func(reply func() cli.Reply) (sessionView, cli.Reply, *expiry, string) {
+		if current, err := s.local.ReadConversation(s.conversation); err == nil && current.Session != "" {
+			return sessionView{ID: current.Session, adopted: true}, cli.Reply{}, policy, nonce
+		}
+		return sessionView{}, reply(), nil, ""
+	}
 	for ctx.Err() == nil {
 		if !deadline.IsZero() && s.intentRemaining(deadline) <= 0 {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 		var localSession string
 		reply, retrySession := s.retryJoin(pollCtx, replayable(s.client, func(ctx context.Context) (cli.Reply, error) {
@@ -420,14 +433,8 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				}
 				if pin == "" {
 					pin, state = current.Intent, current
-				} else if current.Intent != "" && current.Intent != pin && current.Project != "" && current.Role != "" {
-					adopted, err := s.local.AdoptJoinCandidate(s.conversation, current.Intent, "", pin)
-					if err != nil {
-						return cli.Reply{}, err
-					}
-					if adopted {
-						pin = current.Intent
-					}
+				} else if pin, err = s.adoptNewer(pin, current); err != nil {
+					return cli.Reply{}, err
 				}
 			}
 			if pin != "" {
@@ -436,6 +443,13 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			var scope *cli.JoinScope
 			if state.Project != "" && state.Role != "" {
 				scope = &cli.JoinScope{Project: state.Project, Role: state.Role}
+				// The last named scope guards attach's first join too (D107).
+				if commands, err := s.local.NamedRoleConflict(s.conversation, *scope); err != nil {
+					if len(commands) == 2 {
+						s.log.write("the saved join is in " + state.Project + " as " + state.Role + ", not the scope last named. Run one of:\n" + commands[0] + "\n" + commands[1])
+					}
+					return cli.Reply{}, err
+				}
 			}
 			return s.client.AttachJoin(ctx, s.conversation, scope)
 		}))
@@ -446,14 +460,14 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			return sessionView{ID: localSession, adopted: true}, cli.Reply{}, policy, nonce
 		}
 		if pollCtx.Err() == context.DeadlineExceeded && ctx.Err() == nil {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 		var joined joinResult
 		decoded := json.Unmarshal(reply.Data, &joined) == nil
 		id := joined.Intent.ID
 		if decoded && id != "" {
-			if !isJoinMenu(joined.Intent.State) {
-				lastMenu, lastMenuIntent = "", ""
+			if !isJoinMenu(joined.Intent.State) && joined.Intent.State != "awaiting_approval" {
+				lastMenu = ""
 			}
 			if currentPresentation[0] != "" && (joined.Intent.State != "awaiting_acknowledgement" || currentPresentation[0] != id) {
 				s.peer.tools.clearPresentation()
@@ -474,9 +488,11 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			s.log.write("the join was cancelled.") // the reply's command follows in the terminal report
 			return sessionView{}, reply, nil, ""
 		case mintConflict(reply, joined):
-			current, err := s.waitForMint(ctx, s.second)
-			if err != nil {
-				return sessionView{}, cli.Reply{Code: codeOf(cli.Reply{}, err)}, nil, ""
+			// The session may be saved late: wait on this conversation's unfinished
+			// acknowledgement, if there is one (D113).
+			current, code := s.awaitMint(ctx, pin, joined, deadline, deadlineIntent)
+			if code != "" {
+				return sessionView{}, cli.Reply{Code: code}, nil, ""
 			}
 			if current != "" {
 				return sessionView{ID: current, adopted: true}, cli.Reply{}, policy, nonce
@@ -508,16 +524,18 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 				return sessionView{}, reply, policy, nonce
 			case "cancelled":
 				return sessionView{}, cli.Reply{}, nil, ""
-			case "available", "offered", "choosing_workspace":
-				menu := joinMenu(joined)
-				if menu != lastMenu || id != lastMenuIntent {
+			case "available", "offered", "choosing_workspace", "awaiting_approval":
+				// Approval is shown like a menu but keeps the heartbeat
+				// interval: menuCadence above decides polling, not this (R2-9).
+				menu, shown := joinMenu(joined)
+				if shown != lastMenu {
 					s.peer.notify(ctx, menu, map[string]string{"intent": id})
 				}
-				lastMenu, lastMenuIntent = menu, id
+				lastMenu = shown
 			case "awaiting_acknowledgement":
 				if joined.Policy == nil {
 					if reply.Code == contract.CodeChoiceRequired {
-						return sessionView{}, reply, nil, ""
+						return ended(func() cli.Reply { return reply })
 					}
 					return sessionView{}, cli.Reply{Code: contract.CodeResponseInvalid}, nil, ""
 				}
@@ -527,12 +545,11 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 					currentPresentation = key
 					nonce = s.instructions(ctx, joined)
 				}
-			case "awaiting_approval":
 			default:
-				return sessionView{}, cli.Reply{Code: contract.CodeStateConflict}, nil, ""
+				return ended(func() cli.Reply { return cli.Reply{Code: contract.CodeStateConflict} })
 			}
 		default:
-			return sessionView{}, reply, nil, ""
+			return ended(func() cli.Reply { return reply })
 		}
 		cancellationRestart = false
 		delay := s.cachedHeartbeat()
@@ -552,7 +569,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 		if !deadline.IsZero() {
 			remaining := s.intentRemaining(deadline)
 			if remaining <= 0 {
-				return sessionView{}, s.expiredJoin(), nil, ""
+				return ended(s.expiredJoin)
 			}
 			delay, finalPoll = intentPollDelay(remaining, s.second, delay, finalPoll)
 		} else {
@@ -566,7 +583,7 @@ func (s *supervisor) join(ctx context.Context, state cli.Conversation) (sessionV
 			return sessionView{ID: session, adopted: true}, cli.Reply{}, policy, nonce
 		}
 		if ctx.Err() == nil && (stopAfterWait || pollCtx.Err() == context.DeadlineExceeded) {
-			return sessionView{}, s.expiredJoin(), nil, ""
+			return ended(s.expiredJoin)
 		}
 	}
 	return sessionView{}, cli.Reply{}, nil, ""
@@ -581,21 +598,41 @@ func isJoinMenu(state string) bool {
 	return state == "available" || state == "offered" || state == "choosing_workspace"
 }
 
-func joinMenu(joined joinResult) string {
+// joinMenu renders the notification, and what decides whether to send it
+// again: the intent, its state and scope, and the ordered choices. A full
+// role's holder count is left out, so it alone never wakes a seat (FR-011).
+func joinMenu(joined joinResult) (menu, shown string) {
+	var scope cli.JoinScope // An offer always has one.
+	if joined.Intent.Scope != nil {
+		scope = *joined.Intent.Scope
+	}
 	title := "agent-bus: choose a role by running one of these commands."
+	if len(joined.Choices) == 1 && joined.Choices[0].Command == nil {
+		title = "agent-bus: join choices." // No role is open: the only choice is to wait.
+	}
 	switch joined.Intent.State {
 	case "offered":
-		title = "agent-bus: accept or decline the offer."
+		title = "agent-bus: accept or decline the offer of " + scope.Role + " in " + scope.Project + "."
 	case "choosing_workspace":
 		title = "agent-bus: choose a workspace."
+	case "awaiting_approval":
+		title = "agent-bus: this join is waiting for operator approval."
 	}
 	lines := []string{title}
 	for _, choice := range joined.Choices {
+		lines = append(lines, fmt.Sprintf("%d. %s (%s)", choice.Number, choice.Label, choice.Approver))
 		if choice.Command != nil {
 			lines = append(lines, *choice.Command)
 		}
 	}
-	return strings.Join(lines, "\n")
+	shown = strings.Join(append([]string{joined.Intent.ID, joined.Intent.State, scope.Project, scope.Role}, lines[1:]...), "\n")
+	for _, role := range joined.FullRoles {
+		lines = append(lines, role.Message+" ("+role.Approver+")")
+		if role.Command != "" {
+			lines = append(lines, role.Command)
+		}
+	}
+	return strings.Join(lines, "\n"), shown
 }
 
 func mintConflict(reply cli.Reply, joined joinResult) bool {
@@ -711,12 +748,8 @@ func (s *supervisor) live(ctx context.Context, session sessionView, timing inter
 
 	var preferences preferenceCache
 	check := func(timing intervals) {
-		candidate, found, err := s.local.TakeNonce(s.conversation)
-		if err != nil {
+		if err := s.local.CompareNonce(s.conversation, s.confirm.answer); err != nil {
 			s.log.write("could not read the channel confirmation candidate.")
-		}
-		if found && err == nil {
-			s.confirm.answer(candidate)
 		}
 		if s.confirm.confirmed {
 			s.confirm.checked = true

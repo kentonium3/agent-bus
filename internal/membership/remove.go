@@ -64,6 +64,7 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 	if !ok {
 		return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 	}
+	conversation := "" // the caller's own; the operator has none
 	if c.Principal.Kind == op.Session {
 		caller, ok, err := s.loadSession(c.Tx, c.Principal.SessionID)
 		if err != nil {
@@ -72,6 +73,7 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 		if !ok || caller.Project != r.Project {
 			return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 		}
+		conversation = caller.ConversationRef
 	}
 	// Every transition due by now applies first, at its own time, so an
 	// unswept lapse runs its away hooks before the removal ends the hold.
@@ -116,7 +118,7 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 	}
 	if digest != body.Expected {
 		return contract.Result{}, contract.Refuse(contract.CodeApprovalStale).
-			WithCommand("agent-bus session remove --session " + r.ID + " --dry-run")
+			WithCommand(contract.RemovalPreviewCommand(conversation, r.ID))
 	}
 	var effects []contract.Effect
 	if supersede {

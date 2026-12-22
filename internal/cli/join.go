@@ -40,7 +40,7 @@ func (c *Client) join(ctx context.Context, conversation string, scope *JoinScope
 
 // AttachPollRequest builds a fresh join pinned to the waiting intent.
 func AttachPollRequest(conversation, intent string) (Request, error) {
-	return joinRequest(conversation, nil, intent, "", "", true)
+	return joinRequest(conversation, nil, intent, "", "", true, "")
 }
 
 type launchBindingKey struct{}
@@ -66,13 +66,13 @@ func (c *Client) AttachLaunchPollRequest(ctx context.Context, conversation, inte
 func (c *Client) boundJoinRequest(ctx context.Context, conversation string, scope *JoinScope, intent string, includeWorkspace bool) (Request, error) {
 	id, _ := ctx.Value(launchBindingKey{}).(string)
 	if id == "" {
-		return joinRequest(conversation, scope, intent, "", "", includeWorkspace)
+		return joinRequest(conversation, scope, intent, "", "", includeWorkspace, "")
 	}
 	proof, err := c.local.launchProof(id)
 	if err != nil {
 		return Request{}, err
 	}
-	return joinRequest(conversation, scope, intent, id, string(proof), false)
+	return joinRequest(conversation, scope, intent, id, string(proof), false, "")
 }
 
 func (l *Local) launchProof(id string) ([]byte, error) {
@@ -125,7 +125,7 @@ func (c *Client) LaunchChannelConfirmation(ctx context.Context, conversation, la
 	return acceptReply(cmd, raw)
 }
 
-func joinRequest(conversation string, scope *JoinScope, fromIntent, launchID, proof string, includeWorkspace bool) (Request, error) {
+func joinRequest(conversation string, scope *JoinScope, fromIntent, launchID, proof string, includeWorkspace bool, choice string) (Request, error) {
 	body := map[string]any{"schema_version": 1, "conversation_ref": conversation}
 	if includeWorkspace {
 		ref, err := workspaceReference()
@@ -139,6 +139,9 @@ func joinRequest(conversation string, scope *JoinScope, fromIntent, launchID, pr
 	}
 	if fromIntent != "" {
 		body["from_intent"] = fromIntent
+	}
+	if choice != "" {
+		body["choice"] = choice
 	}
 	if launchID != "" {
 		body["launch_id"], body["launch_proof"] = launchID, proof
@@ -452,7 +455,8 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 	err := run.client.local.mutateBearers(func(st *bearerStore) (bool, error) {
 		p := st.pending(run.attempt.Ref)
 		if p != nil && st.Base != nil && st.tuple() == run.store.tuple() && st.removeSessionIf(run.session) {
-			cleared, p.ReplacesSession, run.bearer, run.store.Base = true, nil, st.Base.Bearer, st.Base
+			// The inherited intent belonged to the cleared session; the base join supplies a new one.
+			cleared, p.Intent, p.ReplacesSession, run.bearer, run.store.Base = true, nil, nil, st.Base.Bearer, st.Base
 		}
 		return cleared, nil
 	})
@@ -500,8 +504,8 @@ func (run *writeRun) staleJoin(ctx context.Context, reply Reply) bool {
 			if run.stderr != nil && s.ID == old.Session && (s.State == "idle" || s.State == "working") {
 				fmt.Fprintf(
 					run.stderr,
-					"agent-bus: this conversation still has a live session %s; run agent-bus session leave with the same --conversation before joining another scope.\n",
-					old.Session,
+					"agent-bus: this conversation still has a live session %s; run agent-bus session leave --conversation %s before joining another scope.\n",
+					old.Session, old.ConversationRef,
 				)
 				break
 			}

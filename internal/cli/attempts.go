@@ -9,8 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
+	"github.com/kentonium3/agent-bus/internal/core"
 	"github.com/kentonium3/agent-bus/internal/platform"
 )
 
@@ -113,6 +115,15 @@ func (l *Local) readAttempt(ref string) (attemptRecord, error) {
 	return a, nil
 }
 
+// confirmAttempt flushes the attempts folder, so that a record that was read
+// is on disk before it is sent again. The caller holds the attempt lock.
+func (l *Local) confirmAttempt(ref string) error {
+	if syncAttemptDirectory(filepath.Dir(l.attemptFile(ref))) != nil {
+		return unsafeLocation("attempts")
+	}
+	return nil
+}
+
 func (c *Client) record(a *attemptRecord, state string) error {
 	if err := c.writeRecord(a, state); err != nil {
 		return err
@@ -127,7 +138,7 @@ func (c *Client) writeRecord(a *attemptRecord, state string) error {
 	if _, invalid := contract.Decode(raw, attemptShape); invalid != nil {
 		return invalid
 	}
-	if err := platform.WriteAtomic(c.local.attemptFile(a.Ref), raw, 0600); err != nil {
+	if err := platform.WriteAtomicStrict(c.local.attemptFile(a.Ref), raw, 0600); err != nil {
 		return unsafeLocation("attempts")
 	}
 	return nil
@@ -150,11 +161,17 @@ func (l *Local) newReference() (string, error) {
 }
 
 func (l *Local) lockAttempt(ref string, removeWhenEmpty bool) (func(), error) {
+	return l.lockAttemptWithin(ref, removeWhenEmpty, -1)
+}
+
+// lockAttemptWithin waits for the lock without limit when timeout is
+// negative. With a zero timeout it tries once: a busy lock is an error.
+func (l *Local) lockAttemptWithin(ref string, removeWhenEmpty bool, timeout time.Duration) (func(), error) {
 	path, err := l.stateFile(platform.AttemptLocksDir, ref, platform.AttemptLockSuffix, true)
 	if err != nil {
 		return nil, err
 	}
-	unlock, err := platform.Lock(path)
+	unlock, err := platform.LockWithin(path, false, timeout)
 	if err != nil {
 		return nil, unsafeLocation("attempts")
 	}
@@ -174,14 +191,14 @@ func (l *Local) predecessor(ref string) string {
 	return filepath.Join(l.stateDir, platform.AttemptLocksDir, ref+".base")
 }
 
-func (l *Local) settle(ref string, dropPending, discard bool) error {
+func (l *Local) settle(ref string, dropPending bool) error {
 	if err := unlinkAttempt(l.attemptFile(ref)); err != nil {
 		return unsafeLocation("attempts")
 	}
 	if dropPending {
 		if err := l.mutateBearers(func(st *bearerStore) (bool, error) {
 			p := st.pending(ref)
-			return p != nil && (discard || p.Intent == nil) && st.dropPending(ref), nil
+			return p != nil && p.Intent == nil && st.dropPending(ref), nil
 		}); err != nil {
 			return err
 		}
@@ -406,18 +423,44 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 			return reply, err
 		}
 	}
-	a.Version, a.Operation, a.Created = 1, cmd.operation, contract.FormatTime(c.clock.Now())
+	now := c.clock.Now()
+	a.Version, a.Operation, a.Created = 1, cmd.operation, contract.FormatTime(now)
+	if (cmd.operation == "wait.declare" || cmd.operation == "wait.renew") && strings.HasPrefix(w.Options["deadline"], "+") {
+		duration, err := time.ParseDuration(w.Options["deadline"])
+		if err != nil {
+			return Reply{}, usage(cmd)
+		}
+		body["deadline"] = jsonValue(contract.FormatTime(now.Add(duration)))
+	}
 	a.Scope.Origin, a.Scope.Conversation = cfg.Origin, optionalString(req.Conversation)
 	if bound := run.session; bound.Session != "" {
 		a.Scope.Project, a.Scope.Session = &bound.Project, &bound.Session
 		if cmd.operation == "message.send" {
 			body["project"], body["session"] = jsonValue(run.session.Project), jsonValue(run.session.Session)
 		}
+		switch cmd.operation {
+		case "wait.declare", "wait.renew", "wait.clear", "event.report":
+			body["project"] = jsonValue(bound.Project)
+		}
+	}
+	if out := w.Options["secret-out"]; cmd.operation == "identity.issue" && out != "" {
+		// Check before the first client file is created for this attempt.
+		if err := c.local.checkSecretOutput(out, false); err != nil {
+			return Reply{}, err
+		}
 	}
 	a.Ref, err = c.local.newReference()
 	if err != nil {
 		return Reply{}, err
 	}
+	// Lock before the record is visible, so that no other process can replay
+	// or discard it before this command ends (agent-bus#283). The order is
+	// attempt lock, then store lock.
+	unlock, err := c.local.lockAttempt(a.Ref, true)
+	if err != nil {
+		return Reply{}, err
+	}
+	defer unlock()
 	pending, err := run.prepareSecret(w, cfg, body)
 	if err != nil {
 		return Reply{}, err
@@ -428,21 +471,9 @@ func (c *Client) executeWriteMode(ctx context.Context, w writeCommand, mode atta
 		}
 	}
 	published("recorded")
-	unlock, err := c.local.lockAttempt(a.Ref, true)
-	if err != nil {
-		return Reply{}, err
-	}
-	defer unlock()
-	if retained, err := c.local.readAttempt(a.Ref); errors.Is(err, os.ErrNotExist) {
-		return Reply{}, contract.Refuse(contract.CodeInterrupted)
-	} else if err != nil {
-		return Reply{}, err
-	} else if retained.State != "recorded" {
-		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), cmd, a.Ref, false), nil
-	}
 	if a.Operation == "governance.acknowledge" {
 		if err := run.retainAcknowledgement(); err != nil {
-			return Reply{}, errors.Join(err, c.local.settle(a.Ref, false, false))
+			return Reply{}, errors.Join(err, c.local.settle(a.Ref, false))
 		}
 	}
 	reply, used := run.dispatch(ctx, false)
@@ -489,13 +520,27 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 	if a.Operation == "identity.renew" {
 		reply = run.verifiedRotation(reply)
 	}
+	var over core.IntentView
+	var open string
+	if a.Operation == "session.join" || a.Operation == "session.cancel" || a.Operation == "governance.acknowledge" && a.Scope.Session == nil {
+		over, open = joinFacts(reply)
+	}
 	if reply.Status == "ok" && !run.recoveredJoin {
-		if err := run.promote(reply); err != nil {
-			reply = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown))
+		if err := run.promote(reply, open); err != nil {
+			reply, over, open = localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), core.IntentView{}, ""
+		} else if view := (membershipView{}); a.Operation == "governance.acknowledge" && a.Scope.Session == nil && a.Scope.Conversation != nil &&
+			json.Unmarshal(reply.Data, &view) == nil && view.Session != nil {
+			// The session is saved first; then the join's other records go.
+			_ = run.client.dropFirstJoins(&run.store, *a.Scope.Conversation, view.Session.ID, view.Intent.ID, a.Ref)
 		}
 	}
-	if err := run.dropCancelledJoin(reply); err != nil {
+	// A record that went with its join is settled: the reply names no attempt.
+	settled, err := run.dropCancelledJoin(reply, over, open)
+	if err != nil {
 		return Reply{}, err
+	}
+	if settled {
+		return reply, nil
 	}
 	if replay && reply.Status != "ok" || sent && reply.Status == "uncertain" {
 		state := "unknown"
@@ -510,17 +555,28 @@ func (run *writeRun) finish(reply Reply, sent, replay bool) (Reply, error) {
 		}
 		return withAttempt(reply, run.cmd, a.Ref, false), nil
 	}
+	if run.recoveredJoin {
+		// The bus refused this request, and the older receipt is the result
+		// whatever happens to the clean-up. The request is never offered again.
+		if marked, _ := run.client.discardAttempt(a); !marked && run.stderr != nil {
+			_, _ = io.WriteString(run.stderr, "agent-bus: this join's own attempt was not discarded. Run agent-bus session join --attempt "+a.Ref+" --discard\n")
+		}
+		return reply, nil
+	}
 	if err := run.client.local.settle(
 		a.Ref,
-		reply.Status != "ok" || run.recoveredJoin || a.Operation == "governance.acknowledge" && a.Scope.Session == nil,
-		run.recoveredJoin,
+		reply.Status != "ok" || a.Operation == "governance.acknowledge" && a.Scope.Session == nil,
 	); err != nil && reply.Status == "ok" {
-		return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil
+		// The result is saved. If the record is gone, only clean-up failed: the
+		// reply names no attempt, and a later sweep drops the pending entry.
+		if _, gone := os.Lstat(run.client.local.attemptFile(a.Ref)); !errors.Is(gone, os.ErrNotExist) {
+			return withAttempt(localReply(a.Operation, contract.Refuse(contract.CodeOutcomeUnknown)), run.cmd, a.Ref, false), nil
+		}
 	}
-	if reply.Status == "ok" && !run.recoveredJoin {
+	if reply.Status == "ok" {
 		run.cachePolicy(reply)
 	}
-	return reply, nil
+	return run.refusedCancel(reply), nil
 }
 
 func jsonValue(value any) json.RawMessage {

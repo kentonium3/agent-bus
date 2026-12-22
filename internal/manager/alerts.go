@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,7 +52,7 @@ func sessionAwayChecked(shape *contract.Shape) *contract.Shape {
 }
 
 func managerFamilies() []storage.Family {
-	return append([]storage.Family{{Name: "manager/" + alertsFamily, Kind: storage.Record, Shape: alertShape}}, commitmentFamilies()...)
+	return slices.Concat([]storage.Family{{Name: "manager/" + alertsFamily, Kind: storage.Record, Shape: alertShape}}, commitmentFamilies(), waitFamilies())
 }
 
 type alertRecord struct {
