@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/kentonium3/agent-bus/internal/contract"
 	"github.com/kentonium3/agent-bus/internal/platform"
@@ -14,44 +12,20 @@ import (
 
 // enrollRecover reads the existing journal; replay remains the replay writer.
 func (c *Client) enrollRecover(ctx context.Context, conversation, rerun string) (contract.Result, bool, error) {
-	path, err := c.local.stateFile("attempts", "candidate", ".json", false)
-	if err != nil {
-		return contract.Result{}, true, err
-	}
-	entries, err := os.ReadDir(filepath.Dir(path))
-	if errors.Is(err, os.ErrNotExist) {
-		return contract.Result{}, false, nil
-	}
-	if err != nil {
-		return contract.Result{}, true, unsafeLocation("attempts")
-	}
-	var newest attemptRecord
-	for _, entry := range entries {
-		ref, ok := strings.CutSuffix(entry.Name(), ".json")
-		if !ok || !attemptRef.Pattern.MatchString(ref) {
-			continue
-		}
-		a, err := c.local.readAttempt(ref)
-		// Settlement can remove a journal entry between listing and reading it.
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return contract.Result{}, true, err
-		}
+	newest, found, err := c.local.newestAttempt(func(a attemptRecord) bool {
 		if a.Operation != "governance.acknowledge" || a.State == "settled" || a.State == "discarded" || !sameString(a.Scope.Conversation, &conversation) {
-			continue
+			return false
 		}
 		// Only a first join's acknowledgement is recovered here; any other is the operator's (D111).
 		if earlier, firstJoin := c.acknowledgementOwner(a); earlier || !firstJoin {
-			continue
+			return false
 		}
-		// Multiple retained acknowledgements: replay the newest, without merging them.
-		if a.Created > newest.Created || a.Created == newest.Created && a.Ref > newest.Ref {
-			newest = a
-		}
+		return true
+	})
+	if err != nil {
+		return contract.Result{}, true, err
 	}
-	if newest.Ref == "" {
+	if !found {
 		return contract.Result{}, false, nil
 	}
 	// Only choice_required and state_conflict settle the attempt: the server's

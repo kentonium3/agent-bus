@@ -1672,7 +1672,8 @@
                 "bearer_store",
                 "output_file",
                 "launch_account",
-                "workspace"
+                "workspace",
+                "attach"
               ]
             },
             "seat": {

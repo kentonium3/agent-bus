@@ -386,6 +386,8 @@ to `attach-restart`, `start-attach-restart-expired` to
 
 An `attach --channel-nonce` answer that is not saved because the channel lock stays busy (`busy`, D106) has no vector. It is covered by a Go test, `TestAnswerLockDeadline` in `internal/wake`, because no harness action can hold a client lock.
 
+The wait on an unfinished acknowledgement (`acknowledgement_unsettled`, D113) has its vectors in the packages that own the `wake status` answer: `wake-status-ack-needs-action` and `wake-status-ack-record-corrupt` in [slice 4a](../slice-4a-contracts/contract-tests.md), and `wake-status-ack-saving` in [slice 4](../slice-4-contracts/contract-tests.md#attach-waits-on-an-unfinished-acknowledgement). [`coverage-delegation.json`](coverage-delegation.json) records slice 4a as the code's owner.
+
 ## Persisted-record vectors (server stopped before every store assertion)
 
 File `vectors/store.json`, surface `store`, setup `team`.
