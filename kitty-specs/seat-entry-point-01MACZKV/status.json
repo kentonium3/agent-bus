@@ -184,7 +184,8 @@
       "model": "__resolved_model_absent__",
       "notes": [
         "317dba71: T021-T025 and all ruling DoD items incl. the three T025 must-fixes; grants m-omoqqtjiyi7f2i8foj10b0x347. Built by Claude Fable 5.2; verified by Opus 5.5.",
-        "Round 2 (Opus 5.5 build, 7f3aa613): all Codex round-1 findings; grants m-9qv0yjhbm07ad2bhbon84c5j7i"
+        "Round 2 (Opus 5.5 build, 7f3aa613): all Codex round-1 findings; grants m-9qv0yjhbm07ad2bhbon84c5j7i",
+        "Round 3 (final; Fable 5.2 build, 7d4dc237): all six Codex round-2 findings"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
