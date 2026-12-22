@@ -216,42 +216,95 @@ func settingsValue(t *testing.T, root string) map[string]any {
 	return value
 }
 
-// Risk: a vector's own value is in force while the shared setup runs, so the
-// setup's join assertions, which present the fixture's values, fail on a
-// controller that reads the file correctly.
-func TestVectorSettingsApplyAfterSetup(t *testing.T) {
-	x, root := settingsExecutor(t, json.RawMessage(`{"defaults":{"session_lease_seconds":84}}`))
+// Risk: a vector's own value is applied by a restart after setup. A correct
+// controller then gives every live session the restart floor of its lease,
+// so a vector that waits for a lease to lapse never sees it lapse.
+func TestVectorSettingsInForceFromFirstStart(t *testing.T) {
+	vector := json.RawMessage(`{"projects":{"example-project":{"stall_not_begun_seconds":600,"role_limits":{"worker":1}}}}`)
+	x, root := settingsExecutor(t, json.RawMessage(`{"defaults":{"session_lease_seconds":84}}`), vector)
 	writeEndpoint(t, root)
 	if err := x.writeAdminSettings(); err != nil {
 		t.Fatal(err)
 	}
-	during := settingsValue(t, root)
-	if during["defaults"].(map[string]any)["stall_not_begun_seconds"] != 8.0 || during["defaults"].(map[string]any)["session_lease_seconds"] != 84.0 {
-		t.Fatalf("setup does not run on the fixture's values: %v", during)
-	}
-	vector := json.RawMessage(`{"projects":{"example-project":{"stall_not_begun_seconds":600,"role_limits":{"worker":1}}}}`)
-	if err := x.applyVectorSettings(t.Context(), vector); err != nil {
+	first, err := os.ReadFile(filepath.Join(root, adminSettingsFile))
+	if err != nil {
 		t.Fatal(err)
 	}
 	project := settingsValue(t, root)["projects"].(map[string]any)["example-project"].(map[string]any)
 	if project["stall_not_begun_seconds"] != 600.0 || project["role_limits"].(map[string]any)["worker"] != 1.0 {
-		t.Errorf("the vector's value was not applied after setup: %v", project)
+		t.Fatalf("the vector's value is not in the file at the first start: %v", project)
 	}
+	// Nothing rewrites the file later, so nothing needs a restart.
+	if err := x.writeAdminSettings(); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := os.ReadFile(filepath.Join(root, adminSettingsFile)); string(again) != string(first) {
+		t.Error("the file changed after the first start")
+	}
+}
 
-	// A root that setup never started gets every layer at its first start.
-	y, other := settingsExecutor(t)
-	writeEndpoint(t, other)
-	if err := y.applyVectorSettings(t.Context(), vector); err != nil {
+// Risk: with the vector's value in force from the first start, the shared
+// setup still asserts the fixture's values, so a controller that serves the
+// file correctly fails in setup; or the rewrite touches a request body or a
+// value the vector does not change, and weakens setup.
+func TestSetupExpectsEffectiveValues(t *testing.T) {
+	const step = `{"http":{"actor":"worker","method":"POST","path":"/v1/session/join",
+		"body":{"project":"example-project","role":{"role":"worker","limit":3},"expiry":{"stall_not_begun_seconds":8}}},
+		"expect":{"status":200,"body":{"data":{"policy":{"project":"example-project",
+			"role":{"role":"worker","limit":3,"capacity":2},
+			"expiry":{"session_lease_seconds":6,"stall_not_begun_seconds":8,"lead_absent_seconds":600}},
+			"other":{"project":"example-other","role":{"role":"worker","limit":3,"capacity":2},"expiry":{"stall_not_begun_seconds":8}}}}}}`
+	const nested = `{"harness":{"action":"schedule","args":{"steps":[` + step + `]}}}`
+	var steps []model.Step
+	if err := json.Unmarshal([]byte(`[`+step+`,`+nested+`]`), &steps); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(other, adminSettingsFile)); !os.IsNotExist(err) {
-		t.Fatal("the file was written before the first start")
-	}
-	if err := y.writeAdminSettings(); err != nil {
+	fixtures := []json.RawMessage{json.RawMessage(`{"projects":{"example-other":{"role_limits":{"worker":3},"role_capacity":{"worker":2}}}}`)}
+	vector := json.RawMessage(`{"projects":{"example-project":{"stall_not_begun_seconds":600,"lead_absent_seconds":4,"role_limits":{"worker":1}}},
+		"program_floors":{"example-absent":{"lead_absent_seconds":10}}}`)
+	got, err := setupForEffectiveSettings(steps, fixtures, vector)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if settingsValue(t, other)["projects"].(map[string]any)["example-project"].(map[string]any)["stall_not_begun_seconds"] != 600.0 {
-		t.Error("the first start left out the vector's value")
+	check := func(name string, body map[string]any) {
+		t.Helper()
+		data := body["data"].(map[string]any)
+		own, other := data["policy"].(map[string]any), data["other"].(map[string]any)
+		role, expiry := own["role"].(map[string]any), own["expiry"].(map[string]any)
+		if role["limit"] != 1.0 || role["capacity"] != 2.0 || expiry["stall_not_begun_seconds"] != 600.0 ||
+			expiry["lead_absent_seconds"] != 4.0 || expiry["session_lease_seconds"] != 6.0 {
+			t.Errorf("%s: setup does not expect the effective values: %v", name, own)
+		}
+		if other["role"].(map[string]any)["limit"] != 3.0 || other["expiry"].(map[string]any)["stall_not_begun_seconds"] != 8.0 {
+			t.Errorf("%s: a project the vector does not name was changed: %v", name, other)
+		}
+	}
+	var direct map[string]any
+	if err := json.Unmarshal(got[0].Expect.Body, &direct); err != nil {
+		t.Fatal(err)
+	}
+	check("step", direct)
+	var request map[string]any
+	if err := json.Unmarshal(got[0].HTTP.Body, &request); err != nil {
+		t.Fatal(err)
+	}
+	if request["role"].(map[string]any)["limit"] != 3.0 || request["expiry"].(map[string]any)["stall_not_begun_seconds"] != 8.0 {
+		t.Errorf("a request body was changed: %v", request)
+	}
+	var args struct{ Steps []model.Step }
+	if err := json.Unmarshal(got[1].Harness.Args, &args); err != nil {
+		t.Fatal(err)
+	}
+	var inner map[string]any
+	if err := json.Unmarshal(args.Steps[0].Expect.Body, &inner); err != nil {
+		t.Fatal(err)
+	}
+	check("nested step", inner)
+
+	// A vector with no value of its own leaves setup exactly as written.
+	same, err := setupForEffectiveSettings(steps, fixtures, nil)
+	if err != nil || string(same[0].Raw) != string(steps[0].Raw) {
+		t.Errorf("setup changed without a vector value: %v", err)
 	}
 }
 
@@ -281,9 +334,6 @@ func TestHostedBaseRootIsHistorical(t *testing.T) {
 		if err := x.prepareSettings(); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := x.applyVectorSettings(t.Context(), json.RawMessage(`{"defaults":{"heartbeat_seconds":3}}`)); err != nil {
-		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(path); string(got) != string(derived) {
 		t.Error("the runner replaced the file the migration derived")

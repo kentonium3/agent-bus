@@ -1,12 +1,14 @@
 package run
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"path/filepath"
 	"runtime"
+	"slices"
+
+	"github.com/kentonium3/agent-bus/internal/contracttest/model"
 )
 
 const adminSettingsFile = "admin-settings.json"
@@ -67,8 +69,9 @@ func (x *executor) prepareSettings() error {
 }
 
 // writeAdminSettings writes the settings file into the bus root before its
-// first start by the candidate binary. A restart never rewrites it, so an
-// edit or a restore under test survives. The caller holds serverMu.
+// first start by the candidate binary, from every fixture's value and the
+// vector's own. A restart never rewrites it, so an edit or a restore under
+// test survives, and no session is interrupted to apply a value. The caller holds serverMu.
 func (x *executor) writeAdminSettings() error {
 	root := x.vars.storedString("root")
 	if root == "" || x.settingsRoots[root] != "" {
@@ -104,32 +107,100 @@ func (x *executor) putAdminSettings(root string) error {
 	return nil
 }
 
-// applyVectorSettings puts the vector's own value in force after the shared
-// setup, which presents the fixtures' values. Where setup started the
-// candidate, the file is rewritten between a stop and a start. A root not
-// started yet gets every layer at its first start, and a historical root
-// keeps what the migration derives.
-func (x *executor) applyVectorSettings(ctx context.Context, layer json.RawMessage) error {
-	if len(layer) == 0 {
-		return nil
+// candidateServesSettingsFile says whether the candidate presents timers,
+// limits and capacities from the settings file. Until it does, it presents
+// what the fixture exports state, and setup's assertions hold as written.
+// The package that makes the controller read the file sets this to true.
+const candidateServesSettingsFile = false
+
+// setupForEffectiveSettings returns the shared setup steps with each presented
+// policy expecting the values in force. A vector's own value is in the file
+// from the first start, so no restart interrupts a session; setup therefore
+// presents that value wherever the vector changes what the fixtures state.
+// Only expected bodies change, and only the members the vector's value moves.
+func setupForEffectiveSettings(steps []model.Step, fixtures []json.RawMessage, vector json.RawMessage) ([]model.Step, error) {
+	if len(vector) == 0 {
+		return steps, nil
 	}
-	x.serverMu.Lock()
-	defer x.serverMu.Unlock()
-	x.adminSettings = append(x.adminSettings, layer)
-	root := x.vars.storedString("root")
-	if x.settingsRoots[root] != "written" {
-		return nil
-	}
-	running := x.serverRunningLocked()
-	if running {
-		if err := x.stopServerLocked(); err != nil {
-			return err
+	var before, after map[string]any
+	for target, layers := range map[*map[string]any][]json.RawMessage{&before: fixtures, &after: append(slices.Clone(fixtures), vector)} {
+		data, err := composeAdminSettings("example-hat", layers...)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(data, target); err != nil {
+			return nil, err
 		}
 	}
-	if err := x.putAdminSettings(root); err != nil || !running {
-		return err
+	changed := false
+	// set replaces members[name] when the vector moves that value.
+	set := func(members map[string]any, name string, was, now any) {
+		if _, present := members[name]; present && now != was {
+			members[name], changed = now, true
+		}
 	}
-	return x.startServerLocked(ctx)
+	lookup := func(file map[string]any, fallback any, path ...string) any {
+		var value any = file
+		for _, name := range path {
+			group, _ := value.(map[string]any)
+			value = group[name]
+		}
+		if value == nil {
+			return fallback
+		}
+		return value
+	}
+	var walk func(value any, expected bool)
+	walk = func(value any, expected bool) {
+		switch node := value.(type) {
+		case []any:
+			for _, item := range node {
+				walk(item, expected)
+			}
+		case map[string]any:
+			project, _ := node["project"].(string)
+			if role, ok := node["role"].(map[string]any); ok && expected && project != "" {
+				name, _ := role["role"].(string)
+				set(role, "limit", lookup(before, 1.0, "projects", project, "role_limits", name), lookup(after, 1.0, "projects", project, "role_limits", name))
+				set(role, "capacity", lookup(before, 0.0, "projects", project, "role_capacity", name), lookup(after, 0.0, "projects", project, "role_capacity", name))
+			}
+			if expiry, ok := node["expiry"].(map[string]any); ok && expected && project != "" {
+				for name := range expiry {
+					was := lookup(before, lookup(before, nil, "defaults", name), "projects", project, name)
+					set(expiry, name, was, lookup(after, lookup(after, nil, "defaults", name), "projects", project, name))
+				}
+			}
+			for name, member := range node {
+				walk(member, expected || name == "expect")
+			}
+		}
+	}
+	out := make([]model.Step, len(steps))
+	for i, step := range steps {
+		out[i] = step
+		if len(step.Raw) == 0 {
+			continue
+		}
+		var raw any
+		if err := json.Unmarshal(step.Raw, &raw); err != nil {
+			return nil, err
+		}
+		changed = false
+		if walk(raw, false); !changed {
+			continue
+		}
+		data, err := json.Marshal(raw)
+		if err != nil {
+			return nil, err
+		}
+		var rewritten model.Step
+		if err := json.Unmarshal(data, &rewritten); err != nil {
+			return nil, err
+		}
+		rewritten.Pointer = step.Pointer
+		out[i] = rewritten
+	}
+	return out, nil
 }
 
 // historicalRoot records that the bus root now belongs to an old store format
