@@ -1,7 +1,7 @@
 {
-  "event_count": 120,
-  "last_event_id": "01MAFAEQRQ985BW68X58ZVNQBR",
-  "materialized_at": "2026-12-22T16:48:18.599833+00:00",
+  "event_count": 122,
+  "last_event_id": "01MAFCRNQDD9W022A2TYAV6HBV",
+  "materialized_at": "2026-12-22T17:28:41.453820+00:00",
   "mission_number": "",
   "mission_slug": "seat-entry-point-01MACZKV",
   "mission_type": "software-dev",
@@ -13,8 +13,8 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 1,
-    "in_review": 0,
+    "in_progress": 0,
+    "in_review": 1,
     "planned": 6
   },
   "work_packages": {
@@ -173,19 +173,20 @@
     },
     "WP05": {
       "actor": "claude",
-      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent": "claude:claude-sonnet-5-5:reviewer-renata",
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 3,
       "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
-      "lane": "in_progress",
-      "last_event_id": "01MAFAEQRQ985BW68X58ZVNQBR",
-      "last_transition_at": "2026-12-22T16:48:18.599833+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAFCRNQDD9W022A2TYAV6HBV",
+      "last_transition_at": "2026-12-22T17:28:41.453820+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "317dba71: T021-T025 and all ruling DoD items incl. the three T025 must-fixes; grants m-omoqqtjiyi7f2i8foj10b0x347. Built by Claude Fable 5.2; verified by Opus 5.5.",
         "Round 2 (Opus 5.5 build, 7f3aa613): all Codex round-1 findings; grants m-9qv0yjhbm07ad2bhbon84c5j7i",
-        "Round 3 (final; Fable 5.2 build, 7d4dc237): all six Codex round-2 findings"
+        "Round 3 (final; Fable 5.2 build, 7d4dc237): all six Codex round-2 findings",
+        "Same-key fix b28d0162 (Fable 5.2) per m-bukrjl1vv20fw94qvv3ldxq762 / m-fvjxdyee43emlq3ja835glrg27; Sonnet renata confirms (budget fallback)"
       ],
       "provider": "__resolved_provider_absent__",
       "review": null,
@@ -195,15 +196,15 @@
         "reviewer": "codex:gpt-6.2-astra:reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 3409679,
-      "shell_pid_created_at": "1797958090.48",
+      "role": "reviewer",
+      "shell_pid": 3869869,
+      "shell_pid_created_at": "1797960503.16",
       "subtasks": {
-        "T021": "planned",
-        "T022": "planned",
-        "T023": "planned",
-        "T024": "planned",
-        "T025": "planned"
+        "T021": "done",
+        "T022": "done",
+        "T023": "done",
+        "T024": "done",
+        "T025": "done"
       }
     },
     "WP06": {
