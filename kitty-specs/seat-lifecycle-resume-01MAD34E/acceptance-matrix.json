@@ -46,13 +46,13 @@
     },
     {
       "criterion_id": "FR-005",
-      "description": "Verify FR-005 is satisfied",
-      "proof_type": "automated_test",
-      "evidence": null,
-      "pass_fail": "pending",
-      "verified_by": null,
-      "verified_at": null,
-      "notes": "TODO: replace with a real acceptance criterion"
+      "description": "A gone session resumes under its original ID, retains its open assignments and stalled claims, and continues a stalled claim under the existing evidence rules.",
+      "proof_type": "vector",
+      "evidence": "join-resume-gone-cli, work-assignee-gone and work-stalled-resume passed in run1/vectorgate-slice1.txt:210,374,384. Implementation: internal/membership/join.go:235,583,595,614, internal/messaging/stall.go:69 and internal/messaging/work.go:177.",
+      "pass_fail": "pass",
+      "verified_by": "codex:gpt-6.2-astra:acceptance-verifier",
+      "verified_at": "2026-12-22T15:58:55.512322+00:00",
+      "notes": "Verifier: Codex gpt-6.2-astra, effort high, 2026-12-22, independent of all builders. The CLI vector runs the returned command from another directory and uses the rotated bearer with the original ID. The work vectors verify that the pending obligation stays assigned and that the holder must supply acceptable evidence to restart its stalled claim."
     },
     {
       "criterion_id": "FR-006",
