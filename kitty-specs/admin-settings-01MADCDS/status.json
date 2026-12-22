@@ -1,7 +1,7 @@
 {
-  "event_count": 58,
-  "last_event_id": "01MAEJ3CD6HC6WJ8GV0CAYFB0A",
-  "materialized_at": "2026-12-22T09:42:40.806947+00:00",
+  "event_count": 60,
+  "last_event_id": "01MAEJ3XE8APR4JKPT0XSY4EHE",
+  "materialized_at": "2026-12-22T09:42:58.169431+00:00",
   "mission_number": "",
   "mission_slug": "admin-settings-01MADCDS",
   "mission_type": "software-dev",
@@ -13,9 +13,9 @@
     "claimed": 0,
     "done": 0,
     "for_review": 0,
-    "in_progress": 0,
+    "in_progress": 1,
     "in_review": 0,
-    "planned": 10
+    "planned": 9
   },
   "work_packages": {
     "WP01": {
@@ -134,15 +134,24 @@
       }
     },
     "WP04": {
-      "actor": "finalize-tasks",
+      "actor": "claude",
+      "agent": "claude:claude-fable-5-2:implementer-ivan",
+      "agent_profile": "__resolved_profile_absent__",
+      "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 0,
-      "lane": "planned",
-      "last_event_id": "01MADERRFDJ28KDH3PY5FR914N",
-      "last_transition_at": "2026-12-21T23:25:12.557147+00:00",
+      "implementer_of_record": "claude:claude-fable-5-2:implementer-ivan",
+      "lane": "in_progress",
+      "last_event_id": "01MAEJ3XE8APR4JKPT0XSY4EHE",
+      "last_transition_at": "2026-12-22T09:42:58.169431+00:00",
+      "model": "__resolved_model_absent__",
       "notes": [
         "- 2026-12-21T23:41:45Z – unknown – From the WP01 review: Effective.Expiry fills all 14 timers. Derive the presented timers from the recorded sources, so that an optional member appears only when the file sets it (AD-1).",
         "- 2026-12-22T09:32:44Z – lab-worker-g – Required hand-off from WP03 (648ba141): when the controller serves the settings file, set candidateServesSettingsFile to true in internal/contracttest/run/settings.go, and then delete the constant and its false branch. If it stays off, lead-absent, commitment-quiet, commitment-ladder, commitment-pause, commitment-restart, commitment-away, work-cancel-cooperative-finish and work-stalled-alert-lead-unpublished fail in setup. This edit is allowed outside owned_files. gov-timer-only-republish is expected red from here until WP05."
-      ]
+      ],
+      "provider": "__resolved_provider_absent__",
+      "role": "implementer",
+      "shell_pid": 3517201,
+      "shell_pid_created_at": "1797932574.71"
     },
     "WP05": {
       "actor": "finalize-tasks",
