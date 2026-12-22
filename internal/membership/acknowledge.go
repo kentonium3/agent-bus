@@ -2,6 +2,8 @@ package membership
 
 import (
 	"encoding/json"
+	"fmt"
+	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
 	"github.com/kentonium3/agent-bus/internal/contract"
@@ -139,6 +141,9 @@ func (s *Service) acknowledge(c *op.Call) (contract.Result, error) {
 	if r.Session != nil {
 		return s.acknowledgeContinuity(c, r, continuation, body.Digest)
 	}
+	if err := s.conversationFree(c.Tx, r.Principal.Agent, r.ConversationRef, c.Now); err != nil {
+		return contract.Result{}, err
+	}
 	if err := s.checkJoinHash(c.Tx, r.BearerSHA256); err != nil {
 		return contract.Result{}, err
 	}
@@ -180,6 +185,30 @@ func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) error {
 		r.Workspace.MappingID = nil
 	}
 	return s.saveIntent(tx, r)
+}
+
+// conversationFree refuses a fresh session while the agent's conversation has
+// a holder that is live or away at now, in any project or role. The holder is
+// judged by its effective state: one whose hold has ended no longer holds it.
+// An away holder keeps its conversation; only its own bearer brings it back.
+func (s *Service) conversationFree(tx *storage.Tx, agent, conversation string, now time.Time) error {
+	return s.owned.In(tx).Scan("session_by_conversation", []any{agent, conversation}, func(_ []any, raw []byte) error {
+		var index sessionByConversationRecord
+		if err := json.Unmarshal(raw, &index); err != nil {
+			return err
+		}
+		r, ok, err := s.loadSession(tx, index.Target)
+		if err != nil || !ok {
+			return err
+		}
+		if _, err := s.effective(tx, &r, now); err != nil {
+			return err
+		}
+		if r.live() || r.State == "away" {
+			return contract.Refuse(contract.CodeStateConflict).WithCommand(fmt.Sprintf(leaveCommand, conversation))
+		}
+		return nil
+	})
 }
 
 func (s *Service) mint(c *op.Call, r *intentRecord, approvalID string, seat seatRecord) (contract.Result, error) {

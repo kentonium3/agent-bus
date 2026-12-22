@@ -92,7 +92,7 @@ var (
 		contract.RequiredMember("tracks", tracksShape),
 		contract.RequiredMember("created_by", byShape),
 		contract.RequiredMember("state", enum("active", "kept", "withdrawn")),
-		contract.RequiredMember("pause", nullable(object(contract.RequiredMember("source", enum(operatorActor)),
+		contract.RequiredMember("pause", nullable(object(contract.RequiredMember("source", enum(operatorActor, "away")),
 			contract.RequiredMember("reason", statement), contract.RequiredMember("since", alertTime)))),
 		contract.RequiredMember("last_progress_at", nullable(alertTime)),
 		contract.RequiredMember("ladder", ladderShape),

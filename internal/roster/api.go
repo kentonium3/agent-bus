@@ -11,6 +11,7 @@ import (
 
 type Sessions interface {
 	Candidates(tx *storage.Tx, project, role string) ([]core.SessionView, error)
+	EffectiveSession(tx *storage.Tx, id string, now time.Time) (core.SessionView, bool, error)
 	IdleSince(tx *storage.Tx, sessionID string) (*time.Time, error)
 	Agent(tx *storage.Tx, agentID string) (core.AgentView, error)
 }

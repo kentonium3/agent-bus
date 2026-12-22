@@ -40,6 +40,7 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	bin := flags.String("bin", "", "agent-bus executable")
 	secondary := flags.String("secondary-bin", "", "format-2 agent-bus executable for vectors that select it")
+	secondary4 := flags.String("secondary-format4-bin", "", "format-4 agent-bus executable for vectors that select it")
 	selection := flags.String("select", "all-ci", "http-only, all-ci, or all-ci-local")
 	zeroGaps := flags.Bool("require-zero-gaps", false, "fail if any harness gaps remain")
 	zeroExclusions := flags.Bool("require-zero-exclusions", false, "fail if any vectors are excluded by OS")
@@ -87,7 +88,7 @@ func gate(args []string, stdout, stderr io.Writer) int {
 	if len(ids) > 0 {
 		var mu sync.Mutex
 		opts := run.Options{
-			CLI: *bin, SecondaryCLI: *secondary, Only: ids, VectorTimeout: *timeout, LogicalTime: *logical, LegacyChannelMeta: *legacyMeta,
+			CLI: *bin, SecondaryCLI: *secondary, SecondaryFormat4CLI: *secondary4, Only: ids, VectorTimeout: *timeout, LogicalTime: *logical, LegacyChannelMeta: *legacyMeta,
 			StepOutcome: func(id, pointer, outcome, reason string) {
 				if !*trace && outcome != "failed" {
 					return

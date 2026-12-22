@@ -1403,7 +1403,11 @@
                   "retire_deadline": null,
                   "incarnation": 1,
                   "seat": null,
-                  "last_notified_at": null
+                  "last_notified_at": null,
+                  "retirement": {
+                    "cause": "deliberate",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  }
                 },
                 "effects": [
                   {
@@ -1428,7 +1432,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/session/lease_deadline"
+              "/data/session/lease_deadline",
+              "/data/session/retirement/at"
             ],
             "vars": {
               "/data/session/id": "reviewer.session",
@@ -1672,7 +1677,11 @@
                   "retire_deadline": null,
                   "incarnation": 1,
                   "seat": null,
-                  "last_notified_at": null
+                  "last_notified_at": null,
+                  "retirement": {
+                    "cause": "deliberate",
+                    "at": "2000-01-01T00:00:00.000Z"
+                  }
                 },
                 "effects": [
                   {
@@ -1697,7 +1706,8 @@
               "exclusions": []
             },
             "ignore": [
-              "/data/session/lease_deadline"
+              "/data/session/lease_deadline",
+              "/data/session/retirement/at"
             ],
             "vars": {
               "/data/session/id": "reviewer.session",
@@ -1742,10 +1752,12 @@
               "status": "refused",
               "code": "not_member",
               "message": "The session is not a member of this conversation.",
-              "data": null,
+              "data": {
+                "reason": "session_retired"
+              },
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
-                "command": null
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
+                "command": "agent-bus enroll advance --conversation example-conv-reviewer --project example-project --role reviewer"
               },
               "warnings": [],
               "exclusions": []
@@ -1756,9 +1768,10 @@
     },
     {
       "id": "msg-expired",
-      "title": "A gone session's bearer is session_expired",
+      "title": "A gone session's bearer is session_expired, with the join command for its own conversation",
       "cites": [
-        "SM-session"
+        "SM-session",
+        "D109"
       ],
       "steps": [
         {
@@ -1771,58 +1784,163 @@
         },
         {
           "harness": {
-            "action": "wait",
+            "action": "heartbeat_stop",
             "args": {
-              "seconds": 8
+              "actor": "lead"
             }
           }
         },
         {
-          "http": {
-            "actor": "worker",
-            "method": "POST",
-            "path": "/v1/message/send",
-            "auth": {
-              "bearer": "worker.session_bearer"
-            },
-            "idempotency_key": "example-key-auto-0104",
-            "body": {
-              "schema_version": 1,
-              "session": "s-example0000000000000000023",
-              "project": "example-project",
-              "kind": "progress",
-              "to": [
-                "s-example0000000000000000020"
-              ],
-              "body": "Example."
-            }
-          },
-          "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
-          "subst": {
-            "/http/body/session": "worker.session",
-            "/http/body/to/0": "lead.session"
-          },
-          "expect": {
-            "status": 401,
-            "schema": "urn:agent-bus:contract:op.message.send.response:1",
-            "body": {
-              "schema_version": 1,
-              "operation": "message.send",
-              "status": "refused",
-              "code": "session_expired",
-              "message": "The session's lease has ended.",
-              "data": null,
-              "next_step": {
-                "text": "Join again.",
-                "command": "agent-bus session join"
-              },
-              "warnings": [],
-              "exclusions": []
-            },
-            "headers": {
-              "WWW-Authenticate": "Bearer"
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
             }
           }
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "steps": [
+                {
+                  "harness": {
+                    "action": "set_time",
+                    "args": {
+                      "into": "t.past",
+                      "offset_seconds": 259207
+                    }
+                  }
+                },
+                {
+                  "http": {
+                    "actor": "worker",
+                    "method": "POST",
+                    "path": "/v1/session/refresh",
+                    "auth": {
+                      "bearer": "worker.session_bearer"
+                    },
+                    "idempotency_key": "example-key-msg-expired-1",
+                    "body": {
+                      "schema_version": 1
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.session.refresh.request:1",
+                  "expect": {
+                    "status": 200,
+                    "schema": "urn:agent-bus:contract:op.session.refresh.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "session.refresh",
+                      "status": "ok",
+                      "code": "ok",
+                      "message": "The operation completed.",
+                      "data": {
+                        "session": {
+                          "id": "s-example0000000000000000023",
+                          "agent": "a-example0000000000000000008",
+                          "conversation_ref": "example-conv-worker",
+                          "project": "example-project",
+                          "role": "worker",
+                          "state": "idle",
+                          "presence": "idle",
+                          "lease_deadline": "2000-01-01T00:00:00.000Z",
+                          "retire_deadline": null,
+                          "incarnation": 1,
+                          "seat": null,
+                          "last_notified_at": null
+                        },
+                        "expiry": {
+                          "session_lease_seconds": 6,
+                          "heartbeat_seconds": 2,
+                          "retirement_seconds": 12,
+                          "observation_interval_seconds": 2,
+                          "handover_lease_seconds": 4,
+                          "join_intent_seconds": 120,
+                          "launch_join_seconds": 4,
+                          "stall_not_begun_seconds": 8
+                        }
+                      },
+                      "next_step": null,
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "ignore": [
+                      "/data/session/lease_deadline"
+                    ],
+                    "vars": {
+                      "/data/session/id": "worker.session",
+                      "/data/session/agent": "worker.agent"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "note": "One instant: the worker's last renewal (lease 6 s) and the time one second past its held_until. No heartbeat runs across the 72-hour crossing."
+        },
+        {
+          "harness": {
+            "action": "schedule",
+            "args": {
+              "inline": true,
+              "at": "2000-01-01T00:00:00.000Z",
+              "steps": [
+                {
+                  "http": {
+                    "actor": "worker",
+                    "method": "POST",
+                    "path": "/v1/message/send",
+                    "auth": {
+                      "bearer": "worker.session_bearer"
+                    },
+                    "idempotency_key": "example-key-auto-0104",
+                    "body": {
+                      "schema_version": 1,
+                      "session": "s-example0000000000000000023",
+                      "project": "example-project",
+                      "kind": "progress",
+                      "to": [
+                        "s-example0000000000000000020"
+                      ],
+                      "body": "Example."
+                    }
+                  },
+                  "request_schema": "urn:agent-bus:contract:op.message.send.request:1",
+                  "subst": {
+                    "/http/body/session": "worker.session",
+                    "/http/body/to/0": "lead.session"
+                  },
+                  "expect": {
+                    "status": 401,
+                    "schema": "urn:agent-bus:contract:op.message.send.response:1",
+                    "body": {
+                      "schema_version": 1,
+                      "operation": "message.send",
+                      "status": "refused",
+                      "code": "session_expired",
+                      "message": "The session's lease has ended.",
+                      "data": null,
+                      "next_step": {
+                        "text": "Join again.",
+                        "command": "agent-bus session join --conversation example-conv-worker"
+                      },
+                      "warnings": [],
+                      "exclusions": []
+                    },
+                    "headers": {
+                      "WWW-Authenticate": "Bearer"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "subst": {
+            "/harness/args/at": "t.past"
+          },
+          "note": "Past the lease the session would only be away, and this send would return it. One second past held_until it is gone."
         }
       ]
     },
@@ -5226,10 +5344,11 @@
     },
     {
       "id": "msg-held-read",
-      "title": "A held read is reauthorized before it releases anything",
+      "title": "A held read is reauthorized before it releases anything, and its recheck never returns an away caller: it ends empty after a quiet timeout and after a notification",
       "cites": [
         "SEM-2",
-        "TD-api"
+        "TD-api",
+        "D109"
       ],
       "steps": [
         {
@@ -5239,6 +5358,136 @@
               "actor": "worker"
             }
           }
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "lead"
+            }
+          },
+          "note": "No heartbeat runs in this vector, so nothing but the vector's own steps commits during a held read: the first ends on its own timer, the second on the lead's message. The lead's lease is 6 s too; each of its requests below is its own first request after a lapse and returns it in place."
+        },
+        {
+          "harness": {
+            "action": "heartbeat_stop",
+            "args": {
+              "actor": "reviewer"
+            }
+          }
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "wait_seconds": "12"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "vars": {
+              "/scope/session": "worker.session"
+            },
+            "elapsed_min_seconds": 11
+          },
+          "note": "Quiet timeout: the 6 s lease ends during the 12 s wait and nothing arrives. The final check is an internal recheck; it meets an away caller, answers ok with an empty page and renews nothing."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "away",
+                    "away": {
+                      "since": "2000-01-01T00:00:00.000Z",
+                      "held_until": "2000-01-01T00:00:00.000Z"
+                    },
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline",
+              "/data/sessions/0/away/since",
+              "/data/sessions/0/away/held_until"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            }
+          },
+          "note": "An independent reader: the caller is still away after the held read ended."
         },
         {
           "harness": {
@@ -5349,28 +5598,34 @@
           },
           "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
           "expect": {
-            "status": 401,
+            "status": 200,
             "schema": "urn:agent-bus:contract:op.message.read.response:1",
             "body": {
               "schema_version": 1,
               "operation": "message.read",
-              "status": "refused",
-              "code": "session_expired",
-              "message": "The session's lease has ended.",
-              "data": null,
-              "next_step": {
-                "text": "Join again.",
-                "command": "agent-bus session join"
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [],
+                "more": false
               },
+              "next_step": null,
               "warnings": [],
-              "exclusions": []
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
             },
-            "headers": {
-              "WWW-Authenticate": "Bearer"
+            "vars": {
+              "/scope/session": "worker.session"
             },
             "elapsed_min_seconds": 4
           },
-          "note": "The lease ends during the wait; the message sent afterwards is not released to the expired session."
+          "note": "Notification: this read is the caller's next external request, so it first returns the caller in place and renews the lease. The lease ends again during the wait; the message sent afterwards wakes a rescan, which meets an away caller and releases nothing."
         },
         {
           "harness": {
@@ -5469,6 +5724,218 @@
               "/data/deliveries/0/recipient": "worker.session"
             }
           }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "away",
+                    "away": {
+                      "since": "2000-01-01T00:00:00.000Z",
+                      "held_until": "2000-01-01T00:00:00.000Z"
+                    },
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline",
+              "/data/sessions/0/away/since",
+              "/data/sessions/0/away/held_until"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            }
+          },
+          "note": "Still away: neither the rescan nor the lead's requests returned it."
+        },
+        {
+          "http": {
+            "actor": "worker",
+            "method": "GET",
+            "path": "/v1/message/read",
+            "auth": {
+              "bearer": "worker.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {}
+          },
+          "request_schema": "urn:agent-bus:contract:op.message.read.request:1",
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.message.read.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "message.read",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "cursor": 0,
+                "items": [
+                  {
+                    "delivery": {
+                      "id": "d-example0000000000000000090",
+                      "consumption": "pending",
+                      "handover": "not_handed"
+                    },
+                    "message": {
+                      "id": "m-example0000000000000000089",
+                      "sequence": 1,
+                      "conversation": "example-project",
+                      "kind": "question",
+                      "sender": {
+                        "kind": "session",
+                        "agent": "a-example0000000000000000005",
+                        "session": "s-example0000000000000000020",
+                        "role": "lead"
+                      },
+                      "to": [
+                        "s-example0000000000000000023"
+                      ],
+                      "subject": null,
+                      "body": "Example question.",
+                      "reply_to": null,
+                      "outcome": null,
+                      "work_ref": null,
+                      "alert": null,
+                      "created_at": "2000-01-01T00:00:00.000Z"
+                    }
+                  }
+                ],
+                "more": false
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project",
+                "session": "s-example0000000000000000023"
+              }
+            },
+            "ignore": [
+              "/data/items/0/message/sequence",
+              "/data/items/0/message/created_at"
+            ],
+            "vars": {
+              "/data/items/0/delivery/id": "d.h",
+              "/data/items/0/message/id": "m.h",
+              "/data/items/0/message/sender/agent": "lead.agent",
+              "/data/items/0/message/sender/session": "lead.session",
+              "/data/items/0/message/to/0": "worker.session",
+              "/scope/session": "worker.session"
+            }
+          },
+          "note": "The caller's next external request returns it in place, and only then is the message released."
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "GET",
+            "path": "/v1/session/status",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": null,
+            "query": {
+              "project": "example-project",
+              "session": "s-example0000000000000000023"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.session.status.request:1",
+          "subst": {
+            "/http/query/session": "worker.session"
+          },
+          "expect": {
+            "status": 200,
+            "schema": "urn:agent-bus:contract:op.session.status.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "session.status",
+              "status": "ok",
+              "code": "ok",
+              "message": "The operation completed.",
+              "data": {
+                "sessions": [
+                  {
+                    "id": "s-example0000000000000000023",
+                    "agent": "a-example0000000000000000008",
+                    "conversation_ref": "example-conv-worker",
+                    "project": "example-project",
+                    "role": "worker",
+                    "state": "idle",
+                    "presence": "idle",
+                    "lease_deadline": "2000-01-01T00:00:00.000Z",
+                    "retire_deadline": null,
+                    "incarnation": 1,
+                    "seat": null,
+                    "last_notified_at": null
+                  }
+                ]
+              },
+              "next_step": null,
+              "warnings": [],
+              "exclusions": [],
+              "scope": {
+                "origin": "https://bus.example.test:8443",
+                "project": "example-project"
+              }
+            },
+            "ignore": [
+              "/data/sessions/0/lease_deadline"
+            ],
+            "vars": {
+              "/data/sessions/0/id": "worker.session",
+              "/data/sessions/0/agent": "worker.agent"
+            }
+          },
+          "note": "Returned in place: the same session and incarnation."
         }
       ]
     },
@@ -7938,7 +8405,7 @@
                 "reason": "membership_changed"
               },
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],
@@ -7984,7 +8451,7 @@
                 "reason": "membership_changed"
               },
               "next_step": {
-                "text": "Ask the project lead to add this session, then send again.",
+                "text": "Run next_step.command when one is given; otherwise stop and report it to the project lead.",
                 "command": null
               },
               "warnings": [],

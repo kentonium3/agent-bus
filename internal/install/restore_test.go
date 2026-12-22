@@ -913,7 +913,7 @@ func TestRestoreDepartedCredentials(t *testing.T) {
 			if err := bucket.PutRecord("sessions", []any{id}, map[string]any{
 				"id": id, "agent": agent, "conversation_ref": "example", "project": "example", "role": "worker",
 				"state": "idle", "presence": "idle", "restriction": "none",
-				"lease_deadline": contract.FormatTime(tx.Now().Add(time.Hour)), "retire_deadline": nil,
+				"lease_deadline": contract.FormatTime(tx.Now().Add(time.Hour)), "away_since": nil, "away_episode": 0, "retirement": nil, "returned_at": nil, "retire_deadline": nil,
 				"incarnation": 1, "seat": nil,
 			}); err != nil {
 				return err
@@ -990,7 +990,7 @@ func TestRestoreDepartedCredentials(t *testing.T) {
 		for _, session := range sessions {
 			_, err := idService.Issuer().Lookup(tx, op.Session, session.bearer)
 			requireRefusal(t, err, contract.CodeUnauthenticated, nil)
-			_, err = members.Authorize(tx, session.id, clock.Now())
+			_, _, err = members.Authorize(tx, session.id, clock.Now(), membership.FirstAdmission)
 			requireRefusal(t, err, contract.CodeNotMember, nil)
 		}
 		return nil

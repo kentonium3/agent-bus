@@ -28,20 +28,21 @@ func emptyPoll(result any) (bool, error) {
 
 func (h *handler) execute(ctx context.Context, operation op.Op, input requestInput) (reply, error) {
 	if operation.Wait == nil {
-		out, err := h.snapshot(ctx, operation, input, false, false)
+		out, err := h.snapshot(ctx, operation, input, false, false, false)
 		if err != nil || out.hostedSeat == "" {
 			return out, err
 		}
 		return h.admitHosted(ctx, out.hostedSeat, out.hostedProvider, func() (reply, error) {
-			return h.snapshot(ctx, operation, input, false, true)
+			return h.snapshot(ctx, operation, input, false, true, false)
 		})
 	}
 	input.held = &op.HeldScan{}
 	_, changed := h.app.Notifier.Subscribe()
-	out, err := h.snapshot(ctx, operation, input, false, false)
+	out, err := h.snapshot(ctx, operation, input, false, false, false)
 	if err != nil || out.pollUntil.IsZero() {
 		return out, err
 	}
+	held := out
 
 	deadline := out.pollUntil
 	wait, stop, err := input.poll.Start(ctx, deadline)
@@ -59,7 +60,13 @@ func (h *handler) execute(ctx context.Context, operation op.Op, input requestInp
 		if !expired {
 			_, changed = h.app.Notifier.Subscribe()
 		}
-		out, err = h.snapshot(ctx, operation, input, !expired, false)
+		// Every snapshot after the wait is an internal recheck, the quiet timeout
+		// included: it never returns an away caller. A caller that went away
+		// gets the held empty page, and its next request returns it.
+		out, err = h.snapshot(ctx, operation, input, !expired, false, true)
+		if refusal, ok := errors.AsType[*contract.Refusal](err); ok && refusal.Code == contract.CodeSessionExpired {
+			return held, input.poll.Finished(at)
+		}
 		if expired || err != nil || out.pollUntil.IsZero() {
 			return out, errors.Join(err, input.poll.Finished(at))
 		}

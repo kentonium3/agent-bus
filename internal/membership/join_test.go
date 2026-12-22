@@ -372,7 +372,7 @@ func TestRejoinWithRestoredDigest(t *testing.T) {
 		return err
 	})
 	mustUpdate(t, store, lease, func(tx *storage.Tx) error {
-		return s.Apply(tx, core.Due{Deadline: lease, Rule: core.RuleSessionLease, Subject: session.ID})
+		return lapseToGone(tx, s, session.ID, lease)
 	})
 	var before acknowledgementRecord
 	mustView(t, store, func(tx *storage.Tx) error {

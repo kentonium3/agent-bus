@@ -2,6 +2,7 @@ package membership
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -160,11 +161,18 @@ func (s *Service) sessionView(tx *storage.Tx, r *sessionRecord) (core.SessionVie
 	view := core.SessionView{
 		ID: r.ID, Agent: r.Agent, ConversationRef: r.ConversationRef, Project: r.Project, Role: r.Role,
 		State: r.State, Presence: r.Presence, LeaseDeadline: r.LeaseDeadline, RetireDeadline: r.RetireDeadline,
-		Incarnation: r.Incarnation, Seat: r.Seat,
+		Incarnation: r.Incarnation, Seat: r.Seat, Retirement: r.Retirement,
 	}
 	if notified != nil {
 		formatted := contract.FormatTime(*notified)
 		view.LastNotifiedAt = &formatted
+	}
+	if r.State == "away" {
+		held, err := heldUntil(r)
+		if err != nil {
+			return core.SessionView{}, err
+		}
+		view.Away = &core.AwayView{Since: *r.AwaySince, HeldUntil: contract.FormatTime(held)}
 	}
 	return view, nil
 }
@@ -186,45 +194,82 @@ func (s *Service) State(tx *storage.Tx, sessionID string) (string, bool, error) 
 	return r.State, ok, err
 }
 
-func (s *Service) Authorize(tx *storage.Tx, sessionID string, now time.Time) (core.SessionView, error) {
+// Admission is the kind of call Authorize judges (D109).
+type Admission uint8
+
+const (
+	// FirstAdmission is an external session-authenticated request. It returns
+	// an away caller in place while its hold lasts.
+	FirstAdmission Admission = iota
+	// JoinAdmission is a continuity session.join. An away caller is answered as
+	// a gone one is, so the join handler decides and rotates the credential.
+	JoinAdmission
+	// Recheck is an internal re-authorization: a held poll's rescan, any
+	// post-wait snapshot, or a write's rollback. It never returns a session.
+	Recheck
+)
+
+// ErrAdmissionWrite reports that admission has a write to make (a due
+// transition or an in-place return) and the transaction is read-only. The
+// caller authorizes again in a write transaction, then repeats its read.
+var ErrAdmissionWrite = errors.New("membership: admission needs a write transaction")
+
+// Authorize applies the admission rule to a session-authenticated call:
+// advance first, then judge the call. wrote reports that a due transition or
+// a return was applied, so the caller can keep it when the operation itself is
+// refused. A refusal that follows a transition is committing.
+func (s *Service) Authorize(tx *storage.Tx, sessionID string, now time.Time, kind Admission) (view core.SessionView, wrote bool, err error) {
 	var empty core.SessionView
 	r, ok, err := s.loadSession(tx, sessionID)
 	if err != nil {
-		return empty, err
+		return empty, false, err
 	}
 	if !ok {
-		return empty, contract.Refuse(contract.CodeNotMember)
+		return empty, false, contract.Refuse(contract.CodeNotMember)
 	}
-	if r.live() {
-		deadline, err := contract.ParseTime(r.LeaseDeadline)
+	if tx.Writable() {
+		if wrote, err = s.advance(tx, &r, now); err != nil {
+			return empty, false, err
+		}
+	} else {
+		probe := r
+		due, err := s.effective(tx, &probe, now)
 		if err != nil {
-			return empty, err
+			return empty, false, err
 		}
-		if deadline.After(now) {
-			return s.sessionView(tx, &r)
-		}
-		if !tx.Writable() {
-			return empty, expiredSession()
-		}
-		if _, err := s.endLease(tx, &r, deadline, false); err != nil {
-			return empty, err
+		if due || probe.State == "away" && kind == FirstAdmission {
+			return empty, false, ErrAdmissionWrite
 		}
 	}
-	if r.State == "gone" {
-		deadline, err := retirementDeadline(&r)
-		if err != nil {
-			return empty, err
+	switch {
+	case r.live():
+	case r.State == "away" && kind == FirstAdmission:
+		if err := s.comeBack(tx, &r, now); err != nil {
+			return empty, false, err
 		}
-		if deadline.After(now) {
-			return empty, expiredSession().Committing()
-		}
-		if tx.Writable() {
-			if err := s.retire(tx, &r, deadline); err != nil {
-				return empty, err
-			}
-		}
+		wrote = true
+	case r.State == "away" || r.State == "gone":
+		return empty, wrote, expiredSession().Committing()
+	default:
+		return empty, wrote, contract.Refuse(contract.CodeNotMember).Committing()
 	}
-	return empty, contract.Refuse(contract.CodeNotMember).Committing()
+	view, err = s.sessionView(tx, &r)
+	return view, wrote, err
+}
+
+// EffectiveSession reads another session as it stands at now: every due
+// transition is evaluated and nothing is written. A reader never returns the
+// session it judges.
+func (s *Service) EffectiveSession(tx *storage.Tx, id string, now time.Time) (core.SessionView, bool, error) {
+	r, ok, err := s.loadSession(tx, id)
+	if err != nil || !ok {
+		return core.SessionView{}, ok, err
+	}
+	if _, err := s.effective(tx, &r, now); err != nil {
+		return core.SessionView{}, true, err
+	}
+	view, err := s.sessionView(tx, &r)
+	return view, true, err
 }
 
 func expiredSession() *contract.Refusal {

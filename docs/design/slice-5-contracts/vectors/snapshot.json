@@ -81,7 +81,7 @@
                   {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
                 ],
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "stalled_pending": []
               },
               "next_step": null,
@@ -244,7 +244,7 @@
                   {"rule": "settled_reservation", "age_seconds": 604800, "last_run": null, "deleted": 0}
                 ],
                 "migrations": [],
-                "sessions": {"idle": 3, "working": 0, "gone": 0, "left": 0, "retired": 0},
+                "sessions": {"idle": 3, "working": 0, "away": 0, "gone": 0, "left": 0, "retired": 0},
                 "stalled_pending": []
               },
               "next_step": null,

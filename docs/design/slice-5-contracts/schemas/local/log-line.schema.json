@@ -158,6 +158,8 @@
         "commitment_unresponsive",
         "commitment_abandoned",
         "lead_absent",
+        "away_hold",
+        "session_away",
         "delivery_stalled",
         "handover_uncertain",
         "session_lease_floor",

@@ -376,6 +376,8 @@ func TestHostedFeatureDisableFence(t *testing.T) {
 	before := snapshot(t, path)
 	for _, blocker := range []HostedSeat{
 		{ID: "a-seat", Backend: "hosted", Live: true},
+		// Risk: hosted is disabled under an away session, which still holds its seat (D109).
+		{ID: "a-seat", Backend: "hosted", Away: true},
 		{ID: "a-seat", Backend: "hosted", Outstanding: true},
 		{ID: "a-seat", Backend: "hosted", Unresolved: true},
 		{ID: "a-seat", Backend: "hosted", Live: true, Outstanding: true, Unresolved: true},
@@ -405,7 +407,7 @@ func TestHostedFeatureDisableFence(t *testing.T) {
 	seats, snapshotErr = []HostedSeat{{ID: "terminal-seat", Backend: "terminal", Live: true}, {ID: "idle-seat", Backend: "hosted"}}, nil
 	result, err := handler(t.Context(), off, nil)
 	requireHostedResult(t, result, err, contract.CodeOK, "off", "feature_record")
-	if calls != 8 {
+	if calls != 9 {
 		t.Fatalf("snapshot calls = %d, want one per off decision", calls)
 	}
 	record, health, release, err = AcquireHostedFeature(root, "example-hat", testOrigin)

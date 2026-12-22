@@ -94,7 +94,7 @@ func TestFormat4CutoverMarksProjectAcknowledgementsStaleAndRollsBack(t *testing.
 	before := acknowledgementRows(t, root)
 	sourceGeneration := migrationMeta(t, root).Generation
 
-	result, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	result, err := Migrate(root, 4, filepath.Join(root, "snapshots"))
 	must(t, err)
 	if result.FromVersion != 3 || result.ToVersion != 4 || len(result.Steps) != 1 || result.Steps[0].Name != "format-4" {
 		t.Fatalf("migration = %+v", result)
@@ -126,14 +126,13 @@ func TestFormat4CutoverMarksProjectAcknowledgementsStaleAndRollsBack(t *testing.
 		t.Fatal("program acknowledgement lost notified_digest")
 	}
 
-	// The upgraded store reopens strictly through the live reader.
-	store, err := storage.Open(root, Families(), storage.Options{ReadOnly: true})
-	must(t, err)
-	must(t, store.Close())
+	// The upgraded store reopens strictly as format 4 (the live reader then, the
+	// frozen format-4 registry since format 5).
+	must(t, strictFormat4Reader(root))
 
 	// 4. Rerunning is a no-op.
 	upgraded := read(t, storePath)
-	rerun, err := Migrate(root, storage.CurrentFormat, filepath.Join(root, "snapshots"))
+	rerun, err := Migrate(root, 4, filepath.Join(root, "snapshots"))
 	must(t, err)
 	if rerun.FromVersion != 4 || len(rerun.Steps) != 0 || rerun.Snapshot != nil || !bytes.Equal(read(t, storePath), upgraded) {
 		t.Fatalf("rerun = %+v", rerun)
@@ -147,9 +146,7 @@ func TestFormat4CutoverMarksProjectAcknowledgementsStaleAndRollsBack(t *testing.
 		t.Fatalf("upgraded snapshot = %+v", manifest)
 	}
 	copySnapshot(t, filepath.Join(root, "format4", name), storePath)
-	store, err = storage.Open(root, Families(), storage.Options{ReadOnly: true})
-	must(t, err)
-	must(t, store.Close())
+	must(t, strictFormat4Reader(root))
 	if !reflect.DeepEqual(acknowledgementRows(t, root), after) {
 		t.Fatal("format-4 snapshot restore changed acknowledgements or deliveries")
 	}

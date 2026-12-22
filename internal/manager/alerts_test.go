@@ -65,6 +65,8 @@ func TestAlertShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	const base = `{"schema_version":1,"id":"example","revision":1,"generation":1,"created_at":"2026-01-01T00:00:00.000Z","updated_at":"2026-01-01T00:00:00.000Z","last_change":{"by":"rule","name":"not_begun","actor":null},"rule":"not_begun","subject":"` + delivery + `","episode":1,"raised_at":"2026-01-01T00:00:00.000Z","message":null}`
+	away := strings.NewReplacer(`"rule":"not_begun"`, `"rule":"session_away"`, delivery, "s-00000000000000000000000001").Replace(base[:len(base)-1]) +
+		`,"away":{"project":"example","role":"worker","seat":null,"since":"2026-01-01T00:00:00.000Z","held_until":"2026-01-04T00:00:00.000Z"}}`
 	for _, tc := range []struct {
 		raw   string
 		valid bool
@@ -74,6 +76,15 @@ func TestAlertShape(t *testing.T) {
 		{strings.Replace(base, `"episode":1`, `"episode":0`, 1), false},
 		{strings.Replace(base, `"message":null`, `"message":"invalid"`, 1), false},
 		{strings.Replace(base, `,"message":null`, "", 1), false},
+		// Risk: the session_away record (D109) drifts from its schema: it names
+		// the session and carries away; a delivery rule carries neither.
+		{strings.Replace(away, `}}`, `},"extra":1}`, 1), false},
+		{away, true},
+		{strings.Replace(away, `"seat":null`, `"seat":"example-seat"`, 1), true},
+		{strings.Replace(away, `"subject":"s-`, `"subject":"d-`, 1), false},
+		{away[:strings.Index(away, `,"away"`)] + "}", false},
+		{strings.Replace(away, `"rule":"session_away"`, `"rule":"not_begun"`, 1), false},
+		{strings.Replace(away, `,"held_until":"2026-01-04T00:00:00.000Z"`, "", 1), false},
 	} {
 		value, err := jsonschema.UnmarshalJSON(strings.NewReader(tc.raw))
 		if err != nil {

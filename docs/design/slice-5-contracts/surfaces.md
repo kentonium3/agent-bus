@@ -49,7 +49,7 @@ continuation id in `next`.
 | `families` | Every registered family exactly once, with `name`, `owner`, `kind` (`record` or `index`), `records` and `read` |
 | `retention` | One entry per rule with `rule`, `age_seconds`, `last_run` (nullable) and `deleted` |
 | `migrations` | The projected migration journal rows described under [Controller migrate](#controller-migrate) |
-| `sessions` | Counts for `idle`, `working`, `gone`, `left` and `retired` |
+| `sessions` | Counts for `idle`, `working`, `away`, `gone`, `left` and `retired` |
 | `stalled_pending` | Groups with `session`, `project`, `role`, `count` and `oldest` |
 | `records` | Present for an accepted `family` query. `items` contains common-field record metadata and `next` is the cursor. |
 
@@ -168,7 +168,8 @@ outcome, including early refusals and panics. Emit `transport_error` and
 
 ## Retention
 
-An ended session is `left` or `retired`. The first retention pass runs 5 s
+An ended session is `left` or `retired`. An `away` session is not ended
+(D109), so nothing of it is eligible. The first retention pass runs 5 s
 after ready, and subsequent passes run every 600 s. Age is a strict
 threshold. A record exactly at its threshold survives.
 
@@ -182,8 +183,8 @@ For each rule, collect candidates, recheck eligibility, delete and increment
 `retention.<rule>` by the number deleted in the same write transaction.
 Skip the write if nothing qualifies. Retain the receipt of a stored
 observation while it exists, except when the pair is deleted by
-`superseded_observation`. Keep receipts belonging to `idle`, `working` and
-`gone` sessions, `in_progress` receipts, and receipts with surviving effects
+`superseded_observation`. Keep receipts belonging to `idle`, `working`, `away`
+and `gone` sessions, `in_progress` receipts, and receipts with surviving effects
 (sends, assignments, finishes, acknowledgements, joins, leaves, removals,
 registrations and revocations). Keep `seat:` observations and receipts with
 scope whose principal cannot be determined from the stored hash.
