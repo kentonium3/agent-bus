@@ -96,6 +96,27 @@ func TestAgentInstructionWaitCommandsAreSessionScoped(t *testing.T) {
 	}
 }
 
+// Post-merge round 2 wording. Risk guarded: the skill restates automatic
+// settlement in a sentence that reads as "an external wait held on a commitment
+// or request needs no report", and the contract promises quiet after a failed
+// tracked step even while another hold remains.
+func TestWaitWordingRound2(t *testing.T) {
+	skill, err := os.ReadFile("../install/skills/agent-bus/shared.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(skill), "needs no report") {
+		t.Error("shared.md still says a wait on a commitment or a request needs no report")
+	}
+	surfaces, err := os.ReadFile("../../docs/design/slice-1-contracts/surfaces.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(string(surfaces)), " "), "when this ends the last hold, is at stage `quiet`") {
+		t.Error("surfaces.md does not limit quiet after a failed tracked step to the end of the last hold")
+	}
+}
+
 // Risk guarded: where the bus deliberately returns no command (D111), a skill
 // that does not say who acts, or that tells the agent to rebuild a program
 // send itself, leaves the agent stuck or publishes a related message to the

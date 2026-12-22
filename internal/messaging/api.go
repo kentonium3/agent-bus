@@ -115,14 +115,20 @@ func (s *Service) RequestInProject(tx *storage.Tx, project, request string) (boo
 }
 
 // RequestEnded reports a request whose every obligation has closed: its end
-// has already been reported to waits and will not be reported again.
-func (s *Service) RequestEnded(tx *storage.Tx, request string) (bool, error) {
+// has already been reported to waits and will not be reported again. view is
+// the work.read view that shows it to session, when one does.
+func (s *Service) RequestEnded(tx *storage.Tx, request, session string) (ended bool, view string, err error) {
 	open, closed := false, false
-	err := s.scanObligations(tx, []any{request}, func(o obligationRecord) error {
+	err = s.scanObligations(tx, []any{request}, func(o obligationRecord) error {
 		open, closed = open || o.State == "open", closed || o.State != "open"
+		if session != "" && o.Requester == session {
+			view = "requested"
+		} else if session != "" && o.Assignee == session {
+			view = "assigned"
+		}
 		return nil
 	})
-	return closed && !open, err
+	return closed && !open, view, err
 }
 
 // Holder resolves a session's obligation or, for an operator, the single leased open obligation.

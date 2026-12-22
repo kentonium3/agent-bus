@@ -1706,14 +1706,20 @@ points to `agent-bus commitment read --conversation C` for a member or
 a member can inspect its assigned deliveries with
 `agent-bus work read --conversation C --view assigned`. An awaited commitment
 that has ended is named: the same `commitment read` command with
-`--commitment ID`. These commands use the caller's authorized scope: a
+`--commitment ID`. An awaited request that has ended is shown where the caller
+can see it: `agent-bus work read --conversation C --view requested` for its
+requester and `--view assigned` for an assignee. A caller that is neither is
+given the read of the subject it holds: `commitment read` with the subject's
+`--commitment ID`, or the assigned view for a held request (no command for the
+operator there). These commands use the caller's authorized scope: a
 session's command always carries its `--conversation`.
 
 The deadline must be in the future. A member may declare up to 86400 seconds
 ahead, or 259200 for an awaited operator decision. The operator may extend
 past either cap. A deadline outside the permitted range returns
 `request_invalid` at `/deadline` with reason `deadline_too_far` and
-`data.latest_deadline`, the latest allowed RFC 3339 timestamp.
+`data.latest_deadline`, the latest allowed RFC 3339 timestamp. A deadline
+that is not in the future never gets a command: the caller chooses a new time.
 `waitMaxSeconds`, `waitOperatorMaxSeconds` and `waitRenewals` (one renewal)
 are admin settings held as code defaults pending the agent-bus#252 config file.
 The reason and awaited ref each occupy 1–512 bytes. External and operator
@@ -1729,14 +1735,16 @@ project, subject and awaited event, including ended waits. After that,
 operator’s renewal command, `agent-bus wait renew --project P --wait ID
 --deadline D`, with the deadline that was asked for, even one past the session
 cap. That command names the operator's credential by design: it is a handoff.
-While the budget remains, a session renewal refused with `deadline_too_far`
-carries the complete command `agent-bus wait renew --conversation C --wait ID
+While the budget remains, a session renewal to a future deadline past the cap,
+refused with `deadline_too_far`, carries the complete command `agent-bus wait renew --conversation C --wait ID
 --deadline D`, where D is `data.latest_deadline`.
 The budget also binds `wait.declare`. A session's new declaration for the
 same project, subject and awaited event with a deadline later than the latest
 deadline already given to any of those waits, open or ended, is a renewal.
 While the budget remains it is accepted and charged: the new wait starts with
-`renewals: 1`. With the budget spent it gets the same `renewal_limit` refusal.
+`renewals: 1`. With the budget spent it gets the same `renewal_limit` refusal,
+checked before the session cap, so the deadline asked for reaches the operator
+even when it is past that cap.
 Its command renews the open wait of that event with the latest deadline, to
 the deadline asked for, and is null when none is open. The first declaration
 for an event, and one with a deadline up to that latest one, are not charged.
@@ -1773,8 +1781,9 @@ A work step can both count as tracked progress for a commitment and end its
 wait: a finish or a closing cancel of a request whose `work_ref` the
 commitment tracks and which the commitment awaits. The tracked progress is
 applied first and the wait's end second. After a failed finish or a cancel
-the commitment therefore has `last_progress_at` at the step's time and is at
-stage `quiet`, with the prompt and alert that the failed wait raised.
+the commitment therefore has `last_progress_at` at the step's time and, when
+this ends the last hold, is at stage `quiet`, with the prompt and alert that
+the failed wait raised.
 
 **Request hold.** A begun request is held while any open wait names its
 delivery; the hold is derived, as for a commitment. Declaring the wait removes

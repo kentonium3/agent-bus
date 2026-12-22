@@ -85,7 +85,7 @@ type Policy interface {
 type Work interface {
 	OpenWork(tx *storage.Tx, project string) (bool, error)
 	RequestInProject(tx *storage.Tx, project, request string) (bool, error)
-	RequestEnded(tx *storage.Tx, request string) (bool, error)
+	RequestEnded(tx *storage.Tx, request, session string) (ended bool, view string, err error)
 }
 
 // Requests is messaging's side of a request-subject wait.

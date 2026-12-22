@@ -144,7 +144,7 @@ agent-bus wait list --conversation <C> --state all
 
 Always pass `--conversation` when you list waits. Without it the command is the operator's list of every project.
 
-When the outside event happens, report it with the ref you declared. A wait on a commitment or a request needs no report. The result's `met` lists the waits that the report met. If yours is not listed, or a wait has ended and you need to know how, list your waits with `--state all`. Renew a wait you still need, and clear one you no longer need.
+When the outside event happens, report it with the ref you declared. The result's `met` lists the waits that the report met. If yours is not listed, or a wait has ended and you need to know how, list your waits with `--state all`. Renew a wait you still need, and clear one you no longer need.
 
 ```sh
 agent-bus event report --conversation <C> --ref ci:<REF>

@@ -320,6 +320,16 @@
           "harness": {
             "action": "set_time",
             "args": {
+              "into": "deadline.past",
+              "offset_seconds": -1
+            }
+          },
+          "note": "One second ago."
+        },
+        {
+          "harness": {
+            "action": "set_time",
+            "args": {
               "into": "deadline.four",
               "offset_seconds": 14400
             }
@@ -1002,6 +1012,60 @@
           },
           "subst": {
             "/http/body/deadline": "deadline.three",
+            "/http/body/subject/commitment": "cm.one"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-r2-01",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "external",
+                "ref": "pr:x#1"
+              },
+              "reason": "wait.late",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Risk (post-merge round 2): a spent-budget re-declaration past the session cap is refused deadline_too_far with a null command, so the operator never receives the request. The budget is checked before the cap: renewal_limit, with the operator's renewal of B to the 25-hour deadline that was asked for.",
+          "expect": {
+            "status": 403,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "forbidden",
+              "message": "The credential does not allow this action on this resource.",
+              "data": {
+                "reason": "renewal_limit",
+                "capability": "operator"
+              },
+              "next_step": {
+                "text": "Ask the operator or lead for the capability in data.capability.",
+                "command": "agent-bus wait renew --project example-project --wait wt-example0000000000000000001 --deadline 2000-01-01T00:00:00.000Z"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus wait renew --project example-project --wait {wait.b} --deadline {deadline.dayplus}"
+            }
+          },
+          "subst": {
+            "/http/body/deadline": "deadline.dayplus",
             "/http/body/subject/commitment": "cm.one"
           }
         },
@@ -1969,6 +2033,54 @@
           "subst": {
             "/http/body/deadline": "deadline.hour",
             "/http/body/subject/commitment": "cm.one"
+          }
+        },
+        {
+          "http": {
+            "actor": "reviewer",
+            "method": "POST",
+            "path": "/v1/wait/renew",
+            "auth": {
+              "bearer": "reviewer.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-r2-02",
+            "body": {
+              "schema_version": 1,
+              "id": "wt-example0000000000000000001",
+              "project": "example-project",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.renew.request:1",
+          "note": "Risk (post-merge round 2): a renewal to a past deadline is answered with the renew-at-the-cap command, which would turn a stale timestamp into the longest hold and spend the one renewal. The refusal carries no command: the caller chooses a future time.",
+          "expect": {
+            "status": 400,
+            "schema": "urn:agent-bus:contract:op.wait.renew.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.renew",
+              "status": "refused",
+              "code": "request_invalid",
+              "message": "The request does not match its schema.",
+              "data": {
+                "pointer": "/deadline",
+                "reason": "deadline_too_far",
+                "latest_deadline": "2000-01-01T00:00:00.000Z"
+              },
+              "next_step": {
+                "text": "Correct the member named by data.pointer, then send again.",
+                "command": null
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "bind": {
+              "/data/latest_deadline": "offered.past"
+            }
+          },
+          "subst": {
+            "/http/body/id": "wait.short",
+            "/http/body/deadline": "deadline.past"
           }
         },
         {
@@ -4471,7 +4583,7 @@
             }
           },
           "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
-          "note": "Risk (post-merge review, false stall): a wait opens on a request whose only obligation has already closed. A fresh declaration is refused, with the caller's own work view.",
+          "note": "Risk (post-merge review, false stall): a wait opens on a request whose only obligation has already closed. A fresh declaration is refused. Round 2: the reviewer neither requested nor received that work, so no work view shows it; the command reads the commitment the reviewer holds.",
           "expect": {
             "status": 409,
             "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
@@ -4484,7 +4596,59 @@
               "data": null,
               "next_step": {
                 "text": "Read the current state, decide, and send a new request.",
-                "command": "agent-bus work read --conversation example-conv-reviewer --view assigned"
+                "command": "agent-bus commitment read --conversation example-conv-reviewer --commitment cm-example0000000000000000001"
+              },
+              "warnings": [],
+              "exclusions": []
+            },
+            "templates": {
+              "/next_step/command": "agent-bus commitment read --conversation example-conv-reviewer --commitment {cm.one}"
+            }
+          },
+          "subst": {
+            "/http/body/deadline": "deadline.hour",
+            "/http/body/subject/commitment": "cm.one",
+            "/http/body/awaited/ref": "m.r"
+          }
+        },
+        {
+          "http": {
+            "actor": "lead",
+            "method": "POST",
+            "path": "/v1/wait/declare",
+            "auth": {
+              "bearer": "lead.session_bearer"
+            },
+            "idempotency_key": "example-key-wait-end-r2-03",
+            "body": {
+              "schema_version": 1,
+              "project": "example-project",
+              "subject": {
+                "commitment": "cm-example0000000000000000001"
+              },
+              "awaited": {
+                "kind": "obligation",
+                "ref": "m-example0000000000000000054"
+              },
+              "reason": "wait.ended",
+              "deadline": "2000-01-01T00:00:00.000Z"
+            }
+          },
+          "request_schema": "urn:agent-bus:contract:op.wait.declare.request:1",
+          "note": "Risk (post-merge round 2): the requester is sent to the assigned view, which filters on the assignee and omits the request. The lead assigned this work, so the command is its requested view.",
+          "expect": {
+            "status": 409,
+            "schema": "urn:agent-bus:contract:op.wait.declare.response:1",
+            "body": {
+              "schema_version": 1,
+              "operation": "wait.declare",
+              "status": "refused",
+              "code": "state_conflict",
+              "message": "The object's current state does not allow this change.",
+              "data": null,
+              "next_step": {
+                "text": "Read the current state, decide, and send a new request.",
+                "command": "agent-bus work read --conversation example-conv-lead --view requested"
               },
               "warnings": [],
               "exclusions": []

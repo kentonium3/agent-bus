@@ -253,15 +253,20 @@ func (s *Service) waitOwnerOrLead(c *op.Call, caller core.SessionView, r commitm
 	return err
 }
 
-// authorizeDeclare also reports whether the awaited commitment or request has
-// already ended. Only a fresh declaration acts on that; a replay rechecks
-// authority alone.
-func (s *Service) authorizeDeclare(c *op.Call, request *declareRequest) (caller core.SessionView, pause string, ended bool, err error) {
+// authorizeDeclare also returns, as ended, the refusal for an awaited
+// commitment or request that has already ended: the wait could only expire and
+// report a stall that is not one. Only a fresh declaration acts on it; a
+// replay rechecks authority alone. Its command reads the ended record where
+// the caller can see it, or else the subject the caller holds.
+func (s *Service) authorizeDeclare(c *op.Call, request *declareRequest) (caller core.SessionView, pause string, ended, err error) {
 	if caller, err = s.waitCaller(c, request.Project); err != nil {
-		return caller, "", false, err
+		return caller, "", nil, err
 	}
 	if pause, err = s.authorizeWaitSubject(c, caller, &request.Subject); err != nil {
-		return caller, "", false, err
+		return caller, "", nil, err
+	}
+	read := func(commitment string) error {
+		return contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus commitment read" + waitScope(caller) + " --commitment " + commitment)
 	}
 	switch request.Awaited.Kind {
 	case "commitment":
@@ -271,23 +276,26 @@ func (s *Service) authorizeDeclare(c *op.Call, request *declareRequest) (caller 
 		} else {
 			awaited, err = findCommitment(s.owned.In(c.Tx), caller.Project, request.Awaited.Ref)
 		}
-		ended, err = err == nil && awaited.State != "active", waitReadStep(caller, err, true)
+		if err = waitReadStep(caller, err, true); err == nil && awaited.State != "active" {
+			ended = read(awaited.ID)
+		}
 	case "obligation":
-		if err = waitReadStep(caller, s.requestInProject(c.Tx, caller.Project, request.Awaited.Ref), false); err == nil {
-			ended, err = s.deps.Work.RequestEnded(c.Tx, request.Awaited.Ref)
+		if err = waitReadStep(caller, s.requestInProject(c.Tx, caller.Project, request.Awaited.Ref), false); err != nil {
+			break
+		}
+		done, view, err := s.deps.Work.RequestEnded(c.Tx, request.Awaited.Ref, caller.ID)
+		switch {
+		case err != nil || !done:
+			return caller, pause, nil, err
+		case view != "":
+			ended = contract.Refuse(contract.CodeStateConflict).WithCommand("agent-bus work read" + waitScope(caller) + " --view " + view)
+		case request.Subject.Commitment != "":
+			ended = read(request.Subject.Commitment)
+		default:
+			ended = waitReadStep(caller, contract.Refuse(contract.CodeStateConflict), false)
 		}
 	}
 	return caller, pause, ended, err
-}
-
-// awaitedEnded refuses a wait on an event the bus has already recorded: the
-// wait could only expire and report a stall that is not one.
-func awaitedEnded(caller core.SessionView, awaited core.WaitAwaited) error {
-	refusal := contract.Refuse(contract.CodeStateConflict)
-	if awaited.Kind == "commitment" {
-		return refusal.WithCommand("agent-bus commitment read" + waitScope(caller) + " --commitment " + awaited.Ref)
-	}
-	return waitReadStep(caller, refusal, false)
 }
 
 // capped applies the session cap; the operator, and a handoff to it, have none.
@@ -342,14 +350,16 @@ func (s *Service) declareWait(c *op.Call) (contract.Result, error) {
 		return contract.Result{}, err
 	}
 	caller, pause, ended, err := s.authorizeDeclare(c, &request)
-	if err == nil && ended {
-		err = awaitedEnded(caller, request.Awaited)
+	if err == nil {
+		err = ended
 	}
 	if err != nil {
 		return contract.Result{}, err
 	}
+	// Format and future first: a spent budget hands the deadline asked for to
+	// the operator before the session cap can refuse it.
 	member := c.Principal.Kind != op.Operator
-	if request.Deadline, err = waitDeadline(c, request.Awaited.Kind, request.Deadline, member); err != nil {
+	if request.Deadline, err = waitDeadline(c, request.Awaited.Kind, request.Deadline, false); err != nil {
 		return contract.Result{}, err
 	}
 	now := contract.FormatTime(c.Now)
@@ -362,6 +372,9 @@ func (s *Service) declareWait(c *op.Call) (contract.Result, error) {
 			if r.Renewals = 1; spent {
 				err = renewalLimit(request.Project, open, request.Deadline)
 			}
+		}
+		if err == nil {
+			_, err = waitDeadline(c, request.Awaited.Kind, request.Deadline, true)
 		}
 		if err != nil {
 			return contract.Result{}, err
@@ -608,7 +621,9 @@ func (s *Service) renewWait(c *op.Call) (contract.Result, error) {
 	// the caller may still make (D111).
 	w.Deadline, err = waitDeadline(c, w.Awaited.Kind, request.Deadline, member && !spent)
 	if refusal, ok := errors.AsType[*contract.Refusal](err); ok && member && !spent {
-		if data, tooFar := refusal.Data.(map[string]string); tooFar {
+		// A past deadline gets no command: the caller has to choose a future time.
+		asked, _ := time.Parse(time.RFC3339Nano, request.Deadline)
+		if data, tooFar := refusal.Data.(map[string]string); tooFar && asked.Truncate(time.Millisecond).After(c.Now) {
 			refusal.WithCommand("agent-bus wait renew" + waitScope(caller) + " --wait " + w.ID + " --deadline " + data["latest_deadline"])
 		}
 	}
