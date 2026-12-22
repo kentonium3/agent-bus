@@ -330,6 +330,9 @@ WP09 from the requested shape is split into WP09 (alert/status) and WP10 (questi
   - Explicit --new and --resume run the shared decision first on attended seats only; terminal seats keep the server's answer, as frozen vector start-attempt requires.
   - On macOS a pinned stop of a live attended provider returns unknown and signals nothing. WP12 writes this in the operator docs as a known limitation (close the terminal); follow-up kentonium3/agent-bus#276.
 - Grants under the pin-file allowance: WP04's three TestCommandTable rows; the cli and launcher caps (WP04, WP07); ci.yml passed (N) (WP04).
+- Final slice-4 count (lead ruling, 2026-12-22, m-czr4qxb86p5xgdt9mn10995vxv). After the lane-a → lane-b merge (36c026a8), the slice-4 `all-ci` selection holds 89 vectors: the 84 on main, plus 1 from mission B and 4 from WP01. The package that turns the last slice-4 vector green sets ci.yml's candidate `passed (N)` to 89 and updates the count in slice-4 contract-tests.md. If no other package gets there, WP12 checks it during the T058 reconciliation. The pinned format-3 base assertion `passed (60)` stays unchanged. Also from this ruling:
+  - Mission B's WP08 ties `refusal_data.fresh_conversation` to `not_member` with reason `session_retired`, and this mission inherits that at merge. No mission C package adds the constraint.
+  - `cl-launch-seat-workspace` (slice 1) stays with WP06.
 
 **Model routing from 2026-12-21** (Kent's decision, relayed by the lead, m-yn7by57a0y9h5c7q3cgo4xvegl):
 
