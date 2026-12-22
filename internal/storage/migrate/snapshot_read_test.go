@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/kentonium3/agent-bus/internal/adminsettings"
@@ -51,12 +52,11 @@ func TestSnapshotFilesTrackPublisher(t *testing.T) {
 		"null generation":  func(data map[string]any) { data["generation"] = nil },
 		"invalid hash":     func(data map[string]any) { data["sha256"] = "invalid" },
 		"empty time":       func(data map[string]any) { data["taken_at"] = "" },
-		// Risk: a snapshot of a cut-over store without its settings is restored.
-		"missing settings":       func(data map[string]any) { delete(data, "admin_settings") },
+		// These leave the name as it is. Edits that change it are in
+		// TestManifestSettingsRulesRefuseUnderAFittingName.
 		"null settings":          func(data map[string]any) { data["admin_settings"] = nil },
 		"settings without size":  func(data map[string]any) { delete(data["admin_settings"].(map[string]any), "size") },
 		"settings extra member":  func(data map[string]any) { data["admin_settings"].(map[string]any)["path"] = "x" },
-		"settings short digest":  func(data map[string]any) { data["admin_settings"].(map[string]any)["sha256"] = "00" },
 		"settings negative size": func(data map[string]any) { data["admin_settings"].(map[string]any)["size"] = -1 },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -125,6 +125,19 @@ func TestReadSnapshotVerifiesTheSettingsMember(t *testing.T) {
 			t.Errorf("%s member: ReadSnapshot returned %v, want the settings error and nothing else", name, err)
 		}
 	}
+	// Only the declared size differs: the bytes, their digest and the name stay.
+	must(t, platform.WriteAtomic(member, original, 0600))
+	written := read(t, filepath.Join(dest, db+".manifest.json"))
+	for _, change := range []float64{1, -1} {
+		must(t, platform.WriteAtomic(filepath.Join(dest, db+".manifest.json"), written, 0600))
+		refit(t, dest, db, func(data map[string]any) {
+			data["admin_settings"].(map[string]any)["size"] = float64(len(original)) + change
+		})
+		if _, stored, err := ReadSnapshot(dest, db); !errors.Is(err, ErrSnapshotSettings) || stored != nil {
+			t.Errorf("declared size %+.0f: ReadSnapshot returned %v, want the settings error", change, err)
+		}
+	}
+	must(t, platform.WriteAtomic(filepath.Join(dest, db+".manifest.json"), written, 0600))
 	must(t, os.Remove(member))
 	if _, _, err := ReadSnapshot(dest, db); !errors.Is(err, ErrSnapshotSettings) {
 		t.Errorf("missing member: ReadSnapshot returned %v, want the settings error", err)
@@ -148,7 +161,7 @@ func TestReadSnapshotOfAnOlderFormatHasNoSettings(t *testing.T) {
 	dest := filepath.Join(root, "snapshots")
 	manifest, err := Snapshot(root, dest)
 	must(t, err)
-	db, name := SnapshotFiles(manifest)
+	db, _ := SnapshotFiles(manifest)
 	got, settings, err := ReadSnapshot(dest, db)
 	if err != nil || got != manifest || settings != nil || SettingsFile(manifest) != "" {
 		t.Fatalf("older snapshot: manifest %+v, settings %q, error %v", got, settings, err)
@@ -158,13 +171,56 @@ func TestReadSnapshotOfAnOlderFormatHasNoSettings(t *testing.T) {
 	if len(entries) != 2 {
 		t.Fatalf("older snapshot published %d files, want its database and manifest", len(entries))
 	}
+	// Under the name its settings would give it, so only the format rule refuses it.
+	fitted := refit(t, dest, db, func(data map[string]any) {
+		data["admin_settings"] = map[string]any{"sha256": digestHex(nil), "size": 0}
+	})
+	if _, _, err := ReadSnapshot(dest, fitted); fitted == db || !errors.Is(err, ErrManifestInvalid) {
+		t.Fatalf("older manifest with settings as %s: ReadSnapshot returned %v, want invalid manifest", fitted, err)
+	}
+}
+
+// refit writes an edited copy of the manifest of snapshot db, and the
+// database, under the name that fits the edited manifest, and returns that
+// name. The name then cannot be the reason a reader refuses the edit.
+func refit(t *testing.T, dest, db string, edit func(map[string]any)) string {
+	t.Helper()
 	var data map[string]any
-	must(t, json.Unmarshal(read(t, filepath.Join(dest, name)), &data))
-	data["admin_settings"] = map[string]any{"sha256": digestHex(nil), "size": 0}
+	must(t, json.Unmarshal(read(t, filepath.Join(dest, db+".manifest.json")), &data))
+	edit(data)
 	raw, err := json.Marshal(data)
 	must(t, err)
-	must(t, platform.WriteAtomic(filepath.Join(dest, name), raw, 0600))
-	if _, _, err := ReadSnapshot(dest, db); !errors.Is(err, ErrManifestInvalid) {
-		t.Fatalf("older manifest with settings: ReadSnapshot returned %v, want invalid manifest", err)
+	var edited Manifest
+	must(t, json.Unmarshal(raw, &edited))
+	name, manifest := SnapshotFiles(edited)
+	if name != db {
+		must(t, platform.WriteAtomic(filepath.Join(dest, name), read(t, filepath.Join(dest, db)), 0600))
+	}
+	must(t, platform.WriteAtomic(filepath.Join(dest, manifest), raw, 0600))
+	return name
+}
+
+// Risk: a snapshot of a cut-over store without its settings is restored, or a
+// digest that is not 64 lowercase hex characters is taken as one. Each edit
+// changes the name the manifest gives, so each is read under that name.
+func TestManifestSettingsRulesRefuseUnderAFittingName(t *testing.T) {
+	root := settledFixture(t, seedPending)
+	dest := filepath.Join(root, "snapshots")
+	manifest, err := Snapshot(root, dest)
+	must(t, err)
+	db, _ := SnapshotFiles(manifest)
+	if _, err := ReadManifest(dest, refit(t, dest, db, func(map[string]any) {})); err != nil {
+		t.Fatalf("an unedited copy was refused: %v", err)
+	}
+	settings := func(data map[string]any) map[string]any { return data["admin_settings"].(map[string]any) }
+	for name, edit := range map[string]func(map[string]any){
+		"format 7 without the member": func(data map[string]any) { delete(data, "admin_settings") },
+		"short digest":                func(data map[string]any) { settings(data)["sha256"] = manifest.AdminSettings.SHA256[:62] },
+		"uppercase digest":            func(data map[string]any) { settings(data)["sha256"] = strings.ToUpper(manifest.AdminSettings.SHA256) },
+	} {
+		fitted := refit(t, dest, db, edit)
+		if _, err := ReadManifest(dest, fitted); fitted == db || !errors.Is(err, ErrManifestInvalid) {
+			t.Errorf("%s as %s: ReadManifest returned %v, want invalid manifest", name, fitted, err)
+		}
 	}
 }
