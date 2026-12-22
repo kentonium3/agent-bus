@@ -997,7 +997,7 @@ func (f *controllerFixture) realProbe(t *testing.T) {
 // that answers restarts with exactly a stop and a start; one that does not
 // answer, or answers with an older format, is never stopped.
 func TestControllerRestartProbesWithTheRootsOwnCredential(t *testing.T) {
-	const credential = "fixture-root-operator"
+	const rootOperator = "fixture-root-operator"
 	for _, tc := range []struct {
 		name    string
 		profile func(t *testing.T)
@@ -1007,10 +1007,10 @@ func TestControllerRestartProbesWithTheRootsOwnCredential(t *testing.T) {
 		code    contract.Code
 		probed  int32
 	}{
-		{"no default profile", func(*testing.T) {}, storage.CurrentFormat, credential, "", contract.CodeOK, 1},
-		{"default profile of another bus", otherBusProfile, storage.CurrentFormat, credential, "", contract.CodeOK, 1},
-		{"older format", func(*testing.T) {}, storage.CurrentFormat - 1, credential, "", contract.CodeMigrationRequired, 1},
-		{"older format beside a member that differs in case", func(*testing.T) {}, storage.CurrentFormat - 1, credential,
+		{"no default profile", func(*testing.T) {}, storage.CurrentFormat, rootOperator, "", contract.CodeOK, 1},
+		{"default profile of another bus", otherBusProfile, storage.CurrentFormat, rootOperator, "", contract.CodeOK, 1},
+		{"older format", func(*testing.T) {}, storage.CurrentFormat - 1, rootOperator, "", contract.CodeMigrationRequired, 1},
+		{"older format beside a member that differs in case", func(*testing.T) {}, storage.CurrentFormat - 1, rootOperator,
 			fmt.Sprintf(`,"Store":{"format":%d}`, storage.CurrentFormat), contract.CodeMigrationRequired, 1},
 		{"no answer", func(*testing.T) {}, storage.CurrentFormat, "fixture-other-operator", "", contract.CodeBusy, 0},
 		{"no answer, profile of another bus", otherBusProfile, storage.CurrentFormat, "fixture-other-operator", "", contract.CodeBusy, 0},
@@ -1027,7 +1027,7 @@ func TestControllerRestartProbesWithTheRootsOwnCredential(t *testing.T) {
 			// The running controller: it holds the store and answers status
 			// for one credential. The root's file holds the fixture's.
 			probed := statusServer(t, f, tc.answer, tc.format, tc.extra)
-			maintenanceOK(t, platform.WriteAtomic(filepath.Join(f.bus, operatorBearer), []byte(credential+"\n"), 0600))
+			maintenanceOK(t, platform.WriteAtomic(filepath.Join(f.bus, operatorBearer), []byte(rootOperator+"\n"), 0600))
 			f.realProbe(t)
 			f.opts["restart"] = "true"
 			f.start = f.startRun(t, serviceNextRun)
