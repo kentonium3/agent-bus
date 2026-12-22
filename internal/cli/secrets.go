@@ -388,7 +388,10 @@ func (run *writeRun) promote(reply Reply) error {
 			replacing := st.Base != nil
 			st.Base = &baseEntry{result.Base.ID, result.Agent.ID, p.Bearer}
 			if replacing {
-				st.Pending = slices.DeleteFunc(st.Pending, func(entry pendingEntry) bool { return entry.Kind == "session" })
+				// Only join candidates go. A renewal's entry names no conversation.
+				st.Pending = slices.DeleteFunc(st.Pending, func(entry pendingEntry) bool {
+					return entry.Kind == "session" && entry.ConversationRef != nil
+				})
 			}
 			return st.dropPending(a.Ref), nil
 		})
