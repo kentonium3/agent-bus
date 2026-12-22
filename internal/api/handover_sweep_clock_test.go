@@ -21,7 +21,7 @@ func newSweepFixture(t *testing.T, proof func(string, string, string, uint64) bo
 	f.store = openRestoreStore(t, f.root)
 	logger := serverLogger(logs, clock)
 	f.members = f.store.Owner("membership")
-	app := wire(f.store, f.members, clock, testOrigin, "example", logger, f.root, Config{ProviderProof: proof})
+	app := wire(f.store, f.members, clock, testOrigin, "example", logger, f.root, Config{ProviderProof: proof, settings: settingsWith(t, nil)})
 	logger.SetOperations(logOperations(app.Ops))
 	f.h = newHandler(f.store, testOrigin, clock, app).(*handler)
 	return f, clock, logs

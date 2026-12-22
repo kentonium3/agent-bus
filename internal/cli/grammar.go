@@ -19,6 +19,10 @@ type invocation struct {
 
 func parseArgs(args []string) (invocation, *contract.Refusal) {
 	inv := invocation{json: wantsJSON(args), values: make(map[string][]string)}
+	// "--help admin" selects the admin list: an empty command of that class.
+	if slices.Equal(args, []string{"--help", admin}) {
+		inv.class, args = admin, args[:1]
+	}
 	if slices.Equal(args, []string{"--help"}) {
 		inv.help = true
 		return inv, nil

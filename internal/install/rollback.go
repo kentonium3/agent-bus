@@ -63,7 +63,14 @@ func (u *applySession) rollbackIntent(direction string, from releaseRef, to *rel
 		}
 		return nil
 	}
-	return u.saveStep(journalStep{Name: "rolling_back", Direction: direction, Case: mode, From: &from.ReleaseID, To: target})
+	step, err := u.withRefusal(journalStep{Name: "rolling_back", Direction: direction, Case: mode, From: &from.ReleaseID, To: target})
+	if err != nil {
+		return err
+	}
+	if migrated := u.step("migrated"); migrated != nil {
+		step.Code, step.Outcome = migrated.Code, migrated.Outcome // A resumed run has no child of its own.
+	}
+	return u.saveStep(step)
 }
 
 // undoUpdate is shared by rollback directions. The install lock is held by

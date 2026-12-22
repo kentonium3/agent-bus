@@ -10,8 +10,29 @@
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "taken_at": {"$ref": "urn:agent-bus:contract:common:1#/$defs/time", "format": "date-time"},
     "hat": {"type": "string"},
-    "origin": {"type": "string"}
+    "origin": {"type": "string"},
+    "admin_settings": {"type": "object", "properties": {"sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}, "size": {"type": "integer", "minimum": 0}}, "required": ["sha256", "size"], "additionalProperties": false, "description": "Required from format 7, absent before it (the migration safety snapshot of an older store included): the settings bytes the snapshot carries."}
   },
   "required": ["format_version", "generation", "last_sequence", "sha256", "taken_at", "hat", "origin"],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "format_version": {
+        "minimum": 7
+      }
+    },
+    "required": [
+      "format_version"
+    ]
+  },
+  "then": {
+    "required": [
+      "admin_settings"
+    ]
+  },
+  "else": {
+    "properties": {
+      "admin_settings": false
+    }
+  }
 }

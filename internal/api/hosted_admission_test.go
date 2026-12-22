@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"github.com/kentonium3/agent-bus/internal/governance"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -56,7 +57,7 @@ func newHostedWiringFixture(t *testing.T) *hostedWiringFixture {
 		}
 	})
 	clock := f.h.clock
-	app := wire(store, f.membership, clock, testOrigin, "example", nil, root, Config{})
+	app := wire(store, f.membership, clock, testOrigin, "example", nil, root, Config{settings: settingsWith(t, nil)})
 	f.h = newHandler(store, testOrigin, clock, app).(*handler)
 	return f
 }
@@ -573,7 +574,7 @@ func TestHostedLaunchContinuityAndEvidence(t *testing.T) {
 			f.h.clock = clock
 			publication, _ := f.publication(1)
 			export := publication["export"].(map[string]any)
-			roles := export["roles"].([]core.RoleEntry)
+			roles := export["roles"].([]governance.PolicyRole)
 			roles[0].Grants = append(roles[0].Grants, "observe")
 			var plan struct {
 				ProjectDigest string `json:"project_digest"`

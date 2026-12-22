@@ -2,7 +2,7 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"path/filepath"
 	"strings"
 
@@ -41,9 +41,14 @@ func ProbeRootStatus(ctx context.Context, root string) (format int, hat, origin 
 			return 0, "", "", failure
 		}
 	}
-	var data struct{ Store struct{ Format int } }
+	// Matched by exact name: another member "Store" must not replace store.
+	var data struct {
+		Store struct {
+			Format int `json:"format"`
+		} `json:"store"`
+	}
 	if reply.Code != contract.CodeOK || reply.Scope == nil || reply.Scope.Origin != ep.Origin ||
-		json.Unmarshal(reply.Data, &data) != nil || data.Store.Format < 1 {
+		jsonv2.Unmarshal(reply.Data, &data) != nil || data.Store.Format < 1 {
 		return 0, "", "", failure
 	}
 	return data.Store.Format, ep.Hat, ep.Origin, nil

@@ -88,9 +88,6 @@
                   },
                   "role_filter": {
                     "$ref": "urn:agent-bus:contract:common:1#/$defs/role_filter"
-                  },
-                  "floors": {
-                    "$ref": "urn:agent-bus:contract:common:1#/$defs/program_floors"
                   }
                 },
                 "required": [

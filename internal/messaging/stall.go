@@ -137,12 +137,8 @@ func deadlineKey(deadline time.Time, rule, deliveryID string) []any {
 }
 
 func (s *Service) notBegunDeadline(tx *storage.Tx, project string, now time.Time) (time.Time, error) {
-	expiry, found, err := s.deps.Policy.Expiry(tx, project)
-	if err != nil {
-		return time.Time{}, err
-	}
-	seconds := core.ExpirySeconds(expiry.StallNotBegunSeconds, 900, found)
-	return now.Add(time.Duration(seconds) * time.Second), nil
+	expiry, _, err := s.deps.Policy.Expiry(tx, project)
+	return now.Add(time.Duration(expiry.StallNotBegunSeconds) * time.Second), err
 }
 
 func (s *Service) addNotBegun(tx *storage.Tx, deliveryID string, deadline time.Time) error {

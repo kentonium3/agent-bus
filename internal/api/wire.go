@@ -39,7 +39,7 @@ type components struct {
 func Families() []storage.Family { return migrate.Families() }
 
 func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.Clock, origin, hat string, logger *platform.Logger, root string, cfg Config) *components {
-	governanceService := governance.New(store.Owner("governance"), clock, governance.Deps{Source: governance.SpecKittyExport{}})
+	governanceService := governance.New(store.Owner("governance"), clock, governance.Deps{Source: governance.SpecKittyExport{}, Settings: cfg.settings})
 	var memberService *membership.Service
 	var messageService *messaging.Service
 	ready := routes(healthOps())["/v1/health/ready"].Handle
@@ -101,6 +101,9 @@ func wire(store *storage.Store, membershipOwner *storage.Owned, clock platform.C
 	})
 	managerService := manager.New(store.Owner("manager"), clock, manager.Deps{Publisher: messageService, Leads: memberService,
 		Members: memberService, Policy: governanceService, Work: messageService})
+	if cfg.settings != nil {
+		statusService.SetSettings(settingsStatus(root, cfg.settings, governanceService, managerService))
+	}
 	// Roster derives its state from other owners and has no store bucket.
 	rosterService := roster.New(nil, clock, roster.Deps{
 		Sessions: memberService, Roles: governanceService, Load: messageService, Readiness: statusService,
@@ -200,7 +203,7 @@ func (a programViews) Program(tx *storage.Tx, id string) (membership.ProgramView
 		filter = append(filter, membership.RoleFilterEntry(entry))
 	}
 	return membership.ProgramView{ID: view.ID, Projects: view.Projects, Directives: view.Directives,
-		Digest: view.Digest, Revision: int(view.Revision), RoleFilter: filter, Floors: view.Floors}, found, err
+		Digest: view.Digest, Revision: int(view.Revision), RoleFilter: filter}, found, err
 }
 func (a messagePrograms) Program(tx *storage.Tx, id string) (messaging.ProgramPolicy, bool, error) {
 	view, found, err := a.governance.Program(tx, id)

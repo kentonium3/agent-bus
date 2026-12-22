@@ -399,3 +399,32 @@ octal `mode` string. `chmod` is POSIX-only and uses supported reason
 A `store_write` step can use `ago:<seconds>` as a `subst` source. The
 harness binds it as the RFC 3339 UTC timestamp at its current clock minus the
 given non-negative seconds.
+
+## Admin settings (slice-1 D112)
+
+The settings file is described in the slice-1
+[surfaces](../slice-1-contracts/surfaces.md#admin-settings-d112). This package
+holds the two admin commands, `controller settings check`
+(`schemas/cli/controller.settings.check.response.schema.json`) and
+`controller settings init`
+(`schemas/cli/controller.settings.init.response.schema.json`), and these
+changes: `controller.status` reports the loaded file and its warnings;
+`controller migrate` reports the derived file and each superseded one; the
+snapshot manifest carries the file's digest and size; `controller restore`
+resumes a pending restore; and `controller migrate`, `controller compact` and
+`controller settings init` refuse `state_conflict` with `pending: "restore"`
+while a restore is unfinished.
+
+The schemas bind these to the store format: from format 7 `controller.status`
+requires the six settings members, a `controller migrate` run or rerun
+requires `admin_settings`, and the manifest requires the digest and size; below
+format 7 the migrate result and the manifest carry none. `controller settings
+check` names only the closed list of settings, each warning kind has its own
+members (a `combination_warning` always has non-empty `pointers`), and while `store_checks` is `unchecked` it reports no finding that
+needs the store. The restore confirmation digest binds the source snapshot,
+its settings digest if any, and the live store and settings, with absence
+stated; `backup` is absent when there was no live store. `pending: "restore"`
+appears only with `state_conflict`, and that refusal names the restore
+command with the snapshot name, in `next_step.command` or, when it is longer
+than 300 characters, in `data.command`. `controller settings init` on an
+existing file is a separate `state_conflict` without `pending`.

@@ -62,7 +62,7 @@ func migrateForRehearsal(t *testing.T, current actor, root string) (rehearsalSna
 
 func TestMigrationRollbackRehearsal(t *testing.T) {
 	format2, format3, moduleRoot := migrationRehearsalBinaries(t)
-	r := setupRehearsal(t, format2, moduleRoot, 1, 2)
+	r := setupHistoricalRehearsal(t, format2, moduleRoot, 1, 2)
 	work := r.assign(t)
 	before := r.delivery(t, work)
 	leadID, workerID := r.lead.id, r.worker.id
@@ -151,7 +151,7 @@ func TestOI56MigrationRehearsal(t *testing.T) {
 	format2, format3, moduleRoot := migrationRehearsalBinaries(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
 	defer cancel()
-	r := setupRehearsal(t, format2, moduleRoot, oiSessions-1, 16)
+	r := setupHistoricalRehearsal(t, format2, moduleRoot, oiSessions-1, 16)
 	r.buildOIPopulation(t, ctx)
 	assertOIPopulation(t, r.status(t))
 	stopRehearsal(t, r.server)

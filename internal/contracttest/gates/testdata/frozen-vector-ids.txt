@@ -380,6 +380,7 @@ mig-plan-format-1
 mig-plan-format-2
 mig-report-busy
 mig-root-missing
+mig-settings-missing
 mig-usage
 ret-idle
 ret-live-replay
@@ -728,3 +729,15 @@ entry-seated-mismatch
 entry-terminal-required
 entry-unready
 entry-wake-questions
+# admin settings (D112)
+cl-run-settings-invalid
+cl-run-settings-missing
+entry-admission
+gov-admin-members-refused
+join-lowered-limit
+program-floors-refused
+session-offer-role-full
+settings-check-invalid
+svc-start-migration-required
+svc-start-settings-invalid
+svc-start-settings-missing
