@@ -1,7 +1,7 @@
 {
-  "event_count": 53,
-  "last_event_id": "01MAE7JK3FV5XW1G1A9KKDAKDJ",
-  "materialized_at": "2026-12-22T06:38:44.847886+00:00",
+  "event_count": 54,
+  "last_event_id": "01MAE7JPVNXFMCQ6DRFB4HGR12",
+  "materialized_at": "2026-12-22T06:38:48.693604+00:00",
   "mission_number": "",
   "mission_slug": "attach-adopt-race-01MADDFZ",
   "mission_type": "software-dev",
@@ -12,9 +12,9 @@
     "canceled": 0,
     "claimed": 0,
     "done": 0,
-    "for_review": 1,
+    "for_review": 0,
     "in_progress": 0,
-    "in_review": 0,
+    "in_review": 1,
     "planned": 2
   },
   "work_packages": {
@@ -89,15 +89,15 @@
       }
     },
     "WP03": {
-      "actor": "claude",
-      "agent": "claude",
-      "agent_profile": "implementer-ivan",
+      "actor": "codex",
+      "agent": "codex",
+      "agent_profile": "reviewer-renata",
       "agent_profile_version": "1.0",
       "force_count": 3,
       "implementer_of_record": "claude",
-      "lane": "for_review",
-      "last_event_id": "01MAE7JK3FV5XW1G1A9KKDAKDJ",
-      "last_transition_at": "2026-12-22T06:38:44.847886+00:00",
+      "lane": "in_review",
+      "last_event_id": "01MAE7JPVNXFMCQ6DRFB4HGR12",
+      "last_transition_at": "2026-12-22T06:38:48.693604+00:00",
       "model": "__resolved_model_absent__",
       "notes": [
         "Implemented by claude-fable-5-2 in a2496b03. Orchestrator reran the full suite. wake-status-ack-record-corrupt passes; the other two wait vectors need WP04.",
@@ -113,9 +113,9 @@
         "reviewer": "codex::reviewer-renata",
         "verdict": "changes_requested"
       },
-      "role": "implementer",
-      "shell_pid": 2819491,
-      "shell_pid_created_at": "1797920040.22",
+      "role": "reviewer",
+      "shell_pid": 3043784,
+      "shell_pid_created_at": "1797921307.12",
       "subtasks": {
         "T009": "done",
         "T010": "done",
