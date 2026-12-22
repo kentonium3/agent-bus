@@ -63,7 +63,9 @@ func (l *Local) AdoptJoinCandidate(conversation, intent, predecessor, superseded
 // be read isn't gone.
 func (l *Local) attemptGone(ref string) bool {
 	a, err := l.readAttempt(ref)
-	return (errors.Is(err, os.ErrNotExist) || err == nil && a.State == "discarded") &&
+	// The folder must exist: on Windows the flush of a missing one succeeds.
+	_, statErr := os.Stat(filepath.Dir(l.attemptFile(ref)))
+	return (errors.Is(err, os.ErrNotExist) || err == nil && a.State == "discarded") && statErr == nil &&
 		syncAttemptDirectory(filepath.Dir(l.attemptFile(ref))) == nil
 }
 
@@ -100,33 +102,41 @@ func (l *Local) InstallOperator(tuple ProvisioningTuple, bearer string) (bool, e
 	return changed && err == nil, err
 }
 
+// resolveExisting resolves the links in the deepest existing part of path and
+// keeps the missing rest.
+func resolveExisting(path string) (string, error) {
+	rest := ""
+	for {
+		real, err := filepath.EvalSymlinks(path)
+		if err == nil {
+			return filepath.Join(real, rest), nil
+		}
+		if !errors.Is(err, os.ErrNotExist) || path == filepath.Dir(path) {
+			return "", err
+		}
+		path, rest = filepath.Dir(path), filepath.Join(filepath.Base(path), rest)
+	}
+}
+
 // checkSecretOutput refuses a --secret-out file inside the client's config or
 // state folder, then applies the owner-only check. It compares folders by
-// identity along two chains of parents: the path as given, and the deepest
-// existing folder with links resolved. Not detected: a Windows junction or a
-// Linux bind mount that points to a subfolder of a client folder.
+// identity, and by path for a part that doesn't exist yet, along two chains
+// of parents: the path as given, and the path with links resolved. A folder
+// above the output that can't be inspected causes a refusal. Not detected: a
+// Windows junction or a Linux bind mount that points to a subfolder of a
+// client folder.
 func (l *Local) checkSecretOutput(path string, recovery bool) error {
 	bad := unsafeLocation("output_file")
 	path, err := filepath.Abs(path)
-	if err != nil {
+	resolved, resolveErr := resolveExisting(filepath.Dir(path))
+	if err != nil || resolveErr != nil {
 		return bad
 	}
-	resolved := filepath.Dir(path)
-	for {
-		real, err := filepath.EvalSymlinks(resolved)
-		if err == nil {
-			resolved = real
-			break
-		}
-		if !errors.Is(err, os.ErrNotExist) || resolved == filepath.Dir(resolved) {
-			return bad
-		}
-		resolved = filepath.Dir(resolved)
-	}
 	for _, client := range []string{l.configDir, l.stateDir} {
-		// A client folder that doesn't exist yet is compared by its path.
-		folder, err := os.Stat(client)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
+		client, err := filepath.Abs(client)
+		real, resolveErr := resolveExisting(client)
+		folder, statErr := os.Stat(client)
+		if err != nil || resolveErr != nil || statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
 			return bad
 		}
 		for _, dir := range []string{filepath.Dir(path), resolved} {
@@ -135,7 +145,7 @@ func (l *Local) checkSecretOutput(path string, recovery bool) error {
 				if err != nil && !errors.Is(err, os.ErrNotExist) {
 					return bad
 				}
-				if dir == filepath.Clean(client) || err == nil && folder != nil && os.SameFile(folder, info) {
+				if dir == client || dir == real || err == nil && folder != nil && os.SameFile(folder, info) {
 					return clientDirectory(path, recovery)
 				}
 			}
