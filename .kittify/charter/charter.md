@@ -9,8 +9,10 @@ two differ, the program charter wins until this file is amended.
 
 - **P1 Deterministic core, judgment at the edge.** Every mechanical decision is made by the
   system and exposed as a command or API; agents call it and interpret the result. The bus
-  returns state, codes and the exact next command, so an agent never infers state or its next
-  step from prose (Directive 6; see `docs/reviews/directive-6-2026-12-21.md`). Designs
+  returns state, codes and the next step: the exact command when it can be determined
+  mechanically, otherwise the explicit choices or the actor who decides. An agent never has to
+  infer state or its next step from prose (Directive 6; see
+  `docs/reviews/directive-6-2026-12-21.md`). Designs
   list every agent-facing step with its classification and estimated token cost.
 - **P2 Contracts first.** Every surface (CLI, HTTP, event stream, files on disk) has a
   versioned JSON Schema and a black-box contract test before it has an implementation.
@@ -53,8 +55,9 @@ two differ, the program charter wins until this file is amended.
   Bus functions are never host scripts; a function the system lacks is a design discussion,
   not a script (agent-bus#237).
 - **P18 Admin settings stay off agent surfaces.** The admin role installs, configures and
-  maintains the suite, separately from the operator. Admin settings never appear on operator
-  or agent surfaces (agent-bus#252; see `docs/design/admin-settings.md`).
+  maintains the suite, separately from the operator. Admin settings and admin commands never
+  appear on operator or agent surfaces; those surfaces show only the effective values a session
+  is already given (agent-bus#252; see `docs/design/admin-settings.md`).
 
 ## Design rules
 
