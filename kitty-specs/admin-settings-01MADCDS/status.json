@@ -312,7 +312,7 @@
     },
     "WP09": {
       "actor": "codex",
-      "agent": "codex:gpt-6.2-astra:reviewer-renata",
+      "agent": null,
       "agent_profile": "__resolved_profile_absent__",
       "agent_profile_version": "__resolved_profile_version_absent__",
       "force_count": 1,
@@ -331,6 +331,7 @@
         "Implemented by Claude Opus 5.6 at 9ee666d3 (1a897796, 5d41ac64, 9ee666d3). gofmt, vet, build and contract validate pass; go test passes except TestOnlineSnapshot, which needs WP10's snapshot manifest."
       ],
       "provider": "__resolved_provider_absent__",
+      "review": null,
       "review_result": {
         "feedback_path": "kitty-specs/admin-settings-01MADCDS/tasks/WP09-store-migration/review-cycle-1.md",
         "reference": "review-cycle://admin-settings-01MADCDS/WP09-store-migration/review-cycle-1.md",
@@ -338,16 +339,16 @@
         "verdict": "changes_requested"
       },
       "role": "reviewer",
-      "shell_pid": 1960575,
-      "shell_pid_created_at": "1797952500.95",
+      "shell_pid": null,
+      "shell_pid_created_at": null,
       "subtasks": {
-        "T044": "done",
-        "T045": "done",
-        "T046": "done",
-        "T047": "done",
-        "T048": "done",
-        "T049": "done",
-        "T050": "done"
+        "T044": "planned",
+        "T045": "planned",
+        "T046": "planned",
+        "T047": "planned",
+        "T048": "planned",
+        "T049": "planned",
+        "T050": "planned"
       }
     },
     "WP10": {
