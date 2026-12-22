@@ -21,7 +21,10 @@
             "usage_invalid",
             "unsafe_location",
             "unsupported",
-            "internal_error"
+            "internal_error",
+            "admin_settings_invalid",
+            "admin_settings_missing",
+            "state_conflict"
           ]
         }
       }
@@ -112,8 +115,8 @@
       }
     },
     {
-      "if": {"properties": {"code": {"enum": ["busy", "root_not_found", "unsupported", "internal_error"]}}},
-      "then": {"properties": {"data": {"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"}}}
+      "if": {"properties": {"code": {"enum": ["busy", "root_not_found", "unsupported", "internal_error", "admin_settings_invalid", "admin_settings_missing", "state_conflict"]}}},
+      "then": {"properties": {"data": {"anyOf": [{"$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"}, {"$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data"}]}}}
     },
     {
       "if": {"properties": {"code": {"const": "unsafe_location"}}},

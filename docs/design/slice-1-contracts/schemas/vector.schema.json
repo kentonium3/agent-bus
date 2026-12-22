@@ -93,6 +93,9 @@
               },
               "note": {
                 "type": "string"
+              },
+              "admin_settings": {
+                "$ref": "#/$defs/admin_settings"
               }
             }
           },
@@ -149,6 +152,9 @@
             ]
           },
           "minItems": 1
+        },
+        "admin_settings": {
+          "$ref": "#/$defs/admin_settings"
         }
       }
     }
@@ -1377,6 +1383,34 @@
           }
         }
       }
+    },
+    "admin_settings": {
+      "description": "The settings fixture value. The runner lays it over the base value and the values of the fixtures below it, member by member, and writes the result as the bus root's settings file once, before the candidate's first start of that root. A restart never rewrites the file. A root handed to an older store format or binary gets no file.",
+      "type": "object",
+      "properties": {
+        "defaults": {
+          "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/timers"
+        },
+        "projects": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+          },
+          "additionalProperties": {
+            "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/project"
+          }
+        },
+        "program_floors": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "urn:agent-bus:contract:common:1#/$defs/program_id"
+          },
+          "additionalProperties": {
+            "$ref": "urn:agent-bus:contract:local.admin-settings:1#/$defs/floors"
+          }
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

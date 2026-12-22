@@ -7,7 +7,7 @@
     {
       "properties": {
         "operation": {"const": "controller.compact"},
-        "code": {"enum": ["ok", "busy", "internal_error", "usage_invalid"]}
+        "code": {"enum": ["ok", "busy", "internal_error", "usage_invalid", "state_conflict"]}
       }
     },
     {
@@ -32,7 +32,7 @@
           }
         }
       },
-      "else": {"properties": {"data": {"type": "null"}}}
+      "else": {"if": {"properties": {"code": {"const": "state_conflict"}}, "required": ["code"]}, "then": {"properties": {"data": {"type": "object", "properties": {"pending": {"const": "restore"}}, "required": ["pending"], "additionalProperties": false}}}, "else": {"properties": {"data": {"type": "null"}}}}
     },
     {
       "if": {"properties": {"code": {"const": "busy"}}, "required": ["code"]},

@@ -20,7 +20,10 @@
             "busy",
             "usage_invalid",
             "internal_error",
-            "unsafe_location"
+            "unsafe_location",
+            "admin_settings_invalid",
+            "admin_settings_missing",
+            "state_conflict"
           ]
         }
       }
@@ -55,7 +58,14 @@
       "else": {
         "properties": {
           "data": {
-            "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+            "anyOf": [
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data"
+              }
+            ]
           }
         }
       }

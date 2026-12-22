@@ -102,7 +102,7 @@
     },
     {
       "if": {"properties": {"code": {"const": "state_conflict"}}, "required": ["code"]},
-      "then": {"properties": {"data": {"$ref": "#/$defs/endpoint_conflict"}}}
+      "then": {"properties": {"data": {"oneOf": [{"$ref": "#/$defs/endpoint_conflict"}, {"type": "object", "properties": {"pending": {"const": "restore"}}, "required": ["pending"], "additionalProperties": false}]}}}
     },
     {
       "if": {"properties": {"code": {"const": "migration_required"}}, "required": ["code"]},

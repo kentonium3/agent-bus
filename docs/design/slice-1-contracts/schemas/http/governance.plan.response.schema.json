@@ -22,7 +22,8 @@
             "method_not_allowed",
             "unauthenticated",
             "internal_error",
-            "busy"
+            "busy",
+            "admin_setting_in_export"
           ]
         }
       }

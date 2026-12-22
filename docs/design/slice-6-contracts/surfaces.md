@@ -626,3 +626,10 @@ M1 on Linux and M4 on macOS check survival after runner exit, unit stop and
 disable. Rerun leaves live providers alone. The native checks also cover boot
 or login and the Linux linger setting. The deterministic vectors cover unit
 contents and decisions. M3 separately observes real provider consent.
+
+## Admin settings (slice-1 D112)
+
+`controller start` validates the settings file before it stops, replaces or
+starts anything. It refuses `admin_settings_missing` or
+`admin_settings_invalid` with exit 2, and a running controller keeps running.
+See the slice-1 [surfaces](../slice-1-contracts/surfaces.md#admin-settings-d112).

@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.controller.settings.init.response:1",
+  "title": "controller.settings.init result envelope, version 1",
+  "description": "Local command: no bearer and no HTTP. Writes the complete built-in defaults only when the file is absent, the store is at format 7 or later and no restore is pending.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "controller.settings.init"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "state_conflict",
+            "migration_required",
+            "root_not_found",
+            "busy",
+            "usage_invalid",
+            "unsafe_location",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+              },
+              "sha256": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+              }
+            },
+            "required": [
+              "path",
+              "sha256"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

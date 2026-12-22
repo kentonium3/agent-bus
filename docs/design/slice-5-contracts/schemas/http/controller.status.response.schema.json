@@ -81,7 +81,158 @@
         "families": {"$ref": "#/$defs/families"},
         "retention": {"$ref": "#/$defs/retention"},
         "stalled_pending": {"$ref": "#/$defs/stalled_pending"},
-        "records": {"$ref": "#/$defs/records"}
+        "records": {"$ref": "#/$defs/records"},
+        "admin_settings": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+            },
+            "sha256": {
+              "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+            },
+            "schema_version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "path",
+            "sha256",
+            "schema_version"
+          ],
+          "additionalProperties": false,
+          "description": "The settings file the controller loaded at start."
+        },
+        "admin_settings_unmatched": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "pointer": {
+                "type": "string",
+                "maxLength": 400
+              },
+              "kind": {
+                "enum": [
+                  "project",
+                  "program",
+                  "role"
+                ]
+              }
+            },
+            "required": [
+              "pointer",
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Entries that name a project, program or role the store does not have. Each is ignored."
+        },
+        "admin_settings_constrained": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "role": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "commitments": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
+                }
+              }
+            },
+            "required": [
+              "project",
+              "role",
+              "commitments"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Roles held at one holder while they own active commitments."
+        },
+        "combination_warnings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "reason": {
+                "enum": [
+                  "heartbeat_not_below_lease",
+                  "observation_above_heartbeat"
+                ]
+              },
+              "pointers": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 400
+                }
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Timer sets that break a recommended combination. project is absent for the bus-wide defaults."
+        },
+        "short_lease": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "seconds": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "reason": {
+                "enum": [
+                  "ordinary_clients",
+                  "hosted_tick"
+                ]
+              }
+            },
+            "required": [
+              "seconds",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Effective leases below 90 seconds (ordinary_clients) or 45 seconds (hosted_tick). project is absent for the bus-wide defaults."
+        },
+        "default_limit_roles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "project": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              },
+              "role": {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+              }
+            },
+            "required": [
+              "project",
+              "role"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Roles running on the built-in limit of one holder."
+        }
       },
       "required": ["server", "store", "migrations", "sessions", "components", "counters", "families", "retention", "stalled_pending"],
       "additionalProperties": false

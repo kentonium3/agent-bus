@@ -25,7 +25,8 @@
             "busy",
             "internal_error",
             "version_unsupported",
-            "retry_key_reused"
+            "retry_key_reused",
+            "admin_setting_in_export"
           ]
         }
       }

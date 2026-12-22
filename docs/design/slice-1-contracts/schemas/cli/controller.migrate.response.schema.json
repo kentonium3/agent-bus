@@ -94,6 +94,31 @@
                   "string",
                   "null"
                 ]
+              },
+              "admin_settings": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                  },
+                  "sha256": {
+                    "$ref": "urn:agent-bus:contract:common:1#/$defs/sha256"
+                  },
+                  "superseded": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/abs_path"
+                    },
+                    "description": "Every settings file this or an earlier run moved aside. None is ever deleted."
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256",
+                  "superseded"
+                ],
+                "additionalProperties": false,
+                "description": "Present when the store is at format 7 or later: the settings file the migration published or adopted."
               }
             },
             "required": [
@@ -121,27 +146,43 @@
         "then": {
           "properties": {
             "data": {
-              "type": "object",
-              "properties": {
-                "from_version": {
-                  "type": "integer",
-                  "minimum": 1
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "from_version": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "to_version": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "step": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "from_version",
+                    "to_version",
+                    "step"
+                  ],
+                  "additionalProperties": false
                 },
-                "to_version": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "step": {
-                  "type": "string",
-                  "minLength": 1
+                {
+                  "type": "object",
+                  "properties": {
+                    "pending": {
+                      "const": "restore"
+                    }
+                  },
+                  "required": [
+                    "pending"
+                  ],
+                  "additionalProperties": false
                 }
-              },
-              "required": [
-                "from_version",
-                "to_version",
-                "step"
-              ],
-              "additionalProperties": false
+              ]
             }
           }
         },

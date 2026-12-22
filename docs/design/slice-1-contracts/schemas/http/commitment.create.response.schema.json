@@ -26,7 +26,8 @@
             "retry_key_reused",
             "acknowledgement_required",
             "not_found",
-            "busy"
+            "busy",
+            "role_owner_ambiguous"
           ]
         }
       }

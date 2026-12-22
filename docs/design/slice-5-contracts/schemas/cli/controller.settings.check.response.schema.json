@@ -1,0 +1,188 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agent-bus:contract:cli.controller.settings.check.response:1",
+  "title": "controller.settings.check result envelope, version 1",
+  "description": "Local command: no bearer and no HTTP. store_checks is unchecked while another process holds the store; a check that needs the store is then never reported as passed or failed.",
+  "allOf": [
+    {
+      "$ref": "urn:agent-bus:contract:envelope:1"
+    },
+    {
+      "properties": {
+        "operation": {
+          "const": "controller.settings.check"
+        },
+        "code": {
+          "enum": [
+            "ok",
+            "admin_settings_invalid",
+            "root_not_found",
+            "busy",
+            "usage_invalid",
+            "unsafe_location",
+            "internal_error"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "ok"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "valid": {
+                "const": true
+              },
+              "failures": {
+                "type": "array",
+                "maxItems": 0
+              },
+              "projects": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "project": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "values": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "role": {
+                            "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                          },
+                          "value": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "source": {
+                            "enum": [
+                              "built_in",
+                              "defaults",
+                              "projects",
+                              "program_floors"
+                            ]
+                          },
+                          "pointer": {
+                            "type": "string",
+                            "maxLength": 400
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "value",
+                          "source"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "project",
+                    "values"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "combination_warning",
+                        "short_lease",
+                        "admin_settings_unmatched",
+                        "admin_settings_constrained"
+                      ]
+                    },
+                    "project": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "program": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/program_id"
+                    },
+                    "role": {
+                      "$ref": "urn:agent-bus:contract:common:1#/$defs/slug"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "seconds": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pointers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 400
+                      }
+                    },
+                    "commitments": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "urn:agent-bus:contract:common:1#/$defs/commitment_id"
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "store_checks": {
+                "enum": [
+                  "checked",
+                  "unchecked"
+                ]
+              }
+            },
+            "required": [
+              "valid",
+              "failures",
+              "projects",
+              "warnings",
+              "store_checks"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/refusal_data"
+              },
+              {
+                "$ref": "urn:agent-bus:contract:common:1#/$defs/admin_refusal_data"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

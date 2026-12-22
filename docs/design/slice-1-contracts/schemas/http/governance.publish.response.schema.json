@@ -25,7 +25,8 @@
             "unauthenticated",
             "internal_error",
             "retry_key_reused",
-            "busy"
+            "busy",
+            "admin_setting_in_export"
           ]
         }
       }

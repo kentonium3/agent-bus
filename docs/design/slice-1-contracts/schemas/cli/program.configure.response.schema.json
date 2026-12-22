@@ -39,7 +39,8 @@
             "redirect_refused",
             "response_too_large",
             "could_not_check",
-            "prerequisite_missing"
+            "prerequisite_missing",
+            "admin_setting_in_export"
           ]
         }
       }
