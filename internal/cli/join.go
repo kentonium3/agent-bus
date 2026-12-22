@@ -460,7 +460,26 @@ func (run *writeRun) dispatch(ctx context.Context, replay bool) (Reply, bool) {
 		return reply, sent
 	}
 	run.session = sessionEntry{}
+	if err := run.firstJoinBody(); err != nil {
+		return reply, sent
+	}
 	return run.transmit(ctx, run.bearer)
+}
+
+// firstJoinBody turns the saved session's join, which omits the workspace,
+// into the first join the fallback sends: it restores the workspace default
+// and journals the new body, so a replay sends what was sent.
+func (run *writeRun) firstJoinBody() error {
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(run.attempt.Intent.Body, &body); err != nil || body["workspace_ref"] != nil || body["launch_id"] != nil {
+		return err
+	}
+	ref, err := workspaceReference()
+	if err != nil {
+		return err
+	}
+	body["workspace_ref"] = jsonValue(ref)
+	return run.recordIntent(body)
 }
 
 func (run *writeRun) staleJoin(ctx context.Context, reply Reply) bool {

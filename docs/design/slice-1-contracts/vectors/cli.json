@@ -1147,7 +1147,7 @@
               "/data/choices/0/command": "agent-bus governance acknowledge --conversation example-conv-worker --intent {worker.intent.new} --digest {worker.digest}"
             }
           },
-          "note": "The real join first gets forbidden with capability base. The status probe with the stored session bearer confirms departure with not_member. The base-bearer retry returns the new intent."
+          "note": "The refused replay removed the stored entry (D109), so the real join is one base-bearer request and returns the new intent."
         },
         {
           "harness": {

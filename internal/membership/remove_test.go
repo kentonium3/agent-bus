@@ -219,3 +219,48 @@ func TestRemovalEndsHoldAndSupersedesRuleRetirement(t *testing.T) {
 		})
 	}
 }
+
+// Risk (WP07 review, Codex blocker 1): a removal or a base revocation judges
+// the stored row, so a session whose lease lapsed before the sweep is retired
+// without its lapse. The away hooks never run, and a commitment created paused
+// for that owner stays paused and can raise a false abandonment. Every
+// transition due by the request applies first, at its own time; the session
+// then leaves away through the ordinary exit, in the same transaction.
+func TestRemovalAndRevocationAdvanceFirst(t *testing.T) {
+	for _, revoke := range []bool{false, true} {
+		s, store, rec := awayStore(t)
+		lease := exampleTime.Add(time.Minute)
+		now := lease.Add(time.Hour)
+		id := seedSession(t, s, store, 1, "idle", "worker", lease)
+		mustUpdate(t, store, now, func(tx *storage.Tx) error {
+			want := departureEffects(id, "applied", "kept")
+			if revoke {
+				effects, err := s.RetireAgentSessions(tx, exampleID('a', 1), now)
+				if err != nil || !slices.Equal(effects, want) {
+					t.Fatalf("revocation effects = %v, %v", effects, err)
+				}
+				return nil
+			}
+			preview, err := s.remove(removeCall(tx, id, true, ""))
+			if err != nil {
+				return err
+			}
+			wantCalls(t, rec) // the preview judges the same state and writes nothing
+			result, err := s.remove(removeCall(tx, id, false, preview.Data.(map[string]any)["effects_sha256"].(string)))
+			if err != nil || result.Code != contract.CodeOK || !slices.Equal(result.Data.(map[string]any)["effects"].([]contract.Effect), want) {
+				t.Fatalf("removal = %#v, %v", result, err)
+			}
+			return nil
+		})
+		at := contract.FormatTime
+		wantCalls(t, rec, "hold_away "+id+" @"+at(lease), "session_away(away,1) "+id+" @"+at(lease),
+			"stall "+id+" @"+at(now), "assignee_gone "+id+" @"+at(now), "session_back(retired) "+id+" @"+at(now))
+		mustView(t, store, func(tx *storage.Tx) error {
+			want := core.SessionRetirement{Cause: "deliberate", At: at(now)}
+			if r := readSession(t, s, tx, id); r.State != "retired" || r.AwaySince != nil || r.AwayEpisode != 1 || r.Retirement == nil || *r.Retirement != want {
+				t.Fatalf("revoke=%t: session = %#v, retirement %+v", revoke, r, r.Retirement)
+			}
+			return checkDue(s, tx, now.Add(AwayHold))
+		})
+	}
+}

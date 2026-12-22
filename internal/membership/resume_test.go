@@ -1,7 +1,9 @@
 package membership
 
 import (
+	"crypto/sha256"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,9 +109,27 @@ func TestResumeDecisionOrder(t *testing.T) {
 			other: func(t *testing.T, s *Service, store *storage.Store, _ string) {
 				seedResumeSession(t, s, store, 2, exampleID('a', 77), "worker", "example-other-conversation", "idle", "", last.Add(time.Hour))
 			}},
-		{name: "conversation held in another role", cause: "rule", at: inside, want: contract.CodeNotMember, fresh: true,
+		{name: "conversation held away in another role", cause: "rule", at: inside, want: contract.CodeNotMember, fresh: true,
+			other: func(t *testing.T, s *Service, store *storage.Store, agent string) {
+				seedResumeSession(t, s, store, 2, agent, "reviewer", exampleConversation, "away", "", retired)
+			}},
+		// A gone session holds the conversation only against a fresh join into
+		// its own scope, so it does not stop a resume (holder rule).
+		{name: "gone session in another role", cause: "rule", at: inside, want: contract.CodeSessionExpired,
 			other: func(t *testing.T, s *Service, store *storage.Store, agent string) {
 				seedResumeSession(t, s, store, 2, agent, "reviewer", exampleConversation, "gone", "", retired)
+			}},
+		// Codex r1 finding 2: the last slot's holder is past its retirement
+		// deadline and unswept. Judged at the admission time it holds no slot.
+		{name: "slot holder due to retire, unswept", cause: "rule", at: inside, want: contract.CodeSessionExpired,
+			other: func(t *testing.T, s *Service, store *storage.Store, _ string) {
+				seedResumeSession(t, s, store, 2, exampleID('a', 77), "worker", "example-other-conversation", "gone", "", retired.Add(-8*24*time.Hour))
+			}},
+		// renata r1 finding 1: a newer session in the same scope replaced the
+		// conversation index entry and left. The resume re-takes the entry.
+		{name: "index entry replaced by a session that left", cause: "rule", at: inside, want: contract.CodeSessionExpired,
+			other: func(t *testing.T, s *Service, store *storage.Store, agent string) {
+				seedResumeSession(t, s, store, 2, agent, "worker", exampleConversation, "left", "", retired)
 			}},
 		{name: "past the window and conversation held", cause: "rule", at: last.Add(time.Hour), want: contract.CodeNotMember, fresh: true,
 			other: func(t *testing.T, s *Service, store *storage.Store, agent string) {
@@ -182,6 +202,14 @@ func TestResumeDecisionOrder(t *testing.T) {
 				view.Project != exampleProject || view.Role != "worker" || swaps != 1 || result.Data.(joinData).Expiry == nil {
 				t.Fatalf("resumed session = %#v, swaps %d", view, swaps)
 			}
+			// The resumed session holds its conversation again: a fresh
+			// base-bearer join there is refused with the leave command.
+			fresh := joinRequest("lead")
+			fresh["bearer_sha256"] = exampleJoinHash
+			_, err = callMembership(t, store, base, c.at, s.join, fresh)
+			if r := requireRefusal(t, err, contract.CodeStateConflict, false); r.Command != "agent-bus session leave --conversation "+exampleConversation {
+				t.Fatalf("fresh join beside the resumed session: command %q", r.Command)
+			}
 		})
 	}
 }
@@ -198,7 +226,12 @@ func TestAcknowledgeContinuityFollowsResumeDecision(t *testing.T) {
 		at                 time.Time
 		slotTaken          bool
 		refused            bool
+		holder             string // another role's session on the conversation, in this state
 	}{
+		// Codex r1 finding 1: the acknowledgement must not accept a gone or
+		// away session while another role holds its conversation.
+		{name: "gone, conversation held away", state: "gone", at: inside, holder: "away"},
+		{name: "away, conversation held live", state: "away", at: inside, holder: "idle"},
 		{name: "deliberately retired", state: "retired", cause: "deliberate", at: inside, refused: true},
 		{name: "rule-retired past the window", state: "retired", cause: "rule", at: retired.Add(ResumeWindow + time.Second), refused: true},
 		{name: "rule-retired, slot taken", state: "retired", cause: "rule", at: inside, slotTaken: true, refused: true},
@@ -213,6 +246,13 @@ func TestAcknowledgeContinuityFollowsResumeDecision(t *testing.T) {
 			if c.slotTaken {
 				seedResumeSession(t, s, store, 2, exampleID('a', 77), "worker", "example-other-conversation", "idle", "", inside.Add(24*time.Hour))
 			}
+			var holder string
+			if c.holder != "" {
+				holder = seedResumeSession(t, s, store, 3, base.AgentID, "reviewer", exampleConversation, c.holder, "", inside.Add(-time.Minute))
+				if c.holder == "idle" {
+					holder = seedResumeSession(t, s, store, 3, base.AgentID, "reviewer", exampleConversation, c.holder, "", inside.Add(time.Hour))
+				}
+			}
 			intent := intentRecord{ConversationRef: exampleConversation, Principal: intentPrincipal{Agent: base.AgentID, Base: base.CredentialID},
 				Scope: &core.IntentScope{Project: exampleProject, Role: "worker"}, Session: &id}
 			err := runUpdate(store, c.at, func(tx *storage.Tx) error {
@@ -220,16 +260,26 @@ func TestAcknowledgeContinuityFollowsResumeDecision(t *testing.T) {
 				_, err := s.acknowledgeContinuity(&op.Call{Tx: tx, Now: c.at, Principal: base}, intent, session, exampleJoinHash)
 				return err
 			})
-			if c.refused {
+			switch {
+			case holder != "":
+				requireRefusal(t, err, contract.CodeStateConflict, false)
+			case c.refused:
 				requireSessionRetired(t, err, "worker", false)
-			} else if err != nil {
+			case err != nil:
 				t.Fatalf("acknowledgement continuity: %v", err)
 			}
+			refused := c.refused || holder != ""
 			mustView(t, store, func(tx *storage.Tx) error {
 				r := readSession(t, s, tx, id)
 				_, acknowledged, err := s.loadAcknowledgement(tx, id, projectScope)
-				if err != nil || acknowledged == c.refused || r.State != c.state || r.Incarnation != 1 {
+				if err != nil || acknowledged == refused || r.State != c.state || r.Incarnation != 1 {
 					t.Fatalf("after acknowledgement: acknowledged %t, session %#v, %v", acknowledged, r, err)
+				}
+				// refuseRotation fails the test if either credential changed.
+				if holder != "" {
+					if h := readSession(t, s, tx, holder); h.State != c.holder || h.Incarnation != 1 {
+						t.Fatalf("the holder changed: %#v", h)
+					}
 				}
 				return nil
 			})
@@ -311,4 +361,69 @@ func TestJoinFromAwayRunsTheOrdinaryReturn(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// Risk (Codex r1 blocker): the seated launch join is dispatched before the
+// join's own holder check, so an older gone seated session rotates while
+// another role holds its conversation, and both keep authority. The shared
+// resume decision refuses first for every entry point: the launch join gets
+// the holder refusal before any launch state is read, and neither session's
+// incarnation or credential changes.
+func TestSeatedLaunchJoinRefusedWhileAnotherRoleHoldsConversation(t *testing.T) {
+	for _, c := range []struct{ holder, command string }{
+		{"away", ""},
+		{"idle", "agent-bus session leave --conversation " + exampleConversation},
+	} {
+		t.Run(c.holder, func(t *testing.T) {
+			s, store, base := joinStore(t)
+			refuseRotation(t, s)
+			lapsed := exampleTime.Add(time.Hour)
+			at := lapsed.Add(AwayHold + time.Hour)
+			older := seedResumeSession(t, s, store, 1, base.AgentID, "worker", exampleConversation, "gone", "", lapsed)
+			deadline := at.Add(-time.Minute)
+			if c.holder == "idle" {
+				deadline = at.Add(time.Hour)
+			}
+			holder := seedResumeSession(t, s, store, 2, base.AgentID, "reviewer", exampleConversation, c.holder, "", deadline)
+			// A valid resume launch for the older session's seat: without the
+			// holder, this join reaches rejoin and rotates.
+			seat, proof, conversation, workspace := "example-seat", strings.Repeat("A", 43), exampleConversation, "/example/workspace"
+			launch := exampleID('l', 1)
+			mustUpdate(t, store, exampleTime, func(tx *storage.Tx) error {
+				r := readSession(t, s, tx, older)
+				r.Seat = &seat
+				if err := s.saveSession(tx, &r); err != nil {
+					return err
+				}
+				agent, _, err := loadMembershipRecord[agentRecord](s, tx, "agents", base.AgentID)
+				if err != nil {
+					return err
+				}
+				if err := s.saveSeat(tx, seatRecord{RecordMeta: storage.RecordMeta{ID: seat}, State: "starting", ConversationRef: &conversation,
+					seatConfiguration: seatConfiguration{Project: exampleProject, Role: "worker", Machine: agent.Machine, Backend: "terminal", Provider: agent.Provider, Workspace: &workspace},
+					Reservation: &seatLaunch{seatLaunchView: seatLaunchView{ID: launch, Conversation: conversation, Mode: "resume",
+						ReservedAt: contract.FormatTime(exampleTime), Deadline: contract.FormatTime(at.Add(time.Hour)), Dispatch: "completed", Process: "alive"},
+						Launcher: exampleID('c', 9), Proof: fmt.Sprintf("%x", sha256.Sum256([]byte(proof)))}}); err != nil {
+					return err
+				}
+				return s.saveIntent(tx, &intentRecord{RecordMeta: storage.RecordMeta{ID: exampleID('j', 7)}, State: intentJoined,
+					Principal: intentPrincipal{Agent: base.AgentID, Base: base.CredentialID}, ConversationRef: conversation,
+					Hat: s.deps.Hat, Origin: s.deps.Origin, Scope: &core.IntentScope{Project: exampleProject, Role: "worker"},
+					Choices: []intentChoice{}, Deadline: contract.FormatTime(exampleTime), LaunchID: &launch, BearerSHA256: exampleJoinHash, Session: &older})
+			})
+			body := continuityJoin(conversation)
+			body["launch_id"], body["launch_proof"] = launch, proof
+			_, err := callMembership(t, store, continuityPrincipal(base, older), at, s.join, body)
+			if r := requireRefusal(t, err, contract.CodeStateConflict, false); r.Command != c.command || r.Data != nil {
+				t.Fatalf("launch join refusal = %#v", r)
+			}
+			mustView(t, store, func(tx *storage.Tx) error {
+				a, b := readSession(t, s, tx, older), readSession(t, s, tx, holder)
+				if a.State != "gone" || a.Incarnation != 1 || b.State != c.holder || b.Incarnation != 1 {
+					t.Fatalf("refused launch join changed a session: %#v, %#v", a, b)
+				}
+				return nil
+			})
+		})
+	}
 }

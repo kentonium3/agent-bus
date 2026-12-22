@@ -810,11 +810,13 @@ left to the caller (WP17 D6-L-01).
    (D103, D109). Every slice-1 session is
    native. A later migration may define its own rule for sessions imported
    without credential hashes. With the base bearer, the result is
-   `state_conflict` because the away or gone session still holds the
-   conversation and the bearer does not prove continuity. This holds
-   whatever scope the request names, so a fresh join can never take a
-   conversation that an away or gone session holds in another project or
-   role.
+   `state_conflict` because the session still holds the conversation and
+   the bearer does not prove continuity. The holder rule (D109), judged by
+   each session's effective state at the request time: a live or away
+   session holds the agent's conversation in every project and role, so any
+   other session's fresh join, continuity join and continuity
+   acknowledgement there are refused, while a gone session blocks only a
+   fresh join into its own project and role.
    - If the role was removed from the published policy, the result is
      `state_conflict` before the digest comparison.
    - If the role still exists, the session rejoins immediately whether or
@@ -932,8 +934,11 @@ label is never the binding.
 
 When no reference is supplied, a scoped join continuing a pending unscoped
 intent from the same authenticated base reuses that intent's recorded reference.
-The CLI sends a `workspace_ref` on every join, including new pinned attach
-polls. By default, it sends the unpadded base64url encoding of the SHA-256 of
+The CLI sends a `workspace_ref` on every first join, including new pinned
+attach polls, and on an attach continuity join outside a seat. A launch or
+seated join sends none, and `agent-bus session join` from a saved session
+omits it unless `--workspace-ref` names one; if that session proves stale,
+the first join that replaces it sends the default. By default, the CLI sends the unpadded base64url encoding of the SHA-256 of
 the workspace root's real path. Use `--workspace-ref` to supply a reference
 explicitly. The nearest ancestor containing `.git`
 (including the current directory) is the workspace root by default. A linked
@@ -1137,7 +1142,8 @@ The resume decision is one rule: a session-route request and a join by the
 same session at the same time agree on whether the resume would succeed.
 
 `<C>`, `<P>` and `<R>` are the session's own conversation reference, project
-and role. When the old conversation is held by another session, `data` also
+and role. When the old conversation is held by another live or away session,
+`data` also
 carries `fresh_conversation: true`: enrol in a new conversation. The command
 text is the same; the member is the only signal. A revoked base credential
 or a stale identity epoch fails authentication first, so those callers get

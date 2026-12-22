@@ -133,6 +133,10 @@ func TestJoinLostReplyAndAcknowledgeCrash(t *testing.T) {
 	}
 }
 
+// Risk: a stale saved session's join falls back to a first join that the bus
+// cannot place, or whose replay sends another body. The saved-session join
+// omits the workspace; the fallback restores the first-join default and
+// journals the body it sent (Codex r1 finding 4). A changed entry is kept.
 func TestStaleJoinKeepsChangedEntry(t *testing.T) {
 	for _, changed := range []bool{false, true} {
 		name := "cleared"
@@ -156,7 +160,24 @@ func TestStaleJoinKeepsChangedEntry(t *testing.T) {
 							t.Error(err)
 						}
 					}
+					if _, sent := wpBody(t, r)["workspace_ref"]; sent {
+						t.Error("the saved session's join sent workspace_ref")
+					}
 					return 403, wpRefused("session.join", contract.CodeNotMember)
+				}
+				sent := wpBody(t, r)["workspace_ref"]
+				if len(sent) < 3 {
+					t.Error("the fallback first join sent no workspace_ref")
+				}
+				// The journal already holds this body, so a replay sends it
+				// again; reading the record checks its digest.
+				var journaled map[string]json.RawMessage
+				entries, _ := os.ReadDir(filepath.Dir(local.attemptFile("")))
+				if len(entries) != 1 {
+					t.Errorf("attempts = %d", len(entries))
+				} else if a, err := local.readAttempt(strings.TrimSuffix(entries[0].Name(), ".json")); err != nil ||
+					json.Unmarshal(a.Intent.Body, &journaled) != nil || !bytes.Equal(journaled["workspace_ref"], sent) {
+					t.Errorf("journaled body %s, %v", a.Intent.Body, err)
 				}
 				if r.Header.Get("Idempotency-Key") != key || r.Header.Get("Authorization") != "Bearer example-base" {
 					t.Error("stale join changed retry key or selected wrong bearer")

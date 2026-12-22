@@ -2,7 +2,6 @@ package membership
 
 import (
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/kentonium3/agent-bus/internal/api/op"
@@ -187,28 +186,14 @@ func (s *Service) resetToMenu(tx *storage.Tx, r *intentRecord) error {
 	return s.saveIntent(tx, r)
 }
 
-// conversationFree refuses a fresh session while the agent's conversation has
-// a holder that is live or away at now, in any project or role. The holder is
-// judged by its effective state: one whose hold has ended no longer holds it.
-// An away holder keeps its conversation; only its own bearer brings it back.
+// conversationFree refuses a fresh session while the agent's conversation is
+// held (conversationHeld): only the holder's own bearer brings it back.
 func (s *Service) conversationFree(tx *storage.Tx, agent, conversation string, now time.Time) error {
-	return s.owned.In(tx).Scan("session_by_conversation", []any{agent, conversation}, func(_ []any, raw []byte) error {
-		var index sessionByConversationRecord
-		if err := json.Unmarshal(raw, &index); err != nil {
-			return err
-		}
-		r, ok, err := s.loadSession(tx, index.Target)
-		if err != nil || !ok {
-			return err
-		}
-		if _, err := s.effective(tx, &r, now); err != nil {
-			return err
-		}
-		if r.live() || r.State == "away" {
-			return contract.Refuse(contract.CodeStateConflict).WithCommand(fmt.Sprintf(leaveCommand, conversation))
-		}
-		return nil
-	})
+	held, err := s.conversationHeld(tx, agent, conversation, "", nil, now)
+	if err != nil || held == nil {
+		return err
+	}
+	return held
 }
 
 func (s *Service) mint(c *op.Call, r *intentRecord, approvalID string, seat seatRecord) (contract.Result, error) {

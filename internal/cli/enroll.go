@@ -134,7 +134,8 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		if !refused {
 			return result, err
 		}
-		if raw, _ := refusal.Data.(json.RawMessage); !sessionRetired(refusal.Code, raw) {
+		raw, _ := refusal.Data.(json.RawMessage)
+		if !sessionRetired(refusal.Code, raw) {
 			return result, err
 		}
 		// The bus retired this session for good (A-6). Clear exactly the binding
@@ -145,7 +146,13 @@ func (c *Client) EnrollAdvance(ctx context.Context, opts map[string]string, _ io
 		if state, err = c.local.ReadConversation(conversation); err != nil {
 			return contract.Result{}, err
 		}
-		if state.Session != "" { // a newer binding: it is not the one refused
+		var held struct {
+			Fresh bool `json:"fresh_conversation"`
+		}
+		_ = json.Unmarshal(raw, &held)
+		// A newer binding is not the one refused, and a held conversation
+		// would refuse the fresh join too: the agent needs a new one.
+		if state.Session != "" || held.Fresh {
 			return contract.Result{}, refusal
 		}
 	}

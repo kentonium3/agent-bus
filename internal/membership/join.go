@@ -222,8 +222,10 @@ func (s *Service) join(c *op.Call) (contract.Result, error) {
 	}
 	scope := core.IntentScope{Project: body.Project, Role: body.Role}
 	// Conversation ownership spans every project and role (D109).
-	if err := s.conversationHeld(c.Tx, agent, body.ConversationRef, session.ID, scope, c.Now); err != nil {
+	if held, err := s.conversationHeld(c.Tx, agent, body.ConversationRef, session.ID, &scope, c.Now); err != nil {
 		return contract.Result{}, err
+	} else if held != nil {
+		return contract.Result{}, held
 	}
 	if session.ID != "" {
 		// Continuity: the candidate is the authenticated session itself.
@@ -596,7 +598,10 @@ func (s *Service) rejoin(c *op.Call, body joinBody, session *sessionRecord, inte
 			return contract.Result{}, err
 		}
 		if !gone {
-			// Rule retirement released the conversation; the resume re-takes it.
+			// Rule retirement does not release the conversation, but a later
+			// session in the same scope may have replaced this one's index
+			// entry. Putting it again keeps the resumed session visible to
+			// the holder rule.
 			if err := s.putSessionByConversation(c.Tx, session.Agent, session.ConversationRef, session.ID); err != nil {
 				return contract.Result{}, err
 			}

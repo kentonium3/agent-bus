@@ -73,6 +73,16 @@ func (s *Service) remove(c *op.Call) (contract.Result, error) {
 			return contract.Result{}, contract.Refuse(contract.CodeNotFound)
 		}
 	}
+	// Every transition due by now applies first, at its own time, so an
+	// unswept lapse runs its away hooks before the removal ends the hold.
+	// The preview judges the same state and writes nothing.
+	judge := s.advance
+	if body.DryRun {
+		judge = s.effective
+	}
+	if _, err := judge(c.Tx, &r, c.Now); err != nil {
+		return contract.Result{}, err
+	}
 	// A deliberate removal supersedes a rule retirement, so it cannot resume.
 	supersede := r.Retirement != nil && r.Retirement.Cause == "rule"
 	if r.departed() && !supersede {

@@ -754,7 +754,8 @@ func requireStderrFinding(t *testing.T, findings []model.Finding, file, check, m
 func TestFreshConversationOnlyOnSessionRetired(t *testing.T) {
 	const retired = "\"reason\": \"session_retired\",\n                                \"fresh_conversation\": true"
 	for _, tc := range []struct{ name, file, old, replacement string }{
-		{"another code", "vectors/http-common.json", `"capability": "base"`, `"capability": "base", "fresh_conversation": true`},
+		// The reason is right, so only the code constraint can refuse this one.
+		{"another code", "vectors/http-common.json", `"capability": "base"`, `"capability": "base", "reason": "session_retired", "fresh_conversation": true`},
 		{"another reason", "vectors/join.json", retired, `"reason": "unknown", "fresh_conversation": true`},
 		{"no reason", "vectors/join.json", retired, `"fresh_conversation": true`},
 	} {
