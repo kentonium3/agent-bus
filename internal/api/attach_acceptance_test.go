@@ -1248,6 +1248,10 @@ var attachScenarios = []struct {
 		p.notification(a, "", "--role "+attachRole+" --from-intent "+a)
 		f.clock.step.Add(1) // The server orders newer intents by creation time, then ID.
 		b := f.agentJoin("select", a, "")
+		// The selecting command has ended, so B is saved on this machine.
+		f.mu.Lock()
+		saved := len(f.requests) - 1
+		f.mu.Unlock()
 		if b.ID == a || b.State != "awaiting_acknowledgement" {
 			t.Fatalf("role selection did not create waiting intent B, got %s and %s", b.ID, b.State)
 		}
@@ -1269,19 +1273,29 @@ var attachScenarios = []struct {
 				}
 			}
 		}
-		f.mu.Unlock()
 		adopted := 0
-		for n := 1; n <= 8 && adopted < 2; n++ {
-			read := p.joinReadAfter(selection.seq, n)
+		handsOff := func(read attachRequest) {
 			if adopted == 0 && read.body.Pin == a {
-				continue // A can be read until wake learns about B.
+				return // A can be read until wake learns about B.
 			}
 			if read.body.Pin != b.ID || read.body.Hash != selection.body.Hash {
 				t.Fatalf("attach did not hand the pin and candidate to B, got from_intent=%q", read.body.Pin)
 			}
 			adopted++
 		}
-		if adopted != 2 {
+		// A slow run can let any number of reads through between the selection's
+		// arrival and B's save. The bound of eight starts once B is saved.
+		between := append([]attachRequest(nil), f.requests[selection.seq+1:saved+1]...)
+		f.mu.Unlock()
+		for _, req := range between {
+			if req.read() {
+				handsOff(req)
+			}
+		}
+		for n := 1; n <= 8 && adopted < 2; n++ {
+			handsOff(p.joinReadAfter(saved, n))
+		}
+		if adopted < 2 {
 			t.Fatal("attach did not settle on B across two reads after role selection")
 		}
 		nonce := p.instructions(b.ID, digest)
