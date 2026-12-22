@@ -1,16 +1,16 @@
 {
   "rows": {
     "#260": {
-      "evidence_ref": "<link or commit>",
+      "evidence_ref": "In progress across WP01 to WP05; WP05 proves it end to end",
       "fr": null,
       "nfr": null,
       "repo": null,
       "sc": null,
       "scope": null,
       "source_file": "spec.md",
-      "title": "<fill at WP-implementation time>",
-      "verdict": "unknown",
-      "wp": null
+      "title": "Attach acceptance flake: attach exits while its own acknowledgement is being saved",
+      "verdict": "in-mission",
+      "wp": "WP05"
     }
   },
   "schema_version": 1
