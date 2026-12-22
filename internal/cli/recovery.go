@@ -27,6 +27,10 @@ func (c *Client) replay(
 	return c.replayThen(ctx, ref, expected, discard, stderr, rotating, nil, attach...)
 }
 
+// errAttemptGone is replayThen's report, to a caller that passed a step, that
+// the attempt was gone when it was read under its lock. Nothing else returns it.
+var errAttemptGone = errors.New("attempt is gone")
+
 // then runs on the replay's final reply, before the attempt lock is released.
 func (c *Client) replayThen(
 	ctx context.Context,
@@ -74,6 +78,9 @@ func (c *Client) replayThen(
 		if err == nil && (a.Operation != "session.join" || !sameString(a.Scope.Conversation, &rotating.ConversationRef)) {
 			return Reply{}, contract.Refuse(contract.CodeRecordCorrupt)
 		}
+	}
+	if then != nil && errors.Is(err, os.ErrNotExist) {
+		return Reply{}, errAttemptGone
 	}
 	if errors.Is(err, os.ErrNotExist) || err == nil && expected.operation != "" && a.Operation != expected.operation {
 		return Reply{}, usage(expected)

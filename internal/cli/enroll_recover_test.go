@@ -282,12 +282,15 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 	const rerun = "agent-bus enroll advance --conversation " + wpConversation
 	// A test that expects the run to go on to its pinned join read counts those reads here.
 	var joins *int
+	// requests counts every request of the current fixture, of any operation.
+	requests := 0
 	// start loses one first-join acknowledgement; reply answers each replay.
 	start := func(t *testing.T, reply func() (int, []byte)) (tlsFixture, attemptRecord, *int) {
 		t.Helper()
 		acks := 0
-		joins = nil
+		joins, requests = nil, 0
 		f := wpFake(t, func(r *http.Request) (int, []byte) {
+			requests++
 			if r.URL.Path == "/v1/wake/status" && r.Method == http.MethodGet {
 				return 200, wpOK("wake.status", map[string]any{"sessions": []any{}})
 			}
@@ -474,6 +477,27 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 		}
 	})
 
+	// Risk: a real error is reported as busy because the record is removed, for example by a queued
+	// --discard, after the replay read it. The context removes it at the first lookup that follows that read.
+	t.Run("error_is_not_busy_when_the_record_goes_later", func(t *testing.T) {
+		f, a, acks := start(t, func() (int, []byte) { return 500, nil })
+		if err := f.local.mutateBearers(func(st *bearerStore) (bool, error) {
+			st.Base = nil
+			return true, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		ctx := removeOnLookup{t.Context(), f.local.attemptFile(a.Ref)}
+		_, handled, err := NewClient(f.local, nil).enrollRecover(ctx, wpConversation, rerun)
+		refusal, ok := errors.AsType[*contract.Refusal](err)
+		if _, missing := f.local.readAttempt(a.Ref); !os.IsNotExist(missing) || *acks != 1 {
+			t.Fatalf("the record was not removed during the replay, or a request was sent (%d): %v", *acks, missing)
+		}
+		if !handled || !ok || refusal.Code != contract.CodeCredentialMissing {
+			t.Fatalf("the replay's own error was not returned: handled=%t: %v", handled, err)
+		}
+	})
+
 	// Risk: this caller's own delete fails after the unlink. The record is gone, and the error is
 	// mistaken for another caller's settlement and dropped.
 	t.Run("own_settle_error_is_returned", func(t *testing.T) {
@@ -559,6 +583,10 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 			if _, missing := f.local.readAttempt(a.Ref); holder.err != nil || !os.IsNotExist(missing) || *acks != 2 {
 				t.Fatalf("holder did not settle the attempt, or the waiter sent a request (%d acknowledgements): %v: %v", *acks, missing, holder.err)
 			}
+			// The lost acknowledgement, the holder's replay and, after ok, the holder's wake.status read.
+			if want := 2 + map[bool]int{true: 1}[holder.handled]; requests != want {
+				t.Fatalf("%d requests were sent, want %d: the waiter sent one", requests, want)
+			}
 			refusal, ok := errors.AsType[*contract.Refusal](second.err)
 			if !second.handled || !ok || refusal.Code != contract.CodeBusy || refusal.Command != rerun {
 				t.Fatalf("waiter did not stop with busy and the rerun command: handled=%t: %v", second.handled, second.err)
@@ -591,4 +619,17 @@ func TestEnrollRecoverSettlesOnlyConclusiveRefusals(t *testing.T) {
 			bearerKept(t, f)
 		})
 	}
+}
+
+// removeOnLookup removes a file when the replay looks up its tool binding, which it does straight after reading the attempt.
+type removeOnLookup struct {
+	context.Context
+	path string
+}
+
+func (c removeOnLookup) Value(key any) any {
+	if _, ok := key.(toolReplayBinding); ok {
+		_ = os.Remove(c.path)
+	}
+	return c.Context.Value(key)
 }
